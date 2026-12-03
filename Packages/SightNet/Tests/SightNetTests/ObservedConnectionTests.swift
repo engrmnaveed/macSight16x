@@ -121,6 +121,25 @@ struct ObservedConnectionTests {
         #expect(try Coding.throughPropertyList(Sample.sampled.id) == Sample.sampled.id)
     }
 
+    @Test func `a connection identifier decodes from a bare identifier, and from nothing else`() throws {
+        let decoded = try Coding.decode([ConnectionID].self, fromJSON: "[\"00000000-0000-4000-8000-000000000001\"]")
+        #expect(decoded == [Sample.sampled.id])
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(
+                [ConnectionID].self,
+                fromJSON: "[{\"rawValue\":\"00000000-0000-4000-8000-000000000001\"}]"
+            )
+        }
+    }
+
+    @Test func `a connection identifier is a typed identifier like the others`() {
+        func isTyped(_: (some TypedIdentifier).Type) -> Bool {
+            true
+        }
+        #expect(isTyped(ConnectionID.self))
+        #expect(ConnectionID() != ConnectionID())
+    }
+
     @Test func `the small enumerations have stable names`() {
         #expect(Transport.allCases.map(\.rawValue) == ["tcp", "udp", "other"])
         #expect(Direction.allCases.map(\.rawValue) == ["outbound", "inbound"])
