@@ -136,7 +136,7 @@ A destination's name comes from, in order: the flow's own remote host name; a re
 
 ## 6. Vitals
 
-Each source of vitals is a `MetricSource` with `capabilities()` and `sample()`. Sources degrade without failing: a missing sensor means the tile is absent, not broken. The framework they plug into is in §6.1 to §6.5.
+Each source of vitals is a `MetricSource` with `capabilities()` and `sample(context:)`. Sources degrade without failing: a missing sensor means the tile is absent, not broken. The framework they plug into is in §6.1 to §6.5.
 
 | Metric | Source | Notes |
 |---|---|---|
