@@ -2,7 +2,9 @@
 
 Research done on 2 and 3 December 2026 from public sources. Each claim links to where it came from. Anything marked **Verify** was not confirmed against a primary source and should be checked in the M0 spikes before the design depends on it.
 
-## 1. Reference products named in the request
+Descriptions of other products summarize what their own pages, or the reports cited, said on those dates. We did not test them, and products change. Corrections are welcome as pull requests with a source. 16x Sight itself is not built yet; where this document says what "we" will see or do, it describes the plan.
+
+## 1. Reference products
 
 **iStat Menus 7** ([App Store listing](https://apps.apple.com/us/app/istat-menus-7/id6499559693))
 
@@ -10,7 +12,7 @@ Research done on 2 and 3 December 2026 from public sources. Each claim links to 
 - Per-app breakdowns for CPU, memory, disk and network bandwidth.
 - A combined mode that merges several items into one menu bar item.
 - Alerts on CPU, GPU, memory, disk, network, sensor, battery, power and weather events.
-- Listed at $11.99 with a weather subscription, macOS 14 or later.
+- Listed at $11.99 with a weather subscription, macOS 14 or later, at the time of writing.
 
 What we take: the density and glanceability of the menu bar items, the dropdown-per-metric pattern, per-app breakdowns, combined mode. What we leave: weather, clocks and calendar.
 
@@ -30,7 +32,7 @@ What we take: the three-pane packet view, the honesty of raw data, a filter lang
 - macOS 27 hides menu bar items that do not fit and shows an overflow indicator ([Apple enterprise notes](https://support.apple.com/en-us/148830)). A product that needs seven items visible will be partly hidden on small screens. One strong combined item is the safe default.
 - Liquid Glass stays, with a system slider from clear to tinted ([MacRumors](https://macrumors.com/2026/06/09/macos-golden-gate-liquid-glass/)). The UI has to stay legible at both ends.
 - Menus hide symbol images by default for apps built against the new SDK ([macOS 27 release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27-release-notes)). Menu items cannot rely on icons to carry meaning.
-- Beta release notes reported that apps can no longer read the local permissions (TCC) database directly ([Michael Tsai's roundup](https://mjtsai.com/blog/2026/06/09/macos-golden-gate-27-announced/)). **Verify** on the shipping release. If true, permissions granted before install cannot be listed, and the ledger has to start from the changes Endpoint Security reports (see "After a permission is granted" below). One current App Store utility, Access Journal, says it lists apps holding powerful permissions when given Full Disk Access, so this needs testing in spike S6.
+- Beta release notes reported that apps can no longer read the local permissions (TCC) database directly ([roundup](https://mjtsai.com/blog/2026/06/09/macos-golden-gate-27-announced/)). **Verify** on the shipping release. If true, permissions granted before install cannot be listed, and the ledger has to start from the changes Endpoint Security reports (see "After a permission is granted" below). One current App Store utility, Access Journal, says it lists apps holding powerful permissions when given Full Disk Access, so this needs testing in spike S6.
 
 ### Seeing and filtering connections
 
@@ -64,22 +66,24 @@ What this means: grants can be tracked going forward, use of files can be seen, 
 
 - Claude Code has a built-in Bash sandbox on macOS that uses Seatbelt for filesystem limits and routes network access through a proxy that enforces a domain allowlist ([Claude Code docs](https://code.claude.com/docs/en/sandboxing), [sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime)).
 - Consequence for us: when that sandbox is on, child commands' traffic leaves through the proxy, so the flow belongs to the agent process, not to the individual `curl`. We can still attribute it to the session. We cannot say which command inside the sandbox made it.
-- Our scopes complement that sandbox. They cover every agent on the machine in one place, including ones with no sandbox of their own, and they are visible to the person, not buried in per-tool settings.
+- The planned scopes are meant to complement that sandbox, not replace it: one place for every agent on the machine, including agents with no sandbox of their own, shown to the person alongside everything else Sight shows.
 
 ## 3. Products in or near this space
 
-| Product | What it is | Relevant strengths | Gap we address |
+| Product | What it is | Relevant strengths | Where 16x Sight's plan differs |
 |---|---|---|---|
-| [iStat Menus 7](https://apps.apple.com/us/app/istat-menus-7/id6499559693) | Menu bar system monitor | Mature vitals, per-app breakdowns | Nothing about destinations, agents or control |
-| Little Snitch 6 ([release notes](https://geolocation.obdev.at/littlesnitch/releasenotes.html), [macOS 27 notice](https://obdev.at/products/littlesnitch/releasenotes-swu-5to6.html)) | Per-app firewall and network monitor | Long-established; 6.5 added macOS 27 support and app bundle integrity monitoring; a version 7 public beta is reported ([ifun.de](https://www.ifun.de/little-snitch-7-laesst-sich-vorab-ausprobieren-293761/)) | App-centric; a specialist's tool |
-| [Outbound](https://outboundfirewall.com/) | Outbound firewall on a content filter | Learn, Ask and Strict modes; an "AI Agents and Coding Tools" filter; an on-device assistant that answers questions about your network; map and globe | No vitals, no packet level, no access inventory; still an ask-per-connection model in Ask mode |
-| [Flowlight](https://flowlight.xinbetween.com/) | Open-source (GPL-3.0) network monitor focused on agents | Recognizes named agents, attributes child processes and MCP servers, optional local HTTPS inspection for agents, per-agent allowlists | Describes itself as monitoring more than prevention; no vitals; specialist presentation |
-| [ACTVT](https://actvt.io/) | Agent sessions next to hardware metrics | Reads agent session files; token and cost tracking; local MCP server | No destination inspection or firewall |
-| [Agent Activity Monitor](https://github.com/p9k-io/agent-activity-monitor) | Groups processes by agent session | Session-to-process grouping for Claude Code and Codex; shows what is heating the Mac | No network, no control |
-| [secure-agent](https://github.com/cavi-ai/secure-agent) | Egress and secret-leak monitor | Correlates file activity with egress using `eslogger` | Developer tool; no vitals; narrow UI |
-| [Wireshark](https://www.wireshark.org/) | Protocol analyzer | The reference for depth | Not attributed to actors; expert-only |
+| [iStat Menus 7](https://apps.apple.com/us/app/istat-menus-7/id6499559693) | Menu bar system monitor | Mature vitals, per-app breakdowns | Network destinations, agents and limits are outside its focus |
+| [Stats](https://github.com/exelban/stats) | Open-source menu bar system monitor | Free; vitals in the menu bar | Same as above |
+| Little Snitch 6 ([release notes](https://geolocation.obdev.at/littlesnitch/releasenotes.html), [macOS 27 notice](https://obdev.at/products/littlesnitch/releasenotes-swu-5to6.html)) | Per-app firewall and network monitor | Long-established; 6.5 added macOS 27 support and app bundle integrity monitoring; a version 7 public beta is reported ([ifun.de](https://www.ifun.de/little-snitch-7-laesst-sich-vorab-ausprobieren-293761/)) | Organized by app; 16x Sight plans to organize by agent session and to add vitals and an access inventory |
+| [LuLu](https://objective-see.org/products/lulu.html) | Free, open-source firewall from Objective-See | Alerts on new outgoing connections, per program | Same as above |
+| [Outbound](https://outboundfirewall.com/) | Outbound firewall on a content filter | Learn, Ask and Strict modes; an "AI Agents and Coding Tools" filter; an on-device assistant that answers questions about your network; map and globe | Its pages do not describe vitals, packet-level inspection or an access inventory. 16x Sight plans per-agent scopes and a review queue in place of asking per connection |
+| [Flowlight](https://flowlight.xinbetween.com/) | Open-source (GPL-3.0) network monitor focused on agents | Recognizes named agents, attributes child processes and MCP servers, optional local HTTPS inspection for agents, per-agent allowlists | Describes itself as focused on monitoring more than prevention. 16x Sight plans to add vitals, the access ledger and a plain-language first level |
+| [ACTVT](https://actvt.io/) | Agent sessions next to hardware metrics | Reads agent session files; token and cost tracking; local MCP server | Its pages do not describe destination inspection or filtering |
+| [Agent Activity Monitor](https://github.com/p9k-io/agent-activity-monitor) | Groups processes by agent session | Session-to-process grouping for Claude Code and Codex; shows what is heating the Mac | Its description does not cover network activity or limits |
+| [secure-agent](https://github.com/cavi-ai/secure-agent) | Egress and secret-leak monitor | Correlates file activity with egress using `eslogger` | Aimed at developers; system vitals are outside its focus |
+| [Wireshark](https://www.wireshark.org/) | Protocol analyzer | The reference for depth; reads macOS per-packet process information since 4.6 (§1) | Built for protocol analysis by specialists. 16x Sight plans to group traffic by agent session and explain it at 1×, and to hand off to Wireshark for depth |
 
-Reading of the field: every capability we plan exists somewhere. Nobody has put vitals, actor-level attribution, an access ledger and scoped control behind an interface a non-specialist can read. That integration, and the depth dial that makes it approachable, is the product.
+Our reading of the field in December 2026: every capability we plan exists somewhere. We did not find a product that puts vitals, actor-level attribution, an access ledger and scoped control together behind an interface written for a non-specialist. That combination, and the depth dial that makes it approachable, is what 16x Sight sets out to build.
 
 ### More entrants found on 3 December 2026
 
@@ -96,9 +100,9 @@ Found while checking names. None was evaluated in depth.
 | [Access Journal](https://apps.apple.com/app/id6785727885) | Read-only auditor of app signatures and which apps hold powerful permissions. Grants, not use |
 | [Whalewall](https://www.producthunt.com/posts/1314740), [FireWally](https://www.producthunt.com/posts/firewally-2) | Mac firewalls with on-device AI explanations |
 
-Two things follow. A large security vendor now treats agent oversight on the Mac as a product category, which confirms the need and raises the bar. And almost all of these are closed. Being fully open, with the permission watch as the center, is a position few of them hold.
+Two things follow. A large security vendor now treats agent oversight on the Mac as a product category, which confirms the need and raises the bar. And while some of these tools are open source (for example sentinel-mac and Sightglass here, and Flowlight above), many are not. 16x Sight's position is to be fully open, with the permission watch at its center.
 
-Also note the signal in Apple's own developer forum: a current thread asks for the Endpoint Security entitlement for a tool that detects "autonomous / AI-like activity" ([forum tag](https://developer.apple.com/forums/tags/endpointsecurity)). Others are building toward the same idea.
+Apple's developer forum shows the same direction: a thread there at the time of writing asks for the Endpoint Security entitlement for a tool that detects "autonomous / AI-like activity" ([forum tag](https://developer.apple.com/forums/tags/endpointsecurity)). Others are building toward the same idea.
 
 ## 4. Why now: the threat picture
 
@@ -110,10 +114,10 @@ Also note the signal in Apple's own developer forum: a current thread asks for t
 
 What this means for requirements: the common pattern is *read something sensitive, then send it somewhere new*. That is why the product centers on actor attribution (who), first-seen destinations (where), and, once Endpoint Security is available, the link between a sensitive read and the connection that follows.
 
-## 5. What we cannot see, stated plainly
+## 5. What the product will not be able to see, stated plainly
 
-- **Content.** Most traffic is encrypted. Without the optional inspection planned for later, we see who talked to whom and how much, not what was said.
-- **Some names.** Encrypted DNS, Encrypted Client Hello and connections to bare addresses hide the host name. Shared CDNs blur which service a connection belongs to. Flowlight lists the same limits.
+- **Content.** Most traffic is encrypted. Without the optional inspection planned for later, Sight sees who talked to whom and how much, not what was said.
+- **Some names.** Encrypted DNS, Encrypted Client Hello and connections to bare addresses hide the host name. Shared CDNs blur which service a connection belongs to. These limits come from how the traffic is sent, not from one tool, so other monitors that do not decrypt traffic meet them too.
 - **Inside a proxy or a VM.** Traffic from a sandbox proxy, a container runtime or a virtual machine appears as the proxy or VM process.
 - **Cloud-run agents.** An agent running on a vendor's servers does not touch this Mac.
 - **Intent.** Signals show that something is unusual. They do not prove it is malicious.
@@ -133,4 +137,4 @@ What this means for requirements: the common pattern is *read something sensitiv
 
 The word "oversight" describes what the product gives the person, and is used that way in the vision. It is not used as a name: Objective-See publishes a Mac tool called OverSight that alerts on microphone and camera use (**Verify** it is still current; it is also prior art for PER-3).
 
-Still to do: a proper trademark check before any public use.
+The name is used publicly before a trademark check, as an accepted risk (`../decisions.md` #3). A proper trademark check is still to do.

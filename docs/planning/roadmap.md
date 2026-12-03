@@ -1,15 +1,17 @@
 # 16x Sight — roadmap and plan
 
-How the product in `../product/PRD.md` gets built, in what order, and where a human has to step in. Tickets are in `backlog.md`.
+How the product in `../product/PRD.md` gets built, in what order, and where a human has to step in. Tickets are in `backlog.md`. Decisions referred to by number are in `../decisions.md`.
+
+As of December 2026 the design is finished and M0 has started. No milestone is complete and no app exists yet.
 
 ## 1. Approach
 
 - **Useful from the first milestone.** M1 ships a real menu bar monitor that needs no permissions. Each later milestone adds one capability end to end, from collection to screen.
 - **Riskiest things first.** Seven short spikes in M0 answer the questions that could change the architecture, before any of it is built on.
 - **Watch before control.** The filter observes for a whole milestone (M2) before it is allowed to stop anything (M3). Recorded sessions from M2 become the test data for M3's thresholds.
-- **Design first.** The owner has chosen to complete the design pass in Claude Design (playbook P0 to P15 in `../design/claude-design-guide.md`) before feature work starts, so every UI ticket has an approved artboard to build from. Work that does not depend on screens (the entitlement request, the spikes, the project skeleton) can run alongside it.
-
-- **Open by default.** The repository is expected to become public at the end of M1. From the first commit, everything is written as if a stranger will read it (`../product/open-source.md`).
+- **Design first.** The owner chose to complete the design pass in Claude Design (playbook P0 to P15 in `../design/claude-design-guide.md`) before feature work, so every UI ticket has an approved artboard to build from. That pass closed on 3 December 2026 (decision #5). The final design is in `../design/handoff/`.
+- **Nothing from Apple first.** What works without a paid developer account or an Apple-granted entitlement is built and shipped first. The network filter, Endpoint Security and the root helper sit behind a provider seam, so they can be added later without reshaping the app (decision #4). Spike S7 decides what M2 can show before a developer account exists.
+- **Open by default.** The repository is public from the start, as a pre-alpha (decision #1). The rest of the going-public checklist in `../product/open-source.md` §14 is due by the end of M1. Everything is written for a stranger to read.
 
 ## 2. Milestones
 
@@ -27,7 +29,7 @@ Estimates assume one senior engineer directing Claude Code full time and one per
 
 Rough calendar: Alpha about one month in, Beta 1 at two, Beta 2 at three, 1.0 at five to six. M5's file insights can slip to a point release without holding 1.0 if Apple's entitlement is late.
 
-Design: the whole playbook (P0 to P15) runs before M1's UI tickets, and its time is not included in the estimates above. The design phase closes when `HANDOFF.md` §4 is filled in and the owner has approved the artboards. If a spike later changes what a screen can show, the affected artboards go back through design before their tickets start.
+Design: the whole playbook (P0 to P15) runs before M1's UI tickets, and its time is not included in the estimates above. The design phase closed on 3 December 2026, when the owner accepted the handoff as final (decision #5; record in `../../HANDOFF.md` §4). If a spike later changes what a screen can show, the affected artboards go back through design before their tickets start.
 
 ## 3. Spikes (M0)
 
@@ -38,7 +40,7 @@ Each produces a short report in `docs/engineering/spikes/` that answers its ques
 | **S1** | Content filter end to end on macOS 26 and 27 in watch-only mode. Activation experience. Is the audit token present for all flows (browsers, helpers)? Host name coverage. Are loopback flows seen? Do flow reports give byte counts? Cost of data verdicts on throughput. What exactly happens on crash and hang. Coexistence with another content filter. Sandbox requirement and where the extension may write | The whole product stands on this | 4 days |
 | **S2** | Which temperatures, fan speeds, power and GPU figures can be read without root on current Apple silicon, per chip generation we can test | Decides VIT-6 and VIT-7 scope and whether the helper is needed earlier | 2 days |
 | **S3** | Capture path A (helper, BPF, `pktap`) against path B (packet-level filter). Can A be done without private headers? Is per-process filtering in the helper practical? | Decides M4's architecture | 2 days |
-| **S4** | Endpoint Security: file the entitlement request on day one. In parallel, evaluate `eslogger` as an interim source and whether it is acceptable to ship | Longest external lead time | 1 day plus waiting |
+| **S4** | Endpoint Security: file the entitlement request as soon as a developer account exists. In parallel, evaluate `eslogger` as an interim source and whether it is acceptable to ship | Longest external lead time | 1 day plus waiting |
 | **S5** | The 16-cell meter at true size on macOS 27 menu bars (light, dark, tinted, overflow behavior). CPU and energy cost of a one-second redraw | The signature element has to be legible and cheap | 1 day |
 | **S7** | Observation without entitlements. With no developer account and nothing granted by Apple: which connections can be listed per process, with which details (remote address, host name, byte counts) and at what cost? Which permission grants, startup items and listening sockets can be read, and what does each need from the person (nothing, or Full Disk Access)? What is missed compared with the content filter | Decides what the product can show before a developer account exists, and the shape of the provider seam the gated capabilities plug into | 2 days |
 | **S6** | Permission watch. Which permission changes does Endpoint Security report, and what does it miss? Can grants that existed before install be read? Can microphone, camera and screen-capture use be attributed to an app? How do programs inherit permissions from the app that started them? Run with `eslogger` until the entitlement arrives | Decides how much of PER-1 to PER-8 is real, and what the coverage table says | 2 days |
@@ -49,16 +51,17 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 
 | Gate | Who | When |
 |---|---|---|
-| Apple Developer Program membership, team ID, bundle identifiers | Owner | Before M0-01 |
+| Apple Developer Program membership, team ID, bundle identifiers | Owner | Not yet. The plan does not wait on it (decision #4); M0-01 builds with a working bundle identifier (decision #13). Needed before S1 and anything signed |
 | Enable Network Extension and System Extension capabilities on the App IDs; create Developer ID certificates and profiles | Owner | Before S1 |
-| File the Endpoint Security entitlement request, with a written justification | Owner | M0, day one |
+| File the Endpoint Security entitlement request, with a written justification | Owner | As soon as the developer account exists |
 | A dedicated test Mac or macOS virtual machine for anything involving the filter | Owner | Before S1 |
 | Approving the system extension, the filter and the helper in System Settings during testing | Whoever is at the test Mac | Every clean install |
 | Collecting real fingerprints of installed agents with the probe tool | Engineer | M2-03 |
 | Signing keys for app updates and registry files, kept outside the repository | Owner | Before M6 |
 | Notarization credentials | Owner | Before M6 |
-| Have the name checked for trademark conflicts; give the legal name of the copyright holder | Owner | Before the repository opens |
-| GitHub organization, security and conduct contact addresses, funding channel | Owner | Before the repository opens |
+| Have the name checked for trademark conflicts | Owner | Open. The name is used publicly before the check, as an accepted risk (decision #3) |
+| Legal name of the copyright holder | Owner | Done: "Copyright 2026 Muhammad Naveed" (decision #2) |
+| GitHub organization, security and conduct contact addresses, funding channel | Owner | The repository is under the owner's account for now (decision #8). Security reports go through GitHub's private vulnerability reporting (decision #14). The conduct contact is due by the end of M1 (decision #1). Funding channel open |
 | Remaining decisions in PRD §12 | Owner | Before M3 |
 | Usability sessions with non-technical participants (the five-second and Owner tests) | Design | After M2 and after M3 |
 
@@ -69,7 +72,7 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 - **Never test the filter on the development machine.** Build there; install and run on the test Mac.
 - **Stop and ask** when a ticket would need a human gate, a new third-party dependency, a new entitlement, or a change to a requirement.
 - **Spike reports and decisions are written down** in `docs/engineering/` as part of the ticket that produced them.
-- **Write for the public.** Code comments, commit messages and docs are read by strangers once the repository opens. No private notes, no secrets, nothing that only makes sense inside this pack.
+- **Write for the public.** The repository is public, so code comments, commit messages and docs are read by strangers. No private notes, no secrets, nothing that only makes sense inside this pack.
 - **UI tickets name their artboards.** Build natively from the Claude Design frames and notes; compare at the same size in light and dark before closing.
 
 ## 6. Risks
@@ -83,9 +86,9 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 | R5 | Attribution gaps (missing audit tokens, proxies, containers) | Medium | Medium | Measure in S1; show "unattributed" as such; never guess an actor |
 | R6 | Performance overhead on large transfers from mid-flow observation | Medium | Medium | Measure in S1; fall back to outbound-only observation |
 | R7 | Competitors ship the same integration first | Medium | Medium | Lead with the two things that are hard to copy quickly: comprehension at 1× and actor-level sessions. Ship M1 and M2 early and learn from users |
-| R8 | The product is itself attacked or distrusted | Low | Severe | Security rules in `security-privacy.md`; no telemetry; consider open-sourcing registry and knowledge base; disclosure policy before beta |
+| R8 | The product is itself attacked or distrusted | Low | Severe | Security rules in `security-privacy.md`; no telemetry; registry and knowledge base open like the rest of the repository, with reviewed contributions; private vulnerability reporting from the start (decision #14) |
 | R9 | Non-technical users still do not understand it | Medium | High | Usability sessions are gates, not nice-to-haves; copy guide is enforced in review |
-| R10 | Name conflict | Low | Medium | "16x Sight" passed a quick search on 3 December 2026. Trademark check before public use. The name is a single constant in code |
+| R10 | Name conflict | Low | Medium | "16x Sight" passed a quick search on 3 December 2026. The name is used publicly before a trademark check, as an accepted risk (decision #3); the check is still to do. The name is a single constant in code |
 | R11 | macOS 28 beta (June 2027) changes extension or menu bar behavior | Medium | Medium | Budget a week in summer 2027 for the beta cycle |
 | R12 | Conflict with other filters or VPNs on users' machines | Medium | Medium | Test matrix in S1 and M6: Little Snitch, LuLu, a corporate filter, two common VPN clients |
 | R13 | Impersonation: a fork or a look-alike download passes itself off as 16x Sight | Medium | Severe | Signed, notarized releases with published provenance; one official download location stated in the README; the name is not licensed to forks |

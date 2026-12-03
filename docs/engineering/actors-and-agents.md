@@ -1,6 +1,8 @@
 # Actors, agents and sessions
 
-How 16x Sight decides who is behind a process, a connection or a file read. This is the part of the product that others do least well, and everything else (sentences, scopes, the ledger) depends on it. Requirements: ACT-1 to ACT-9.
+How 16x Sight will decide who is behind a process, a connection or a file read. Everything else (sentences, scopes, the ledger) depends on it. Requirements: ACT-1 to ACT-9.
+
+This is the planned design. None of it is built yet.
 
 ## 1. Model
 

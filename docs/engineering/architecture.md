@@ -2,6 +2,8 @@
 
 Target: macOS 26 and later, Apple silicon, Swift 6, SwiftUI with AppKit where needed, Developer ID distribution. Items marked **Verify** are assumptions to confirm in the M0 spikes (`../planning/roadmap.md` §3). Platform sources are in `../product/landscape.md` §2.
 
+This is the planned design. None of it is built yet, and the spikes may change it.
+
 ## 1. Processes
 
 ```
@@ -36,6 +38,8 @@ Target: macOS 26 and later, Apple silicon, Swift 6, SwiftUI with AppKit where ne
 | Endpoint Security extension (M5) | Root, system extension | When enabled | Process, file and permission-change events |
 
 Through M3 there are only two processes: the app and the network filter. Keep it that way as long as possible.
+
+The network filter, the helper and the Endpoint Security extension all need a paid Apple developer account, and Endpoint Security also needs an entitlement Apple grants on request. What needs nothing from Apple is built first. Each gated capability sits behind a provider seam, an interface the app reads from, so it can be added later without reshaping the app, and the app stays honest and useful without it (`../decisions.md` #4). Spike S7 measures what can be observed with no entitlement and proposes the shape of that seam.
 
 ## 2. Why this shape
 

@@ -64,7 +64,7 @@ Outside the scope, permanently:
 
 - **A guard has to be inspectable.** A tool that sees every connection and runs with system privileges is itself a large grant of trust. Asking people to make that grant blind would repeat the problem the product exists to solve. The code, the data files and the build process are in plain sight too.
 - **The knowledge improves faster in the open.** Recognizing agents and naming services is a community-sized job.
-- **We are our own first users.** 16xBrains runs 16x Sight while building its other apps and services, to check what its own products do before anyone else has to ask.
+- **We are our own first users.** 16xBrains will run 16x Sight while building its other apps and services, to check what its own products do before anyone else has to ask.
 - **It keeps up better.** The product depends on what Apple allows. When macOS changes, people who rely on the product can see what broke and help fix it.
 - **Trust is the return.** If people value it, they can support it. If nobody pays, the work still earns the standing that later 16xBrains products will rest on.
 

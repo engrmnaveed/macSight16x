@@ -1,6 +1,6 @@
 # 16x Sight — backlog
 
-Work in order within a milestone. M0 to M2 are written as tickets. M3 to M6 are outlined and get the same treatment when the milestone before them is under way.
+Work in order within a milestone. M0 to M2 are written as tickets. M3 to M6 are outlined and get the same treatment when the milestone before them is under way. As of December 2026, M0 has started and no ticket is complete.
 
 Each ticket: what to build, **Refs** (requirements, artboards, docs), and **Done when** (checks that must pass). "Test Mac" means the dedicated machine or VM, never the development machine.
 
@@ -41,7 +41,7 @@ Done when: `spikes/S3-capture.md` recommends one, with a working fragment that p
 **M0-11 Safety notes.** `Scripts/README.md`: how to set up the test Mac or VM, how to remove the filter by hand if the network breaks, how to reset extension approvals.
 Done when: someone else can follow it cold.
 
-**M0-12 Open-source scaffolding.** `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue forms, pull request template, and `CODEOWNERS` that requires maintainer review for the filter, helper and extension paths. `LICENSE` with the unmodified Apache-2.0 text from apache.org, `NOTICE` with the copyright holder's legal name (human gate), and a CI check that every source file carries the SPDX header.
+**M0-12 Open-source scaffolding.** `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue forms, pull request template, and `CODEOWNERS` that requires maintainer review for the filter, helper and extension paths. `LICENSE` with the unmodified Apache-2.0 text from apache.org, `NOTICE` with the copyright holder's legal name (decided: `../decisions.md` #2), and a CI check that every source file carries the SPDX header.
 Refs: open-source.md §5, §8, §11; OSS-6. Done when: each file follows the plan, the contacts are placeholders clearly marked for the owner to fill, and CI runs on a pull request from a fork with no access to secrets.
 
 **M0-13 Demo mode.** A `SightDemo` package that provides every data source the interface needs from fixtures built on the sample data in `copy-guide.md` §8, selected by a launch argument. No extension, helper or permission involved.
@@ -97,7 +97,7 @@ Refs: E1, E2, BAR-4.
 **M1-17 Alpha hardening.** Measure NFR-1 and NFR-2. Accessibility pass on everything built so far. Fix what fails.
 Done when: figures are recorded in `docs/engineering/measurements.md`.
 
-**M1-18 Public README and build guide.** Write the public README to the blueprint, with screenshots from demo mode, the permissions table, the limits section and a build-from-source guide that says what works without an Apple developer account. Move this pack's index to `docs/README.md`.
+**M1-18 Public README and build guide.** Write the public README to the blueprint, with screenshots from demo mode, the permissions table, the limits section and a build-from-source guide that says what works without an Apple developer account. The pre-alpha README written before the first push is the starting point; this pack's index already lives in `docs/README.md`.
 Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen the project builds and runs demo mode from a clean clone by following it, and every claim in the README is true of the Alpha build.
 
 ---

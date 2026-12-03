@@ -5,7 +5,7 @@
 | Product | **16x Sight** — a free, open-source 16xBrains product |
 | Model | Open source, no paid tier, voluntary support. License: Apache-2.0 (`open-source.md` §3) |
 | Platform | macOS 26 Tahoe and later, Apple silicon, direct distribution (Developer ID) |
-| Status | Draft 2, 3 December 2026: renamed, vision and open-source model added |
+| Status | Draft 2, 3 December 2026: renamed, vision and open-source model added. These are requirements for a product that is not built yet |
 | Companion docs | `VISION.md` (read first), `open-source.md`, `landscape.md` (research and sources), `../engineering/architecture.md`, `../planning/roadmap.md`, `../design/design-brief.md` |
 
 Requirement IDs (for example `NET-3`) are stable. The backlog and the design spec refer to them.
@@ -31,12 +31,12 @@ Control follows the same logic. Each actor gets a **scope** (what it may reach).
 
 **Machines changed faster than the tools that watch them.** Four shifts:
 
-- **Speed.** An agent session can start dozens of short-lived processes and contact a dozen services in a minute. A per-connection allow/deny popup, the classic outbound firewall model, cannot be answered thoughtfully at that pace, so people click Allow or switch the tool off.
+- **Speed.** An agent session can start dozens of short-lived processes and contact a dozen services in a minute. A per-connection allow/deny popup, the classic outbound firewall model, is hard to answer thoughtfully at that pace. The easy answers are to click Allow or to switch the tool off.
 - **Delegated access.** People hand agents and bots their shells, repos, cloud credentials, mailboxes and chat accounts, then lose track of what was granted. Published incidents in 2025–2026 show prompt injection through repos, issues and web pages being used to run commands and exfiltrate credentials, and self-hosted bots left reachable from the internet (see `landscape.md` §4).
-- **Attribution.** Activity Monitor shows volume without destination. Per-app firewalls show the app, but a `curl` started by an agent looks the same as one typed by a person.
+- **Attribution.** Activity Monitor shows volume without destination. A classic per-app firewall shows the program that connected, so a `curl` started by an agent can look the same as one typed by a person. Some newer tools attribute activity to agents (`landscape.md` §3).
 - **Permission is checked once.** macOS asks before an app gets the camera, the disk or control of the computer. After the yes there is no built-in account on the Mac of what the app did with it; Apple documents its App Privacy Report for iPhone and iPad (`landscape.md` §2). A permission given in a hurry stays in force and out of sight, and anything started from an app that holds one shares it.
 
-**Existing tools each cover one slice** (details in `landscape.md` §3): iStat Menus and Stats cover vitals; Little Snitch, LuLu and Outbound cover per-app firewalling; Flowlight covers agent network tracing; ACTVT and Agent Activity Monitor cover agent sessions next to hardware load; Wireshark covers packets for specialists. None joins vitals, actor-level attribution, an access inventory and scoped control in one calm product that a non-specialist can read.
+**Existing tools each focus on part of this** (details and sources in `landscape.md` §3): iStat Menus and Stats on vitals; Little Snitch, LuLu and Outbound on per-app firewalling; Flowlight on agent network tracing; ACTVT and Agent Activity Monitor on agent sessions next to hardware load; Wireshark on packets, for specialists. In our survey of December 2026 we did not find one that joins vitals, actor-level attribution, an access inventory and scoped control in a single product written for a non-specialist.
 
 ## 3. Users
 
@@ -94,7 +94,9 @@ Jobs to be done, in priority order:
 | **1.0** (M4–M6) | 16× inspector and capture, access ledger, permission watch, hardening, updates | Public |
 | **Later** | Decrypted inspection of opted-in agent sessions, on-device AI summaries, fan control, team scope files, map view | — |
 
-The repository is recommended to open to the public at the end of M1 (`open-source.md` §2).
+None of these releases exists yet. The repository is public from the start, as a pre-alpha (`../decisions.md` #1).
+
+What needs nothing from Apple is built first. Capabilities that need a paid developer account or an Apple-granted entitlement (the network filter system extension, Endpoint Security, the root helper) sit behind a provider seam, so they can be added later without reshaping the app (`../decisions.md` #4). Spike S7 decides how much of Beta 1 can be delivered before a developer account exists.
 
 ## 7. Functional requirements
 
@@ -307,14 +309,15 @@ Full register in `../planning/roadmap.md` §6.
 
 | # | Decision | State |
 |---|---|---|
-| 1 | Product name | **Decided: 16x Sight.** A trademark check is still needed before public use |
+| 1 | Product name | **Decided: 16x Sight.** Used publicly before a trademark check, as an accepted risk; the check is still to do (`../decisions.md` #3) |
 | 2 | Model | **Decided: free and open source, voluntary support only** |
 | 3 | Sequence | **Decided: design first, then build** |
 | 4 | License | **Decided: Apache-2.0** for the whole repository (`open-source.md` §3) |
-| 5 | When the repository opens | Open. Recommended: end of M1 |
-| 6 | Contribution terms | Open. Recommended: Developer Certificate of Origin sign-off, no separate agreement |
+| 5 | When the repository opens | **Decided: public from the start**, as a pre-alpha (`../decisions.md` #1) |
+| 6 | Contribution terms | **Decided: Developer Certificate of Origin** sign-off on every commit, no separate agreement (`../decisions.md` #12) |
 | 7 | Minimum system | Recommended: macOS 26, Apple silicon only |
 | 8 | Distribution | Recommended: signed direct download, plus build from source |
-| 9 | Endpoint Security entitlement request | File now. The permission watch depends on it |
+| 9 | Endpoint Security entitlement request | File as soon as a developer account exists. The permission watch depends on it |
 | 10 | Telemetry | **Decided: none.** Optional crash reports, off by default, are the only exception to consider |
 | 11 | Claims and conduct | **Decided:** a helper that gives better oversight; never claims abuse is impossible; nothing hidden; watches software, never people; no paid tier or paid labels |
+| 12 | Capability order | **Decided:** what needs nothing from Apple is built first; gated capabilities sit behind a provider seam (`../decisions.md` #4) |

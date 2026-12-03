@@ -1,6 +1,8 @@
 # Policy engine: scopes, signals and verdicts
 
-How 16x Sight decides what happens to a connection. Requirements: SCP-1 to SCP-14. The design goal is a firewall that almost never asks, and that can always say why.
+How 16x Sight will decide what happens to a connection. Requirements: SCP-1 to SCP-14. The design goal is a firewall that almost never asks, and that can always say why.
+
+This is the planned design. None of it is built yet, and the scoring values in §4 are starting points to be tuned.
 
 ## 1. Inputs and outputs
 
@@ -27,7 +29,7 @@ First match wins.
 6. **Outside scope, or no scope:**
    - Mode **Lockdown** → Stop.
    - Mode **Guard** → score the signals (§4) and map the score to Pass, Note or Hold. For an agent with a scope, the scope's "when something new comes up" setting can raise the floor to Hold or Stop.
-7. **Person-driven apps and system actors** in Guard have no scope by default: Pass, with first-seen destinations recorded but not queued. People did not ask us to police Safari.
+7. **Person-driven apps and system actors** in Guard have no scope by default: Pass, with first-seen destinations recorded but not queued. The person is already driving those apps, so reviewing each new site a browser visits would only add noise.
 
 ## 3. Scopes
 

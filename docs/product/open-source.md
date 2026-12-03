@@ -1,8 +1,10 @@
 # 16x Sight — open-source plan
 
-How the project is run in the open. It is written for the owner (decisions in §2), for the lead agent (what to prepare and when), and as the source for the public documents on GitHub. The reasons for being open are in `VISION.md` §5.
+How the project is run in the open. It is written for the owner (decisions in §2), for the maintainers and the agents working on the project (what to prepare and when), and as the source for the public documents on GitHub. The reasons for being open are in `VISION.md` §5.
 
-This is not legal advice. The license and trademark points need a qualified review before the repository opens.
+The repository is public from the start, as a pre-alpha (`../decisions.md` #1). No app exists yet. Where this plan describes the product, it describes what is planned.
+
+This is not legal advice. The license and trademark points still need a qualified review. The trademark check is open (§2).
 
 ## 1. Position
 
@@ -16,17 +18,19 @@ Decided by the owner on 3 December 2026:
 
 Being open also helps with the product's dependence on Apple. When macOS changes an interface the product relies on, anyone affected can see the breakage and send the fix, and the public-interest case for the entitlements is easier to make.
 
-## 2. Decisions still open
+## 2. Decisions
 
-| # | Decision | Recommendation |
+Numbers in the last column refer to the project's record in `../decisions.md`.
+
+| # | Decision | State |
 |---|---|---|
-| 1 | When the repository opens | At the end of M1, when there is a working app and real screenshots. Develop in private until then |
-| 2 | Contribution terms | Developer Certificate of Origin sign-off on every commit. No separate contributor agreement: the license already sets the terms for contributions |
-| 3 | Where it lives | A 16xBrains organization on GitHub, repository named after the product |
-| 4 | Funding channel | GitHub Sponsors on the organization. Decide before going public so the README can link it |
-| 5 | Contacts | One address for security reports, one for conduct reports. Both must be monitored |
-| 6 | Trademark | Check "16x Sight" before public use. Decide whether to register it |
-| 7 | Copyright holder | The legal name that goes in `NOTICE` and in file headers |
+| 1 | When the repository opens | **Decided: public from the start**, as a pre-alpha, after a readiness pass. The rest of the going-public checklist (§14) is due by the end of M1 (#1) |
+| 2 | Contribution terms | **Decided: Developer Certificate of Origin.** Every commit carries a `Signed-off-by` line (`git commit -s`). No separate contributor agreement: the license already sets the terms for contributions (#12) |
+| 3 | Where it lives | **Decided for now:** under the owner's GitHub account. Moving it to an organization later is a transfer, not a rewrite (#8) |
+| 4 | Funding channel | Open. Recommended: GitHub Sponsors. Until one is chosen, the README links none |
+| 5 | Contacts | Security reports: **decided**, GitHub's private vulnerability reporting. A security e-mail address is published only once a monitored one exists (#14). Conduct reports: open. The contact must be monitored |
+| 6 | Trademark | **Decided:** the name is used publicly before a trademark check, as an accepted risk (#3). The check is still to do. Whether to register the name is open |
+| 7 | Copyright holder | **Decided:** "Copyright 2026 Muhammad Naveed". `NOTICE` and the README credit 16x Sight as a 16xBrains project (#2) |
 
 ## 3. License: Apache-2.0
 
@@ -66,22 +70,26 @@ There is no private user data to keep closed, because none is collected.
 
 ## 5. What the public repository contains
 
+Because the repository is public from the start (`../decisions.md` #1), "first push" below means before the first commit reaches GitHub.
+
 | File | Purpose | Ready by |
 |---|---|---|
-| `README.md` | The front door. Blueprint in §6 | Going public |
-| `LICENSE`, `NOTICE` | The Apache-2.0 text, and the copyright and third-party notices | M0-12 |
-| `CONTRIBUTING.md` | How to build, test and propose a change. The lanes in §8 | M0-12 |
-| `SECURITY.md` | How to report a vulnerability privately, and what to expect | M0-12 |
-| `CODE_OF_CONDUCT.md` | Contributor Covenant, with a working contact | M0-12 |
-| `GOVERNANCE.md` | Who decides, and how (§12). One page | Going public |
-| `TRADEMARKS.md` | What forks and articles may and may not do with the name | Going public |
+| `README.md` | The front door. Blueprint in §6 | First push, as a pre-alpha README; to the full blueprint in M1 (M1-18) |
+| `LICENSE`, `NOTICE` | The Apache-2.0 text, and the copyright and third-party notices | First push (M0-12) |
+| `CONTRIBUTING.md` | How to build, test and propose a change. The lanes in §8 | First push (M0-12) |
+| `SECURITY.md` | How to report a vulnerability privately, and what to expect | First push (M0-12) |
+| `CODE_OF_CONDUCT.md` | Contributor Covenant, with a working contact | First push (M0-12) |
+| `GOVERNANCE.md` | Who decides, and how (§12). One page | First push |
+| `TRADEMARKS.md` | What forks and articles may and may not do with the name | First push |
 | `CHANGELOG.md` | Human-written, per release | First release |
-| `docs/` | This pack, reviewed for public readers | Going public |
+| `docs/` | This pack, reviewed for public readers. Index in `docs/README.md` | First push |
 | `.github/` | Issue forms, pull request template, `CODEOWNERS`, workflows | M0-12 |
 
 ## 6. README blueprint
 
 In this order. Keep it under about 250 lines and link out for depth.
+
+Until there is a build to show, the README follows this blueprint only as far as the truth allows: no screenshots, no install or build steps, and every capability labeled planned. Design mock-ups are never shown as if they were the product.
 
 1. **Name, one-line promise, one screenshot.** "Everything your Mac does, in plain sight." The Glance popover.
 2. **What it is.** Three sentences. Say "open source" and "everything stays on your Mac" here.
@@ -144,7 +152,7 @@ Be direct about Apple's requirements. They are the main surprise for contributor
 
 ## 11. Security reports
 
-- Private channel only: GitHub's private vulnerability reporting, plus the security address.
+- Private channel only: GitHub's private vulnerability reporting (`../decisions.md` #14). A security e-mail address is added only once a monitored one exists.
 - First response within three working days. A fix or a plan within thirty.
 - Coordinated disclosure, with credit to the reporter if they want it.
 - Published advisories for anything that affected a release.
@@ -171,15 +179,17 @@ Never:
 
 ## 14. Going-public checklist
 
-- [ ] `LICENSE` (unmodified Apache-2.0 text) and `NOTICE` present. SPDX headers on every source file.
-- [ ] No file in the repository derives from GPL-licensed code. Every dependency has a compatible license.
-- [ ] Name checked for conflicts. `TRADEMARKS.md` written.
-- [ ] History scanned for secrets and personal data. Start from a clean history if in doubt.
-- [ ] Every doc reviewed for a public reader: tone toward other products is factual, no internal notes remain.
-- [ ] README written to the blueprint, with real screenshots from demo mode.
+The repository is public from the start, as a pre-alpha (`../decisions.md` #1). The items marked *first push* are part of the readiness pass before the first commit reaches GitHub. The rest are due by the end of M1.
+
+- [ ] `LICENSE` (unmodified Apache-2.0 text) and `NOTICE` present. SPDX headers on every source file. *First push.*
+- [ ] No file in the repository derives from GPL-licensed code. Every dependency has a compatible license. *First push, and in every review after it.*
+- [ ] `TRADEMARKS.md` written. *First push.* Name checked for conflicts: still open; the name is used publicly before the check, as an accepted risk (`../decisions.md` #3).
+- [ ] History scanned for secrets and personal data. Start from a clean history if in doubt. *First push.*
+- [ ] Every doc reviewed for a public reader: tone toward other products is factual, no internal notes remain. *First push.*
+- [ ] A pre-alpha README that says plainly that nothing is built yet. *First push.* README written to the blueprint, with real screenshots from demo mode: by the end of M1.
 - [ ] A person who has never seen the project builds it from a clean clone by following the docs.
 - [ ] Security and conduct contacts tested by sending to them.
-- [ ] Private vulnerability reporting on. Branch protection and `CODEOWNERS` on.
+- [ ] Private vulnerability reporting on. Branch protection and `CODEOWNERS` on. *First push* (`../decisions.md` #9, #14).
 - [ ] CI green from a fork, with no access to secrets.
 - [ ] Ten issues labeled as good first contributions, most of them in the data lane.
-- [ ] The owner has read the README and signed off.
+- [ ] The owner has read the README and signed off. *First push, and again for the M1 README.*
