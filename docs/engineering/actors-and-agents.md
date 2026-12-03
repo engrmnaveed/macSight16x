@@ -11,7 +11,7 @@ Actor ──< Session ──< Process ──< Flow
   kind: app | agent | bot | system
 ```
 
-- A **process** is identified by `(pid, pidversion)` from its audit token, with its start time stored as a check. PIDs are reused; this pair is not.
+- A **process** is identified by its pid and its start time (`ProcessKey`, architecture §16.7). PIDs are reused; this pair is not. Every provider can produce it for every process through documented calls. The `pidversion` in a process's audit token is kept as a check where there is one: without the content filter the token can be read only for the person's own processes (spike S7 §4.9).
 - A **session** is one run of an agent: the agent's root process and every process descended from it.
 - An **actor** is the stable identity across sessions ("Claude Code"), from the registry or from the app bundle.
 - Person-driven apps and system services have an actor and no session.
@@ -22,7 +22,8 @@ Given a process key:
 
 1. **Cache.** If the process is already attributed, return it. Attribution is sticky: once a process belongs to a session it stays there even if its parent exits and it is re-parented to `launchd`.
 2. **Walk up.** Read the parent from `libproc`. For each ancestor, check whether it is already attributed (then inherit) or whether it matches the registry (then it is a session root). Stop at a match, at `launchd`, or after 32 steps.
-3. **No agent ancestor.** Attribute to the enclosing app bundle if there is one (helpers inside `Foo.app` belong to Foo), else to the responsible process if the system reports one (**Verify** availability of that interface), else to the executable itself, kind `app`. Apple-signed platform binaries with no bundle are `system`.
+3. **No agent ancestor.** Attribute to the enclosing app bundle if there is one (helpers inside `Foo.app` belong to Foo), else to the responsible process if a provider reports one, else to the executable itself, kind `app`. Apple-signed platform binaries with no bundle are `system`.
+   The responsible process is an optional input. Without the content filter or Endpoint Security, the system reports it only through an undocumented call, and only for the person's own processes. That call is not used (decision #15). In spike S7 (§4.9), 116 of 709 same-user processes were linked to their app by nothing else. Almost all were helpers that are part of macOS, and none held a connection to another machine when measured. The known case where it matters is an app that shows web content through the system's web engine: **Verify** in the traffic lab (M2-17). The content filter and Endpoint Security report the link through documented fields.
 4. **Record** path, name, signing ID, team ID, parent and start time on first sight.
 
 The walk is synchronous and bounded. It runs in the network filter at flow start and in the app's process scanner.
@@ -31,7 +32,7 @@ The walk is synchronous and bounded. It runs in the network filter at flow start
 
 | Case | What happens | Handling |
 |---|---|---|
-| Short-lived children (`curl`, `git`) | Gone before a periodic scan sees them | The filter attributes at flow start, when the process is necessarily alive. Processes that never touch the network are caught by the scanner (every two seconds) or, from M5, by Endpoint Security exec events |
+| Short-lived children (`curl`, `git`) | Gone before a periodic scan sees them. A scan every second saw 1 of 40 connections that were held for 20 ms, and 15 of 40 held for 300 ms (spike S7 §4.4) | The scanner watches each known session root with kqueue and looks at every child the moment it is forked. That caught 40 of 40 in the same test. It works for the person's own processes that descend from a watched one. Many children at once and deep process trees: **Verify** in the traffic lab (M2-17). With the filter on, attribution happens at flow start, when the process is necessarily alive. From M5, Endpoint Security reports every exec |
 | Re-parenting (`nohup`, daemonized children) | Parent becomes `launchd` | Sticky attribution from first sight. If first sight is after re-parenting, lineage is lost; Endpoint Security fixes this in M5 |
 | Terminal multiplexers | The ancestor is the `tmux` server, not the terminal app | Fine for session attribution (we stop at the agent). "Host app" falls back to "tmux" |
 | Agent sandbox with a network proxy | Child traffic leaves through the agent's proxy | Flow belongs to the session, tool unknown. Say "Claude Code" and not "a tool Claude Code ran" |
@@ -39,7 +40,7 @@ The walk is synchronous and bounded. It runs in the network filter at flow start
 | IDE agents | The IDE is one app with agent and human activity mixed | Actor kind `agent` for the IDE's agent helper processes where the registry can tell them apart; otherwise the IDE is an `app` with an "has an agent mode" note. **Verify** per product |
 | Agentic browsers and extensions | Same process serves human and agent browsing | Treated as `app` in 1.0, with a note in the registry. No per-tab attribution |
 | Remote agents over SSH | Run on another machine | Not visible. Only the SSH connection is |
-| PID reuse | A new process gets an old PID | Key includes `pidversion`; start time is compared on cache hits |
+| PID reuse | A new process gets an old PID | The key includes the start time. Where a provider has the audit token, its `pidversion` is compared as a check |
 
 ## 3. Registry
 

@@ -144,7 +144,7 @@ Each metric is a `MetricSource` with `capabilities()` and `sample()`. Sources de
 | Memory | Mach VM statistics, `sysctl` | Pressure from the kernel's pressure level |
 | Per-process CPU, memory, disk I/O, energy | `libproc` resource usage | Summed per session and actor (VIT-10) |
 | Disk space and I/O | Volume resource values, IOKit block storage statistics | S.M.A.R.T. through IOKit. **Verify** |
-| Network throughput | Interface counters (64-bit route sysctl) | Per-actor data comes from flows once the filter is on |
+| Network throughput | Interface counters (64-bit route sysctl) | Per-actor data comes from flows once the filter is on. Nothing documented gives network bytes per process (spike S7 §4.2) |
 | Battery and power | IOKit power sources and battery registry entry | |
 | Temperatures, fans, power rails | SMC and HID sensor services | Undocumented. Isolated in one file per source, behind capability checks. **Verify** per chip generation in spike S2 |
 | GPU | IOKit accelerator statistics | **Verify** |
@@ -230,7 +230,7 @@ Requirements PER-1 to PER-8. What can be observed is settled by spike S6. Source
 | Signal | Source | Notes |
 |---|---|---|
 | A permission is granted, changed or removed | Endpoint Security permission-change event, macOS 15.4 and later | Needs the entitlement. Reports changes from the moment the extension is running. Direct edits to the permissions database are reported not to produce an event |
-| Grants that existed before install | Reading the permissions database with Full Disk Access | Reported blocked on macOS 27. **Verify** in S6. If unavailable, the ledger starts at install and says so |
+| Grants that existed before install | Reading the permissions database with Full Disk Access | On macOS 27.2 the per-user database is no longer at its classic path. It sits in a protected system container, and opening it or the system database is refused to a program without Full Disk Access (spike S7 §4.7). Whether Full Disk Access reaches either file: **Verify** in S6 on the test Mac. If unavailable, the ledger starts at install and says so |
 | Protected files opened | Endpoint Security file events, limited to a watch list of protected locations | Mute everything outside the list to keep volume low |
 | Microphone and camera in use, and by which app | Device-in-use state plus attribution | **Verify** the attribution method in S6 |
 | Screen capture | **Verify** in S6 | Expected to be grant-only at first |
@@ -313,7 +313,7 @@ What a connection record holds:
 | `id`, `source`, `transport` | Plain values | Never |
 | `process` | `Observed<ProcessKey>` | The system reports no process for the flow |
 | `local`, `remote` | `Observed<Endpoint>` | The system has not reported the endpoint |
-| `direction` | `Observed<Direction>` | — |
+| `direction` | `Observed<Direction>` | Not in any planned provider. The sampling provider infers it |
 | `hostName` | `Observed<ObservedHostName>`: the name and the source it came from (§5.2) | Always in the sampling provider. In the filter, when the flow carries no name |
 | `bytes` | `Observed<ByteCounts>` | Always in the sampling provider |
 | `firstSeen`, `lastSeen` | `Date` | Never. They are sightings, and always true |
@@ -359,7 +359,7 @@ The planned tables, in `ProviderCapabilities+Planned.swift`:
 
 `ProcessCapabilities` has the same shape with two coverage tables, one for the person's own processes and one for everyone else's, because the sampling scanner can read less about other accounts: no working directory (S7 §4.9). The responsible process is `none` in the first tier (decision #15).
 
-`contradictions(in:)` on each capabilities type lists the facts where a record claims more than its provider's table allows: a value for a fact the table says is `none`, an exact start from a sampled provider, a name from a source the provider does not have. Every provider's tests run its records through it.
+`contradictions(in:)` on each capabilities type lists the facts where a record claims more than its provider's table allows: a value for a fact the table says is `none`, an exact start from a sampled provider, a name from a source the provider does not have. A provider's tests run its records through it (M0-13, M2-00).
 
 Enforcement is a capability, not a provider. Everything in M3 that holds or stops a connection checks `canEnforce` first. Where it is false, policy can still be authored and shown as "would have been held".
 
