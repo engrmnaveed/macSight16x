@@ -59,6 +59,9 @@ Refs: `spikes/S7-no-entitlement.md` §7 and §9, decisions #4 and #15, architect
 **M0-17 Seam follow-up.** Rename the coverage level `none` to `unavailable` (`../decisions.md` #18). Move the tests of the shared observation types into `SightCoreTests`. `ConnectionID` adopts `TypedIdentifier` from M0-07. `.claude/rules/swift.md` says that `Optional` means "there is none" and that unknown is `Observed`.
 Refs: decisions #18, architecture §16. Done when: `Scripts/check` passes and no behavior has changed.
 
+**M0-18 Sample hosts on reserved names.** The copy guide's sample data uses two made-up hosts under `.net` and `.io`, which a stranger can own: `drop-example.net` and `toolchain-example.io`. Replace them with names under the reserved `.example` domain in `copy-guide.md`, `screen-spec.md`, `design-outcome.md` (with a line saying the frames show the old names) and the `SightDemo` fixtures. The design frames are not edited.
+Refs: decisions #27, architecture §15.1. Done when: no made-up host outside the reserved domains is left outside `docs/design/handoff/*.html`, and the test that checks the fixtures against the copy guide passes.
+
 ---
 
 ## M1 — Vitals
@@ -106,6 +109,9 @@ Done when: figures are recorded in `docs/engineering/measurements.md`.
 **M1-18 Public README and build guide.** Write the public README to the blueprint, with screenshots from demo mode, the permissions table, the limits section and a build-from-source guide that says what works without an Apple developer account. The pre-alpha README written before the first push is the starting point; this pack's index already lives in `docs/README.md`.
 Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen the project builds and runs demo mode from a clean clone by following it, and every claim in the README is true of the Alpha build.
 
+**M1-19 Vitals in demo mode.** `SightDemo` serves the copy guide's sample vitals (§8) through the `MetricSource` protocol from M1-01, on the demo clock, so every vitals screen runs in demo mode. Starts once M1-01 is merged.
+Refs: OSS-2, architecture §6 and §15.1, decisions #27. Done when: a test checks the fixtures against the copy guide's vitals line, and the app in demo mode reads no sensor or counter of the Mac it runs on.
+
 ---
 
 ## M2 — See
@@ -114,6 +120,7 @@ Spike S7 changes this milestone's order: a first tier that needs nothing from Ap
 
 **M2-00 Sampling connection provider.** `libproc` passes and kqueue child tracking behind the provider seam, with its capabilities report: the person's own software, addresses without names or sizes, watch-only. Its tests run every record through `contradictions(in:)`.
 Refs: S7 §4, §7, §8; decisions #15. Done when: the S7 gap and fork-watch loads reproduce inside stated floors, every gap in observation is recorded as an event, and the cost is inside NFR-1.
+Settle first, from what the demo provider met (M0-13): an `.ended` event carries no byte counts, so a provider has to send `.updated` before every close; and a subscriber that joins late gets no earlier history, which the store has to supply.
 
 **M2-01 Filter extension, watch-only.** Production target from the S1 spike. Activation and deactivation flow in the app, state machine for every activation outcome. Compiled with `SIGHT_WATCH_ONLY=1`.
 Refs: NET-1, ONB-2, architecture §5. Done when: a clean install on the test Mac reaches "watching" through the guided flow, and every failure path shows a specific message.
@@ -177,6 +184,7 @@ Refs: OSS-4, open-source.md §8. Done when: a pull request with a malformed or u
 
 Policy model and compiler · evaluator with table and property tests · decision table push and persistence · modes · presets · learning summary and Guard opt-in · mid-flow observation for agent flows · hold lifecycle and C1 · review queue B14 with undo · scope editor B15 · pause and freeze, C4 · notifications C2 and digest C3 · classic rules, import and export · replay-test harness on M2 recordings · remove watch-only from release configurations · Settings E3 and E4.
 Refs: `policy-engine.md`, SCP-1 to SCP-12, EXP-4.
+From M0-13: the connection record has no field for bytes that were attempted and held, so a held upload shows 0 sent. The hold lifecycle adds it.
 
 ## M4 — Inspect (outline)
 

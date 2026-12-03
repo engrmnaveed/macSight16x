@@ -224,3 +224,10 @@ Added after the record above, which is left as written.
 - B6, C4, C5 and F3: the Apps and macOS disclosure rows are drawn at 40 px, and B7 and X3 draw the Talked to ledger rows at 30 px. Neither is a token.
 - Sample data: B6, C4 and C5 give Codex the "Coding agent scope" with 8 services and Cursor 9, while B14 and F6 give Codex the Model only preset with 2 services and Cursor 8.
 - `tokens.json` still lists links in the usage note of `accent`, while the design draws text links in `ink` with an underline.
+
+**Differences found while building demo mode (M0-13).** Demo mode follows `../copy-guide.md` §8 in each case:
+
+- B9 gives Codex a new address that was stopped, while §8 says Codex reached no new service.
+- B6 says 12 apps, while §8 names five.
+- B9 lists Postgres under "Your own services", while §8 says "This Mac only".
+- §8 counts 14 services for Claude Code and names eight (B8 says "8 of 14"). Demo mode fills in the other six as "Sample service" on reserved names.

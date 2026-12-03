@@ -43,7 +43,7 @@ Rules of order:
 - No UI ticket starts until its artboards are marked approved in §4.
 - Spikes before features. Their answers can change the architecture.
 - The network filter observes for a whole milestone before it may stop anything.
-- A milestone's exit criteria are met before the next milestone's feature work begins.
+- A milestone's exit criteria are met before the next milestone's feature work begins. One exception: while a milestone's remaining tickets wait on a human gate, tickets of the next milestone that depend only on merged work may start (`docs/decisions.md` #24). Nothing that depends on an open spike starts early.
 - `main` is protected. Everything reaches it by a pull request the lead has reviewed. Worker agents never push to `main`.
 - The repository is public. Nothing is committed that would be a problem in front of a stranger.
 - What needs nothing from Apple is built first. Capabilities that need a developer account or a granted entitlement sit behind a provider seam (`docs/decisions.md` #4).
@@ -56,7 +56,7 @@ Last updated: 4 December 2026.
 |---|---|
 | Documentation pack | Written and reviewed for a public reader. Not yet reviewed line by line by the owner |
 | Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec, copy guide and tokens updated to match (P15) |
-| Code | The skeleton builds and is checked by `Scripts/check`, which continuous integration runs on every pull request (M0-02). Merged so far in M0: the provider seam (M0-16, M0-17), the token pipeline (M0-06), core types and formatting (M0-07). Spikes S2, S5 and S7 are done. The logging facade (M0-08) is in review. M0 under way |
+| Code | The skeleton builds and is checked by `Scripts/check`, which continuous integration runs on every pull request (M0-02). Merged so far in M0: the provider seam (M0-16, M0-17), the token pipeline (M0-06), core types and formatting (M0-07), the logging facade (M0-08) and demo mode for connections and processes (M0-13). Spikes S2, S5 and S7 are done. The M0 tickets still open wait on the test Mac or the developer account, so M1 has started with the sampler framework (`docs/decisions.md` #24) |
 | Repository | `github.com/engrmnaveed/macSight16x`, public. First push 4 December 2026. `main` is protected: pull requests only, linear history, license-header check required (`docs/decisions.md` #16) |
 | Rule files | In `.claude/rules/` |
 | Decisions | Recorded in `docs/decisions.md` |
@@ -185,7 +185,7 @@ Signs of drift. Stop and correct when you see one:
 - Code that resembles a GPL-licensed project's source.
 - Wording that promises protection the product cannot deliver ("blocks all", "impossible", "fully secure").
 - The product acting as the authority: granting, overriding the person, or imitating a system prompt.
-- Work on the next milestone before this one's exit criteria are met.
+- Work on the next milestone before this one's exit criteria are met, outside the exception in §2.
 - A worker stating that something works without showing it.
 
 At each milestone exit: run the exit criteria, apply the vision test to the running build, record the measurements, update §3, and send Naveed a milestone report with a go or no-go request.
