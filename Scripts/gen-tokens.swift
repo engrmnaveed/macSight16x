@@ -13,6 +13,8 @@
 // - `{name}` aliases are resolved, chains included. An unknown alias or a cycle is an error that names the token.
 // - An `increaseContrast` entry gives a color high-contrast variants. An alias there names the other token's
 //   standard value. A color without an entry keeps its standard value when Increase Contrast is on.
+// - Every text from tokens.json that reaches a generated file is checked against a strict rule first, and the
+//   generator stops with an error that names the token when one fails. Error messages escape what they quote.
 // - The same tokens.json always gives byte-identical files: JSON order, no dates, no absolute paths.
 // - Names follow the rule in docs/design/design-system/README.md §11.
 //
@@ -109,8 +111,29 @@ struct DimensionEntry: Decodable, Named {
 
 // MARK: - Resolved tokens
 
+// Every string in these types that comes from tokens.json is checked before it gets here, because it is written
+// into Swift source, a doc comment, JSON or a file name: names by `swiftNames`, usage texts by `checkedUsage`, group
+// names by `checkGroupName`, families against TypeStyle.Family, colors by `RGBA(hex:)`, lengths by `pixels`.
+
 struct TokenError: Error {
     let message: String
+
+    /// Messages quote text from tokens.json, so any character that is not printable is shown as `\u{…}`.
+    init(message: String) {
+        self.message = message.unicodeScalars.map { scalar in
+            isPrintable(scalar) ? String(scalar) : "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
+        }.joined()
+    }
+}
+
+/// A letter, mark, number, punctuation mark, symbol or the space. Not a line break, tab, other control or format
+/// character (bidirectional overrides among them), other kind of space, private-use or unassigned code point.
+func isPrintable(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.properties.generalCategory {
+    case .control, .format, .surrogate, .privateUse, .unassigned, .lineSeparator, .paragraphSeparator: false
+    case .spaceSeparator: scalar == " "
+    default: true
+    }
 }
 
 /// An sRGB color with 8-bit components.
@@ -164,20 +187,25 @@ func aliasTarget(_ value: String) -> String? {
     return String(value.dropFirst().dropLast())
 }
 
-/// Follows aliases from `value` to a literal. `chain` holds the tokens already visited, to find cycles.
+/// Follows aliases from `value` to a literal. `chain` holds the tokens already visited, to find cycles. A color
+/// passes its `theme`, which errors name.
 func followAliases(
     _ value: String,
     owner: String,
     kind: String,
     chain: [String],
+    theme: String? = nil,
     lookup: (String) -> String?
 ) throws -> String {
     var value = value, holder = owner, chain = chain
+    let inTheme = theme.map { " in the \($0) theme" } ?? ""
     while let target = aliasTarget(value) {
-        guard let next = lookup(target) else { throw TokenError(message: "\(holder): unknown alias {\(target)}") }
+        guard let next = lookup(target) else {
+            throw TokenError(message: "\(holder): unknown alias {\(target)}\(inTheme)")
+        }
         if chain.contains(target) {
             let cycle = (chain + [target]).joined(separator: " → ")
-            throw TokenError(message: "\(kind) \(chain.first ?? target): alias cycle \(cycle)")
+            throw TokenError(message: "\(kind) \(chain.first ?? target): alias cycle \(cycle)\(inTheme)")
         }
         chain.append(target)
         holder = "\(kind) \(target)"
@@ -197,14 +225,19 @@ func index<Entry: Named>(_ entries: [Entry], kind: String) throws -> [String: En
 }
 
 let swiftKeywords: Set = [
-    "all", "as", "associatedtype", "break", "case", "catch", "class", "continue", "default", "defer", "deinit", "do",
-    "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if", "import", "in",
-    "init", "inout", "internal", "is", "let", "nil", "open", "operator", "private", "protocol", "public", "repeat",
-    "rethrows", "return", "self", "static", "struct", "subscript", "super", "switch", "throw", "throws", "true", "try",
-    "typealias", "var", "where", "while",
+    "all", "as", "associatedtype", "await", "break", "case", "catch", "class", "continue", "default", "defer",
+    "deinit", "do", "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if",
+    "import", "in", "init", "inout", "internal", "is", "let", "nil", "open", "operator", "precedencegroup", "private",
+    "protocol", "public", "repeat", "rethrows", "return", "self", "static", "struct", "subscript", "super", "switch",
+    "throw", "throws", "true", "try", "typealias", "var", "where", "while",
 ]
 
+/// The longest token name. It keeps every generated line within the line length limit.
+let nameLimit = 32
+
 /// The Swift name of each token (README §11): lower camel case, split at `-`, with `.` written as `_`.
+///
+/// This is also the check that makes a token name safe to write into Swift source, JSON and a file name.
 func swiftNames(_ names: [String], kind: String, allowDot: Bool) throws -> [String: String] {
     var result: [String: String] = [:], owners: [String: String] = [:]
     for name in names {
@@ -213,12 +246,12 @@ func swiftNames(_ names: [String], kind: String, allowDot: Bool) throws -> [Stri
             let text = part.replacingOccurrences(of: ".", with: "_")
             return index == 0 ? text : text.prefix(1).uppercased() + text.dropFirst()
         }.joined()
-        let valid = parts.allSatisfy { isNamePart($0, allowDot: allowDot) }
+        let valid = parts.allSatisfy { isNamePart($0, allowDot: allowDot) } && name.count <= nameLimit
         guard valid, parts[0].first?.isLetter == true, !swiftKeywords.contains(swiftName) else {
             let dot = allowDot ? ", and . between digits" : ""
             throw TokenError(
                 message: "\(kind) \(name): a name is lowercase letters and digits joined by -\(dot), "
-                    + "starts with a letter, and is not a Swift keyword or `all`"
+                    + "starts with a letter, has at most \(nameLimit) characters, and is not a Swift keyword or `all`"
             )
         }
         if let other = owners[swiftName] {
@@ -240,6 +273,31 @@ func isNamePart(_ part: Substring, allowDot: Bool) -> Bool {
         let between = index > 0 && index < characters.count - 1
         return allowDot && character == "." && between && characters[index - 1].isNumber
             && characters[index + 1].isASCII && characters[index + 1].isNumber
+    }
+}
+
+/// Checks a `usage` text, which goes into a doc comment: one line of printable characters (see `isPrintable`).
+func checkedUsage(_ text: String?, owner: String) throws -> String? {
+    guard let text else { return nil }
+    guard text.unicodeScalars.allSatisfy(isPrintable), text.contains(where: { $0 != " " }) else {
+        throw TokenError(
+            message: "\(owner): its usage must be one line of printable text, "
+                + "with no line breaks, tabs or other control or format characters"
+        )
+    }
+    return text
+}
+
+/// Checks a type group's name, which goes into a doc comment: words of ASCII letters and digits joined by single
+/// spaces or `-`, starting with a letter.
+func checkGroupName(_ name: String) throws {
+    let words = name.split(omittingEmptySubsequences: false) { $0 == " " || $0 == "-" }
+    let isWord: (Substring) -> Bool = { !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } }
+    guard words.allSatisfy(isWord), name.first?.isLetter == true, name.count <= nameLimit else {
+        throw TokenError(
+            message: "type group \(name): a group name is words of ASCII letters and digits joined by single "
+                + "spaces or -, starts with a letter, and has at most \(nameLimit) characters"
+        )
     }
 }
 
@@ -285,9 +343,9 @@ func resolveColors(_ group: ColorGroup, increaseContrast: [ColorEntry]) throws -
     let names = try swiftNames(group.tokens.map(\.name), kind: "color token", allowDot: false)
     return try group.tokens.map { entry in
         func resolve(_ value: String?, _ owner: String, _ chain: [String], _ theme: String) throws -> RGBA {
-            let literal = try followAliases(value ?? "", owner: owner, kind: "color token", chain: chain) {
-                entries[$0]?.value.string(for: theme)
-            }
+            let literal = try followAliases(
+                value ?? "", owner: owner, kind: "color token", chain: chain, theme: theme
+            ) { entries[$0]?.value.string(for: theme) }
             guard let color = RGBA(hex: literal) else {
                 throw TokenError(message: "\(owner): the \(theme) value \"\(literal)\" is not #RRGGBB or #RRGGBBAA")
             }
@@ -306,8 +364,8 @@ func resolveColors(_ group: ColorGroup, increaseContrast: [ColorEntry]) throws -
                 dark: dark.map { try resolve($0, owner, [], "dark") } ?? standard.dark
             )
         }
-        return ColorToken(
-            name: entry.name, swiftName: names[entry.name] ?? "", usage: entry.usage,
+        return try ColorToken(
+            name: entry.name, swiftName: names[entry.name] ?? "", usage: checkedUsage(entry.usage, owner: owner),
             standard: standard, increaseContrast: override
         )
     }
@@ -336,13 +394,16 @@ func resolve(_ file: TokenFile) throws -> Tokens {
         let names = try swiftNames(group.tokens.map(\.name), kind: "\(kind) token", allowDot: true)
         return try (kind, group.tokens.map { entry in
             let value = try resolveLength(entry.value, owner: "token \(entry.name)", chain: [entry.name], in: lengths)
-            return DimensionToken(
+            return try DimensionToken(
                 name: entry.name,
                 swiftName: names[entry.name] ?? "",
                 value: value,
-                usage: entry.usage
+                usage: checkedUsage(entry.usage, owner: "\(kind) token \(entry.name)")
             )
         })
+    }
+    for group in file.type.groups {
+        try checkGroupName(group.name)
     }
     let styles = file.type.groups.flatMap { group in group.styles.map { (group, $0) } }
     let names = try swiftNames(styles.map(\.1.name), kind: "type style", allowDot: false)

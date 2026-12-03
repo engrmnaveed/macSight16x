@@ -79,16 +79,26 @@ struct TokensJSON: Decodable {
     let size: Group<Dimension>
     let increaseContrast: Group<ColorEntry>?
 
+    /// The root of this checkout.
+    static let repositoryRoot = URL(filePath: #filePath)
+        .deletingLastPathComponent() // SightUITests
+        .deletingLastPathComponent() // Tests
+        .deletingLastPathComponent() // SightUI
+        .deletingLastPathComponent() // Packages
+        .deletingLastPathComponent()
+
+    /// Where `tokens.json` is, from the repository root.
+    static let path = "docs/design/design-system/tokens.json"
+
     /// Reads `docs/design/design-system/tokens.json` from this checkout.
     static func load() throws -> Self {
-        let root = URL(filePath: #filePath)
-            .deletingLastPathComponent() // SightUITests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // SightUI
-            .deletingLastPathComponent() // Packages
-            .deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appending(path: "docs/design/design-system/tokens.json"))
+        let data = try Data(contentsOf: repositoryRoot.appending(path: path))
         return try JSONDecoder().decode(Self.self, from: data)
+    }
+
+    /// Whether `increaseContrast` has an entry for a color token.
+    func hasIncreaseContrastEntry(_ name: String) -> Bool {
+        increaseContrast?.tokens.contains { $0.name == name } ?? false
     }
 
     /// A color token's standard value in a theme, following aliases.
