@@ -5,10 +5,10 @@ import SightVitals
 import Testing
 
 struct SourceCapabilitiesTests {
-    static let total = MetricName(rawValue: "cpu.usage")
-    static let perCore = MetricName(rawValue: "cpu.core.usage")
-    static let efficiency = MetricName(rawValue: "cpu.efficiency.usage")
-    static let unlisted = MetricName(rawValue: "cpu.unlisted")
+    static let total = MetricName("cpu.usage")
+    static let perCore = MetricName("cpu.core.usage")
+    static let efficiency = MetricName("cpu.efficiency.usage")
+    static let unlisted = MetricName("cpu.unlisted")
 
     static let cpu = SourceCapabilities(
         coverage: [total: .exact, perCore: .exact, efficiency: .unavailable],
@@ -81,5 +81,13 @@ struct SourceCapabilitiesTests {
         let decoded = try Coding.decode(SourceCapabilities.self, fromJSON: text)
         #expect(decoded == .unavailable(.interfaceMissing))
         #expect(decoded.coverage(of: Self.total) == .unavailable)
+    }
+
+    @Test func `coverage codes as an object keyed by metric name`() throws {
+        let capabilities = SourceCapabilities(coverage: [Self.total: .exact], rule: .standard)
+        #expect(try Coding.json(capabilities) == #"""
+        {"coverage":{"cpu.usage":"exact"},"rule":{"otherwise":[0,5000000000000000000],\#
+        "whileWatched":[0,1000000000000000000]}}
+        """#)
     }
 }

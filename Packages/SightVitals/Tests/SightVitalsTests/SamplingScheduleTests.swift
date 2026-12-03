@@ -8,8 +8,8 @@ import Testing
 struct SamplingScheduleTests {
     typealias Step = SamplingSchedule.Step
 
-    static let cpu = MetricSourceID(rawValue: "cpu")
-    static let power = MetricSourceID(rawValue: "power")
+    static let cpu = MetricSourceID("cpu")
+    static let power = MetricSourceID("power")
 
     /// A schedule with one source, as the sampler sets it up when it starts.
     static func schedule(
@@ -26,7 +26,7 @@ struct SamplingScheduleTests {
     static func steps(_ schedule: inout SamplingSchedule, at seconds: Double) -> [Step] {
         let steps = schedule.steps(at: .milliseconds(Int64(seconds * 1000)))
         for case let .read(source, _) in steps {
-            schedule.finishedReading(source)
+            schedule.finishedReading(source, succeeded: true)
         }
         return steps
     }
@@ -151,7 +151,7 @@ struct SamplingScheduleTests {
         #expect(schedule.nextWake() == 1)
         #expect(schedule.steps(at: .seconds(1)) == [.missed(Self.cpu, from: 1, to: 1, reason: .fellBehind)])
         #expect(schedule.steps(at: .seconds(2)) == [.missed(Self.cpu, from: 2, to: 2, reason: .fellBehind)])
-        schedule.finishedReading(Self.cpu)
+        schedule.finishedReading(Self.cpu, succeeded: true)
         #expect(schedule.nextWake() == 3)
         #expect(schedule.steps(at: .seconds(3)) == [.read(Self.cpu, slot: 3)])
     }
@@ -160,7 +160,7 @@ struct SamplingScheduleTests {
         var schedule = Self.schedule(isWatched: true)
         schedule.set(Self.power, rule: .standard, isActive: true, isWatched: true, at: .zero)
         #expect(schedule.steps(at: .zero) == [.read(Self.cpu, slot: 0), .read(Self.power, slot: 0)])
-        schedule.finishedReading(Self.power)
+        schedule.finishedReading(Self.power, succeeded: true)
         #expect(schedule.steps(at: .seconds(1)) == [
             .missed(Self.cpu, from: 1, to: 1, reason: .fellBehind),
             .read(Self.power, slot: 1),
@@ -260,7 +260,7 @@ struct SamplingScheduleTests {
         while now <= end {
             let taken = schedule.steps(at: now)
             for case let .read(source, _) in taken {
-                schedule.finishedReading(source)
+                schedule.finishedReading(source, succeeded: true)
             }
             steps += taken
             let wake = schedule.nextWake().map { Duration.seconds($0) }

@@ -2,7 +2,8 @@
 
 import SightCore
 
-/// Decides when each source is read. Pure, so it can be tested with exact times.
+/// Decides when each source is read, and how each read follows the source's previous one. Pure, so it can be
+/// tested with exact times.
 ///
 /// Times are durations since the sampler started. A slot is a time, in whole seconds since then, that is a whole
 /// number of a source's intervals. Every read is on a slot, every slot is read at most once, and a source's next slot
@@ -17,6 +18,14 @@ struct SamplingSchedule: Sendable {
         case missed(MetricSourceID, from: Int64, to: Int64, reason: GapReason)
     }
 
+    /// How a read follows the source's previous successful read.
+    struct Continuity: Sendable, Equatable {
+        /// The time since the previous successful read began, or `nil` when there was none.
+        let sincePrevious: Duration?
+        /// Whether nothing came between the two reads.
+        let isContinuous: Bool
+    }
+
     private struct Entry: Sendable {
         var rule: SamplingRule
         var isActive: Bool
@@ -25,7 +34,14 @@ struct SamplingSchedule: Sendable {
         var lastSlot: Int64?
         /// When the interval last changed. No slot before it is read or counted as missed.
         var notBefore: Duration
-        var isReading = false
+        /// When the read in progress began, or `nil` when no read is in progress.
+        var readStart: Duration?
+        /// Everything that breaks the line between two reads, counted: a missed slot, a failed read, a time when the
+        /// source was not read.
+        var breaks = 0
+        var breaksAtReadStart = 0
+        /// When the last successful read began, and the count of breaks then.
+        var previousRead: (start: Duration, breaks: Int)?
 
         /// The interval in force, in whole seconds, or `nil` when the source is not read now.
         var interval: Int64? {
@@ -43,17 +59,20 @@ struct SamplingSchedule: Sendable {
     private var order: [MetricSourceID] = []
 
     /// Adds a source or changes how it is read. A change of interval takes effect from `now`.
+    ///
+    /// Returns whether the source stopped being read: it was read on some interval before and is not now.
+    @discardableResult
     mutating func set(
         _ source: MetricSourceID,
         rule: SamplingRule,
         isActive: Bool,
         isWatched: Bool,
         at now: Duration
-    ) {
+    ) -> Bool {
         guard var entry = entries[source] else {
             entries[source] = Entry(rule: rule, isActive: isActive, isWatched: isWatched, lastSlot: nil, notBefore: now)
             order.append(source)
-            return
+            return false
         }
         let before = entry.interval
         entry.rule = rule
@@ -62,21 +81,31 @@ struct SamplingSchedule: Sendable {
         if entry.interval != before {
             entry.notBefore = now
         }
+        let stopped = before != nil && entry.interval == nil
+        if stopped {
+            entry.breaks += 1
+        }
         entries[source] = entry
+        return stopped
     }
 
-    /// Marks which sources someone is looking at, from `now`.
-    mutating func setWatched(_ watched: Set<MetricSourceID>, at now: Duration) {
+    /// Marks which sources someone is looking at, from `now`. Returns the sources that stopped being read.
+    @discardableResult
+    mutating func setWatched(_ watched: Set<MetricSourceID>, at now: Duration) -> [MetricSourceID] {
+        var stopped: [MetricSourceID] = []
         for source in order {
             guard let entry = entries[source] else { continue }
-            set(
-                source,
-                rule: entry.rule,
-                isActive: entry.isActive,
-                isWatched: watched.contains(source),
-                at: now
-            )
+            let isWatched = watched.contains(source)
+            if set(source, rule: entry.rule, isActive: entry.isActive, isWatched: isWatched, at: now) {
+                stopped.append(source)
+            }
         }
+        return stopped
+    }
+
+    /// Whether a source is read on some interval now.
+    func isScheduled(_ source: MetricSourceID) -> Bool {
+        entries[source]?.interval != nil
     }
 
     /// The next slot at which anything is due, or `nil` when no source is read now.
@@ -98,14 +127,17 @@ struct SamplingSchedule: Sendable {
             let due = entry.firstDue(every: interval)
             guard Duration.seconds(due) <= now else { continue }
             let current = Self.slot(atOrBefore: now, every: interval)
-            if entry.isReading {
+            if entry.readStart != nil {
                 steps.append(.missed(source, from: due, to: current, reason: .fellBehind))
+                entry.breaks += 1
             } else {
                 if current > due, entry.lastSlot != nil {
                     steps.append(.missed(source, from: due, to: current - interval, reason: .notRunning))
+                    entry.breaks += 1
                 }
                 steps.append(.read(source, slot: current))
-                entry.isReading = true
+                entry.readStart = now
+                entry.breaksAtReadStart = entry.breaks
             }
             entry.lastSlot = current
             entries[source] = entry
@@ -113,9 +145,25 @@ struct SamplingSchedule: Sendable {
         return steps
     }
 
-    /// Records that a source's read has ended, so it can be read again.
-    mutating func finishedReading(_ source: MetricSourceID) {
-        entries[source]?.isReading = false
+    /// How the read in progress follows the source's previous successful read, or `nil` when no read is in progress.
+    func continuity(of source: MetricSourceID) -> Continuity? {
+        guard let entry = entries[source], let start = entry.readStart else { return nil }
+        guard let previous = entry.previousRead else {
+            return Continuity(sincePrevious: nil, isContinuous: false)
+        }
+        return Continuity(sincePrevious: start - previous.start, isContinuous: previous.breaks == entry.breaks)
+    }
+
+    /// Records that a source's read has ended, and whether it returned readings, so it can be read again.
+    mutating func finishedReading(_ source: MetricSourceID, succeeded: Bool) {
+        guard var entry = entries[source], let start = entry.readStart else { return }
+        if succeeded {
+            entry.previousRead = (start, entry.breaksAtReadStart)
+        } else {
+            entry.breaks += 1
+        }
+        entry.readStart = nil
+        entries[source] = entry
     }
 
     /// The first slot of an interval at or after a time.

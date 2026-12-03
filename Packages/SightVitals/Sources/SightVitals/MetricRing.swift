@@ -4,8 +4,10 @@ import Foundation
 
 /// One metric's points, oldest first, in a ring with a fixed upper size.
 ///
-/// It keeps at most `capacity` points: appending to a full ring drops the oldest point. Its storage grows as it
-/// fills, up to `capacity`, so a metric read less often takes less memory.
+/// It keeps at most `capacity` points: appending to a full ring drops the oldest point. Its points are always in
+/// time order: a point that is not later than the newest one replaces every point at or after its time, as happens
+/// when the Mac's clock is set back. Its storage grows as it fills, up to `capacity`, so a metric read less often
+/// takes less memory.
 struct MetricRing: Sendable {
     /// An hour of points at one a second.
     static let oneHourAtOneSecond = 3600
@@ -32,8 +34,12 @@ struct MetricRing: Sendable {
         storage.count
     }
 
-    /// Adds a point as the newest. A full ring drops its oldest point to make room.
+    /// Adds a point as the newest. Points at or after its time are dropped first, so the ring stays in time order, and
+    /// a full ring drops its oldest point to make room.
     mutating func append(_ point: MetricPoint) {
+        while let newest = last, newest.time >= point.time {
+            count -= 1
+        }
         if count < storage.count {
             storage[(head + count) % storage.count] = point
             count += 1

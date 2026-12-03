@@ -3,8 +3,9 @@
 /// How often a source asks to be read: while someone is looking at it, and otherwise.
 ///
 /// Intervals are whole seconds, because the sampler reads on a one-second grid. A rule is never faster than
-/// `standard`: an interval is rounded up to whole seconds, then raised to at least one second while watched and at
-/// least five seconds otherwise, and the interval otherwise is never shorter than the one while watched.
+/// `standard` and never slower than `longestInterval`: an interval is cut to an hour, rounded up to whole seconds,
+/// then raised to at least one second while watched and at least five seconds otherwise, and the interval otherwise
+/// is never shorter than the one while watched.
 public struct SamplingRule: Sendable, Hashable {
     /// Every second while watched, every five seconds otherwise.
     public static let standard = SamplingRule(whileWatched: .seconds(1), otherwise: .seconds(5))
@@ -15,17 +16,26 @@ public struct SamplingRule: Sendable, Hashable {
     /// The shortest interval while nobody is looking at a source.
     public static let shortestOtherwise: Duration = .seconds(5)
 
+    /// The longest interval of any rule.
+    public static let longestInterval: Duration = .seconds(3600)
+
     /// The time between two reads while someone is looking at the source.
     public let whileWatched: Duration
 
     /// The time between two reads while nobody is looking at it, or `nil` when it is not read then.
     public let otherwise: Duration?
 
-    /// Makes a rule, rounded and raised as the type describes.
+    /// Makes a rule, cut, rounded and raised as the type describes.
     public init(whileWatched: Duration, otherwise: Duration?) {
-        let watched = max(whileWatched.roundedUpToWholeSeconds, Self.shortestWhileWatched)
+        let watched = Self.wholeSeconds(whileWatched, atLeast: Self.shortestWhileWatched)
         self.whileWatched = watched
-        self.otherwise = otherwise.map { max($0.roundedUpToWholeSeconds, Self.shortestOtherwise, watched) }
+        self.otherwise = otherwise.map { max(Self.wholeSeconds($0, atLeast: Self.shortestOtherwise), watched) }
+    }
+
+    /// An interval cut to `longestInterval` before anything else, so no duration, however made, can overflow later.
+    private static func wholeSeconds(_ interval: Duration, atLeast shortest: Duration) -> Duration {
+        let cut = min(max(interval, .zero), longestInterval)
+        return max(cut.roundedUpToWholeSeconds, shortest)
     }
 
     /// The interval in force, or `nil` when the source is not read in that state.
