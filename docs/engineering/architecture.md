@@ -227,17 +227,18 @@ The meter (M1-10), the vitals views, alerts (M1-14) and the metrics store (M1-09
 
 ### 6.5 Cost of the sampler
 
-Measured in M1-01 on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, release build, other work running): the sampler alone, reading seven stand-in sources that return fixed readings and call nothing. CPU time and wakeups are the test process's own, from `proc_pid_rusage`, whose CPU times are Mach time units converted with `mach_timebase_info`. Each run lasted three minutes after six seconds to settle. The ranges cover three passes: two with 20 readings per source, one with none.
+Measured in M1-01 on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, release build, other work running), after the review round: the sampler alone, reading seven stand-in sources that return fixed readings and call nothing. CPU time and wakeups are the test process's own, from `proc_pid_rusage`, whose CPU times are Mach time units converted with `mach_timebase_info`. Each run lasted three minutes after six seconds to settle. The ranges cover three passes: two with 20 readings per source, one with none.
 
-| Run | Share of one core | Wakeups per second | Reads per source in 3 min (passes with readings) |
+| Run | Share of one core | Interrupt wakeups per second | Reads per source in 3 min (passes with readings) |
 |---|---|---|---|
 | Test process idle, no sampler | 0.0002–0.0003% | 0.01 | — |
-| Sampler, every source watched (1 s) | 0.027–0.042% | 0.99–1.02 | 181–182 |
-| Sampler, nothing watched (5 s) | 0.0066–0.0089% | 0.20–0.22 | 36 |
+| Sampler, every source watched (1 s) | 0.031–0.047% | 1.00–1.01 | 181 |
+| Sampler, nothing watched (5 s) | 0.0070–0.0094% | 0.20–0.22 | 36 |
 
-- **The scheduler's cost is negligible**: at most 0.042% of a core at one second, under a twentieth of what NFR-1 allows the whole app, and 0.009% at five seconds, under a fiftieth. Each wakeup costs about 0.3 to 0.4 ms of CPU for all seven sources together.
+- **The scheduler's cost is negligible**: at most 0.047% of a core at one second, about a twentieth of what NFR-1 allows the whole app, and 0.0094% at five seconds, under a fiftieth. Each wakeup costs about 0.3 to 0.5 ms of CPU for all seven sources together.
 - **One wakeup per due second**, as designed (§6.3): sources due at the same second share it.
-- **The rings cost little.** 140 readings a second cost no more than none, within the spread between runs.
+- **Readings add a little.** In this round, the passes with 140 readings a second cost about 0.015% of a core more at one second than the pass with none, and about 0.002% more at five seconds. An earlier round, on the code before the review, measured no difference within its spread.
+- **Wakeups** are `ri_interrupt_wkups`. The package idle wakeups (`ri_pkg_idle_wkups`) were 0.00 to 0.01 a second in every run; whether they are also counted as interrupt wakeups is not documented, and does not change these figures.
 - What the sources themselves cost is theirs to measure (M1-02 to M1-07); spike S2 §4.7 has the sensors.
 
 To reproduce (about ten minutes per pass; `SIGHT_MEASURE_SECONDS` and `SIGHT_MEASURE_METRICS` change the length and the readings per source):
