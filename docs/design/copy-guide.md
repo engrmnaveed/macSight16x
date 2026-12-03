@@ -218,7 +218,7 @@ At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a 
 - Times and dates follow the person's system format. The examples in this guide show a 24-hour setting with the day first. With the US English default, "09:40" reads "9:40 AM" and "12 Mar" reads "Mar 12".
 - Under a minute ago, count seconds ("12 seconds ago"). Under a second ago, or a time slightly ahead of the clock, "Just now" ("just now" inside a sentence).
 - Days as "Today", "Yesterday", then the date, with the year when it is not this year ("9 Jun 2025"). Inside a sentence, "today" and "yesterday" are lowercase ("Last checked today at 09:02").
-- A value that cannot be right (negative, not a number, out of range) shows an em dash: "—".
+- A value that cannot be right (negative, not a number, out of range) shows an em dash: "—". A date out of range is one outside the years 1970 to 2999 (UTC); a percentage out of range has more than 15 digits.
 - Tabular figures wherever a number can change.
 
 ## 8. Sample data
