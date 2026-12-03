@@ -6,8 +6,8 @@ public extension SightFormatter {
     /// The time of day in the system format for the locale: "9:40 AM" in US English, "09:40" in a
     /// 24-hour locale.
     ///
-    /// A date that cannot be formatted gives the placeholder: not a number, infinite, or outside
-    /// `Date.distantPast ... Date.distantFuture`.
+    /// A date that cannot be right gives the placeholder: not finite, or outside the years 1970
+    /// to 2999 in UTC.
     func clockTime(_ date: Date) -> String {
         guard Self.canFormat(date) else { return Self.placeholder }
         return date.formatted(dateStyle.hour().minute())
@@ -62,9 +62,18 @@ extension SightFormatter {
         Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
     }
 
-    /// Whether Foundation formats the date correctly. Past this range it gives wrong dates, and a
-    /// date that is not a number fails every comparison, so it is outside the range too.
+    /// The dates the formatters show, in seconds since 1 January 2001 UTC (the instant `Date`
+    /// counts from): from the start of 1970 up to the start of 3000. 1970 began 978,307,200
+    /// seconds before 2001; 3000 begins 1,030 years of 365 days, plus 250 leap days, after 1970.
+    private static let shownSeconds: Range<TimeInterval> = -978_307_200 ..< 31_525_372_800
+
+    /// Whether a date can be right: finite and inside `shownSeconds`.
+    ///
+    /// Decided on the raw number before Foundation compares or formats the date, so every macOS
+    /// version gives the same answer. Comparing `Date` values is not enough: whether a date that
+    /// is not a number counts as inside a range differs between Foundation versions.
     private static func canFormat(_ date: Date) -> Bool {
-        (Date.distantPast ... Date.distantFuture).contains(date)
+        let seconds = date.timeIntervalSinceReferenceDate
+        return seconds.isFinite && shownSeconds.contains(seconds)
     }
 }

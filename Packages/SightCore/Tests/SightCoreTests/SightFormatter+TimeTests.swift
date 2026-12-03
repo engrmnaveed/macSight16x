@@ -123,18 +123,22 @@ struct SightFormatterTimeTests {
         #expect(Fixture.usEnglish.day(yesterday, now: Fixture.now, context: context) == "Yesterday")
     }
 
-    /// Not a number, infinite, or outside the years Foundation can format (1 to 4000).
-    private static let invalidDates = [
-        Date(timeIntervalSinceReferenceDate: .nan),
-        Date(timeIntervalSinceReferenceDate: .infinity),
-        Date(timeIntervalSinceReferenceDate: -.infinity),
-        Date.distantFuture.addingTimeInterval(1),
-        Date.distantPast.addingTimeInterval(-1),
-        Date(timeIntervalSinceReferenceDate: 1e15),
-    ]
-
-    @Test(arguments: invalidDates)
-    func `dates that cannot be right show the placeholder`(date: Date) {
+    /// Dates that cannot be right: not finite, or outside the years 1970 to 2999 in UTC. The
+    /// bounds are checked on the raw number, so the result does not depend on how the installed
+    /// Foundation compares or formats such dates. Each date carries a name because a date that
+    /// is not finite prints as empty text in the test log.
+    @Test(arguments: [
+        ("not a number", Date(timeIntervalSinceReferenceDate: .nan)),
+        ("infinity", Date(timeIntervalSinceReferenceDate: .infinity)),
+        ("minus infinity", Date(timeIntervalSinceReferenceDate: -.infinity)),
+        ("a second before 1970", Fixture.date(1970, 1, 1, 0, 0, in: .gmt).addingTimeInterval(-1)),
+        ("the start of 3000", Fixture.date(3000, 1, 1, 0, 0, in: .gmt)),
+        ("distant past", Date.distantPast),
+        ("distant future", Date.distantFuture),
+        ("far future", Date(timeIntervalSinceReferenceDate: 1e15)),
+        ("largest finite", Date(timeIntervalSinceReferenceDate: .greatestFiniteMagnitude)),
+    ] as [(String, Date)])
+    func `dates that cannot be right show the placeholder`(name _: String, date: Date) {
         let formatter = Fixture.usEnglish
         #expect(formatter.clockTime(date) == SightFormatter.placeholder)
         #expect(formatter.timestamp(date, now: Fixture.now) == SightFormatter.placeholder)
@@ -143,10 +147,17 @@ struct SightFormatterTimeTests {
         #expect(formatter.day(Fixture.now, now: date) == SightFormatter.placeholder)
     }
 
-    @Test func `the earliest and latest dates still format`() throws {
-        let formatter = try Fixture.formatter("en_US", timeZone: #require(TimeZone(identifier: "UTC")))
-        #expect(formatter.day(Date.distantFuture, now: Fixture.now) == "Jan 1, 4001")
-        #expect(formatter.day(Date.distantPast, now: Fixture.now) == "Jan 1, 1")
+    /// The first and last seconds inside the bounds still format.
+    @Test func `the first and last dates in range format`() {
+        let formatter = Fixture.formatter("en_US", timeZone: .gmt)
+        let first = Fixture.date(1970, 1, 1, 0, 0, in: .gmt)
+        let last = Fixture.date(3000, 1, 1, 0, 0, in: .gmt).addingTimeInterval(-1)
+        #expect(formatter.clockTime(first) == "12:00\(Fixture.beforeMeridiem)AM")
+        #expect(formatter.day(first, now: Fixture.now) == "Jan 1, 1970")
+        #expect(formatter.clockTime(last) == "11:59\(Fixture.beforeMeridiem)PM")
+        #expect(formatter.day(last, now: Fixture.now) == "Dec 31, 2999")
+        #expect(formatter.day(first, now: first) == "Today")
+        #expect(formatter.timestamp(last.addingTimeInterval(-60), now: last) == "1 min ago")
     }
 
     /// 00:30 on 2 December in Pacific time is already the evening of 2 December in Tokyo, where

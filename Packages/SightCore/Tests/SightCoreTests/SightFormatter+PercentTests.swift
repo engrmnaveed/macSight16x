@@ -22,14 +22,15 @@ struct SightFormatterPercentTests {
         (1, "100%"),
         (2.5, "250%"),
         (10000, "1,000,000%"),
-        (90_000_000_000_000_000, "9,000,000,000,000,000,000%"), // the largest whole percent fits Int64
+        (1_000_000_000_000, "100,000,000,000,000%"),
+        (9_999_999_999_999, "999,999,999,999,900%"), // 15 digits, the most shown
     ] as [(Double, String)])
     func `percentages`(fraction: Double, expected: String) {
         #expect(Fixture.usEnglish.percent(fraction: fraction) == expected)
     }
 
-    /// Negative, not a number, infinite, or a whole percentage too large for Int64.
-    @Test(arguments: [-0.01, -1, .nan, .infinity, -.infinity, 1e17, .greatestFiniteMagnitude] as [Double])
+    /// Negative, not a number, infinite, or a whole percentage of more than 15 digits.
+    @Test(arguments: [-0.01, -1, .nan, .infinity, -.infinity, 1e13, 9e16, 1e17, .greatestFiniteMagnitude] as [Double])
     func `invalid fractions show the placeholder`(fraction: Double) {
         #expect(Fixture.usEnglish.percent(fraction: fraction) == SightFormatter.placeholder)
     }
