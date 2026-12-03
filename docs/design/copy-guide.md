@@ -195,6 +195,8 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 | System (F7) | Unavailable | This Mac doesn't report fan speed. Temperatures still work. · Protection is off, so top users are listed by app, not by agent. · Turn on · Top users by app |
 | System (F7) | Offline | This Mac is offline. Vitals keep running. · No connection since 10:01 |
 
+**Demo mode.** When the app is started on the sample data of section 8, it says so wherever a person could take the data for their own. The first line of the menu bar item's menu: "Demo mode: sample data, not this Mac". VoiceOver reads the menu bar item as "16x Sight, demo mode".
+
 ## 6. Notifications
 
 | Kind | Title | Body | Actions |

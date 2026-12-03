@@ -52,7 +52,7 @@ Contributions fall into five lanes. They differ in how they are reviewed and in 
 | **Data** | A new agent fingerprint; a service for the knowledge base | One maintainer. Schema validation in CI is planned | No |
 | **Docs and translations** | Guides, corrections, localized strings | One maintainer | No |
 | **Logic packages** | Packet decoders, vitals sources, sentence templates, parsers | One maintainer. Tests required | No |
-| **Interface** | Screens and components, built against demo mode (planned) | One maintainer. Must match the approved design | No |
+| **Interface** | Screens and components, built against demo mode | One maintainer. Must match the approved design | No |
 | **Privileged code** | The network filter, the helper, the Endpoint Security extension | Two maintainers, after a design discussion in an issue. Maintainers only at first | Yes |
 
 ### Data
@@ -105,9 +105,11 @@ CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, Sw
 
 `Sight.xcodeproj` is generated from `project.yml` by `xcodegen generate`. Never edit it by hand or commit it. A single package builds and tests on its own with `swift test --package-path Packages/<Name>`.
 
+The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample connections and processes, with no extension, helper or permission. No screen shows them yet; the menu says the app is in demo mode.
+
 Planned, and not built yet:
 
-- The app runs in demo mode with built-in sample data, with no extension, helper or permission.
+- Screens that show the demo data, and sample vitals in demo mode.
 - Running the network filter needs a paid Apple developer account, for the Network Extension capability.
 - The Endpoint Security extension needs an entitlement that Apple grants to a developer team on request.
 
