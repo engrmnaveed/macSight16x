@@ -51,15 +51,16 @@ Tests/Integration/       Needs a live filter; runs on the test Mac only
 
 ## Commands
 
-Available once M0-01 and M0-06 are done.
-
 ```
+Scripts/check          # everything: format, lint, import rules, project generation, build, package tests
 xcodegen generate
 swift test --package-path Packages/<Name>
-xcodebuild -project Sight.xcodeproj -scheme Sight -configuration Debug build
+xcodebuild -project Sight.xcodeproj -scheme Sight -configuration Debug -destination 'platform=macOS,arch=arm64' build
 swiftformat . && swiftlint
-Scripts/gen-tokens
+Scripts/gen-tokens     # once M0-06 is done
 ```
+
+Run `Scripts/check` before every pull request. If Xcode is not the selected toolchain, prefix commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Do not run `xcode-select`.
 
 ## How to work
 
