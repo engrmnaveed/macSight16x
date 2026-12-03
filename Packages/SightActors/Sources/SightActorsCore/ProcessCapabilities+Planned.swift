@@ -22,7 +22,7 @@ public extension ProcessCapabilities {
             signingIdentity: .exact,
             workingDirectory: .exact,
             // The only call that reports it is undocumented and is not used (decision #15).
-            responsibleProcess: .none
+            responsibleProcess: .unavailable
         ),
         otherAccounts: ProcessCoverage(
             existence: .sampled,
@@ -32,8 +32,8 @@ public extension ProcessCapabilities {
             executable: .exact,
             signingIdentity: .exact,
             // Refused for processes of root, system accounts and other people (S7 §4.9).
-            workingDirectory: .none,
-            responsibleProcess: .none
+            workingDirectory: .unavailable,
+            responsibleProcess: .unavailable
         ),
         // The background rate. The scanner reports its own rate while someone is watching.
         interval: .seconds(5)

@@ -19,8 +19,8 @@ struct PlannedCapabilitiesTests {
         Row(fact: .existence, sampling: .sampled, contentFilter: .exact, demo: .exact),
         Row(fact: .process, sampling: .exact, contentFilter: .exact, demo: .exact),
         Row(fact: .remoteAddress, sampling: .exact, contentFilter: .exact, demo: .exact),
-        Row(fact: .hostName, sampling: .none, contentFilter: .exact, demo: .exact),
-        Row(fact: .bytes, sampling: .none, contentFilter: .exact, demo: .exact),
+        Row(fact: .hostName, sampling: .unavailable, contentFilter: .exact, demo: .exact),
+        Row(fact: .bytes, sampling: .unavailable, contentFilter: .exact, demo: .exact),
         Row(fact: .startAndEnd, sampling: .sampled, contentFilter: .exact, demo: .exact),
         Row(fact: .direction, sampling: .inferred, contentFilter: .exact, demo: .exact),
     ]
@@ -54,13 +54,13 @@ struct PlannedCapabilitiesTests {
     @Test func `sampling has addresses without host names, and no DNS`() {
         let sampling = ProviderCapabilities.sampling
         #expect(sampling.coverage(of: .remoteAddress) == .exact)
-        #expect(sampling.coverage(of: .hostName) == .none)
+        #expect(sampling.coverage(of: .hostName) == .unavailable)
         #expect(sampling.nameSources.isEmpty)
         #expect(!sampling.nameSources.contains(.dnsAnswer))
     }
 
     @Test func `sampling has no byte counts`() {
-        #expect(ProviderCapabilities.sampling.coverage(of: .bytes) == .none)
+        #expect(ProviderCapabilities.sampling.coverage(of: .bytes) == .unavailable)
     }
 
     @Test func `sampling looks at an interval, so what it sees is sampled`() {
@@ -126,7 +126,7 @@ struct PlannedCapabilitiesTests {
 
     @Test(arguments: planned)
     func `a provider covers host names exactly when it has a source of names`(table: ProviderCapabilities) {
-        #expect((table.coverage(of: .hostName) == .none) == table.nameSources.isEmpty)
+        #expect((table.coverage(of: .hostName) == .unavailable) == table.nameSources.isEmpty)
     }
 
     @Test(arguments: planned)

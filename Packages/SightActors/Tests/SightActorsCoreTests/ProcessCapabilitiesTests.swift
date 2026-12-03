@@ -22,8 +22,8 @@ struct ProcessCapabilitiesTests {
         Row(fact: .owner, sameUser: .exact, otherAccounts: .exact),
         Row(fact: .executable, sameUser: .exact, otherAccounts: .exact),
         Row(fact: .signingIdentity, sameUser: .exact, otherAccounts: .exact),
-        Row(fact: .workingDirectory, sameUser: .exact, otherAccounts: .none),
-        Row(fact: .responsibleProcess, sameUser: .none, otherAccounts: .none),
+        Row(fact: .workingDirectory, sameUser: .exact, otherAccounts: .unavailable),
+        Row(fact: .responsibleProcess, sameUser: .unavailable, otherAccounts: .unavailable),
     ]
 
     static let planned: [ProcessCapabilities] = [.sampling, .demo]
