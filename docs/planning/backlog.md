@@ -45,7 +45,7 @@ Done when: someone else can follow it cold.
 Refs: open-source.md §5, §8, §11; OSS-6. Done when: each file follows the plan, the contacts are placeholders clearly marked for the owner to fill, and CI runs on a pull request from a fork with no access to secrets.
 
 **M0-13 Demo mode.** A `SightDemo` package that provides every data source the interface needs from fixtures built on the sample data in `copy-guide.md` §8, selected by a launch argument. No extension, helper or permission involved.
-Refs: OSS-2, architecture §15. Done when: the app shell launches in demo mode on a Mac with nothing approved, and a test proves the fixtures match the copy guide's sample tables.
+Refs: OSS-2, architecture §15. Done when: the app shell launches in demo mode on a Mac with nothing approved, a test proves the fixtures match the copy guide's sample tables, and every fixture record passes `contradictions(in:)` against the demo capabilities (architecture §16).
 
 **M0-14 Spike S6: permission watch.** Using `eslogger` on the test Mac, record what is reported when permissions are granted, changed and removed, and what is not. Test reading existing grants, attributing microphone, camera and screen capture to an app, and how a program started from Terminal inherits Terminal's permissions.
 Refs: PER-1 to PER-8, landscape §2, architecture §14. Done when: `spikes/S6-permission-watch.md` has a coverage table (use visible, grant only, neither) per permission type, and the PRD's PER priorities are confirmed or changed.
@@ -55,6 +55,9 @@ Refs: roadmap §3 S7, decisions #4, landscape §2, architecture §5 and §14. Do
 
 **M0-16 Provider seam.** The protocols and records that every live data source and demo mode implement, as proposed in spike S7 §7: `ConnectionProvider` and `ProcessProvider`, the observed-connection record, connection events including gaps, and a capabilities report that states coverage per fact as data. Pure model code in `SightNet` and `SightActors` (Core). No provider is implemented here.
 Refs: `spikes/S7-no-entitlement.md` §7 and §9, decisions #4 and #15, architecture §3, §5, §14, §15. Done when: the types compile under Swift 6 strict concurrency; tests cover coding round-trips and the capabilities table of each planned provider (sampling, content filter, demo); a consumer cannot read a fact the provider does not have as if it were a value; `architecture.md` describes the seam; the document corrections from S7 §9 are applied. M0-13 (demo mode) is the seam's first implementation and follows this ticket.
+
+**M0-17 Seam follow-up.** Rename the coverage level `none` to `unavailable` (`../decisions.md` #18). Move the tests of the shared observation types into `SightCoreTests`. `ConnectionID` adopts `TypedIdentifier` from M0-07. `.claude/rules/swift.md` says that `Optional` means "there is none" and that unknown is `Observed`.
+Refs: decisions #18, architecture §16. Done when: `Scripts/check` passes and no behavior has changed.
 
 ---
 
@@ -109,7 +112,7 @@ Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen
 
 Spike S7 changes this milestone's order: a first tier that needs nothing from Apple comes before the filter. S7 §8 lists what each ticket below becomes in that tier. The tickets are rewritten when M1 is under way and the owner has approved the split.
 
-**M2-00 Sampling connection provider.** `libproc` passes and kqueue child tracking behind the provider seam, with its capabilities report: the person's own software, addresses without names or sizes, watch-only.
+**M2-00 Sampling connection provider.** `libproc` passes and kqueue child tracking behind the provider seam, with its capabilities report: the person's own software, addresses without names or sizes, watch-only. Its tests run every record through `contradictions(in:)`.
 Refs: S7 §4, §7, §8; decisions #15. Done when: the S7 gap and fork-watch loads reproduce inside stated floors, every gap in observation is recorded as an event, and the cost is inside NFR-1.
 
 **M2-01 Filter extension, watch-only.** Production target from the S1 spike. Activation and deactivation flow in the app, state machine for every activation outcome. Compiled with `SIGHT_WATCH_ONLY=1`.
