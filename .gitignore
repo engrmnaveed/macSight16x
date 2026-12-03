@@ -26,3 +26,6 @@ DerivedData/
 # The design export's browser runtime is third-party code that is not part of
 # the design and carries no license we can pass on. See docs/design/handoff/design-outcome.md §1.
 docs/design/handoff/_runtime/
+
+# Build results and test reports
+*.xcresult

@@ -1,0 +1,40 @@
+// swift-tools-version: 6.2
+// SPDX-License-Identifier: Apache-2.0
+
+import PackageDescription
+
+/// Every Sight package uses the same strict settings: Swift 6 language mode
+/// (complete concurrency checking) and every warning treated as an error.
+let strictSettings: [SwiftSetting] = [
+    .treatAllWarnings(as: .error),
+]
+
+let package = Package(
+    name: "SightPolicy",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "SightPolicy", targets: ["SightPolicy"]),
+    ],
+    dependencies: [
+        .package(path: "../SightCore"),
+        .package(path: "../SightNet"),
+        .package(path: "../SightActors"),
+    ],
+    targets: [
+        .target(
+            name: "SightPolicy",
+            dependencies: [
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightNet", package: "SightNet"),
+                .product(name: "SightActorsCore", package: "SightActors"),
+            ],
+            swiftSettings: strictSettings
+        ),
+        .testTarget(
+            name: "SightPolicyTests",
+            dependencies: ["SightPolicy"],
+            swiftSettings: strictSettings
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)

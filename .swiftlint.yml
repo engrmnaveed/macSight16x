@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# SwiftLint configuration. Run `swiftlint --strict` from the repository root.
+# Each package's Tests folder has a nested .swiftlint.yml that relaxes the
+# force-unwrap and force-try rules for tests only.
+
+included:
+  - App
+  - Packages
+  - Scripts
+excluded:
+  - "**/.build"
+  - Scripts/spikes
+
+opt_in_rules:
+  - file_header
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - empty_count
+  - first_where
+  - sorted_first_last
+  - contains_over_first_not_nil
+  - closure_spacing
+  - redundant_nil_coalescing
+  - unneeded_parentheses_in_closure_argument
+
+# SwiftFormat owns layout; these rules disagree with it.
+disabled_rules:
+  - trailing_comma
+  - opening_brace
+
+line_length:
+  warning: 120
+  ignores_urls: true
+
+identifier_name:
+  excluded:
+    - id
+    - ok
+    - to
+
+force_unwrapping:
+  severity: error
+force_try:
+  severity: error
+implicitly_unwrapped_optional:
+  severity: error
+
+# Every Swift file starts with the license line. Package.swift must begin with
+# its swift-tools-version line, so the license line may come second there.
+file_header:
+  severity: error
+  required_pattern: '\A(?:// swift-tools-version:[^\n]*\n)?// SPDX-License-Identifier: Apache-2\.0$'
+
+custom_rules:
+  no_fatal_error:
+    name: "No fatalError outside tests"
+    regex: '\bfatalError\s*\('
+    match_kinds: identifier
+    excluded: '/Tests/'
+    message: "Do not call fatalError outside tests and previews. Return or throw a typed error."
+    severity: error
