@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Something the sampler recorded, as it happened.
+public enum VitalsUpdate: Sendable, Equatable {
+    /// A source was read.
+    case sampled(MetricSample)
+    /// A source could not be read for a while. The sampler's history merges gaps that follow one another.
+    case missed(MetricSourceID, ObservationGap)
+    /// What a source can tell changed, or was learned when the sampler started.
+    case capabilitiesChanged(MetricSourceID, SourceCapabilities)
+}

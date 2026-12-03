@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// The time the sampler goes by: a monotonic clock to schedule reads by, and the date to put on what it reads.
+///
+/// The app uses `ContinuousClock`, which keeps counting while the Mac sleeps. Tests use a clock they move by hand.
+public protocol VitalsClock: Clock where Duration == Swift.Duration {
+    /// The date on the Mac's clock at an instant of this clock.
+    func date(at instant: Instant) -> Date
+}
+
+extension ContinuousClock: VitalsClock {
+    /// The date on the Mac's clock at an instant, counted back from now.
+    public func date(at instant: Instant) -> Date {
+        Date.now.addingTimeInterval(-instant.duration(to: now).timeInterval)
+    }
+}
