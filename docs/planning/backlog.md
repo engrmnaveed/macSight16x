@@ -68,6 +68,7 @@ Refs: decisions #27, architecture §15.1. Done when: no made-up host outside the
 
 **M1-01 Sampler framework.** `MetricSource` protocol, capability reporting, a scheduler that samples at one second when observed and five seconds otherwise, in-memory ring for the last hour.
 Refs: architecture §6. Done when: unit tests cover rate switching and ring overflow; idle CPU of the scheduler alone is negligible in a profile.
+For M1-02 to M1-07, from its review (`../decisions.md` #28): a source reads through `sample(context:)` and takes its elapsed time from the context, never from a clock of its own; a rate is unknown on the first read and after anything came between; each source's tests run its readings through `contradictions(in:)`; a read that can block for more than a few milliseconds runs off the shared pool.
 
 **M1-02 CPU source.** Total, per core, performance and efficiency grouping, user and system split, load averages, uptime. CPU times from `proc_pid_rusage` are in Mach time units on Apple silicon and must be converted (spike S2). Refs: VIT-1.
 **M1-03 Memory source.** Used, app, wired, compressed, swap, pressure state. The machine's total reads in whole gigabytes ("8 GB", not "8.0 GB"). Refs: VIT-2.
@@ -79,9 +80,11 @@ Done when (each of M1-02 to M1-07): values agree with Activity Monitor or the re
 
 **M1-08 Per-process sampler.** CPU, memory, disk I/O and energy per process from `libproc`, top-N by each. Processes grouped by app bundle for now (actors arrive in M2).
 Refs: VIT-1, VIT-2, VIT-3. Done when: top five match Activity Monitor's ordering on a loaded machine.
+Per-process figures are not metrics (`../decisions.md` #28): this ticket defines its own snapshot type and stream, keyed by `ProcessKey`, and keeps no per-process history ring.
 
 **M1-09 Metrics store.** GRDB schema and migrations for metric tiers, downsampling jobs, retention.
 Refs: architecture §8, NFR-5. Done when: a simulated year of data stays under the size budget set in the ticket and range queries for 1 h, 24 h, 7 d, 30 d return in under 50 ms.
+Settle first, from the review of M1-01: a subscriber that falls behind loses updates with no count of how many, so the store needs a dropped count or reads the rings to fill in; and a gap of one missed slot has zero length, so nothing says how long data is missing.
 
 **M1-10 Menu bar meter.** Status item controller drawing the meter from live state per the S5 result, with optional value text. Redraw only on quantized change.
 Refs: BAR-1, BAR-5, A1. Done when: all vitals-related states render as designed; snapshot tests cover them; cost is inside NFR-1.
@@ -105,12 +108,13 @@ Refs: E1, E2, BAR-4.
 
 **M1-17 Alpha hardening.** Measure NFR-1 and NFR-2. Accessibility pass on everything built so far. Fix what fails.
 Done when: figures are recorded in `docs/engineering/measurements.md`.
+Also from the review of M1-01: measure memory (NFR-2) with every source running, and cap the metrics one source may add if needed; give a read that never returns a deadline, so a hung source shows as a gap instead of nothing.
 
 **M1-18 Public README and build guide.** Write the public README to the blueprint, with screenshots from demo mode, the permissions table, the limits section and a build-from-source guide that says what works without an Apple developer account. The pre-alpha README written before the first push is the starting point; this pack's index already lives in `docs/README.md`.
 Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen the project builds and runs demo mode from a clean clone by following it, and every claim in the README is true of the Alpha build.
 
-**M1-19 Vitals in demo mode.** `SightDemo` serves the copy guide's sample vitals (§8) through the `MetricSource` protocol from M1-01, on the demo clock, so every vitals screen runs in demo mode. Starts once M1-01 is merged.
-Refs: OSS-2, architecture §6 and §15.1, decisions #27. Done when: a test checks the fixtures against the copy guide's vitals line, and the app in demo mode reads no sensor or counter of the Mac it runs on.
+**M1-19 Vitals in demo mode.** `SightDemo` implements the `VitalsProvider` protocol from M1-01 with the copy guide's sample vitals (§8) and a fixed hour of history that ends at the sample day's "now", so every vitals screen runs in demo mode. It does not run the sampler.
+Refs: OSS-2, architecture §6 and §15.1, decisions #27 and #28. Done when: a test checks the fixtures against the copy guide's vitals line, and the app in demo mode reads no sensor or counter of the Mac it runs on.
 
 ---
 
