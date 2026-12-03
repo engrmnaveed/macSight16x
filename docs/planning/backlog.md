@@ -120,6 +120,7 @@ Spike S7 changes this milestone's order: a first tier that needs nothing from Ap
 
 **M2-00 Sampling connection provider.** `libproc` passes and kqueue child tracking behind the provider seam, with its capabilities report: the person's own software, addresses without names or sizes, watch-only. Its tests run every record through `contradictions(in:)`.
 Refs: S7 §4, §7, §8; decisions #15. Done when: the S7 gap and fork-watch loads reproduce inside stated floors, every gap in observation is recorded as an event, and the cost is inside NFR-1.
+Settle first, from what the demo provider met (M0-13): an `.ended` event carries no byte counts, so a provider has to send `.updated` before every close; and a subscriber that joins late gets no earlier history, which the store has to supply.
 
 **M2-01 Filter extension, watch-only.** Production target from the S1 spike. Activation and deactivation flow in the app, state machine for every activation outcome. Compiled with `SIGHT_WATCH_ONLY=1`.
 Refs: NET-1, ONB-2, architecture §5. Done when: a clean install on the test Mac reaches "watching" through the guided flow, and every failure path shows a specific message.
@@ -183,6 +184,7 @@ Refs: OSS-4, open-source.md §8. Done when: a pull request with a malformed or u
 
 Policy model and compiler · evaluator with table and property tests · decision table push and persistence · modes · presets · learning summary and Guard opt-in · mid-flow observation for agent flows · hold lifecycle and C1 · review queue B14 with undo · scope editor B15 · pause and freeze, C4 · notifications C2 and digest C3 · classic rules, import and export · replay-test harness on M2 recordings · remove watch-only from release configurations · Settings E3 and E4.
 Refs: `policy-engine.md`, SCP-1 to SCP-12, EXP-4.
+From M0-13: the connection record has no field for bytes that were attempted and held, so a held upload shows 0 sent. The hold lifecycle adds it.
 
 ## M4 — Inspect (outline)
 
