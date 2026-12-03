@@ -28,7 +28,10 @@ let package = Package(
         ),
         .testTarget(
             name: "SightNetTests",
-            dependencies: ["SightNet"],
+            dependencies: [
+                "SightNet",
+                .product(name: "SightCore", package: "SightCore"),
+            ],
             swiftSettings: strictSettings
         ),
     ],
