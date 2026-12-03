@@ -34,9 +34,9 @@ The full statement is `docs/product/VISION.md`. The requirements are `docs/produ
 
 ## 2. Sequence
 
-1. **Design phase.** The whole Claude Design playbook, P0 to P15, in `docs/design/claude-design-guide.md`. It closes when §4 below is filled in and Naveed has approved the artboards.
+1. **Design phase.** The whole Claude Design playbook, P0 to P15, in `docs/design/claude-design-guide.md`. Closed on 3 December 2026 (§4).
 2. **Build.** Milestones M0 to M6 in `docs/planning/roadmap.md`, tickets in `docs/planning/backlog.md`.
-3. **Going public.** Recommended at the end of M1 (Naveed decides). The checklist is `docs/product/open-source.md` §14.
+3. **Going public.** Decided: public from the start, as a pre-alpha, after a readiness pass (`docs/decisions.md` #1). The remaining items of the checklist in `docs/product/open-source.md` §14 are due by the end of M1.
 
 Rules of order:
 
@@ -44,7 +44,9 @@ Rules of order:
 - Spikes before features. Their answers can change the architecture.
 - The network filter observes for a whole milestone before it may stop anything.
 - A milestone's exit criteria are met before the next milestone's feature work begins.
-- Nothing is pushed to a public repository before the going-public checklist passes.
+- `main` is protected. Everything reaches it by a pull request the lead has reviewed. Worker agents never push to `main`.
+- The repository is public. Nothing is committed that would be a problem in front of a stranger.
+- What needs nothing from Apple is built first. Capabilities that need a developer account or a granted entitlement sit behind a provider seam (`docs/decisions.md` #4).
 
 Work that does not depend on screens may run during the design phase **if Naveed agrees**: filing the Endpoint Security entitlement request, spikes S1, S2, S5 and S6, and tickets M0-01, M0-02, M0-06, M0-07, M0-12 and M0-13. S1 and S5 are worth doing early because they can change what the screens are able to show.
 
@@ -54,24 +56,25 @@ Last updated: 3 December 2026.
 
 | Area | State |
 |---|---|
-| Documentation pack | Written. Not yet reviewed line by line by the owner |
-| Design | Not started |
-| Code | None |
-| Repository | Private. Not yet public |
-| Rule files | In `claude-rules/`. Move them to `.claude/rules/` (see §11) |
+| Documentation pack | Written. Not yet reviewed line by line by the owner. Public-reader review under way |
+| Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec and copy-guide updates (P15) under way |
+| Code | None. M0 under way |
+| Repository | `github.com/engrmnaveed/macSight16x`, public. First push follows the readiness pass |
+| Rule files | In `.claude/rules/` |
+| Decisions | Recorded in `docs/decisions.md` |
 | Platform assumptions | About thirty marked **Verify** across the docs. Open until a spike or test settles each |
 
 Human gates (detail in roadmap §4):
 
 | Gate | State |
 |---|---|
-| Apple Developer account, team ID, bundle identifiers | Open |
-| Network Extension and System Extension capabilities, Developer ID profiles | Open |
-| Endpoint Security entitlement request filed | Open. The permission watch depends on it |
-| Dedicated test Mac or VM for the network filter | Open |
-| Trademark check on "16x Sight" | Open |
-| Legal name of the copyright holder, for `NOTICE` and file headers | Open |
-| GitHub organization, security and conduct contacts, funding channel | Open |
+| Apple Developer account, team ID, bundle identifiers | **Not yet.** The plan does not wait on it (`docs/decisions.md` #4). Blocks S1 and anything signed |
+| Network Extension and System Extension capabilities, Developer ID profiles | Open. Needs the account |
+| Endpoint Security entitlement request filed | Open. Needs the account. The lead drafts the justification (M0-09) |
+| Dedicated test Mac or VM for the network filter | **Available** |
+| Trademark check on "16x Sight" | Open. Public use accepted with that risk (`docs/decisions.md` #3) |
+| Legal name of the copyright holder, for `NOTICE` and file headers | **Decided:** Muhammad Naveed, credited as a 16xBrains project |
+| GitHub organization, security and conduct contacts, funding channel | Repository is under the owner's account for now. Contacts and funding channel open |
 | Signing keys and notarization credentials (needed by M6) | Open |
 
 Owner decisions:
@@ -83,7 +86,8 @@ Owner decisions:
 | Sequence | **Decided: design first, then build** |
 | License | **Decided: Apache-2.0**, whole repository |
 | Claims and conduct | **Decided:** a helper giving better oversight; never "impossible"; nothing hidden; watches software, never people; no paid tier, telemetry or paid labels |
-| When the repository opens | Open. Recommended: end of M1 |
+| When the repository opens | **Decided: now**, as a pre-alpha, after a readiness pass |
+| Capability order | **Decided:** what needs nothing from Apple first; gated capabilities behind a provider seam |
 | Contribution terms | Open. Recommended: sign-off, no separate agreement |
 | Minimum system: macOS 26, Apple silicon only | Recommended, not confirmed |
 | Distribution: direct, Developer ID, plus build from source | Recommended, not confirmed |
@@ -93,24 +97,28 @@ Owner decisions:
 
 Fill this in when the design phase closes (playbook step P15). If it is empty, the design phase is not closed: ask Naveed for the design link or the handoff prompt, and do not start UI work.
 
-- Claude Design project link:
-- Design system name and link:
-- Handoff bundle saved at: `docs/design/handoff/` on (date):
-- Menu bar direction chosen in P1, and why:
-- Hold prompt layout chosen in P6, and why:
-- Tokens that differ from `docs/design/design-system/tokens.json`, and whether the file was updated:
-- Places the design departs from `docs/design/screen-spec.md`, and whether the spec was updated:
-- Open design questions:
-- Usability checks run (five-second test, Owner test) and results:
+The full record is `docs/design/handoff/design-outcome.md`. Read it before any UI ticket.
+
+- Claude Design project link: the canvas named in design-outcome §1. It is private to the owner; the export in `docs/design/handoff/` is the reference copy.
+- Design system name and link: 16x Sight tokens v1, `docs/design/design-system/`.
+- Handoff bundle saved at: `docs/design/handoff/` on 3 December 2026. Its `_runtime/` folder is not committed (`docs/decisions.md` #7); to view an artboard in a browser, export again from the canvas or read the markup directly.
+- Menu bar direction chosen in P1, and why: direction c. Sixteen cells; when something needs the person, the bottom-right four cells fuse into one 7 px signal (ring, pause, octagon). A single 3 px cell cannot show three shapes apart.
+- Hold prompt layout chosen in P6, and why: sentence first (`C1b`). One title-size sentence, then each choice states its consequence.
+- Tokens that differ from `docs/design/design-system/tokens.json`, and whether the file was updated: none changed. One addition, `size-row-2` = 44 px, is being applied with the P15 document updates.
+- Places the design departs from `docs/design/screen-spec.md`, and whether the spec was updated: listed in design-outcome §6. The spec and copy guide are being updated to match (P15 ticket).
+- Open design questions: the owner-facing ones are decided in `docs/decisions.md` #6. The engineering ones in design-outcome §7 stay open until a spike or ticket settles each.
+- Usability checks run (five-second test, Owner test) and results: none yet. Planned after M2 and after M3.
+- Nothing has been rendered on a device. Wave 2 (56 of 69 artboards) was built to the approved decisions but not reviewed frame by frame, so each UI ticket looks at its frames first and raises anything that does not hold up.
 
 | Group | Artboards | Designed | Approved by owner |
 |---|---|---|---|
-| A Menu bar | A1–A7 | | |
-| B Main window | B1–B18 | | |
-| C Moments | C1–C6 | | |
-| D Onboarding | D1–D8 | | |
-| E Settings | E1–E6 | | |
-| F States | One sheet per view | | |
+| A Menu bar | A0–A7 | Yes | 3 Dec 2026. A0, A1, A3, A4 frame by frame; the rest accepted as final |
+| B Main window | B1–B18 | Yes | 3 Dec 2026. B2, B7, B10 frame by frame; the rest accepted as final |
+| C Moments | C1–C6 | Yes | 3 Dec 2026. C1 frame by frame (sentence first chosen); the rest accepted as final |
+| D Onboarding | D1–D8 | Yes | 3 Dec 2026, accepted as final |
+| E Settings | E1–E6 | Yes | 3 Dec 2026, accepted as final |
+| F States | F1–F7 | Yes | 3 Dec 2026, accepted as final |
+| X Extremes | X1–X5 | Yes | 3 Dec 2026, accepted as final |
 
 The handoff bundle is web code and is reference only. The product is native SwiftUI and AppKit. Nothing from the bundle is copied into `App/` or `Packages/`.
 
@@ -234,7 +242,7 @@ Next:
 
 - **You may** order tickets within a milestone, split a ticket, send work back, write and revise public documentation, and resolve a conflict between documents by the order in §7.
 - **Ask first** before changing the vision, a requirement or a priority, reordering milestones, adding a dependency, entitlement or undocumented interface, publishing anything, or accepting an outside contribution to privileged code.
-- **Never** break a hard rule in `CLAUDE.md`, mark work done on a worker's word alone, push to a public repository before the checklist passes, or let the product drift from §1 without raising it.
+- **Never** break a hard rule in `CLAUDE.md`, mark work done on a worker's word alone, push to `main` directly, commit anything that would be a problem in public, or let the product drift from §1 without raising it.
 
 ## 11. First session
 

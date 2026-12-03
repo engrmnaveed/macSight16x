@@ -5,7 +5,7 @@ How the product in `../product/PRD.md` gets built, in what order, and where a hu
 ## 1. Approach
 
 - **Useful from the first milestone.** M1 ships a real menu bar monitor that needs no permissions. Each later milestone adds one capability end to end, from collection to screen.
-- **Riskiest things first.** Six short spikes in M0 answer the questions that could change the architecture, before any of it is built on.
+- **Riskiest things first.** Seven short spikes in M0 answer the questions that could change the architecture, before any of it is built on.
 - **Watch before control.** The filter observes for a whole milestone (M2) before it is allowed to stop anything (M3). Recorded sessions from M2 become the test data for M3's thresholds.
 - **Design first.** The owner has chosen to complete the design pass in Claude Design (playbook P0 to P15 in `../design/claude-design-guide.md`) before feature work starts, so every UI ticket has an approved artboard to build from. Work that does not depend on screens (the entitlement request, the spikes, the project skeleton) can run alongside it.
 
@@ -40,6 +40,7 @@ Each produces a short report in `docs/engineering/spikes/` that answers its ques
 | **S3** | Capture path A (helper, BPF, `pktap`) against path B (packet-level filter). Can A be done without private headers? Is per-process filtering in the helper practical? | Decides M4's architecture | 2 days |
 | **S4** | Endpoint Security: file the entitlement request on day one. In parallel, evaluate `eslogger` as an interim source and whether it is acceptable to ship | Longest external lead time | 1 day plus waiting |
 | **S5** | The 16-cell meter at true size on macOS 27 menu bars (light, dark, tinted, overflow behavior). CPU and energy cost of a one-second redraw | The signature element has to be legible and cheap | 1 day |
+| **S7** | Observation without entitlements. With no developer account and nothing granted by Apple: which connections can be listed per process, with which details (remote address, host name, byte counts) and at what cost? Which permission grants, startup items and listening sockets can be read, and what does each need from the person (nothing, or Full Disk Access)? What is missed compared with the content filter | Decides what the product can show before a developer account exists, and the shape of the provider seam the gated capabilities plug into | 2 days |
 | **S6** | Permission watch. Which permission changes does Endpoint Security report, and what does it miss? Can grants that existed before install be read? Can microphone, camera and screen-capture use be attributed to an app? How do programs inherit permissions from the app that started them? Run with `eslogger` until the entitlement arrives | Decides how much of PER-1 to PER-8 is real, and what the coverage table says | 2 days |
 
 ## 4. Human gates

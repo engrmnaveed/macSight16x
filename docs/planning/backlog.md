@@ -50,6 +50,9 @@ Refs: OSS-2, architecture §15. Done when: the app shell launches in demo mode o
 **M0-14 Spike S6: permission watch.** Using `eslogger` on the test Mac, record what is reported when permissions are granted, changed and removed, and what is not. Test reading existing grants, attributing microphone, camera and screen capture to an app, and how a program started from Terminal inherits Terminal's permissions.
 Refs: PER-1 to PER-8, landscape §2, architecture §14. Done when: `spikes/S6-permission-watch.md` has a coverage table (use visible, grant only, neither) per permission type, and the PRD's PER priorities are confirmed or changed.
 
+**M0-15 Spike S7: observation without entitlements.** A command-line probe, run as the logged-in user with no entitlement and no root, that lists what can be seen: connections per process with their details, listening sockets, permission grants, startup items. Compare each with what the content filter and Endpoint Security would give.
+Refs: roadmap §3 S7, decisions #4, landscape §2, architecture §5 and §14. Done when: `spikes/S7-no-entitlement.md` has a table per data source (interface used, documented or not, what it needs from the person, what it misses, cost at a one-second and a five-second interval), a proposed provider seam, and a keep-or-change recommendation for M2.
+
 ---
 
 ## M1 — Vitals
