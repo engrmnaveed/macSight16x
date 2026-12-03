@@ -56,7 +56,7 @@ Last updated: 4 December 2026.
 |---|---|
 | Documentation pack | Written and reviewed for a public reader. Not yet reviewed line by line by the owner |
 | Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec, copy guide and tokens updated to match (P15) |
-| Code | The skeleton builds: `project.yml`, the app target and eleven stub packages, checked by `Scripts/check`. Spike S7 is done and accepted. M0 under way |
+| Code | The skeleton builds and is checked by `Scripts/check`. Merged so far in M0: the provider seam (M0-16), the token pipeline (M0-06), core types and formatting (M0-07). Spikes S5 and S7 are done; spike S2 and continuous integration (M0-02) are in review. M0 under way |
 | Repository | `github.com/engrmnaveed/macSight16x`, public. First push 4 December 2026. `main` is protected: pull requests only, linear history, license-header check required (`docs/decisions.md` #16) |
 | Rule files | In `.claude/rules/` |
 | Decisions | Recorded in `docs/decisions.md` |
@@ -72,7 +72,7 @@ Human gates (detail in roadmap §4):
 | Dedicated test Mac or VM for the network filter | **Available** |
 | Trademark check on "16x Sight" | Open. Public use accepted with that risk (`docs/decisions.md` #3) |
 | Legal name of the copyright holder, for `NOTICE` and file headers | **Decided:** Muhammad Naveed, credited as a 16xBrains project |
-| GitHub organization, security and conduct contacts, funding channel | Repository is under the owner's account for now. Contacts and funding channel open |
+| GitHub organization, security and conduct contacts, funding channel | Repository is under the owner's account for now. Security reports: private vulnerability reporting is on, handled as `docs/decisions.md` #17 says. Conduct contact and funding channel open |
 | Signing keys and notarization credentials (needed by M6) | Open |
 
 Owner decisions:
