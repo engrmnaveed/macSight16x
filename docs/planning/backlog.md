@@ -53,6 +53,9 @@ Refs: PER-1 to PER-8, landscape §2, architecture §14. Done when: `spikes/S6-pe
 **M0-15 Spike S7: observation without entitlements.** A command-line probe, run as the logged-in user with no entitlement and no root, that lists what can be seen: connections per process with their details, listening sockets, permission grants, startup items. Compare each with what the content filter and Endpoint Security would give.
 Refs: roadmap §3 S7, decisions #4, landscape §2, architecture §5 and §14. Done when: `spikes/S7-no-entitlement.md` has a table per data source (interface used, documented or not, what it needs from the person, what it misses, cost at a one-second and a five-second interval), a proposed provider seam, and a keep-or-change recommendation for M2.
 
+**M0-16 Provider seam.** The protocols and records that every live data source and demo mode implement, as proposed in spike S7 §7: `ConnectionProvider` and `ProcessProvider`, the observed-connection record, connection events including gaps, and a capabilities report that states coverage per fact as data. Pure model code in `SightNet` and `SightActors` (Core). No provider is implemented here.
+Refs: `spikes/S7-no-entitlement.md` §7 and §9, decisions #4 and #15, architecture §3, §5, §14, §15. Done when: the types compile under Swift 6 strict concurrency; tests cover coding round-trips and the capabilities table of each planned provider (sampling, content filter, demo); a consumer cannot read a fact the provider does not have as if it were a value; `architecture.md` describes the seam; the document corrections from S7 §9 are applied. M0-13 (demo mode) is the seam's first implementation and follows this ticket.
+
 ---
 
 ## M1 — Vitals
@@ -103,6 +106,11 @@ Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen
 ---
 
 ## M2 — See
+
+Spike S7 changes this milestone's order: a first tier that needs nothing from Apple comes before the filter. S7 §8 lists what each ticket below becomes in that tier. The tickets are rewritten when M1 is under way and the owner has approved the split.
+
+**M2-00 Sampling connection provider.** `libproc` passes and kqueue child tracking behind the provider seam, with its capabilities report: the person's own software, addresses without names or sizes, watch-only.
+Refs: S7 §4, §7, §8; decisions #15. Done when: the S7 gap and fork-watch loads reproduce inside stated floors, every gap in observation is recorded as an event, and the cost is inside NFR-1.
 
 **M2-01 Filter extension, watch-only.** Production target from the S1 spike. Activation and deactivation flow in the app, state machine for every activation outcome. Compiled with `SIGHT_WATCH_ONLY=1`.
 Refs: NET-1, ONB-2, architecture §5. Done when: a clean install on the test Mac reaches "watching" through the guided flow, and every failure path shows a specific message.
