@@ -248,11 +248,20 @@ Rules:
 
 Requirements OSS-1 to OSS-6. The plan is `../product/open-source.md`.
 
-- **Demo mode.** `SightDemo` implements the same protocols as the live data sources: the provider seam in §16. It is the seam's first implementation (M0-13). A launch argument selects it. Screens are developed and screenshotted against it. It is also the only mode available to a contributor without an Apple developer account.
+- **Demo mode.** `SightDemo` implements the same protocols as the live data sources: the provider seam in §16. It is the seam's first implementation (M0-13). A launch argument selects it. Screens are developed and screenshotted against it. It is also the only mode available to a contributor without an Apple developer account. As built, below.
 - **What builds where.** Every package builds and tests with SwiftPM alone. The app target builds unsigned for demo mode. The filter, helper and Endpoint Security targets need the maintainers' signing setup and are excluded from the default scheme.
 - **Releases.** Built by CI from a tagged commit, signed and notarized, published with checksums and build provenance. The release job runs in a protected environment that needs a maintainer's approval.
 - **Pull requests from forks** run build, tests and lint with no access to secrets.
 - **Data files** are validated against their schemas in CI and signed only in the release job.
+
+### 15.1 Demo mode as built (M0-13)
+
+- **Starting it.** The launch argument is `--demo`, held in one constant, `DemoMode.launchArgument`. From a shell: `open -a "16x Sight" --args --demo`. In Xcode: add `--demo` to the scheme's run arguments. Without the argument the app starts with no provider; live providers arrive in M2.
+- **What it serves.** `DemoScenario` is the copy guide's sample day (§8): the actors, their processes, their connections, the services those reach and the amounts. `DemoConnectionProvider` and `DemoProcessProvider` play it through the seam (§16) and report the demo capabilities. A test reads the guide's "Actors today" and "Claude Code's services" tables and checks the fixtures against them, and every record the providers emit passes `contradictions(in:)`.
+- **Time.** The caller passes the moment the guide calls "now" (Wednesday, 10:02); nothing in `SightDemo` reads a clock or anything about the Mac. The app passes Wednesday 2 December 2026 at 10:02 in the person's time zone, so clock times read as the guide writes them. Screens in demo mode take "now" from the scenario, not from the system clock.
+- **The stream.** Demo time moves only on a `DemoClock` that the caller drives. A stream starts with what is open at the clock's time, then reports each change once the clock reaches it, and stays open after the last one. `DemoSession` holds the scenario, the clock and both providers; its clock waits at midnight of the sample day until `start()` plays the day up to 10:02. A consumer that subscribes before `start()` receives the whole day, as a store that had been running would hold it; one that subscribes after receives what is open at 10:02. Nothing happens after 10:02, so screens match the guide.
+- **Where the app keeps it.** `AppDelegate.demo` holds the `DemoSession`, and the menu says the data is sample data (decision #18). Until a store and screens exist, the app calls `start()` at launch.
+- **What it does not invent.** Who is behind each process, and which service each connection reaches, are stated as data (`DemoActor`, `DemoDestination`), because the sample agents have no fingerprints. Executable paths, signing identities and working folders are `notReported`. Names and hosts come from the guide; services it counts but does not name are "Sample service" on reserved `.example` names. Vitals, permissions, the access ledger and the hold's verdict wait for their own models.
 
 ## 16. Provider seam
 
