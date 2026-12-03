@@ -7,7 +7,7 @@ import Testing
 
 struct MetricHistoryTests {
     static let start = Date(timeIntervalSince1970: 1_796_342_400)
-    static let cpu = MetricSourceID(rawValue: "cpu")
+    static let cpu = MetricSourceID("cpu")
     static let core0 = MetricID(StandIn.value, instance: .index(0))
     static let core1 = MetricID(StandIn.value, instance: .index(1))
 
@@ -83,7 +83,35 @@ struct MetricHistoryTests {
             Self.gap(4, 5, .fellBehind),
         ])
         #expect(history.gaps(of: Self.cpu, since: Self.at(3.5)) == [Self.gap(4, 5, .fellBehind)])
-        #expect(history.gaps(of: MetricSourceID(rawValue: "power"), since: .distantPast).isEmpty)
+        #expect(history.gaps(of: MetricSourceID("power"), since: .distantPast).isEmpty)
+    }
+
+    @Test func `a closed gap is not extended by the next one`() {
+        var history = MetricHistory()
+        history.record(Self.gap(5, 5, .sourceFailed), of: Self.cpu)
+        history.closeGap(of: Self.cpu)
+        history.record(Self.gap(1800, 1800, .sourceFailed), of: Self.cpu)
+        #expect(history.gaps(of: Self.cpu, since: .distantPast) == [
+            Self.gap(5, 5, .sourceFailed),
+            Self.gap(1800, 1800, .sourceFailed),
+        ])
+    }
+
+    @Test func `reads leave out what is older than a cutoff`() {
+        var history = MetricHistory()
+        for second in 0 ..< 5 {
+            history.record(Self.sample(Double(second), [Self.core0: .known(Double(second))]))
+        }
+        history.record(Self.gap(1, 1, .sourceFailed), of: Self.cpu)
+        let cutoff = Self.at(2)
+        #expect(history.latest(of: Self.core0, after: Self.at(4)) == nil)
+        #expect(history.latest(of: Self.core0, after: cutoff)?.time == Self.at(4))
+        #expect(history.points(of: Self.core0, since: .distantPast, after: cutoff).map(\.time) == [
+            Self.at(3),
+            Self.at(4),
+        ])
+        #expect(history.points(of: Self.core0, last: 4, after: cutoff).count == 2)
+        #expect(history.gaps(of: Self.cpu, since: .distantPast, after: cutoff).isEmpty)
     }
 
     @Test func `gaps that ended more than an hour ago are dropped`() {

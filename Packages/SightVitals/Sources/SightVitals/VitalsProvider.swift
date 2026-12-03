@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+
+/// Where the meter, the vitals views, alerts and the metrics store read vitals from.
+///
+/// `VitalsSampler` provides them from live sources. Demo mode provides them from a fixed hour of history. Code that
+/// reads vitals depends on this protocol and does not know which is running.
+public protocol VitalsProvider: Sendable {
+    /// What each source can tell, as last reported.
+    func capabilities() async -> [MetricSourceID: SourceCapabilities]
+
+    /// The newest sample of a source in the last hour, or `nil` when it has none.
+    func latestSample(of source: MetricSourceID) async -> MetricSample?
+
+    /// The newest point of a metric in the last hour, or `nil` when it has none.
+    func latest(of metric: MetricID) async -> MetricPoint?
+
+    /// A metric's points at or after a date and in the last hour, oldest first.
+    func points(of metric: MetricID, since date: Date) async -> [MetricPoint]
+
+    /// A metric's newest points in the last hour, at most `limit` of them, oldest first.
+    func points(of metric: MetricID, last limit: Int) async -> [MetricPoint]
+
+    /// A source's gaps that end at or after a date and in the last hour, oldest first.
+    func gaps(of source: MetricSourceID, since date: Date) async -> [ObservationGap]
+
+    /// A new stream of everything recorded from now on: samples, gaps and capability changes.
+    func updates() async -> AsyncStream<VitalsUpdate>
+
+    /// Says which sources someone is looking at, so they are read more often.
+    func setAttention(_ attention: VitalsAttention) async
+}
+
+public extension VitalsProvider {
+    /// What one source can tell, as last reported, or `nil` before it has been asked.
+    func capabilities(of source: MetricSourceID) async -> SourceCapabilities? {
+        await capabilities()[source]
+    }
+}

@@ -155,23 +155,33 @@ Sampling: one second for a source someone is looking at, five seconds otherwise;
 
 ### 6.1 Sources, metrics and readings
 
-Built in M1-01, in `SightVitals`, Foundation only. No source is built there; M1-02 to M1-07 each add one.
+Built in M1-01, in `SightVitals`, with Foundation and `SightCore` only. No source is built there: M1-02 to M1-07 each add one, and demo mode adds its own (M1-19). Nothing in the framework reads the Mac.
 
 ```swift
 public protocol MetricSource: Sendable {
     var id: MetricSourceID { get }
     func capabilities() async -> SourceCapabilities
-    func sample() async throws(SampleFailure) -> MetricReadings
+    func sample(context: SampleContext) async throws(SampleFailure) -> MetricReadings
+}
+
+public struct SampleContext: Sendable, Codable, Equatable {
+    public let time: Date               // when this read began: the sample's date
+    public let sincePrevious: Duration? // since the previous successful read began; nil when none in this run
+    public let isContinuous: Bool       // nothing came between the two reads
+    public var continuousElapsed: Duration? { get } // sincePrevious when continuous, otherwise nil
 }
 
 public typealias MetricReadings = [MetricID: Observed<Double>]
 ```
 
 - **A metric** is one number that changes over time. A `MetricID` is a `MetricName`, our own constant such as `cpu.usage`, and, where there are several of a kind, a `MetricInstance`: an index (a core, a fan) or a name the system reported (an interface, a volume, a sensor). A reported name is an `ObservedString` (§16.6), so a key is never made by joining untrusted text into a string.
+- **Names are constants by construction.** A `MetricName` or `MetricSourceID` is made from a `StaticString` or a string literal, as log text is (decision #23); decoding restores one through an initializer that is not public. They do not adopt `TypedIdentifier`, whose public `init(rawValue:)` would let a source build a name from any string. A dictionary keyed by one codes as a list, so `SourceCapabilities` codes its coverage as an object keyed by the name's text.
 - **A reading** is an `Observed<Double>` in the metric's unit: the same vocabulary as the provider seam (§16.3). A reading the source did not get this time is `.unknown(.notReported)`, never a zero, a default or the previous value. A metric the source cannot know on this Mac is left out.
+- **Rates.** A source that turns a counter into a rate keeps its own previous counter and divides the change by the context's `continuousElapsed`, measured on the sampler's monotonic clock. On the first read, or when something came between the two reads (a missed or failed slot, a late wakeup, time when the source was not read or was unavailable, a restart), that rate is `.unknown(.notReported)`: never an average across the hole. A source needs no clock of its own, so tests and demo mode can drive it.
 - **A state** such as memory pressure or the thermal level is a small whole number whose meaning the metric's name documents. Text that does not change from one second to the next (an interface's address, a volume's name) is not a metric: the source that reads it offers it on its own type.
+- **Per-process figures are not metrics.** The per-process sampler (M1-08) has its own snapshot type and stream and does not go through `MetricReadings` or the rings: a process is a `ProcessKey`, processes come and go, and thousands of rings would pass NFR-2.
 - **A sample** is what one read returned, with the source and the time the read began: `MetricSample`. The sampler adds both; a source returns only its readings.
-- `sample()` is never called twice at once for the same source, and is called off the main thread.
+- `sample(context:)` is never called twice at once for the same source. **A read that can block** for more than a few milliseconds (spike S2 measured 39 to 78 ms for sensor reads) does that work off the shared cooperative pool, for example on a dispatch queue of its own, so it does not hold a thread other tasks are waiting for.
 
 ### 6.2 Capabilities
 
@@ -183,31 +193,36 @@ public typealias MetricReadings = [MetricID: Observed<Double>]
 | `coverage` | A `Coverage` for each metric name the source produces. A name it leaves out is `unavailable` |
 | `rule` | How often it asks to be read (§6.3) |
 
-- **Unavailable is clean.** The sampler never calls `sample()` on a source that reports itself unavailable, keeps nothing for it, and publishes its capabilities so that screens leave its tiles out.
-- **A source can lose its interface while running.** `sample()` then throws `SampleFailure.unavailable`, and the sampler stops reading it and publishes the new capabilities. `SampleFailure.readFailed` is one failed read: a gap, and the next slot tries again. `refreshCapabilities(of:)` asks a source again.
+- **Unavailable is clean.** The sampler never calls `sample(context:)` on a source that reports itself unavailable, keeps no sample for it, and publishes its capabilities so that screens leave its tiles out.
+- **A source can lose its interface while running.** `sample(context:)` then throws `SampleFailure.unavailable`, and the sampler stops reading it and publishes the new capabilities. `SampleFailure.readFailed` is one failed read: a gap, and the next slot tries again. `refreshCapabilities(of:)` asks a source again. Every request is numbered, so an older answer never replaces a newer one.
 - **Readings cannot claim more than the table.** `contradictions(in:)` lists the metrics where readings do: a value for a metric the source cannot know, or `notCovered` for one it can. Each source's tests run its readings through it, as providers do (§16.4).
 
 ### 6.3 Scheduling
 
-`VitalsSampler` is an actor that reads each source on its own schedule and keeps what they return. The app starts it with `run()` in a task and stops it by cancelling the task.
+`VitalsSampler` is an actor that reads each source on its own schedule and keeps what they return. The app starts it with `run()` in a task and stops it by cancelling the task. One run at a time: a run started while another is still ending waits for it, so stopping and starting again at once works.
 
 - **Watched or not.** The app tells the sampler which sources someone is looking at (`setAttention`): a vitals view that shows them is open, or the menu bar shows their live values. A watched source is read every second, any other every five seconds. Which views count is the app's decision (M1-10, M1-11).
-- **A slower rule of its own.** A source states the intervals it wants in its capabilities as a `SamplingRule`, for example component power from spike S2 §6: every five seconds while watched, not at all otherwise. Intervals are whole seconds and never shorter than the standard rule (one second watched, five otherwise), so no source can take the app past NFR-1 by asking.
-- **One grid.** Every read falls on a slot: a whole number of its source's intervals after the moment the sampler started. Every interval is a whole number of seconds, so sources due at the same second are read on one wakeup, and the process wakes only when a read is due: once a second while anything is watched, once every five seconds otherwise.
-- **Switching rate** loses and repeats nothing. When a source's interval changes, its next read is the first slot of the new interval that comes after its last read and not before the change. From five seconds to one, the next read comes within a second; back again, at the next five-second slot. No slot is read twice, and no slot of the interval in force is skipped.
-- **Slow reads.** A source is never read twice at once. A slot that comes while its read is still running is skipped and recorded as a gap, `fellBehind`. Each read runs in its own task, so other sources keep their schedule.
+- **A slower rule of its own.** A source states the intervals it wants in its capabilities as a `SamplingRule`, for example component power from spike S2 §6: every five seconds while watched, not at all otherwise. Intervals are whole seconds, never shorter than the standard rule (one second watched, five otherwise), so no source can take the app past NFR-1 by asking, and never longer than an hour, so no rule, however made or decoded, can overflow the schedule.
+- **One grid.** Every read falls on a slot: a whole number of its source's intervals after the moment the run started. Every interval is a whole number of seconds, so sources due at the same second are read on one wakeup, and the process wakes only when a read is due: once a second while anything is watched, once every five seconds otherwise.
+- **Switching rate** loses and repeats nothing. When a source's interval changes, its next read is the first slot of the new interval that comes after its last read and not before the change. From five seconds to one, the next read comes within a second; back again, at the next five-second slot. No slot is read twice, and no slot of the interval in force is skipped. A change of rate does not break the line between two reads: the next read's context says how much time passed.
+- **Slow reads.** A source is never read twice at once. A slot that comes while its read is still running is skipped, and the skipped slots are recorded as one gap, `fellBehind`, when the read ends. Each read runs in its own task, so other sources keep their schedule.
+- **No deadline yet.** While a read hangs, nothing is published for that source. After a cancel, `run()` returns only when the reads in progress have returned. A `capabilities()` call that never returns at startup holds every source. A deadline for reads is a follow-up.
 - **Failed reads** are a gap, `sourceFailed`.
-- **Late wakeups**, when the Mac was asleep or the process did not get to run, skip the slots that passed and record them as a gap, `notRunning`. The sampler never reads several times to catch up. A source's first read has nothing before it to miss, so it is never late.
-- **Gaps** are the seam's `ObservationGap` with a `GapReason` (§16.5). Gaps of a source with the same reason and no sample between them merge into one. A source that is not read because nobody is watching it has no gap: it was not asked.
-- **Time** comes from an injected `VitalsClock`: a monotonic clock to schedule by, and the date to put on samples. The app uses `ContinuousClock`, which keeps counting while the Mac sleeps, so sleep shows as a gap. Tests use a manual clock and are exact.
+- **Late wakeups**, when the Mac was asleep or the process did not get to run, skip the slots that passed and record them as a gap, `notRunning`. The sampler never reads several times to catch up. A source's first read in a run has nothing before it to miss, so it is never late.
+- **Restarts.** When a run starts after another, each source the previous run was reading gets a gap, `notRunning`, from its last sample to the new start, so a chart does not draw a line across the time the sampler was stopped.
+- **Gaps** are the seam's `ObservationGap` with a `GapReason` (§16.5). Gaps of a source with the same reason merge when nothing came between them: no sample, and no time when the source was not read. A source that is not read because nobody is watching it, or because it is unavailable, has no gap for that time: it was not asked.
+- **Time** comes from an injected `VitalsClock`: a monotonic clock to schedule by and to measure the time between reads, and the Mac's clock for the date on samples. The app uses `ContinuousClock`, which keeps counting while the Mac sleeps, so sleep shows as a gap. Tests use a manual clock and are exact.
 
 ### 6.4 The last hour in memory
 
+The meter (M1-10), the vitals views, alerts (M1-14) and the metrics store (M1-09) read vitals through the `VitalsProvider` protocol, not through `VitalsSampler`, which is generic over its clock: capabilities, `latestSample(of:)`, `latest(of:)`, `points(of:since:)`, `points(of:last:)`, `gaps(of:since:)`, `updates()` and `setAttention(_:)`. `VitalsSampler` implements it from live sources. Demo mode (M1-19) implements it directly, with a fixed hour of history that ends at the sample day's "now".
+
 - **One ring per metric.** A ring holds a metric's points (a date and a reading), oldest first. It keeps the points newer than an hour before the newest one, and at most 3,600 of them: an hour at one second. Appending to a full ring drops its oldest point. The ring grows as it fills, so a metric read every five seconds uses a fifth of the space.
-- **Reading a window** (`points(of:since:)`, `points(of:last:)`) walks back from the newest point, so it costs only the points it returns. `latest(of:)` is one lookup.
+- **Points stay in time order.** A point that is not later than the newest one replaces every point at or after its time. When the Mac's clock is set back, the points from the time that repeats are dropped rather than kept out of order.
+- **Reading a window** (`points(of:since:)`, `points(of:last:)`) walks back from the newest point, so it costs only the points it returns. `latest(of:)` is one lookup. Every read returns only the last hour, counted back from now, even when nothing new was recorded.
 - **Metrics that stop appearing**, such as an interface that went away, are dropped once their newest point is an hour old; the sampler looks for them once a minute. Gaps are kept per source for the same hour.
-- **Size.** A point is 24 bytes, so a metric read every second for an hour takes about 84 KB, and a hundred such metrics about 8.4 MB.
-- **Updates.** `updates()` returns a new stream of samples, gaps and capability changes, for the meter (M1-10), alerts (M1-14) and the metrics store (M1-09). A subscriber that falls more than 1,024 updates behind loses the oldest of them; the rings still hold the points.
+- **Size, computed rather than measured.** A point is 24 bytes, so a metric read every second for an hour takes about 84 KB of points, and a hundred such metrics about 8.4 MB. The dictionaries and keys that hold the rings come on top and are not counted here; the whole app's memory is measured against NFR-2 once every source exists.
+- **Updates.** `updates()` returns a new stream of samples, gaps and capability changes. A subscriber that falls more than 1,024 updates behind loses the oldest of them; the rings still hold the points.
 - Downsampling for the stored tiers belongs to M1-09.
 
 ### 6.5 Cost of the sampler

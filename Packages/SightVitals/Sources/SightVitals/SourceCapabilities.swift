@@ -74,18 +74,20 @@ extension SourceCapabilities: Codable {
         if let reason = try container.decodeIfPresent(SourceUnavailableReason.self, forKey: .unavailableReason) {
             self.init(unavailableReason: reason)
         } else {
+            let coverage = try container.decode([String: Coverage].self, forKey: .coverage)
             try self.init(
-                coverage: container.decode([MetricName: Coverage].self, forKey: .coverage),
+                coverage: Dictionary(uniqueKeysWithValues: coverage.map { (MetricName(decoded: $0.key), $0.value) }),
                 rule: container.decode(SamplingRule.self, forKey: .rule)
             )
         }
     }
 
-    /// Encodes the reason, the coverage and the rule.
+    /// Encodes the reason, the coverage as an object keyed by metric name, and the rule.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(unavailableReason, forKey: .unavailableReason)
-        try container.encode(coverage, forKey: .coverage)
+        let byText = Dictionary(uniqueKeysWithValues: coverage.map { ($0.key.text, $0.value) })
+        try container.encode(byText, forKey: .coverage)
         try container.encode(rule, forKey: .rule)
     }
 }

@@ -7,7 +7,7 @@ import SightCore
 ///
 /// Start it with `run()` in a task and stop it by cancelling the task. Everything else can be called at any time,
 /// before, during or after a run. How it schedules is in docs/engineering/architecture.md §6.3.
-public actor VitalsSampler<SamplerClock: VitalsClock> {
+public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// How many updates a subscriber can fall behind before it loses the oldest of them.
     public static var updateBufferLimit: Int {
         1024
@@ -28,6 +28,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
     private let order: [MetricSourceID]
 
     private var sourceCapabilities: [MetricSourceID: SourceCapabilities] = [:]
+    /// Each request for capabilities is numbered, so an older answer never replaces a newer one.
+    private var asks = 0
+    private var appliedAsk: [MetricSourceID: Int] = [:]
     private var attention = VitalsAttention.background
     private var schedule = SamplingSchedule()
     private var history = MetricHistory()
@@ -35,10 +38,15 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
     private var pendingMisses: [MetricSourceID: ClosedRange<Int64>] = [:]
     private var subscribers: [Int: AsyncStream<VitalsUpdate>.Continuation] = [:]
     private var nextSubscriber = 0
+
+    private var isRunning = false
+    private var runWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var nextRunWaiter = 0
     private var origin: SamplerClock.Instant?
     private var nap: (task: Task<Void, Never>, until: SamplerClock.Instant)?
 
-    /// Makes a sampler for these sources on this clock. Of two sources with the same identifier, the first is kept.
+    /// Makes a sampler for these sources on this clock. Of two sources with the same identifier, the first is kept and
+    /// the second is never read.
     public init(sources: [any MetricSource], clock: SamplerClock) {
         var byID: [MetricSourceID: any MetricSource] = [:]
         var order: [MetricSourceID] = []
@@ -55,21 +63,20 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
 
     /// Asks every source for its capabilities, then reads them on schedule until the task is cancelled.
     ///
-    /// Returns at once if the sampler is already running. After a cancel it returns when the reads in progress end.
+    /// One run at a time: a run started while another is still running waits for it to end, so stopping and starting
+    /// again at once works. After a cancel, a run returns when the reads in progress have returned.
     public func run() async {
-        guard origin == nil else { return }
+        guard await takeOverRunning() else { return }
+        defer { endRunning() }
         let start = clock.now
+        recordRestart(at: clock.date(at: start))
         origin = start
         schedule = SamplingSchedule()
         pendingMisses = [:]
-        defer {
-            origin = nil
-            nap = nil
-        }
 
-        for (source, capabilities) in await askCapabilities() {
+        for answer in await askCapabilities() {
             // From the start, so the first read is at once even if a source took a while to answer.
-            apply(capabilities, to: source, at: .zero)
+            apply(answer.capabilities, to: answer.source, ask: answer.ask, at: .zero)
         }
 
         await withDiscardingTaskGroup { group in
@@ -79,10 +86,15 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
                     switch step {
                     case let .read(id, _):
                         guard let source = sources[id] else { continue }
-                        let time = clock.date(at: clock.now)
+                        let continuity = schedule.continuity(of: id)
+                        let context = SampleContext(
+                            time: clock.date(at: clock.now),
+                            sincePrevious: continuity?.sincePrevious,
+                            isContinuous: continuity?.isContinuous ?? false
+                        )
                         group.addTask {
-                            let result = await Self.read(source)
-                            await self.finish(id, startedAt: time, with: result)
+                            let result = await Self.read(source, context)
+                            await self.finish(id, startedAt: context.time, with: result)
                         }
                     case let .missed(id, from, to, reason):
                         missed(id, from: from, to: to, reason: reason)
@@ -98,76 +110,34 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
     public func setAttention(_ attention: VitalsAttention) {
         self.attention = attention
         guard let now = elapsed() else { return }
-        schedule.setWatched(attention.watched, at: now)
+        for source in schedule.setWatched(attention.watched, at: now) {
+            history.closeGap(of: source)
+        }
         wakeIfSooner()
     }
 
     /// Asks a source again what it can tell, and reads it or stops reading it to match.
     public func refreshCapabilities(of id: MetricSourceID) async {
         guard let source = sources[id] else { return }
+        let ask = nextAsk()
         let capabilities = await source.capabilities()
-        apply(capabilities, to: id, at: elapsed())
+        apply(capabilities, to: id, ask: ask, at: elapsed())
         wakeIfSooner()
-    }
-
-    // MARK: - Reading what was recorded
-
-    /// A new stream of everything the sampler records from now on. It ends when the subscriber stops reading it.
-    public func updates() -> AsyncStream<VitalsUpdate> {
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: VitalsUpdate.self,
-            bufferingPolicy: .bufferingNewest(Self.updateBufferLimit)
-        )
-        let key = nextSubscriber
-        nextSubscriber += 1
-        subscribers[key] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { await self?.unsubscribe(key) }
-        }
-        return stream
-    }
-
-    /// What each source can tell, as last reported.
-    public func capabilities() -> [MetricSourceID: SourceCapabilities] {
-        sourceCapabilities
-    }
-
-    /// What a source can tell, as last reported, or `nil` before it has been asked.
-    public func capabilities(of id: MetricSourceID) -> SourceCapabilities? {
-        sourceCapabilities[id]
-    }
-
-    /// The newest sample of a source, or `nil` when it has none.
-    public func latestSample(of id: MetricSourceID) -> MetricSample? {
-        latestSamples[id]
-    }
-
-    /// The newest point of a metric, or `nil` when it has none in the last hour.
-    public func latest(of metric: MetricID) -> MetricPoint? {
-        history.latest(of: metric)
-    }
-
-    /// A metric's points at or after a date, oldest first.
-    public func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
-        history.points(of: metric, since: date)
-    }
-
-    /// A metric's newest points, at most `limit` of them, oldest first.
-    public func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {
-        history.points(of: metric, last: limit)
-    }
-
-    /// A source's gaps that end at or after a date, oldest first.
-    public func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
-        history.gaps(of: source, since: date)
     }
 
     // MARK: - Steps
 
-    private func askCapabilities() async -> [(MetricSourceID, SourceCapabilities)] {
+    /// A source's answer to a numbered request for its capabilities.
+    private struct Answer {
+        let source: MetricSourceID
+        let ask: Int
+        let capabilities: SourceCapabilities
+    }
+
+    private func askCapabilities() async -> [Answer] {
+        let asked = order.compactMap { id in sources[id].map { (id, nextAsk(), $0) } }
         let found = await withTaskGroup(of: (MetricSourceID, SourceCapabilities).self) { group in
-            for id in order {
-                guard let source = sources[id] else { continue }
+            for (id, _, source) in asked {
                 group.addTask { await (id, source.capabilities()) }
             }
             var found: [MetricSourceID: SourceCapabilities] = [:]
@@ -176,12 +146,15 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
             }
             return found
         }
-        return order.compactMap { id in found[id].map { (id, $0) } }
+        return asked.compactMap { id, ask, _ in found[id].map { Answer(source: id, ask: ask, capabilities: $0) } }
     }
 
-    private static func read(_ source: any MetricSource) async -> Result<MetricReadings, SampleFailure> {
+    private static func read(
+        _ source: any MetricSource,
+        _ context: SampleContext
+    ) async -> Result<MetricReadings, SampleFailure> {
         do {
-            return try await .success(source.sample())
+            return try await .success(source.sample(context: context))
         } catch {
             return .failure(error)
         }
@@ -192,18 +165,20 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
         startedAt time: Date,
         with result: Result<MetricReadings, SampleFailure>
     ) {
-        schedule.finishedReading(id)
         switch result {
         case let .success(readings):
+            schedule.finishedReading(id, succeeded: true)
             let sample = MetricSample(source: id, time: time, readings: readings)
             history.record(sample)
             latestSamples[id] = sample
             publish(.sampled(sample))
         case .failure(.readFailed):
+            schedule.finishedReading(id, succeeded: false)
             record(ObservationGap(from: time, to: time, reason: .sourceFailed), of: id)
         case let .failure(.unavailable(reason)):
+            schedule.finishedReading(id, succeeded: false)
             record(ObservationGap(from: time, to: time, reason: .sourceFailed), of: id)
-            apply(.unavailable(reason), to: id, at: elapsed())
+            apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
         }
         if let slots = pendingMisses.removeValue(forKey: id), let from = date(ofSlot: slots.lowerBound),
            let to = date(ofSlot: slots.upperBound)
@@ -222,20 +197,39 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
         }
     }
 
-    private func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, at now: Duration?) {
+    /// Takes a source's capabilities, unless a newer request has already been answered, and reads it or stops reading
+    /// it to match.
+    private func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) {
+        guard ask > appliedAsk[id] ?? 0 else { return }
+        appliedAsk[id] = ask
         let changed = sourceCapabilities[id] != capabilities
         sourceCapabilities[id] = capabilities
+        if !capabilities.isAvailable {
+            latestSamples[id] = nil
+        }
         if let now {
-            schedule.set(
+            let stopped = schedule.set(
                 id,
                 rule: capabilities.rule,
                 isActive: capabilities.isAvailable,
                 isWatched: attention.isWatched(id),
                 at: now
             )
+            if stopped {
+                history.closeGap(of: id)
+            }
         }
         if changed {
             publish(.capabilitiesChanged(id, capabilities))
+        }
+    }
+
+    /// Records that the sampler was not running between each source's last sample and now, for the sources it was
+    /// reading when the previous run stopped.
+    private func recordRestart(at restart: Date) {
+        for id in order where schedule.isScheduled(id) {
+            guard let last = latestSamples[id], last.time < restart else { continue }
+            record(ObservationGap(from: last.time, to: restart, reason: .notRunning), of: id)
         }
     }
 
@@ -254,6 +248,54 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
         subscribers[key] = nil
     }
 
+    private func nextAsk() -> Int {
+        asks += 1
+        return asks
+    }
+}
+
+/// Running one at a time, and time.
+extension VitalsSampler {
+    // MARK: - One run at a time
+
+    /// Waits until no other run is running, then marks this one as running. False if the task was cancelled first.
+    private func takeOverRunning() async -> Bool {
+        while isRunning {
+            if Task.isCancelled {
+                return false
+            }
+            let key = nextRunWaiter
+            nextRunWaiter += 1
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    runWaiters[key] = continuation
+                }
+            } onCancel: {
+                Task { await self.stopWaiting(key) }
+            }
+        }
+        if Task.isCancelled {
+            return false
+        }
+        isRunning = true
+        return true
+    }
+
+    private func stopWaiting(_ key: Int) {
+        runWaiters.removeValue(forKey: key)?.resume()
+    }
+
+    private func endRunning() {
+        isRunning = false
+        origin = nil
+        nap = nil
+        let waiting = runWaiters.values
+        runWaiters = [:]
+        for continuation in waiting {
+            continuation.resume()
+        }
+    }
+
     // MARK: - Time
 
     private func elapsed() -> Duration? {
@@ -262,6 +304,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
 
     private func date(ofSlot slot: Int64) -> Date? {
         origin.map { clock.date(at: $0.advanced(by: .seconds(slot))) }
+    }
+
+    /// Points at or before this date are more than an hour old.
+    private func historyCutoff() -> Date {
+        clock.date(at: clock.now).addingTimeInterval(-MetricHistory.span)
     }
 
     /// Sleeps until a deadline, or until `wakeIfSooner` finds something due before it.
@@ -284,6 +331,54 @@ public actor VitalsSampler<SamplerClock: VitalsClock> {
         if origin.advanced(by: .seconds(next)) < nap.until {
             nap.task.cancel()
         }
+    }
+}
+
+/// The parts of `VitalsProvider` that read what was recorded.
+public extension VitalsSampler {
+    /// A new stream of everything the sampler records from now on. It ends when the subscriber stops reading it.
+    func updates() -> AsyncStream<VitalsUpdate> {
+        let (stream, continuation) = AsyncStream.makeStream(
+            of: VitalsUpdate.self,
+            bufferingPolicy: .bufferingNewest(Self.updateBufferLimit)
+        )
+        let key = nextSubscriber
+        nextSubscriber += 1
+        subscribers[key] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.unsubscribe(key) }
+        }
+        return stream
+    }
+
+    /// What each source can tell, as last reported.
+    func capabilities() -> [MetricSourceID: SourceCapabilities] {
+        sourceCapabilities
+    }
+
+    /// The newest sample of a source in the last hour, or `nil` when it has none or is unavailable.
+    func latestSample(of id: MetricSourceID) -> MetricSample? {
+        latestSamples[id].flatMap { $0.time > historyCutoff() ? $0 : nil }
+    }
+
+    /// The newest point of a metric in the last hour, or `nil` when it has none.
+    func latest(of metric: MetricID) -> MetricPoint? {
+        history.latest(of: metric, after: historyCutoff())
+    }
+
+    /// A metric's points at or after a date and in the last hour, oldest first.
+    func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
+        history.points(of: metric, since: date, after: historyCutoff())
+    }
+
+    /// A metric's newest points in the last hour, at most `limit` of them, oldest first.
+    func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {
+        history.points(of: metric, last: limit, after: historyCutoff())
+    }
+
+    /// A source's gaps that end at or after a date and in the last hour, oldest first.
+    func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
+        history.gaps(of: source, since: date, after: historyCutoff())
     }
 }
 

@@ -40,29 +40,35 @@ struct MetricHistory: Sendable {
         }
     }
 
-    /// Adds a gap for a source, merged into the last one if it has the same reason and no sample came between.
+    /// Adds a gap for a source, merged into the last one if it has the same reason and nothing came between.
     mutating func record(_ gap: ObservationGap, of source: MetricSourceID) {
         gapsBySource[source, default: SourceGaps()].add(gap)
     }
 
-    /// The newest point of a metric, or `nil` when it has none.
-    func latest(of metric: MetricID) -> MetricPoint? {
-        rings[metric]?.latest
+    /// Ends a source's open gap, so the next gap starts anew: the source stopped being read, and time when it was not
+    /// asked is not part of any gap.
+    mutating func closeGap(of source: MetricSourceID) {
+        gapsBySource[source]?.isOpen = false
     }
 
-    /// A metric's points at or after a date, oldest first.
-    func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
-        rings[metric]?.points(since: date) ?? []
+    /// The newest point of a metric after a cutoff, or `nil` when it has none.
+    func latest(of metric: MetricID, after cutoff: Date = .distantPast) -> MetricPoint? {
+        rings[metric]?.latest.flatMap { $0.time > cutoff ? $0 : nil }
     }
 
-    /// A metric's newest points, at most `limit` of them, oldest first.
-    func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {
-        rings[metric]?.points(last: limit) ?? []
+    /// A metric's points at or after a date and after a cutoff, oldest first.
+    func points(of metric: MetricID, since date: Date, after cutoff: Date = .distantPast) -> [MetricPoint] {
+        Array((rings[metric]?.points(since: date) ?? []).drop { $0.time <= cutoff })
     }
 
-    /// A source's gaps that end at or after a date, oldest first.
-    func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
-        gapsBySource[source]?.gaps.filter { $0.to >= date } ?? []
+    /// A metric's newest points after a cutoff, at most `limit` of them, oldest first.
+    func points(of metric: MetricID, last limit: Int, after cutoff: Date = .distantPast) -> [MetricPoint] {
+        Array((rings[metric]?.points(last: limit) ?? []).drop { $0.time <= cutoff })
+    }
+
+    /// A source's gaps that end at or after a date and after a cutoff, oldest first.
+    func gaps(of source: MetricSourceID, since date: Date, after cutoff: Date = .distantPast) -> [ObservationGap] {
+        gapsBySource[source]?.gaps.filter { $0.to >= date && $0.to > cutoff } ?? []
     }
 
     private mutating func sweep(through cutoff: Date) {

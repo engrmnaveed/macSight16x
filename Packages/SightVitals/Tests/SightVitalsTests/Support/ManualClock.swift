@@ -39,6 +39,7 @@ final class ManualClock: VitalsClock {
     }
 
     private struct Waiter {
+        let id: Int
         let deadlines: [Duration]
         let continuation: CheckedContinuation<Void, Never>
     }
@@ -47,6 +48,7 @@ final class ManualClock: VitalsClock {
         var now = Instant(offset: .zero)
         var nextID = 0
         var sleepers: [Int: Sleeper] = [:]
+        /// Sleepers and waiters whose task was cancelled before they were registered.
         var cancelledBeforeSleeping: Set<Int> = []
         var waiters: [Waiter] = []
 
@@ -133,20 +135,36 @@ final class ManualClock: VitalsClock {
         waiters.forEach { $0.resume() }
     }
 
-    /// Returns once the tasks sleeping on this clock are exactly those waiting until these times, in seconds.
+    /// Returns once the tasks sleeping on this clock are exactly those waiting until these times, in seconds, or when
+    /// the test's task is cancelled, so a test that would wait forever fails at its time limit instead.
     func waitForSleepers(until seconds: [Double]) async {
         let deadlines = seconds.map { Duration.milliseconds(Int64(($0 * 1000).rounded())) }.sorted()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let ready = state.withLock { state in
-                if state.deadlines == deadlines {
-                    return true
+        let id = state.withLock { state in
+            state.nextID += 1
+            return state.nextID
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let ready = state.withLock { state in
+                    if state.cancelledBeforeSleeping.remove(id) != nil || state.deadlines == deadlines {
+                        return true
+                    }
+                    state.waiters.append(Waiter(id: id, deadlines: deadlines, continuation: continuation))
+                    return false
                 }
-                state.waiters.append(Waiter(deadlines: deadlines, continuation: continuation))
-                return false
+                if ready {
+                    continuation.resume()
+                }
             }
-            if ready {
-                continuation.resume()
+        } onCancel: {
+            let waiter = state.withLock { state -> Waiter? in
+                guard let index = state.waiters.firstIndex(where: { $0.id == id }) else {
+                    state.cancelledBeforeSleeping.insert(id)
+                    return nil
+                }
+                return state.waiters.remove(at: index)
             }
+            waiter?.continuation.resume()
         }
     }
 

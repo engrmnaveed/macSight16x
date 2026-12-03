@@ -132,6 +132,34 @@ struct MetricRingTests {
         #expect(ring.points(last: 0).isEmpty)
     }
 
+    // MARK: - Time order
+
+    @Test func `when the Mac's clock is set back, the points after the new one are dropped`() {
+        var ring = MetricRing()
+        for second in 0 ..< 10 {
+            ring.append(Self.point(Double(second)))
+        }
+        ring.append(Self.point(6.5, 100))
+        #expect(Self.seconds(ring) == [0, 1, 2, 3, 4, 5, 6, 6.5])
+        ring.append(Self.point(6.5, 200))
+        #expect(Self.seconds(ring) == [0, 1, 2, 3, 4, 5, 6, 6.5])
+        #expect(ring.latest?.value == .known(200))
+        ring.append(Self.point(-1))
+        #expect(Self.seconds(ring) == [-1])
+        #expect(ring.points(since: Self.start.addingTimeInterval(-1)).count == 1)
+    }
+
+    @Test func `a ring stays in time order whatever order points come in`() {
+        var random = SeededRandom(seed: 7)
+        var ring = MetricRing(capacity: 50)
+        for _ in 0 ..< 1000 {
+            ring.append(Self.point(Double(random.next(upTo: 400))))
+            let times = Array(ring).map(\.time)
+            #expect(times == times.sorted())
+            #expect(Set(times).count == times.count)
+        }
+    }
+
     @Test func `a reading the source did not have stays unknown`() {
         var ring = MetricRing()
         ring.append(MetricPoint(time: Self.start, value: .unknown(.notReported)))
