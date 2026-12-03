@@ -3,8 +3,6 @@
 import SightCore
 import Testing
 
-/// `ObservedString` lives in SightCore. Its tests sit here with the seam's other tests until SightCore's
-/// rewrite (M0-07) has landed.
 struct ObservedStringTests {
     let secret = "do-not-print.example.com"
 

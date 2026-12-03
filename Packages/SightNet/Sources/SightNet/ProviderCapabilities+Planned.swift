@@ -19,9 +19,9 @@ public extension ProviderCapabilities {
             process: .exact,
             remoteAddress: .exact,
             // Nothing documented returns the name a program asked for (S7 §4.3).
-            hostName: .none,
+            hostName: .unavailable,
             // Nothing documented counts bytes per connection or per process (S7 §4.2).
-            bytes: .none,
+            bytes: .unavailable,
             // First and last sightings, not start and end times.
             startAndEnd: .sampled,
             // The socket record does not say which side opened it (S7 §4.1).

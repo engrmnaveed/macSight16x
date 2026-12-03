@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightCore
-import SightNet
 import Testing
 
-/// `Observed` lives in SightCore. Its tests sit here with the seam's other tests until SightCore's
-/// rewrite (M0-07) has landed.
 struct ObservedTests {
-    let known = Observed.known(ByteCounts(sent: 10, received: 20))
-    let notCovered = Observed<ByteCounts>.unknown(.notCovered)
-    let notReported = Observed<ByteCounts>.unknown(.notReported)
+    /// A stand-in for a fact with numbers in it, where a zero would be easy to mistake for "unknown".
+    struct Counts: Codable, Hashable {
+        var sent: UInt64
+        var received: UInt64
+    }
+
+    let known = Observed.known(Counts(sent: 10, received: 20))
+    let notCovered = Observed<Counts>.unknown(.notCovered)
+    let notReported = Observed<Counts>.unknown(.notReported)
 
     @Test func `a known fact and an unknown one are never equal`() {
         #expect(known != notCovered)
         #expect(notCovered != notReported)
-        #expect(Observed.known(ByteCounts(sent: 0, received: 0)) != notCovered)
+        #expect(Observed.known(Counts(sent: 0, received: 0)) != notCovered)
     }
 
     @Test func `an unknown fact says why and holds no value`() {
@@ -62,13 +65,13 @@ struct ObservedTests {
     ])
     func `nothing but a value or a reason decodes as a fact`(json: String) {
         #expect(throws: DecodingError.self) {
-            try Coding.decode(Observed<ByteCounts>.self, fromJSON: json)
+            try Coding.decode(Observed<Counts>.self, fromJSON: json)
         }
     }
 
     @Test func `a zero is a value, and only when the provider says so`() throws {
-        let zero = try Coding.decode(Observed<ByteCounts>.self, fromJSON: "{\"known\":{\"sent\":0,\"received\":0}}")
-        #expect(zero == .known(ByteCounts(sent: 0, received: 0)))
+        let zero = try Coding.decode(Observed<Counts>.self, fromJSON: "{\"known\":{\"sent\":0,\"received\":0}}")
+        #expect(zero == .known(Counts(sent: 0, received: 0)))
         #expect(zero != notCovered)
     }
 }

@@ -266,7 +266,7 @@ The seam is pure model code: value types, Foundation only, no system calls. No p
 
 | Module | Types |
 |---|---|
-| `SightCore`, in `Observation.swift` | The words both protocols share: `Coverage`, `Observed`, `UnknownReason`, `ObservedString`, `ProcessKey`, `ObservationGap`, `GapReason` |
+| `SightCore`, one file per type | The words both protocols share: `Coverage`, `Observed`, `UnknownReason`, `ObservedString`, `ProcessKey`, `ObservationGap`, `GapReason` |
 | `SightNet` | `ConnectionProvider`, `ObservedConnection`, `ConnectionEvent`, `ProviderCapabilities`, `Attention` and the small types they are made of |
 | `SightActors` (Core) | `ProcessProvider`, `ObservedProcess`, `ProcessEvent`, `ProcessCapabilities` and the small types they are made of |
 
@@ -335,7 +335,7 @@ The rule set for the permission watch (§14) applies to every provider. One tabl
 | `exact` | The system reports it. One record can still lack it, and then says `notReported` |
 | `sampled` | Seen only if it was there when the provider looked |
 | `inferred` | Worked out from other facts. May be wrong |
-| `none` | The provider cannot know it |
+| `unavailable` | The provider cannot know it |
 
 `ProviderCapabilities` holds: the provider, a `ProcessScope` (the person's own processes only, or all), a `Coverage` for each `ConnectionFact`, the name sources it has, its interval (`nil` when it is told about every connection as it happens), `canEnforce`, and what it needs the person to approve. The coverage is a struct with one field per fact, so a provider cannot leave a fact out.
 
@@ -348,8 +348,8 @@ The planned tables, in `ProviderCapabilities+Planned.swift`:
 | Existence | Sampled | Exact (loopback: **Verify**) | Exact |
 | Process | Exact | Exact (empty tokens are reported for some flows: **Verify**) | Exact |
 | Remote address | Exact | Exact | Exact |
-| Host name | None | Exact (share of flows with a name: **Verify**) | Exact |
-| Bytes | None | Exact (reliable delivery of reports: **Verify**) | Exact |
+| Host name | Unavailable | Exact (share of flows with a name: **Verify**) | Exact |
+| Bytes | Unavailable | Exact (reliable delivery of reports: **Verify**) | Exact |
 | Start and end | Sampled | Exact | Exact |
 | Direction | Inferred | Exact | Exact |
 | Name sources | None, so no DNS | The flow, DNS answers, TLS ClientHello (**Verify**) | All three |
@@ -357,9 +357,9 @@ The planned tables, in `ProviderCapabilities+Planned.swift`:
 | Can enforce | No | Yes. No in a watch-only build (§5.5) | Yes, on fixture data only |
 | Needs from the person | Nothing | Approve the system extension, allow the filter | Nothing |
 
-`ProcessCapabilities` has the same shape with two coverage tables, one for the person's own processes and one for everyone else's, because the sampling scanner can read less about other accounts: no working directory (S7 §4.9). The responsible process is `none` in the first tier (decision #15).
+`ProcessCapabilities` has the same shape with two coverage tables, one for the person's own processes and one for everyone else's, because the sampling scanner can read less about other accounts: no working directory (S7 §4.9). The responsible process is `unavailable` in the first tier (decision #15).
 
-`contradictions(in:)` on each capabilities type lists the facts where a record claims more than its provider's table allows: a value for a fact the table says is `none`, an exact start from a sampled provider, a name from a source the provider does not have. A provider's tests run its records through it (M0-13, M2-00).
+`contradictions(in:)` on each capabilities type lists the facts where a record claims more than its provider's table allows: a value for a fact the table says is `unavailable`, an exact start from a sampled provider, a name from a source the provider does not have. A provider's tests run its records through it (M0-13, M2-00).
 
 Enforcement is a capability, not a provider. Everything in M3 that holds or stops a connection checks `canEnforce` first. Where it is false, policy can still be authored and shown as "would have been held".
 

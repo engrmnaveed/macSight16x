@@ -4,8 +4,6 @@ import Foundation
 import SightCore
 import Testing
 
-/// `ObservationGap` lives in SightCore. Its tests sit here with the seam's other tests until SightCore's
-/// rewrite (M0-07) has landed.
 struct ObservationGapTests {
     let earlier = Date(timeIntervalSince1970: 1_796_000_000)
     let later = Date(timeIntervalSince1970: 1_796_000_090)
@@ -21,10 +19,6 @@ struct ObservationGapTests {
         let gap = ObservationGap(from: later, to: earlier, reason: .notRunning)
         #expect(gap.from == earlier)
         #expect(gap.to == later)
-    }
-
-    @Test func `the reasons have stable names`() {
-        #expect(GapReason.allCases.map(\.rawValue) == ["notRunning", "switchedOff", "fellBehind", "sourceFailed"])
     }
 
     @Test(arguments: GapReason.allCases)

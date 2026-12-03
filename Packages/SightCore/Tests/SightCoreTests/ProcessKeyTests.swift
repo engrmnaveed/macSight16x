@@ -4,8 +4,6 @@ import Foundation
 import SightCore
 import Testing
 
-/// `ProcessKey` lives in SightCore so that a connection record can name its process. Its tests sit here,
-/// with the process side of the seam, until SightCore's rewrite (M0-07) has landed.
 struct ProcessKeyTests {
     let key = ProcessKey(pid: 4242, startMicroseconds: 1_796_000_000_250_000)
 

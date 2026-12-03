@@ -16,13 +16,13 @@ struct ProviderCapabilitiesTests {
             existence: .sampled,
             process: .exact,
             remoteAddress: .exact,
-            hostName: .none,
-            bytes: .none,
+            hostName: .unavailable,
+            bytes: .unavailable,
             startAndEnd: .sampled,
             direction: .inferred
         )
         let byFact = ConnectionFact.allCases.map { coverage[$0] }
-        #expect(byFact == [.sampled, .exact, .exact, .none, .none, .sampled, .inferred])
+        #expect(byFact == [.sampled, .exact, .exact, .unavailable, .unavailable, .sampled, .inferred])
         #expect(ConnectionFact.allCases.map(\.rawValue) == [
             "existence", "process", "remoteAddress", "hostName", "bytes", "startAndEnd", "direction",
         ])
