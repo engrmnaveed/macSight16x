@@ -1,12 +1,12 @@
-# 16x Sight — planning pack
+# 16x Sight — documentation
 
 **Everything your Mac does, in plain sight.**
 
-16x Sight is an open-source Mac menu bar app by 16xBrains. It shows how the machine is doing and who is doing what on it, with AI agents and bots treated as first-class actors. It fills a gap in macOS: a permission is checked once, when it is granted, and after that little shows how it is used. 16x Sight is the account of what happens after the yes.
+16x Sight is a planned open-source Mac menu bar app by 16xBrains. It is meant to show how the machine is doing and who is doing what on it, with AI agents and bots treated as first-class actors. It fills a gap in macOS: a permission is checked once, when it is granted, and after that little shows how it is used. 16x Sight is meant to be the account of what happens after the yes.
 
-This file is the index to the planning pack, written 2–3 December 2026. Nothing here has been built or tested yet. Before the repository is opened to the public, this file is replaced by the public README described in `docs/product/open-source.md` §6.
+This folder holds the project's plans and design. They were written on 2 and 3 December 2026, and the design phase closed on 3 December 2026 ([decisions](decisions.md) #5). **Nothing described here has been built or tested yet.** For what exists today, start at the [front page](../README.md).
 
-Statements about macOS behavior are sourced in `docs/product/landscape.md`. Anything marked **Verify** still needs confirming on a real machine.
+Statements about macOS behavior are sourced in [product/landscape.md](product/landscape.md). Anything marked **Verify** is a hypothesis that still needs confirming on a real machine.
 
 ## The idea in six lines
 
@@ -17,61 +17,70 @@ Statements about macOS behavior are sourced in `docs/product/landscape.md`. Anyt
 - **Open to inspection.** Free and open source under Apache-2.0, no telemetry, nothing leaves the Mac.
 - **A helper, not a guarantee.** It gives you better oversight and does its best to assist.
 
+## Where to start
+
+| If you want to | Read |
+|---|---|
+| Understand why the project exists and how it decides | [product/VISION.md](product/VISION.md) |
+| See what will be built, and in what order | [product/PRD.md](product/PRD.md), then [planning/roadmap.md](planning/roadmap.md) |
+| Know what has been decided, when and by whom | [decisions.md](decisions.md) |
+| Look at the final design | [design/handoff/design-outcome.md](design/handoff/design-outcome.md) |
+| Help | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+
 ## What is in here
 
-```
-README.md                         This file
-HANDOFF.md                        For the lead agent: vision test, sequence, current state, design outcomes
-CLAUDE.md                         Project instructions Claude Code loads every session
-claude-rules/                     Path-scoped rules for Claude Code. Move these into .claude/rules/
+At the repository root:
 
-docs/product/
-  VISION.md                       Start here. Mission, the gap, the role, scope, why it is open
-  PRD.md                          Requirements, releases, success measures, decisions
-  open-source.md                  Apache-2.0 and what follows, what the public repo contains, README blueprint, checklist
-  landscape.md                    Reference products, platform facts, competitors, threat picture, with sources
+| File | What it is |
+|---|---|
+| [README.md](../README.md) | The front page: what exists today, what is planned, what it will not be able to see |
+| [HANDOFF.md](../HANDOFF.md) | For the lead agent: the vision test, sequence, current state, design outcomes |
+| [CLAUDE.md](../CLAUDE.md) | Project instructions Claude Code loads every session, including the hard rules |
+| [.claude/rules/](../.claude/rules/) | Path-scoped rules for Claude Code: the network filter, Swift, the interface |
 
-docs/design/                      → for Claude Design
-  claude-design-guide.md          How to run it: setup, a 16-step prompt playbook, review checklist, handoff
-  design-brief.md                 What to design and the qualities to aim for
-  screen-spec.md                  Every artboard by ID, with regions, content and states
-  copy-guide.md                   Wording by depth, sentence patterns, one consistent sample data set
-  design-system/README.md         Brand book: the name, the 16-cell mark, color, type, voice, don'ts
-  design-system/tokens.json       Tokens in the shape Claude Design's Design System type reads
+In `docs/`:
 
-docs/engineering/                 → for Claude Code
-  architecture.md                 Processes, packages, storage, IPC, failure handling, permission watch
-  actors-and-agents.md            Attributing activity to agents, bots and sessions
-  policy-engine.md                Scopes, risk signals, verdicts, holds, pause
-  security-privacy.md             Threat model, data held, engineering rules, being open source
+| File | What it is |
+|---|---|
+| [decisions.md](decisions.md) | The record of decisions: date, decision, reason, who decided |
+| **product/** | |
+| [VISION.md](product/VISION.md) | Start here. Mission, the gap, the role, scope, why it is open |
+| [PRD.md](product/PRD.md) | Requirements, releases, success measures, decisions |
+| [open-source.md](product/open-source.md) | Apache-2.0 and what follows, what the public repository contains, README blueprint, going-public checklist |
+| [landscape.md](product/landscape.md) | Reference products, platform facts, products in or near this space, the threat picture, with sources |
+| **design/** | |
+| [handoff/](design/handoff/) | The final design, exported from Claude Design: 69 artboards as web markup, for reference only. [design-outcome.md](design/handoff/design-outcome.md) is the record of what was chosen; [README.md](design/handoff/README.md) indexes the artboards |
+| [screen-spec.md](design/screen-spec.md) | Every artboard by ID, with regions, content and states |
+| [copy-guide.md](design/copy-guide.md) | Wording by depth, sentence patterns, one consistent sample data set |
+| [design-system/README.md](design/design-system/README.md) | Brand book: the name, the 16-cell mark, color, type, voice, don'ts |
+| [design-system/tokens.json](design/design-system/tokens.json) | Design tokens: the source of truth for color, type, spacing and radius |
+| [design-brief.md](design/design-brief.md) | What was to be designed and the qualities to aim for |
+| [claude-design-guide.md](design/claude-design-guide.md) | How the design phase was run: setup, the prompt playbook P0 to P15, review checklist, handoff |
+| **engineering/** | |
+| [architecture.md](engineering/architecture.md) | Processes, packages, storage, IPC, failure handling, permission watch |
+| [actors-and-agents.md](engineering/actors-and-agents.md) | Attributing activity to agents, bots and sessions |
+| [policy-engine.md](engineering/policy-engine.md) | Scopes, risk signals, verdicts, holds, pause |
+| [security-privacy.md](engineering/security-privacy.md) | Threat model, data held, engineering rules, being open source, what a determined program can still do |
+| `engineering/spikes/` | Reports from the M0 spikes, added as each one is done |
+| **planning/** | |
+| [roadmap.md](planning/roadmap.md) | Milestones M0 to M6, spikes, human gates, risks |
+| [backlog.md](planning/backlog.md) | Tickets for M0 to M2, outlines for M3 to M6 |
 
-docs/planning/                    → for Claude Code
-  roadmap.md                      Milestones M0–M6, spikes, human gates, risks
-  backlog.md                      Tickets for M0–M2, outlines for M3–M6
-```
+## How the work is done
 
-## How to use it
+The maintainer sets the direction and makes the product decisions. AI coding agents (Claude Code) do much of the writing. A lead agent reads the vision, [HANDOFF.md](../HANDOFF.md) and [CLAUDE.md](../CLAUDE.md), takes tickets from the [backlog](planning/backlog.md) in order, briefs a worker agent for each, and reviews the result before merging it. Every change reaches `main` through a reviewed pull request, and every commit carries a `Signed-off-by` line ([decisions](decisions.md) #9, #12). The instructions the agents follow are in this repository, so anyone can read how the work is directed.
 
-**1. Decide the open items.** They are listed in `HANDOFF.md` §3 and PRD §12. Two cannot wait: the Apple Developer account capabilities, and the Endpoint Security entitlement request (Apple's lead time is outside your control, and the permission watch depends on it).
+Where things stand:
 
-**2. Design first.** Give Claude Design the `docs/design/` folder only, not the whole project. Follow `docs/design/claude-design-guide.md`: create the design system (prompt P0), then work through P1 to P15. Start with the menu bar meter and the Glance popover. They carry the product. When the design is approved, export it with "Hand off to Claude Code" and let step P15 fill in `HANDOFF.md` §4.
-
-**3. Build.** Open this folder in Claude Code and start the lead agent:
-
-```
-Read docs/product/VISION.md, HANDOFF.md and CLAUDE.md. You are the lead agent for this project.
-Report where things stand and what you need from me before starting M0-01.
-```
-
-The lead agent works ticket by ticket from there. The six spikes in M0 come before any feature work, because their answers can change the architecture.
-
-**4. Open it.** When there is a working app to show (recommended: end of M1), run the going-public checklist in `docs/product/open-source.md` §14.
+- **Design:** closed on 3 December 2026. The handoff in [design/handoff/](design/handoff/) is the final design ([decisions](decisions.md) #5).
+- **Build:** milestone M0 (foundations) has started. Its spikes come before any feature work, because their answers can change the architecture.
+- **Repository:** public from the start, as a pre-alpha ([decisions](decisions.md) #1). The rest of the going-public checklist in [open-source.md](product/open-source.md) §14 is due by the end of M1.
 
 ## Things to know before you rely on this
 
-- **The network filter is the big risk.** macOS drops connections if a content filter crashes and stalls them if it hangs. The plan keeps that component tiny, runs it watch-only for a whole milestone, and requires a separate test Mac or VM. Do not test it on your working machine.
-- **The permission watch depends on Apple.** Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case. 1.0 can ship without it, but the vision is incomplete until it arrives.
-- **"Impossible" is not on offer.** The product makes abuse of a permission hard to do unnoticed and easy to stop. The docs say plainly what it cannot see, and the public materials must too.
-- **The space is active.** Outbound, Flowlight, ACTVT, Little Snitch and a growing list of agent monitors each cover part of this. The bet is on putting it together, in the open, so that a non-specialist can read it.
-- **Estimates are planning figures**, about five to six months to 1.0 for one engineer directing Claude Code with design support, after the design phase. Re-baseline after the spikes.
-- **Color tokens were contrast-checked** (4.5:1 for all text on all surfaces, both themes). Everything else about the visual design is a starting proposal for Claude Design to explore.
+- **The network filter is the big risk.** macOS drops connections if a content filter crashes and stalls them if it hangs. The plan keeps that component tiny, runs it watch-only for a whole milestone, and requires a separate test Mac or virtual machine. Do not test it on your working machine.
+- **Some capabilities depend on Apple.** The network filter needs a paid Apple developer account. Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case. What needs nothing from Apple is built first, and the rest sits behind a provider seam ([decisions](decisions.md) #4). 1.0 can ship without Endpoint Security, but the vision is incomplete until it arrives.
+- **"Impossible" is not on offer.** The product is meant to make abuse of a permission hard to do unnoticed and easy to stop. The docs say plainly what it cannot see, and the public materials must too.
+- **The space is active.** Outbound, Flowlight, ACTVT, Little Snitch and a growing list of agent monitors each cover part of this ([landscape](product/landscape.md) §3). The bet is on putting it together, in the open, so that a non-specialist can read it.
+- **Estimates are planning figures**: about five to six months to 1.0 for one engineer directing Claude Code with design support, counted from the end of the design phase. They will be re-baselined after the spikes.
+- **The design is reference, not code.** The handoff is web markup. The product is rebuilt natively in SwiftUI and AppKit, and nothing from the handoff is copied into the app. The color tokens were contrast-checked when they were made (4.5:1 for all text on all surfaces, both themes; see the [brand book](design/design-system/README.md)).
