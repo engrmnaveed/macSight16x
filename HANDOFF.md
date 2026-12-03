@@ -56,7 +56,7 @@ Last updated: 4 December 2026.
 |---|---|
 | Documentation pack | Written and reviewed for a public reader. Not yet reviewed line by line by the owner |
 | Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec, copy guide and tokens updated to match (P15) |
-| Code | The skeleton builds and is checked by `Scripts/check`. Merged so far in M0: the provider seam (M0-16), the token pipeline (M0-06), core types and formatting (M0-07). Spikes S5 and S7 are done; spike S2 and continuous integration (M0-02) are in review. M0 under way |
+| Code | The skeleton builds and is checked by `Scripts/check`, which continuous integration runs on every pull request (M0-02). Merged so far in M0: the provider seam (M0-16, M0-17), the token pipeline (M0-06), core types and formatting (M0-07). Spikes S2, S5 and S7 are done. The logging facade (M0-08) is in review. M0 under way |
 | Repository | `github.com/engrmnaveed/macSight16x`, public. First push 4 December 2026. `main` is protected: pull requests only, linear history, license-header check required (`docs/decisions.md` #16) |
 | Rule files | In `.claude/rules/` |
 | Decisions | Recorded in `docs/decisions.md` |
