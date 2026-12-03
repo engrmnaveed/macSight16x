@@ -59,6 +59,9 @@ Refs: `spikes/S7-no-entitlement.md` §7 and §9, decisions #4 and #15, architect
 **M0-17 Seam follow-up.** Rename the coverage level `none` to `unavailable` (`../decisions.md` #18). Move the tests of the shared observation types into `SightCoreTests`. `ConnectionID` adopts `TypedIdentifier` from M0-07. `.claude/rules/swift.md` says that `Optional` means "there is none" and that unknown is `Observed`.
 Refs: decisions #18, architecture §16. Done when: `Scripts/check` passes and no behavior has changed.
 
+**M0-18 Sample hosts on reserved names.** The copy guide's sample data uses two made-up hosts under `.net` and `.io`, which a stranger can own: `drop-example.net` and `toolchain-example.io`. Replace them with names under the reserved `.example` domain in `copy-guide.md`, `screen-spec.md`, `design-outcome.md` (with a line saying the frames show the old names) and the `SightDemo` fixtures. The design frames are not edited.
+Refs: decisions #27, architecture §15.1. Done when: no made-up host outside the reserved domains is left outside `docs/design/handoff/*.html`, and the test that checks the fixtures against the copy guide passes.
+
 ---
 
 ## M1 — Vitals
@@ -105,6 +108,9 @@ Done when: figures are recorded in `docs/engineering/measurements.md`.
 
 **M1-18 Public README and build guide.** Write the public README to the blueprint, with screenshots from demo mode, the permissions table, the limits section and a build-from-source guide that says what works without an Apple developer account. The pre-alpha README written before the first push is the starting point; this pack's index already lives in `docs/README.md`.
 Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen the project builds and runs demo mode from a clean clone by following it, and every claim in the README is true of the Alpha build.
+
+**M1-19 Vitals in demo mode.** `SightDemo` serves the copy guide's sample vitals (§8) through the `MetricSource` protocol from M1-01, on the demo clock, so every vitals screen runs in demo mode. Starts once M1-01 is merged.
+Refs: OSS-2, architecture §6 and §15.1, decisions #27. Done when: a test checks the fixtures against the copy guide's vitals line, and the app in demo mode reads no sensor or counter of the Mac it runs on.
 
 ---
 
