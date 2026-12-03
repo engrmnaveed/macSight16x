@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Generates SightUI's design token code and asset catalog from
+# docs/design/design-system/tokens.json. The work is done by gen-tokens.swift,
+# which says what it writes and how.
+#
+#   Scripts/gen-tokens                 write the generated files
+#   Scripts/gen-tokens --check         exit 1 if they do not match tokens.json; write nothing
+#   Scripts/gen-tokens --tokens FILE   read FILE (a path from the repository root) instead
+#
+# Needs Xcode. If it is not the selected developer directory, run with
+# DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer.
+
+cd "$(dirname "$0")/.." || exit 1
+exec swift Scripts/gen-tokens.swift "$@"
