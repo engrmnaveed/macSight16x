@@ -23,8 +23,7 @@ struct SightFormatterByteSizeTests {
         (1_400_000, "1.4 MB"),
         (33_000_000, "33 MB"),
         (100_000_000, "100 MB"), // recording limit, E6
-        (24_000_000_000, "24 GB"), // memory, §8 (see the binary-memory test below)
-        (412_000_000_000, "412 GB"),
+        (412_000_000_000, "412 GB"), // disk, §8
         (994_000_000_000, "994 GB"),
     ] as [(Int64, String)])
     func `copy guide examples`(bytes: Int64, expected: String) {
@@ -86,12 +85,6 @@ struct SightFormatterByteSizeTests {
         #expect(Fixture.usEnglish.byteSize(bytes) == SightFormatter.placeholder)
     }
 
-    /// 24 GiB of memory is 25.8 billion bytes, which decimal units show as 26 GB.
-    /// macOS shows memory in binary units ("24 GB"); the copy guide's rule says decimal.
-    @Test func `memory in binary units does not read 24 GB`() {
-        #expect(Fixture.usEnglish.byteSize(24 * 1_073_741_824) == "26 GB")
-    }
-
     @Test func `decimal separator follows the locale`() {
         #expect(Fixture.formatter("de_DE").byteSize(2_100_000) == "2,1 MB")
         #expect(Fixture.formatter("fr_FR").byteSize(61_000_000) == "61 MB")
@@ -121,5 +114,70 @@ struct SightFormatterByteSizeTests {
     @Test(arguments: [-1, -0.6, .nan, .infinity, -.infinity, 1e19, .greatestFiniteMagnitude] as [Double])
     func `invalid rates show the placeholder`(bytesPerSecond: Double) {
         #expect(Fixture.usEnglish.byteRate(bytesPerSecond: bytesPerSecond) == SightFormatter.placeholder)
+    }
+
+    // MARK: Memory
+
+    private static let gigabyte: Int64 = 1_073_741_824
+
+    /// Installed memory on real Macs, in binary units as macOS shows it. One decimal under 10,
+    /// as for every size.
+    @Test(arguments: [
+        (8, "8.0 GB"),
+        (16, "16 GB"),
+        (24, "24 GB"), // "Memory 61% of 24 GB", §8
+        (36, "36 GB"),
+        (64, "64 GB"),
+        (128, "128 GB"),
+        (512, "512 GB"),
+    ] as [(Int64, String)])
+    func `installed memory`(gigabytes: Int64, expected: String) {
+        #expect(Fixture.usEnglish.memorySize(gigabytes * Self.gigabyte) == expected)
+    }
+
+    /// The same 24 GB of memory reads 26 GB in the decimal units used for storage and network.
+    @Test func `memory and storage units differ`() {
+        #expect(Fixture.usEnglish.memorySize(25_769_803_776) == "24 GB")
+        #expect(Fixture.usEnglish.byteSize(25_769_803_776) == "26 GB")
+    }
+
+    /// Memory in use: binary units, with the same rounding and unit switches as decimal sizes.
+    @Test(arguments: [
+        (15_719_580_303, "15 GB"), // 61% of 24 GB
+        (5_690_831_667, "5.3 GB"),
+        (10_683_731_148, "9.9 GB"), // just under 9.95 GB
+        (10_683_731_149, "10 GB"), // 9.95 GB rounds to 10 and drops its decimal
+        (1_073_741_824, "1.0 GB"),
+        (1_047_527_424, "999 MB"),
+        (1_048_051_712, "1.0 GB"), // 999.5 MB rounds to 1,000, so it moves to GB
+        (536_870_912, "512 MB"),
+        (1_048_576, "1.0 MB"),
+        (1024, "1.0 KB"),
+        (1000, "1.0 KB"),
+        (999, "999 bytes"),
+        (1, "1 byte"),
+        (0, "0 bytes"),
+    ] as [(Int64, String)])
+    func `memory in use`(bytes: Int64, expected: String) {
+        #expect(Fixture.usEnglish.memorySize(bytes) == expected)
+    }
+
+    @Test(arguments: [
+        (1_099_511_627_776, "1.0 TB"),
+        (1_125_899_906_842_624, "1.0 PB"),
+        (1_152_921_504_606_846_976, "1.0 EB"),
+        (Int64.max, "8.0 EB"),
+    ] as [(Int64, String)])
+    func `very large memory sizes`(bytes: Int64, expected: String) {
+        #expect(Fixture.usEnglish.memorySize(bytes) == expected)
+    }
+
+    @Test(arguments: [-1, -1_073_741_824, Int64.min] as [Int64])
+    func `negative memory sizes show the placeholder`(bytes: Int64) {
+        #expect(Fixture.usEnglish.memorySize(bytes) == SightFormatter.placeholder)
+    }
+
+    @Test func `memory decimal separator follows the locale`() {
+        #expect(Fixture.formatter("de_DE").memorySize(5_690_831_667) == "5,3 GB")
     }
 }

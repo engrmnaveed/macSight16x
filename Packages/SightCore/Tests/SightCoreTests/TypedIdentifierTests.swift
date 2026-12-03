@@ -39,6 +39,29 @@ struct TypedIdentifierTests {
         }
     }
 
+    @Test func `a dictionary keyed by identifiers encodes as a JSON object`() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let counts = [RuleID(rawValue: Self.second): 2, RuleID(rawValue: Self.first): 1]
+        let text = try #require(String(data: encoder.encode(counts), encoding: .utf8))
+        #expect(text == #"{"00000000-0000-0000-0000-000000000002":2,"6F9619FF-8B86-D011-B42D-00C04FC964FF":1}"#)
+        #expect(try JSONDecoder().decode([RuleID: Int].self, from: Data(text.utf8)) == counts)
+    }
+
+    @Test func `a key that is not an identifier is rejected`() {
+        let data = Data(#"{"not an identifier":1}"#.utf8)
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode([RuleID: Int].self, from: data)
+        }
+    }
+
+    @Test func `the coding key is the raw value's text`() {
+        let key = ActorID(rawValue: Self.first).codingKey
+        #expect(key.stringValue == "6F9619FF-8B86-D011-B42D-00C04FC964FF")
+        #expect(key.intValue == nil)
+        #expect(ActorID(codingKey: key) == ActorID(rawValue: Self.first))
+    }
+
     @Test func `equality and hashing follow the raw value`() {
         let one = ScopeID(rawValue: Self.first)
         let same = ScopeID(rawValue: Self.first)

@@ -52,7 +52,9 @@ struct SightFormatterTimeTests {
 
     /// Relative for the last hour ("3 min ago"), clock time after. "Now" is 10:02.
     @Test(arguments: [
-        (Fixture.date(2026, 12, 2, 10, 2), "0 seconds ago"),
+        (Fixture.now, "Just now"),
+        (Fixture.now.addingTimeInterval(-0.999), "Just now"), // under a second ago
+        (Fixture.date(2026, 12, 2, 10, 1, 59), "1 second ago"),
         (Fixture.date(2026, 12, 2, 10, 1, 48), "12 seconds ago"),
         (Fixture.date(2026, 12, 2, 10, 1, 1), "59 seconds ago"),
         (Fixture.date(2026, 12, 2, 10, 1), "1 min ago"), // "It stopped at 10:01, 1 min ago."
@@ -63,10 +65,21 @@ struct SightFormatterTimeTests {
         (Fixture.date(2026, 12, 2, 8, 47), "8:47\(space)AM"),
         (Fixture.date(2026, 12, 2, 3, 10), "3:10\(space)AM"),
         (Fixture.date(2026, 12, 1, 23, 59), "11:59\(space)PM"),
-        (Fixture.date(2026, 12, 2, 10, 5), "10:05\(space)AM"), // in the future: never "-3 min ago"
+        (Fixture.now.addingTimeInterval(0.4), "Just now"), // slightly ahead: clock skew
+        (Fixture.date(2026, 12, 2, 10, 2, 59), "Just now"),
+        (Fixture.date(2026, 12, 2, 10, 3), "10:03\(space)AM"), // a minute or more ahead
+        (Fixture.date(2026, 12, 2, 10, 5), "10:05\(space)AM"), // never "-3 min ago"
     ] as [(Date, String)])
     func `timestamps`(date: Date, expected: String) {
         #expect(Fixture.usEnglish.timestamp(date, now: Fixture.now) == expected)
+    }
+
+    @Test func `inside a sentence "just now" is lowercase`() {
+        let formatter = Fixture.usEnglish
+        #expect(formatter.timestamp(Fixture.now, now: Fixture.now, context: .middleOfSentence) == "just now")
+        #expect(formatter.timestamp(Fixture.now, now: Fixture.now, context: .beginningOfSentence) == "Just now")
+        let earlier = Fixture.date(2026, 12, 2, 9, 59)
+        #expect(formatter.timestamp(earlier, now: Fixture.now, context: .middleOfSentence) == "3 min ago")
     }
 
     @Test(arguments: [
@@ -89,6 +102,51 @@ struct SightFormatterTimeTests {
     func `days`(date: Date, expected: Locales) {
         #expect(Fixture.usEnglish.day(date, now: Fixture.now) == expected.usEnglish)
         #expect(Fixture.formatter("en_GB").day(date, now: Fixture.now) == expected.britishEnglish)
+    }
+
+    /// Inside a sentence the relative days are lowercase: "Last checked today at 09:02" (E1).
+    @Test(arguments: [
+        (Fixture.date(2026, 12, 2, 9, 2), "today"),
+        (Fixture.date(2026, 12, 1, 9, 2), "yesterday"),
+        (Fixture.date(2026, 3, 12, 9, 0), "Mar 12"),
+        (Fixture.date(2025, 6, 9, 9, 0), "Jun 9, 2025"),
+    ] as [(Date, String)])
+    func `days inside a sentence`(date: Date, expected: String) {
+        #expect(Fixture.usEnglish.day(date, now: Fixture.now, context: .middleOfSentence) == expected)
+    }
+
+    @Test(arguments: [.standalone, .beginningOfSentence, .listItem, .unknown] as [FormatStyleCapitalizationContext])
+    func `days elsewhere are capitalized`(context: FormatStyleCapitalizationContext) {
+        let today = Fixture.date(2026, 12, 2, 9, 2)
+        let yesterday = Fixture.date(2026, 12, 1, 9, 2)
+        #expect(Fixture.usEnglish.day(today, now: Fixture.now, context: context) == "Today")
+        #expect(Fixture.usEnglish.day(yesterday, now: Fixture.now, context: context) == "Yesterday")
+    }
+
+    /// Not a number, infinite, or outside the years Foundation can format (1 to 4000).
+    private static let invalidDates = [
+        Date(timeIntervalSinceReferenceDate: .nan),
+        Date(timeIntervalSinceReferenceDate: .infinity),
+        Date(timeIntervalSinceReferenceDate: -.infinity),
+        Date.distantFuture.addingTimeInterval(1),
+        Date.distantPast.addingTimeInterval(-1),
+        Date(timeIntervalSinceReferenceDate: 1e15),
+    ]
+
+    @Test(arguments: invalidDates)
+    func `dates that cannot be right show the placeholder`(date: Date) {
+        let formatter = Fixture.usEnglish
+        #expect(formatter.clockTime(date) == SightFormatter.placeholder)
+        #expect(formatter.timestamp(date, now: Fixture.now) == SightFormatter.placeholder)
+        #expect(formatter.timestamp(Fixture.now, now: date) == SightFormatter.placeholder)
+        #expect(formatter.day(date, now: Fixture.now) == SightFormatter.placeholder)
+        #expect(formatter.day(Fixture.now, now: date) == SightFormatter.placeholder)
+    }
+
+    @Test func `the earliest and latest dates still format`() throws {
+        let formatter = try Fixture.formatter("en_US", timeZone: #require(TimeZone(identifier: "UTC")))
+        #expect(formatter.day(Date.distantFuture, now: Fixture.now) == "Jan 1, 4001")
+        #expect(formatter.day(Date.distantPast, now: Fixture.now) == "Jan 1, 1")
     }
 
     /// 00:30 on 2 December in Pacific time is already the evening of 2 December in Tokyo, where
