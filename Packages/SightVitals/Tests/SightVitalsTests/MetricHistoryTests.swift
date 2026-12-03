@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightVitals
+import Testing
+
+struct MetricHistoryTests {
+    static let start = Date(timeIntervalSince1970: 1_796_342_400)
+    static let cpu = MetricSourceID(rawValue: "cpu")
+    static let core0 = MetricID(StandIn.value, instance: .index(0))
+    static let core1 = MetricID(StandIn.value, instance: .index(1))
+
+    static func at(_ seconds: Double) -> Date {
+        start.addingTimeInterval(seconds)
+    }
+
+    static func sample(_ seconds: Double, _ readings: MetricReadings) -> MetricSample {
+        MetricSample(source: cpu, time: at(seconds), readings: readings)
+    }
+
+    static func gap(_ from: Double, _ to: Double, _ reason: GapReason) -> ObservationGap {
+        ObservationGap(from: at(from), to: at(to), reason: reason)
+    }
+
+    @Test func `each reading goes to its metric's ring`() {
+        var history = MetricHistory()
+        history.record(Self.sample(0, [Self.core0: .known(0.1), Self.core1: .unknown(.notReported)]))
+        history.record(Self.sample(1, [Self.core0: .known(0.2), Self.core1: .known(0.3)]))
+        #expect(history.points(of: Self.core0, since: .distantPast).map(\.value) == [.known(0.1), .known(0.2)])
+        #expect(history.points(of: Self.core1, since: .distantPast).map(\.value) == [
+            .unknown(.notReported),
+            .known(0.3),
+        ])
+        #expect(history.latest(of: Self.core1) == MetricPoint(time: Self.at(1), value: .known(0.3)))
+        #expect(history.points(of: Self.core0, last: 1) == [MetricPoint(time: Self.at(1), value: .known(0.2))])
+        #expect(history.latest(of: MetricID(StandIn.other)) == nil)
+    }
+
+    @Test func `points more than an hour older than the newest are dropped`() {
+        var history = MetricHistory()
+        for step in 0 ... 720 {
+            history.record(Self.sample(Double(step * 5), [Self.core0: .known(1)]))
+        }
+        let points = history.points(of: Self.core0, since: .distantPast)
+        #expect(points.first?.time == Self.at(5))
+        #expect(points.last?.time == Self.at(3600))
+        #expect(points.count == 720)
+    }
+
+    @Test func `a metric that stops appearing is dropped once its newest point is an hour old`() {
+        var history = MetricHistory()
+        history.record(Self.sample(0, [Self.core0: .known(1), Self.core1: .known(1)]))
+        for minute in 1 ... 59 {
+            history.record(Self.sample(Double(minute * 60), [Self.core0: .known(1)]))
+        }
+        #expect(history.latest(of: Self.core1) != nil)
+        history.record(Self.sample(3600, [Self.core0: .known(1)]))
+        #expect(history.latest(of: Self.core1) == nil)
+        #expect(history.metrics == [Self.core0])
+    }
+
+    // MARK: - Gaps
+
+    @Test func `gaps with the same reason and no sample between merge`() {
+        var history = MetricHistory()
+        history.record(Self.sample(0, [Self.core0: .known(1)]))
+        history.record(Self.gap(1, 1, .sourceFailed), of: Self.cpu)
+        history.record(Self.gap(2, 2, .sourceFailed), of: Self.cpu)
+        history.record(Self.gap(3, 4, .sourceFailed), of: Self.cpu)
+        #expect(history.gaps(of: Self.cpu, since: .distantPast) == [Self.gap(1, 4, .sourceFailed)])
+    }
+
+    @Test func `a sample or another reason starts a new gap`() {
+        var history = MetricHistory()
+        history.record(Self.gap(1, 1, .sourceFailed), of: Self.cpu)
+        history.record(Self.sample(2, [Self.core0: .known(1)]))
+        history.record(Self.gap(3, 3, .sourceFailed), of: Self.cpu)
+        history.record(Self.gap(4, 5, .fellBehind), of: Self.cpu)
+        #expect(history.gaps(of: Self.cpu, since: .distantPast) == [
+            Self.gap(1, 1, .sourceFailed),
+            Self.gap(3, 3, .sourceFailed),
+            Self.gap(4, 5, .fellBehind),
+        ])
+        #expect(history.gaps(of: Self.cpu, since: Self.at(3.5)) == [Self.gap(4, 5, .fellBehind)])
+        #expect(history.gaps(of: MetricSourceID(rawValue: "power"), since: .distantPast).isEmpty)
+    }
+
+    @Test func `gaps that ended more than an hour ago are dropped`() {
+        var history = MetricHistory()
+        history.record(Self.gap(1, 2, .notRunning), of: Self.cpu)
+        history.record(Self.sample(3, [Self.core0: .known(1)]))
+        history.record(Self.sample(3603, [Self.core0: .known(1)]))
+        #expect(history.gaps(of: Self.cpu, since: .distantPast).isEmpty)
+    }
+}
