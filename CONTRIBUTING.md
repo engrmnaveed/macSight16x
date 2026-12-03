@@ -80,7 +80,7 @@ The network filter, the helper and the Endpoint Security extension will run with
 3. **Make the change**, with tests for any code, and update every public document that describes the behavior you changed. Run `Scripts/check` and `Scripts/check-license-headers` before you push.
 4. **Commit with a sign-off** (`git commit -s`). Write commit messages a stranger can follow: what changed and why.
 5. **Open a pull request** against `main`, fill in the template, and link the issue.
-6. **CI runs on your pull request.** Today it checks license headers. Running `Scripts/check` in CI is planned. Pull requests from forks run without access to any secrets.
+6. **CI runs on your pull request.** Two checks run: "Check license headers", and "Build, lint and test", which runs `Scripts/check` on a GitHub-hosted Mac. A compiler warning fails it, just as a failing test does. When it fails, the step's output says which check failed, and the full logs are attached to the run as `check-logs`. Pull requests from forks run without access to any secrets.
 7. **A maintainer reviews it.** Expect questions. All changes to `main` arrive by pull request.
 
 ## Building from source
@@ -100,6 +100,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/check
 ```
 
 From the repository root, `Scripts/check` runs everything a change must pass: formatting (`swiftformat --lint`), lint (`swiftlint --strict`), the import rules between packages, generating the Xcode project, a Debug build with no warnings, and `swift test` in every package. Logs go to `.build/check-logs/`. To fix formatting, run `swiftformat .`.
+
+CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, SwiftLint 0.65.1 and XcodeGen 2.49.0, set in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Homebrew installs the newest release of each tool, and a newer SwiftFormat or SwiftLint can format or lint differently. If formatting or lint passes on your Mac and fails in CI, or the other way round, compare the versions `Scripts/check` prints first with these.
 
 `Sight.xcodeproj` is generated from `project.yml` by `xcodegen generate`. Never edit it by hand or commit it. A single package builds and tests on its own with `swift test --package-path Packages/<Name>`.
 
