@@ -24,6 +24,9 @@
 
 set -o pipefail
 
+# Plain diagnostics, so the searches for "error:" and "warning:" below match them here as in CI.
+export NO_COLOR=1
+
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 build_dir="$root/.build"

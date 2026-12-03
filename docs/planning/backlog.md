@@ -66,8 +66,8 @@ Refs: decisions #18, architecture §16. Done when: `Scripts/check` passes and no
 **M1-01 Sampler framework.** `MetricSource` protocol, capability reporting, a scheduler that samples at one second when observed and five seconds otherwise, in-memory ring for the last hour.
 Refs: architecture §6. Done when: unit tests cover rate switching and ring overflow; idle CPU of the scheduler alone is negligible in a profile.
 
-**M1-02 CPU source.** Total, per core, performance and efficiency grouping, user and system split, load averages, uptime. Refs: VIT-1.
-**M1-03 Memory source.** Used, app, wired, compressed, swap, pressure state. Refs: VIT-2.
+**M1-02 CPU source.** Total, per core, performance and efficiency grouping, user and system split, load averages, uptime. CPU times from `proc_pid_rusage` are in Mach time units on Apple silicon and must be converted (spike S2). Refs: VIT-1.
+**M1-03 Memory source.** Used, app, wired, compressed, swap, pressure state. The machine's total reads in whole gigabytes ("8 GB", not "8.0 GB"). Refs: VIT-2.
 **M1-04 Network throughput source.** Per-interface rates and totals with 64-bit counters, private address, connectivity state. Public address only on request. Refs: VIT-4.
 **M1-05 Disk source.** Space per volume, read and write rates, health if S2 allows. Refs: VIT-3.
 **M1-06 Battery and power source.** Charge, state, health, cycles, time remaining, draw; Bluetooth device batteries if available. Refs: VIT-5.
