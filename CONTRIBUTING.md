@@ -4,7 +4,7 @@ Thank you for looking. 16x Sight is an open-source macOS menu bar app that shows
 
 ## Where the project stands
 
-The project is at its very start. The repository holds the plan and the design: the vision, the requirements, the architecture and the approved screens. There is no app to build or run yet, and there has been no release. The first code is being set up now. This guide will gain build and test instructions when there is something to build.
+The project is at its very start. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and a first skeleton of the code. The skeleton builds and its tests pass, but the app does nothing useful yet: it puts a placeholder in the menu bar with a Quit command. There has been no release.
 
 ## What you can do today
 
@@ -12,6 +12,7 @@ The project is at its very start. The repository holds the plan and the design: 
 - **Check platform facts.** Statements marked **Verify** in the docs are hypotheses about how macOS behaves. If you know the answer, open an issue with a source or an observation someone else can repeat.
 - **Tell us which agents and services Sight should recognize.** Use the "Add or correct an agent" and "Add or correct a service" issue forms. The data files and the tool that collects agent fingerprints are planned, so for now a request records what is needed and where it is documented.
 - **Review the design.** The screens and their notes are in [docs/design/](docs/design/). Interface wording follows [the copy guide](docs/design/copy-guide.md).
+- **Build the skeleton** by following [Building from source](#building-from-source), and open an issue if a step does not work on your Mac.
 - **Propose an idea** with the idea form. Section 8 of the vision explains how close calls are decided.
 
 ## Ground rules
@@ -35,7 +36,7 @@ These apply to every change, in every lane.
   // SPDX-License-Identifier: Apache-2.0
   ```
 
-  Scripts carry the same identifier in their own comment syntax, on the line after `#!`. [`Scripts/check-license-headers`](Scripts/check-license-headers) checks this, and CI runs it on every pull request. To add a file type to the check, add its extension to the `HEADERS` table at the top of the script.
+  Scripts carry the same identifier in their own comment syntax, on the line after `#!`. In a `Package.swift`, it goes on the line after `// swift-tools-version:`, which SwiftPM requires to come first. [`Scripts/check-license-headers`](Scripts/check-license-headers) checks this, and CI runs it on every pull request. To add a file type to the check, add its extension to the `HEADERS` table at the top of the script.
 
 - **Written for a public reader.** No secrets, keys, tokens, signing material, personal data or private notes in code, comments, commit messages or issues. Logs and screenshots from your own Mac can contain user names, project names and host names. Remove them before you post.
 - **No claims the code cannot back.** Documentation describes what the code does today. A planned feature is labeled as planned. Wherever a page says what Sight can see, it also says what it cannot.
@@ -76,22 +77,37 @@ The network filter, the helper and the Endpoint Security extension will run with
 
 1. **Open an issue first** for anything larger than a small fix, so the approach is agreed before you spend time on it. Changes to privileged code, to the data schemas or to the vision always start as a written proposal in an issue.
 2. **Fork the repository** and create a branch from `main`.
-3. **Make the change**, with tests for any code, and update every public document that describes the behavior you changed.
+3. **Make the change**, with tests for any code, and update every public document that describes the behavior you changed. Run `Scripts/check` and `Scripts/check-license-headers` before you push.
 4. **Commit with a sign-off** (`git commit -s`). Write commit messages a stranger can follow: what changed and why.
 5. **Open a pull request** against `main`, fill in the template, and link the issue.
-6. **CI runs on your pull request.** Today it checks license headers. Build, test and lint checks will be added as the code arrives. Pull requests from forks run without access to any secrets.
+6. **CI runs on your pull request.** Today it checks license headers. Running `Scripts/check` in CI is planned. Pull requests from forks run without access to any secrets.
 7. **A maintainer reviews it.** Expect questions. All changes to `main` arrive by pull request.
 
 ## Building from source
 
-Nothing builds yet. When the code arrives, the plan is:
+What builds today is the skeleton: the app shell and the Swift packages from [the architecture](docs/engineering/architecture.md), most of them still empty. No Apple developer account is needed.
 
-- Every Swift package builds and tests with SwiftPM, with no Apple developer account.
+You need a Mac with Apple silicon, Xcode 27 or later, and three tools from Homebrew:
+
+```bash
+brew install xcodegen swiftformat swiftlint
+```
+
+Xcode must be the selected developer directory, not the Command Line Tools: SwiftLint needs it. If it is not, set `DEVELOPER_DIR` for the command rather than changing the system setting:
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/check
+```
+
+From the repository root, `Scripts/check` runs everything a change must pass: formatting (`swiftformat --lint`), lint (`swiftlint --strict`), the import rules between packages, generating the Xcode project, a Debug build with no warnings, and `swift test` in every package. Logs go to `.build/check-logs/`. To fix formatting, run `swiftformat .`.
+
+`Sight.xcodeproj` is generated from `project.yml` by `xcodegen generate`. Never edit it by hand or commit it. A single package builds and tests on its own with `swift test --package-path Packages/<Name>`.
+
+Planned, and not built yet:
+
 - The app runs in demo mode with built-in sample data, with no extension, helper or permission.
 - Running the network filter needs a paid Apple developer account, for the Network Extension capability.
 - The Endpoint Security extension needs an entitlement that Apple grants to a developer team on request.
-
-Build instructions will appear here when there is something to build.
 
 ## Security, conduct and the name
 

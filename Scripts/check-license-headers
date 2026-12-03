@@ -6,8 +6,10 @@ Usage:
   Scripts/check-license-headers            check every file tracked by git
   Scripts/check-license-headers FILE...    check only the given files
 
-A file passes when its first line is exactly the header for its type. A file
-that starts with a "#!" line passes when the header is the second line.
+A file passes when its first line is exactly the header for its type. The
+header may be the second line instead in two cases: after a "#!" line, and in
+a Swift package manifest (Package.swift) after its "// swift-tools-version:"
+line, which SwiftPM requires to come first.
 
 Exit status: 0 when every checked file has its header, 1 when any file does
 not (each one is listed), 2 when the check could not run.
@@ -31,6 +33,15 @@ HEADERS = {
 # header in "#" comment syntax on the line after "#!".
 SCRIPT_DIRS = ("Scripts/",)
 SCRIPT_HEADER = "# " + LICENSE_ID
+
+# SwiftPM reads the tools version from the first line of a package manifest,
+# so in a manifest the header goes on the line after it.
+SWIFT_TOOLS_VERSION_PREFIX = "// swift-tools-version:"
+
+
+def is_swift_manifest(name):
+    """Package.swift, or a version-specific manifest such as Package@swift-6.2.swift."""
+    return name == "Package.swift" or (name.startswith("Package@swift-") and name.endswith(".swift"))
 
 
 def expected_header(path):
@@ -59,6 +70,8 @@ def first_lines(path, count=2):
 def has_header(path, header):
     lines = first_lines(path)
     if lines and lines[0].startswith("#!"):
+        lines = lines[1:]
+    elif lines and is_swift_manifest(os.path.basename(path)) and lines[0].startswith(SWIFT_TOOLS_VERSION_PREFIX):
         lines = lines[1:]
     return bool(lines) and lines[0] == header
 
