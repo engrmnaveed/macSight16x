@@ -56,7 +56,7 @@ Everything can be exported and everything can be deleted from Settings. Deleting
 ## 5. Engineering rules
 
 1. **Observed data is untrusted input.** Host names, process names and paths, arguments, file names, certificate fields, packet bytes. Never build a shell command, SQL string, file path, regular expression or prompt by interpolating them. Use argument arrays, bound parameters and fixed templates.
-2. **No secret values, anywhere.** The ledger detects a credential's type from its location and, at most, its first line or header, in memory, and stores only the type. Environment variable values are never read. Log statements mark every dynamic value private.
+2. **No secret values, anywhere.** The ledger detects a credential's type from its location and, at most, its first line or header, in memory, and stores only the type. Environment variable values are never read. Every dynamic value in a log message is private (see "Logging" below), and a secret value is not logged at all, private or not.
 3. **Least code as root.** The filter and the helper link only our own small packages. No third-party libraries, no scripting, no network clients, no file access outside their own data directory and the capture output.
 4. **Authenticate every XPC peer** by team ID and signing identifier before the first message. Reject unknown message versions.
 5. **No listening sockets.** The product exposes no local server, no remote control and no web UI.
@@ -64,6 +64,16 @@ Everything can be exported and everything can be deleted from Settings. Deleting
 7. **Parsers are fuzzed.** DNS, TLS ClientHello, pcapng and every decoder get a fuzz target and run in CI for a fixed time budget.
 8. **AI features never act.** If on-device summaries ship (EXP-5), the model reads observed text that an attacker can influence. Its output is displayed as text and nothing else: it cannot create rules, resolve holds, or trigger any action, and its input is delimited and length-limited.
 9. **The app reports itself.** Its own update and registry checks appear in Activity like any other program's.
+
+### Logging
+
+Product code logs only through `SightLog` in `SightCore`, a thin wrapper over the unified log (`os.Logger`). Entries go under the subsystem `SightProduct.bundleIdentifierPrefix`, in one category per package plus `App`, `NetworkFilter` and `Helper`. The levels are the unified log's own: debug, info, notice (its default), error and fault. Nothing is written to a file or sent anywhere.
+
+- **Private by default.** Every value interpolated into a message reaches the unified log as a private argument, which the log shows as `<private>` unless the Mac is set up to reveal private data. Observed text logged this way is its real text, so a developer allowed to see private data can use it.
+- **Public only on purpose.** `privacy: .public` at the call site shows a value in the clear, and accepts only types that conform to `PubliclyLoggable`: numbers, `Bool`, `StaticString`, and our own types declared so on purpose. The compiler refuses it for `ObservedString`, `String` and `Substring`, because text may have been observed. A test in `SightCoreTests` compiles a probe to prove that.
+- **A check for what the types cannot see.** `Scripts/check-logging.swift`, a step of `Scripts/check`, rejects in product code (not tests, not `Scripts/`): direct use of the unified log (`Logger`, `OSLog`, `os_log`, signposts), `NSLog`, `print`, `debugPrint` and `dump`; an interpolation that puts `untrusted` text under `privacy: .public`; and a declaration that `String`, `Substring`, `Character` or `ObservedString` is `PubliclyLoggable`. It skips comments and string text. It first runs against `Scripts/fixtures/logging-violations.swift`, a file of deliberate mistakes, and fails unless it reports exactly those.
+- **Not in the filter's hot path.** The network filter does not log from `handleNewFlow` or anything it calls. It counts in memory and logs a summary from outside the hot path.
+- **What none of this catches.** A secret is text like any other, so keeping secrets out of messages, even private ones, is left to review. Observed text copied into our own type that is then declared `PubliclyLoggable` passes. So does output written by other means: files, `FileHandle`, `fputs`.
 
 ## 6. Permissions and entitlements
 
