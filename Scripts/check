@@ -105,8 +105,7 @@ for package in Packages/*/; do
     test_log="$log_dir/test-$name.log"
     swift test --package-path "$package" >"$test_log" 2>&1
     status=$?
-    printf '%s: ' "$name"
-    grep -E 'Test run with' "$test_log" || echo "no test summary"
+    grep -E 'Test run with' "$test_log" | sed "s/^/$name: /" || echo "$name: no test summary"
     if [ "$status" -ne 0 ]; then
         grep -E '(^|: )error: |✘' "$test_log" || tail -n 40 "$test_log"
         fail "tests: $name (full log: $test_log)"
