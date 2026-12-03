@@ -29,3 +29,6 @@ docs/design/handoff/_runtime/
 
 # Build results and test reports
 *.xcresult
+
+# Editor and IDE settings
+.idea/
