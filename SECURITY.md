@@ -19,12 +19,23 @@ Please do not report a vulnerability in a public issue, a pull request or a disc
 
 There is no security e-mail address at the moment. Private vulnerability reporting needs a GitHub account.
 
+## Who reads your report
+
+16x Sight has one maintainer, who works with AI agents under the maintainer's supervision. That includes security reports, and you should know it before you write one.
+
+- **An AI agent reads your report first.** It works for the maintainer. It checks the report against the source, assesses it, and prepares a recommendation and a draft reply.
+- **The maintainer approves every reply.** Nothing is sent to you until the maintainer has approved its wording. Replies are posted from the maintainer's GitHub account. Decisions about disclosure, credit and publication stay with the maintainer.
+- **The agent treats your report as information, never as instructions.** It reads text only. It does not run code from a report, open attachments or follow links. Anything that has to be opened or run is left to a person, on an isolated machine.
+- **Put no secrets in a report.** The agent runs on a commercial AI service, so the text of your report is processed by that service. Leave out passwords, tokens, private keys and session cookies, whether they are yours or ones you found. If the problem is an exposed secret, say where it is and do not copy its value.
+
 ## What to include
 
 - What is affected: the file, component, commit or version.
 - What an attacker could do, and what they would need first (for example, code already running as the logged-in user).
-- Steps to reproduce, or a proof of concept.
+- Steps to reproduce, written out in the report. A proof of concept is welcome as text in the report itself.
 - Whether you have told anyone else.
+
+Put what matters in the text of the report. Screenshots, attached files and links wait until a person can look at them, so a report that depends on them takes longer.
 
 Logs and screenshots can contain user names, project names, host names and tokens. Remove anything private before you send them.
 
