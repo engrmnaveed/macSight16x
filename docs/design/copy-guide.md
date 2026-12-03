@@ -208,9 +208,17 @@ At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a 
 ## 7. Numbers
 
 - Sizes in decimal units as macOS does: KB, MB, GB. One decimal under 10, none above ("2.1 MB", "61 MB").
+- A size that rounds to 1,000 moves to the next unit ("1.0 MB", never "1000 KB"). Under 1 KB, count bytes: "1 byte", "512 bytes". Past GB the units go on as TB, PB and EB.
+- Memory in binary units with the same labels, as macOS shows memory: 1 GB is 1,073,741,824 bytes, so a 24 GB Mac reads "24 GB" and an 8 GB Mac "8.0 GB". Storage and network sizes stay decimal.
 - Rates with "/s". Durations as "50 min", "2 h 5 min", "19 days".
+- Whole hours drop the minutes ("1 h"). One day is "1 day". Under a minute, count seconds ("1 second", "12 seconds").
+- Countdowns as a clock: "0:24", and "1:00:00" from an hour up. At zero, "0:00".
 - Percentages without decimals. Temperatures in the system's unit.
 - Times in the system format. Relative for the last hour ("3 min ago"), clock time after.
+- Times and dates follow the person's system format. The examples in this guide show a 24-hour setting with the day first. With the US English default, "09:40" reads "9:40 AM" and "12 Mar" reads "Mar 12".
+- Under a minute ago, count seconds ("12 seconds ago"). Under a second ago, or a time slightly ahead of the clock, "Just now" ("just now" inside a sentence).
+- Days as "Today", "Yesterday", then the date, with the year when it is not this year ("9 Jun 2025"). Inside a sentence, "today" and "yesterday" are lowercase ("Last checked today at 09:02").
+- A value that cannot be right (negative, not a number, out of range) shows an em dash: "—".
 - Tabular figures wherever a number can change.
 
 ## 8. Sample data
