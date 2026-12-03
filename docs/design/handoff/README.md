@@ -1,5 +1,7 @@
 # 16x Sight — entire project
 
+> This folder is the reference copy of the final design of 16x Sight, exported from the design canvas on 3 December 2026. It is reference only: the product is built natively in SwiftUI and AppKit, and nothing here is copied into the app. The index below was written by the export. Two notes were added afterwards, marked "Added": the `_runtime/` folder is not in this repository, and the Viewing section says what that means. The record of the design phase is `design-outcome.md`; the screen-by-screen spec is `../screen-spec.md`.
+
 This project’s pages, files, and uploads as this browser tab had them at export.
 Anything left out is listed below.
 
@@ -102,11 +104,13 @@ Anything left out is listed below.
 
 - `canvas.json` — the canvas: its pages, where each artboard sits, its notes and shapes
 - `sight.css`
-- `_runtime/` — what runs the pages in a browser; not part of the design
+- `_runtime/` — what runs the pages in a browser; not part of the design. **Added: not in this repository.** It is third-party browser code that is not part of the design and carries no license the project can pass on (decision #7 in `../../decisions.md`).
 
 ## Viewing
 
 To view a page, start a local web server in this folder (for example `python3 -m http.server`), then open an artboard’s `.dc.html` file through it. Opening the file directly may not work, because some browsers block its scripts.
+
+**Added: what this means without `_runtime/`.** The instructions above need the runtime, so they do not work as written in a copy of this repository. Each `.dc.html` file loads three scripts from `./_runtime/`. In 31 of the 69 artboards those scripts draw part of the page: the repeated rows, the light and dark pairs and the theme of each pair (without it no token colors apply), and the two interactive artboards (A3, P13). These do not render as designed without the runtime. The other 38 are plain markup with a fixed theme, styled by `sight.css`; they have not been checked in a browser without the runtime. Either way, read the files as source: the design is everything inside `<x-dc>`, styled by the classes and token variables in `sight.css`, and `design-outcome.md` §11 explains how to read one. The size, title and page of every artboard are in `canvas.json`, and the design notes beside each artboard are under `annotations` in the same file. People with access to the design canvas can view the rendered artboards there.
 
 ## Left out of this export
 

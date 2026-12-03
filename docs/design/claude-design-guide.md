@@ -1,5 +1,7 @@
 # Designing 16x Sight with Claude Design — working guide
 
+**Status:** the design phase closed on 3 December 2026. The record is `handoff/design-outcome.md`, the final artboards are in `handoff/`, and the spec documents were brought in line with them in step P15; this guide stays as the record of how the design was made.
+
 How to take the files in this folder and get a complete, buildable design out of Claude Design, then hand it to Claude Code. Claude Design changes often. Where this guide describes its interface, it reflects Anthropic's published material as of December 2026 (see `../product/landscape.md` §6), so trust what you see on screen over what is written here.
 
 ## 1. What goes in

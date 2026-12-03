@@ -2,6 +2,8 @@
 
 The words are part of the design. A non-technical person judges this product by whether its sentences make sense. Use these patterns and this sample data in every artboard so screens agree with each other.
 
+This guide holds the patterns, the vocabulary and the strings that recur. The artboards in `handoff/` hold the exact wording of every screen. Strings added from the final design on 3 December 2026 (step P15) name the artboard they come from, so they can be checked against it.
+
 ## 1. Voice
 
 - **Who did what to whom.** Actor first, everyday verb, then the service. "Claude Code sent 2.1 MB to GitHub."
@@ -50,6 +52,7 @@ Kinds of actor are always called **app**, **agent**, **bot** and **system**. Do 
 | Through a helper | A tool {Agent} ran ({tool}) contacted {Service}. | A tool Claude Code ran (npx) contacted telemetry.toolchain-example.io. |
 | New | New: {Actor} contacted {Service} for the first time. | New: Claude Code contacted telemetry.toolchain-example.io for the first time. |
 | Held | Held: {Actor} tried to send {amount} to {Service}. Waiting for you. | Held: Claude Code tried to send 1.2 MB to files.drop-example.net. Waiting for you. |
+| Held, then kept stopped | Stopped: {Actor} tried to send {amount} to {Service}. You kept it stopped. | Stopped: Claude Code tried to send 1.2 MB to files.drop-example.net. You kept it stopped. (B3) |
 | Stopped | Stopped: {Actor} tried to reach {Service}. It's outside its scope. | Stopped: Codex tried to reach an address Sight doesn't recognize (203.0.113.42). It's outside its scope. |
 | Sensitive read | {Agent} read {thing}. | Claude Code read your AWS credentials file. |
 | Exposure | {Bot} accepts connections from any device on your network. | OpenClaw accepts connections from any device on your network. |
@@ -74,6 +77,9 @@ Kinds of actor are always called **app**, **agent**, **bot** and **system**. Do 
 | First run | Vitals are live. |
 | Protection off | Protection is off. Sight is only showing vitals. |
 | Failure | Network protection stopped unexpectedly. |
+| Offline | This Mac is offline. |
+
+In Glance the sentence can carry a short second line in `caption`: "2 agents working." under "All quiet." (A3), "This Mac is offline." under "All quiet." (F1). In the window it is a full sentence in `body`: "2 agents are working. Nothing new since 9:40." (B1), "Claude Code is held. 2 agents are working." (B2), "It stopped at 10:01, 1 min ago. Vitals are still live." (C6).
 
 ## 5. Controls and explanations
 
@@ -84,6 +90,51 @@ Kinds of actor are always called **app**, **agent**, **bot** and **system**. Do 
 - **Watch** — Sight watches and learns. Nothing is stopped.
 - **Guard** — Agents stay within their scopes. Anything unusual is noted or held.
 - **Lockdown** — Only what scopes allow gets through. Everything else is stopped.
+
+**The hold choices** each state their consequence under the label (C1):
+
+| Choice | Consequence |
+|---|---|
+| Keep stopped | Nothing leaves. Claude Code keeps working. |
+| Allow once | This upload goes through. The next one is held again. |
+| Allow for this session | Allowed until Claude Code stops working in acme-api. |
+
+**Status words**, in chips and table cells:
+
+| Word | Used for | Artboards |
+|---|---|---|
+| In scope | Within the actor's scope. Drawn neutral | B4, B7, B8, B9 |
+| Allowed | The status of an app that has no scope | B9, F4 |
+| New | First contact, noted and waiting in review | B4, B7, B9 |
+| Held | Waiting for the person's decision | A4, B2 |
+| Stopped | Stopped by a scope or a rule | B4, B7, B9 |
+| Stopped by you | Held, then kept stopped by the person | B9, B14, X5 |
+| Not recognized | A destination Sight doesn't recognize | 00, B4, B8 |
+| Not a connection | The verdict of an event that is not a connection (a file read, a session start) | B4 |
+| Paused | An agent or bot whose network is paused. Neutral, with the pause glyph | A6, C4 |
+| Not paused | Apps, macOS and possible agents while agents are paused | C4 |
+| Possible agent | A program that may be an agent, until the person says what it is | B6, C5, D5 |
+| Not in effect | A saved scope while network visibility is off | F6 |
+| Not watched | A key's last read while file insights are off | F5 |
+
+**Coverage marks** say what Sight can see of a permission. They are neutral, never colored:
+
+- **Sees use**: Sight can see when the permission is used. (B12, B18)
+- **Grant only**: Sight can see that the app holds the permission, not when it is used. (B12, B18) In the Last used column such a permission reads "Not visible" (B12); in B18's Granted row it reads "use is not visible to Sight".
+
+**Signal strength.** In the inspector's Decision section the signals are listed under "Signals, strongest first", each with its strength as a word: **Strong**, **Medium** or **Light** (P13). Never a number: numbers read as a threat score (decision #6b in `../decisions.md`).
+
+**An agent's tools at 4×:** "Tools it ran and what each one contacted" and "Connected tools (MCP servers)" (B8). The resources heading at 1× is "Claude Code and the tools it ran" (B7). In top-users tables, an agent's process count reads "4 it ran" (B17).
+
+**Paused** (A6, C4):
+
+- Glance: "Agents are paused." with "Their network is stopped." and "Resume"; rows keep their last sentence ("Last talked to Anthropic"); the footer reads "Resume agents". (A6)
+- Window banner: "Agents are paused since 10:02. Their network is stopped." (C4)
+- Row: "Paused at 10:02 · was working for 50 min", with its own Resume. (C4)
+- Option: "Also freeze their programs", with "Pausing stops their network and leaves their programs running. Freezing stops the programs too, until you resume." (C4)
+- A possible agent: "Not paused. Sight pauses it once you say it is an agent." (C4)
+
+**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files, mostly for Safari. Opens grouped by owner." (X5; decision #6c). A service whose owner is unknown shows "Owner not known" (B9).
 
 **"What is this?" examples:**
 
@@ -106,14 +157,51 @@ Kinds of actor are always called **app**, **agent**, **bot** and **system**. Do 
 - Review, empty: "Nothing to review."
 - Network visibility off: "Connections aren't visible yet. Turn on network visibility to see who your Mac is talking to."
 - File insights off: "Sight isn't watching files. Turn on file insights to see when agents read your keys."
+- Network visibility not yet on, in Glance: "See who your Mac is talking to", then "Sight can show which apps and agents are online, and where they connect. It needs your permission first." (A5)
+- Protection off, in Glance: "Connections, agents and scopes are not being watched." (A6)
+- Protection failed, in the window: "Network protection isn't running", then "Network protection quit and hasn't come back by itself. Until it's running again, Sight can't see connections or hold agents to their scopes." and, where agents are listed, "Connections aren't being watched right now." (C6)
+
+**State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6).
+
+| View | State | Wording |
+|---|---|---|
+| Glance (F1) | Empty | Nothing yet. Activity appears here as soon as something on your Mac goes online. |
+| Glance (F1) | Unavailable | Connections aren't visible yet. Turn on network visibility to see who your Mac is talking to. · Turn on |
+| Glance (F1) | Very little | 1 agent working. · macOS is also online. |
+| Glance (F1) | Very much | 5 more agents and 3 bots · 38 apps and macOS are also online. |
+| Glance (F1) | Offline | This Mac is offline. (under "All quiet.") · rows: Waiting for a connection |
+| Activity (F2) | Empty | Nothing yet. · Activity appears here as soon as something on your Mac goes online. |
+| Activity (F2) | Unavailable | The network visibility sentence and Turn on, then "Earlier today what Sight can still see" |
+| Activity (F2) | Very little | That's everything so far today. |
+| Activity (F2) | Offline | This Mac is offline. Vitals keep running. · event: This Mac went offline. |
+| Agents (F3) | Empty | No agents found. · When you run one, it appears here by itself. |
+| Agents (F3) | Unavailable | Network visibility is off. · Sight finds agents by seeing which programs talk to model providers. Turn on network visibility to see the agents on this Mac. · Turn on · Vitals keep working without it. |
+| Agents (F3) | Very little | 1 agent is working. · Bots and other agents appear here when they run. |
+| Agents (F3) | Offline | This Mac is offline. Vitals keep running. |
+| Network (F4) | Empty | Nothing yet. · Destinations appear here as soon as something on your Mac goes online. |
+| Network (F4) | Unavailable | Connections aren't visible yet. · Turn on network visibility to see who your Mac is talking to. · Turn on |
+| Network (F4) | Very little | This Mac has talked to 1 service so far. · More appear as apps and agents go online. |
+| Network (F4) | Very much | 10,238 destinations today · Matches are counted as you type. Return narrows the list. |
+| Network (F4) | Offline | This Mac is offline. Vitals keep running. |
+| Access (F5) | Empty | Nothing yet. Keys, connected tools and permissions appear here as Sight finds them. |
+| Access (F5) | Unavailable | The file insights sentence and Turn on; last read shows "Not watched" |
+| Access (F5) | Very little | 1 agent can use 1 key. Nothing is reachable from your network. · Connected tools: None yet · Exposure: Nothing accepts incoming connections · Startup items: 14, none new this week · Permissions: 2 apps hold one |
+| Access (F5) | Offline | This Mac is offline. Vitals keep running. · Access is read from this Mac, so this page stays current while you're offline. |
+| Scopes (F6) | Empty | Nothing to review. · Scopes appear here when you run an agent. |
+| Scopes (F6) | Unavailable | Network visibility is off. Your scopes are saved, and nothing is holding agents to them. · Turn on · scopes: Not in effect |
+| Scopes (F6) | Very little | Nothing to review. · Other agents get a scope the first time they run. |
+| Scopes (F6) | Offline | This Mac is offline. Vitals keep running. |
+| System (F7) | Empty | Collecting. Charts fill in as the minutes pass. |
+| System (F7) | Unavailable | This Mac doesn't report fan speed. Temperatures still work. · Protection is off, so top users are listed by app, not by agent. · Turn on · Top users by app |
+| System (F7) | Offline | This Mac is offline. Vitals keep running. · No connection since 10:01 |
 
 ## 6. Notifications
 
-| Kind | Title | Body |
-|---|---|---|
-| Needs you | Claude Code is held | It tried to send 1.2 MB somewhere new. Review to allow or keep it stopped. |
-| Heads-up | OpenClaw can be reached from your network | Any device on your Wi-Fi can connect to it. See what that means. |
-| Digest | Today on this Mac | 3 agents, 41 services, 2 new, 1 stopped. |
+| Kind | Title | Body | Actions |
+|---|---|---|---|
+| Needs you | Claude Code is held | It tried to send 1.2 MB somewhere new. Review to allow or keep it stopped. | Keep stopped · Review (C2) |
+| Heads-up | OpenClaw can be reached from your network | Any device on your Wi-Fi can connect to it. See what that means. | None |
+| Digest | Today on this Mac | 3 agents, 41 services, 2 new, 1 stopped. | None |
 
 At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a Focus unless it is a hold.
 
@@ -130,6 +218,8 @@ At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a 
 Illustrative values for design only. They are not measurements, and details about third-party products (ports, behaviors) are invented for the mock-ups. Project names are fictional. Unrecognized destinations use reserved example domains and a documentation-only address so no real service is implied.
 
 **This Mac:** MacBook Pro 14-inch, Apple M4 Pro, 24 GB, macOS 27.1. Wednesday, 10:02.
+
+**Two clock times.** "Now" is 10:02. The hold happened at 09:40, when Sight held the upload and waited 24 seconds for a decision. Screens about the hold itself (A4, B2, C1, C2 and the start of P13) are set at 09:40, with "Stops by itself in 0:24" on the countdown. Every other screen is set at 10:02, after the person chose Keep stopped, so there the 09:40 line reads "Stopped: Claude Code tried to send 1.2 MB to files.drop-example.net. You kept it stopped." (B3).
 
 **Vitals:** CPU 23% (performance cores 31%, efficiency cores 9%), load 2.41 · Memory 61% of 24 GB, pressure normal, no swap · Network ↓ 4.2 MB/s ↑ 310 KB/s on Wi-Fi "Studio-5G" · Disk 412 GB free of 994 GB · Battery 78%, 5 h 12 min left, drawing 14.2 W · CPU 58 °C · Fans 1,450 rpm · GPU 12%.
 
@@ -163,7 +253,7 @@ Illustrative values for design only. They are not measurements, and details abou
 |---|---|
 | 10:01 | Claude Code is talking to Anthropic. |
 | 09:58 | Cursor received 4.1 MB from GitHub. |
-| 09:40 | Held: Claude Code tried to send 1.2 MB to files.drop-example.net. Waiting for you. |
+| 09:40 | Held: Claude Code tried to send 1.2 MB to files.drop-example.net. Waiting for you. (On 10:02 screens: "Stopped: … You kept it stopped.") |
 | 09:40 | Claude Code read your AWS credentials file. |
 | 09:31 | Claude Code sent 2.1 MB to GitHub. |
 | 09:26 | New: a tool Claude Code ran (npx) contacted telemetry.toolchain-example.io for the first time. |
@@ -172,11 +262,18 @@ Illustrative values for design only. They are not measurements, and details abou
 | 08:47 | Cursor started working in storefront-web. |
 | 03:10 | OpenClaw checked Gmail and sent 2 messages on Telegram. |
 
-**The hold, in full** (for C1, A4, B2):
+**The hold, in full** (for C1, A4, B2, B10 and P13):
 
+- Sentence: "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize." (C1, A4)
 - Who: Claude Code · acme-api · through `curl`
-- Where: `files.drop-example.net` — not recognized
-- Signals: "New: no app on this Mac has contacted it before" · "Upload: 1.2 MB, more than this agent usually sends to a new service" · "12 seconds earlier it read your AWS credentials file"
+- Where: `files.drop-example.net` — "Not recognized. No app on this Mac has contacted it before."
+- Signals, strongest first, with their strength:
+  1. "12 seconds earlier it read your AWS credentials file" — Strong
+  2. "Upload: 1.2 MB, more than this agent usually sends to a new service" — Medium
+  3. "New: no app on this Mac has contacted it before" — Light
+- Where only one line fits (A4), it is the strongest signal: "12 seconds earlier it read your AWS credentials file."
+- Countdown: "Stops by itself in 0:24"
+- Choices and their consequences: see "The hold choices" in section 5.
 
 **Access ledger:**
 
@@ -187,16 +284,18 @@ Illustrative values for design only. They are not measurements, and details abou
 
 **Permissions** (for B12 and B18):
 
-| App | Permission | Granted | Last used | Sight can see |
-|---|---|---|---|---|
-| Zoom | Microphone | 12 Mar | Today 09:02, 43 min | Use |
-| Zoom | Camera | 12 Mar | Today 09:02, 43 min | Use |
-| Zoom | Screen recording | 2 Apr | — | Grant only |
-| Terminal | Full Disk Access | 3 Jan | Today 09:40 | Use |
-| ↳ Claude Code, Codex | through Terminal | — | Claude Code read your AWS credentials file at 09:40 | Use |
-| Raycast | Accessibility | 20 Feb | — | Grant only |
-| Loom | Camera | 9 Jun | No use in 90 days | Use |
-| Cursor | Documents folder | 8 Aug | Yesterday | Use |
+| App | Permission | What it can do (B12) | Granted | Last used | Sight can see |
+|---|---|---|---|---|---|
+| Zoom | Microphone | Can use your microphone | 12 Mar | Today 09:02, 43 min | Sees use |
+| Zoom | Camera | Can use your camera | 12 Mar | Today 09:02, 43 min | Sees use |
+| Zoom | Screen recording | Can record your screen | 2 Apr | Not visible | Grant only |
+| Terminal | Full Disk Access | Can read all your files | 3 Jan | Today 09:40 | Sees use |
+| ↳ Claude Code, Codex | through Terminal | — | — | Claude Code read your AWS credentials file at 09:40 | Sees use |
+| Raycast | Accessibility | Can control your Mac | 20 Feb | Not visible | Grant only |
+| Loom | Camera | Can use your camera | 9 Jun | No use in 90 days | Sees use |
+| Cursor | Documents folder | Can read your Documents folder | 8 Aug | Yesterday | Sees use |
+
+B12 lists these worth a look first: Loom (unused for 90 days), then Terminal with the agents that hold its permissions through it, then the rest.
 
 **A packet list sample** (for B11):
 
@@ -210,3 +309,59 @@ Illustrative values for design only. They are not measurements, and details abou
 | 6 | 0.047 | ← | 104.16.3.35 | 192.168.1.24 | TLS | 1,414 | Server replies and proves who it is |
 | 7 | 0.049 | → | 192.168.1.24 | 104.16.3.35 | TLS | 146 | Encrypted data (request) |
 | 8 | 0.102 | ← | 104.16.3.35 | 192.168.1.24 | TLS | 1,414 | Encrypted data (response) |
+
+## 9. Onboarding
+
+The words on D1 to D8. One title and one action per screen.
+
+| Screen | Wording |
+|---|---|
+| D1 Welcome | Title: See what your Mac is doing, and who's doing it. · One dial sets how much you see: a sentence, the rows behind it, or the instrument itself. · Free and open source. Nothing Sight sees leaves this Mac. · Start |
+| D2 Vitals are live | Title: Vitals are live. · This already works. No permission needed. · Click the meter in the menu bar to open it. · Under the preview: What opens from the menu bar right now. · Back · Continue |
+| D3 See connections | Title: See who your Mac is talking to. · To show connections, Sight needs network protection: a system extension that macOS installs and controls. macOS asks you before it turns on, and you can turn it off again in System Settings at any time. · Steps: 1 Open System Settings — macOS tells you an extension from 16x Sight is waiting. 2 Turn on 16x Sight — In the list of extensions, switch it on and confirm it's you. 3 Choose Allow — macOS asks whether Sight may filter network content. Sight sees who is talking and how much, never what is said. · Back · Not now · Turn on |
+| D4 Learning | Title: For the next 7 days Sight only watches. · It learns which services each of your agents normally uses. After that, Sight asks before it changes anything. · The Watch mode line from section 5. · Back · Continue |
+| D5 Meet your agents | Title: Meet your agents. · Sight found these so far. Check that each one is what it looks like. · Each row: Agent · Bot · Just an app; a possible agent also offers Ask me later. · Back · Continue |
+| D6 Done | Title: Sight lives here. · Click the meter in the menu bar any time to see who is doing what. When something needs you, its corner changes shape. · Row labels: CPU · Memory · Network · Your agents and bots · Back · Done |
+| D7 Recording helper | Title: Recording needs a small helper. · What it installs: A small helper that lets recording read packets from the network. macOS asks for your password to install it. · What it never does: It never reads packets unless you are recording, and recordings never leave this Mac. · How to remove it: Settings, then Advanced, then Remove recording helper. · While a recording runs, a dot sits beside the meter. · Not now · Install helper |
+| D8 File insights | Title: See when agents read your keys. · What Sight can see: When an agent reads one of your keys or opens a protected folder, and which agent it was. · What it never stores: File contents and key values. Sight keeps only the name, the place and the time. · Who decides: macOS. You turn on Full Disk Access in System Settings, and you can turn it off there at any time. · Full Disk Access is a large grant. Sight watches itself the same way it watches every other app, and its code is open to check. · Privacy & Security, then Full Disk Access, then turn on 16x Sight. · Not now · Open System Settings |
+
+"Protected folder" on D8, and in the B18 spec, is the macOS term. It is not a claim that Sight protects anything.
+
+## 10. Settings
+
+The captions on E1 to E6. Values in brackets are as drawn on the artboards. They are sample values: the defaults are set in the build, and the quiet-hours default still needs confirming. The update host and version numbers are placeholders until M6 (decision #6e).
+
+| Tab | Setting or heading | Caption |
+|---|---|---|
+| E1 General | Open 16x Sight at login | It starts in the menu bar. No window opens. |
+| E1 General | Appearance | Match system · Light · Dark |
+| E1 General | Check for updates automatically | A check sends the app's version number and nothing else. |
+| E1 General | Version (0.1.0) | Up to date. Last checked today at 09:02. · Check now |
+| E1 General | About | 16x Sight is free and open source (Apache-2.0). · No account, no telemetry, no paid tier. · View source |
+| E2 Menu bar | Preview | Preview. macOS hides items that don't fit, so the meter carries everything on its own. Separate items are extra. |
+| E2 Menu bar | Meter rows | Drag to arrange. The Agents row stays on while protection is on, because that is where a hold shows. |
+| E2 Menu bar | Value beside the meter | None · CPU % · Network rate |
+| E2 Menu bar | Update every (1 second) | — |
+| E2 Menu bar | Separate items | Each item: Text · Graph, and a switch |
+| E3 Notifications | Needs you | A connection is held and waiting for your decision. One at a time. |
+| E3 Notifications | Heads-up | Worth knowing, and it can wait. Several are grouped into one. |
+| E3 Notifications | Daily digest | One summary a day: agents, services, what was new and what was stopped. |
+| E3 Notifications | Show holds during a Focus | A hold comes through a Focus unless you turn this off. Nothing else does. |
+| E3 Notifications | Quiet hours (22:00 to 07:00) | Heads-ups wait until quiet hours end. Holds follow the Focus setting above. |
+| E3 Notifications | Send the daily digest at (18:00) | — |
+| E3 Notifications | macOS shows these notifications | It controls their style, sound and where they appear. Sight only decides when to send one. · Open Notification settings |
+| E4 Protection | Mode | The three mode lines from section 5 |
+| E4 Protection | When a hold times out | Wait for you for (30 seconds) · Then, for agents and bots (Keep it stopped) · Then, for apps (Let it through and note it) |
+| E4 Protection | Learning period (7 days) | While it learns, Sight only watches. It asks before changing anything. · Day 3 of 7 |
+| E4 Protection | Pause also freezes programs | Pause stops agents' network. With this on, their programs are suspended too. |
+| E4 Protection | Footer | Sight helps you keep watch. It can miss things, and it says where. |
+| E5 Privacy and data | Keep activity for (30 days) · Keep recordings for (7 days) | — |
+| E5 Privacy and data | Export | As open formats: JSON and pcapng. · Export… |
+| E5 Privacy and data | Delete everything | Removes activity, recordings, scopes and what Sight has learned from this Mac. This can't be undone. · Delete everything… |
+| E5 Privacy and data | What leaves this Mac | App update checks: The app's version number, to 16xbrains.com. · Registry updates: A download of the public list of agents and services. Nothing about you is sent. · Nothing else. |
+| E5 Privacy and data | What never leaves | Your activity · Recordings · The names of your files · Your keys. Sight notes where a key lives, never its value. · No accounts, no telemetry, no advertising. |
+| E6 Advanced | Recording limits | Stop a recording at (100 MB) or after (10 min) |
+| E6 Advanced | Update from the public repository | The open list Sight uses to name agents and services. Anyone can read it and propose changes. · Registry version 2026-12-01 · Update now |
+| E6 Advanced | Components and diagnostics | Network protection: running · version 0.1.0 · Diagnostics stay on this Mac until you share them yourself. · Copy diagnostics · Open log folder |
+| E6 Advanced | Recording helper | Installed. Used only while a recording is running. · Remove |
+| E6 Advanced | Remove 16x Sight from this Mac | Removes the app, network protection (the system extension) and the recording helper, and deletes Sight's data on this Mac. · Uninstall 16x Sight… |

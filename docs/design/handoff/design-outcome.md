@@ -198,3 +198,29 @@ Everything else that was invented is listed in the note beside its artboard on t
 - **The mark:** `m16` holds sixteen `<i>` cells in row order (CPU, memory, network, agents). `on` lights a cell; `sig ring`, `sig hold` and `sig stop` are the fused signal; `hollow` is paused; `off` on the mark is protection off.
 - **Stand-ins:** `app` tiles with two letters replace real app icons, `g …` glyphs replace SF Symbols, `ph` blocks are other apps' menu bar items.
 - The index of artboards is `README.md`; frames and notes are in `canvas.json`.
+
+## 12. Follow-up: step P15 (3 December 2026)
+
+Added after the record above, which is left as written.
+
+**Decisions.** The owner accepted this handoff as the final design (decision #5 in `../../decisions.md`). Decision #6 settled the six owner questions in section 7: (1) two-line rows use one token, `size-row-2` = 44 px, B6 included, since its content fits at that height; (2) signal strength is shown in words (Strong, Medium, Light), never as numbers, so B10's numeric weights are not built; (3) the update host and versions stay placeholders until M6; (4) Content delivery is a destination category; (5) the per-row Resume on C4 is kept; (6) the Increase Contrast status colours are settled in the M6 accessibility audit. The engineering questions in section 7 stay open; `../screen-spec.md` notes each one at the artboard it concerns.
+
+**The canvas and `_runtime/`.** The canvas linked in section 1 is private to the owner; the files in this folder are the public reference. `_runtime/` is not in the repository (decision #7), so the viewing steps in section 1 apply only to a copy that has its runtime. `README.md` in this folder says how to read the artboards without it.
+
+**What P15 applied** (section 9, for the files in `docs/design/`):
+
+- `design-system/tokens.json`: added `size-row-2` (44 px) and an `increaseContrast` section recording the section 4 mapping with existing values only. No existing value changed.
+- `design-system/README.md`: section 3 (the fused signal, one slash for protection off, the recording dot in template color), section 4 (accent never a button color, in scope and paused drawn neutral, Increase Contrast), section 6 (the popover's glass rim, `size-row-2`), section 7 (depth dial glyphs, no pictograms for camera, screen or microphone, Content delivery).
+- `screen-spec.md`: an index of all 69 artboards with file, themes and state; every row of section 6 applied at its artboard ID; 00, S1, P13, A0 and X1 to X5 added; C1 rewritten as the sentence-first layout; decisions #6 (b), (c) and (d) applied.
+- `copy-guide.md`: "The hold, in full" ordered strongest signal first, with the strength words; the two clock times stated; the new strings listed in section 6 added, each naming the artboard it comes from.
+- The section 9 item for `HANDOFF.md` §4 is outside `docs/design/` and is left to the lead agent.
+
+**Differences found during P15 that section 6 does not list.** Recorded at the artboard in `../screen-spec.md`, or listed here for the UI ticket to settle:
+
+- A3: the status sentence is split over two lines ("All quiet." and "2 agents working.").
+- B2: the hold card keeps the header "Held: Claude Code wants to send data somewhere new" of the layout C1 did not choose, while A4 and C1 lead with the sentence.
+- B3 and F2: the activity filter has no Agents chip.
+- 00 and S1 draw "In scope" as an `ok` chip; every screen draws it neutral.
+- B6, C4, C5 and F3: the Apps and macOS disclosure rows are drawn at 40 px, and B7 and X3 draw the Talked to ledger rows at 30 px. Neither is a token.
+- Sample data: B6, C4 and C5 give Codex the "Coding agent scope" with 8 services and Cursor 9, while B14 and F6 give Codex the Model only preset with 2 services and Cursor 8.
+- `tokens.json` still lists links in the usage note of `accent`, while the design draws text links in `ink` with an underline.

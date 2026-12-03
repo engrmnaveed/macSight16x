@@ -1,6 +1,6 @@
 # 16x Sight design system
 
-The brand book for 16x Sight, a 16xBrains product. Tokens live beside this file in `tokens.json`, already in the shape Claude Design's Design System type reads. This is a first system: tokens, type and rules, no component library yet. Components come out of the first design passes and are added then.
+The brand book for 16x Sight, a 16xBrains product. Tokens live beside this file in `tokens.json`, already in the shape Claude Design's Design System type reads. This is a first system: tokens, type and rules. There is no code component library yet. The components used in the final design (the mark, the depth dial, actor and verdict chips, buttons, toggles) are drawn on artboard `00 — Foundations` in `../handoff/` (`Main.dc.html`), and the record of the design phase is `../handoff/design-outcome.md`.
 
 ## 1. What the brand is
 
@@ -41,10 +41,14 @@ It is both the brand mark and a working meter:
 Rules:
 
 - As a static brand mark (app icon, about screen, onboarding), show a fixed pattern: rows lit 3, 2, 4, 1 from the top. It reads as a small bar chart and is recognizable at 16 px.
-- In the menu bar it is a template image: one color, taken from the system. Lit cells are solid. Unlit cells are the same color at about 22% opacity.
-- Color enters the menu bar mark in two cases only: a `warn` cell in the agents row when something waits for a decision, a `danger` cell when something was stopped. Each also changes shape (see iconography) so it reads without color.
+- In the menu bar it is a template image: one color, taken from the system. Lit cells are solid. Unlit cells are the same color at about 22% opacity. On a tinted or colored menu bar the template cells go white and the signal keeps its color.
+- **Attention states fuse four cells into one signal.** When something needs the person, the bottom-right four cells (the last two columns of the network and agents rows) merge into one 7 px glyph: a ring in `notice` when review is waiting, a pause in `warn` when a connection is held, an octagon in `danger` when something was stopped. This is the only way color enters the menu bar mark, and the shape carries the meaning without color. A single 3 px cell is too small to tell a ring, a pause and an octagon apart, and on a light bar `warn` is close to black. The pause is exactly two cell columns wide, so it stays on the pixel grid. While a signal shows, the network and agents rows show two cells each.
+- Held pulses once when it appears, then holds still. Stopped shows for 10 seconds, then becomes review waiting.
 - Paused: the agents row draws as four hollow cells.
+- Protection off: the whole mark is dimmed, with one slash across the whole mark. A slash through one 15 × 3 px row does not read.
+- Recording: a small solid dot beside the meter, in the template color. Color stays reserved for the signal.
 - Minimum size 16 px. Cells are 3 px with 1 px gaps at that size. Never rotate, skew, round into dots, or add a container shape.
+- Drawn in every state on artboards A0 (the three directions considered, with direction c chosen) and A1 (the states) in `../handoff/`.
 
 ## 4. Color
 
@@ -54,20 +58,28 @@ Use the tokens by role. Hex values are in `tokens.json`.
 
 **One accent, one meaning.** `accent` is the trace color. It marks what is autonomous (agent and bot chips, their rows, their lines in charts) and what is selected or live. If something is teal, it is either an agent or the thing you have selected. Do not use it for decoration, headings or large fills.
 
+**Accent is never a button color.** The prominent button is ink-filled: `ink` background, `surface-1` text. Other buttons are `surface-1` with a `line-strong` border, or quiet (no border). Text links in content are `ink` with an underline, so that accent keeps its one meaning. (The `usage` note on `accent` in `tokens.json` still mentions links; the rule here is the one the final design follows.)
+
 **Status colors are for status only**, and never alone:
 
 | Token | Meaning | Always paired with |
 |---|---|---|
-| `ok` | In scope, allowed, healthy | Check glyph or the word |
+| `ok` | Confirmed fine. Not used on the final screens: in scope and healthy are drawn neutral (see below) | Check glyph or the word |
 | `notice` | New, not yet reviewed | Dot-in-circle glyph or "New" |
-| `warn` | Waiting for your decision | Pause or triangle glyph and a label |
+| `warn` | Waiting for your decision; exposure to the network | Pause or triangle glyph and a label |
 | `danger` | Stopped or broken | Octagon glyph and a label |
 
 A calm screen has no status color on it at all. "Everything is fine" is shown by absence, plus one quiet sentence. Do not paint the interface green to say so.
 
+- **In scope and healthy are neutral**: a check glyph and the word in `ink-3` ("In scope", "Good"). Color appears only on New, Held, Stopped and exposure, always with its glyph and word.
+- **Paused is neutral**, not `warn`. Pausing is the person's own choice, so the banner and the Paused chips use the neutral chip style with a pause glyph.
+- **Whole-Mac chart lines are neutral** (`ink-3`). An agent's or bot's own line may be `accent`.
+
 **Charts** use `viz-1` to `viz-4` in that order. Two series that must be told apart also differ in stroke (solid against dashed) or carry direct labels. Sent and received data are teal and orange, which stay distinct for color-blind readers.
 
 **Contrast.** Every text color passes 4.5:1 on all four surfaces in both themes (checked when these tokens were made). Colored text on a `*-soft` background passes too. `line-strong` passes 3:1 as a control border. If you add a color, check it the same way.
+
+**Increase Contrast.** When the person turns on Increase Contrast in macOS, tokens are redrawn with the values of stronger existing tokens (`line` takes `line-strong`, `line-strong` takes `ink`, `ink-3` takes `ink-2`, `ink-2` takes `ink`), glass becomes opaque `surface-0`, and quiet buttons, chips, agent tiles, cards and floating panels gain outlines. The full mapping is `increaseContrast` in `tokens.json`, drawn on artboards X1 to X3. The status colors `notice`, `warn` and `danger` sit near 6:1 on light `surface-1`, under the 7:1 that setting usually targets. They have no Increase Contrast variant yet; that is decided in the M6 accessibility audit. Until then, status words beside their glyph are set at weight 600 when Increase Contrast is on.
 
 ## 5. Typography
 
@@ -93,9 +105,10 @@ A calm screen has no status color on it at all. "Everything is fine" is shown by
 ## 6. Space, shape, material
 
 - A 4 px grid. Use the `space-*` steps; do not invent in-between values.
-- Density rises with depth. 1× rows are `size-row` tall with a sentence and room to breathe. 4× and 16× tables use `size-row-compact`.
-- Corners: `radius-md` for controls and rows, `radius-lg` for cards, `radius-xl` for popovers and sheets. Nested corners stay concentric: inner radius equals outer radius minus the padding between them.
+- Density rises with depth. 1× rows are `size-row` tall with a sentence and room to breathe; a two-line row (a name over a sentence, as in Glance and Agents) is `size-row-2`. 4× and 16× tables use `size-row-compact`.
+- Corners: `radius-md` for controls and rows, `radius-lg` for cards, `radius-xl` for popovers and sheets. Nested corners stay concentric: inner radius equals outer radius minus the padding between them. Two derived values follow from this and are not tokens: 6 px inside a segmented control (8 − 2) and 10 px for the content inside the popover (16 − 6).
 - **Glass for chrome, solid for content.** The sidebar, toolbar and popover frame use the system's Liquid Glass. Anything a person reads (lists, tables, numbers, the hold prompt) sits on a solid surface token. Never put body text directly on glass.
+- **The popover is a glass rim around solid content.** The glass shows as a 6 px rim; everything inside it sits on `surface-0` and `surface-1`. The sidebar is glass. The hold prompt and sheets are solid.
 - macOS lets people set glass from clear to fully tinted. Design every chrome area at both ends and check that nothing depends on seeing through it.
 - Shadows are for things that float: `shadow-2` on popovers and sheets. Cards separate from the background by surface color and `line`, with `shadow-1` in the light theme only.
 - Cards are for grouping, not for decoration. No card inside a card. No colored left border on cards.
@@ -113,8 +126,11 @@ A calm screen has no status color on it at all. "Everything is fine" is shown by
 | System | Gear | None |
 
 - **Verdicts** each have one shape: Pass is a check, Note is a dot in a circle, Hold is a pause, Stop is an octagon.
-- **Destination categories** get simple line glyphs: model provider, code hosting, package registry, cloud storage, messaging, analytics, unknown. Unknown is a question mark in a dashed circle, not a warning sign.
+- **Depth dial glyphs** are built from the mark: one cell for 1×, four cells for 4×, sixteen cells for 16×. Each step splits every cell in four, and the 16× glyph is the mark itself. Unselected glyphs are `ink-3`; the selected one is `accent`.
+- **Destination categories** get simple line glyphs: model provider, code hosting, package registry, cloud storage, content delivery, messaging, analytics, unknown. Unknown is a question mark in a dashed circle, not a warning sign.
+- **No pictograms for camera, screen recording or microphone.** Permissions are named in words ("Can use your microphone"), and the row's icon is the app that holds the permission. This also keeps the product clear of camera and surveillance imagery.
 - Menus cannot rely on icons. macOS hides symbol images in menus by default, so every menu item must make sense as text.
+- The artboards draw glyphs and app icons with stand-ins (CSS shapes and two-letter monogram tiles). The build uses SF Symbols and each app's real icon.
 
 ## 8. Motion
 

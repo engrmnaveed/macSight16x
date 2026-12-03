@@ -2,6 +2,8 @@
 
 Give this file to Claude Design first, together with `design-system/README.md` and `design-system/tokens.json`. The screen-by-screen detail is in `screen-spec.md`, wording and sample data in `copy-guide.md`, and the order to work in is in `claude-design-guide.md`.
 
+**Status:** the design phase closed on 3 December 2026. The final design is in `handoff/`, with its record in `handoff/design-outcome.md`. This brief still states the intent the design was judged against.
+
 ## 1. The product in one paragraph
 
 16x Sight is a native Mac app that lives in the menu bar. It shows how the Mac is doing (CPU, memory, disk, network, battery, temperatures) and, more importantly, who is doing what on it: which AI agents and bots are running, what they are connecting to, what they have access to, and whether anything needs a decision. It can also limit what each agent may reach. It has to make sense to someone who has never heard the word "port", and still satisfy an engineer who wants to see individual packets.
