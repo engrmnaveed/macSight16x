@@ -39,7 +39,7 @@ This is the planned design. None of it is built yet, and the spikes may change i
 
 Through M3 there are only two processes: the app and the network filter. Keep it that way as long as possible.
 
-The network filter, the helper and the Endpoint Security extension all need a paid Apple developer account, and Endpoint Security also needs an entitlement Apple grants on request. What needs nothing from Apple is built first. Each gated capability sits behind a provider seam, an interface the app reads from, so it can be added later without reshaping the app, and the app stays honest and useful without it (`../decisions.md` #4). Spike S7 measures what can be observed with no entitlement and proposes the shape of that seam.
+The network filter, the helper and the Endpoint Security extension all need a paid Apple developer account, and Endpoint Security also needs an entitlement Apple grants on request. What needs nothing from Apple is built first. Each gated capability sits behind a provider seam, an interface the app reads from, so it can be added later without reshaping the app, and the app stays honest and useful without it (`../decisions.md` #4). Spike S7 measured what can be observed with no entitlement (`spikes/S7-no-entitlement.md`). The seam is described in §16.
 
 ## 2. Why this shape
 
@@ -54,17 +54,17 @@ Swift packages under `Packages/`. Everything testable with `swift test` and no e
 
 | Package | Contents | May import |
 |---|---|---|
-| `SightCore` | IDs, units, time, byte formatting, `Result` types, logging facade | Foundation |
+| `SightCore` | IDs, units, time, byte formatting, `Result` types, logging facade, the words the provider seam shares (§16) | Foundation |
 | `SightIPC` | XPC protocols and Codable payloads, peer validation helpers | SightCore |
-| `SightActors` | Process identity, lineage walk, registry model and matcher, session model. Split into `Core` (pure plus `libproc`) and `Sessions` (app only) | SightCore |
-| `SightNet` | Flow model, endpoint parsing, registrable-domain logic, destination knowledge base, name-source tracking, TLS ClientHello and DNS answer parsers | SightCore |
+| `SightActors` | The process side of the provider seam (§16), process identity, lineage walk, registry model and matcher, session model. Split into `Core` (pure plus `libproc`) and `Sessions` (app only) | SightCore |
+| `SightNet` | The connection side of the provider seam (§16), flow model, endpoint parsing, registrable-domain logic, destination knowledge base, name-source tracking, TLS ClientHello and DNS answer parsers | SightCore |
 | `SightPolicy` | Scope and rule model, compiler to decision table, evaluator, risk signals | SightCore, SightNet, SightActors (Core) |
 | `SightVitals` | Samplers behind a `MetricSource` protocol, capability detection, downsampling | SightCore |
 | `SightStore` | GRDB schema, migrations, queries, retention | SightCore and the model packages |
 | `SightExplain` | Event grouping (bursts), sentence templates, vocabulary by depth | SightCore and the model packages |
 | `SightCapture` | pcapng reader and writer, decoders, filter language | SightCore, SightNet |
 | `SightUI` | Generated tokens, components, charts | SwiftUI, SightCore |
-| `SightDemo` | Fixture data sources built on the copy guide's sample data, so the interface runs with no extension or permission | SightCore and the model packages |
+| `SightDemo` | Fixture providers (§16) built on the copy guide's sample data, so the interface runs with no extension or permission | SightCore and the model packages |
 
 Rules: model packages never import SwiftUI or AppKit. The filter target links only `SightCore`, `SightIPC`, `SightActors` (Core), `SightNet` and `SightPolicy`. Third-party dependencies: GRDB.swift (app only) and Sparkle (app only). Nothing third-party in the filter or the helper. Both dependencies are MIT-licensed. Every dependency's license has to fit the project's (`../product/open-source.md` §3).
 
@@ -93,7 +93,7 @@ Based on Apple's flow-level content filter. Apple's "Filtering Network Traffic" 
 
 Synchronous, no awaits, no allocation beyond small value types.
 
-1. Read the flow's audit token. Derive the process key `(pid, pidversion)`.
+1. Read the flow's audit token. Derive the process key: the pid and the process's start time (§16.7), with the token's pid version kept as a check. **Verify** in S1 that the start time can be read here without blocking.
 2. Look up the process key in the actor cache. On a miss, resolve lineage now (`actors-and-agents.md` §2) and cache it.
 3. Build the lookup key: actor scope ID, destination (host name if the flow has one, else address), port, protocol, direction.
 4. Look up the decision cache. On a miss, evaluate the decision table and cache the result.
@@ -248,8 +248,149 @@ Rules:
 
 Requirements OSS-1 to OSS-6. The plan is `../product/open-source.md`.
 
-- **Demo mode.** `SightDemo` implements the same protocols as the live data sources. A launch argument selects it. Screens are developed and screenshotted against it. It is also the only mode available to a contributor without an Apple developer account.
+- **Demo mode.** `SightDemo` implements the same protocols as the live data sources: the provider seam in §16. It is the seam's first implementation (M0-13). A launch argument selects it. Screens are developed and screenshotted against it. It is also the only mode available to a contributor without an Apple developer account.
 - **What builds where.** Every package builds and tests with SwiftPM alone. The app target builds unsigned for demo mode. The filter, helper and Endpoint Security targets need the maintainers' signing setup and are excluded from the default scheme.
 - **Releases.** Built by CI from a tagged commit, signed and notarized, published with checksums and build provenance. The release job runs in a protected environment that needs a maintainer's approval.
 - **Pull requests from forks** run build, tests and lint with no access to secrets.
 - **Data files** are validated against their schemas in CI and signed only in the release job.
+
+## 16. Provider seam
+
+Decisions #4 and #15 in `../decisions.md`. Built in M0-16 from the proposal in `spikes/S7-no-entitlement.md` §7.
+
+A **provider** is anything that tells the app about connections or processes. Three are planned: the sampling provider that needs nothing from Apple (M2-00), the app-side client of the content filter (M2-01), and demo fixtures (M0-13). The store, the sentences and every screen read the same records from the same two protocols and do not know which provider is running. Each provider says what it covers, as data.
+
+The seam is pure model code: value types, Foundation only, no system calls. No provider is implemented in these packages.
+
+### 16.1 Where the types live
+
+| Module | Types |
+|---|---|
+| `SightCore`, in `Observation.swift` | The words both protocols share: `Coverage`, `Observed`, `UnknownReason`, `ObservedString`, `ProcessKey`, `ObservationGap`, `GapReason` |
+| `SightNet` | `ConnectionProvider`, `ObservedConnection`, `ConnectionEvent`, `ProviderCapabilities`, `Attention` and the small types they are made of |
+| `SightActors` (Core) | `ProcessProvider`, `ObservedProcess`, `ProcessEvent`, `ProcessCapabilities` and the small types they are made of |
+
+S7 put `ProcessKey` in `SightActors`. A connection record names its process, and `SightNet` may not import `SightActors` (§3), so the key sits in `SightCore` with the other shared words. The import rules are unchanged.
+
+The sampling provider gets a package of its own that may call `libproc` and kqueue. The filter's provider is an app-side wrapper around `FilterEvents` (§9). The filter target does not change: still minimal, still our code only.
+
+### 16.2 The two protocols
+
+```swift
+public protocol ConnectionProvider: Sendable {
+    func capabilities() async -> ProviderCapabilities
+    func events() -> AsyncStream<ConnectionEvent>
+    func setAttention(_ attention: Attention) async
+}
+
+public protocol ProcessProvider: Sendable {
+    func capabilities() async -> ProcessCapabilities
+    func events() -> AsyncStream<ProcessEvent>
+}
+```
+
+- **Any shape can conform**: an actor that looks on a timer, a class that is fed by XPC callbacks, a plain value that replays fixtures. Tests keep one of each.
+- **Each call to `events()` returns a new stream.** It starts with `appeared` for everything the provider knows to be open or running, then reports changes.
+- **The stream does not fail.** A provider that stops, falls behind or loses its source reports a gap (§16.5).
+- **Ask the provider what it covers.** `capabilities()` is what the running provider can do now, which can be less than its planned table: a filter built watch-only cannot enforce, and a sampler reports the interval it is using.
+- **Attention.** `setAttention` says whether someone is looking at connections and which processes matter most (agent session roots). A sampling provider looks more often and watches those processes for children. A provider that is told about every connection ignores it.
+
+### 16.3 Unknown is a case, not a value
+
+A fact a provider may not have is an `Observed` value: `.known(value)` or `.unknown(reason)`. There is no default, no zero and no empty string to fall back on, and code that wants the value has to handle the other case.
+
+| Reason | Meaning | What the person reads (wording belongs to the copy guide) |
+|---|---|---|
+| `notCovered` | The provider cannot know this kind of fact | "Not available yet" |
+| `notReported` | The provider knows this kind of fact but did not get it for this record | "Name hidden", "unattributed" |
+
+The two reasons are different statements and need different sentences (S7 §4.3).
+
+What a connection record holds:
+
+| Field | Type | Unknown when |
+|---|---|---|
+| `id`, `source`, `transport` | Plain values | Never |
+| `process` | `Observed<ProcessKey>` | The system reports no process for the flow |
+| `local`, `remote` | `Observed<Endpoint>` | The system has not reported the endpoint |
+| `direction` | `Observed<Direction>` | — |
+| `hostName` | `Observed<ObservedHostName>`: the name and the source it came from (§5.2) | Always in the sampling provider. In the filter, when the flow carries no name |
+| `bytes` | `Observed<ByteCounts>` | Always in the sampling provider |
+| `firstSeen`, `lastSeen` | `Date` | Never. They are sightings, and always true |
+| `firstSeenIsStart` | `Bool` | False when sampled: a first sighting is not a start |
+| `end` | `ConnectionEnd?`: a time, and whether it is the moment the connection closed | `nil` while the connection is open |
+
+Rules:
+
+- **`Optional` means "there is none".** A connection that has not ended has no end. A signature with no team has no team identifier. Not knowing is always `Observed.unknown`.
+- **"First seen" is not "started".** Sentences and durations use start and end times only where `firstSeenIsStart` and `ConnectionEnd.isExact` say they are exact.
+- **Coding keeps the rule.** A fact codes as `{"known": …}` or `{"unknown": "notCovered"}`. A record with a fact missing does not decode. In the store an unknown is a NULL with its reason, never a zero (M2-07).
+
+### 16.4 Coverage is data
+
+The rule set for the permission watch (§14) applies to every provider. One table in code says what each provider knows. Screens, help pages and the README read that table, so they cannot disagree.
+
+| Coverage | Meaning |
+|---|---|
+| `exact` | The system reports it. One record can still lack it, and then says `notReported` |
+| `sampled` | Seen only if it was there when the provider looked |
+| `inferred` | Worked out from other facts. May be wrong |
+| `none` | The provider cannot know it |
+
+`ProviderCapabilities` holds: the provider, a `ProcessScope` (the person's own processes only, or all), a `Coverage` for each `ConnectionFact`, the name sources it has, its interval (`nil` when it is told about every connection as it happens), `canEnforce`, and what it needs the person to approve. The coverage is a struct with one field per fact, so a provider cannot leave a fact out.
+
+The planned tables, in `ProviderCapabilities+Planned.swift`:
+
+| | Sampling | Content filter | Demo |
+|---|---|---|---|
+| Based on | Measured in S7 | Apple's SDK headers. **Verify** in S1 | Fixtures |
+| Scope | The person's own processes | All processes | All processes |
+| Existence | Sampled | Exact (loopback: **Verify**) | Exact |
+| Process | Exact | Exact (empty tokens are reported for some flows: **Verify**) | Exact |
+| Remote address | Exact | Exact | Exact |
+| Host name | None | Exact (share of flows with a name: **Verify**) | Exact |
+| Bytes | None | Exact (reliable delivery of reports: **Verify**) | Exact |
+| Start and end | Sampled | Exact | Exact |
+| Direction | Inferred | Exact | Exact |
+| Name sources | None, so no DNS | The flow, DNS answers, TLS ClientHello (**Verify**) | All three |
+| Interval | 5 s in the background, 1 s while watched | — | — |
+| Can enforce | No | Yes. No in a watch-only build (§5.5) | Yes, on fixture data only |
+| Needs from the person | Nothing | Approve the system extension, allow the filter | Nothing |
+
+`ProcessCapabilities` has the same shape with two coverage tables, one for the person's own processes and one for everyone else's, because the sampling scanner can read less about other accounts: no working directory (S7 §4.9). The responsible process is `none` in the first tier (decision #15).
+
+`contradictions(in:)` on each capabilities type lists the facts where a record claims more than its provider's table allows: a value for a fact the table says is `none`, an exact start from a sampled provider, a name from a source the provider does not have. Every provider's tests run its records through it.
+
+Enforcement is a capability, not a provider. Everything in M3 that holds or stops a connection checks `canEnforce` first. Where it is false, policy can still be authored and shown as "would have been held".
+
+### 16.5 Gaps
+
+`ConnectionEvent` and `ProcessEvent` each have a `gap` case that carries an `ObservationGap`: two times and a reason. It says "things may have been missed between these two times". It is stored and shown as "not observed", never as silence.
+
+| Reason | When |
+|---|---|
+| `notRunning` | The provider was not running |
+| `switchedOff` | The person turned it off |
+| `fellBehind` | It could not keep up and dropped records. The filter's journal overflow (§5.3) is this |
+| `sourceFailed` | What it reads from stopped answering: the filter crashed, or the connection to it was lost |
+
+Sampling between two looks is not a gap. It is what `sampled` coverage means.
+
+### 16.6 Untrusted text
+
+Host names, process names, paths and signing identifiers are `ObservedString`, not `String` (hard rule 4, `security-privacy.md` §5).
+
+- The text is reached only through a property named `untrusted`.
+- Interpolating or printing an `ObservedString`, or a record that contains one, gives a fixed placeholder and never the text. The type has no description that prints it.
+- Text longer than 4,096 UTF-8 bytes is cut and marked `isTruncated`.
+- Stripping control and direction-override characters for display is a separate step, not part of the seam.
+
+### 16.7 Process identity
+
+`ProcessKey` is the pid and the start time, which every provider can produce through documented calls for every process (S7 §4.9). The start time is kept as whole microseconds, exactly as the system reports it, so two providers that see the same process make equal keys. Not decided here: where the filter carries the audit token's pid version as an extra check. That waits for S1 and the filter's provider.
+
+### 16.8 Left to later tickets
+
+- **Merging providers.** With the filter on, it supplies connections, and the sampling provider can stay on for what the filter does not cover. Each row keeps its `source`. The merge is M2-07's.
+- **The other areas.** Permission grants, microphone use and startup items get the same pattern (one provider each, the same capabilities report) when their tickets arrive.
+- **Wording.** Every sentence the person reads about coverage belongs to the copy guide.
