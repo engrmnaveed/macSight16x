@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightDemo
+import SightNet
+import Testing
+
+struct DemoModeTests {
+    @Test(arguments: [
+        (["/Applications/16x Sight.app/Contents/MacOS/16x Sight", "--demo"], true),
+        (["16x Sight", "-NSDocumentRevisionsDebugMode", "YES", "--demo"], true),
+        (["16x Sight"], false),
+        (["16x Sight", "--demo-mode"], false),
+        (["--demo"], false),
+        ([], false),
+    ])
+    func `demo mode is asked for with one launch argument`(arguments: [String], expected: Bool) {
+        #expect(DemoMode.isRequested(in: arguments) == expected)
+    }
+
+    @Test func `the launch argument has one name`() {
+        #expect(DemoMode.launchArgument == "--demo")
+    }
+
+    @Test func `a session waits at the start of the sample day until it is started`() async {
+        let session = DemoSession(scenario: Day.scenario)
+        #expect(session.clock.now == Day.scenario.dayStart)
+
+        let connections = session.connections.events()
+        session.start()
+        #expect(session.clock.now == Day.now)
+
+        session.clock.finish()
+        let events = await collect(connections)
+        let appeared = events.filter(\.isAppeared)
+        #expect(appeared.count == Day.scenario.connections.count)
+    }
+
+    @Test func `the sample now is Wednesday 10:02 in the time zone it is given`() throws {
+        let zones = try [TimeZone.gmt, #require(TimeZone(identifier: "America/Los_Angeles"))]
+        for zone in zones {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let parts = calendar.dateComponents(
+                [.weekday, .hour, .minute, .second],
+                from: DemoScenario.sampleNow(in: zone)
+            )
+            #expect(parts.weekday == 4)
+            #expect(parts.hour == 10)
+            #expect(parts.minute == 2)
+            #expect(parts.second == 0)
+        }
+    }
+}

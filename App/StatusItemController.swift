@@ -7,15 +7,24 @@ import AppKit
 final class StatusItemController {
     private let statusItem: NSStatusItem
 
-    init() {
+    /// Makes the menu bar item. In demo mode the menu says that what the app shows is sample data.
+    init(showsDemoData: Bool) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = ShellText.statusItemTitle
-        statusItem.button?.setAccessibilityLabel(ShellText.statusItemAccessibilityLabel)
-        statusItem.menu = Self.makeMenu()
+        statusItem.button?.setAccessibilityLabel(
+            showsDemoData ? ShellText.statusItemAccessibilityLabelInDemoMode : ShellText.statusItemAccessibilityLabel
+        )
+        statusItem.menu = Self.makeMenu(showsDemoData: showsDemoData)
     }
 
-    private static func makeMenu() -> NSMenu {
+    private static func makeMenu(showsDemoData: Bool) -> NSMenu {
         let menu = NSMenu()
+        if showsDemoData {
+            let notice = NSMenuItem(title: ShellText.demoModeNotice, action: nil, keyEquivalent: "")
+            notice.isEnabled = false
+            menu.addItem(notice)
+            menu.addItem(.separator())
+        }
         let quit = NSMenuItem(
             title: ShellText.quit,
             action: #selector(NSApplication.terminate(_:)),
