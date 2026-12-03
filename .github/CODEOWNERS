@@ -1,0 +1,28 @@
+# Changes to these paths need a maintainer's review.
+# CONTRIBUTING.md explains why they are treated differently.
+# Patterns are relative to the repository root. The last matching pattern wins.
+
+# Privileged code: the system extensions and the helper that runs as root
+/Extensions/                    @engrmnaveed
+/Helper/                        @engrmnaveed
+
+# The policy evaluator and the interfaces between the app, the filter and the helper
+/Packages/SightPolicy/          @engrmnaveed
+/Packages/SightIPC/             @engrmnaveed
+
+# The agent registry and the service knowledge base
+/Resources/Registry/            @engrmnaveed
+
+# Workflows, templates and this file
+/.github/                       @engrmnaveed
+
+# License, notices, and the check that enforces license headers
+/LICENSE                        @engrmnaveed
+/NOTICE                         @engrmnaveed
+/Scripts/check-license-headers  @engrmnaveed
+
+# Project policies
+/CODE_OF_CONDUCT.md             @engrmnaveed
+/GOVERNANCE.md                  @engrmnaveed
+/SECURITY.md                    @engrmnaveed
+/TRADEMARKS.md                  @engrmnaveed

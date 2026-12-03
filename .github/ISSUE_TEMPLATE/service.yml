@@ -1,0 +1,69 @@
+name: Add or correct a service
+description: Ask for a service to be named in plain words, or correct how one is described.
+labels: ["data", "service"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sight is to name the services that programs talk to ("GitHub — code hosting") from a knowledge base of domains, who operates them, and what kind of service they are. The knowledge base is planned. Until it exists, this form records which services to add.
+
+        Every entry needs a public source for who operates the domain. Payment, sponsorship or a vendor's request does not change how a service is described.
+  - type: dropdown
+    id: request
+    attributes:
+      label: What would you like?
+      options:
+        - Add a service that is not recognized
+        - Correct an existing entry
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Service name
+      description: The name people know it by.
+    validations:
+      required: true
+  - type: input
+    id: operator
+    attributes:
+      label: Who operates it
+      description: The company or organization that runs the service.
+    validations:
+      required: true
+  - type: textarea
+    id: domains
+    attributes:
+      label: Domains or host names
+      description: One per line.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Public source
+      description: A page that ties these domains to the operator, such as the operator's own documentation.
+    validations:
+      required: true
+  - type: input
+    id: category
+    attributes:
+      label: Kind of service
+      description: A few words, such as code hosting or package registry.
+  - type: textarea
+    id: description
+    attributes:
+      label: What it does, in one plain sentence
+  - type: textarea
+    id: correction
+    attributes:
+      label: What is wrong now, and what it should be
+      description: Only for corrections. Include your evidence.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: Who operates these domains is backed by the public source above, not by memory or guesswork.
+          required: true

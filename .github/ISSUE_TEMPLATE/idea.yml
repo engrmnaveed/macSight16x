@@ -1,0 +1,40 @@
+name: Idea
+description: Suggest something new, or a change to how the product works.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Please read the vision first (docs/product/VISION.md). Its section 8 explains how close calls are decided.
+
+        Some things are out of scope for good: watching people (screen contents, keystrokes, messages, browsing history), a hidden mode, telemetry, anything that needs your data to leave the Mac, and a paid tier.
+
+        Changes to privileged code, to the data schemas or to the vision start as a written proposal in an issue. This form is the place for one.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who has this problem?
+      description: For example, a developer running coding agents, someone running an always-on bot, or a Mac owner who is not technical.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What do you suggest?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Other ways to solve it
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true

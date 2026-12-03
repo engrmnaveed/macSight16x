@@ -1,0 +1,101 @@
+# Contributing to 16x Sight
+
+Thank you for looking. 16x Sight is an open-source macOS menu bar app that shows what software does on a Mac after access is granted. This guide covers how to propose a change and the rules every contribution follows.
+
+## Where the project stands
+
+The project is at its very start. The repository holds the plan and the design: the vision, the requirements, the architecture and the approved screens. There is no app to build or run yet, and there has been no release. The first code is being set up now. This guide will gain build and test instructions when there is something to build.
+
+## What you can do today
+
+- **Tell us what is wrong or unclear in the plan.** Start with [the vision](docs/product/VISION.md), then [the requirements](docs/product/PRD.md) and [the architecture](docs/engineering/architecture.md). An issue that points at a confusing sentence, a gap, or a claim that goes too far is useful.
+- **Check platform facts.** Statements marked **Verify** in the docs are hypotheses about how macOS behaves. If you know the answer, open an issue with a source or an observation someone else can repeat.
+- **Tell us which agents and services Sight should recognize.** Use the "Add or correct an agent" and "Add or correct a service" issue forms. The data files and the tool that collects agent fingerprints are planned, so for now a request records what is needed and where it is documented.
+- **Review the design.** The screens and their notes are in [docs/design/](docs/design/). Interface wording follows [the copy guide](docs/design/copy-guide.md).
+- **Propose an idea** with the idea form. Section 8 of the vision explains how close calls are decided.
+
+## Ground rules
+
+These apply to every change, in every lane.
+
+- **License.** The repository is under the [Apache License 2.0](LICENSE): code, data files and documentation. The one exception is the code of conduct, which is adapted from the Contributor Covenant and credits it at the end. Unless you say otherwise, what you contribute is licensed under Apache-2.0 too, as section 5 of the license says.
+- **Sign off every commit.** The project uses the [Developer Certificate of Origin](https://developercertificate.org/) (DCO). Your sign-off certifies that you wrote the change, or otherwise have the right to submit it under the project's license. There is no separate contributor agreement. Add the sign-off with `git commit -s`, which appends a line built from your git name and e-mail:
+
+  ```
+  Signed-off-by: Your Name <you@example.com>
+  ```
+
+  Forgot it? `git commit --amend -s --no-edit` fixes the last commit, and `git rebase --signoff main` fixes every commit on your branch.
+
+- **No code from GPL projects.** Do not copy, adapt or translate source code from projects under the GPL or LGPL, including LuLu, Flowlight and Wireshark. Learn from their documentation and from observed behavior, never from their source while writing code for this project.
+- **Dependencies.** Ask in an issue before adding one. A dependency must have a permissive license: MIT, BSD, ISC, Apache-2.0 or similar. Nothing third-party goes into the network filter or the helper.
+- **License header.** Every source file starts with this line:
+
+  ```swift
+  // SPDX-License-Identifier: Apache-2.0
+  ```
+
+  Scripts carry the same identifier in their own comment syntax, on the line after `#!`. [`Scripts/check-license-headers`](Scripts/check-license-headers) checks this, and CI runs it on every pull request. To add a file type to the check, add its extension to the `HEADERS` table at the top of the script.
+
+- **Written for a public reader.** No secrets, keys, tokens, signing material, personal data or private notes in code, comments, commit messages or issues. Logs and screenshots from your own Mac can contain user names, project names and host names. Remove them before you post.
+- **No claims the code cannot back.** Documentation describes what the code does today. A planned feature is labeled as planned. Wherever a page says what Sight can see, it also says what it cannot.
+- **Watch software, never people.** Changes that would capture screen contents, keystrokes, the clipboard, messages or browsing history, or let Sight run hidden, are declined, whoever asks.
+- **No telemetry.** The only network calls the app may make are its update and registry checks.
+
+## Contribution lanes
+
+Contributions fall into five lanes. They differ in how they are reviewed and in what you need to work on them.
+
+| Lane | Examples | Review | Needs a paid Apple developer account |
+|---|---|---|---|
+| **Data** | A new agent fingerprint; a service for the knowledge base | One maintainer. Schema validation in CI is planned | No |
+| **Docs and translations** | Guides, corrections, localized strings | One maintainer | No |
+| **Logic packages** | Packet decoders, vitals sources, sentence templates, parsers | One maintainer. Tests required | No |
+| **Interface** | Screens and components, built against demo mode (planned) | One maintainer. Must match the approved design | No |
+| **Privileged code** | The network filter, the helper, the Endpoint Security extension | Two maintainers, after a design discussion in an issue. Maintainers only at first | Yes |
+
+### Data
+
+The agent registry and the service knowledge base decide how Sight describes software to the person at the Mac. That makes them the most valuable data in the project, and the easiest to poison.
+
+- An agent fingerprint comes from the output of the project's probe tool on a real installation, pasted into the pull request. Never from memory or guesswork. The probe tool is planned.
+- A service entry needs a public source for who operates the domain.
+- A label cannot be bought. No payment, sponsorship or request from a vendor changes how a service or agent is described.
+- Contributed data is untrusted input until a maintainer has reviewed it. Data files are to be signed only by the release process, never in a pull request.
+
+### Privileged code
+
+The network filter, the helper and the Endpoint Security extension will run with system privileges. A mistake there can cut off a Mac's network or weaken the protection the product exists to give. So:
+
+- A change starts as a written proposal in an issue. Code follows once the design is agreed.
+- Two maintainers review it. At first, only maintainers change this code.
+- These paths, along with the policy and inter-process packages, the registry data and the project's workflows, are listed in [`.github/CODEOWNERS`](.github/CODEOWNERS) and need a maintainer's review.
+- Never test a network filter on your main Mac. A faulty filter interrupts every app's network. Use a spare Mac or a virtual machine.
+
+## Proposing a change
+
+1. **Open an issue first** for anything larger than a small fix, so the approach is agreed before you spend time on it. Changes to privileged code, to the data schemas or to the vision always start as a written proposal in an issue.
+2. **Fork the repository** and create a branch from `main`.
+3. **Make the change**, with tests for any code, and update every public document that describes the behavior you changed.
+4. **Commit with a sign-off** (`git commit -s`). Write commit messages a stranger can follow: what changed and why.
+5. **Open a pull request** against `main`, fill in the template, and link the issue.
+6. **CI runs on your pull request.** Today it checks license headers. Build, test and lint checks will be added as the code arrives. Pull requests from forks run without access to any secrets.
+7. **A maintainer reviews it.** Expect questions. All changes to `main` arrive by pull request.
+
+## Building from source
+
+Nothing builds yet. When the code arrives, the plan is:
+
+- Every Swift package builds and tests with SwiftPM, with no Apple developer account.
+- The app runs in demo mode with built-in sample data, with no extension, helper or permission.
+- Running the network filter needs a paid Apple developer account, for the Network Extension capability.
+- The Endpoint Security extension needs an entitlement that Apple grants to a developer team on request.
+
+Build instructions will appear here when there is something to build.
+
+## Security, conduct and the name
+
+- Found a vulnerability? Do not open a public issue. Follow [SECURITY.md](SECURITY.md).
+- Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+- How decisions are made: [GOVERNANCE.md](GOVERNANCE.md).
+- What forks, packagers and writers may do with the name: [TRADEMARKS.md](TRADEMARKS.md).

@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check that source files start with the project's SPDX license header.
+
+Usage:
+  Scripts/check-license-headers            check every file tracked by git
+  Scripts/check-license-headers FILE...    check only the given files
+
+A file passes when its first line is exactly the header for its type. A file
+that starts with a "#!" line passes when the header is the second line.
+
+Exit status: 0 when every checked file has its header, 1 when any file does
+not (each one is listed), 2 when the check could not run.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import subprocess
+import sys
+
+LICENSE_ID = "SPDX-License-Identifier: Apache-2.0"
+
+# File types to check, by extension, with the exact line each must start with.
+# To cover another language, add its extension and comment syntax here.
+HEADERS = {
+    ".swift": "// " + LICENSE_ID,
+}
+
+# Files without an extension in these folders are scripts, checked with the
+# header in "#" comment syntax on the line after "#!".
+SCRIPT_DIRS = ("Scripts/",)
+SCRIPT_HEADER = "# " + LICENSE_ID
+
+
+def expected_header(path):
+    """Return the header line a repository-relative path must start with, or None."""
+    name = path.rsplit("/", 1)[-1]
+    ext = os.path.splitext(name)[1]
+    if ext in HEADERS:
+        return HEADERS[ext]
+    if not ext and not name.startswith(".") and path.startswith(SCRIPT_DIRS):
+        return SCRIPT_HEADER
+    return None
+
+
+def first_lines(path, count=2):
+    """Return up to `count` leading lines of a file, without line endings."""
+    lines = []
+    with open(path, "rb") as handle:
+        for _ in range(count):
+            line = handle.readline(4096)
+            if not line:
+                break
+            lines.append(line.rstrip(b"\r\n").decode("utf-8", errors="replace"))
+    return lines
+
+
+def has_header(path, header):
+    lines = first_lines(path)
+    if lines and lines[0].startswith("#!"):
+        lines = lines[1:]
+    return bool(lines) and lines[0] == header
+
+
+def printable(path):
+    """Escape control characters so a file name cannot forge output lines."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in path)
+
+
+def git(args, cwd=None):
+    result = subprocess.run(["git"] + args, cwd=cwd, capture_output=True)
+    if result.returncode != 0:
+        message = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError("git {} failed: {}".format(" ".join(args), message))
+    return result.stdout
+
+
+def repo_root():
+    return os.fsdecode(git(["rev-parse", "--show-toplevel"]).rstrip(b"\n"))
+
+
+def tracked_files(root):
+    output = git(["ls-files", "-z"], cwd=root)
+    return [os.fsdecode(entry) for entry in output.split(b"\0") if entry]
+
+
+def relative_to_root(arg, root):
+    full = os.path.realpath(arg)
+    rel = os.path.relpath(full, os.path.realpath(root))
+    return rel.replace(os.sep, "/")
+
+
+def main(argv):
+    if any(arg in ("-h", "--help") for arg in argv):
+        print(__doc__.strip())
+        return 0
+
+    try:
+        root = repo_root()
+        if argv:
+            missing = [arg for arg in argv if not os.path.isfile(arg)]
+            if missing:
+                for arg in missing:
+                    print("not a file: " + printable(arg), file=sys.stderr)
+                return 2
+            paths = [relative_to_root(arg, root) for arg in argv]
+        else:
+            paths = tracked_files(root)
+    except (OSError, RuntimeError) as error:
+        print("license header check could not run: {}".format(error), file=sys.stderr)
+        return 2
+
+    checked = 0
+    offenders = []
+    for path in sorted(paths):
+        header = expected_header(path)
+        if header is None:
+            continue
+        full = os.path.join(root, path)
+        # Skip symbolic links and entries that are not regular files
+        # (submodules, or files deleted from the working tree).
+        if os.path.islink(full) or not os.path.isfile(full):
+            continue
+        checked += 1
+        try:
+            ok = has_header(full, header)
+        except OSError as error:
+            print("could not read {}: {}".format(printable(path), error.strerror), file=sys.stderr)
+            return 2
+        if not ok:
+            offenders.append((path, header))
+
+    if offenders:
+        print("{} of {} checked files do not start with the license header:".format(len(offenders), checked))
+        for path, header in offenders:
+            print("missing header: {}  (expected: {})".format(printable(path), header))
+        return 1
+
+    print("license headers: all {} checked files start with the license header".format(checked))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

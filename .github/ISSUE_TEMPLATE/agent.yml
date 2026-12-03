@@ -1,0 +1,86 @@
+name: Add or correct an agent
+description: Ask for an AI agent, bot or app to be recognized, or correct how one is described.
+labels: ["data", "agent"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sight is to recognize agents and bots from a registry of fingerprints: how each program is signed, named and installed. Every entry must come from a real installation, never from memory or guesswork.
+
+        The registry and the probe tool that collects fingerprints are planned and do not exist yet. Until they do, this form records which agents to add and where they are documented. Once the probe tool exists, an entry will need its output from a real installation.
+
+        Descriptions are based on evidence. Payment, sponsorship or a vendor's request does not change how an agent is described.
+  - type: dropdown
+    id: request
+    attributes:
+      label: What would you like?
+      options:
+        - Add something that is not recognized
+        - Correct an existing entry
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      description: The name people know it by.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      description: An agent acts on instructions with its own initiative. A bot is an agent that runs unattended for long periods. An app is driven by a person.
+      options:
+        - Agent
+        - Bot
+        - App
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: vendor
+    attributes:
+      label: Who makes it
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Official page or documentation
+      description: A public link from the maker that describes the program.
+    validations:
+      required: true
+  - type: textarea
+    id: install
+    attributes:
+      label: How it is installed and run
+      description: For example, an app downloaded from the maker's site, a command installed with a package manager, or an editor extension.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version you checked
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence from a real installation
+      description: |
+        Where the program is installed, and its signing identifier and team identifier if you know them (`codesign -dv <path>` prints both). Once the probe tool exists, paste its output here.
+        Replace your user name in paths with `~`. Never paste command arguments, tokens, or the contents of configuration files.
+      render: text
+  - type: textarea
+    id: correction
+    attributes:
+      label: What is wrong now, and what it should be
+      description: Only for corrections. Include your evidence.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: These details come from a real installation or a public source, not from memory.
+          required: true
+        - label: I removed user names, project names, arguments and tokens from anything I pasted.
+          required: true
