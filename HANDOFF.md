@@ -50,14 +50,14 @@ Rules of order:
 
 ## 3. Where things stand
 
-Last updated: 3 December 2026.
+Last updated: 4 December 2026.
 
 | Area | State |
 |---|---|
 | Documentation pack | Written and reviewed for a public reader. Not yet reviewed line by line by the owner |
 | Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec, copy guide and tokens updated to match (P15) |
-| Code | None. M0 under way |
-| Repository | `github.com/engrmnaveed/macSight16x`, public. First push follows the readiness pass |
+| Code | The skeleton builds: `project.yml`, the app target and eleven stub packages, checked by `Scripts/check`. Spike S7 is done and accepted. M0 under way |
+| Repository | `github.com/engrmnaveed/macSight16x`, public. First push 4 December 2026. `main` is protected: pull requests only, linear history, license-header check required (`docs/decisions.md` #16) |
 | Rule files | In `.claude/rules/` |
 | Decisions | Recorded in `docs/decisions.md` |
 | Platform assumptions | About thirty marked **Verify** across the docs. Open until a spike or test settles each |
