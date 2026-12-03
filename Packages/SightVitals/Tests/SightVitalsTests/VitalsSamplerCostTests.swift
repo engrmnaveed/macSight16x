@@ -100,12 +100,13 @@ enum CostRun {
         let result = try await measure(seconds: seconds)
         task.cancel()
         await task.value
+        // Reads are counted from the first source's first metric, so a run without readings has no count.
         let reads = await sampler.points(of: MetricID(quiet[0].name, instance: .index(0)), since: from).count
         return Result(
             cpuSeconds: result.cpuSeconds,
             wallSeconds: result.wallSeconds,
             wakeups: result.wakeups,
-            readsPerSource: reads
+            readsPerSource: metrics > 0 ? reads : nil
         )
     }
 
