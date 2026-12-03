@@ -41,7 +41,7 @@ Logs and screenshots can contain user names, project names, host names and token
 
 ## What to expect
 
-- A first response within three working days.
+- A first response within ten days.
 - A fix, or a plan for one, within thirty days.
 - Coordinated disclosure: we agree with you when the details are published.
 - Credit in the advisory, under the name you choose, if you want it.
