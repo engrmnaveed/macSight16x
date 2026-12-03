@@ -24,14 +24,23 @@ public struct TypeStyle: Sendable, Hashable, Identifiable {
 
     /// A font weight, named as SwiftUI names it, with the numeric weight `tokens.json` uses as its raw value.
     public enum Weight: Int, Sendable, Hashable {
+        /// Weight 100.
         case ultraLight = 100
+        /// Weight 200.
         case thin = 200
+        /// Weight 300.
         case light = 300
+        /// Weight 400.
         case regular = 400
+        /// Weight 500.
         case medium = 500
+        /// Weight 600.
         case semibold = 600
+        /// Weight 700.
         case bold = 700
+        /// Weight 800.
         case heavy = 800
+        /// Weight 900.
         case black = 900
 
         /// The SwiftUI weight.
@@ -80,6 +89,9 @@ public struct TypeStyle: Sendable, Hashable, Identifiable {
     }
 
     /// The system font at this style's size, weight and design.
+    ///
+    /// The font applies neither ``lineHeight`` nor tabular figures. A view applies the line height itself, and
+    /// tabular figures wherever its numbers can change.
     public var font: Font {
         .system(size: size, weight: weight.fontWeight, design: family.design)
     }
