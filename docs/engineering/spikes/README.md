@@ -1,0 +1,16 @@
+# Spike reports
+
+Short investigations that answer a question the plan depends on, with evidence. The list of spikes and why each matters is in [`../../planning/roadmap.md`](../../planning/roadmap.md) §3.
+
+Each report:
+
+- states the question and the answer first;
+- gives the commands that reproduce every figure in it;
+- marks anything that was not tested as **Verify**;
+- ends with "keep the plan" or "change this".
+
+Reports are public. They contain nothing specific to the machine or the person that produced them: no user names, home paths, host names, private addresses or lists of what was running.
+
+| Spike | Report | Probe or prototype |
+|---|---|---|
+| S7 Observation without entitlements | [S7-no-entitlement.md](S7-no-entitlement.md) | [`Scripts/spikes/s7-probe`](../../../Scripts/spikes/s7-probe) |
