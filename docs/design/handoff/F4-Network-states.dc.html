@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F4 Network states</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.panel6{display:flex;flex-direction:column;gap:8px;min-width:0}
+.crop{width:620px;height:400px;border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:20px;display:flex;flex-direction:column;gap:12px;background:var(--surface-0)}
+.fr{display:grid;grid-template-columns:132px minmax(0,1fr) 28px 64px 84px;column-gap:12px;align-items:center;min-height:36px;padding:0 12px}
+.fr.top{border-top:1px solid var(--line)}
+.fr.h{min-height:28px;background:var(--surface-2);color:var(--ink-3);font-size:11px;line-height:14px;font-weight:500}
+.cat{display:flex;align-items:center;gap:8px;min-width:0;color:var(--ink-2)}
+.st{display:flex;align-items:center;gap:6px;font-size:11px;line-height:14px;white-space:nowrap}
+.sk{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;border-top:1px solid var(--line)}
+.cl{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border-top:1px solid var(--line)}
+.hl{background:var(--accent-soft);border-radius:2px}
+</style>
+</helmet>
+<div class="sight light bg0" style="width: 1940px; height: 920px; padding: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 20px; align-content: start">
+
+<section class="panel6">
+<h2 class="lbl">1 · Empty</h2>
+<div class="crop">
+<div class="seg" role="group" aria-label="Group by" style="align-self: flex-start"><button class="on" type="button" disabled>By service</button><button type="button" disabled>By actor</button></div>
+<div class="empty" style="flex: 1">
+<p class="t-heading ink">Nothing yet.</p>
+<p class="t-body" style="max-width: 340px">Destinations appear here as soon as something on your Mac goes online.</p>
+</div>
+</div>
+</section>
+
+<section class="panel6">
+<h2 class="lbl">2 · Loading</h2>
+<div class="crop">
+<div class="seg" role="group" aria-label="Group by" style="align-self: flex-start"><button class="on" type="button">By service</button><button type="button">By actor</button></div>
+<div class="card" aria-busy="true" aria-label="Loading destinations" style="overflow: hidden">
+<div class="bg2" style="display: flex; align-items: center; gap: 12px; height: 28px; padding: 0 12px"><span class="skel" style="width: 56px; height: 8px"></span><span class="skel" style="width: 48px; height: 8px; margin-left: 88px"></span></div>
+<div class="sk"><span class="skel" style="width: 16px; height: 16px"></span><span class="skel" style="width: 96px"></span><span class="skel" style="width: 120px"></span><span class="skel" style="width: 48px; margin-left: auto"></span><span class="skel" style="width: 64px"></span></div>
+<div class="sk"><span class="skel" style="width: 16px; height: 16px"></span><span class="skel" style="width: 80px"></span><span class="skel" style="width: 152px"></span><span class="skel" style="width: 40px; margin-left: auto"></span><span class="skel" style="width: 64px"></span></div>
+<div class="sk"><span class="skel" style="width: 16px; height: 16px"></span><span class="skel" style="width: 112px"></span><span class="skel" style="width: 88px"></span><span class="skel" style="width: 48px; margin-left: auto"></span><span class="skel" style="width: 64px"></span></div>
+<div class="sk"><span class="skel" style="width: 16px; height: 16px"></span><span class="skel" style="width: 104px"></span><span class="skel" style="width: 136px"></span><span class="skel" style="width: 36px; margin-left: auto"></span><span class="skel" style="width: 64px"></span></div>
+<div class="sk"><span class="skel" style="width: 16px; height: 16px"></span><span class="skel" style="width: 72px"></span><span class="skel" style="width: 104px"></span><span class="skel" style="width: 48px; margin-left: auto"></span><span class="skel" style="width: 64px"></span></div>
+<div class="sk"><span class="skel" style="width: 16px; height: 16px"></span><span class="skel" style="width: 88px"></span><span class="skel" style="width: 128px"></span><span class="skel" style="width: 40px; margin-left: auto"></span><span class="skel" style="width: 64px"></span></div>
+</div>
+</div>
+</section>
+
+<section class="panel6">
+<h2 class="lbl">3 · Unavailable</h2>
+<div class="crop">
+<div class="seg" role="group" aria-label="Group by" style="align-self: flex-start"><button class="on" type="button" disabled>By service</button><button type="button" disabled>By actor</button></div>
+<div class="empty" style="flex: 1">
+<p class="t-heading ink">Connections aren't visible yet.</p>
+<p class="t-body" style="max-width: 340px">Turn on network visibility to see who your Mac is talking to.</p>
+<button class="btn pri" type="button" style="margin-top: 8px">Turn on</button>
+</div>
+</div>
+</section>
+
+<section class="panel6">
+<h2 class="lbl">4 · Very little</h2>
+<div class="crop">
+<div style="display: flex; align-items: center; gap: 12px">
+<p class="t-heading" style="flex: 1; min-width: 0">This Mac has talked to 1 service so far.</p>
+<div class="seg" role="group" aria-label="Group by"><button class="on" type="button">By service</button><button type="button">By actor</button></div>
+</div>
+<div class="card" style="overflow: hidden">
+<div class="fr h"><span>Category</span><span>Service</span><span></span><span style="text-align: right">Data</span><span>Status</span></div>
+<div class="fr">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l4.8 2.75v5.5L8 13.5l-4.8-2.75v-5.5z"></path><path d="M8 6.2v3.6M6.2 8h3.6"></path></svg><span class="lbl">Model providers</span></span>
+<p class="trunc"><span class="t-body">Anthropic</span> <span class="t-caption ink3">Anthropic, PBC</span></p>
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-body" style="text-align: right">1.2 MB</span>
+<span class="st ink3"><i class="g check"></i>Allowed</span>
+</div>
+</div>
+<p class="t-caption ink3">More appear as apps and agents go online.</p>
+</div>
+</section>
+
+<section class="panel6">
+<h2 class="lbl">5 · Very much</h2>
+<div class="crop">
+<div style="display: flex; align-items: center; gap: 12px">
+<div class="seg" role="group" aria-label="Group by"><button class="on" type="button">By service</button><button type="button">By actor</button></div>
+<span class="field" style="flex: 1; min-width: 0; outline: 2px solid var(--accent); outline-offset: 1px"><span class="t-body ink" style="flex: 1">cdn</span><span class="t-caption ink2">1,204 match</span><button class="btn quiet" type="button" aria-label="Clear search" style="width: 26px; height: 26px; padding: 0; margin-right: -7px; border: 0"><i class="g x z10"></i></button></span>
+</div>
+<p style="display: flex; align-items: baseline; gap: 8px"><span class="t-strong">10,238 destinations today</span><span class="t-caption ink2">Matches are counted as you type. Return narrows the list.</span></p>
+<div class="card" style="overflow: hidden; position: relative">
+<div class="bg2" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px">
+<i class="g chev down ink3"></i><i class="g unk ink2"></i><span class="lbl">Unrecognized</span><span class="t-caption ink2">28</span><span class="t-caption ink2" style="margin-left: 8px">2 match</span><span class="t-caption ink3" style="margin-left: auto; padding-right: 8px">Stays open at the top, newest first</span>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 28px 48px 72px; column-gap: 12px; align-items: center; min-height: 36px; padding: 0 20px 0 32px; border-top: 1px solid var(--line)">
+<span class="t-data-s trunc"><span class="hl">cdn</span>-edge-7.assets.example</span><span class="app s20">Sa</span><span class="t-caption ink2">10:01</span><span class="st c-notice" style="font-weight: 600"><i class="g note"></i>New</span>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 28px 48px 72px; column-gap: 12px; align-items: center; min-height: 36px; padding: 0 20px 0 32px; border-top: 1px solid var(--line)">
+<span class="t-data-s trunc">198.51.100.214</span><span class="app s20">Sp</span><span class="t-caption ink2">09:58</span><span class="st c-notice" style="font-weight: 600"><i class="g note"></i>New</span>
+</div>
+<div style="display: flex; align-items: center; min-height: 24px; padding: 0 20px 0 32px; border-top: 1px solid var(--line)"><a href="#" class="link t-caption">26 more</a></div>
+<div class="cl"><i class="g chev ink3"></i><svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l4.8 2.75v5.5L8 13.5l-4.8-2.75v-5.5z"></path><path d="M8 6.2v3.6M6.2 8h3.6"></path></svg><span class="lbl" style="flex: 1">Model providers</span><span class="t-body" style="padding-right: 8px">6</span></div>
+<div class="cl"><i class="g chev ink3"></i><svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.2-6 2.6"></path></svg><span class="lbl" style="flex: 1">Code hosting</span><span class="t-caption ink2">1 match</span><span class="t-body" style="width: 40px; text-align: right; padding-right: 8px">14</span></div>
+<div class="cl"><i class="g chev ink3"></i><svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l5 2.5v6l-5 2.5-5-2.5V5z"></path><path d="M3 5l5 2.5 5-2.5M8 7.5v6"></path></svg><span class="lbl" style="flex: 1">Package registries</span><span class="t-caption ink2">3 match</span><span class="t-body" style="width: 40px; text-align: right; padding-right: 8px">31</span></div>
+<div class="cl"><i class="g chev ink3"></i><svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="4" rx="1"></rect><rect x="3" y="9" width="10" height="4" rx="1"></rect><path d="M5.5 5h.01M5.5 11h.01"></path></svg><span class="lbl" style="flex: 1">Your own services</span><span class="t-body" style="padding-right: 8px">9</span></div>
+<span aria-hidden="true" style="position: absolute; right: 3px; top: 32px; width: 6px; height: 24px; border-radius: 4px; background: var(--line-strong)"></span>
+</div>
+</div>
+</section>
+
+<section class="panel6">
+<h2 class="lbl">6 · Offline</h2>
+<div class="crop">
+<div class="seg" role="group" aria-label="Group by" style="align-self: flex-start"><button class="on" type="button">By service</button><button type="button">By actor</button></div>
+<div class="banner" style="padding: 4px 12px"><i class="g dash ink2"></i><p class="t-body">This Mac is offline. Vitals keep running.</p></div>
+<div class="card" style="overflow: hidden">
+<div class="fr h"><span>Category</span><span>Service</span><span></span><span style="text-align: right">Data</span><span>Last seen</span></div>
+<div class="fr">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l4.8 2.75v5.5L8 13.5l-4.8-2.75v-5.5z"></path><path d="M8 6.2v3.6M6.2 8h3.6"></path></svg><span class="lbl">Model providers</span></span>
+<p class="trunc"><span class="t-body">Anthropic</span> <span class="t-caption ink3">Anthropic, PBC</span></p>
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-body" style="text-align: right">13 MB</span>
+<span class="t-caption ink2">10:01</span>
+</div>
+<div class="fr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.2-6 2.6"></path></svg><span class="lbl">Code hosting</span></span>
+<p class="trunc"><span class="t-body">GitHub</span> <span class="t-caption ink3">GitHub, Inc.</span></p>
+<span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-body" style="text-align: right">26 MB</span>
+<span class="t-caption ink2">09:58</span>
+</div>
+<div class="fr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l5 2.5v6l-5 2.5-5-2.5V5z"></path><path d="M3 5l5 2.5 5-2.5M8 7.5v6"></path></svg><span class="lbl">Package registries</span></span>
+<p class="trunc"><span class="t-body">npm</span> <span class="t-caption ink3">npm, Inc.</span></p>
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-body" style="text-align: right">42 MB</span>
+<span class="t-caption ink2">09:14</span>
+</div>
+<div class="fr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11a1.5 1.5 0 0 1-1-1.5z"></path></svg><span class="lbl">Messaging</span></span>
+<p class="trunc"><span class="t-body">Slack</span> <span class="t-caption ink3">Slack Technologies</span></p>
+<span class="app s20">Sl</span>
+<span class="t-body" style="text-align: right">31 MB</span>
+<span class="t-caption ink2">10:00</span>
+</div>
+</div>
+</div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1940,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

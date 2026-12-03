@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B15 Scope editor</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.gl{display:grid;grid-template-columns:148px minmax(0,1fr) minmax(0,1fr);column-gap:16px;align-items:center;min-height:35px;padding:0 16px}
+.gl.top{border-top:1px solid var(--line)}
+.gl>span{display:flex;align-items:center;gap:8px;min-width:0}
+.pre{display:flex;flex-direction:column;gap:2px;padding:6px 12px;border:0;border-radius:8px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line-strong);text-align:left}
+.pre.on{padding:8px 12px;background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+</style>
+</helmet>
+<div class="sight light wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<a class="btn quiet" href="#" aria-label="Back to all scopes" style="padding: 0 8px; margin-left: -8px"><i class="g chev back"></i></a>
+<h1 class="t-heading" style="margin-right: auto">Scopes</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 16px">
+
+<div style="flex: none; display: flex; align-items: center; gap: 16px">
+<span class="app agent s48 u0">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 class="t-title">Claude Code</h2><span class="chip agent"><i class="g spark"></i>Agent</span></div>
+<p class="t-body ink2"><span class="t-strong ink">acme-api</span> · 11 services allowed · new things are held.</p>
+</div>
+</div>
+
+<div style="flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 332px; gap: 24px; align-items: start">
+
+<div style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+
+<section class="card" aria-label="May reach" style="padding: 12px 0">
+<div style="display: flex; align-items: baseline; gap: 12px; padding: 0 16px 8px"><h3 class="lbl">May reach</h3><span class="t-caption ink3">11 services. Turn one off and it leaves the list.</span></div>
+
+<div class="gl top">
+<span class="t-caption ink3"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l4.8 2.75v5.5L8 13.5l-4.8-2.75v-5.5z"></path><path d="M8 6.2v3.6M6.2 8h3.6"></path></svg>Model providers</span>
+<span><span class="t-body trunc" style="flex: 1">Anthropic</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Anthropic"></button></span>
+<span><span class="t-body ink2 trunc" style="flex: 1">OpenAI</span><button type="button" class="tog" role="switch" aria-checked="false" aria-label="OpenAI"></button></span>
+</div>
+<div class="gl top">
+<span class="t-caption ink3"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.2-6 2.6"></path></svg>Code hosting</span>
+<span><span class="t-body trunc" style="flex: 1">GitHub</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="GitHub"></button></span>
+<span><span class="t-body ink2 trunc" style="flex: 1">GitLab</span><button type="button" class="tog" role="switch" aria-checked="false" aria-label="GitLab"></button></span>
+</div>
+<div class="gl top">
+<span class="t-caption ink3"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l5 2.5v6l-5 2.5-5-2.5V5z"></path><path d="M3 5l5 2.5 5-2.5M8 7.5v6"></path></svg>Package registries</span>
+<span><span class="t-body trunc" style="flex: 1">npm</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="npm"></button></span>
+<span><span class="t-body trunc" style="flex: 1">PyPI</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="PyPI"></button></span>
+</div>
+<div class="gl">
+<span></span>
+<span><span class="t-body trunc" style="flex: 1">Homebrew</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Homebrew"></button></span>
+<span><span class="t-body trunc" style="flex: 1">Docker Hub</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Docker Hub"></button></span>
+</div>
+<div class="gl top">
+<span class="t-caption ink3"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="4" rx="1"></rect><rect x="3" y="9" width="10" height="4" rx="1"></rect><path d="M5.5 5h.01M5.5 11h.01"></path></svg>Your own services</span>
+<span><span class="t-body trunc" style="flex: 1">Acme staging</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Acme staging"></button></span>
+<span><span class="t-body trunc" style="flex: 1">Acme CI</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Acme CI"></button></span>
+</div>
+<div class="gl">
+<span></span>
+<span><span class="t-body trunc" style="flex: 1">Acme artifacts</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Acme artifacts"></button></span>
+<span><span class="t-body trunc" style="flex: 1">Acme docs</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Acme docs"></button></span>
+</div>
+<div class="gl">
+<span></span>
+<span><span class="t-body trunc" style="flex: 1">Acme error reports</span><button type="button" class="tog on" role="switch" aria-checked="true" aria-label="Acme error reports"></button></span>
+<span></span>
+</div>
+
+<p class="t-caption ink2" style="display: flex; align-items: center; gap: 8px; padding: 8px 16px 0; border-top: 1px solid var(--line)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="6.5" rx="1"></rect><path d="M2 12.5h12"></path></svg>Programs on this Mac, like Postgres, aren't on the list. They never leave this Mac.</p>
+<div style="padding: 8px 16px 0"><span class="field" style="display: flex"><i class="g plus"></i>Add a service or address</span></div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<section class="card" aria-label="Always ask" style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px">
+<h3 class="lbl">Always ask</h3>
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<i class="g unk z16 ink2" style="margin-top: 1px"></i>
+<div style="min-width: 0"><p class="t-body">Addresses Sight doesn't recognize</p><p class="t-caption ink2">Sight holds these and asks you.</p></div>
+</div>
+</section>
+<section class="card" aria-label="Never" style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px">
+<h3 class="lbl">Never</h3>
+<div style="display: flex; align-items: center; gap: 8px">
+<p class="t-body ink2" style="flex: 1; min-width: 0">Nothing is on this list.</p>
+<button class="btn" type="button">Add</button>
+</div>
+</section>
+</div>
+
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+
+<section aria-label="Preset" style="display: flex; flex-direction: column; gap: 8px">
+<h3 class="lbl">Preset</h3>
+<div role="radiogroup" aria-label="Preset" style="display: flex; flex-direction: column; gap: 4px">
+<button type="button" role="radio" aria-checked="true" class="pre on">
+<span style="display: flex; align-items: center; gap: 8px"><span class="t-strong">Coding agent</span><span class="t-caption" style="margin-left: auto; display: flex; align-items: center; gap: 4px"><i class="g check acc"></i>Chosen</span></span>
+<span class="t-caption ink2">Model, code hosting, package registries and your own services.</span>
+</button>
+<button type="button" role="radio" aria-checked="false" class="pre">
+<span class="t-strong">Model only</span>
+<span class="t-caption ink2">Only the model provider. Nothing else is on the list.</span>
+</button>
+<button type="button" role="radio" aria-checked="false" class="pre">
+<span class="t-strong">Trusted</span>
+<span class="t-caption ink2">May reach anything. Sight still keeps the record.</span>
+</button>
+<button type="button" role="radio" aria-checked="false" class="pre">
+<span class="t-strong">Custom</span>
+<span class="t-caption ink2">An empty list. You add what it needs.</span>
+</button>
+</div>
+</section>
+
+<section aria-label="When something new comes up" style="display: flex; flex-direction: column; gap: 8px">
+<h3 class="lbl">When something new comes up</h3>
+<div class="seg" role="group" aria-label="When something new comes up" style="align-self: flex-start"><button type="button">Note it</button><button class="on" type="button">Hold it</button><button type="button">Stop it</button></div>
+<p class="t-caption ink2">Sight pauses it and waits for your decision.</p>
+</section>
+
+<section aria-label="Would this be allowed?" style="display: flex; flex-direction: column; gap: 8px">
+<h3 class="lbl">Would this be allowed?</h3>
+<span class="field" style="display: flex"><span class="t-data ink" style="flex: 1">files.drop-example.net</span></span>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span class="chip warn" style="align-self: flex-start"><i class="g pause"></i>Would be held</span>
+<p class="t-body"><span class="t-strong">No.</span> It isn't on the list and it's new, so Sight would hold it and ask you.</p>
+<p class="t-caption ink2">Why: not in May reach · an address Sight doesn't recognize · new things are held.</p>
+</div>
+</section>
+
+</div>
+
+</div>
+
+<section aria-label="Change history" style="flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line)">
+<h3 class="lbl">Change history</h3>
+<ul style="display: flex; flex-direction: column; gap: 2px">
+<li class="t-body" style="display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline"><span class="t-caption ink3">Today 08:52</span><span>You added Acme artifacts.</span><a href="#" class="link t-caption">Undo</a></li>
+<li class="t-body" style="display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline"><span class="t-caption ink3">Mon 1 Dec</span><span>You turned off GitLab.</span><span></span></li>
+<li class="t-body" style="display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline"><span class="t-caption ink3">Fri 28 Nov</span><span>Scope created from the Coding agent preset.</span><span></span></li>
+</ul>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1220,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

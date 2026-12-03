@@ -1,0 +1,16 @@
+---
+paths:
+  - "**/*.swift"
+---
+
+# Swift
+
+- Swift 6 language mode with strict concurrency. Fix data-race diagnostics properly; do not silence them with `@unchecked Sendable` or `nonisolated(unsafe)` without a comment explaining why it is safe.
+- No force unwraps, `try!` or `fatalError` outside tests and previews.
+- Models are `struct`s that are `Sendable`, `Codable` and `Equatable`. Use typed IDs from `SightCore`, not raw integers or strings.
+- Errors are typed enums per package. Do not throw strings.
+- Anything read from another process, the network or a file on disk is untrusted: validate length and content at the boundary, and pass it on as a distinct type (for example `ObservedString`) so it cannot be interpolated by accident.
+- Log through the `SightCore` facade. Dynamic values are private unless they are our own constants.
+- Tests live beside their package and mirror its file names. Prefer table-driven tests and fixtures over mocks.
+- Public API in a package has a one-line doc comment that says what it does, not how.
+- Keep files focused: one main type per file, extensions for protocol conformances.

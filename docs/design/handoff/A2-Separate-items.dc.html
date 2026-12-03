@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A2 Separate items</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.sight.cell{display:inline-flex;align-items:center;height:24px;padding:0 2px;border-radius:4px;color:var(--bar-ink)}
+.lv{display:block;width:24px;height:6px;background:color-mix(in srgb,currentColor 22%,transparent);flex:none}
+.lv>b{display:block;height:100%;background:currentColor}
+.ms{display:block;width:24px;height:12px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linejoin:round;stroke-linecap:round;flex:none}
+</style>
+</helmet>
+<div style="width: 1520px; height: 560px; display: flex; flex-direction: column">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1520px; height: 280px; display: flex; flex-direction: column">
+
+<div style="height: 68px; flex: none; padding: 14px 25px 0; color: var(--bar-ink)">
+<div class="mbar filled" style="width: 1470px; justify-content: flex-start; border-radius: 4px">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="flex: 1 1 56px; opacity: 0.5"></span>
+<span class="ph" style="flex: 1 1 36px"></span>
+<span class="ph" style="flex: 1 1 40px"></span>
+<span class="ph" style="flex: 1 1 44px"></span>
+<span class="ph" style="flex: 1 1 52px"></span>
+<span class="ph" style="flex: 1 1 44px"></span>
+<span class="ph" style="flex: 1 1 60px"></span>
+<span class="ph" style="flex: 1 1 40px"></span>
+<span class="ph" style="flex: 1 1 48px"></span>
+<span style="position: relative; align-self: stretch; width: 0; flex: none; margin: -6px 0; border-left: 1px dashed currentColor">
+<span class="t-micro" style="position: absolute; top: 42px; left: 6px; white-space: nowrap">The bar is full. macOS 27 hides whatever does not fit past this line.</span>
+</span>
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi"><span class="t-micro">CPU</span><span class="t-statbar">23%</span></span>
+<span class="mi"><span class="t-micro">MEM</span><span class="t-statbar">61%</span></span>
+<span class="mi"><span class="t-micro">NET</span><span class="t-statbar">↓4.2</span><span class="t-statbar">↑0.3</span></span>
+<span class="mi"><span class="t-micro">SSD</span><span class="t-statbar">412 GB</span></span>
+<span class="mi"><span class="t-micro">BAT</span><span class="t-statbar">78%</span></span>
+<span class="mi"><span class="t-statbar">58°</span></span>
+<span class="mi"><i class="g spark acc"></i><span class="t-statbar">3</span></span>
+<span class="mi"><span class="m16" role="img" aria-label="16x Sight, all quiet"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span>Wed 10:02</span>
+</div>
+<p class="t-micro" style="margin-top: 12px">A 13-inch menu bar, 1470 points wide, with all seven separate items on.</p>
+</div>
+
+<div class="bg0" style="flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--line)">
+
+<div style="display: grid; grid-template-columns: 112px repeat(7, minmax(0, 1fr)); gap: 10px 16px; align-items: center">
+<span></span>
+<span class="lbl">CPU</span>
+<span class="lbl">Memory</span>
+<span class="lbl">Network</span>
+<span class="lbl">Disk</span>
+<span class="lbl">Battery</span>
+<span class="lbl">Temperature</span>
+<span class="lbl">Agents</span>
+
+<span class="t-caption ink2">Compact text</span>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">CPU</span><span class="t-statbar">23%</span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">MEM</span><span class="t-statbar">61%</span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">NET</span><span class="t-statbar">↓4.2</span><span class="t-statbar">↑0.3</span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">SSD</span><span class="t-statbar">412 GB</span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">BAT</span><span class="t-statbar">78%</span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-statbar">58°</span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><i class="g spark acc"></i><span class="t-statbar">3</span></span></span></div>
+
+<span class="t-caption ink2">Mini graph</span>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">CPU</span><svg class="ms" viewBox="0 0 24 12" role="img" aria-label="CPU over the last minute"><polyline points="0,9 3,8 6,10 9,6 12,7 15,4 18,7 21,5 24,6"></polyline></svg></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">MEM</span><span class="lv" role="img" aria-label="Memory 61% used"><b style="width: 61%"></b></span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">NET</span><svg class="ms" viewBox="0 0 24 12" role="img" aria-label="Network received and sent over the last minute"><polyline points="0,8 3,7 6,3 9,5 12,2 15,4 18,1 21,3 24,2"></polyline><polyline style="stroke-dasharray: 2 2" points="0,11 4,10.5 8,10 12,10.5 16,9.5 20,10 24,10"></polyline></svg></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">SSD</span><span class="lv" role="img" aria-label="Disk 59% used"><b style="width: 59%"></b></span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><span class="t-micro">BAT</span><span class="lv" role="img" aria-label="Battery 78%"><b style="width: 78%"></b></span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><svg class="ms" viewBox="0 0 24 12" aria-hidden="true"><polyline points="0,8 4,8 8,7 12,7 16,5 20,6 24,5"></polyline></svg><span class="t-statbar">58°</span></span></span></div>
+<div><span class="sight {{t.id}} wall cell"><span class="mi"><i class="g spark acc"></i><svg class="ms" style="stroke: var(--accent)" viewBox="0 0 24 12" role="img" aria-label="Agent activity over the last minute, 3 active"><polyline points="0,10 3,7 6,8 9,4 12,6 15,3 18,7 21,5 24,6"></polyline></svg></span></span></div>
+</div>
+
+<p class="t-caption ink2">One combined item is the default. Separate items are optional, and macOS hides what does not fit.</p>
+
+</div>
+
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1520,"height":560}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'dark' }, { id: 'light' }] };
+}
+}
+</script>
+</body>
+</html>

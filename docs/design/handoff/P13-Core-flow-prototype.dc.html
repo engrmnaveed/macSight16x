@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>P13 Core flow prototype</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button.mi{border:0;background:none}
+.u0{--under:var(--surface-0)}
+.u2{--under:var(--surface-2)}
+.z14{--z:14px}
+</style>
+</helmet>
+<div class="sight {{theme}} wall" style="width: 1280px; height: 880px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 16px" aria-hidden="true"></span>
+<span class="ph" style="width: 22px" aria-hidden="true"></span>
+<button class="mi {{miOpen}}" aria-label="16x Sight" onClick="{{meter}}">
+<sc-if value="{{meterHeld}}" hint-placeholder-val="{{ true }}">
+<span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span>
+</sc-if>
+<sc-if value="{{meterReview}}" hint-placeholder-val="{{ false }}">
+<span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig ring"></i><i class="on"></i><i class="on"></i></span>
+</sc-if>
+</button>
+<span>Wed 09:40</span>
+</div>
+
+<sc-if value="{{isGlance}}" hint-placeholder-val="{{ false }}">
+<div class="pop" style="position: absolute; top: 30px; right: 40px">
+<div class="in">
+<header style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px">
+<span class="m16 s32" role="img" aria-label="Meter: one connection held"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span>
+<h2 class="t-heading" style="flex: 1; min-width: 0">One thing needs you now.</h2>
+<button class="btn">Guard<i class="g chev down"></i></button>
+</header>
+<div class="hr"></div>
+<section aria-label="Needs you" class="bg1">
+<div class="bg-warn c-warn" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px">
+<i class="g pause"></i><span class="t-strong">Held</span><span class="t-caption" style="margin-left: auto">Stops by itself in 0:24</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px">
+<p class="t-body"><span class="t-strong">Claude Code</span> tried to send 1.2 MB to an address Sight doesn't recognize.</p>
+<p class="t-data-s ink2">files.drop-example.net</p>
+<p class="t-caption ink2">12 seconds earlier it read your AWS credentials file.</p>
+<div style="display: flex; gap: 8px"><button class="btn pri grow" onClick="{{keep}}">Keep stopped</button><button class="btn grow">Allow once</button></div>
+<button class="btn quiet" style="align-self: flex-start" onClick="{{details}}">Show details<i class="g chev"></i></button>
+</div>
+</section>
+<div class="hr"></div>
+<a class="row ink bg1" href="#" style="border-radius: 0"><i class="g note c-notice"></i><span class="t-body" style="flex: 1">3 more to review</span><i class="g chev ink3"></i></a>
+<div class="hr"></div>
+<div class="bg1" style="display: flex; height: 76px">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">CPU</span>
+<span class="t-stat">23%</span>
+<svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,11 6,10 12,12 18,8 24,9 30,6 36,9 42,7 48,10 54,8 60,9 64,8"></polyline></svg>
+</div>
+<div class="vr"></div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">Memory</span>
+<span class="t-stat">61%</span>
+<svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,7 10,7 20,6.5 30,6.5 40,6 50,6 64,6"></polyline></svg>
+</div>
+<div class="vr"></div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">Network MB/s</span>
+<span style="display: flex; flex-direction: column"><span class="t-strong" style="line-height: 13px">↓ 4.2</span><span class="t-strong" style="line-height: 13px">↑ 0.3</span></span>
+<svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,12 8,10 16,11 24,6 32,8 40,4 48,7 56,5 64,6"></polyline><polyline class="v2" points="0,14 8,13.5 16,14 24,13 32,13.5 40,12.5 48,13.5 56,13 64,13"></polyline></svg>
+</div>
+<div class="vr"></div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">Battery</span>
+<span class="t-stat">78%</span>
+<svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,5 16,5.5 32,6 48,6.5 64,7"></polyline></svg>
+</div>
+</div>
+<div class="hr"></div>
+<div class="bg1" style="display: flex; flex-direction: column; padding-bottom: 4px">
+<h3 class="lbl" style="padding: 10px 12px 4px">Active now</h3>
+<div class="row two">
+<span class="app agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="display: flex; gap: 6px; align-items: baseline"><span class="t-strong">Claude Code</span><span class="t-caption ink3">acme-api</span></span>
+<span class="t-caption ink2">Held: waiting for you</span>
+</span>
+<span class="chip warn"><i class="g pause"></i>Held</span>
+</div>
+<div class="row two">
+<span class="app agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="display: flex; gap: 6px; align-items: baseline"><span class="t-strong">Cursor</span><span class="t-caption ink3">storefront-web</span></span>
+<span class="t-caption ink2">Talking to GitHub</span>
+</span>
+<svg class="spk agent" style="width: 48px; flex: none" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,12 8,9 16,11 24,5 32,8 40,10 48,4 56,7 64,6"></polyline></svg>
+</div>
+</div>
+<div class="hr"></div>
+<footer style="display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 8px">
+<button class="btn quiet">Pause agents</button>
+<button class="btn">Open 16x Sight</button>
+</footer>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isHold}}" hint-placeholder-val="{{ false }}">
+<div class="panel" role="group" aria-label="Held connection" style="position: absolute; top: 30px; right: 40px; width: 440px; display: flex; flex-direction: column">
+
+<div class="bg-warn c-warn" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 16px">
+<i class="g pause"></i><span class="t-strong">Held</span><span class="t-caption" style="margin-left: auto">Stops by itself in 0:24</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 14px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="app agent" style="margin-right: 4px">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong">Claude Code</span>
+<span class="chip agent"><i class="g spark"></i>Agent</span>
+<span class="t-caption ink2">acme-api · through <span class="t-data-s">curl</span></span>
+</div>
+<h2 class="t-title" style="text-wrap: pretty">Claude Code tried to send 1.2 MB to an address Sight doesn't recognize.</h2>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px">
+<span class="lbl">Where</span>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span class="t-data-s">files.drop-example.net</span>
+<span class="t-caption ink2">Not recognized. No app on this Mac has contacted it before.</span>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px">
+<span class="lbl">Why it was held</span>
+<ul style="display: flex; flex-direction: column; gap: 2px">
+<li class="t-caption ink2">12 seconds earlier it read your AWS credentials file</li>
+<li class="t-caption ink2">Upload: 1.2 MB, more than this agent usually sends to a new service</li>
+<li class="t-caption ink2">New: no app on this Mac has contacted it before</li>
+</ul>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px">
+<button class="btn pri" onClick="{{keep}}" style="display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: 44px; padding: 0 12px; text-align: left">
+<span class="t-strong">Keep stopped</span>
+<span class="t-caption">Nothing leaves. Claude Code keeps working.</span>
+</button>
+<button class="btn" style="display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: 44px; padding: 0 12px; text-align: left">
+<span class="t-strong">Allow once</span>
+<span class="t-caption ink2">This upload goes through. The next one is held again.</span>
+</button>
+<button class="btn" style="display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: 44px; padding: 0 12px; text-align: left">
+<span class="t-strong">Allow for this session</span>
+<span class="t-caption ink2">Allowed until Claude Code stops working in acme-api.</span>
+</button>
+</div>
+
+<footer class="bg0" style="display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 16px; border-top: 1px solid var(--line)">
+<a href="#" class="t-body link" style="margin-right: auto">Add to scope…</a>
+<button class="btn quiet">Pause Claude Code</button>
+<button class="btn quiet">Show details</button>
+</footer>
+
+</div>
+</sc-if>
+
+<sc-if value="{{inWindow}}" hint-placeholder-val="{{ false }}">
+<div class="win" style="position: absolute; top: 36px; left: 50px">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<button class="btn quiet" aria-label="Back to Agents" style="padding: 0 8px"><i class="g chev back"></i></button>
+<h1 class="t-heading" style="margin-right: auto">Claude Code</h1>
+<button class="btn">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth">
+<button class="{{c1}}" onClick="{{set1}}"><span class="m1"></span>1×</button>
+<button class="{{c4}}" onClick="{{set4}}"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button>
+<button class="{{c16}}" onClick="{{set16}}"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button>
+</div>
+<button class="btn">Pause</button>
+</header>
+<div class="view" style="flex-direction: row; gap: 16px">
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div class="bg-danger" style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 4px 4px 12px; border-radius: 8px">
+<i class="g stop c-danger"></i>
+<p class="t-body" style="flex: 1; min-width: 0"><span class="t-strong c-danger">Stopped:</span> Claude Code tried to reach files.drop-example.net. It's outside its scope.</p>
+<button class="btn">Undo</button>
+</div>
+
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="app s36 agent u0">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="display: flex; align-items: center; gap: 8px"><span class="t-title">Claude Code</span><span class="chip agent"><i class="g spark"></i>Agent</span></span>
+<span class="t-caption ink2">acme-api · Working for 28 min</span>
+</div>
+<button class="btn">Pause</button>
+</div>
+
+<h2 class="t-heading" style="text-wrap: pretty">In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands.</h2>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h3 class="lbl">Talked to</h3>
+<span class="t-caption ink3">{{depthName}}</span>
+</div>
+<div class="card" style="overflow: hidden">
+
+<sc-if value="{{showD1}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: -1px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<div class="tr" style="min-height: 36px; grid-template-columns: 12px minmax(0, 1fr) auto">
+<i class="{{r.gl}}"></i>
+<span style="display: flex; gap: 8px; align-items: baseline; min-width: 0"><span class="{{r.n1}}" style="white-space: nowrap">{{r.name1}}</span><span class="t-body ink2 trunc">{{r.say}}</span></span>
+<span class="{{r.lab}}">{{r.verdict}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{showD4}}" hint-placeholder-val="{{ false }}">
+<div>
+<div class="tr th" style="grid-template-columns: 12px minmax(0, 1fr) 72px 88px 72px 72px 88px">
+<span></span><span>Service</span><span>First seen</span><span style="text-align: right">Connections</span><span style="text-align: right">Sent</span><span style="text-align: right">Received</span><span>Verdict</span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<div class="tr" style="grid-template-columns: 12px minmax(0, 1fr) 72px 88px 72px 72px 88px">
+<i class="{{r.gl}}"></i>
+<span style="display: flex; gap: 8px; align-items: baseline; min-width: 0"><span class="t-body" style="white-space: nowrap">{{r.name4}}</span><span class="{{r.h4}}">{{r.host4}}</span></span>
+<span class="t-data-s ink2">{{r.first}}</span>
+<span class="num">{{r.conns}}</span>
+<span class="num">{{r.sent}}</span>
+<span class="num">{{r.recv}}</span>
+<span><span class="{{r.chip}}"><i class="{{r.cg}}"></i>{{r.verdict}}</span></span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{showD16}}" hint-placeholder-val="{{ false }}">
+<div>
+<div class="tr th" style="column-gap: 8px; grid-template-columns: 12px 72px minmax(0, 1fr) 118px 52px 52px 52px 84px 112px 72px">
+<span></span><span>Process</span><span>Remote host</span><span>Address and port</span><span>TLS</span><span style="text-align: right">Sent</span><span style="text-align: right">Received</span><span>Verdict</span><span>Rule</span><span></span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<div class="tr" style="column-gap: 8px; grid-template-columns: 12px 72px minmax(0, 1fr) 118px 52px 52px 52px 84px 112px 72px">
+<i class="{{r.gl}}"></i>
+<span class="t-data-s">{{r.proc}}</span>
+<span class="t-data-s trunc">{{r.host}}</span>
+<span class="t-data-s ink2">{{r.addr}}</span>
+<span class="t-data-s ink2">{{r.tls}}</span>
+<span class="num">{{r.sent}}</span>
+<span class="num">{{r.recv}}</span>
+<span><span class="{{r.chip}}"><i class="{{r.cg}}"></i>{{r.verdict}}</span></span>
+<span class="t-caption ink2 trunc">{{r.rule}}</span>
+<span style="display: flex; justify-content: flex-end"><sc-if value="{{r.stopped}}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{r.inspect}}">Inspect</button></sc-if></span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{showShort}}" hint-placeholder-val="{{ false }}">
+<div>
+<div class="tr th" style="column-gap: 8px; grid-template-columns: 12px 72px minmax(0, 1fr) 52px 52px">
+<span></span><span>Process</span><span>Remote host</span><span style="text-align: right">Sent</span><span style="text-align: right">Received</span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<div class="{{r.sel}}" style="column-gap: 8px; grid-template-columns: 12px 72px minmax(0, 1fr) 52px 52px">
+<i class="{{r.gl}}"></i>
+<span class="t-data-s">{{r.proc}}</span>
+<span class="t-data-s trunc">{{r.host}}</span>
+<span class="num">{{r.sent}}</span>
+<span class="num">{{r.recv}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+</div>
+<p class="t-caption ink3">{{listNote}}</p>
+</section>
+</div>
+
+<sc-if value="{{isInspect}}" hint-placeholder-val="{{ false }}">
+<aside class="card" aria-label="Connection inspector" style="width: 380px; flex: none; align-self: stretch; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px">
+<h2 class="t-heading" style="margin-right: auto">Connection</h2>
+<button class="btn" onClick="{{close}}">Close</button>
+</div>
+
+<div class="bg2" style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="app s20 agent u2">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong">Claude Code</span>
+<i class="g chev ink3"></i>
+<span class="t-data-s">curl 48213</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<div class="hr" style="flex: 1; background: var(--line-strong)"></div>
+<span class="chip danger"><i class="g stop"></i>Stopped</span>
+<div class="hr" style="flex: 1; background: var(--line-strong)"></div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="t-data-s ink2">files.drop-example.net</span>
+<i class="g chev ink3"></i>
+<span class="t-data-s ink2">203.0.113.77:443</span>
+</div>
+</div>
+
+<p class="t-body">Claude Code tried to send 1.2 MB somewhere new. You kept it stopped. Nothing was sent.</p>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h3 class="lbl">Who</h3>
+<div style="display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 8px; row-gap: 4px; align-items: baseline">
+<span class="t-caption ink3">Actor</span><span class="t-caption">Claude Code · session acme-api</span>
+<span class="t-caption ink3">Process</span><span class="t-data-s">/usr/bin/curl · PID 48213</span>
+<span class="t-caption ink3">Signed by</span><span class="t-caption">Apple (Software Signing)</span>
+<span class="t-caption ink3">Started by</span><span class="t-data-s">zsh 48190 ← node 47102 ← Terminal 611</span>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h3 class="lbl">Where</h3>
+<div style="display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 8px; row-gap: 4px; align-items: baseline">
+<span class="t-caption ink3">Host</span><span class="t-data-s">files.drop-example.net</span>
+<span class="t-caption ink3">Name from</span><span class="t-caption">DNS answer and TLS server name</span>
+<span class="t-caption ink3">Address</span><span class="t-data-s">203.0.113.77 · port 443</span>
+<span class="t-caption ink3">First seen</span><span class="t-caption">09:40 · new for this agent and this Mac</span>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h3 class="lbl">How</h3>
+<div style="display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 8px; row-gap: 4px; align-items: baseline">
+<span class="t-caption ink3">Encryption</span><span class="t-data-s">TLS 1.3 · ALPN h2</span>
+<span class="t-caption ink3">Certificate</span><span class="t-caption">Example Trust CA · valid to 14 Feb 2027</span>
+<span class="t-caption ink3">Sent</span><span class="t-data-s">0 of 1.2 MB · received 0</span>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h3 class="lbl">Decision</h3>
+<div style="display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 8px; row-gap: 4px; align-items: baseline">
+<span class="t-caption ink3">Verdict</span><span class="t-caption">Held at 09:40:07, then kept stopped by you</span>
+<span class="t-caption ink3">Scope</span><span class="t-caption">Coding agent · acme-api</span>
+<span class="t-caption ink3">Rule</span><span class="t-data-s">new destination → hold</span>
+</div>
+<span class="t-caption ink3" style="margin-top: 2px">Signals, strongest first</span>
+<ol style="display: flex; flex-direction: column; gap: 4px">
+<li style="display: flex; gap: 8px; align-items: baseline"><span class="t-caption" style="flex: 1">12 seconds earlier it read your AWS credentials file</span><span class="t-caption ink3">Strong</span></li>
+<li style="display: flex; gap: 8px; align-items: baseline"><span class="t-caption" style="flex: 1">Upload: 1.2 MB, more than this agent usually sends to a new service</span><span class="t-caption ink3">Medium</span></li>
+<li style="display: flex; gap: 8px; align-items: baseline"><span class="t-caption" style="flex: 1">New: no app on this Mac has contacted it before</span><span class="t-caption ink3">Light</span></li>
+</ol>
+</section>
+</aside>
+</sc-if>
+
+</div>
+</div>
+</div>
+</sc-if>
+
+<div class="panel" style="position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); height: 36px; display: flex; align-items: center; gap: 12px; padding: 0 4px 0 14px; white-space: nowrap">
+<span class="t-caption ink2" style="font-weight: 600">Step {{stepNo}} of 5</span>
+<span class="t-caption ink2">{{hint}}</span>
+<button class="btn quiet" onClick="{{restart}}">Restart</button>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1280,"height":880}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const step = st.step || 'bar';
+const depth = st.depth || '1x';
+const go = (s) => () => this.setState({ step: s });
+const setDepth = (d) => () => this.setState({ depth: d, step: 'session' });
+const inWindow = step === 'session' || step === 'inspect';
+const isInspect = step === 'inspect';
+
+const look = {
+ok: { gl: 'g check ink3', chip: 'chip', cg: 'g check', lab: 't-caption ink3', verdict: 'In scope' },
+note: { gl: 'g note c-notice', chip: 'chip notice', cg: 'g note', lab: 't-caption c-notice', verdict: 'New' },
+stop: { gl: 'g stop c-danger', chip: 'chip danger', cg: 'g stop', lab: 't-caption c-danger', verdict: 'Stopped' }
+};
+const mono4 = 't-data-s ink3 trunc';
+const data = [
+{ v: 'ok', name1: 'npm', say: 'received 38 MB', name4: 'npm', host4: 'registry.npmjs.org', h4: mono4, first: '09:14', conns: '41', sent: '120 KB', recv: '38 MB', proc: 'npm 47388', host: 'registry.npmjs.org', addr: '104.16.3.35:443', tls: 'TLS 1.3', rule: 'npm allowed' },
+{ v: 'ok', name1: 'GitHub', say: 'sent 2.1 MB, received 14 MB', name4: 'GitHub', host4: 'github.com, api.github.com +1', h4: mono4, first: '09:13', conns: '23', sent: '2.1 MB', recv: '14 MB', proc: 'git 47240', host: 'github.com', addr: '140.82.112.3:443', tls: 'TLS 1.3', rule: 'GitHub allowed' },
+{ v: 'ok', name1: 'Anthropic', say: 'sent 940 KB, received 6.2 MB', name4: 'Anthropic', host4: 'api.anthropic.com', h4: mono4, first: '09:12', conns: '118', sent: '940 KB', recv: '6.2 MB', proc: 'node 47102', host: 'api.anthropic.com', addr: '160.79.104.10:443', tls: 'TLS 1.3', rule: 'Anthropic allowed' },
+{ v: 'ok', name1: 'PyPI', say: 'received 2.1 MB', name4: 'PyPI', host4: 'pypi.org, files.pythonhosted.org', h4: mono4, first: '09:21', conns: '6', sent: '40 KB', recv: '2.1 MB', proc: 'pip 47901', host: 'files.pythonhosted.org', addr: '151.101.0.223:443', tls: 'TLS 1.3', rule: 'PyPI allowed' },
+{ v: 'ok', name1: 'Acme staging', say: 'your own service · sent 180 KB, received 520 KB', name4: 'Acme staging', host4: 'staging.acme-api.example', h4: mono4, first: '09:18', conns: '12', sent: '180 KB', recv: '520 KB', proc: 'curl 47655', host: 'staging.acme-api.example', addr: '198.51.100.24:443', tls: 'TLS 1.3', rule: 'Own services allowed' },
+{ v: 'ok', name1: 'Postgres on this Mac', say: 'this Mac only', name4: 'Postgres on this Mac', host4: 'This Mac only · port 5432', h4: 't-caption ink3 trunc', first: '09:16', conns: '9', sent: '12 KB', recv: '96 KB', proc: 'psql 47410', host: 'localhost', addr: '127.0.0.1:5432', tls: 'none', rule: 'This Mac allowed' },
+{ v: 'note', name1: 'Toolchain telemetry', say: 'a tool Claude Code ran (npx) contacted it for the first time', name4: 'Toolchain telemetry', host4: 'telemetry.toolchain-example.io', h4: mono4, first: '09:26', conns: '1', sent: '8 KB', recv: '2 KB', proc: 'npx 47533', host: 'telemetry.toolchain-example.io', addr: '192.0.2.61:443', tls: 'TLS 1.3', rule: 'New → note' },
+{ v: 'stop', name1: 'files.drop-example.net', mono1: true, say: "an address Sight doesn't recognize. Nothing was sent.", name4: 'Not recognized', host4: 'files.drop-example.net', h4: mono4, first: '09:40', conns: '1', sent: '0', recv: '0', proc: 'curl 48213', host: 'files.drop-example.net', addr: '203.0.113.77:443', tls: 'TLS 1.3', rule: 'New → hold' }
+];
+const inspect = go('inspect');
+const rows = data.map((d) => Object.assign({}, d, look[d.v], {
+n1: d.mono1 ? 't-data' : 't-strong',
+stopped: d.v === 'stop',
+sel: d.v === 'stop' ? 'tr sel' : 'tr',
+inspect: inspect
+}));
+
+const stepNo = { bar: 1, glance: 2, hold: 3, session: 4, inspect: 5 }[step];
+const hint = {
+bar: 'Click the 16x Sight meter in the menu bar.',
+glance: 'Choose Keep stopped, or Show details to read the full hold.',
+hold: 'Choose Keep stopped.',
+session: 'Turn the depth dial: 1×, 4×, 16×. At 16×, choose Inspect on the stopped row.',
+inspect: 'One connection in full. Close returns to the session.'
+}[step];
+const depthName = { '1x': '1× · Glance', '4x': '4× · Detail', '16x': '16× · Inspect' }[depth];
+let listNote = '6 more services, all in scope. Switch to 16× to inspect a single connection.';
+if (isInspect) listNote = 'The stopped connection is open on the right.';
+else if (depth === '16x') listNote = 'The most recent connection to each of these 8 services. 6 more services are in scope.';
+
+return {
+theme: this.props.theme ?? 'dark',
+isGlance: step === 'glance',
+isHold: step === 'hold',
+inWindow: inWindow,
+isInspect: isInspect,
+meterHeld: !inWindow,
+meterReview: inWindow,
+miOpen: step === 'glance' || step === 'hold' ? 'open' : '',
+meter: () => this.setState({ step: step === 'bar' ? 'glance' : step === 'glance' ? 'bar' : step }),
+keep: () => this.setState({ step: 'session', depth: '1x' }),
+details: go('hold'),
+close: go('session'),
+restart: () => this.setState({ step: 'bar', depth: '1x' }),
+set1: setDepth('1x'),
+set4: setDepth('4x'),
+set16: setDepth('16x'),
+c1: depth === '1x' ? 'on' : '',
+c4: depth === '4x' ? 'on' : '',
+c16: depth === '16x' ? 'on' : '',
+showD1: inWindow && !isInspect && depth === '1x',
+showD4: inWindow && !isInspect && depth === '4x',
+showD16: inWindow && !isInspect && depth === '16x',
+showShort: isInspect,
+rows: rows,
+depthName: depthName,
+listNote: listNote,
+stepNo: stepNo,
+hint: hint
+};
+}
+}
+</script>
+</body>
+</html>

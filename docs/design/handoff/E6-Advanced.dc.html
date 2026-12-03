@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>E6 Settings, Advanced</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 800px; height: 640px; display: flex">
+<div class="sight light wall" style="width: 800px; height: 640px; display: flex; align-items: center; justify-content: center">
+<div class="setwin">
+<span class="tl" aria-hidden="true" style="top: 12px"><i></i><i></i><i></i></span>
+<h1 class="t-strong" style="height: 36px; display: grid; place-items: center">Advanced</h1>
+<nav class="settabs" aria-label="Settings sections" style="padding-top: 4px">
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>General</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4.5" width="12" height="7" rx="1.5"></rect><path d="M9 7h.01M11.5 7h.01M9 9h.01M11.5 9h.01"></path></svg>Menu bar</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11a1.5 1.5 0 0 1-1-1.5z"></path></svg>Notifications</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Protection</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h2.2l1.3 1.5H12A1.5 1.5 0 0 1 13.5 6.5V11A1.5 1.5 0 0 1 12 12.5H4A1.5 1.5 0 0 1 2.5 11z"></path></svg>Privacy and data</a>
+<a class="settab on" href="#" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 13V9M8 13V3.5M12.5 13V6.5"></path></svg>Advanced</a>
+</nav>
+<div class="setbody" style="padding: 16px 24px 20px; gap: 16px">
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Recording limits</h2>
+<div class="card">
+<div class="setrow">
+<p class="t-body grow">Stop a recording at</p>
+<button class="btn" type="button">100 MB<i class="g chev down"></i></button>
+<span class="t-body ink2">or after</span>
+<button class="btn" type="button">10 min<i class="g chev down"></i></button>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Registry of agents and services</h2>
+<div class="card">
+<div class="setrow">
+<div class="grow"><p class="t-body">Update from the public repository</p><p class="t-caption ink2">The open list Sight uses to name agents and services. Anyone can read it and propose changes.</p></div>
+<button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Update the registry from the public repository"></button>
+</div>
+<div class="setrow">
+<p class="t-body grow">Registry version <span class="t-data">2026-12-01</span></p>
+<button class="btn" type="button">Update now</button>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Components and diagnostics</h2>
+<div class="card">
+<div class="setrow">
+<div class="grow"><p class="t-data">Network protection: running · version 0.1.0</p><p class="t-caption ink2">Diagnostics stay on this Mac until you share them yourself.</p></div>
+<button class="btn" type="button">Copy diagnostics</button>
+<button class="btn" type="button">Open log folder</button>
+</div>
+<div class="setrow">
+<div class="grow"><p class="t-body">Recording helper</p><p class="t-caption ink2">Installed. Used only while a recording is running.</p></div>
+<button class="btn" type="button">Remove</button>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Uninstall</h2>
+<div class="card">
+<div class="setrow">
+<div class="grow"><p class="t-body">Remove 16x Sight from this Mac</p><p class="t-caption ink2">Removes the app, network protection (the system extension) and the recording helper, and deletes Sight's data on this Mac.</p></div>
+<button class="btn" type="button">Uninstall 16x Sight…</button>
+</div>
+</div>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

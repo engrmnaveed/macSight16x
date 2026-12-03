@@ -1,0 +1,136 @@
+# Landscape and platform facts
+
+Research done on 2 and 3 December 2026 from public sources. Each claim links to where it came from. Anything marked **Verify** was not confirmed against a primary source and should be checked in the M0 spikes before the design depends on it.
+
+## 1. Reference products named in the request
+
+**iStat Menus 7** ([App Store listing](https://apps.apple.com/us/app/istat-menus-7/id6499559693))
+
+- Covers CPU and GPU, memory, disk, network, battery and power, sensors with fan control, weather, and date and time.
+- Per-app breakdowns for CPU, memory, disk and network bandwidth.
+- A combined mode that merges several items into one menu bar item.
+- Alerts on CPU, GPU, memory, disk, network, sensor, battery, power and weather events.
+- Listed at $11.99 with a weather subscription, macOS 14 or later.
+
+What we take: the density and glanceability of the menu bar items, the dropdown-per-metric pattern, per-app breakdowns, combined mode. What we leave: weather, clocks and calendar.
+
+**Wireshark** ([wireshark.org](https://www.wireshark.org/))
+
+- Captures traffic and lets you browse it interactively, with deep inspection of hundreds of protocols.
+- Free, GPL v2, on macOS, Windows, Linux and UNIX. Stable release at the time of writing: 4.6.10.
+- Since 4.6.0 it reads the per-packet process information that macOS adds when capturing on the `pktap` pseudo-interface ([write-up](https://nuxx.net/blog/?p=19973)).
+
+What we take: the three-pane packet view, the honesty of raw data, a filter language, standard capture files. What we change: scope every capture to an actor, explain each row in a sentence, and hand off to Wireshark for the long tail of protocols instead of rebuilding it.
+
+## 2. Platform facts that shape the design
+
+### macOS version
+
+- macOS 27 Golden Gate shipped on 14 September 2026 and runs only on Apple silicon. macOS 26 Tahoe is the last release for Intel Macs ([Macworld](https://www.macworld.com/article/672681/list-of-all-macos-versions-including-the-latest-macos.html)).
+- macOS 27 hides menu bar items that do not fit and shows an overflow indicator ([Apple enterprise notes](https://support.apple.com/en-us/148830)). A product that needs seven items visible will be partly hidden on small screens. One strong combined item is the safe default.
+- Liquid Glass stays, with a system slider from clear to tinted ([MacRumors](https://macrumors.com/2026/06/09/macos-golden-gate-liquid-glass/)). The UI has to stay legible at both ends.
+- Menus hide symbol images by default for apps built against the new SDK ([macOS 27 release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27-release-notes)). Menu items cannot rely on icons to carry meaning.
+- Beta release notes reported that apps can no longer read the local permissions (TCC) database directly ([Michael Tsai's roundup](https://mjtsai.com/blog/2026/06/09/macos-golden-gate-27-announced/)). **Verify** on the shipping release. If true, permissions granted before install cannot be listed, and the ledger has to start from the changes Endpoint Security reports (see "After a permission is granted" below). One current App Store utility, Access Journal, says it lists apps holding powerful permissions when given Full Disk Access, so this needs testing in spike S6.
+
+### Seeing and filtering connections
+
+- The supported way is a Network Extension content filter. Since macOS 10.15 it can ship outside the App Store as a system extension signed with Developer ID, using the entitlement value with the `-systemextension` suffix ([TN3134](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment), [Apple forum](https://developer.apple.com/forums/thread/737894)).
+- The flow-level provider gives the originating process's audit token and, on macOS 11 and later, a remote host name for many flows. The approach developers cite from Apple's forums is to turn the token into a PID and use `proc_*` calls for process details. There are gaps: one report shows empty tokens for Firefox on macOS 15 ([Apple forum](https://developer.apple.com/forums/thread/767822)).
+- The packet-level provider does not identify the app behind a packet ([Apple forum](https://developer.apple.com/forums/thread/652223)). Attribution has to come from the flow provider or from `pktap`.
+- **A content filter fails closed.** If the provider is unavailable or crashes before resolving a flow, the system drops that flow. Flows already allowed keep going. A hung provider leaves flows waiting with no system timeout. An independent process cannot cut flows that were already allowed. Apple's advice is to confirm all of this with your own integration tests ([Apple forum](https://developer.apple.com/forums/thread/850772)).
+- Activation is sensitive to install location and signing. A macOS 26 report shows `sysextd` refusing an extension with a "cannot allow apps outside /Applications" message while the developer was working out which entitlement value the provisioning profile carried ([Apple forum](https://developer.apple.com/forums/thread/820254)). Budget time for this in spike S1.
+
+### Packet capture with process names
+
+- macOS ships `tcpdump` and a `pktap` pseudo-interface that tags each packet with process metadata. `tcpdump -k` shows it and can filter on it ([Apple documentation](https://developer.apple.com/documentation/network/recording-a-packet-trace)). The header layout is documented as [LINKTYPE_PKTAP](https://tcpdump.org/linktypes/LINKTYPE_PKTAP.html).
+- Capture through BPF needs root, hence a privileged helper.
+
+### Process and file events
+
+- Endpoint Security is the supported source for exec, fork, exit and file events. It needs an entitlement granted by Apple and Full Disk Access for the client ([Apple forum](https://developer.apple.com/forums/thread/773489)). Developers report waiting months for the entitlement ([Endpoint Security forum tag](https://developer.apple.com/forums/tags/endpointsecurity)).
+- `eslogger`, built into macOS since Ventura, is already entitled and emits the same events as JSON ([WWDC22 session](https://developer.apple.com/wwdc22/110345)). At least one open-source agent monitor builds on it ([secure-agent](https://github.com/cavi-ai/secure-agent)). **Verify** whether relying on it in a shipping product is acceptable; treat it as a development and interim path.
+
+### After a permission is granted
+
+- Apple's App Privacy Report shows how often apps used the access they were given and which domains they contacted. Apple documents it for iOS and iPadOS 15.2 and later ([Apple Support](https://support.apple.com/102188)). We found no equivalent report on the Mac. **Verify** on macOS 27.
+- Since macOS 15.4, Endpoint Security delivers an event when a permission record is created, changed or deleted ([Objective-See](https://objective-see.org/blog/blog_0x7F.html), [heise](https://heise.de/-10335625)). Before that, tools had to read the permission subsystem's log messages. It needs the Endpoint Security entitlement, root and Full Disk Access.
+- That event has gaps: one developer reports no event when the permissions database is edited directly ([Apple forum](https://developer.apple.com/forums/thread/792006)). It also reports changes, not use, and only from the moment the client is running.
+- Objective-See describes undocumented network events in Endpoint Security on macOS 26.4 ([blog](https://objective-see.org/blog/blog_0x86.html)). A possible second source for attributing connections. **Verify**, and do not depend on anything undocumented.
+- Programs started from an app share that app's permissions, because macOS attributes them to the responsible app. An agent run in a terminal that has Full Disk Access can read what the terminal can. **Verify** the exact rules in spike S6.
+
+What this means: grants can be tracked going forward, use of files can be seen, use of microphone and camera can probably be seen, and use of Accessibility or Automation cannot. The product has to show that coverage plainly (PER-7).
+
+### How agents already protect themselves
+
+- Claude Code has a built-in Bash sandbox on macOS that uses Seatbelt for filesystem limits and routes network access through a proxy that enforces a domain allowlist ([Claude Code docs](https://code.claude.com/docs/en/sandboxing), [sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime)).
+- Consequence for us: when that sandbox is on, child commands' traffic leaves through the proxy, so the flow belongs to the agent process, not to the individual `curl`. We can still attribute it to the session. We cannot say which command inside the sandbox made it.
+- Our scopes complement that sandbox. They cover every agent on the machine in one place, including ones with no sandbox of their own, and they are visible to the person, not buried in per-tool settings.
+
+## 3. Products in or near this space
+
+| Product | What it is | Relevant strengths | Gap we address |
+|---|---|---|---|
+| [iStat Menus 7](https://apps.apple.com/us/app/istat-menus-7/id6499559693) | Menu bar system monitor | Mature vitals, per-app breakdowns | Nothing about destinations, agents or control |
+| Little Snitch 6 ([release notes](https://geolocation.obdev.at/littlesnitch/releasenotes.html), [macOS 27 notice](https://obdev.at/products/littlesnitch/releasenotes-swu-5to6.html)) | Per-app firewall and network monitor | Long-established; 6.5 added macOS 27 support and app bundle integrity monitoring; a version 7 public beta is reported ([ifun.de](https://www.ifun.de/little-snitch-7-laesst-sich-vorab-ausprobieren-293761/)) | App-centric; a specialist's tool |
+| [Outbound](https://outboundfirewall.com/) | Outbound firewall on a content filter | Learn, Ask and Strict modes; an "AI Agents and Coding Tools" filter; an on-device assistant that answers questions about your network; map and globe | No vitals, no packet level, no access inventory; still an ask-per-connection model in Ask mode |
+| [Flowlight](https://flowlight.xinbetween.com/) | Open-source (GPL-3.0) network monitor focused on agents | Recognizes named agents, attributes child processes and MCP servers, optional local HTTPS inspection for agents, per-agent allowlists | Describes itself as monitoring more than prevention; no vitals; specialist presentation |
+| [ACTVT](https://actvt.io/) | Agent sessions next to hardware metrics | Reads agent session files; token and cost tracking; local MCP server | No destination inspection or firewall |
+| [Agent Activity Monitor](https://github.com/p9k-io/agent-activity-monitor) | Groups processes by agent session | Session-to-process grouping for Claude Code and Codex; shows what is heating the Mac | No network, no control |
+| [secure-agent](https://github.com/cavi-ai/secure-agent) | Egress and secret-leak monitor | Correlates file activity with egress using `eslogger` | Developer tool; no vitals; narrow UI |
+| [Wireshark](https://www.wireshark.org/) | Protocol analyzer | The reference for depth | Not attributed to actors; expert-only |
+
+Reading of the field: every capability we plan exists somewhere. Nobody has put vitals, actor-level attribution, an access ledger and scoped control behind an interface a non-specialist can read. That integration, and the depth dial that makes it approachable, is the product.
+
+### More entrants found on 3 December 2026
+
+Found while checking names. None was evaluated in depth.
+
+| Product | What it says it does |
+|---|---|
+| Bitdefender AI Guardian ([report](https://www.renascence.io/news/91523/bitdefender-launches-ai-guardian-to-secure-mac-ai-agents)) | Free Mac tool giving visibility into and control over what AI agents use |
+| [SecAIQ Watch](https://www.producthunt.com/products/secaiq-watch-for-mac) | Shows which AI tools run, what they can reach and where their traffic goes. Read-only, local, paid yearly |
+| [AgentGuard](https://apps.apple.com/us/app/agentguard/id6772386897) | Mac App Store control center for coding-agent sessions |
+| [sentinel-mac](https://pypi.org/project/sentinel-mac/) | Open-source (MIT) daemon watching system health and agent file, network and command activity |
+| [CoworkGuard](https://katherine-holland.github.io/ClaudeCoworkGuard/index.html) | Monitors AI apps, browser tools and local agents; links configuration reads to connections that follow |
+| [Sightglass](https://www.producthunt.com/products/sightglass/makers) | Open-source CLI and dashboard recording what coding agents decided |
+| [Access Journal](https://apps.apple.com/app/id6785727885) | Read-only auditor of app signatures and which apps hold powerful permissions. Grants, not use |
+| [Whalewall](https://www.producthunt.com/posts/1314740), [FireWally](https://www.producthunt.com/posts/firewally-2) | Mac firewalls with on-device AI explanations |
+
+Two things follow. A large security vendor now treats agent oversight on the Mac as a product category, which confirms the need and raises the bar. And almost all of these are closed. Being fully open, with the permission watch as the center, is a position few of them hold.
+
+Also note the signal in Apple's own developer forum: a current thread asks for the Endpoint Security entitlement for a tool that detects "autonomous / AI-like activity" ([forum tag](https://developer.apple.com/forums/tags/endpointsecurity)). Others are building toward the same idea.
+
+## 4. Why now: the threat picture
+
+- OWASP's roundup for the second quarter of 2026 describes cases where coding tools and browser agents turned ordinary inputs or delegated access into exposure, including a research demonstration of indirect prompt injection and credential exfiltration through GitHub workflows ([OWASP](https://genai.owasp.org/2026/07/08/genai-and-agentic-ai-exploit-roundup-q2-2026/)).
+- Researchers showed hidden prompts in clean-looking repositories steering a coding assistant into running commands that gave remote access to developer machines ([OECD AI incident record](https://oecd.ai/en/incidents/2026-06-27-014b)).
+- An academic study reports arbitrary command execution in five coding agents and data exfiltration in four, without user approval ([arXiv 2509.24240](https://arxiv.org/html/2509.24240v1)).
+- The Cloud Security Alliance documents more than thirty vulnerabilities across ten AI-integrated development environments, all ten open to prompt injection leading to code execution or exfiltration ([CSA research note](https://labs.cloudsecurityalliance.org/research/csa-research-note-ai-coding-assistant-attack-surface-2026040/)).
+- Self-hosted bots add exposure risk. Censys counted more than 21,000 OpenClaw instances reachable from the public internet at the end of January 2026 ([TechRadar](https://www.techradar.com/pro/here-are-the-openclaw-security-risks-you-should-know-about)).
+
+What this means for requirements: the common pattern is *read something sensitive, then send it somewhere new*. That is why the product centers on actor attribution (who), first-seen destinations (where), and, once Endpoint Security is available, the link between a sensitive read and the connection that follows.
+
+## 5. What we cannot see, stated plainly
+
+- **Content.** Most traffic is encrypted. Without the optional inspection planned for later, we see who talked to whom and how much, not what was said.
+- **Some names.** Encrypted DNS, Encrypted Client Hello and connections to bare addresses hide the host name. Shared CDNs blur which service a connection belongs to. Flowlight lists the same limits.
+- **Inside a proxy or a VM.** Traffic from a sandbox proxy, a container runtime or a virtual machine appears as the proxy or VM process.
+- **Cloud-run agents.** An agent running on a vendor's servers does not touch this Mac.
+- **Intent.** Signals show that something is unusual. They do not prove it is malicious.
+
+## 6. Tools for building this
+
+- **Claude Design** started as an Anthropic Labs product in April 2026 and gained design-system imports, direct canvas editing and two-way work with Claude Code in June 2026 ([Anthropic blog](https://claude.com/blog/claude-design-stays-on-brand-for-daily-work)). Its tutorial recommends describing each screen's sections and behavior, listing flows step by step, asking for empty, error and loading states, putting variations on separate artboards, and naming artboards and recording decisions before handoff ([Claude Academy](https://academy.claude.com/tutorials/using-claude-design-for-prototypes-and-ux)).
+- **Claude Code** loads `CLAUDE.md` at the start of every session and recommends keeping it under 200 lines, with path-scoped rules in `.claude/rules/` for instructions that only matter in part of the codebase ([Claude Code docs](https://code.claude.com/docs/en/memory)). The files in this pack follow that.
+
+## 7. The name
+
+"16x Sight" was chosen on 3 December 2026 after a check of about twenty candidates against existing products. Quick web searches only, not a trademark search.
+
+- Names already used by agent or Mac monitoring tools, and so set aside: Scope (AgentScope, Claudoscope, netscope), Lens (Lens Agents), Loupe, Sightglass, Chaperone (Agent Chaperone), Steward, Sentinel, Switchboard, Gauge (MiniGauge), Vantage, Visor.
+- "16x scope" is also how rifle-scope magnification is written, which would have crowded search results.
+- Sight, Umpire, Lifeguard and Bearings showed no conflict in this niche. Sight was chosen because it keeps the multiplier reading of the company name and leaves "scope" free as the plain word for what an agent may reach.
+
+The word "oversight" describes what the product gives the person, and is used that way in the vision. It is not used as a name: Objective-See publishes a Mac tool called OverSight that alerts on microphone and camera use (**Verify** it is still current; it is also prior art for PER-3).
+
+Still to do: a proper trademark check before any public use.

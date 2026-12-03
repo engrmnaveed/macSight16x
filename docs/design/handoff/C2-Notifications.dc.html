@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C2 Notifications</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.nicon{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:8px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line)}
+</style>
+</helmet>
+<div style="width: 1040px; height: 440px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 520px; height: 440px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 18px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi" role="img" aria-label="16x Sight, one connection held"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span></span>
+<span>Wed 09:40</span>
+</div>
+
+<div style="flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 12px; row-gap: 8px; align-items: start; align-content: start; padding: 8px 12px 0 16px; color: var(--bar-ink)">
+
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 12px">
+<h2 class="t-strong">Needs you</h2>
+<p class="t-caption">One at a time. Shown even during a Focus.</p>
+</div>
+<article class="notif ink" aria-label="Notification, needs you">
+<span class="nicon"><span class="m16 s32" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: baseline"><span class="t-micro ink3">16x Sight</span><span class="t-micro ink3" style="margin-left: auto">now</span></div>
+<h3 class="t-strong">Claude Code is held</h3>
+<p class="t-body">It tried to send 1.2 MB somewhere new. Review to allow or keep it stopped.</p>
+<div style="display: flex; gap: 8px; margin-top: 6px"><button class="btn grow" type="button">Keep stopped</button><button class="btn grow" type="button">Review</button></div>
+</div>
+</article>
+
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 12px">
+<h2 class="t-strong">Heads-up</h2>
+<p class="t-caption">Grouped. Held back during a Focus.</p>
+</div>
+<article class="notif ink" aria-label="Notification, heads-up">
+<span class="nicon"><span class="m16 s32" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: baseline"><span class="t-micro ink3">16x Sight</span><span class="t-micro ink3" style="margin-left: auto">now</span></div>
+<h3 class="t-strong">OpenClaw can be reached from your network</h3>
+<p class="t-body">Any device on your Wi-Fi can connect to it. See what that means.</p>
+</div>
+</article>
+
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 12px">
+<h2 class="t-strong">Daily digest</h2>
+<p class="t-caption">Once a day, at the time you set.</p>
+</div>
+<article class="notif ink" aria-label="Notification, daily digest">
+<span class="nicon"><span class="m16 s32" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: baseline"><span class="t-micro ink3">16x Sight</span><span class="t-micro ink3" style="margin-left: auto">now</span></div>
+<h3 class="t-strong">Today on this Mac</h3>
+<p class="t-body">3 agents, 41 services, 2 new, 1 stopped.</p>
+</div>
+</article>
+
+</div>
+
+<p class="t-caption" style="padding: 0 16px 12px; color: var(--bar-ink)">Stand-in for macOS notifications. The system draws the banner. Sight supplies the words and, on a hold, two actions.</p>
+
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1040,"height":440}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'dark' }, { id: 'light' }] };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B16 System</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pnl{display:flex;flex-direction:column;gap:6px;padding:10px 12px;min-width:0}
+.pnh{display:flex;align-items:baseline;gap:8px;height:26px;white-space:nowrap;overflow:hidden}
+.tu{display:flex;align-items:center;gap:8px;min-height:28px;border-top:1px solid var(--line)}
+</style>
+</helmet>
+<div style="width: 2440px; height: 800px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">System</h1>
+<div class="seg" role="group" aria-label="Range for every chart"><button class="on" type="button">1 h</button><button type="button">24 h</button><button type="button">7 d</button></div>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button type="button"><span class="m1"></span>1×</button><button class="on" type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 12px">
+
+<div style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+
+<section class="card pnl" aria-label="CPU">
+<div class="pnh"><h2 class="lbl">CPU</h2><span class="t-stat">23%</span><span class="t-caption ink3">load 2.41</span></div>
+<svg class="chart" viewBox="0 0 276 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="CPU use over the last hour, now 23%"><path class="grid" d="M0 55.5H276"></path><polyline class="sn" points="0,40 23,38 46,42 69,30 92,34 115,22 138,28 161,36 184,31 207,38 230,33 253,40 276,43"></polyline></svg>
+<div>
+<div class="tu"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Claude Code</span><span class="num">9%</span></div>
+<div class="tu"><span class="app s20">Xc</span><span class="t-body trunc" style="flex: 1">Xcode</span><span class="num">5%</span></div>
+<div class="tu"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Cursor</span><span class="num">4%</span></div>
+</div>
+</section>
+
+<section class="card pnl" aria-label="Memory">
+<div class="pnh"><h2 class="lbl">Memory</h2><span class="t-stat">61%</span><span class="t-caption ink3">of 24 GB · pressure normal</span></div>
+<svg class="chart" viewBox="0 0 276 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Memory in use over the last hour, now 61%"><path class="grid" d="M0 55.5H276"></path><polyline class="sn" points="0,24 46,23.6 92,23.2 138,22.6 184,22.2 230,22 276,21.8"></polyline></svg>
+<div>
+<div class="tu"><span class="app s20">Xc</span><span class="t-body trunc" style="flex: 1">Xcode</span><span class="num">3.2 GB</span></div>
+<div class="tu"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Claude Code</span><span class="num">1.4 GB</span></div>
+<div class="tu"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Cursor</span><span class="num">1.2 GB</span></div>
+</div>
+</section>
+
+<section class="card pnl" aria-label="Network">
+<div class="pnh"><h2 class="lbl">Network</h2><span class="t-stat">↓ 4.2</span><span class="t-caption ink3">MB/s</span><span class="t-strong">↑ 310</span><span class="t-caption ink3">KB/s</span></div>
+<div style="position: relative">
+<svg class="chart" viewBox="0 0 276 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Received and sent data over the last hour"><path class="grid" d="M0 55.5H276"></path><polyline class="s1" points="0,46 23,42 46,36 69,40 92,30 115,34 138,26 161,30 184,20 207,12 230,22 253,14 276,18"></polyline><polyline class="s2" points="0,52 23,51 46,50 69,51 92,49 115,50 138,49 161,50 184,51 207,49 230,50 253,49 276,50"></polyline></svg>
+<div style="position: absolute; left: 0; top: 0; display: flex; gap: 12px"><span class="key"><i></i>Received</span><span class="key k2"><i></i>Sent</span></div>
+</div>
+<div>
+<div class="tu"><span class="app s20">Sa</span><span class="t-body trunc" style="flex: 1">Safari</span><span class="t-caption ink3">today</span><span class="num">128 MB</span></div>
+<div class="tu"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Claude Code</span><span class="t-caption ink3">today</span><span class="num">61 MB</span></div>
+<div class="tu"><span class="app s20"><i class="g gear"></i></span><span class="t-body trunc" style="flex: 1">macOS</span><span class="t-caption ink3">today</span><span class="num">33 MB</span></div>
+</div>
+</section>
+
+<section class="card pnl" aria-label="Disk">
+<div class="pnh" style="align-items: center"><h2 class="lbl">Disk</h2><span class="t-stat">412 GB</span><span class="t-caption ink3">free of 994 GB</span><span class="hbar" role="img" aria-label="582 GB used of 994 GB" style="flex: 1; min-width: 32px"><b style="width: 58.6%"></b></span></div>
+<div style="position: relative">
+<svg class="chart" viewBox="0 0 276 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Disk read and write rates over the last hour"><path class="grid" d="M0 55.5H276"></path><polyline class="s1" points="0,48 31,46 61,38 92,44 123,32 153,40 184,22 215,14 245,30 276,24"></polyline><polyline class="s2" points="0,52 31,50 61,47 92,51 123,45 153,50 184,48 215,44 245,49 276,47"></polyline></svg>
+<div style="position: absolute; left: 0; top: 0; display: flex; gap: 12px"><span class="key"><i></i>Read 18 MB/s</span><span class="key k2"><i></i>Write 6 MB/s</span></div>
+</div>
+<div>
+<div class="tu"><span class="app s20">Xc</span><span class="t-body trunc" style="flex: 1">Xcode</span><span class="num">11 MB/s</span></div>
+<div class="tu"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Claude Code</span><span class="num">7.2 MB/s</span></div>
+<div class="tu"><span class="app s20"><i class="g gear"></i></span><span class="t-body trunc" style="flex: 1">macOS</span><span class="num">3.8 MB/s</span></div>
+</div>
+</section>
+
+<section class="card pnl" aria-label="Battery">
+<div class="pnh"><h2 class="lbl">Battery</h2><span class="t-stat">78%</span><span class="t-caption ink3">5 h 12 min left · 14.2 W</span></div>
+<svg class="chart" viewBox="0 0 276 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Battery charge over the last hour, now 78%"><path class="grid" d="M0 55.5H276"></path><polyline class="sn" points="0,6 69,8 138,9.6 207,11 276,12.3"></polyline></svg>
+<div>
+<div class="tu"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Claude Code</span><span class="t-caption ink3">energy impact</span><span class="num">34</span></div>
+<div class="tu"><span class="app s20">Xc</span><span class="t-body trunc" style="flex: 1">Xcode</span><span class="t-caption ink3">energy impact</span><span class="num">21</span></div>
+<div class="tu"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Cursor</span><span class="t-caption ink3">energy impact</span><span class="num">16</span></div>
+</div>
+</section>
+
+<section class="card pnl" aria-label="Sensors">
+<div class="pnh"><h2 class="lbl">Sensors</h2><span class="t-stat">58 °C</span><span class="t-caption ink3">CPU · fans 1,450 rpm</span></div>
+<svg class="chart" viewBox="0 0 276 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="CPU temperature over the last hour, now 58 degrees"><path class="grid" d="M0 55.5H276"></path><polyline class="sn" points="0,30 31,28 61,32 92,24 123,26 153,20 184,25 215,22 245,26 276,24"></polyline></svg>
+<div>
+<div class="tu"><span class="t-body trunc" style="flex: 1">CPU performance cores</span><span class="num">58 °C</span></div>
+<div class="tu"><span class="t-body trunc" style="flex: 1">SSD</span><span class="num">41 °C</span></div>
+<div class="tu"><span class="t-body trunc" style="flex: 1">Battery</span><span class="num">33 °C</span></div>
+</div>
+</section>
+
+<section class="card pnl" aria-label="GPU">
+<div class="pnh"><h2 class="lbl">GPU</h2><span class="t-stat">12%</span></div>
+<svg class="chart" viewBox="0 0 276 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="GPU use over the last hour, now 12%"><path class="grid" d="M0 55.5H276"></path><polyline class="sn" points="0,50 31,49 61,46 92,50 123,44 153,48 184,50 215,47 245,49 276,49.3"></polyline></svg>
+<div>
+<div class="tu"><span class="app s20">Xc</span><span class="t-body trunc" style="flex: 1">Xcode</span><span class="num">6%</span></div>
+<div class="tu"><span class="app s20">Sa</span><span class="t-body trunc" style="flex: 1">Safari</span><span class="num">3%</span></div>
+<div class="tu"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc" style="flex: 1">Cursor</span><span class="num">2%</span></div>
+</div>
+</section>
+
+<section class="card" aria-label="Top users right now, by actor" style="grid-column: span 2; overflow: hidden; display: flex; flex-direction: column; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 12px; padding: 10px 12px 6px"><h2 class="lbl">Top users right now, by actor</h2><a href="#" class="link t-caption" style="margin-left: auto">33 more actors</a></div>
+<div class="tr th" style="grid-template-columns: minmax(0, 1fr) 80px 64px 72px 96px 96px"><span>Actor</span><span style="text-align: right">Processes</span><span style="text-align: right">CPU</span><span style="text-align: right">Memory</span><span style="text-align: right">Network</span><span style="text-align: right">Energy impact</span></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 80px 64px 72px 96px 96px"><span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc">Claude Code</span></span><span class="num">4</span><span class="num">9%</span><span class="num">1.4 GB</span><span class="num">↓ 2.6 MB/s</span><span class="num">34</span></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 80px 64px 72px 96px 96px"><span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span class="app s20">Xc</span><span class="t-body trunc">Xcode</span></span><span class="num">6</span><span class="num">5%</span><span class="num">3.2 GB</span><span class="num ink3">none</span><span class="num">21</span></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 80px 64px 72px 96px 96px"><span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-body trunc">Cursor</span></span><span class="num">9</span><span class="num">4%</span><span class="num">1.2 GB</span><span class="num">↓ 0.9 MB/s</span><span class="num">16</span></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 80px 64px 72px 96px 96px"><span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span class="app s20"><i class="g gear"></i></span><span class="t-body trunc">macOS</span></span><span class="num">212</span><span class="num">3%</span><span class="num">2.1 GB</span><span class="num">↓ 0.2 MB/s</span><span class="num">11</span></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 80px 64px 72px 96px 96px"><span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span class="app s20">Sl</span><span class="t-body trunc">Slack</span></span><span class="num">5</span><span class="num">1%</span><span class="num">640 MB</span><span class="num">↓ 0.1 MB/s</span><span class="num">4</span></div>
+</section>
+
+</div>
+
+<p class="t-caption ink3" style="flex: none">At the 960 px minimum width this grid goes from three columns to two. Panels keep their order and the table takes a full row.</p>
+
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light' }, { id: 'dark' }] };
+}
+}
+</script>
+</body>
+</html>

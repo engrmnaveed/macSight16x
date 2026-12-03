@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A7f Sensors dropdown</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sight dark wall" style="width: 440px; height: 720px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi open"><span class="t-statbar">58°</span></span>
+<span class="mi"><span class="m16" role="img" aria-label="16x Sight, all quiet"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span>Wed 10:02</span>
+</div>
+
+<div style="display: flex; justify-content: flex-end; padding: 6px 40px 0 0">
+<div class="pop" role="dialog" aria-label="Sensors">
+<div class="in">
+
+<header style="display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px">
+<div style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+<h2 class="t-heading">Sensors</h2>
+<p class="t-caption ink2 trunc">Warmest: CPU · fans 1,450 rpm</p>
+</div>
+<span class="t-stat">58 °C</span>
+</header>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Temperature history" style="display: flex; flex-direction: column; padding: 8px 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px">
+<span class="t-caption ink2">Last hour · °C</span>
+<div class="seg" role="group" aria-label="Range"><button class="on" type="button">1 h</button><button type="button">24 h</button><button type="button">7 d</button></div>
+</div>
+<div style="display: flex; gap: 6px">
+<svg class="chart" viewBox="0 0 288 72" preserveAspectRatio="none" style="height: 72px; flex: 1; min-width: 0" role="img" aria-label="Temperatures over the last hour. CPU rose to 71 degrees at 09:14 and settled at 58. GPU and SSD stayed level."><line class="grid" x1="0" y1="36" x2="288" y2="36"></line><line class="grid" x1="0" y1="71.5" x2="288" y2="71.5"></line><polyline class="s1" points="0,34 24,33 48,30 62,11 78,14 96,26 120,28 150,25 168,29 192,27 216,25 240,27 264,26 288,26"></polyline><polyline class="s2" points="0,38 48,37 62,30 96,35 150,35 216,35 288,35"></polyline><polyline class="s3" points="0,44 96,43 192,43 288,43"></polyline></svg>
+<div class="t-micro ink3" style="display: flex; flex-direction: column; justify-content: space-between; width: 30px; flex: none; text-align: right"><span>80</span><span>20</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; margin-top: 2px; padding-right: 36px">
+<span class="t-micro ink3">09:02</span>
+<span style="flex: 1; display: flex; justify-content: center; gap: 10px"><span class="key"><i></i>CPU</span><span class="key k2"><i></i>GPU</span><span class="key k3"><i></i>SSD</span></span>
+<span class="t-micro ink3">now</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Temperatures" style="display: flex; flex-direction: column">
+<div style="display: flex; align-items: baseline; justify-content: space-between; padding: 8px 12px 4px"><h3 class="lbl">Temperatures</h3><span class="t-micro ink3">warmest first</span></div>
+<div class="tr" style="grid-template-columns: 72px minmax(0, 1fr) 48px; column-gap: 8px">
+<span class="t-strong">CPU</span><span class="hbar"><b style="width: 58%"></b></span><span class="num">58 °C</span>
+</div>
+<div class="tr" style="grid-template-columns: 72px minmax(0, 1fr) 48px; column-gap: 8px">
+<span class="t-strong">GPU</span><span class="hbar"><b style="width: 51%"></b></span><span class="num">51 °C</span>
+</div>
+<div class="tr" style="grid-template-columns: 72px minmax(0, 1fr) 48px; column-gap: 8px">
+<span class="t-strong">SSD</span><span class="hbar"><b style="width: 44%"></b></span><span class="num">44 °C</span>
+</div>
+<div class="tr" style="grid-template-columns: 72px minmax(0, 1fr) 48px; column-gap: 8px">
+<span class="t-body ink2">Battery</span><span class="hbar"><b style="width: 33%"></b></span><span class="num">33 °C</span>
+</div>
+<div class="tr" style="grid-template-columns: 72px minmax(0, 1fr) 48px; column-gap: 8px">
+<span class="t-body ink2">Enclosure</span><span class="hbar"><b style="width: 31%"></b></span><span class="num">31 °C</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Fans and power" style="display: flex; flex-direction: column">
+<div class="tr" style="grid-template-columns: 48px minmax(0, 1fr) auto minmax(0, 1fr) auto; border-top: 0">
+<span class="lbl">Fans</span>
+<span class="t-caption ink2">Left</span><span class="num">1,450 rpm</span>
+<span class="t-caption ink2" style="padding-left: 8px">Right</span><span class="num">1,420 rpm</span>
+</div>
+<div class="tr" style="grid-template-columns: 48px minmax(0, 1fr) auto auto auto; column-gap: 10px">
+<span class="lbl">Power</span>
+<span class="t-caption ink2">System <span class="num ink">14.2 W</span></span>
+<span class="t-caption ink2">CPU <span class="num ink">6.1 W</span></span>
+<span class="t-caption ink2">GPU <span class="num ink">1.9 W</span></span>
+<span></span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Working the CPU hardest" style="display: flex; flex-direction: column">
+<div style="display: flex; align-items: baseline; justify-content: space-between; padding: 8px 12px 4px"><h3 class="lbl">Working the CPU hardest</h3><span class="t-micro ink3">by actor</span></div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Claude Code</span>
+<span class="hbar"><b style="width: 39%"></b></span>
+<span class="num">9%</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools Claude Code ran"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20">Xc</span>
+<span class="t-strong trunc">Xcode</span>
+<span class="hbar"><b style="width: 22%"></b></span>
+<span class="num">5%</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind Xcode"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20 agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Cursor</span>
+<span class="hbar"><b style="width: 17%"></b></span>
+<span class="num">4%</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools Cursor ran"><i class="g chev down"></i></button>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<footer style="display: flex; align-items: center; justify-content: flex-end; height: 44px; padding: 0 8px">
+<button class="btn quiet" type="button">Open System</button>
+</footer>
+
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

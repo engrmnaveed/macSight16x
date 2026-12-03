@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A7d Disk dropdown</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sight dark wall" style="width: 440px; height: 720px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi open"><span class="t-micro">SSD</span><span class="t-statbar">412 GB</span></span>
+<span class="mi"><span class="m16" role="img" aria-label="16x Sight, all quiet"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span>Wed 10:02</span>
+</div>
+
+<div style="display: flex; justify-content: flex-end; padding: 6px 40px 0 0">
+<div class="pop" role="dialog" aria-label="Disk">
+<div class="in">
+
+<header style="display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px">
+<div style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+<h2 class="t-heading">Disk</h2>
+<p class="t-caption ink2 trunc">Macintosh HD · free of 994 GB</p>
+</div>
+<span class="t-stat">412 GB</span>
+</header>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Disk activity history" style="display: flex; flex-direction: column; padding: 8px 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px">
+<span class="t-caption ink2">Last hour · MB/s</span>
+<div class="seg" role="group" aria-label="Range"><button class="on" type="button">1 h</button><button type="button">24 h</button><button type="button">7 d</button></div>
+</div>
+<div style="display: flex; gap: 6px">
+<svg class="chart" viewBox="0 0 288 72" preserveAspectRatio="none" style="height: 72px; flex: 1; min-width: 0" role="img" aria-label="Disk reads and writes over the last hour. Reads peaked near 60 MB per second at 09:14 during a package install. Writes stayed under 25."><line class="grid" x1="0" y1="36" x2="288" y2="36"></line><line class="grid" x1="0" y1="71.5" x2="288" y2="71.5"></line><polyline class="s1" points="0,62 24,60 48,54 60,14 72,20 90,56 120,58 150,50 168,60 192,57 216,52 240,55 264,50 288,52"></polyline><polyline class="s2" points="0,68 48,66 60,44 76,48 96,66 150,65 192,66 216,62 240,66 288,65"></polyline></svg>
+<div class="t-micro ink3" style="display: flex; flex-direction: column; justify-content: space-between; width: 30px; flex: none; text-align: right"><span>64</span><span>0</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; margin-top: 2px; padding-right: 36px">
+<span class="t-micro ink3">09:02</span>
+<span style="flex: 1; display: flex; justify-content: center; gap: 10px"><span class="key"><i></i>Read</span><span class="key k2"><i></i>Write</span></span>
+<span class="t-micro ink3">now</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Volumes" style="display: flex; flex-direction: column">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 8px 12px">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><span class="t-strong">Macintosh HD</span><span class="t-caption ink2">412 GB free of 994 GB</span></div>
+<span class="hbar tall" role="img" aria-label="Macintosh HD is 59 percent full"><b style="width: 58.6%"></b></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line)">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><span class="t-strong">Backup <span class="t-caption ink3">external</span></span><span class="t-caption ink2">1.2 TB free of 2 TB</span></div>
+<span class="hbar tall" role="img" aria-label="Backup is 40 percent full"><b style="width: 40%"></b></span>
+</div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto">
+<span class="key"><i></i>Read</span><span class="num">18 MB/s</span>
+<span class="key k2" style="padding-left: 12px"><i></i>Write</span><span class="num">6 MB/s</span>
+</div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) auto">
+<span class="t-caption ink2">Health</span><span class="t-body" style="display: flex; align-items: center; gap: 6px"><i class="g check ink3"></i>Good</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Top users" style="display: flex; flex-direction: column">
+<div style="display: flex; align-items: baseline; justify-content: space-between; padding: 8px 12px 4px"><h3 class="lbl">Top users</h3><span class="t-micro ink3">by actor · reading and writing now</span></div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 56px 28px; column-gap: 8px">
+<span class="app s20">Xc</span>
+<span class="t-strong trunc">Xcode</span>
+<span class="hbar"><b style="width: 100%"></b></span>
+<span class="num">9.4 MB/s</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Hide the processes behind Xcode"><i class="g chev up"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 56px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">Xcode</span><span class="num">5.1 MB/s</span><span></span>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 56px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">swift-frontend</span><span class="num">3.2 MB/s</span><span></span>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 56px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">SourceKitService</span><span class="num">1.1 MB/s</span><span></span>
+</div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 56px 28px; column-gap: 8px">
+<span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Claude Code</span>
+<span class="hbar"><b style="width: 66%"></b></span>
+<span class="num">6.2 MB/s</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools Claude Code ran"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 56px 28px; column-gap: 8px">
+<span class="app s20"><i class="g gear"></i></span>
+<span class="t-strong trunc">macOS</span>
+<span class="hbar"><b style="width: 51%"></b></span>
+<span class="num">4.8 MB/s</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind macOS"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 56px 28px; column-gap: 8px">
+<span class="app s20 agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Cursor</span>
+<span class="hbar"><b style="width: 22%"></b></span>
+<span class="num">2.1 MB/s</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools Cursor ran"><i class="g chev down"></i></button>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<footer style="display: flex; align-items: center; justify-content: flex-end; height: 44px; padding: 0 8px">
+<button class="btn quiet" type="button">Open System</button>
+</footer>
+
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

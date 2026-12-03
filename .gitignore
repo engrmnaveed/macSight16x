@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Xcode. The project is generated from project.yml and never committed.
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+
+# Local tool state
+.claude/settings.local.json
+.claude/worktrees/
+
+# Signing material never belongs in the repository
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.p8
+
+# The design export's browser runtime is third-party code that is not part of
+# the design and carries no license we can pass on. See docs/design/handoff/design-outcome.md §1.
+docs/design/handoff/_runtime/

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B17 CPU detail</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.core{display:flex;flex-direction:column;align-items:center;gap:4px}
+.core>span{display:flex;align-items:flex-end;width:20px;height:44px;border-radius:2px;background:var(--surface-3);overflow:hidden}
+.core>span>b{display:block;width:100%;background:var(--ink-3)}
+.core>i{font-size:10px;line-height:12px;color:var(--ink-3)}
+</style>
+</helmet>
+<div class="sight dark wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<a class="btn quiet" href="#" aria-label="Back to System" style="padding: 0 8px; margin-left: -8px"><i class="g chev back"></i></a>
+<h1 class="t-heading" style="margin-right: auto">CPU</h1>
+<div class="seg" role="group" aria-label="Range"><button class="on" type="button">1 h</button><button type="button">24 h</button><button type="button">7 d</button></div>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button class="on" type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 12px">
+
+<div style="flex: none; display: flex; gap: 12px">
+
+<section aria-label="CPU now" style="width: 256px; flex: none; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 8px"><span class="t-statxl">23%</span><span class="t-caption ink2">of 12 cores</span></div>
+<div class="kv" style="--k: 96px">
+<span class="k">User</span><span class="num" style="text-align: left">17%</span>
+<span class="k">System</span><span class="num" style="text-align: left">6%</span>
+<span class="k">Load averages</span><span class="num" style="text-align: left">2.41 · 2.18 · 1.96</span>
+<span class="k">Uptime</span><span class="t-body">6 days 4 h</span>
+<span class="k">Chip</span><span class="t-body">Apple M4 Pro</span>
+</div>
+</section>
+
+<section class="card" aria-label="Per-core use" style="flex: 1; min-width: 0; display: flex; gap: 24px; padding: 12px 16px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 8px"><h2 class="lbl">Performance cores</h2><span class="t-strong">31%</span><span class="t-caption ink3">average of 8</span></div>
+<div style="display: flex; gap: 8px" role="img" aria-label="Eight performance cores, from 44 percent down to 20 percent">
+<div class="core"><span><b style="height: 44%"></b></span><i>1</i></div>
+<div class="core"><span><b style="height: 38%"></b></span><i>2</i></div>
+<div class="core"><span><b style="height: 35%"></b></span><i>3</i></div>
+<div class="core"><span><b style="height: 31%"></b></span><i>4</i></div>
+<div class="core"><span><b style="height: 29%"></b></span><i>5</i></div>
+<div class="core"><span><b style="height: 27%"></b></span><i>6</i></div>
+<div class="core"><span><b style="height: 24%"></b></span><i>7</i></div>
+<div class="core"><span><b style="height: 20%"></b></span><i>8</i></div>
+</div>
+</div>
+<div class="vr"></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 8px"><h2 class="lbl">Efficiency cores</h2><span class="t-strong">9%</span><span class="t-caption ink3">average of 4</span></div>
+<div style="display: flex; gap: 8px" role="img" aria-label="Four efficiency cores, from 12 percent down to 6 percent">
+<div class="core"><span><b style="height: 12%"></b></span><i>9</i></div>
+<div class="core"><span><b style="height: 10%"></b></span><i>10</i></div>
+<div class="core"><span><b style="height: 8%"></b></span><i>11</i></div>
+<div class="core"><span><b style="height: 6%"></b></span><i>12</i></div>
+</div>
+</div>
+<p class="t-caption ink3" style="flex: 1; min-width: 0; align-self: flex-end; text-align: right">Bars update once a second and ease to each new value over about 200 ms.</p>
+</section>
+
+</div>
+
+<section class="card" aria-label="CPU history" style="flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h2 class="lbl">Last hour</h2>
+<span class="key"><i></i>User</span><span class="key k2"><i></i>System</span>
+<span class="t-caption ink3" style="margin-left: auto">Peak 71% at 09:14, while Claude Code installed packages</span>
+</div>
+<div style="display: flex; gap: 8px">
+<svg class="chart" viewBox="0 0 860 96" preserveAspectRatio="none" style="height: 96px; flex: 1; min-width: 0" role="img" aria-label="CPU use over the last hour, user and system. User time peaked near 60 percent at 09:14 and is now 17 percent. System time stayed under 12 percent."><line class="grid" x1="0" y1="48" x2="860" y2="48"></line><line class="grid" x1="0" y1="95.5" x2="860" y2="95.5"></line><polyline class="s1" points="0,80 40,78 80,82 120,76 160,70 190,38 205,40 230,72 270,78 320,74 360,80 400,70 440,76 480,66 520,78 560,74 600,80 640,72 680,78 720,76 760,80 800,78 830,80 860,79.7"></polyline><polyline class="s2" points="0,91 80,90 160,88 190,84 205,85 240,90 320,90 400,89 480,88 560,90 640,89 720,90 800,90 860,90.2"></polyline></svg>
+<div class="t-micro ink3" style="display: flex; flex-direction: column; justify-content: space-between; width: 30px; flex: none; text-align: right"><span>100%</span><span>50%</span><span>0</span></div>
+</div>
+<div class="t-micro ink3" style="display: flex; justify-content: space-between; padding-right: 38px"><span>09:02</span><span>09:17</span><span>09:32</span><span>09:47</span><span>10:02, now</span></div>
+</section>
+
+<section class="card" aria-label="Top users" style="flex: none; overflow: hidden">
+<div class="tr th" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px">
+<span></span><span>Actor</span><span>Processes</span><span></span><span style="text-align: right">CPU</span><span style="text-align: right">Energy impact</span><span></span>
+</div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px">
+<span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Claude Code <span class="t-caption ink3">acme-api</span></span>
+<span class="t-caption ink2">4 it ran</span>
+<span class="hbar"><b style="width: 100%"></b></span>
+<span class="num">9%</span>
+<span class="num">21</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Hide the tools Claude Code ran"><i class="g chev up"></i></button>
+</div>
+<div class="tr bg2" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px; border-top: 0">
+<span></span><span class="t-data-s trunc">node</span><span class="t-data-s ink2">PID 47102</span><span class="t-data-s ink2">14 threads</span><span class="num">6.1%</span><span class="num">14</span><span></span>
+</div>
+<div class="tr bg2" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px; border-top: 0">
+<span></span><span class="t-data-s trunc">npm</span><span class="t-data-s ink2">PID 47388</span><span class="t-data-s ink2">11 threads</span><span class="num">1.8%</span><span class="num">4</span><span></span>
+</div>
+<div class="tr bg2" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px; border-top: 0">
+<span></span><span class="t-data-s trunc">git</span><span class="t-data-s ink2">PID 47240</span><span class="t-data-s ink2">2 threads</span><span class="num">0.7%</span><span class="num">2</span><span></span>
+</div>
+<div class="tr bg2" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px; border-top: 0">
+<span></span><span class="t-data-s trunc">curl</span><span class="t-data-s ink2">PID 47655</span><span class="t-data-s ink2">1 thread</span><span class="num">0.4%</span><span class="num">1</span><span></span>
+</div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px">
+<span class="app s20">Xc</span><span class="t-strong trunc">Xcode</span><span class="t-caption ink2">4 processes</span><span class="hbar"><b style="width: 56%"></b></span><span class="num">5%</span><span class="num">38</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind Xcode"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px">
+<span class="app s20 agent">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong trunc">Cursor <span class="t-caption ink3">storefront-web</span></span><span class="t-caption ink2">6 it ran</span><span class="hbar"><b style="width: 44%"></b></span><span class="num">4%</span><span class="num">16</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools Cursor ran"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px">
+<span class="app s20"><i class="g gear"></i></span><span class="t-strong trunc">macOS</span><span class="t-caption ink2">212 processes</span><span class="hbar"><b style="width: 33%"></b></span><span class="num">3%</span><span class="num">7</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind macOS"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px">
+<span class="app s20">Sl</span><span class="t-strong trunc">Slack</span><span class="t-caption ink2">5 processes</span><span class="hbar"><b style="width: 11%"></b></span><span class="num">1%</span><span class="num">3</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind Slack"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 112px 160px 64px 104px 28px">
+<span class="app s20 agent">OC<span class="bdg"><i class="g loop"></i></span></span><span class="t-strong trunc">OpenClaw</span><span class="t-caption ink2">2 it ran</span><span class="hbar"><b style="width: 4%"></b></span><span class="num">0.4%</span><span class="num">1</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools OpenClaw ran"><i class="g chev down"></i></button>
+</div>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1220,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

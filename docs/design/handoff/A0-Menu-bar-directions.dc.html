@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A0 Menu bar item, three directions</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.bar8{height:24px;border-radius:4px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));align-items:center;justify-items:center}
+.leg8{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));text-align:center}
+.big4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));justify-items:center;gap:8px;padding:20px 12px 12px;border-radius:12px;margin-top:8px}
+.big4>div{display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--bar-ink)}
+</style>
+</helmet>
+<div class="sight light bg0" style="width: 1840px; height: 500px; padding: 40px; display: flex; gap: 40px">
+
+<section style="width: 560px; flex: none; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px; min-height: 56px">
+<h2 class="t-heading">a · Sixteen cells, one cell changes</h2>
+<p class="t-caption ink2">As written in the spec. The signal is one cell of the agents row, 3 px at true size.</p>
+</div>
+<div class="leg8 t-micro ink3"><span>Calm</span><span>Busy</span><span>Review</span><span>Held</span><span>Stopped</span><span>Paused</span><span>Recording</span><span>Off</span></div>
+<sc-for list="{{a.bars}}" as="bar" hint-placeholder-count="3">
+<div class="{{bar.cls}} bar8">
+<sc-for list="{{bar.states}}" as="s" hint-placeholder-count="8">
+<span class="{{s.wrap}}"><span class="{{s.mc}}"><sc-for list="{{s.parts}}" as="p" hint-placeholder-count="16"><i class="{{p.k}}"><b style="width: {{p.w}}"></b></i></sc-for></span></span>
+</sc-for>
+</div>
+</sc-for>
+<div class="sight dark wall big4">
+<sc-for list="{{a.big}}" as="s" hint-placeholder-count="4">
+<div><span class="{{s.wrap}} x8"><span class="{{s.mc}}"><sc-for list="{{s.parts}}" as="p" hint-placeholder-count="16"><i class="{{p.k}}"><b style="width: {{p.w}}"></b></i></sc-for></span></span><span class="t-caption">{{s.name}}</span></div>
+</sc-for>
+</div>
+</section>
+
+<section style="width: 560px; flex: none; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px; min-height: 56px">
+<h2 class="t-heading">b · Four micro-bars</h2>
+<p class="t-caption ink2">Finer levels, and it loses the sixteen. A bar can't change shape, so held and stopped differ by colour alone.</p>
+</div>
+<div class="leg8 t-micro ink3"><span>Calm</span><span>Busy</span><span>Review</span><span>Held</span><span>Stopped</span><span>Paused</span><span>Recording</span><span>Off</span></div>
+<sc-for list="{{b.bars}}" as="bar" hint-placeholder-count="3">
+<div class="{{bar.cls}} bar8">
+<sc-for list="{{bar.states}}" as="s" hint-placeholder-count="8">
+<span class="{{s.wrap}}"><span class="{{s.mc}}"><sc-for list="{{s.parts}}" as="p" hint-placeholder-count="4"><i class="{{p.k}}"><b style="width: {{p.w}}"></b></i></sc-for></span></span>
+</sc-for>
+</div>
+</sc-for>
+<div class="sight dark wall big4">
+<sc-for list="{{b.big}}" as="s" hint-placeholder-count="4">
+<div><span class="{{s.wrap}} x8"><span class="{{s.mc}}"><sc-for list="{{s.parts}}" as="p" hint-placeholder-count="4"><i class="{{p.k}}"><b style="width: {{p.w}}"></b></i></sc-for></span></span><span class="t-caption">{{s.name}}</span></div>
+</sc-for>
+</div>
+</section>
+
+<section style="width: 560px; flex: none; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px; min-height: 56px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 class="t-heading">c · Sixteen cells, four fuse into a signal</h2><span class="chip">Chosen</span></div>
+<p class="t-caption ink2">When something needs you, the bottom-right four cells merge into one 7 px glyph: ring, pause or octagon. The pause is two cell columns, on the grid.</p>
+</div>
+<div class="leg8 t-micro ink3"><span>Calm</span><span>Busy</span><span>Review</span><span>Held</span><span>Stopped</span><span>Paused</span><span>Recording</span><span>Off</span></div>
+<sc-for list="{{c.bars}}" as="bar" hint-placeholder-count="3">
+<div class="{{bar.cls}} bar8">
+<sc-for list="{{bar.states}}" as="s" hint-placeholder-count="8">
+<span class="{{s.wrap}}"><span class="{{s.mc}}"><sc-for list="{{s.parts}}" as="p" hint-placeholder-count="16"><i class="{{p.k}}"><b style="width: {{p.w}}"></b></i></sc-for></span></span>
+</sc-for>
+</div>
+</sc-for>
+<div class="sight dark wall big4">
+<sc-for list="{{c.big}}" as="s" hint-placeholder-count="4">
+<div><span class="{{s.wrap}} x8"><span class="{{s.mc}}"><sc-for list="{{s.parts}}" as="p" hint-placeholder-count="16"><i class="{{p.k}}"><b style="width: {{p.w}}"></b></i></sc-for></span></span><span class="t-caption">{{s.name}}</span></div>
+</sc-for>
+</div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1840,"height":500}}'>
+class Component extends DCLogic {
+renderVals() {
+var names = ['Calm', 'Busy', 'Review waiting', 'Held', 'Stopped', 'Paused', 'Recording', 'Protection off'];
+var ids = ['calm', 'busy', 'review', 'held', 'stopped', 'paused', 'rec', 'off'];
+var sigOf = { review: 'ring', held: 'hold', stopped: 'stop' };
+function levels(id) {
+  if (id === 'busy') return [4, 3, 3, 3];
+  if (id === 'off') return [1, 2, 2, 0];
+  return [1, 2, 2, 3];
+}
+function cells(lv) {
+  var out = [];
+  lv.forEach(function (n) {
+    for (var i = 0; i < 4; i++) out.push({ k: i < n ? 'on' : '', w: '0' });
+  });
+  return out;
+}
+function dirA(id) {
+  var c = cells(levels(id));
+  if (sigOf[id]) c[15] = { k: 'c-' + sigOf[id], w: '0' };
+  if (id === 'paused') for (var i = 12; i < 16; i++) c[i] = { k: 'hollow', w: '0' };
+  return { mc: id === 'off' ? 'm16 off' : 'm16', parts: c };
+}
+function dirC(id) {
+  var c = cells(levels(id));
+  if (sigOf[id]) c = c.slice(0, 10).concat([{ k: 'sig ' + sigOf[id], w: '0' }], c.slice(12, 14));
+  if (id === 'paused') for (var i = 12; i < 16; i++) c[i] = { k: 'hollow', w: '0' };
+  return { mc: id === 'off' ? 'm16 off' : 'm16', parts: c };
+}
+function dirB(id) {
+  var v = id === 'busy' ? [92, 78, 70, 75] : id === 'off' ? [23, 61, 40, 0] : [23, 61, 40, 75];
+  var parts = v.map(function (n) { return { k: '', w: n + '%' }; });
+  if (sigOf[id]) parts[3].k = sigOf[id];
+  if (id === 'paused') parts[3].k = 'hollow';
+  return { mc: id === 'off' ? 'mb off' : 'mb', parts: parts };
+}
+function states(fn) {
+  return ids.map(function (id, i) {
+    var m = fn(id);
+    return { name: names[i], wrap: id === 'rec' ? 'mwrap rec' : 'mwrap', mc: m.mc, parts: m.parts };
+  });
+}
+function dir(fn) {
+  var walls = ['sight dark wall', 'sight light wall', 'sight dark wall tint'];
+  var all = states(fn);
+  return {
+    bars: walls.map(function (cls) { return { cls: cls, states: states(fn) }; }),
+    big: [all[0], all[2], all[3], all[4]]
+  };
+}
+return { a: dir(dirA), b: dir(dirB), c: dir(dirC) };
+}
+}
+</script>
+</body>
+</html>

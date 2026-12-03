@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A7b Memory dropdown</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sight dark wall" style="width: 440px; height: 720px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi open"><span class="t-micro">MEM</span><span class="t-statbar">61%</span></span>
+<span class="mi"><span class="m16" role="img" aria-label="16x Sight, all quiet"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span>Wed 10:02</span>
+</div>
+
+<div style="display: flex; justify-content: flex-end; padding: 6px 40px 0 0">
+<div class="pop" role="dialog" aria-label="Memory">
+<div class="in">
+
+<header style="display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px">
+<div style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+<h2 class="t-heading">Memory</h2>
+<p class="t-caption ink2 trunc">14.6 GB used of 24 GB</p>
+</div>
+<span class="t-stat">61%</span>
+</header>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Memory history" style="display: flex; flex-direction: column; padding: 8px 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px">
+<span class="t-caption ink2">Last hour · GB</span>
+<div class="seg" role="group" aria-label="Range"><button class="on" type="button">1 h</button><button type="button">24 h</button><button type="button">7 d</button></div>
+</div>
+<div style="display: flex; gap: 6px">
+<svg class="chart" viewBox="0 0 288 72" preserveAspectRatio="none" style="height: 72px; flex: 1; min-width: 0" role="img" aria-label="Memory over the last hour. App memory rose from 8.7 to 9.8 GB. Wired and compressed memory stayed level."><line class="grid" x1="0" y1="36" x2="288" y2="36"></line><line class="grid" x1="0" y1="71.5" x2="288" y2="71.5"></line><polyline class="s1" points="0,20 24,19 48,18 58,14 72,15 96,15 120,14 144,14 168,13.5 192,13.5 216,13 240,13.5 264,13 288,13.2"></polyline><polyline class="s2" points="0,54 48,54 96,53.6 144,53.6 192,53.4 240,53.4 288,53.4"></polyline><polyline class="s3" points="0,64 48,63.5 96,63 144,62.5 192,62 240,62 288,61.8"></polyline></svg>
+<div class="t-micro ink3" style="display: flex; flex-direction: column; justify-content: space-between; width: 30px; flex: none; text-align: right"><span>12</span><span>0</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; margin-top: 2px; padding-right: 36px">
+<span class="t-micro ink3">09:02</span>
+<span style="flex: 1; display: flex; justify-content: center; gap: 10px"><span class="key"><i></i>App</span><span class="key k2"><i></i>Wired</span><span class="key k3"><i></i>Compressed</span></span>
+<span class="t-micro ink3">now</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Breakdown" style="display: flex; flex-direction: column">
+<div class="tr" style="grid-template-columns: 64px auto minmax(0, 1fr); border-top: 0">
+<span class="t-caption ink3">Pressure</span>
+<span class="t-strong">Normal</span>
+<span class="hbar" role="img" aria-label="Memory pressure is low in the normal range"><b style="width: 28%"></b></span>
+</div>
+<div style="padding: 8px 12px; border-top: 1px solid var(--line)">
+<span class="hbar tall" role="img" aria-label="Of 24 GB: app 9.8 GB, wired 3.1 GB, compressed 1.7 GB, the rest available"><b class="v1" style="width: 40.8%"></b><b class="v2" style="width: 12.9%"></b><b class="v3" style="width: 7.1%"></b></span>
+</div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto">
+<span class="key"><i></i>App</span><span class="num">9.8 GB</span>
+<span class="key k2" style="padding-left: 12px"><i></i>Wired</span><span class="num">3.1 GB</span>
+</div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto">
+<span class="key k3"><i></i>Compressed</span><span class="num">1.7 GB</span>
+<span class="t-caption ink2" style="padding-left: 12px">Swap used</span><span class="num">None</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Top users" style="display: flex; flex-direction: column">
+<div style="display: flex; align-items: baseline; justify-content: space-between; padding: 8px 12px 4px"><h3 class="lbl">Top users</h3><span class="t-micro ink3">by actor · memory in use</span></div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20">Xc</span>
+<span class="t-strong trunc">Xcode</span>
+<span class="hbar"><b style="width: 22%"></b></span>
+<span class="num">3.2 GB</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Hide the processes behind Xcode"><i class="g chev up"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 48px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">Xcode</span><span class="num">2.1 GB</span><span></span>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 48px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">SourceKitService</span><span class="num">640 MB</span><span></span>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 48px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">swift-frontend</span><span class="num">310 MB</span><span></span>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 48px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">Simulator</span><span class="num">150 MB</span><span></span>
+</div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Claude Code</span>
+<span class="hbar"><b style="width: 10%"></b></span>
+<span class="num">1.4 GB</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind Claude Code"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20 agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Cursor</span>
+<span class="hbar"><b style="width: 8%"></b></span>
+<span class="num">1.2 GB</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind Cursor"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20">Sa</span>
+<span class="t-strong trunc">Safari</span>
+<span class="hbar"><b style="width: 7.5%"></b></span>
+<span class="num">1.1 GB</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind Safari"><i class="g chev down"></i></button>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<footer style="display: flex; align-items: center; justify-content: flex-end; height: 44px; padding: 0 8px">
+<button class="btn quiet" type="button">Open System</button>
+</footer>
+
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

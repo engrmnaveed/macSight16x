@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B13 Exposure detail</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.reach{flex:1 1 0;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--surface-1);overflow:hidden}
+.reach.now{border:2px solid var(--ink)}
+.reach>.pic{position:relative;height:120px;color:var(--ink-2)}
+.reach .mac{position:absolute;left:28px;top:34px;width:52px;height:34px;border:2px solid currentColor;border-radius:4px}
+.reach .base{position:absolute;left:22px;top:71px;width:64px;height:2px;background:currentColor;border-radius:1px}
+.reach .fence{position:absolute;left:12px;top:16px;width:84px;height:72px;border:1.5px solid var(--line-strong);border-radius:10px}
+.reach .dev{position:absolute;left:208px;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink-3)}
+.reach.now .dev{background:currentColor;border-color:currentColor}
+.reach .wire{position:absolute;left:84px;top:50px;height:1.5px;background:currentColor;transform-origin:0 50%}
+.sec{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px;flex:none}
+</style>
+</helmet>
+<div class="sight light wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<a class="btn quiet" href="#" aria-label="Back to Access" style="padding: 0 8px; margin-left: -8px"><i class="g chev back"></i></a>
+<h1 class="t-heading" style="margin-right: auto">Access</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button type="button"><span class="m1"></span>1×</button><button class="on" type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="flex-direction: row; gap: 24px">
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; align-items: flex-start; gap: 16px">
+<span class="app agent s48 u0">OC<span class="bdg"><i class="g loop"></i></span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<h2 class="t-title" style="text-wrap: pretty">OpenClaw accepts connections from any device on your network.</h2>
+<div style="display: flex; align-items: center; gap: 8px"><span class="chip agent"><i class="g loop"></i>Bot</span><span class="chip warn"><i class="g tri"></i>Open to network</span><span class="t-caption ink2">Always on · 19 days</span></div>
+</div>
+</div>
+
+<p class="t-body" style="text-wrap: pretty">Any phone, computer or other device on the same network as this Mac can connect to OpenClaw. Sight sees the connections that arrive, not how your router is set up, so it can't tell you whether the internet can reach it too.</p>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h3 class="lbl">Who can connect</h3>
+<div style="display: flex; gap: 12px">
+
+<div class="reach">
+<div class="pic" role="img" aria-label="This Mac only: a boundary around the Mac, other devices outside it and not connected">
+<span class="fence"></span><span class="mac"></span><span class="base"></span>
+<span class="dev" style="top: 16px"></span><span class="dev" style="top: 45px"></span><span class="dev" style="top: 74px"></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 12px; border-top: 1px solid var(--line)">
+<p class="t-strong">This Mac only</p>
+<p class="t-caption ink2">Only programs on this Mac can connect. Postgres and Cursor's dev server are set this way.</p>
+</div>
+</div>
+
+<div class="reach now">
+<div class="pic" role="img" aria-label="Any device on your network: the Mac with lines to three other devices">
+<span class="mac"></span><span class="base"></span>
+<span class="wire" style="width: 125px; transform: rotate(-13.4deg)"></span><span class="wire" style="width: 122px"></span><span class="wire" style="width: 125px; transform: rotate(13.4deg)"></span>
+<span class="dev" style="top: 16px"></span><span class="dev" style="top: 45px"></span><span class="dev" style="top: 74px"></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 12px; border-top: 1px solid var(--line)">
+<p class="t-strong" style="display: flex; align-items: center; gap: 6px"><i class="g tri c-warn"></i>Any device on your network<span class="chip agent" style="margin-left: auto"><i class="g loop"></i>OpenClaw is here</span></p>
+<p class="t-caption ink2">Phones, computers and anything else on the same Wi-Fi or cable can connect.</p>
+</div>
+</div>
+
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h3 class="lbl">Who connected recently</h3>
+<div class="card" style="overflow: hidden">
+<div class="tr th" style="grid-template-columns: 96px minmax(0, 1fr) 60px 60px">
+<span>When</span><span>From</span><span style="text-align: right">Received</span><span style="text-align: right">Sent</span>
+</div>
+<div class="tr" style="grid-template-columns: 96px minmax(0, 1fr) 60px 60px">
+<span class="t-caption ink2">Today 09:47</span>
+<span style="display: flex; align-items: baseline; gap: 8px; min-width: 0"><span class="t-body" style="white-space: nowrap">Another device on your Wi-Fi</span><span class="t-data-s ink3 trunc">192.168.1.31</span></span>
+<span class="num">14 KB</span><span class="num">62 KB</span>
+</div>
+<div class="tr" style="grid-template-columns: 96px minmax(0, 1fr) 60px 60px">
+<span class="t-caption ink2">Today 03:12</span>
+<span style="display: flex; align-items: baseline; gap: 8px; min-width: 0"><span class="t-body" style="white-space: nowrap">Another device on your Wi-Fi</span><span class="t-data-s ink3 trunc">192.168.1.31</span></span>
+<span class="num">3 KB</span><span class="num">9 KB</span>
+</div>
+<div class="tr" style="grid-template-columns: 96px minmax(0, 1fr) 60px 60px">
+<span class="t-caption ink2">Mon 21:05</span>
+<span style="display: flex; align-items: baseline; gap: 8px; min-width: 0"><span class="t-body" style="white-space: nowrap">Another device on your Wi-Fi</span><span class="t-data-s ink3 trunc">192.168.1.42</span></span>
+<span class="num">6 KB</span><span class="num">21 KB</span>
+</div>
+<p class="t-caption ink2" style="padding: 8px 12px; border-top: 1px solid var(--line)">No connections from outside your network in the last 7 days.</p>
+</div>
+</section>
+
+</div>
+
+<div style="width: 340px; flex: none; display: flex; flex-direction: column; gap: 12px">
+
+<section class="card" aria-label="Details" style="display: flex; flex-direction: column">
+<div class="sec"><h3 class="lbl">Details</h3></div>
+<div class="kv" style="--k: 84px; padding: 10px 12px 12px; border-top: 1px solid var(--line); row-gap: 8px">
+<span class="k">Reach</span><span class="t-body c-warn" style="display: flex; align-items: center; gap: 6px"><i class="g tri"></i>Open to network · port 8787</span>
+<span class="k">Addresses</span><span style="display: flex; flex-direction: column; gap: 4px"><span class="t-body">Every address this Mac has</span><span style="display: flex; align-items: center; gap: 8px"><span class="t-data-s ink2">*:8787 TCP</span><span class="chip">16× detail</span></span></span>
+<span class="k">Since</span><span class="t-body">19 days, as long as OpenClaw has been running</span>
+<span class="k">Program</span><span class="t-body">OpenClaw · bot</span>
+</div>
+</section>
+
+<section class="card" aria-label="Limit to this Mac" style="display: flex; flex-direction: column">
+<div class="sec"><h3 class="lbl">Limit to this Mac</h3></div>
+<ol style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--line)">
+<li style="display: flex; gap: 8px"><span class="t-strong ink3" style="width: 12px; flex: none">1</span><span class="t-body">Open OpenClaw's own settings.</span></li>
+<li style="display: flex; gap: 8px"><span class="t-strong ink3" style="width: 12px; flex: none">2</span><span class="t-body">Find the address it listens on. Right now it is set to every address.</span></li>
+<li style="display: flex; gap: 8px"><span class="t-strong ink3" style="width: 12px; flex: none">3</span><span class="t-body">Change it to this Mac only, then restart OpenClaw.</span></li>
+<li style="display: flex; gap: 8px"><span class="t-strong ink3" style="width: 12px; flex: none">4</span><span class="t-body">This page says "This Mac only" once Sight sees the change.</span></li>
+</ol>
+<p class="t-caption ink2" style="padding: 8px 12px 10px; border-top: 1px solid var(--line)">Sight can't change another program's settings. These steps are for OpenClaw itself.</p>
+</section>
+
+<section class="card" aria-label="Stop incoming connections" style="display: flex; flex-direction: column; gap: 8px; padding: 12px">
+<button class="btn" type="button" style="align-self: flex-start">Stop incoming connections</button>
+<p class="t-caption ink2">Sight stops them at the network level until you undo it. OpenClaw keeps running and can still reach out.</p>
+</section>
+
+</div>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1220,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

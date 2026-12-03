@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B12 Access</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.xp{position:relative;display:block;width:44px;height:24px;flex:none;color:var(--ink-2)}
+.xp>.mac{position:absolute;left:5px;top:7px;width:14px;height:10px;border:1.5px solid currentColor;border-radius:2px}
+.xp>.ring{position:absolute;left:0;top:1px;width:24px;height:22px;border:1px solid var(--line-strong);border-radius:6px}
+.xp>.dot{position:absolute;width:5px;height:5px;border-radius:50%;background:currentColor}
+.sec{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px;flex:none}
+.rw{border-top:1px solid var(--line);border-radius:0}
+</style>
+</helmet>
+<div style="width: 2440px; height: 800px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Access</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 16px">
+
+<h2 class="t-title" style="flex: none">3 agents can use 9 keys and 6 connected tools. 1 thing is reachable from your network.</h2>
+
+<div style="flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 20px">
+
+<nav aria-label="On this page" style="width: 140px; flex: none; display: flex; flex-direction: column; gap: 2px">
+<a class="nav on" href="#">Keys<span class="t-caption ink3 cnt">9</span></a>
+<a class="nav" href="#">Connected tools<span class="t-caption ink3 cnt">6</span></a>
+<a class="nav" href="#">Exposure<span class="t-caption ink3 cnt">3</span></a>
+<a class="nav" href="#">Startup items<span class="t-caption ink3 cnt">14</span></a>
+<a class="nav" href="#">Permissions</a>
+</nav>
+
+<div style="flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px">
+
+<section class="card" aria-label="Keys" style="display: flex; flex-direction: column">
+<div class="sec"><h3 class="lbl">Keys</h3><span class="t-caption ink3">Sight never reads or shows a key's value.</span><a class="link t-caption" href="#" style="margin-left: auto">4 more</a></div>
+<div class="row two rw">
+<svg class="ic ink3" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12a2.5 2.5 0 0 1-.3-5 3.5 3.5 0 0 1 6.8-.6 2.8 2.8 0 0 1 .5 5.6z"></path></svg>
+<div style="flex: 1; min-width: 0"><p class="t-strong trunc">AWS credentials · default profile</p><p class="t-caption ink2 trunc">In your home folder · last read by Claude Code, today 09:40</p></div>
+<span style="display: flex; gap: 8px" role="img" aria-label="Can be read by Claude Code, Cursor and Codex"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span></span>
+</div>
+<div class="row two rw">
+<svg class="ic ink3" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h2.2l1.3 1.5H12A1.5 1.5 0 0 1 13.5 6.5V11A1.5 1.5 0 0 1 12 12.5H4A1.5 1.5 0 0 1 2.5 11z"></path></svg>
+<div style="flex: 1; min-width: 0"><p class="t-strong trunc"><span class="t-data">.env</span> in acme-api · 7 names</p><p class="t-caption ink2 trunc">In the project folder · last read by Claude Code, today 09:18</p></div>
+<span style="display: flex; gap: 8px" role="img" aria-label="Can be read by Claude Code, Cursor and Codex"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span></span>
+</div>
+<div class="row two rw">
+<svg class="ic ink3" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l5 2.5v6l-5 2.5-5-2.5V5z"></path><path d="M3 5l5 2.5 5-2.5M8 7.5v6"></path></svg>
+<div style="flex: 1; min-width: 0"><p class="t-strong trunc">npm token</p><p class="t-caption ink2 trunc">In your home folder · last read by Claude Code, today 09:14</p></div>
+<span style="display: flex; gap: 8px" role="img" aria-label="Can be read by Claude Code, Cursor and Codex"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span></span>
+</div>
+<div class="row two rw">
+<svg class="ic ink3" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.2-6 2.6"></path></svg>
+<div style="flex: 1; min-width: 0"><p class="t-strong trunc">GitHub CLI login</p><p class="t-caption ink2 trunc">In your home folder · last read by Cursor, today 08:49</p></div>
+<span style="display: flex; gap: 8px" role="img" aria-label="Can be read by Claude Code, Cursor and Codex"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span></span>
+</div>
+<div class="row two rw">
+<svg class="ic ink3" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>
+<div style="flex: 1; min-width: 0"><p class="t-strong trunc">SSH key <span class="t-data">id_ed25519</span></p><p class="t-caption ink2 trunc">In your home folder · last read by Codex, today 08:07</p></div>
+<span style="display: flex; gap: 8px" role="img" aria-label="Can be read by Claude Code, Cursor and Codex"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span></span>
+</div>
+</section>
+
+<section class="card" aria-label="Connected tools" style="display: flex; flex-direction: column">
+<div class="sec"><h3 class="lbl">Connected tools</h3><span class="t-caption ink3" style="margin-left: auto">6</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-top: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 8px"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong">Claude Code</span></div>
+<p class="t-caption ink2 trunc" style="padding-left: 28px"><span class="t-data-s ink">github</span> · your repositories and issues</p>
+<p class="t-caption ink2 trunc" style="padding-left: 28px"><span class="t-data-s ink">postgres-local</span> · a database on this Mac</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-top: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 8px"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong">Cursor</span></div>
+<p class="t-caption ink2 trunc" style="padding-left: 28px"><span class="t-data-s ink">figma</span> · your design files</p>
+<p class="t-caption ink2 trunc" style="padding-left: 28px"><span class="t-data-s ink">linear</span> · your team's issues</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-top: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 8px"><span class="app agent s20">OC<span class="bdg"><i class="g loop"></i></span></span><span class="t-strong">OpenClaw</span></div>
+<p class="t-caption ink2 trunc" style="padding-left: 28px"><span class="ink">Gmail</span> · your mail</p>
+<p class="t-caption ink2 trunc" style="padding-left: 28px"><span class="ink">Telegram</span> · your messages</p>
+</div>
+</section>
+
+<section class="card" aria-label="Exposure" style="display: flex; flex-direction: column">
+<div class="sec"><h3 class="lbl">Exposure</h3><span class="t-caption ink3">Programs that accept incoming connections</span><span class="t-caption ink3" style="margin-left: auto">3</span></div>
+<div class="row rw">
+<span class="app s20">Pg</span>
+<span class="t-strong">Postgres</span>
+<span class="t-caption ink3 trunc" style="flex: 1">a database</span>
+<span class="xp" aria-hidden="true"><i class="ring"></i><i class="mac"></i></span>
+<span class="t-body" style="width: 186px; flex: none">This Mac only</span>
+</div>
+<div class="row rw">
+<span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong">Cursor</span>
+<span class="t-caption ink3 trunc" style="flex: 1">its dev server</span>
+<span class="xp" aria-hidden="true"><i class="ring"></i><i class="mac"></i></span>
+<span class="t-body" style="width: 186px; flex: none">This Mac only</span>
+</div>
+<div class="row rw">
+<span class="app agent s20">OC<span class="bdg"><i class="g loop"></i></span></span>
+<span class="t-strong">OpenClaw</span>
+<span class="t-caption ink3 trunc" style="flex: 1">a bot</span>
+<span class="xp" aria-hidden="true"><i class="mac"></i><i class="dot" style="left: 30px; top: 1px"></i><i class="dot" style="left: 38px; top: 9px"></i><i class="dot" style="left: 30px; top: 18px"></i></span>
+<span class="t-body c-warn" style="width: 186px; flex: none; display: flex; align-items: center; gap: 6px"><i class="g tri"></i>Any device on your network</span>
+</div>
+</section>
+
+<section class="card" aria-label="Startup items" style="display: flex; flex-direction: column">
+<div class="sec"><h3 class="lbl">Startup items</h3><a class="link t-caption" href="#" style="margin-left: auto">Show all 14</a></div>
+<p class="t-caption ink2" style="padding: 8px 12px; border-top: 1px solid var(--line)">14 items · 1 added this week during a Claude Code session</p>
+<div class="row two rw" style="gap: 8px">
+<span class="chip notice"><i class="g note"></i>New</span>
+<div style="flex: 1; min-width: 0"><p class="t-strong trunc">acme-api file watcher</p><p class="t-caption ink2 trunc">Added Monday while Claude Code was working</p></div>
+</div>
+</section>
+
+<section class="card" aria-label="Permissions" style="grid-column: 1 / -1; display: flex; flex-direction: column">
+<div class="sec"><h3 class="lbl">Permissions</h3><span class="t-caption ink3">macOS gives and takes back permissions. Sight shows who holds them and what they did with them.</span></div>
+<div class="tr th" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px">
+<span>App</span><span>What it can do</span><span>Granted</span><span>Last used</span><span style="display: flex; align-items: center; gap: 6px">Sight can see<button class="q" type="button" aria-label="What is this?">?</button></span>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px">
+<span style="display: flex; align-items: center; gap: 8px"><span class="app s20">Lo</span><span class="t-body">Loom</span></span>
+<span class="t-body trunc">Can use your camera</span>
+<span class="t-caption ink2">9 Jun</span>
+<span class="t-caption c-notice" style="display: flex; align-items: center; gap: 6px; font-weight: 600"><i class="g note z10"></i>No use in 90 days</span>
+<span><span class="chip"><i class="g dot"></i>Sees use</span></span>
+</div>
+<div class="banner" style="margin: 0 12px 8px 12px">
+<p class="t-body">Loom can use your camera and hasn't in 90 days.</p>
+<button class="btn" type="button">Open System Settings</button>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px">
+<span style="display: flex; align-items: center; gap: 8px"><span class="app s20">Te</span><span class="t-body">Terminal</span></span>
+<span class="t-body trunc">Can read all your files</span>
+<span class="t-caption ink2">3 Jan</span>
+<span class="t-caption ink2">Today 09:40</span>
+<span><span class="chip"><i class="g dot"></i>Sees use</span></span>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px; border-top: 0">
+<span class="t-body ink2" style="padding-left: 20px; white-space: nowrap">↳ Claude Code, Codex</span>
+<span class="t-body ink2 trunc">through Terminal</span>
+<span class="t-caption ink3">—</span>
+<span class="t-caption ink2">Claude Code read your AWS credentials file at 09:40</span>
+<span><span class="chip"><i class="g dot"></i>Sees use</span></span>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px">
+<span style="display: flex; align-items: center; gap: 8px"><span class="app s20">Zo</span><span class="t-body">Zoom</span></span>
+<span class="t-body trunc">Can use your microphone</span>
+<span class="t-caption ink2">12 Mar</span>
+<span class="t-caption ink2">Today 09:02, 43 min</span>
+<span><span class="chip"><i class="g dot"></i>Sees use</span></span>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px; border-top: 0">
+<span></span>
+<span class="t-body trunc">Can use your camera</span>
+<span class="t-caption ink2">12 Mar</span>
+<span class="t-caption ink2">Today 09:02, 43 min</span>
+<span><span class="chip"><i class="g dot"></i>Sees use</span></span>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px; border-top: 0">
+<span></span>
+<span class="t-body trunc">Can record your screen</span>
+<span class="t-caption ink2">2 Apr</span>
+<span class="t-caption ink3">Not visible</span>
+<span><span class="chip"><i class="g dash"></i>Grant only</span></span>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px">
+<span style="display: flex; align-items: center; gap: 8px"><span class="app s20">Ra</span><span class="t-body">Raycast</span></span>
+<span class="t-body trunc">Can control your Mac</span>
+<span class="t-caption ink2">20 Feb</span>
+<span class="t-caption ink3">Not visible</span>
+<span><span class="chip"><i class="g dash"></i>Grant only</span></span>
+</div>
+<div class="tr" style="grid-template-columns: 168px minmax(0, 1fr) 64px 200px 96px">
+<span style="display: flex; align-items: center; gap: 8px"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-body">Cursor</span></span>
+<span class="t-body trunc">Can read your Documents folder</span>
+<span class="t-caption ink2">8 Aug</span>
+<span class="t-caption ink2">Yesterday</span>
+<span><span class="chip"><i class="g dot"></i>Sees use</span></span>
+</div>
+</section>
+
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light' }, { id: 'dark' }] };
+}
+}
+</script>
+</body>
+</html>

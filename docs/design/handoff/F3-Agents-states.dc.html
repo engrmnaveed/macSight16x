@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F3 Agents states</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.crop{width:620px;height:400px;padding:20px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-0);display:flex;flex-direction:column;gap:12px}
+.arow{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 72px;column-gap:16px;align-items:center;min-height:56px;padding:0 16px;border-top:1px solid var(--line)}
+.crow{display:grid;grid-template-columns:20px minmax(0,1.3fr) minmax(0,1fr) 84px;column-gap:12px;align-items:center;min-height:28px;padding:0 20px 0 12px;border-top:1px solid var(--line)}
+.ghead{display:flex;align-items:center;gap:8px;height:28px;padding:0 20px 0 12px;background:var(--surface-2);border-top:1px solid var(--line)}
+</style>
+</helmet>
+<div class="sight light bg0" style="width: 1940px; height: 920px; padding: 20px; display: grid; grid-template-columns: repeat(3, 620px); gap: 20px; align-content: start">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">1 · Empty</h2>
+<div class="crop">
+<div class="empty" style="flex: 1">
+<p class="t-heading ink">No agents found.</p>
+<p class="t-body">When you run one, it appears here by itself.</p>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">2 · Loading</h2>
+<div class="crop">
+<span class="skel" style="width: 300px; height: 14px; margin: 3px 0"></span>
+<div class="card" aria-label="Loading agents">
+<div style="padding: 14px 16px 10px"><span class="skel" style="width: 48px"></span></div>
+<div style="display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)"><span class="skel" style="width: 28px; height: 28px; border-radius: 8px; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 120px"></span><span class="skel" style="width: 180px; height: 8px"></span></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 96px"></span><span class="skel" style="width: 160px; height: 8px"></span></span><span class="skel" style="width: 64px; height: 28px; border-radius: 8px; flex: none"></span></div>
+<div style="display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)"><span class="skel" style="width: 28px; height: 28px; border-radius: 8px; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 84px"></span><span class="skel" style="width: 200px; height: 8px"></span></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 128px"></span><span class="skel" style="width: 140px; height: 8px"></span></span><span class="skel" style="width: 64px; height: 28px; border-radius: 8px; flex: none"></span></div>
+<div style="display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)"><span class="skel" style="width: 28px; height: 28px; border-radius: 8px; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 72px"></span><span class="skel" style="width: 150px; height: 8px"></span></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 104px"></span><span class="skel" style="width: 150px; height: 8px"></span></span><span class="skel" style="width: 64px; height: 28px; border-radius: 8px; flex: none"></span></div>
+<div style="display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)"><span class="skel" style="width: 28px; height: 28px; border-radius: 8px; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 100px"></span><span class="skel" style="width: 170px; height: 8px"></span></span><span style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span class="skel" style="width: 88px"></span><span class="skel" style="width: 170px; height: 8px"></span></span><span class="skel" style="width: 64px; height: 28px; border-radius: 8px; flex: none"></span></div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">3 · Unavailable</h2>
+<div class="crop">
+<div class="card" style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px">
+<div style="display: flex; align-items: center; gap: 8px"><i class="g dash ink3 z16"></i><h3 class="t-heading">Network visibility is off.</h3></div>
+<p class="t-body ink2" style="max-width: 440px">Sight finds agents by seeing which programs talk to model providers. Turn on network visibility to see the agents on this Mac.</p>
+<button class="btn pri" type="button" style="margin-top: 4px">Turn on</button>
+</div>
+<p class="t-caption ink3" style="padding: 0 4px">Vitals keep working without it.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">4 · Very little</h2>
+<div class="crop">
+<p class="t-heading">1 agent is working.</p>
+<section class="card" aria-label="Agents">
+<h3 class="lbl" style="padding: 12px 16px 8px">Agents</h3>
+<div class="arow">
+<span class="app agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">Claude Code</p><p class="t-caption ink2 trunc">Working for 50 min</p></div>
+<div style="min-width: 0"><p class="t-body trunc">acme-api</p><p class="t-caption ink2 trunc">14 services, 2 new · sent 3.4 MB</p></div>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+</section>
+<section class="card" aria-label="Everything else" style="display: flex; flex-direction: column; padding: 4px">
+<button class="row can bg1" type="button" aria-expanded="false" style="width: 100%; min-height: 40px; border: 0; text-align: left"><i class="g chev ink3"></i><span class="t-strong">Apps (12)</span><span class="t-caption ink2" style="flex: 1">5 online now · 17 services · sent 5.2 MB</span></button>
+<button class="row can bg1" type="button" aria-expanded="false" style="width: 100%; min-height: 40px; border: 0; text-align: left"><i class="g chev ink3"></i><span class="t-strong">macOS</span><span class="t-caption ink2" style="flex: 1">12 services · sent 1.4 MB</span></button>
+</section>
+<p class="t-caption ink3" style="padding: 0 4px">Bots and other agents appear here when they run.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">5 · Very much</h2>
+<div class="crop">
+<div style="display: flex; align-items: center; gap: 12px; flex: none">
+<span class="field" style="flex: 1"><span class="ink" style="flex: 1">claude</span><button class="btn quiet" type="button" aria-label="Clear the filter" style="width: 20px; height: 20px; padding: 0; border-radius: 4px"><i class="g x z10"></i></button></span>
+<span class="t-caption ink2">28 of 46 agents and bots</span>
+</div>
+<section class="card" aria-label="Agents and bots, filtered" style="position: relative; overflow: hidden; flex: none; --under: var(--surface-1)">
+<div class="ghead" style="border-top: 0; box-shadow: 0 1px 0 var(--line-strong)"><i class="g chev down ink3"></i><span class="lbl">Working</span><span class="t-caption ink3">6 of 9</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">acme-api</span></p><span class="t-caption ink2 trunc">Working for 50 min</span><span class="t-caption ink2" style="text-align: right">sent 3.4 MB</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">billing-service</span></p><span class="t-caption ink2 trunc">Working for 1 h 5 min</span><span class="t-caption ink2" style="text-align: right">sent 1.8 MB</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">mobile-app</span></p><span class="t-caption ink2 trunc">Working for 34 min</span><span class="t-caption ink2" style="text-align: right">sent 910 KB</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">design-tokens</span></p><span class="t-caption ink2 trunc">Working for 21 min</span><span class="t-caption ink2" style="text-align: right">sent 310 KB</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">acme-docs</span></p><span class="t-caption ink2 trunc">Working for 12 min</span><span class="t-caption ink2" style="text-align: right">sent 240 KB</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">data-pipeline</span></p><span class="t-caption ink2 trunc">Working for 8 min</span><span class="t-caption ink2" style="text-align: right">sent 96 KB</span></div>
+<div class="ghead"><i class="g chev down ink3"></i><span class="lbl">Idle</span><span class="t-caption ink3">22 of 31</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">search-indexer</span></p><span class="t-caption ink2 trunc">Idle 14 min</span><span class="t-caption ink2" style="text-align: right">sent 1.2 MB</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">landing-page</span></p><span class="t-caption ink2 trunc">Idle 41 min</span><span class="t-caption ink2" style="text-align: right">sent 420 KB</span></div>
+<div class="crow"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">notes-cli</span></p><span class="t-caption ink2 trunc">Idle 2 h 5 min</span><span class="t-caption ink2" style="text-align: right">sent 64 KB</span></div>
+<span aria-hidden="true" style="position: absolute; right: 4px; top: 32px; width: 4px; height: 96px; border-radius: 2px; background: var(--line-strong)"></span>
+</section>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">6 · Offline</h2>
+<div class="crop">
+<div class="banner" role="status" style="flex: none; padding-right: 12px"><i class="g dash ink3"></i><p class="t-body">This Mac is offline. Vitals keep running.</p></div>
+<section class="card" aria-label="Agents and bots">
+<h3 class="lbl" style="padding: 12px 16px 8px">Agents</h3>
+<div class="arow">
+<span class="app agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">Claude Code</p><p class="t-caption ink2 trunc">Working for 50 min</p></div>
+<div style="min-width: 0"><p class="t-body trunc">acme-api</p><p class="t-caption ink2 trunc">14 services, 2 new · sent 3.4 MB</p></div>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+<div class="arow">
+<span class="app agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">Cursor</p><p class="t-caption ink2 trunc">Working for 1 h 15 min</p></div>
+<div style="min-width: 0"><p class="t-body trunc">storefront-web</p><p class="t-caption ink2 trunc">6 services · sent 1.1 MB</p></div>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+<h3 class="lbl" style="padding: 12px 16px 8px; border-top: 1px solid var(--line)">Bots</h3>
+<div class="arow">
+<span class="app agent">OC<span class="bdg"><i class="g loop"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">OpenClaw</p><p class="t-caption ink2 trunc">Always on · 19 days</p></div>
+<div style="min-width: 0"><p class="t-body trunc">9 services · sent 640 KB</p><p class="t-caption ink2 trunc">Last active 03:10</p></div>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+</section>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1940,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B4 Activity at 4×</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.r4{grid-template-columns:68px 124px minmax(0,1fr) 200px 60px 68px 92px}
+.r4.ev{min-height:36px}
+.r4 .who{display:flex;align-items:center;gap:6px;min-width:0}
+.r4 .dst{display:flex;flex-direction:column;min-width:0}
+</style>
+</helmet>
+<div class="sight light wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Activity</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button type="button"><span class="m1"></span>1×</button><button class="on" type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 12px">
+
+<div class="seg" role="group" aria-label="Show" style="align-self: flex-start">
+<button class="on" type="button">All</button>
+<button type="button">Agents</button>
+<button type="button">New</button>
+<button type="button">Held and stopped</button>
+</div>
+
+<section class="card" aria-label="Activity table" style="flex: none; overflow: hidden">
+<div class="tr th r4">
+<span style="display: flex; align-items: center; gap: 4px">Time<i class="g chev down z10"></i></span>
+<span>Actor</span>
+<span>What happened</span>
+<span>Destination</span>
+<span style="text-align: right">Sent</span>
+<span style="text-align: right">Received</span>
+<span>Verdict</span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">10:01:12</span>
+<span class="who"><span class="app agent s20">CC</span><span class="t-body trunc">Claude Code</span></span>
+<span class="t-body trunc">Talking to Anthropic</span>
+<span class="dst"><span class="t-body trunc">Anthropic</span><span class="t-data-s ink3 trunc">api.anthropic.com</span></span>
+<span class="num">12 KB</span>
+<span class="num">86 KB</span>
+<span><span class="chip"><i class="g check"></i>In scope</span></span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">09:58:40</span>
+<span class="who"><span class="app agent s20">Cu</span><span class="t-body trunc">Cursor</span></span>
+<span class="t-body trunc">Received data from GitHub</span>
+<span class="dst"><span class="t-body trunc">GitHub</span><span class="t-data-s ink3 trunc">objects.githubusercontent.com</span></span>
+<span class="num">4 KB</span>
+<span class="num">4.1 MB</span>
+<span><span class="chip"><i class="g check"></i>In scope</span></span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">09:40:07</span>
+<span class="who"><span class="app agent s20">CC</span><span class="t-body trunc">Claude Code</span></span>
+<span class="t-body trunc">Tried to send 1.2 MB, kept stopped by you</span>
+<span class="dst"><span class="t-body trunc">Not recognized</span><span class="t-data-s ink3 trunc">files.drop-example.net</span></span>
+<span class="num">0</span>
+<span class="num">0</span>
+<span><span class="chip danger"><i class="g stop"></i>Stopped</span></span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">09:39:55</span>
+<span class="who"><span class="app agent s20">CC</span><span class="t-body trunc">Claude Code</span></span>
+<span class="t-body trunc">Read your AWS credentials file</span>
+<span class="dst"><span class="t-body trunc">This Mac</span><span class="t-data-s ink3 trunc">~/.aws/credentials</span></span>
+<span class="num ink3">—</span>
+<span class="num ink3">—</span>
+<span class="t-caption ink3">Not a connection</span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">09:31:18</span>
+<span class="who"><span class="app agent s20">CC</span><span class="t-body trunc">Claude Code</span></span>
+<span class="t-body trunc">Sent data to GitHub</span>
+<span class="dst"><span class="t-body trunc">GitHub</span><span class="t-data-s ink3 trunc">github.com</span></span>
+<span class="num">2.1 MB</span>
+<span class="num">38 KB</span>
+<span><span class="chip"><i class="g check"></i>In scope</span></span>
+</div>
+
+<div class="tr r4 ev sel">
+<span class="t-data-s ink2">09:26:03</span>
+<span class="who"><span class="app agent s20" style="background: var(--surface-1)">CC</span><span class="t-body trunc">Claude Code</span></span>
+<span class="t-body trunc">A tool it ran (<span class="t-data-s">npx</span>) made first contact</span>
+<span class="dst"><span class="t-body trunc">Toolchain telemetry</span><span class="t-data-s ink2 trunc">telemetry.toolchain-example.io</span></span>
+<span class="num">8 KB</span>
+<span class="num">2 KB</span>
+<span><span class="chip notice"><i class="g note"></i>New</span></span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">09:14:02</span>
+<span class="who"><span class="app agent s20">CC</span><span class="t-body trunc">Claude Code</span></span>
+<span class="t-body trunc">Installed 38 packages · 41 connections</span>
+<span class="dst"><span class="t-body trunc">npm</span><span class="t-data-s ink3 trunc">registry.npmjs.org</span></span>
+<span class="num">120 KB</span>
+<span class="num">38 MB</span>
+<span><span class="chip"><i class="g check"></i>In scope</span></span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">09:12:20</span>
+<span class="who"><span class="app agent s20">CC</span><span class="t-body trunc">Claude Code</span></span>
+<span class="t-body trunc">Started working in acme-api</span>
+<span class="t-body ink3">—</span>
+<span class="num ink3">—</span>
+<span class="num ink3">—</span>
+<span class="t-caption ink3">Not a connection</span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">09:02:00</span>
+<span class="who"><span class="app s20">Zo</span><span class="t-body trunc">Zoom</span></span>
+<span class="t-body trunc">Used your microphone for 43 min</span>
+<span class="dst"><span class="t-body trunc">This Mac</span><span class="t-caption ink3 trunc">Microphone · granted 12 Mar</span></span>
+<span class="num ink3">—</span>
+<span class="num ink3">—</span>
+<span class="t-caption ink3">Not a connection</span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">08:47:31</span>
+<span class="who"><span class="app agent s20">Cu</span><span class="t-body trunc">Cursor</span></span>
+<span class="t-body trunc">Started working in storefront-web</span>
+<span class="t-body ink3">—</span>
+<span class="num ink3">—</span>
+<span class="num ink3">—</span>
+<span class="t-caption ink3">Not a connection</span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">08:31:09</span>
+<span class="who"><span class="app agent s20">Cx</span><span class="t-body trunc">Codex</span></span>
+<span class="t-body trunc">Tried to reach an address outside its scope</span>
+<span class="dst"><span class="t-body trunc">Not recognized</span><span class="t-data-s ink3 trunc">203.0.113.42</span></span>
+<span class="num">0</span>
+<span class="num">0</span>
+<span><span class="chip danger"><i class="g stop"></i>Stopped</span></span>
+</div>
+
+<div class="tr r4 ev">
+<span class="t-data-s ink2">03:10:44</span>
+<span class="who"><span class="app agent s20">OC</span><span class="t-body trunc">OpenClaw</span></span>
+<span class="t-body trunc">Checked Gmail, sent 2 messages</span>
+<span class="dst"><span class="t-body trunc">Gmail, Telegram</span><span class="t-data-s ink3 trunc">imap.gmail.com, api.telegram.org</span></span>
+<span class="num">14 KB</span>
+<span class="num">210 KB</span>
+<span><span class="chip"><i class="g check"></i>In scope</span></span>
+</div>
+</section>
+
+<section class="card" aria-label="Selected event" style="flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 12px 16px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-strong trunc" style="flex: 1; margin-left: 4px">New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time.</p>
+<button class="btn" type="button">Add to scope</button>
+<button class="btn" type="button">Stop</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 24px">
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3">Who</span><span class="t-body trunc">Claude Code · acme-api</span></div>
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3">Tool</span><span class="t-data">npx</span></div>
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3">Host</span><span class="t-data trunc">telemetry.toolchain-example.io</span></div>
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3">Port</span><span class="t-data">443 · encrypted</span></div>
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3">First seen</span><span class="t-body trunc">New · first seen 09:26</span></div>
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3">Sent</span><span class="t-data">8 KB</span></div>
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3">Received</span><span class="t-data">2 KB</span></div>
+<div style="display: flex; flex-direction: column; min-width: 0"><span class="t-caption ink3" style="display: flex; align-items: center; gap: 6px">Verdict<button class="q" type="button" aria-label="What is New?">?</button></span><span class="t-body c-notice" style="display: flex; align-items: center; gap: 6px"><i class="g note"></i>New: noted, waiting in review</span></div>
+</div>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1220,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

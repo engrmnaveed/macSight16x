@@ -1,0 +1,899 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1520,
+      "h": 1100,
+      "title": "00 — Foundations",
+      "page": "start"
+    },
+    {
+      "file": "S1-Depth-study.dc.html",
+      "x": 1600,
+      "y": 0,
+      "w": 1520,
+      "h": 900,
+      "title": "S1 — Depth study",
+      "page": "start"
+    },
+    {
+      "file": "P13-Core-flow-prototype.dc.html",
+      "x": 0,
+      "y": 1220,
+      "w": 1280,
+      "h": 880,
+      "title": "P13 — Core flow prototype",
+      "page": "start",
+      "is_interactive": true
+    },
+    {
+      "file": "A0-Menu-bar-directions.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1840,
+      "h": 500,
+      "title": "A0 — Menu bar item, three directions",
+      "page": "menubar"
+    },
+    {
+      "file": "A1-Meter-states.dc.html",
+      "x": 0,
+      "y": 620,
+      "w": 1520,
+      "h": 760,
+      "title": "A1 — Meter states",
+      "page": "menubar"
+    },
+    {
+      "file": "A2-Separate-items.dc.html",
+      "x": 1920,
+      "y": 0,
+      "w": 1520,
+      "h": 560,
+      "title": "A2 — Separate items",
+      "page": "menubar"
+    },
+    {
+      "file": "A3-Glance-calm.dc.html",
+      "x": 0,
+      "y": 1500,
+      "w": 880,
+      "h": 600,
+      "title": "A3 — Glance, calm",
+      "page": "menubar",
+      "is_interactive": true
+    },
+    {
+      "file": "A4-Glance-needs-you.dc.html",
+      "x": 960,
+      "y": 1500,
+      "w": 880,
+      "h": 720,
+      "title": "A4 — Glance, needs you",
+      "page": "menubar"
+    },
+    {
+      "file": "A5-Glance-first-run.dc.html",
+      "x": 1920,
+      "y": 1500,
+      "w": 880,
+      "h": 480,
+      "title": "A5 — Glance, first run",
+      "page": "menubar"
+    },
+    {
+      "file": "A6a-Glance-paused.dc.html",
+      "x": 2880,
+      "y": 1500,
+      "w": 880,
+      "h": 640,
+      "title": "A6 — Glance, paused",
+      "page": "menubar"
+    },
+    {
+      "file": "A6b-Glance-protection-off.dc.html",
+      "x": 3840,
+      "y": 1500,
+      "w": 880,
+      "h": 480,
+      "title": "A6 — Glance, protection off",
+      "page": "menubar"
+    },
+    {
+      "file": "A7a-CPU-dropdown.dc.html",
+      "x": 0,
+      "y": 2340,
+      "w": 880,
+      "h": 720,
+      "title": "A7a — CPU",
+      "page": "menubar"
+    },
+    {
+      "file": "A7b-Memory-dropdown.dc.html",
+      "x": 960,
+      "y": 2340,
+      "w": 440,
+      "h": 720,
+      "title": "A7b — Memory",
+      "page": "menubar"
+    },
+    {
+      "file": "A7c-Network-dropdown.dc.html",
+      "x": 1480,
+      "y": 2340,
+      "w": 440,
+      "h": 720,
+      "title": "A7c — Network",
+      "page": "menubar"
+    },
+    {
+      "file": "A7d-Disk-dropdown.dc.html",
+      "x": 2000,
+      "y": 2340,
+      "w": 440,
+      "h": 720,
+      "title": "A7d — Disk",
+      "page": "menubar"
+    },
+    {
+      "file": "A7e-Battery-dropdown.dc.html",
+      "x": 2520,
+      "y": 2340,
+      "w": 440,
+      "h": 720,
+      "title": "A7e — Battery",
+      "page": "menubar"
+    },
+    {
+      "file": "A7f-Sensors-dropdown.dc.html",
+      "x": 3040,
+      "y": 2340,
+      "w": 440,
+      "h": 720,
+      "title": "A7f — Sensors",
+      "page": "menubar"
+    },
+    {
+      "file": "B2-Now-needs-you.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 2440,
+      "h": 800,
+      "title": "B2 — Now, needs you",
+      "page": "window"
+    },
+    {
+      "file": "B7-Agent-session-1x.dc.html",
+      "x": 0,
+      "y": 920,
+      "w": 2440,
+      "h": 800,
+      "title": "B7 — Agent session at 1×",
+      "page": "window"
+    },
+    {
+      "file": "B10-Connection-inspector-16x.dc.html",
+      "x": 2520,
+      "y": 0,
+      "w": 1220,
+      "h": 800,
+      "title": "B10 — Connection inspector at 16×",
+      "page": "window"
+    },
+    {
+      "file": "B1-Now-calm.dc.html",
+      "x": 0,
+      "y": 1840,
+      "w": 2440,
+      "h": 800,
+      "title": "B1 — Now, calm",
+      "page": "window"
+    },
+    {
+      "file": "B3-Activity-1x.dc.html",
+      "x": 0,
+      "y": 2760,
+      "w": 2440,
+      "h": 800,
+      "title": "B3 — Activity at 1×",
+      "page": "window"
+    },
+    {
+      "file": "B4-Activity-4x.dc.html",
+      "x": 2520,
+      "y": 2760,
+      "w": 1220,
+      "h": 800,
+      "title": "B4 — Activity at 4×",
+      "page": "window"
+    },
+    {
+      "file": "B5-Activity-16x.dc.html",
+      "x": 3820,
+      "y": 2760,
+      "w": 1220,
+      "h": 800,
+      "title": "B5 — Activity at 16×",
+      "page": "window"
+    },
+    {
+      "file": "B6-Agents.dc.html",
+      "x": 0,
+      "y": 3680,
+      "w": 2440,
+      "h": 800,
+      "title": "B6 — Agents",
+      "page": "window"
+    },
+    {
+      "file": "B8-Agent-session-4x.dc.html",
+      "x": 2520,
+      "y": 3680,
+      "w": 1220,
+      "h": 800,
+      "title": "B8 — Agent session at 4×",
+      "page": "window"
+    },
+    {
+      "file": "B9-Network-destinations.dc.html",
+      "x": 0,
+      "y": 4600,
+      "w": 2440,
+      "h": 800,
+      "title": "B9 — Network, destinations",
+      "page": "window"
+    },
+    {
+      "file": "B11-Capture-16x.dc.html",
+      "x": 2520,
+      "y": 4600,
+      "w": 1220,
+      "h": 800,
+      "title": "B11 — Capture at 16×",
+      "page": "window"
+    },
+    {
+      "file": "B12-Access.dc.html",
+      "x": 0,
+      "y": 5520,
+      "w": 2440,
+      "h": 800,
+      "title": "B12 — Access",
+      "page": "window"
+    },
+    {
+      "file": "B13-Exposure-detail.dc.html",
+      "x": 2520,
+      "y": 5520,
+      "w": 1220,
+      "h": 800,
+      "title": "B13 — Exposure detail",
+      "page": "window"
+    },
+    {
+      "file": "B14-Scopes-and-review.dc.html",
+      "x": 0,
+      "y": 6440,
+      "w": 2440,
+      "h": 800,
+      "title": "B14 — Scopes and review",
+      "page": "window"
+    },
+    {
+      "file": "B15-Scope-editor.dc.html",
+      "x": 2520,
+      "y": 6440,
+      "w": 1220,
+      "h": 800,
+      "title": "B15 — Scope editor",
+      "page": "window"
+    },
+    {
+      "file": "B16-System.dc.html",
+      "x": 0,
+      "y": 7360,
+      "w": 2440,
+      "h": 800,
+      "title": "B16 — System",
+      "page": "window"
+    },
+    {
+      "file": "B17-CPU-detail.dc.html",
+      "x": 2520,
+      "y": 7360,
+      "w": 1220,
+      "h": 800,
+      "title": "B17 — CPU detail",
+      "page": "window"
+    },
+    {
+      "file": "B18-Permission-detail.dc.html",
+      "x": 0,
+      "y": 8280,
+      "w": 2440,
+      "h": 800,
+      "title": "B18 — Permission detail",
+      "page": "window"
+    },
+    {
+      "file": "C1a-Hold-prompt.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1040,
+      "h": 600,
+      "title": "C1 alt a — Hold prompt, by the book (not chosen)",
+      "page": "moments"
+    },
+    {
+      "file": "C1b-Hold-prompt.dc.html",
+      "x": 1120,
+      "y": 0,
+      "w": 1040,
+      "h": 600,
+      "title": "C1 — Hold prompt (approved: sentence first)",
+      "page": "moments"
+    },
+    {
+      "file": "C1c-Hold-prompt.dc.html",
+      "x": 2240,
+      "y": 0,
+      "w": 1040,
+      "h": 600,
+      "title": "C1 alt c — Hold prompt, path (not chosen)",
+      "page": "moments"
+    },
+    {
+      "file": "C2-Notifications.dc.html",
+      "x": 0,
+      "y": 1400,
+      "w": 1040,
+      "h": 440,
+      "title": "C2 — Notifications",
+      "page": "moments"
+    },
+    {
+      "file": "C3-Daily-digest.dc.html",
+      "x": 1120,
+      "y": 1400,
+      "w": 1220,
+      "h": 800,
+      "title": "C3 — Daily digest",
+      "page": "moments"
+    },
+    {
+      "file": "C4-Paused.dc.html",
+      "x": 2420,
+      "y": 1400,
+      "w": 1220,
+      "h": 800,
+      "title": "C4 — Paused state",
+      "page": "moments"
+    },
+    {
+      "file": "C5-Classify-agent.dc.html",
+      "x": 3720,
+      "y": 1400,
+      "w": 1220,
+      "h": 800,
+      "title": "C5 — Classify a possible agent",
+      "page": "moments"
+    },
+    {
+      "file": "C6-Protection-problem.dc.html",
+      "x": 0,
+      "y": 2320,
+      "w": 2440,
+      "h": 800,
+      "title": "C6 — Protection problem",
+      "page": "moments"
+    },
+    {
+      "file": "D1-Welcome.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 600,
+      "title": "D1 — Welcome",
+      "page": "onboarding"
+    },
+    {
+      "file": "D2-Vitals-are-live.dc.html",
+      "x": 880,
+      "y": 0,
+      "w": 800,
+      "h": 600,
+      "title": "D2 — Vitals are live",
+      "page": "onboarding"
+    },
+    {
+      "file": "D3-See-connections.dc.html",
+      "x": 1760,
+      "y": 0,
+      "w": 800,
+      "h": 600,
+      "title": "D3 — See connections",
+      "page": "onboarding"
+    },
+    {
+      "file": "D4-Learning.dc.html",
+      "x": 2640,
+      "y": 0,
+      "w": 800,
+      "h": 600,
+      "title": "D4 — Learning",
+      "page": "onboarding"
+    },
+    {
+      "file": "D5-Meet-your-agents.dc.html",
+      "x": 3520,
+      "y": 0,
+      "w": 800,
+      "h": 600,
+      "title": "D5 — Meet your agents",
+      "page": "onboarding"
+    },
+    {
+      "file": "D6-Done.dc.html",
+      "x": 4400,
+      "y": 0,
+      "w": 800,
+      "h": 600,
+      "title": "D6 — Done",
+      "page": "onboarding"
+    },
+    {
+      "file": "D7-Recording-helper.dc.html",
+      "x": 0,
+      "y": 720,
+      "w": 800,
+      "h": 600,
+      "title": "D7 — Recording helper",
+      "page": "onboarding"
+    },
+    {
+      "file": "D8-File-insights.dc.html",
+      "x": 880,
+      "y": 720,
+      "w": 800,
+      "h": 600,
+      "title": "D8 — File insights",
+      "page": "onboarding"
+    },
+    {
+      "file": "E1-General.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 640,
+      "title": "E1 — General",
+      "page": "settings"
+    },
+    {
+      "file": "E2-Menu-bar.dc.html",
+      "x": 880,
+      "y": 0,
+      "w": 800,
+      "h": 640,
+      "title": "E2 — Menu bar",
+      "page": "settings"
+    },
+    {
+      "file": "E3-Notifications.dc.html",
+      "x": 1760,
+      "y": 0,
+      "w": 800,
+      "h": 640,
+      "title": "E3 — Notifications",
+      "page": "settings"
+    },
+    {
+      "file": "E4-Protection.dc.html",
+      "x": 0,
+      "y": 760,
+      "w": 800,
+      "h": 640,
+      "title": "E4 — Protection",
+      "page": "settings"
+    },
+    {
+      "file": "E5-Privacy-and-data.dc.html",
+      "x": 880,
+      "y": 760,
+      "w": 800,
+      "h": 640,
+      "title": "E5 — Privacy and data",
+      "page": "settings"
+    },
+    {
+      "file": "E6-Advanced.dc.html",
+      "x": 1760,
+      "y": 760,
+      "w": 800,
+      "h": 640,
+      "title": "E6 — Advanced",
+      "page": "settings"
+    },
+    {
+      "file": "F1-Glance-states.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 2360,
+      "h": 640,
+      "title": "F1 — Glance states",
+      "page": "states"
+    },
+    {
+      "file": "F2-Activity-states.dc.html",
+      "x": 0,
+      "y": 760,
+      "w": 1940,
+      "h": 920,
+      "title": "F2 — Activity states",
+      "page": "states"
+    },
+    {
+      "file": "F3-Agents-states.dc.html",
+      "x": 2020,
+      "y": 760,
+      "w": 1940,
+      "h": 920,
+      "title": "F3 — Agents states",
+      "page": "states"
+    },
+    {
+      "file": "F4-Network-states.dc.html",
+      "x": 0,
+      "y": 1800,
+      "w": 1940,
+      "h": 920,
+      "title": "F4 — Network states",
+      "page": "states"
+    },
+    {
+      "file": "F5-Access-states.dc.html",
+      "x": 2020,
+      "y": 1800,
+      "w": 1940,
+      "h": 920,
+      "title": "F5 — Access states",
+      "page": "states"
+    },
+    {
+      "file": "F6-Scopes-states.dc.html",
+      "x": 0,
+      "y": 2840,
+      "w": 1940,
+      "h": 920,
+      "title": "F6 — Scopes states",
+      "page": "states"
+    },
+    {
+      "file": "F7-System-states.dc.html",
+      "x": 2020,
+      "y": 2840,
+      "w": 1940,
+      "h": 920,
+      "title": "F7 — System states",
+      "page": "states"
+    },
+    {
+      "file": "X1-Glance-extremes.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 2640,
+      "h": 600,
+      "title": "X1 — Glance: glass clear, tinted, Increase Contrast",
+      "page": "extremes"
+    },
+    {
+      "file": "X2-Window-chrome-extremes.dc.html",
+      "x": 0,
+      "y": 720,
+      "w": 3660,
+      "h": 800,
+      "title": "X2 — Now: glass clear, tinted, Increase Contrast",
+      "page": "extremes"
+    },
+    {
+      "file": "X3-Session-increase-contrast.dc.html",
+      "x": 0,
+      "y": 1640,
+      "w": 2440,
+      "h": 800,
+      "title": "X3 — Agent session with Increase Contrast",
+      "page": "extremes"
+    },
+    {
+      "file": "X4-Activity-ten-thousand-rows.dc.html",
+      "x": 2520,
+      "y": 1640,
+      "w": 1220,
+      "h": 800,
+      "title": "X4 — Activity at 16×, ten thousand rows",
+      "page": "extremes"
+    },
+    {
+      "file": "X5-Network-ten-thousand-rows.dc.html",
+      "x": 3820,
+      "y": 1640,
+      "w": 1220,
+      "h": 800,
+      "title": "X5 — Network, ten thousand rows",
+      "page": "extremes"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "n_found",
+      "x": -520,
+      "y": 0,
+      "w": 440,
+      "text": "00 Foundations: decisions\n\n• Accent is never a button colour. It means agent, bot or the current selection. The prominent button is ink-filled.\n• Depth dial glyphs: one cell, four cells, sixteen cells. The 16× glyph is the mark.\n• App tiles are monogram placeholders for each app's real icon. Glyphs stand in for SF Symbols.\n• Not tokens: glass tints, wallpapers and window controls. The build uses the system's own materials.\n• All values are tokens.json v1, unchanged. Shared styles live in sight.css.",
+      "page": "start"
+    },
+    {
+      "id": "n_s1",
+      "x": 3200,
+      "y": 0,
+      "w": 440,
+      "text": "S1 Depth study: decisions\n\n• The 36 px sentence row never moves. Each depth adds detail under it at the same left edge.\n• At 16×, fields that are the same for all 41 connections (process, host, TLS, rule) sit above the table instead of repeating in columns.\n• Motion: the row's bottom edge drops and detail fades in over about 200 ms, no bounce. Reduce Motion: cut.\n• The five connection rows are invented sample values.",
+      "page": "start"
+    },
+    {
+      "id": "n_p13",
+      "x": -520,
+      "y": 1220,
+      "w": 440,
+      "text": "P13 Prototype: press Play\n\nMenu bar → Glance → hold → Keep stopped → session → dial 1×, 4×, 16× → Inspect.\n\n• One list, one order, three depths. Rows change in place.\n• Turning the dial closes the inspector, because the inspector is a 16× surface.\n• Not showable in HTML: the hold panel must not take keyboard focus and has no default button.\n• The 10-second stopped octagon in the menu bar is skipped; the meter goes straight to review waiting.\n• Allow once, Allow for this session and Undo do nothing here.\n• Tweak: theme, dark or light.",
+      "page": "start"
+    },
+    {
+      "id": "n_a0",
+      "x": -520,
+      "y": 0,
+      "w": 440,
+      "text": "A0 to A1: direction c, approved 3 Dec 2026\n\nAt true size one cell is 3 px. A ring, an octagon and a square can't be told apart at that size, and on a light bar the warn colour is close to black. Direction a ends up relying on colour. Direction b has no shape to change at all.\n\nDirection c fuses the bottom-right four cells into one 7 px glyph. The pause is exactly two cell columns, so it stays on the pixel grid.\n\nCost: while a signal shows, the network and agents rows show two cells each.\n\nThis departs from screen-spec A1. Still to do in the build: look at it in a real menu bar at 1× and 2× scale.",
+      "page": "menubar"
+    },
+    {
+      "id": "n_a1",
+      "x": 1600,
+      "y": 620,
+      "w": 440,
+      "text": "A1: other departures and behaviour\n\n• Protection off: one slash across the whole mark. A diagonal through a 15 × 3 px row does not read as a slash.\n• The recording dot is template colour. Colour stays reserved for the signal.\n• Held pulses once when it appears, then holds still.\n• Stopped shows for 10 seconds, then becomes review waiting.\n• Calm levels in every mock-up: CPU 23% is 1 cell, memory 61% at normal pressure is 2, network 2, agents 3 (2 agents and 1 bot).",
+      "page": "menubar"
+    },
+    {
+      "id": "n_glance",
+      "x": -520,
+      "y": 1500,
+      "w": 440,
+      "text": "A3 and A4 Glance: decisions\n\n• Glass is a 6 px rim. Everything a person reads sits on a solid surface. Tweak: glass clear or tinted.\n• Rows: the project sits beside the name, the sentence below it. The spec's one-line sentence truncates at 360 px.\n• Two-line actor rows are 44 px. Proposed new token: size-row-2, 44px.\n• A3 has no status colour. Sparklines are neutral for the Mac, accent for agents and bots.\n• A3 is live: the first row's chevron expands in place to 4×. Hover a row for Pause.\n• A4 is about 640 px tall, the popover's limit. One more row and the middle scrolls.\n• Hold screens are set at 09:40, calm screens at 10:02.",
+      "page": "menubar"
+    },
+    {
+      "id": "n_b2",
+      "x": -520,
+      "y": 0,
+      "w": 440,
+      "text": "B2 Now, needs you: decisions\n\n• The hold card is full width under the sentence. Keep stopped is ink-filled. No default button.\n• The lower area is two columns (Working now, Since you last looked) so nothing clips at 760 px. The spec stacks them.\n• Flow sketch: line thickness by data, names only, built from placed elements.\n• Text links are ink with an underline, to keep accent for agents and selection.\n• Invented for the mock-up: Cursor's and OpenClaw's top services.",
+      "page": "window"
+    },
+    {
+      "id": "n_b7",
+      "x": -520,
+      "y": 920,
+      "w": 440,
+      "text": "B7 Agent session at 1×: decisions\n\n• Timeline lanes: command density bands (not 212 ticks), network bars sized by data, file markers. In-scope is neutral. Only New and Stopped carry colour, each with glyph and word.\n• Talked to is one ledger with a category column and one amount per row. A host name appears only for the unrecognized one.\n• The file-insights-off form of the Files lane is the dashed strip inside the card.\n• Not shown: the hover sentence follows the pointer; dragging selects a range and filters everything below.\n• Invented: resources at CPU 9%, memory 1.4 GB.",
+      "page": "window"
+    },
+    {
+      "id": "n_b10",
+      "x": 3820,
+      "y": 0,
+      "w": 440,
+      "text": "B10 Inspector at 16×: decisions and one open question\n\n• 640 px pane with two-column sections, so Decision stays above the fold. Actions are pinned at the bottom.\n• Open question for engineering: what is known at hold time? A certificate and a TLS version mean the handshake ran, so 'before any data left' needs an exact definition. The frame says 11 packets, setup only.\n• Signal weights (0.46, 0.31, 0.23) are invented. Real ones must come from the scoring and must never read as a threat score.\n• Rate chart and the Stop action are left out.\n• The '?' buttons are drawn at 16 px and need a 28 px hit area.",
+      "page": "window"
+    },
+    {
+      "id": "n_c1",
+      "x": 0,
+      "y": 720,
+      "w": 440,
+      "text": "C1 Hold prompt: sentence first, approved 3 Dec 2026\n\nThe middle artboard is the hold prompt. The other two are kept as the record of what was considered.\n\n• One title-size sentence, then each choice says what happens next.\n• Keep stopped is first and ink-filled. Nothing is accent except the agent.\n• No default button, and the panel must not take keyboard focus (not showable here).\n• Signals run strongest first: credentials read, upload size, new destination.\n• The countdown appears once, in the strip.",
+      "page": "moments"
+    },
+    {
+      "id": "n_a2",
+      "x": 3520,
+      "y": 0,
+      "w": 440,
+      "text": "A2 Separate items\n\n• Each optional item in two styles: compact text and mini graph. The three-letter tags are the only all-caps in the product.\n• The top strip is a 13-inch bar (1470 pt) with all seven on. The dashed line marks where macOS 27 starts hiding items, which is why one combined item is the default.\n• The Agents item is the only accent in the bar.\n• Not shown: drag to reorder (Settings, E2).",
+      "page": "menubar"
+    },
+    {
+      "id": "n_a56",
+      "x": 4800,
+      "y": 1500,
+      "w": 440,
+      "text": "A5 and A6: Glance without protection, or paused\n\n• A5 first run: no mode pill and no empty lists. One quiet block asks for network visibility after the vitals have shown their value.\n• A6 paused: neutral banner and neutral Paused chips, no warn colour, because pausing is the person's own choice. Each row and the footer offer Resume.\n• A6 protection off: the meter is dimmed with one slash, and one sentence says what is not being watched.\n• Not shown: Resume restores everything in one click.",
+      "page": "menubar"
+    },
+    {
+      "id": "n_a7",
+      "x": -520,
+      "y": 2340,
+      "w": 440,
+      "text": "A7a to A7f Metric dropdowns\n\n• One structure for all six: value, history with a 1 h / 24 h / 7 d switch, breakdown, then top users by actor. One actor is open to show its processes; an agent's tools sit under the agent.\n• No status colour anywhere. Chart series differ by dash as well as colour. Whole-Mac lines are neutral.\n• Health is a neutral check and the word Good, never a green wash.\n• Network: the public address stays hidden until asked.\n• Each popover stays under 640 px.\n• Invented: per-process splits, energy impact numbers, the Backup volume, Bluetooth devices, chart shapes.",
+      "page": "menubar"
+    },
+    {
+      "id": "n_b1",
+      "x": -520,
+      "y": 1840,
+      "w": 440,
+      "text": "B1 Now, calm\n\n• The calm exemplar: no Scopes count, no status colour, calm meter. Fine is shown by absence and one sentence.\n• Same layout as B2 with the hold card's room given back: three Working now rows with flow sketches, five feed lines, vitals as hairline tiles.\n• Not shown: rows open the agent's session; the feed updates in place.\n• Invented: Cursor's and OpenClaw's top services and amounts.",
+      "page": "window"
+    },
+    {
+      "id": "n_b345",
+      "x": -520,
+      "y": 2760,
+      "w": 440,
+      "text": "B3, B4, B5 Activity at three depths\n\n• B3 (1×): a feed of sentences grouped by time; bursts are one line with a count. Only New and Stopped carry colour, with glyph and word. The 09:40 line reads as resolved: You kept it stopped.\n• B4 (4×): the same events as a 28 px table, host under the service name, one row selected with a detail strip.\n• B5 (16×): connections in mono. Time and Actor stay pinned, the other ten columns scroll sideways. The filter is the expert syntax with completion open. Record is offered for the filtered set. The right pane is a compact B10 that links to the full inspector.\n• Invented: millisecond times, sizes and durations.",
+      "page": "window"
+    },
+    {
+      "id": "n_b68",
+      "x": -520,
+      "y": 3680,
+      "w": 440,
+      "text": "B6 Agents and B8 session at 4×\n\n• B6: one surface, two groups, 56 px two-line rows with a visible Pause. Time active is folded into the state line. OpenClaw's exposure shows as a warn triangle plus neutral words. aider sits last as a Possible agent.\n• B8: the same page as B7 seen closer. The timeline shrinks to one strip; lists become tables in B7's order. Helpers are labelled Tools it ran and Connected tools (MCP servers). No Files lane.\n• Not shown: disclosure rows expand in place; sorting; scrolling.\n• Invented: command rows and durations, services-allowed counts, active times.",
+      "page": "window"
+    },
+    {
+      "id": "n_b911",
+      "x": -520,
+      "y": 4600,
+      "w": 440,
+      "text": "B9 Network and B11 Capture\n\n• B9: one ledger with categories as a left column, so twelve rows fit. In-scope is neutral. GitHub is opened in place to 4×. Unrecognized shows the host, because the name is all we know. The By actor view is not drawn.\n• B11: recording state (dot plus word, in danger tint), elapsed time and Stop sit in the toolbar. Three panes: packets with a plain-words Explain column, layers, bytes. The selection is the only accent. One line says encrypted data stays unreadable.\n• Not shown: the list follows the newest packet until one is selected; panes scroll on their own.\n• Invented: owners, totals, the hex dump, 2,114 packets.",
+      "page": "window"
+    },
+    {
+      "id": "n_b1213",
+      "x": -520,
+      "y": 5520,
+      "w": 440,
+      "text": "B12 Access and B13 Exposure\n\n• B12: summary sentence, an in-page index, then sections two-up so Permissions starts above the fold. Key values are never shown. Permissions are sorted worth-a-look first (Loom unused for 90 days, Terminal with the agents that inherit through it, Zoom). Coverage marks are neutral: Sees use or Grant only.\n• B13: two diagrams, this Mac only against any device on your network. The current one is marked by outline, label and lines, not colour alone. Limit to this Mac is guidance, because Sight cannot change another program's settings.\n• No pictograms for camera, screen or microphone.\n• Invented: last-read times, recent connections, the OpenClaw steps.",
+      "page": "window"
+    },
+    {
+      "id": "n_b1415",
+      "x": -520,
+      "y": 6440,
+      "w": 440,
+      "text": "B14 Scopes and B15 Scope editor\n\n• B14: mode as three tiles (Guard carries the selection). Review is grouped by actor with batch actions and no primary button. The Undo bar is shown as the state after an action.\n• B15 is a full pane, not a sheet: changes apply at once and history gives undo. May reach reads as a guest list of names with switches. The try-it field answers in plain words.\n• A line explains that programs on this Mac are not on the list, which reconciles 11 allowed with 12 in scope.\n• Not shown: live try-it answer, Rules expanding.\n• Invented: extra services in the list, preset sentences, history lines.",
+      "page": "window"
+    },
+    {
+      "id": "n_b1617",
+      "x": -520,
+      "y": 7360,
+      "w": 440,
+      "text": "B16 System and B17 CPU detail\n\n• B16: seven panels in three columns sharing one range control. The chart leads and the number sits beside the title, so it does not read as a wall of big numbers. Top users are by actor. Reflows to two columns at 960 px.\n• B17 (16×): per-core bars in Performance and Efficiency groups, user and system history with dash as the second cue, then top users at 4× with Claude Code opened to its processes.\n• Whole-Mac lines are neutral; nothing here uses a status colour.\n• Invented: per-core values, energy impact, thread counts, process counts.",
+      "page": "window"
+    },
+    {
+      "id": "n_b18",
+      "x": -520,
+      "y": 8280,
+      "w": 440,
+      "text": "B18 Permission detail: after the grant\n\n• One app, three questions: what it was given, what it did with it, where it talks.\n• Granted rows carry plain words, a coverage mark and Revoke in System Settings. Sight never says it granted or allows anything.\n• Not visible is a designed state: the Screen recording lane is a dashed strip, repeated as its own block with one sentence.\n• Set a scope sits in the header, so there is no separate Actions section.\n• Not shown: hover on a bar gives the exact session; 4× adds times, paths and hosts.\n• Invented: Monday and Tuesday session lengths, Zoom's services.",
+      "page": "window"
+    },
+    {
+      "id": "n_c2345",
+      "x": -520,
+      "y": 1400,
+      "w": 440,
+      "text": "C2 to C5\n\n• C2 Notifications: exact copy from the copy guide. Drawn by macOS, shown here as a stand-in. Only the hold has actions, at equal weight.\n• C3 Daily digest: a 600 px note inside the window, one paragraph per actor, then New and Stopped side by side.\n• C4 Paused: neutral banner with Resume, toolbar button active, Also freeze their programs off by default. Per-row Resume is an addition to the spec.\n• C5 Classify: a sheet with four choices, each with its consequence, none pre-selected. Escape behaves as Ask me later.\n• Invented: Paused at 10:02 lines, the freeze caption.",
+      "page": "moments"
+    },
+    {
+      "id": "n_c6",
+      "x": -520,
+      "y": 2320,
+      "w": 440,
+      "text": "C6 Protection problem\n\n• Status sentence first, then one danger block with glyph and label: what happened, Your internet may pause for a moment, Restart protection (ink-filled) and Turn off for now.\n• Vitals keep working below it, and the agents area says once that connections aren't being watched.\n• No fear wording.\n• Not shown: restart progress and the return to calm.\n• Invented: failure time 10:01.",
+      "page": "moments"
+    },
+    {
+      "id": "n_d",
+      "x": -520,
+      "y": 0,
+      "w": 440,
+      "text": "D1 to D6 Onboarding\n\n• Each permission is asked only after the screen before it has shown the value: vitals work first (D2), then network protection (D3).\n• D3 never imitates a macOS prompt. Dashed boxes mark where system screenshots go, and the copy says macOS decides and it can be turned off again.\n• D4: seven days of Watch; Sight asks before it changes anything.\n• D5: each found agent has its kind to confirm; aider has nothing pre-selected.\n• D6: the arrow points at the real menu bar item.\n• The mark and the depth dial are the only illustration. One title and one action per screen.\n• Not shown: Back and Continue transitions.",
+      "page": "onboarding"
+    },
+    {
+      "id": "n_d78",
+      "x": 1760,
+      "y": 720,
+      "w": 440,
+      "text": "D7 and D8, shown later\n\n• D7 appears the first time you record: what the helper installs, what it never does, how to remove it.\n• D8 appears from Access: what Full Disk Access lets Sight see, what it never stores, and that macOS decides. It says plainly that this is a large grant and that Sight watches itself the same way.\n• Neither carries step dots; they are not part of first run.",
+      "page": "onboarding"
+    },
+    {
+      "id": "n_e",
+      "x": -520,
+      "y": 0,
+      "w": 440,
+      "text": "E1 to E6 Settings\n\n• Standard Settings window with six toolbar tabs. Switches and mode rows are real controls.\n• E2: the Agents meter row is on and dimmed while protection is on, with the reason.\n• E3: Show holds during a Focus is its own switch.\n• E4: mode rows are compact one-liners with the exact copy-guide sentences.\n• E5 departs from the spec: What leaves this Mac lists two things, update checks and registry updates, because E6's registry toggle is also a download. Update checks only would not be true.\n• Needs confirming: the update host (shown as 16xbrains.com), version numbers, quiet-hours defaults.\n• Not shown: confirmations for Delete everything, Remove and Uninstall.",
+      "page": "settings"
+    },
+    {
+      "id": "n_f",
+      "x": -520,
+      "y": 0,
+      "w": 440,
+      "text": "F1 to F7 State sheets\n\nSix states per view: empty, loading, unavailable, very little, very much, offline.\n\n• Empty: one sentence, and an action only when there is something to do.\n• Loading: skeleton rows at final size, under a second, never a spinner over the view.\n• Unavailable: says which thing is off or failed and offers the one fix.\n• Very little: one item sits in its normal place.\n• Very much: grouping, sticky group headers with counts, bursts collapsed, filter with match counts.\n• Offline: said once, in neutral colour. Vitals continue.\n\nWindow views are 620 × 400 crops of the content area. Invented: all counts and filter terms.",
+      "page": "states"
+    },
+    {
+      "id": "n_x",
+      "x": -520,
+      "y": 0,
+      "w": 440,
+      "text": "X1 and X2: glass and contrast\n\n• Six variants each: dark and light, with glass clear over a colourful wallpaper, glass tinted, and Increase Contrast.\n• Nothing a person reads sits on glass, so only the popover rim, the sidebar and the menu bar change.\n• Increase Contrast maps to existing token values: line becomes line-strong, ink-3 becomes ink-2, glass goes opaque; quiet buttons, chips and tiles gain outlines.\n• To check on device: dark theme with clear glass over a bright wallpaper puts sidebar labels near 3.9:1 in this mock-up. The system's own material handles this in the build.\n• Status colours have no Increase Contrast variants yet. A token decision.",
+      "page": "extremes"
+    },
+    {
+      "id": "n_x345",
+      "x": -520,
+      "y": 1640,
+      "w": 440,
+      "text": "X3 to X5\n\n• X3: B7 with Increase Contrast, same layout for comparison. Bars, density bands and captions go one ink step darker; New, Stopped and the file marker are weight 600.\n• X4: Activity at 16× with 10,412 connections. Rows are grouped by minute with sticky separators, the filter shows a live match count, and verdicts are neutral so the table carries no colour.\n• X5: Network with 10,238 destinations. Unrecognized stays open at the top; other groups collapse to one line with a count. Adds a Content delivery category on this artboard only: a proposal.\n• Not shown: rows load as you scroll; headers stick.\n• Invented: every row and count.",
+      "page": "extremes"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "start"
+  },
+  "pages": [
+    {
+      "id": "start",
+      "name": "Start here"
+    },
+    {
+      "id": "menubar",
+      "name": "A · Menu bar and Glance"
+    },
+    {
+      "id": "window",
+      "name": "B · Main window"
+    },
+    {
+      "id": "moments",
+      "name": "C · Moments"
+    },
+    {
+      "id": "onboarding",
+      "name": "D · Onboarding"
+    },
+    {
+      "id": "settings",
+      "name": "E · Settings"
+    },
+    {
+      "id": "states",
+      "name": "F · States"
+    },
+    {
+      "id": "extremes",
+      "name": "X · Extremes"
+    }
+  ]
+}

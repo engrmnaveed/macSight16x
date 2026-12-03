@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>D2 Vitals are live</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sight light wall" style="width: 800px; height: 600px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi"><span class="m16" role="img" aria-label="16x Sight, vitals only"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+<span>Wed 10:02</span>
+</div>
+
+<div class="onb" role="dialog" aria-label="Vitals are live" style="align-self: center; margin-top: 48px">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+
+<div style="flex: 1; min-height: 0; display: flex; align-items: center; gap: 20px; padding: 44px 40px 0">
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<h1 class="t-display">Vitals are live.</h1>
+<p class="t-body ink2">This already works. No permission needed.</p>
+<p class="t-body ink2">Click the meter in the menu bar to open it.</p>
+</div>
+
+<div style="flex: none; display: flex; flex-direction: column; gap: 12px">
+<div class="pop" role="img" aria-label="Preview of Glance: Vitals are live. CPU 23%, memory 61%, network 4.2 MB/s received and 310 KB/s sent, battery 78%">
+<div class="in">
+<header style="display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px">
+<span class="m16 s32"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+<h2 class="t-heading" style="flex: 1; min-width: 0">Vitals are live.</h2>
+</header>
+<div class="hr"></div>
+<div class="bg1" style="display: flex; height: 76px">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">CPU</span>
+<span class="t-stat">23%</span>
+<svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,11 6,10 12,12 18,9 24,10 30,7 36,9 42,8 48,10 54,6 60,8 64,9"></polyline></svg>
+</div>
+<div class="vr"></div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">Memory</span>
+<span class="t-stat">61%</span>
+<svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,7 10,7 20,6.5 30,6.5 40,6 50,6 64,6"></polyline></svg>
+</div>
+<div class="vr"></div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">Network</span>
+<span class="t-strong" style="line-height: 16px">↓ 4.2 <span class="t-micro ink3">MB/s</span></span>
+<span class="t-strong" style="line-height: 16px">↑ 310 <span class="t-micro ink3">KB/s</span></span>
+<svg class="spk" style="height: 12px" viewBox="0 0 64 12" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,9 8,8 16,4 24,6 32,3 40,5 48,2 56,4 64,3"></polyline><polyline style="stroke-dasharray: 3 2" points="0,11 8,10.5 16,10 24,10.5 32,9.5 40,10 48,10.5 56,10 64,10"></polyline></svg>
+</div>
+<div class="vr"></div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px">
+<span class="t-micro ink3">Battery</span>
+<span class="t-stat">78%</span>
+<svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,3 16,4 32,5 48,6 64,7"></polyline></svg>
+</div>
+</div>
+</div>
+</div>
+<p class="t-caption ink3">What opens from the menu bar right now.</p>
+</div>
+
+</div>
+
+<footer class="bg0" style="flex: none; display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 20px 0 40px; border-top: 1px solid var(--line)">
+<span class="steps" role="img" aria-label="Step 2 of 6"><i></i><i class="on"></i><i></i><i></i><i></i><i></i></span>
+<span style="flex: 1"></span>
+<button class="btn quiet">Back</button>
+<button class="btn pri">Continue</button>
+</footer>
+
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":600}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

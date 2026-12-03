@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>E3 Settings, Notifications</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 800px; height: 640px; display: flex">
+<div class="sight light wall" style="width: 800px; height: 640px; display: flex; align-items: center; justify-content: center">
+<div class="setwin">
+<span class="tl" aria-hidden="true" style="top: 12px"><i></i><i></i><i></i></span>
+<h1 class="t-strong" style="height: 36px; display: grid; place-items: center">Notifications</h1>
+<nav class="settabs" aria-label="Settings sections" style="padding-top: 4px">
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>General</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4.5" width="12" height="7" rx="1.5"></rect><path d="M9 7h.01M11.5 7h.01M9 9h.01M11.5 9h.01"></path></svg>Menu bar</a>
+<a class="settab on" href="#" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11a1.5 1.5 0 0 1-1-1.5z"></path></svg>Notifications</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Protection</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h2.2l1.3 1.5H12A1.5 1.5 0 0 1 13.5 6.5V11A1.5 1.5 0 0 1 12 12.5H4A1.5 1.5 0 0 1 2.5 11z"></path></svg>Privacy and data</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 13V9M8 13V3.5M12.5 13V6.5"></path></svg>Advanced</a>
+</nav>
+<div class="setbody" style="padding: 16px 24px 20px; gap: 16px">
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">What Sight tells you about</h2>
+<div class="card">
+<div class="setrow">
+<div class="grow"><p class="t-body">Needs you</p><p class="t-caption ink2">A connection is held and waiting for your decision. One at a time.</p></div>
+<button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Needs you notifications"></button>
+</div>
+<div class="setrow">
+<div class="grow"><p class="t-body">Heads-up</p><p class="t-caption ink2">Worth knowing, and it can wait. Several are grouped into one.</p></div>
+<button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Heads-up notifications"></button>
+</div>
+<div class="setrow">
+<div class="grow"><p class="t-body">Daily digest</p><p class="t-caption ink2">One summary a day: agents, services, what was new and what was stopped.</p></div>
+<button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Daily digest notification"></button>
+</div>
+<div class="setrow">
+<div class="grow"><p class="t-body">Show holds during a Focus</p><p class="t-caption ink2">A hold comes through a Focus unless you turn this off. Nothing else does.</p></div>
+<button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Show holds during a Focus"></button>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Timing</h2>
+<div class="card">
+<div class="setrow">
+<div class="grow"><p class="t-body">Quiet hours</p><p class="t-caption ink2">Heads-ups wait until quiet hours end. Holds follow the Focus setting above.</p></div>
+<span class="field" style="width: 60px; justify-content: center; color: var(--ink)">22:00</span>
+<span class="t-body ink2">to</span>
+<span class="field" style="width: 60px; justify-content: center; color: var(--ink)">07:00</span>
+<button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Quiet hours"></button>
+</div>
+<div class="setrow">
+<p class="t-body grow">Send the daily digest at</p>
+<button class="btn" type="button">18:00<i class="g chev down"></i></button>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">macOS</h2>
+<div class="card">
+<div class="setrow">
+<div class="grow"><p class="t-body">macOS shows these notifications</p><p class="t-caption ink2">It controls their style, sound and where they appear. Sight only decides when to send one.</p></div>
+<button class="btn" type="button">Open Notification settings</button>
+</div>
+</div>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

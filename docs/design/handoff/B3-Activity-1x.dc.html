@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B3 Activity at 1×</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.grp{display:flex;align-items:center;height:24px;padding:0 16px;background:var(--surface-2);border-top:1px solid var(--line)}
+.grp:first-child{border-top:0}
+.ln{display:flex;align-items:center;gap:12px;min-height:36px;padding:0 16px;border-top:1px solid var(--line)}
+.ln>p{flex:1;min-width:0}
+.ln>span:last-child{flex:none;width:72px;text-align:right}
+</style>
+</helmet>
+<div style="width: 2440px; height: 800px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Activity</h1>
+<button class="btn" type="button">7 days<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 12px">
+
+<div class="seg" role="group" aria-label="Show" style="align-self: flex-start">
+<button class="on" type="button">All</button>
+<button type="button">Agents</button>
+<button type="button">New</button>
+<button type="button">Held and stopped</button>
+</div>
+
+<section class="card" aria-label="Activity feed" style="flex: none; overflow: hidden">
+
+<div class="grp"><h3 class="lbl">Just now</h3></div>
+<div class="ln">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Claude Code is talking to Anthropic.</p>
+<span class="t-caption ink3">1 min ago</span>
+</div>
+<div class="ln">
+<span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Cursor received 4.1 MB from GitHub.</p>
+<span class="t-caption ink3">4 min ago</span>
+</div>
+
+<div class="grp"><h3 class="lbl">Earlier today</h3></div>
+<div class="ln">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc"><span class="t-strong c-danger"><i class="g stop"></i> Stopped:</span> Claude Code tried to send 1.2 MB to files.drop-example.net. You kept it stopped.</p>
+<span class="t-caption ink3">22 min ago</span>
+</div>
+<div class="ln">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Claude Code read your AWS credentials file.</p>
+<span class="t-caption ink3">22 min ago</span>
+</div>
+<div class="ln">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Claude Code sent 2.1 MB to GitHub.</p>
+<span class="t-caption ink3">31 min ago</span>
+</div>
+<div class="ln">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc"><span class="t-strong c-notice"><i class="g note"></i> New:</span> a tool Claude Code ran (npx) contacted telemetry.toolchain-example.io for the first time.</p>
+<span class="t-caption ink3">36 min ago</span>
+</div>
+<div class="ln">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Claude Code installed 38 packages from npm.</p>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the 38 packages one by one"><i class="g chev down"></i></button>
+<span class="t-caption ink3">48 min ago</span>
+</div>
+<div class="ln">
+<span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Claude Code started working in acme-api.</p>
+<span class="t-caption ink3">50 min ago</span>
+</div>
+<div class="ln">
+<span class="app s20">Zo</span>
+<p class="t-body trunc">Zoom used your microphone for 43 min.</p>
+<span class="t-caption ink3">09:02</span>
+</div>
+<div class="ln">
+<span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Cursor started working in storefront-web.</p>
+<span class="t-caption ink3">08:47</span>
+</div>
+<div class="ln">
+<span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc"><span class="t-strong c-danger"><i class="g stop"></i> Stopped:</span> Codex tried to reach an address Sight doesn't recognize (203.0.113.42). It's outside its scope.</p>
+<span class="t-caption ink3">08:31</span>
+</div>
+<div class="ln">
+<span class="app agent s20">OC<span class="bdg"><i class="g loop"></i></span></span>
+<p class="t-body trunc">OpenClaw checked Gmail and sent 2 messages on Telegram.</p>
+<span class="t-caption ink3">03:10</span>
+</div>
+
+<div class="grp"><h3 class="lbl">Yesterday</h3></div>
+<div class="ln">
+<span class="app agent s20">OC<span class="bdg"><i class="g loop"></i></span></span>
+<p class="t-body trunc">OpenClaw checked Gmail and sent 1 message on Telegram.</p>
+<span class="t-caption ink3">21:40</span>
+</div>
+<div class="ln">
+<span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Cursor received 12 MB from GitHub.</p>
+<span class="t-caption ink3">17:22</span>
+</div>
+<div class="ln">
+<span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span>
+<p class="t-body trunc">Codex sent 96 KB to GitHub.</p>
+<span class="t-caption ink3">15:48</span>
+</div>
+
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light' }, { id: 'dark' }] };
+}
+}
+</script>
+</body>
+</html>

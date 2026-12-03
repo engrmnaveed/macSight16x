@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A1 Meter states</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.tile{display:flex;flex-direction:column;gap:8px;min-width:0}
+.tile>div:first-child{height:144px;border-radius:12px;display:grid;place-items:center}
+.strip{height:24px;border-radius:4px;display:flex;align-items:center;gap:24px;padding:0 14px;color:var(--bar-ink)}
+</style>
+</helmet>
+<div style="width: 1520px; height: 760px; display: flex; flex-direction: column">
+<div style="display: flex; height: 628px">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} bg0" style="width: 760px; height: 628px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h2 class="t-heading">Meter states</h2>
+<span class="t-caption ink3">Enlarged 8×, then true size in a 24 px menu bar. One colour from the system, except the signal.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 16px">
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap x8"><span class="m16" role="img" aria-label="Calm meter"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span></div>
+<div><p class="t-strong">Calm</p><p class="t-caption ink2">Nothing needs you.</p></div>
+</div>
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap x8"><span class="m16" role="img" aria-label="Busy meter"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span></div>
+<div><p class="t-strong">Busy</p><p class="t-caption ink2">High load. Still nothing to decide.</p></div>
+</div>
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap x8"><span class="m16" role="img" aria-label="Review waiting meter"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig ring"></i><i class="on"></i><i class="on"></i></span></span></div>
+<div><p class="t-strong">Review waiting</p><p class="t-caption ink2">Notes are queued. Four cells fuse into a ring.</p></div>
+</div>
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap x8"><span class="m16" role="img" aria-label="Held meter"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span></span></div>
+<div><p class="t-strong">Held</p><p class="t-caption ink2">A connection is waiting for you. Pulses once, then holds still.</p></div>
+</div>
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap x8"><span class="m16" role="img" aria-label="Stopped meter"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig stop"></i><i class="on"></i><i class="on"></i></span></span></div>
+<div><p class="t-strong">Stopped</p><p class="t-caption ink2">Something was stopped. Shows for 10 seconds, then returns to review waiting.</p></div>
+</div>
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap x8"><span class="m16" role="img" aria-label="Paused meter"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="hollow"></i><i class="hollow"></i><i class="hollow"></i><i class="hollow"></i></span></span></div>
+<div><p class="t-strong">Paused</p><p class="t-caption ink2">Agents' network is paused. The agents row is hollow.</p></div>
+</div>
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap rec x8"><span class="m16" role="img" aria-label="Recording meter"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span></div>
+<div><p class="t-strong">Recording</p><p class="t-caption ink2">A capture is running. A dot sits beside the meter.</p></div>
+</div>
+
+<div class="tile">
+<div class="sight {{t.id}} wall"><span class="mwrap x8"><span class="m16 off" role="img" aria-label="Protection off meter"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></div>
+<div><p class="t-strong">Protection off</p><p class="t-caption ink2">Only vitals are active. Dimmed, with one slash.</p></div>
+</div>
+
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: auto">
+<h3 class="lbl">True size</h3>
+<div class="sight {{t.id}} wall strip" aria-hidden="true">
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig ring"></i><i class="on"></i><i class="on"></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig stop"></i><i class="on"></i><i class="on"></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="hollow"></i><i class="hollow"></i><i class="hollow"></i><i class="hollow"></i></span></span>
+<span class="mwrap rec"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span class="mwrap"><span class="m16 off"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 18px">
+<span class="mi"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="t-statbar">23%</span></span>
+<span class="mi"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="t-statbar">↓4.2</span></span>
+</span>
+</div>
+<p class="t-caption ink3">Left to right: calm, busy, review waiting, held, stopped, paused, recording, protection off. Then the optional value text in stat-bar.</p>
+</div>
+
+</div>
+</sc-for>
+</div>
+
+<div class="sight dark bg0" style="height: 132px; padding: 24px 28px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line)">
+<h3 class="lbl">True size on a tinted menu bar</h3>
+<div class="sight dark wall tint strip" aria-hidden="true">
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig ring"></i><i class="on"></i><i class="on"></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig stop"></i><i class="on"></i><i class="on"></i></span></span>
+<span class="mwrap"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="hollow"></i><i class="hollow"></i><i class="hollow"></i><i class="hollow"></i></span></span>
+<span class="mwrap rec"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span class="mwrap"><span class="m16 off"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 18px">
+<span class="mi"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="t-statbar">23%</span></span>
+<span class="mi"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="t-statbar">↓4.2</span></span>
+</span>
+</div>
+<p class="t-caption ink3">On a tinted or coloured bar the template cells go white and the signal keeps its colour. Shape still carries the meaning.</p>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1520,"height":760}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'dark' }, { id: 'light' }] };
+}
+}
+</script>
+</body>
+</html>

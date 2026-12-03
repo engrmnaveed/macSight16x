@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F2 Activity states</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.st{display:flex;flex-direction:column;gap:6px}
+.crop{width:620px;height:400px;background:var(--surface-0);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:20px;display:flex;flex-direction:column;gap:12px;position:relative}
+.fl{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 12px;border-top:1px solid var(--line)}
+.fl:first-child{border-top:0}
+.fl>p{flex:1;min-width:0}
+.gh{display:flex;align-items:baseline;justify-content:space-between;height:28px;padding:6px 12px 0;background:var(--surface-2)}
+</style>
+</helmet>
+<div class="sight light bg0" style="width: 1940px; height: 920px; padding: 20px; display: grid; grid-template-columns: repeat(3, 620px); gap: 20px; align-content: start">
+
+<div class="st">
+<h2 class="lbl">1 · Empty</h2>
+<div class="crop">
+<div class="seg" role="group" aria-label="Show" style="align-self: flex-start"><button class="on" type="button">All</button><button type="button" disabled>Agents</button><button type="button" disabled>New</button><button type="button" disabled>Held and stopped</button></div>
+<div class="empty" style="flex: 1">
+<p class="t-heading ink">Nothing yet.</p>
+<p class="t-body" style="max-width: 360px">Activity appears here as soon as something on your Mac goes online.</p>
+</div>
+<p class="t-caption ink3">One sentence, no action: there is nothing for the person to do. The other filters are disabled until there is something to filter.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">2 · Loading</h2>
+<div class="crop">
+<div class="seg" role="group" aria-label="Show" style="align-self: flex-start"><button class="on" type="button">All</button><button type="button">Agents</button><button type="button">New</button><button type="button">Held and stopped</button></div>
+<section class="card" style="overflow: hidden">
+<div class="fl"><span class="skel" style="width: 20px; height: 20px"></span><span class="skel" style="flex: 1; max-width: 300px"></span><span class="skel" style="width: 32px; margin-left: auto"></span></div>
+<div class="fl"><span class="skel" style="width: 20px; height: 20px"></span><span class="skel" style="flex: 1; max-width: 240px"></span><span class="skel" style="width: 32px; margin-left: auto"></span></div>
+<div class="fl"><span class="skel" style="width: 20px; height: 20px"></span><span class="skel" style="flex: 1; max-width: 340px"></span><span class="skel" style="width: 32px; margin-left: auto"></span></div>
+<div class="fl"><span class="skel" style="width: 20px; height: 20px"></span><span class="skel" style="flex: 1; max-width: 200px"></span><span class="skel" style="width: 32px; margin-left: auto"></span></div>
+<div class="fl"><span class="skel" style="width: 20px; height: 20px"></span><span class="skel" style="flex: 1; max-width: 280px"></span><span class="skel" style="width: 32px; margin-left: auto"></span></div>
+<div class="fl"><span class="skel" style="width: 20px; height: 20px"></span><span class="skel" style="flex: 1; max-width: 260px"></span><span class="skel" style="width: 32px; margin-left: auto"></span></div>
+</section>
+<p class="t-caption ink3">Skeleton rows at the real row height, for under a second. The filter is usable straight away.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">3 · Unavailable</h2>
+<div class="crop">
+<div class="banner"><p class="t-body">Connections aren't visible yet. Turn on network visibility to see who your Mac is talking to.</p><button class="btn pri" type="button">Turn on</button></div>
+<section class="card" style="overflow: hidden">
+<div class="gh"><span class="lbl">Earlier today</span><span class="t-micro ink3">what Sight can still see</span></div>
+<div class="fl"><span class="app s20">Zo</span><p class="t-body">Zoom used your microphone for 43 min.</p><span class="t-caption ink3">09:02</span></div>
+<div class="fl"><span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span><p class="t-body">Claude Code read your AWS credentials file.</p><span class="t-caption ink3">09:40</span></div>
+</section>
+<p class="t-caption ink3">If network protection failed instead of being off, the banner reads "Network protection stopped unexpectedly." with "Restart protection". Either way it says which thing is missing and offers the one fix.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">4 · Very little</h2>
+<div class="crop">
+<div class="seg" role="group" aria-label="Show" style="align-self: flex-start"><button class="on" type="button">All</button><button type="button">Agents</button><button type="button">New</button><button type="button">Held and stopped</button></div>
+<section class="card" style="overflow: hidden">
+<div class="gh"><span class="lbl">Just now</span></div>
+<div class="fl"><span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span><p class="t-body">Claude Code started working in acme-api.</p><span class="t-caption ink3">09:12</span></div>
+</section>
+<p class="t-body ink2">That's everything so far today.</p>
+<p class="t-caption ink3" style="margin-top: auto">One line sits at the top in its normal row and group. A closing sentence tells the person the list is complete, so the space below reads as quiet, not broken.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">5 · Very much</h2>
+<div class="crop">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="field ink" style="width: 220px">anthropic</span>
+<span class="t-caption ink2">1,208 of 10,412 events today</span>
+</div>
+<section class="card" style="overflow: hidden; flex: 1; min-height: 0">
+<div class="gh"><span class="lbl">10:00 to now</span><span class="t-micro ink3">214 match · 1,912 events</span></div>
+<div class="fl"><span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span><p class="t-body trunc">Claude Code made 212 connections to Anthropic.</p><span class="t-caption ink3">10:01</span></div>
+<div class="fl"><span class="app s20 agent">Cu<span class="bdg"><i class="g spark"></i></span></span><p class="t-body trunc">Cursor made 2 connections to Anthropic.</p><span class="t-caption ink3">10:00</span></div>
+<div class="gh"><span class="lbl">09:00 to 10:00</span><span class="t-micro ink3">994 match · 6,480 events</span></div>
+<div class="fl"><span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span><p class="t-body trunc">Claude Code made 992 connections to Anthropic.</p><span class="t-caption ink3">09:59</span></div>
+<div class="fl"><span class="app s20 agent">Cx<span class="bdg"><i class="g spark"></i></span></span><p class="t-body trunc">Codex made 2 connections to Anthropic.</p><span class="t-caption ink3">09:38</span></div>
+</section>
+<span aria-hidden="true" style="position: absolute; right: 24px; top: 96px; width: 4px; height: 56px; border-radius: 2px; background: var(--line-strong)"></span>
+<p class="t-caption ink3">Ten thousand events stay readable because bursts collapse to one line with a count, hours are sticky group headers with their own counts, and the filter reports matches.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">6 · Offline</h2>
+<div class="crop">
+<div class="banner"><p class="t-body">This Mac is offline. Vitals keep running.</p></div>
+<section class="card" style="overflow: hidden">
+<div class="gh"><span class="lbl">Just now</span></div>
+<div class="fl"><span class="app s20"><i class="g gear"></i></span><p class="t-body">This Mac went offline.</p><span class="t-caption ink3">10:01</span></div>
+<div class="gh"><span class="lbl">Earlier today</span></div>
+<div class="fl"><span class="app s20 agent">Cu<span class="bdg"><i class="g spark"></i></span></span><p class="t-body">Cursor received 4.1 MB from GitHub.</p><span class="t-caption ink3">09:58</span></div>
+<div class="fl"><span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span><p class="t-body">Claude Code sent 2.1 MB to GitHub.</p><span class="t-caption ink3">09:31</span></div>
+</section>
+<p class="t-caption ink3">Said once, in neutral colour, and recorded as an event. Everything already seen stays readable.</p>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1940,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

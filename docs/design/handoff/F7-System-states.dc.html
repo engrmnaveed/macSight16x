@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F7 System states</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.st{display:flex;flex-direction:column;gap:6px}
+.crop{width:620px;height:400px;background:var(--surface-0);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:20px;display:flex;flex-direction:column;gap:12px;position:relative}
+.pnl{display:flex;flex-direction:column;gap:6px;padding:10px 12px;min-width:0}
+.pnh{display:flex;align-items:baseline;gap:8px;height:26px;white-space:nowrap;overflow:hidden}
+.tu{display:flex;align-items:center;gap:8px;min-height:28px;border-top:1px solid var(--line)}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+</style>
+</helmet>
+<div class="sight light bg0" style="width: 1940px; height: 920px; padding: 20px; display: grid; grid-template-columns: repeat(3, 620px); gap: 20px; align-content: start">
+
+<div class="st">
+<h2 class="lbl">1 · Empty</h2>
+<div class="crop">
+<div class="g3">
+<section class="card pnl"><div class="pnh"><h3 class="lbl">CPU</h3><span class="t-stat">23%</span></div><svg class="chart" viewBox="0 0 160 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="CPU history, a few seconds so far"><path class="grid" d="M0 55.5H160"></path><polyline class="sn" points="146,42 153,39 160,41"></polyline></svg></section>
+<section class="card pnl"><div class="pnh"><h3 class="lbl">Memory</h3><span class="t-stat">61%</span></div><svg class="chart" viewBox="0 0 160 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Memory history, a few seconds so far"><path class="grid" d="M0 55.5H160"></path><polyline class="sn" points="146,22 160,22"></polyline></svg></section>
+<section class="card pnl"><div class="pnh"><h3 class="lbl">Network</h3><span class="t-strong">↓ 4.2 MB/s</span></div><svg class="chart" viewBox="0 0 160 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Network history, a few seconds so far"><path class="grid" d="M0 55.5H160"></path><polyline class="sn" points="146,30 153,24 160,27"></polyline></svg></section>
+</div>
+<p class="t-body">Collecting. Charts fill in as the minutes pass.</p>
+<p class="t-caption ink3">Current values are live from the first second. Top users appear after the first minute. No action is offered because nothing is needed.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">2 · Loading</h2>
+<div class="crop">
+<div class="g3">
+<section class="card pnl"><span class="skel" style="width: 48px"></span><span class="skel" style="width: 64px; height: 20px"></span><span class="skel" style="height: 56px"></span><span class="skel" style="width: 80%"></span><span class="skel" style="width: 60%"></span></section>
+<section class="card pnl"><span class="skel" style="width: 56px"></span><span class="skel" style="width: 64px; height: 20px"></span><span class="skel" style="height: 56px"></span><span class="skel" style="width: 70%"></span><span class="skel" style="width: 50%"></span></section>
+<section class="card pnl"><span class="skel" style="width: 60px"></span><span class="skel" style="width: 88px; height: 20px"></span><span class="skel" style="height: 56px"></span><span class="skel" style="width: 75%"></span><span class="skel" style="width: 55%"></span></section>
+</div>
+<div class="g3">
+<section class="card pnl"><span class="skel" style="width: 40px"></span><span class="skel" style="width: 96px; height: 20px"></span><span class="skel" style="height: 40px"></span></section>
+<section class="card pnl"><span class="skel" style="width: 52px"></span><span class="skel" style="width: 64px; height: 20px"></span><span class="skel" style="height: 40px"></span></section>
+<section class="card pnl"><span class="skel" style="width: 56px"></span><span class="skel" style="width: 72px; height: 20px"></span><span class="skel" style="height: 40px"></span></section>
+</div>
+<p class="t-caption ink3">Panel outlines hold their final size, so nothing jumps. Shown for under a second, never a spinner over the whole view.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">3 · Unavailable</h2>
+<div class="crop">
+<div style="display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px">
+<section class="card pnl">
+<div class="pnh"><h3 class="lbl">Sensors</h3><span class="t-stat">58 °C</span></div>
+<div>
+<div class="tu"><span class="t-body" style="flex: 1">CPU</span><span class="num">58 °C</span></div>
+<div class="tu"><span class="t-body" style="flex: 1">GPU</span><span class="num">51 °C</span></div>
+<div class="tu"><span class="t-body" style="flex: 1">SSD</span><span class="num">44 °C</span></div>
+</div>
+<div style="display: flex; gap: 8px; padding: 8px; border: 1px dashed var(--line-strong); border-radius: 8px">
+<i class="g dash ink3" style="margin-top: 3px"></i>
+<p class="t-caption ink2">This Mac doesn't report fan speed. Temperatures still work.</p>
+</div>
+</section>
+<div style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div class="banner"><p class="t-caption">Protection is off, so top users are listed by app, not by agent.</p><button class="btn" type="button">Turn on</button></div>
+<section class="card pnl">
+<div class="pnh"><h3 class="lbl">Top users</h3><span class="t-caption ink3">by app</span></div>
+<div>
+<div class="tu"><span class="app s20">no</span><span class="t-body trunc" style="flex: 1">node</span><span class="num">6%</span></div>
+<div class="tu"><span class="app s20">Xc</span><span class="t-body trunc" style="flex: 1">Xcode</span><span class="num">5%</span></div>
+<div class="tu"><span class="app s20">Cu</span><span class="t-body trunc" style="flex: 1">Cursor</span><span class="num">4%</span></div>
+</div>
+</section>
+</div>
+</div>
+<p class="t-caption ink3">Each gap says which thing is missing and why. A missing sensor is stated once in its own panel. Without protection Sight can't tell which agent ran a tool, so it names the tool.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">4 · Very little</h2>
+<div class="crop">
+<div class="g2">
+<section class="card pnl"><div class="pnh"><h3 class="lbl">CPU</h3><span class="t-stat">4%</span><span class="t-caption ink3">load 0.62</span></div><svg class="chart" viewBox="0 0 260 40" preserveAspectRatio="none" style="height: 40px" role="img" aria-label="CPU use over the last hour, low and level"><path class="grid" d="M0 39.5H260"></path><polyline class="sn" points="0,36 40,35 80,36 120,34 160,36 200,35 260,36"></polyline></svg><div class="tu"><span class="app s20"><i class="g gear"></i></span><span class="t-body trunc" style="flex: 1">macOS</span><span class="num">3%</span></div></section>
+<section class="card pnl"><div class="pnh"><h3 class="lbl">Memory</h3><span class="t-stat">38%</span><span class="t-caption ink3">of 16 GB</span></div><svg class="chart" viewBox="0 0 260 40" preserveAspectRatio="none" style="height: 40px" role="img" aria-label="Memory in use over the last hour, level"><path class="grid" d="M0 39.5H260"></path><polyline class="sn" points="0,25 130,25 260,24.8"></polyline></svg><div class="tu"><span class="app s20"><i class="g gear"></i></span><span class="t-body trunc" style="flex: 1">macOS</span><span class="num">4.1 GB</span></div></section>
+<section class="card pnl"><div class="pnh"><h3 class="lbl">Network</h3><span class="t-strong">↓ 12 KB/s</span><span class="t-strong">↑ 3 KB/s</span></div><svg class="chart" viewBox="0 0 260 40" preserveAspectRatio="none" style="height: 40px" role="img" aria-label="Network over the last hour, nearly idle"><path class="grid" d="M0 39.5H260"></path><polyline class="sn" points="0,38 60,37 120,38 180,36 260,38"></polyline></svg></section>
+<section class="card pnl"><div class="pnh"><h3 class="lbl">Disk</h3><span class="t-stat">188 GB</span><span class="t-caption ink3">free of 256 GB</span></div><span class="hbar tall" role="img" aria-label="Macintosh HD is 27 percent full"><b style="width: 27%"></b></span><p class="t-caption ink2">One volume: Macintosh HD</p></section>
+</div>
+<p class="t-caption ink3">A desktop Mac with one volume, no battery and no agents running. Battery, Sensors and GPU panels are left out, and four panels fill a two-by-two grid.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">5 · Very much</h2>
+<div class="crop">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="field ink" style="width: 220px">node</span>
+<span class="t-caption ink2">9 of 412 processes · 3 of 38 actors</span>
+</div>
+<section class="card" style="overflow: hidden; flex: 1; min-height: 0">
+<div class="tr th" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span></span><span>Actor and process</span><span>PID</span><span style="text-align: right">CPU</span><span style="text-align: right">Memory</span></div>
+<div class="tr bg2" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span class="app s20 agent u2">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong trunc">Claude Code <span class="t-caption ink3">4 of 31 match</span></span><span></span><span class="num">9%</span><span class="num">1.4 GB</span></div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span></span><span class="t-data-s trunc">node</span><span class="t-data-s ink2">47102</span><span class="num">6.1%</span><span class="num">820 MB</span></div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span></span><span class="t-data-s trunc">node (npm)</span><span class="t-data-s ink2">47388</span><span class="num">1.8%</span><span class="num">310 MB</span></div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span></span><span class="t-data-s trunc">node (npx)</span><span class="t-data-s ink2">47533</span><span class="num">0.2%</span><span class="num">96 MB</span></div>
+<div class="tr bg2" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span class="app s20 agent u2">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong trunc">Cursor <span class="t-caption ink3">3 of 44 match</span></span><span></span><span class="num">4%</span><span class="num">1.2 GB</span></div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span></span><span class="t-data-s trunc">node (dev server)</span><span class="t-data-s ink2">51790</span><span class="num">1.9%</span><span class="num">410 MB</span></div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 96px 56px 64px"><span></span><span class="t-data-s trunc">node (tsserver)</span><span class="t-data-s ink2">51822</span><span class="num">1.1%</span><span class="num">380 MB</span></div>
+</section>
+<span aria-hidden="true" style="position: absolute; right: 24px; top: 112px; width: 4px; height: 64px; border-radius: 2px; background: var(--line-strong)"></span>
+<p class="t-caption ink3">412 processes stay grouped under 38 actors. The actor row sticks while its processes scroll, and the filter counts matches per actor.</p>
+</div>
+</div>
+
+<div class="st">
+<h2 class="lbl">6 · Offline</h2>
+<div class="crop">
+<div class="banner"><p class="t-body">This Mac is offline. Vitals keep running.</p></div>
+<div class="g3">
+<section class="card pnl"><div class="pnh"><h3 class="lbl">CPU</h3><span class="t-stat">23%</span></div><svg class="chart" viewBox="0 0 160 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="CPU use over the last hour, now 23 percent"><path class="grid" d="M0 55.5H160"></path><polyline class="sn" points="0,40 20,38 40,42 60,30 80,34 100,22 120,28 140,36 160,43"></polyline></svg></section>
+<section class="card pnl"><div class="pnh"><h3 class="lbl">Memory</h3><span class="t-stat">61%</span></div><svg class="chart" viewBox="0 0 160 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Memory in use over the last hour, now 61 percent"><path class="grid" d="M0 55.5H160"></path><polyline class="sn" points="0,24 80,23 160,22"></polyline></svg></section>
+<section class="card pnl"><div class="pnh"><h3 class="lbl">Network</h3><span class="t-strong">↓ 0</span><span class="t-strong">↑ 0</span></div><svg class="chart" viewBox="0 0 160 56" preserveAspectRatio="none" style="height: 56px" role="img" aria-label="Network over the last hour, dropping to zero at 10:01"><path class="grid" d="M0 55.5H160"></path><polyline class="sn" points="0,30 30,26 60,34 90,22 120,28 150,30 152,55 160,55"></polyline></svg><p class="t-caption ink2">No connection since 10:01</p></section>
+</div>
+<p class="t-caption ink3">Offline is said once, at the top, in neutral colour. It is the Mac's state, not a fault. Only the Network panel changes.</p>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1940,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>D3 See connections</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sight light wall" style="width: 800px; height: 600px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi"><span class="m16" role="img" aria-label="16x Sight, vitals only"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+<span>Wed 10:02</span>
+</div>
+
+<div class="onb" role="dialog" aria-label="See who your Mac is talking to" style="align-self: center; margin-top: 48px">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; padding: 52px 40px 0">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 class="t-display">See who your Mac is talking to.</h1>
+<p class="t-body ink2" style="max-width: 520px">To show connections, Sight needs network protection: a system extension that macOS installs and controls. macOS asks you before it turns on, and you can turn it off again in System Settings at any time.</p>
+</div>
+
+<ol style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+
+<li style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="t-micro" aria-hidden="true" style="display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface-1); flex: none">1</span>
+<span class="t-strong">Open System Settings</span>
+</div>
+<div class="t-caption ink3" role="img" aria-label="Placeholder for the first macOS prompt" style="display: grid; place-items: center; height: 88px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 8px; text-align: center">macOS prompt goes here (system screenshot)</div>
+<p class="t-caption ink2">macOS tells you an extension from 16x Sight is waiting.</p>
+</li>
+
+<li style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="t-micro" aria-hidden="true" style="display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface-1); flex: none">2</span>
+<span class="t-strong">Turn on 16x Sight</span>
+</div>
+<div class="t-caption ink3" role="img" aria-label="Placeholder for the System Settings pane" style="display: grid; place-items: center; height: 88px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 8px; text-align: center">macOS prompt goes here (system screenshot)</div>
+<p class="t-caption ink2">In the list of extensions, switch it on and confirm it's you.</p>
+</li>
+
+<li style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="t-micro" aria-hidden="true" style="display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface-1); flex: none">3</span>
+<span class="t-strong">Choose Allow</span>
+</div>
+<div class="t-caption ink3" role="img" aria-label="Placeholder for the last macOS prompt" style="display: grid; place-items: center; height: 88px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 8px; text-align: center">macOS prompt goes here (system screenshot)</div>
+<p class="t-caption ink2">macOS asks whether Sight may filter network content. Sight sees who is talking and how much, never what is said.</p>
+</li>
+
+</ol>
+
+</div>
+
+<footer class="bg0" style="flex: none; display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 20px 0 40px; border-top: 1px solid var(--line)">
+<span class="steps" role="img" aria-label="Step 3 of 6"><i></i><i></i><i class="on"></i><i></i><i></i><i></i></span>
+<span style="flex: 1"></span>
+<button class="btn quiet">Back</button>
+<button class="btn">Not now</button>
+<button class="btn pri">Turn on</button>
+</footer>
+
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":600}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B9 Network, destinations</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.nr{display:grid;grid-template-columns:148px minmax(0,1fr) 76px 84px 104px 120px 28px;column-gap:12px;align-items:center;min-height:36px;padding:0 8px 0 16px}
+.nr.top{border-top:1px solid var(--line)}
+.nr.h{min-height:28px;background:var(--surface-2);color:var(--ink-3);font-size:11px;line-height:14px;font-weight:500}
+.cat{display:flex;align-items:center;gap:8px;min-width:0;color:var(--ink-2)}
+.who{display:flex;align-items:center;gap:6px}
+.st{display:flex;align-items:center;gap:6px;font-size:11px;line-height:14px;white-space:nowrap}
+.sub{display:grid;grid-template-columns:minmax(0,1fr) 132px 72px 120px;column-gap:12px;align-items:center;min-height:28px}
+.sub+.sub{border-top:1px solid var(--line)}
+</style>
+</helmet>
+<div style="width: 2440px; height: 800px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Network</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 16px">
+
+<div style="flex: none; display: flex; align-items: center; gap: 16px">
+<p class="t-heading" style="flex: 1; min-width: 0">Today this Mac talked to 41 services. 2 addresses Sight doesn't recognize were stopped.</p>
+<div class="seg" role="group" aria-label="Group by"><button class="on" type="button">By service</button><button type="button">By actor</button></div>
+</div>
+
+<section class="card" aria-label="Destinations by service" style="flex: none; overflow: hidden">
+
+<div class="nr h"><span>Category</span><span>Service</span><span>Used by</span><span style="text-align: right">Data today</span><span>First seen</span><span>Status</span><span></span></div>
+
+<div class="nr">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l4.8 2.75v5.5L8 13.5l-4.8-2.75v-5.5z"></path><path d="M8 6.2v3.6M6.2 8h3.6"></path></svg><span class="lbl">Model providers</span></span>
+<p class="trunc"><span class="t-body">Anthropic</span> <span class="t-caption ink3">Anthropic, PBC</span></p>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-body" style="text-align: right">13 MB</span>
+<span class="t-caption ink2">3 Jan</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Anthropic's addresses"><i class="g chev down"></i></button>
+</div>
+
+<div class="nr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.2-6 2.6"></path></svg><span class="lbl">Code hosting</span></span>
+<p class="trunc"><span class="t-body">GitHub</span> <span class="t-caption ink3">GitHub, Inc.</span></p>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-body" style="text-align: right">26 MB</span>
+<span class="t-caption ink2">3 Jan</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Hide GitHub's addresses" aria-expanded="true"><i class="g chev up"></i></button>
+</div>
+<div style="padding: 0 44px 8px 176px">
+<div class="bg2" style="border-radius: 8px; padding: 0 12px">
+<div class="sub"><span class="t-data-s trunc">github.com</span><span class="t-data-s ink2">140.82.112.3</span><span class="t-caption ink2">Port 443</span><span class="t-caption ink2" style="text-align: right">31 connections</span></div>
+<div class="sub"><span class="t-data-s trunc">api.github.com</span><span class="t-data-s ink2">140.82.112.6</span><span class="t-caption ink2">Port 443</span><span class="t-caption ink2" style="text-align: right">18 connections</span></div>
+<div class="sub"><span class="t-data-s trunc">objects.githubusercontent.com</span><span class="t-data-s ink2">185.199.108.133</span><span class="t-caption ink2">Port 443</span><span class="t-caption ink2" style="text-align: right">9 connections</span></div>
+</div>
+</div>
+
+<div class="nr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l5 2.5v6l-5 2.5-5-2.5V5z"></path><path d="M3 5l5 2.5 5-2.5M8 7.5v6"></path></svg><span class="lbl">Package registries</span></span>
+<p class="trunc"><span class="t-body">npm</span> <span class="t-caption ink3">npm, Inc.</span></p>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-body" style="text-align: right">42 MB</span>
+<span class="t-caption ink2">3 Jan</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show npm's addresses"><i class="g chev down"></i></button>
+</div>
+<div class="nr">
+<span></span>
+<p class="trunc"><span class="t-body">PyPI</span> <span class="t-caption ink3">Python Software Foundation</span></p>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-body" style="text-align: right">2.1 MB</span>
+<span class="t-caption ink2">14 Feb</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show PyPI's addresses"><i class="g chev down"></i></button>
+</div>
+
+<div class="nr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="4" rx="1"></rect><rect x="3" y="9" width="10" height="4" rx="1"></rect><path d="M5.5 5h.01M5.5 11h.01"></path></svg><span class="lbl">Your own services</span></span>
+<p class="trunc"><span class="t-body">Acme staging</span> <span class="t-caption ink3">you</span></p>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-body" style="text-align: right">700 KB</span>
+<span class="t-caption ink2">22 Sep</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Acme staging's addresses"><i class="g chev down"></i></button>
+</div>
+<div class="nr">
+<span></span>
+<p class="trunc"><span class="t-body">Postgres on this Mac</span> <span class="t-caption ink3">you · this Mac only</span></p>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-body" style="text-align: right">108 KB</span>
+<span class="t-caption ink2">22 Sep</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Postgres on this Mac in detail"><i class="g chev down"></i></button>
+</div>
+
+<div class="nr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11a1.5 1.5 0 0 1-1-1.5z"></path></svg><span class="lbl">Messaging</span></span>
+<p class="trunc"><span class="t-body">Telegram</span> <span class="t-caption ink3">Telegram FZ-LLC</span></p>
+<span class="who"><span class="app agent s20">OC<span class="bdg"><i class="g loop"></i></span></span></span>
+<span class="t-body" style="text-align: right">1.9 MB</span>
+<span class="t-caption ink2">14 Nov</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Telegram's addresses"><i class="g chev down"></i></button>
+</div>
+<div class="nr">
+<span></span>
+<p class="trunc"><span class="t-body">Gmail</span> <span class="t-caption ink3">Google LLC</span></p>
+<span class="who"><span class="app agent s20">OC<span class="bdg"><i class="g loop"></i></span></span><span class="app s20">Ma</span></span>
+<span class="t-body" style="text-align: right">9.8 MB</span>
+<span class="t-caption ink2">3 Jan</span>
+<span class="st ink3"><i class="g check"></i>In scope</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Gmail's addresses"><i class="g chev down"></i></button>
+</div>
+<div class="nr">
+<span></span>
+<p class="trunc"><span class="t-body">Slack</span> <span class="t-caption ink3">Slack Technologies</span></p>
+<span class="who"><span class="app s20">Sl</span></span>
+<span class="t-body" style="text-align: right">31 MB</span>
+<span class="t-caption ink2">3 Jan</span>
+<span class="st ink3"><i class="g check"></i>Allowed</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Slack's addresses"><i class="g chev down"></i></button>
+</div>
+
+<div class="nr top">
+<span class="cat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 13V9M8 13V3.5M12.5 13V6.5"></path></svg><span class="lbl">Analytics</span></span>
+<p class="trunc"><span class="t-body">Toolchain telemetry</span> <span class="t-caption ink3">Owner not known</span></p>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-body" style="text-align: right">10 KB</span>
+<span class="t-caption ink2">New today, 09:26</span>
+<span class="st c-notice" style="font-weight: 600"><i class="g note"></i>New</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Toolchain telemetry's addresses"><i class="g chev down"></i></button>
+</div>
+
+<div class="nr top" style="min-height: 44px">
+<span class="cat"><i class="g unk z16"></i><span class="lbl">Unrecognized</span></span>
+<div style="min-width: 0"><p class="t-data trunc" style="line-height: 16px">files.drop-example.net</p><p class="t-caption ink2 trunc">An address Sight doesn't recognize. Owner not known.</p></div>
+<span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-caption ink2" style="text-align: right">Nothing sent</span>
+<span class="t-caption ink2">New today, 09:40</span>
+<span class="st c-danger" style="font-weight: 600"><i class="g stop"></i>Stopped by you</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show files.drop-example.net in detail"><i class="g chev down"></i></button>
+</div>
+<div class="nr" style="min-height: 44px">
+<span></span>
+<div style="min-width: 0"><p class="t-data trunc" style="line-height: 16px">203.0.113.42</p><p class="t-caption ink2 trunc">An address Sight doesn't recognize. It has no name.</p></div>
+<span class="who"><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span></span>
+<span class="t-caption ink2" style="text-align: right">Nothing sent</span>
+<span class="t-caption ink2">New today, 08:31</span>
+<span class="st c-danger" style="font-weight: 600"><i class="g stop"></i>Stopped</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show 203.0.113.42 in detail"><i class="g chev down"></i></button>
+</div>
+
+<div style="display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 16px; border-top: 1px solid var(--line)">
+<span class="t-caption ink3">29 more services, all in scope or allowed.</span><a href="#" class="link t-caption" style="margin-left: auto">Show all 41</a>
+</div>
+
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light' }, { id: 'dark' }] };
+}
+}
+</script>
+</body>
+</html>

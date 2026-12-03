@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B6 Agents</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 2440px; height: 800px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Agents</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 16px">
+
+<p class="t-heading" style="flex: none">2 agents are working. 1 is idle, and 1 bot is always on.</p>
+
+<section class="card" aria-label="Agents and bots" style="flex: none">
+
+<h2 class="lbl" style="padding: 12px 16px 8px">Agents</h2>
+
+<div style="display: grid; grid-template-columns: 28px 220px minmax(0, 1fr) 200px 64px 72px; column-gap: 16px; align-items: center; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)">
+<span class="app agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">Claude Code</p><p class="t-caption ink2 trunc">Working for 50 min</p></div>
+<div style="min-width: 0"><p class="t-body trunc">acme-api</p><p class="t-caption ink2 trunc">14 services, 2 new · sent 3.4 MB</p></div>
+<div style="min-width: 0"><p class="t-body trunc">Coding agent scope</p><p class="t-caption ink2 trunc">11 services allowed</p></div>
+<svg class="spk agent" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,12 6,9 12,10 18,5 24,8 30,4 36,9 42,6 48,3 54,7 60,5 64,6"></polyline></svg>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+
+<div style="display: grid; grid-template-columns: 28px 220px minmax(0, 1fr) 200px 64px 72px; column-gap: 16px; align-items: center; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)">
+<span class="app agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">Cursor</p><p class="t-caption ink2 trunc">Working for 1 h 15 min</p></div>
+<div style="min-width: 0"><p class="t-body trunc">storefront-web</p><p class="t-caption ink2 trunc">6 services · sent 1.1 MB</p></div>
+<div style="min-width: 0"><p class="t-body trunc">Coding agent scope</p><p class="t-caption ink2 trunc">9 services allowed</p></div>
+<svg class="spk agent" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,11 8,12 16,10 24,11 32,8 40,10 48,4 56,9 64,10"></polyline></svg>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+
+<div style="display: grid; grid-template-columns: 28px 220px minmax(0, 1fr) 200px 64px 72px; column-gap: 16px; align-items: center; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)">
+<span class="app agent">Cx<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">Codex</p><p class="t-caption ink2 trunc">Idle 22 min · active 1 h 35 min today</p></div>
+<div style="min-width: 0"><p class="t-body trunc">infra-scripts</p><p class="t-caption ink2 trunc">4 services · sent 210 KB</p></div>
+<div style="min-width: 0"><p class="t-body trunc">Coding agent scope</p><p class="t-caption ink2 trunc">8 services allowed</p></div>
+<svg class="spk agent" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,10 10,8 20,11 30,13 64,13"></polyline></svg>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 16px; align-items: center; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)">
+<span class="app">ai</span>
+<div style="min-width: 0"><p style="display: flex; align-items: center; gap: 8px"><span class="t-strong">aider</span><span class="chip notice"><i class="g note"></i>Possible agent</span></p><p class="t-caption ink2 trunc">Talks to a model provider and runs other tools.</p></div>
+<button class="btn" type="button">Tell Sight what this is</button>
+</div>
+
+<h2 class="lbl" style="padding: 12px 16px 8px; border-top: 1px solid var(--line)">Bots</h2>
+
+<div style="display: grid; grid-template-columns: 28px 220px minmax(0, 1fr) 200px 64px 72px; column-gap: 16px; align-items: center; min-height: 56px; padding: 0 16px; border-top: 1px solid var(--line)">
+<span class="app agent">OC<span class="bdg"><i class="g loop"></i></span></span>
+<div style="min-width: 0"><p class="t-strong trunc">OpenClaw</p><p class="t-caption ink2 trunc">Always on · 19 days</p></div>
+<div style="min-width: 0"><p class="t-body trunc">9 services · sent 640 KB</p><p class="t-caption trunc" style="display: flex; align-items: center; gap: 6px"><i class="g tri c-warn z10"></i>Reachable from your network</p></div>
+<div style="min-width: 0"><p class="t-body trunc">Messaging bot scope</p><p class="t-caption ink2 trunc">9 services allowed</p></div>
+<svg class="spk agent" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,13 20,13 24,8 28,13 64,13"></polyline></svg>
+<button class="btn" type="button" style="justify-self: end">Pause</button>
+</div>
+
+</section>
+
+<section class="card" aria-label="Everything else" style="flex: none; display: flex; flex-direction: column; padding: 4px">
+<button class="row can bg1" type="button" aria-expanded="false" style="width: 100%; min-height: 40px; border: 0; text-align: left">
+<i class="g chev ink3"></i>
+<span class="t-strong">Apps (12)</span>
+<span class="t-caption ink2" style="flex: 1">5 online now · 17 services · sent 5.2 MB</span>
+<span style="display: flex; gap: 4px" aria-hidden="true"><span class="app s20">Sa</span><span class="app s20">Sl</span><span class="app s20">Ma</span><span class="app s20">Sp</span><span class="app s20">Xc</span></span>
+</button>
+<button class="row can bg1" type="button" aria-expanded="false" style="width: 100%; min-height: 40px; border: 0; text-align: left">
+<i class="g chev ink3"></i>
+<span class="t-strong">macOS</span>
+<span class="t-caption ink2" style="flex: 1">12 services · sent 1.4 MB</span>
+<span class="app s20" aria-hidden="true"><i class="g gear"></i></span>
+</button>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light' }, { id: 'dark' }] };
+}
+}
+</script>
+</body>
+</html>

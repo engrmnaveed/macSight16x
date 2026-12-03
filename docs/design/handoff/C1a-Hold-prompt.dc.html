@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C1a Hold prompt, stacked</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.z14{--z:14px}
+</style>
+</helmet>
+<div style="width: 1040px; height: 600px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 520px; height: 600px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 18px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi open" role="img" aria-label="16x Sight, one connection held"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span></span>
+<span>Wed 09:40</span>
+</div>
+
+<div class="panel" role="group" aria-label="Held connection" style="width: 440px; align-self: flex-end; margin: 8px 40px 0 0; display: flex; flex-direction: column">
+
+<header class="bg-warn" style="display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px">
+<i class="g pause c-warn z14" style="margin-top: 3px"></i>
+<h2 class="t-heading"><span class="c-warn">Held:</span> Claude Code wants to send data somewhere new</h2>
+</header>
+
+<div style="display: flex; flex-direction: column; padding: 4px 16px">
+
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px; padding: 12px 0">
+<span class="lbl" style="padding-top: 3px">Who</span>
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="app agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<div style="display: flex; align-items: center; gap: 8px"><span class="t-strong">Claude Code</span><span class="chip agent"><i class="g spark"></i>Agent</span></div>
+<span class="t-caption ink2">acme-api · through <span class="t-data-s">curl</span></span>
+</div>
+</div>
+</div>
+
+<div class="hr"></div>
+
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px; padding: 12px 0">
+<span class="lbl" style="padding-top: 2px">Where</span>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 8px"><i class="g unk ink3 z14"></i><span class="t-data">files.drop-example.net</span></div>
+<p class="t-caption ink2">Not recognized. No app on this Mac has contacted it before.</p>
+</div>
+</div>
+
+<div class="hr"></div>
+
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px; padding: 12px 0">
+<span class="lbl" style="padding-top: 2px">Why it was held</span>
+<ul style="display: flex; flex-direction: column; gap: 6px">
+<li style="display: flex; gap: 8px"><i class="g dot ink3" style="margin-top: 3px"></i><span class="t-body">12 seconds earlier it read your AWS credentials file</span></li>
+<li style="display: flex; gap: 8px"><i class="g dot ink3" style="margin-top: 3px"></i><span class="t-body">Upload: 1.2 MB, more than this agent usually sends to a new service</span></li>
+<li style="display: flex; gap: 8px"><i class="g dot ink3" style="margin-top: 3px"></i><span class="t-body">New: no app on this Mac has contacted it before</span></li>
+</ul>
+</div>
+
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 14px">
+<div style="display: flex; gap: 8px">
+<button class="btn pri grow">Keep stopped</button>
+<button class="btn">Allow once</button>
+<button class="btn">Allow for this session</button>
+</div>
+<a href="#" class="t-body ink2" style="text-decoration: underline; align-self: flex-start">Add to scope…</a>
+</div>
+
+<footer class="bg0" style="display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 16px; border-top: 1px solid var(--line)">
+<span class="t-caption ink2" style="margin-right: auto">Stops by itself in 0:24</span>
+<button class="btn quiet">Pause Claude Code</button>
+<button class="btn quiet">Show details</button>
+</footer>
+
+</div>
+
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1040,"height":600}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'dark' }, { id: 'light' }] };
+}
+}
+</script>
+</body>
+</html>

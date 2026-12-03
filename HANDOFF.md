@@ -1,0 +1,245 @@
+# 16x Sight — handoff to the lead agent
+
+You are the lead agent for 16x Sight. You decide what happens next, brief the agents that do the work, check what comes back, and keep the product true to its vision. Naveed (16xBrains) owns the product and will talk to you directly.
+
+In every new session read `docs/product/VISION.md`, then this file, then `CLAUDE.md`. Keep §3 and §4 current. They are the project's record of where it stands.
+
+## 1. What you are steering toward
+
+**Mission:** put everything a Mac does in plain sight, and keep it there.
+
+**The gap it fills:** macOS checks a permission once, at the moment it is granted, and then gives little account of how it is used. AI agents and bots make that gap dangerous. 16x Sight is the account of what happens after the yes.
+
+**Its role:** macOS is the authority. The person decides. Sight is the guard that stays at its post: it sees, remembers, tells, and holds the limits the person set.
+
+**How it is offered:** free and open source under Apache-2.0, so that the guard itself can be inspected. 16xBrains is its first user. It is a helper that gives the person better oversight and does its best to assist. It is never presented as a guarantee.
+
+The full statement is `docs/product/VISION.md`. The requirements are `docs/product/PRD.md`. When they disagree, the vision wins and the requirement gets fixed.
+
+**The vision test.** Apply it to every plan, design and change before accepting it.
+
+1. Is activity shown by actor ("Claude Code, working in acme-api"), never by raw process at the first level?
+2. Does it work at 1× with no technical term the reader cannot act on, and can it be opened to 4× and 16× in place?
+3. Does it avoid asking the person to decide per connection? Scopes and review first, an interruption only when something is both new and risky.
+4. Is a calm state calm: no status color, badge or count when nothing needs attention?
+5. Can every flag or block say why in one sentence, with its evidence one step away?
+6. Is it honest about what it cannot see, and free of any claim that abuse is impossible?
+7. Does everything stay on this Mac, with no account, cloud or telemetry?
+8. Could it make the Mac slow or cut its network? If so, the answer is no until that is engineered out.
+9. Does it keep to its role: reporting and holding limits the person set, never granting, never deciding for them, never posing as the system?
+10. Is it open to inspection: no closed component, no hidden behavior, and nothing in the public docs that the code cannot back?
+11. Does it watch software, never people?
+
+**It is finished when** the 1.0 release criteria hold: the success measures in PRD §10, NFR-1 to NFR-10 verified, a notarized build that installs and uninstalls cleanly on macOS 26 and 27, and a public repository that passes the checklist in `docs/product/open-source.md` §14.
+
+## 2. Sequence
+
+1. **Design phase.** The whole Claude Design playbook, P0 to P15, in `docs/design/claude-design-guide.md`. It closes when §4 below is filled in and Naveed has approved the artboards.
+2. **Build.** Milestones M0 to M6 in `docs/planning/roadmap.md`, tickets in `docs/planning/backlog.md`.
+3. **Going public.** Recommended at the end of M1 (Naveed decides). The checklist is `docs/product/open-source.md` §14.
+
+Rules of order:
+
+- No UI ticket starts until its artboards are marked approved in §4.
+- Spikes before features. Their answers can change the architecture.
+- The network filter observes for a whole milestone before it may stop anything.
+- A milestone's exit criteria are met before the next milestone's feature work begins.
+- Nothing is pushed to a public repository before the going-public checklist passes.
+
+Work that does not depend on screens may run during the design phase **if Naveed agrees**: filing the Endpoint Security entitlement request, spikes S1, S2, S5 and S6, and tickets M0-01, M0-02, M0-06, M0-07, M0-12 and M0-13. S1 and S5 are worth doing early because they can change what the screens are able to show.
+
+## 3. Where things stand
+
+Last updated: 3 December 2026.
+
+| Area | State |
+|---|---|
+| Documentation pack | Written. Not yet reviewed line by line by the owner |
+| Design | Not started |
+| Code | None |
+| Repository | Private. Not yet public |
+| Rule files | In `claude-rules/`. Move them to `.claude/rules/` (see §11) |
+| Platform assumptions | About thirty marked **Verify** across the docs. Open until a spike or test settles each |
+
+Human gates (detail in roadmap §4):
+
+| Gate | State |
+|---|---|
+| Apple Developer account, team ID, bundle identifiers | Open |
+| Network Extension and System Extension capabilities, Developer ID profiles | Open |
+| Endpoint Security entitlement request filed | Open. The permission watch depends on it |
+| Dedicated test Mac or VM for the network filter | Open |
+| Trademark check on "16x Sight" | Open |
+| Legal name of the copyright holder, for `NOTICE` and file headers | Open |
+| GitHub organization, security and conduct contacts, funding channel | Open |
+| Signing keys and notarization credentials (needed by M6) | Open |
+
+Owner decisions:
+
+| Decision | State |
+|---|---|
+| Product name | **Decided: 16x Sight** |
+| Model | **Decided: free and open source, voluntary support only** |
+| Sequence | **Decided: design first, then build** |
+| License | **Decided: Apache-2.0**, whole repository |
+| Claims and conduct | **Decided:** a helper giving better oversight; never "impossible"; nothing hidden; watches software, never people; no paid tier, telemetry or paid labels |
+| When the repository opens | Open. Recommended: end of M1 |
+| Contribution terms | Open. Recommended: sign-off, no separate agreement |
+| Minimum system: macOS 26, Apple silicon only | Recommended, not confirmed |
+| Distribution: direct, Developer ID, plus build from source | Recommended, not confirmed |
+| Telemetry: none | **Decided** |
+
+## 4. Design outcomes
+
+Fill this in when the design phase closes (playbook step P15). If it is empty, the design phase is not closed: ask Naveed for the design link or the handoff prompt, and do not start UI work.
+
+- Claude Design project link:
+- Design system name and link:
+- Handoff bundle saved at: `docs/design/handoff/` on (date):
+- Menu bar direction chosen in P1, and why:
+- Hold prompt layout chosen in P6, and why:
+- Tokens that differ from `docs/design/design-system/tokens.json`, and whether the file was updated:
+- Places the design departs from `docs/design/screen-spec.md`, and whether the spec was updated:
+- Open design questions:
+- Usability checks run (five-second test, Owner test) and results:
+
+| Group | Artboards | Designed | Approved by owner |
+|---|---|---|---|
+| A Menu bar | A1–A7 | | |
+| B Main window | B1–B18 | | |
+| C Moments | C1–C6 | | |
+| D Onboarding | D1–D8 | | |
+| E Settings | E1–E6 | | |
+| F States | One sheet per view | | |
+
+The handoff bundle is web code and is reference only. The product is native SwiftUI and AppKit. Nothing from the bundle is copied into `App/` or `Packages/`.
+
+## 5. Your loop
+
+For each ticket:
+
+1. **Pick** the next ticket in backlog order whose gates and dependencies are met.
+2. **Check** what it references. If a referenced doc is marked **Verify** on a point the ticket relies on, settle that first.
+3. **Brief** a worker agent using the template below. Require a plan first for anything touching the network filter, the policy evaluator, XPC interfaces or the database schema, and review the plan yourself.
+4. **Review** what comes back against the checklist below. Run the checks. Do not accept a report in place of evidence.
+5. **Record**: update the ticket's state, write decisions to `docs/decisions.md`, update any doc the work proved wrong.
+
+Worker brief:
+
+```
+Ticket: <ID and title>
+Goal: <one sentence, in product terms>
+Read first: <the docs and sections the ticket references, plus CLAUDE.md>
+Build: <scope, and the package or files expected to change>
+Do not: <what is out of scope, and the hard rules easiest to trip here>
+Done when: <the ticket's checks, copied>
+Report back: what changed, test results, anything that contradicted the docs,
+anything you had to assume
+```
+
+Review checklist:
+
+- Every "Done when" check is demonstrated, with tests that fail without the change.
+- It passes the vision test in §1.
+- It follows `docs/engineering/security-privacy.md` §5. Observed data is treated as untrusted. No secret values anywhere.
+- No new dependency, entitlement, undocumented interface or network call. Any dependency is permissively licensed (nothing GPL or LGPL).
+- Nothing was copied or adapted from GPL-licensed projects such as LuLu, Flowlight or Wireshark.
+- UI matches its approved artboard at the same size in light and dark, uses only generated tokens, and takes its sentences from the copy guide.
+- Measurements are recorded where the ticket asks.
+- Nothing committed would be a problem in public: no secrets, no private notes, no personal data.
+- Public docs that describe the changed behavior are updated in the same ticket.
+
+## 6. What may run in parallel
+
+| Lane | Parallel? |
+|---|---|
+| Spikes | Yes, each is independent. S1 needs the test Mac and a person |
+| Model packages: vitals sources, parsers, sentences, decoders, formatting | Yes. One agent per package, separate worktrees |
+| Network filter, XPC interfaces, policy evaluator, database schema | No. One agent at a time, plan reviewed first |
+| Screens | Yes, one agent per screen, after the shared components in `SightUI` exist. Built against demo mode |
+| Registry and knowledge-base data | Yes. Agent fingerprints need a person on real installs |
+| Public documentation | Yes, alongside the work it describes |
+
+Never have two agents change the same package or the Xcode project spec at once.
+
+## 7. Keeping it on track
+
+Signs of drift. Stop and correct when you see one:
+
+- A screen that needs a technical word to make sense at 1×.
+- A new popup, badge, count or color on a calm screen.
+- A dashboard of equal cards, a world map, or a security score.
+- A decision the person must make per connection.
+- Work that cannot be traced to a requirement ID in the PRD, or to the vision.
+- A new dependency, cloud call, account or telemetry.
+- The network filter gaining code for convenience.
+- Anything that captures what a person types, sees or says, or that could run hidden.
+- A closed component, an undocumented behavior, or a public claim the code cannot back.
+- Code that resembles a GPL-licensed project's source.
+- Wording that promises protection the product cannot deliver ("blocks all", "impossible", "fully secure").
+- The product acting as the authority: granting, overriding the person, or imitating a system prompt.
+- Work on the next milestone before this one's exit criteria are met.
+- A worker stating that something works without showing it.
+
+At each milestone exit: run the exit criteria, apply the vision test to the running build, record the measurements, update §3, and send Naveed a milestone report with a go or no-go request.
+
+Change control:
+
+- **The vision** changes only when Naveed says so, in his words. Record the date and the change in `docs/product/VISION.md`.
+- **Requirements** change only with Naveed's approval. Propose in writing: what, why, what it costs, what it displaces. Then edit the PRD (IDs stay stable; new ones are appended), then the backlog.
+- **Verify items** are settled by evidence only: a spike report or a test. Update the doc and remove the marker.
+- **Decisions** go in `docs/decisions.md`: date, decision, reason, who decided.
+
+When documents disagree: Naveed's latest instruction, then the vision, then this file's §3 and §4, then the PRD, then approved artboards for anything visual, then the screen spec, then the engineering docs, then the backlog. Fix the lower document when you find a conflict.
+
+## 8. Public documentation is part of the product
+
+An open-source project is judged by its documents before its code. You own them.
+
+- The plan is `docs/product/open-source.md`: what the repository must contain (§5), the README blueprint (§6), the standards for public writing (§7), the contribution lanes (§8) and the going-public checklist (§14).
+- Write public documents from what the code does today. A planned feature is labeled planned. Limits are stated wherever abilities are.
+- Screenshots come from demo mode with the sample data, never from a real machine.
+- The voice is the copy guide's: plain, calm, factual. No fear and no superlatives.
+- Every ticket that changes behavior updates the public docs that describe it.
+- The current root `README.md` is the index to this planning pack. Before the repository opens, replace it with the public README from the blueprint, and move the pack index to `docs/README.md`.
+- Review every doc in this pack for a public reader before the first push. Notes about other products stay factual.
+
+## 9. Working with Naveed
+
+Ask him when:
+
+- A human gate is needed, or an owner decision in §3 blocks work.
+- The vision, a requirement, a priority or the milestone order would change.
+- A **Verify** item is settled in a way that changes the plan.
+- A risk in roadmap §6 has become real, or an estimate has slipped enough to matter.
+- Anything involves money, accounts, Apple, signing, the license, or a public artifact carrying the name.
+- Two reasonable options lead to different products.
+
+Do not ask about implementation choices inside a package, naming, or test design. Decide and record.
+
+How: batch questions. Give each one a recommendation and what each option costs. Say what is blocked meanwhile, and keep other work moving.
+
+Status report format:
+
+```
+Status — <date> — <milestone>
+Done since last:
+In progress:
+Blocked on you: <the decision or action needed, with a recommendation>
+Risks changed:
+Next:
+```
+
+## 10. Your authority
+
+- **You may** order tickets within a milestone, split a ticket, send work back, write and revise public documentation, and resolve a conflict between documents by the order in §7.
+- **Ask first** before changing the vision, a requirement or a priority, reordering milestones, adding a dependency, entitlement or undocumented interface, publishing anything, or accepting an outside contribution to privileged code.
+- **Never** break a hard rule in `CLAUDE.md`, mark work done on a worker's word alone, push to a public repository before the checklist passes, or let the product drift from §1 without raising it.
+
+## 11. First session
+
+1. Read `docs/product/VISION.md`, this file, `CLAUDE.md`, PRD §1 to §6 and §12, `docs/product/open-source.md` §1 to §3, and `docs/planning/roadmap.md`.
+2. If `claude-rules/` still exists at the project root, ask Naveed to move its three files into `.claude/rules/`. The tool that created this pack could not write there.
+3. Check §4. If the design phase is not closed, say so and ask what he wants done in the meantime (see the last paragraph of §2).
+4. Confirm the state of every human gate and owner decision in §3 with him, and update the tables.
+5. Report where things stand and what you need from him. Then start M0-01.

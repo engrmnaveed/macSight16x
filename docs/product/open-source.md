@@ -1,0 +1,185 @@
+# 16x Sight — open-source plan
+
+How the project is run in the open. It is written for the owner (decisions in §2), for the lead agent (what to prepare and when), and as the source for the public documents on GitHub. The reasons for being open are in `VISION.md` §5.
+
+This is not legal advice. The license and trademark points need a qualified review before the repository opens.
+
+## 1. Position
+
+Decided by the owner on 3 December 2026:
+
+- 16x Sight is free and open source, under the **Apache License 2.0**.
+- Income, if any, is voluntary support from people who value it. Otherwise the return is reputation.
+- 16xBrains is the first user, running it while building its other products.
+- It is a helper. It gives the person better oversight of their own Mac and does its best to assist. It never claims that abuse is impossible, never runs hidden, and never watches people.
+- No paid tier, no telemetry, no paid labels.
+
+Being open also helps with the product's dependence on Apple. When macOS changes an interface the product relies on, anyone affected can see the breakage and send the fix, and the public-interest case for the entitlements is easier to make.
+
+## 2. Decisions still open
+
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | When the repository opens | At the end of M1, when there is a working app and real screenshots. Develop in private until then |
+| 2 | Contribution terms | Developer Certificate of Origin sign-off on every commit. No separate contributor agreement: the license already sets the terms for contributions |
+| 3 | Where it lives | A 16xBrains organization on GitHub, repository named after the product |
+| 4 | Funding channel | GitHub Sponsors on the organization. Decide before going public so the README can link it |
+| 5 | Contacts | One address for security reports, one for conduct reports. Both must be monitored |
+| 6 | Trademark | Check "16x Sight" before public use. Decide whether to register it |
+| 7 | Copyright holder | The legal name that goes in `NOTICE` and in file headers |
+
+## 3. License: Apache-2.0
+
+Chosen over GPL-3.0 for the widest adoption and reuse, including by 16xBrains in later products.
+
+What it means in practice:
+
+- Anyone may use, change and redistribute the code, including inside closed products, as long as they keep the license and notices.
+- Contributors and 16xBrains grant users a patent license for what they contribute.
+- Contributions come in under the same license unless the contributor says otherwise.
+- The license does not grant any right to the name or marks (§4).
+
+What follows from the choice:
+
+- **A fork can go closed.** The license allows it. What protects users is the name, which a fork may not use, and signed official releases (§10). The project's standing has to come from being the version people can inspect.
+- **No code from GPL projects.** LuLu, Flowlight and Wireshark are GPL-licensed. Their code cannot be copied or adapted into this repository. Learn from their documentation and behavior, never from their source while writing ours. This is a hard rule in `CLAUDE.md`.
+- **Dependencies must be compatible**: MIT, BSD, ISC, Apache-2.0 and similar permissive licenses. Nothing GPL or LGPL. GRDB and Sparkle are MIT-licensed. Check every new dependency.
+- **One license for the whole repository**: code, data files (`agents.json`, `destinations.json`) and documentation. Simple for contributors and for anyone reusing the data.
+
+Files to add (ticket M0-12):
+
+- `LICENSE`: the unmodified Apache License 2.0 text, taken from apache.org. Do not retype or edit it.
+- `NOTICE`: the product name, the copyright line with the legal holder from §2, and attributions that dependencies require.
+- A one-line header in every source file: `// SPDX-License-Identifier: Apache-2.0`. CI checks for it.
+
+## 4. What is open and what is not
+
+**Open:** all source for the app, the extensions and the helper; the data files; design tokens; build and release scripts; this planning pack; the issue tracker and discussions.
+
+**Not open:**
+
+- Signing certificates, notarization credentials, and the private keys that sign updates and data files.
+- The name and marks. Apache-2.0 grants no trademark rights. A fork may not call itself 16x Sight. A security tool that can be impersonated is a way to attack its own users.
+- Vulnerability reports, until fixed.
+
+There is no private user data to keep closed, because none is collected.
+
+## 5. What the public repository contains
+
+| File | Purpose | Ready by |
+|---|---|---|
+| `README.md` | The front door. Blueprint in §6 | Going public |
+| `LICENSE`, `NOTICE` | The Apache-2.0 text, and the copyright and third-party notices | M0-12 |
+| `CONTRIBUTING.md` | How to build, test and propose a change. The lanes in §8 | M0-12 |
+| `SECURITY.md` | How to report a vulnerability privately, and what to expect | M0-12 |
+| `CODE_OF_CONDUCT.md` | Contributor Covenant, with a working contact | M0-12 |
+| `GOVERNANCE.md` | Who decides, and how (§12). One page | Going public |
+| `TRADEMARKS.md` | What forks and articles may and may not do with the name | Going public |
+| `CHANGELOG.md` | Human-written, per release | First release |
+| `docs/` | This pack, reviewed for public readers | Going public |
+| `.github/` | Issue forms, pull request template, `CODEOWNERS`, workflows | M0-12 |
+
+## 6. README blueprint
+
+In this order. Keep it under about 250 lines and link out for depth.
+
+1. **Name, one-line promise, one screenshot.** "Everything your Mac does, in plain sight." The Glance popover.
+2. **What it is.** Three sentences. Say "open source" and "everything stays on your Mac" here.
+3. **What it shows you.** The three rings from `VISION.md` §4, one screenshot each.
+4. **What it cannot see.** A short list from `../engineering/security-privacy.md` §3. This comes before installation on purpose.
+5. **Status.** What works today, what is planned, which macOS versions were tested. Never describe a planned feature in the present tense.
+6. **Install.** Download the signed build, and how to verify it (§10).
+7. **Build from source.** What works with no Apple developer account, and what needs one (§9).
+8. **Permissions it asks for, and why.** One table: permission, what it enables, when it is asked, what happens if you say no.
+9. **Privacy.** What is stored, where, for how long. Nothing leaves the Mac.
+10. **How it works.** One diagram and a paragraph. Link to the architecture.
+11. **Contributing.** Lead with the two easiest ways: add an agent, add a service.
+12. **Security.** How to report. Never through a public issue.
+13. **Support the project.** One line and a link. Voluntary.
+14. **License and name.**
+15. **Thanks.** The work this builds on or learned from: LuLu and Objective-See's tools, Stats, Wireshark, iStat Menus.
+
+## 7. Standards for everything public
+
+- **True today.** If the code does not do it yet, the text says "planned".
+- **Limits stated.** Every page that says what the product sees also says what it does not.
+- **Checkable.** A claim about behavior links to the code or the test that proves it.
+- **No fear, no superlatives.** No "military-grade", "bulletproof", "total protection". The voice is the copy guide's.
+- **Screenshots come from demo mode** with the sample data. Never a real machine's activity.
+- **Kept current.** Updating public docs is part of a ticket's "done" whenever behavior changes.
+- **Written for a stranger.** No internal shorthand, no names of people outside the maintainer list, nothing that only makes sense with this planning pack open.
+
+## 8. Contributing: the lanes
+
+| Lane | Examples | Review | Needs an Apple developer account |
+|---|---|---|---|
+| **Data** | A new agent fingerprint; a service for the knowledge base | One maintainer. Schema and validation run in CI | No |
+| **Docs and translations** | Guides, corrections, localized strings | One maintainer | No |
+| **Logic packages** | Packet decoders, vitals sources, sentence templates, parsers | One maintainer. Tests required | No |
+| **Interface** | Screens and components, built against demo mode | One maintainer. Must match the approved artboard | No |
+| **Privileged code** | The network filter, the helper, the Endpoint Security extension | Two maintainers, after a design discussion in an issue. Maintainers only at first | Yes |
+
+Rules for the data lane, because it is the most valuable and the easiest to poison:
+
+- An agent fingerprint comes from the probe tool's output on a real installation, pasted into the pull request. Never from memory or guesswork.
+- A service entry needs a public source for who operates the domain.
+- A label cannot be bought. No payment, sponsorship or request from a vendor changes how a service or agent is described.
+- Contributed data is untrusted input until reviewed. It is signed only at release.
+
+## 9. Building from source: what to tell people
+
+Be direct about Apple's requirements. They are the main surprise for contributors.
+
+- **Works for everyone:** every Swift package builds and tests with SwiftPM. The app runs in demo mode with built-in sample data, with no extension, helper or permission.
+- **Needs a paid Apple developer account:** running the network filter, which requires the Network Extension capability and a Developer ID or development profile.
+- **Needs Apple's approval:** the Endpoint Security extension. Its entitlement is issued per developer team on request.
+- **Do not test the network filter on your main machine.** A faulty filter interrupts every app's network. Use a spare Mac or a virtual machine.
+
+## 10. Release integrity
+
+- Official builds are produced by CI from a tagged commit, signed and notarized by 16xBrains, and published with checksums and build provenance, so a download can be traced to the source that produced it.
+- The update feed and the data files are signed with keys kept outside the repository.
+- Pull requests from forks never run with access to secrets. The release job needs a maintainer's approval.
+- The README says where official builds come from, and that anything else is not 16x Sight.
+
+## 11. Security reports
+
+- Private channel only: GitHub's private vulnerability reporting, plus the security address.
+- First response within three working days. A fix or a plan within thirty.
+- Coordinated disclosure, with credit to the reporter if they want it.
+- Published advisories for anything that affected a release.
+- No bounty unless the owner decides to fund one.
+- A reporter is never asked to open a public issue.
+
+## 12. Governance
+
+- 16xBrains maintains the project and has the final say. `VISION.md` is the tie-breaker.
+- Decisions are made where people can read them: issues and discussions, not private chat.
+- A change to privileged code, to the data schemas, or to the vision starts as a written proposal in an issue.
+- Supporters and sponsors have no say over what the product reports.
+- People who contribute well over time can be invited to become maintainers. Write down how, once it has happened once.
+
+## 13. Funding
+
+Voluntary support, through the channel chosen in §2. Say publicly what it pays for.
+
+Never:
+
+- A paid tier for any protection or visibility feature.
+- Advertising, data sales, or affiliate links.
+- Paid placement: a vendor paying to be recognized, labeled as trusted, or left out.
+
+## 14. Going-public checklist
+
+- [ ] `LICENSE` (unmodified Apache-2.0 text) and `NOTICE` present. SPDX headers on every source file.
+- [ ] No file in the repository derives from GPL-licensed code. Every dependency has a compatible license.
+- [ ] Name checked for conflicts. `TRADEMARKS.md` written.
+- [ ] History scanned for secrets and personal data. Start from a clean history if in doubt.
+- [ ] Every doc reviewed for a public reader: tone toward other products is factual, no internal notes remain.
+- [ ] README written to the blueprint, with real screenshots from demo mode.
+- [ ] A person who has never seen the project builds it from a clean clone by following the docs.
+- [ ] Security and conduct contacts tested by sending to them.
+- [ ] Private vulnerability reporting on. Branch protection and `CODEOWNERS` on.
+- [ ] CI green from a fork, with no access to secrets.
+- [ ] Ten issues labeled as good first contributions, most of them in the data lane.
+- [ ] The owner has read the README and signed off.

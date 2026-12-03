@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A7e Battery dropdown</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="sight dark wall" style="width: 440px; height: 720px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi open"><span class="t-micro">BAT</span><span class="t-statbar">78%</span></span>
+<span class="mi"><span class="m16" role="img" aria-label="16x Sight, all quiet"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span>Wed 10:02</span>
+</div>
+
+<div style="display: flex; justify-content: flex-end; padding: 6px 40px 0 0">
+<div class="pop" role="dialog" aria-label="Battery">
+<div class="in">
+
+<header style="display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px">
+<div style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+<h2 class="t-heading">Battery</h2>
+<p class="t-caption ink2 trunc">On battery · 5 h 12 min left</p>
+</div>
+<span class="t-stat">78%</span>
+</header>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Charge history" style="display: flex; flex-direction: column; padding: 8px 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px">
+<span class="t-caption ink2">Last 24 hours · charge</span>
+<div class="seg" role="group" aria-label="Range"><button type="button">1 h</button><button class="on" type="button">24 h</button><button type="button">7 d</button></div>
+</div>
+<div style="display: flex; gap: 6px">
+<svg class="chart" viewBox="0 0 288 72" preserveAspectRatio="none" style="height: 72px; flex: 1; min-width: 0" role="img" aria-label="Charge over the last 24 hours. Charged to 100 percent overnight, unplugged at 08:40, now 78 percent."><line class="grid" x1="0" y1="36" x2="288" y2="36"></line><line class="grid" x1="0" y1="71.5" x2="288" y2="71.5"></line><polyline class="sn" points="0,30 24,38 48,46 72,52 96,40 120,20 144,2 168,1 192,1 216,1 240,1 268,1 276,8 288,16"></polyline></svg>
+<div class="t-micro ink3" style="display: flex; flex-direction: column; justify-content: space-between; width: 30px; flex: none; text-align: right"><span>100%</span><span>0</span></div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 2px; padding-right: 36px">
+<span class="t-micro ink3">Tue 10:02</span>
+<span class="t-micro ink3">Unplugged 08:40</span>
+<span class="t-micro ink3">now</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Breakdown" style="display: flex; flex-direction: column">
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; border-top: 0">
+<span class="t-caption ink2">Time left</span><span class="num">5 h 12 min</span>
+<span class="t-caption ink2" style="padding-left: 12px">Drawing</span><span class="num">14.2 W</span>
+</div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto">
+<span class="t-caption ink2">Health</span><span class="num">91%</span>
+<span class="t-caption ink2" style="padding-left: 12px">Cycles</span><span class="num">212</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Using the most energy" style="display: flex; flex-direction: column">
+<div style="display: flex; align-items: baseline; justify-content: space-between; padding: 8px 12px 4px"><h3 class="lbl">Using the most energy</h3><span class="t-micro ink3">by actor · energy impact</span></div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20">Xc</span>
+<span class="t-strong trunc">Xcode</span>
+<span class="hbar"><b style="width: 100%"></b></span>
+<span class="num">38</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Hide the processes behind Xcode"><i class="g chev up"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 48px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">swift-frontend</span><span class="num">22</span><span></span>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 48px 28px; column-gap: 8px; border-top: 0">
+<span></span><span class="t-data-s ink2 trunc">Xcode, SourceKitService</span><span class="num">16</span><span></span>
+</div>
+
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20 agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Claude Code</span>
+<span class="hbar"><b style="width: 55%"></b></span>
+<span class="num">21</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools Claude Code ran"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20 agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<span class="t-strong trunc">Cursor</span>
+<span class="hbar"><b style="width: 42%"></b></span>
+<span class="num">16</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the tools Cursor ran"><i class="g chev down"></i></button>
+</div>
+<div class="tr" style="grid-template-columns: 20px minmax(0, 1fr) 64px 48px 28px; column-gap: 8px">
+<span class="app s20">Sa</span>
+<span class="t-strong trunc">Safari</span>
+<span class="hbar"><b style="width: 24%"></b></span>
+<span class="num">9</span>
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show the processes behind Safari"><i class="g chev down"></i></button>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<section class="bg1" aria-label="Bluetooth devices" style="display: flex; flex-direction: column">
+<div style="padding: 8px 12px 4px"><h3 class="lbl">Bluetooth devices</h3></div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 64px 48px; column-gap: 8px">
+<span class="t-body trunc">AirPods Pro</span><span class="hbar"><b style="width: 82%"></b></span><span class="num">82%</span>
+</div>
+<div class="tr" style="grid-template-columns: minmax(0, 1fr) 64px 48px; column-gap: 8px">
+<span class="t-body trunc">Magic Mouse</span><span class="hbar"><b style="width: 64%"></b></span><span class="num">64%</span>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<footer style="display: flex; align-items: center; justify-content: flex-end; height: 44px; padding: 0 8px">
+<button class="btn quiet" type="button">Open System</button>
+</footer>
+
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

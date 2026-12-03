@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>16x Sight foundations</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.sw{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sw>i{display:block;height:24px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.sw>span{font-family:var(--mono);font-size:10px;line-height:12px;color:var(--ink-2)}
+.ty{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.ty>span:last-child{font-family:var(--mono);font-size:10px;line-height:12px;color:var(--ink-3);flex:none}
+</style>
+</helmet>
+<div style="width: 1520px; height: 1100px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} bg0" style="width: 760px; height: 1100px; padding: 40px; display: flex; flex-direction: column; gap: 32px">
+
+<header style="display: flex; align-items: center; gap: 20px">
+<span class="m16 s64" role="img" aria-label="16x Sight mark"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 class="wm" style="font-size: 40px; line-height: 44px; letter-spacing: -0.02em"><b>16x</b><span>Sight</span></h1>
+<p class="t-body ink2">Everything your Mac does, in plain sight.</p>
+</div>
+<span class="chip" style="margin-left: auto">{{t.name}} theme</span>
+</header>
+
+<div style="display: flex; gap: 32px; flex: 1; min-height: 0">
+
+<div style="width: 296px; flex: none; display: flex; flex-direction: column; gap: 28px">
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="lbl">The 16-cell mark</h2>
+<div style="display: flex; align-items: flex-end; gap: 24px">
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px"><span class="m16" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span class="t-micro ink3">16 px</span></div>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px"><span class="m16 s32" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span class="t-micro ink3">32 px</span></div>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px"><span class="m16 s64" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span class="t-micro ink3">64 px, brand pattern 3 · 2 · 4 · 1</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="m16 s64" role="img" aria-label="Meter: CPU one cell, memory two, network two, agents three"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+<div class="t-caption ink2" style="display: flex; flex-direction: column; line-height: 16px">
+<span>CPU, one cell per 25%</span>
+<span>Memory, by pressure</span>
+<span>Network, against the recent peak</span>
+<span>Agents, one cell each</span>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="lbl">Depth dial</h2>
+<div style="display: flex; align-items: center; gap: 12px">
+<div class="seg" role="group" aria-label="Depth, 1× selected"><button class="on"><span class="m1"></span>1×</button><button><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<span class="t-caption ink2">Glance. Sentences.</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<div class="seg" role="group" aria-label="Depth, 4× selected"><button><span class="m1"></span>1×</button><button class="on"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<span class="t-caption ink2">Detail. Rows.</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<div class="seg" role="group" aria-label="Depth, 16× selected"><button><span class="m1"></span>1×</button><button><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button class="on"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<span class="t-caption ink2">Inspect. The instrument.</span>
+</div>
+<p class="t-caption ink3">Each step splits every cell in four. At 16× the glyph is the mark.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">Actors</h2>
+<div style="display: flex; flex-direction: column">
+<div class="row" style="padding: 0"><span class="app">Sl</span><span class="t-strong" style="flex: 1">Slack</span><span class="chip">App</span></div>
+<div class="row" style="padding: 0"><span class="app agent" style="--under: var(--surface-0)">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong" style="flex: 1">Claude Code</span><span class="chip agent"><i class="g spark"></i>Agent</span></div>
+<div class="row" style="padding: 0"><span class="app agent" style="--under: var(--surface-0)">OC<span class="bdg"><i class="g loop"></i></span></span><span class="t-strong" style="flex: 1">OpenClaw</span><span class="chip agent"><i class="g loop"></i>Bot</span></div>
+<div class="row" style="padding: 0"><span class="app"><i class="g gear"></i></span><span class="t-strong" style="flex: 1">macOS</span><span class="chip">System</span></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="lbl">Verdicts</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span class="chip ok"><i class="g check"></i>In scope</span>
+<span class="chip notice"><i class="g note"></i>New</span>
+<span class="chip warn"><i class="g pause"></i>Held</span>
+<span class="chip danger"><i class="g stop"></i>Stopped</span>
+<span class="chip"><i class="g unk"></i>Not recognized</span>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="lbl">Controls</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="btn pri">Keep stopped</button>
+<button class="btn">Allow once</button>
+<button class="btn quiet">Not now</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<span class="tog on" role="img" aria-label="Toggle, on"></span>
+<span class="tog" role="img" aria-label="Toggle, off"></span>
+<button class="btn">Guard<i class="g chev down"></i></button>
+<span class="field" style="flex: 1">Search or filter</span>
+</div>
+</section>
+
+</div>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="lbl">Colour by role</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px">
+<div class="sw"><i style="background: var(--surface-0)"></i><span>surface-0</span></div>
+<div class="sw"><i style="background: var(--surface-1)"></i><span>surface-1</span></div>
+<div class="sw"><i style="background: var(--surface-2)"></i><span>surface-2</span></div>
+<div class="sw"><i style="background: var(--surface-3)"></i><span>surface-3</span></div>
+<div class="sw"><i style="background: var(--line)"></i><span>line</span></div>
+<div class="sw"><i style="background: var(--line-strong)"></i><span>line-strong</span></div>
+<div class="sw"><i style="background: var(--ink)"></i><span>ink</span></div>
+<div class="sw"><i style="background: var(--ink-2)"></i><span>ink-2</span></div>
+<div class="sw"><i style="background: var(--ink-3)"></i><span>ink-3</span></div>
+<div class="sw"><i style="background: var(--accent)"></i><span>accent</span></div>
+<div class="sw"><i style="background: var(--accent-ink)"></i><span>accent-ink</span></div>
+<div class="sw"><i style="background: var(--accent-soft)"></i><span>accent-soft</span></div>
+<div class="sw"><i style="background: var(--ok)"></i><span>ok</span></div>
+<div class="sw"><i style="background: var(--ok-soft)"></i><span>ok-soft</span></div>
+<div class="sw"><i style="background: var(--notice)"></i><span>notice</span></div>
+<div class="sw"><i style="background: var(--notice-soft)"></i><span>notice-soft</span></div>
+<div class="sw"><i style="background: var(--warn)"></i><span>warn</span></div>
+<div class="sw"><i style="background: var(--warn-soft)"></i><span>warn-soft</span></div>
+<div class="sw"><i style="background: var(--danger)"></i><span>danger</span></div>
+<div class="sw"><i style="background: var(--danger-soft)"></i><span>danger-soft</span></div>
+<div class="sw"><i style="background: var(--viz-1)"></i><span>viz-1</span></div>
+<div class="sw"><i style="background: var(--viz-2)"></i><span>viz-2</span></div>
+<div class="sw"><i style="background: var(--viz-3)"></i><span>viz-3</span></div>
+<div class="sw"><i style="background: var(--viz-4)"></i><span>viz-4</span></div>
+<div class="sw"><i style="background: var(--cell-on)"></i><span>cell-on</span></div>
+<div class="sw"><i style="background: var(--cell-off)"></i><span>cell-off</span></div>
+</div>
+<p class="t-caption ink3">Accent means an agent, a bot, or the current selection. Status colours never appear without their glyph and word.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="margin-bottom: 6px">Type</h2>
+<div class="ty"><span class="t-display">All quiet.</span><span>display</span></div>
+<div class="ty"><span class="t-title">Agents</span><span>title</span></div>
+<div class="ty"><span class="t-heading">Working now</span><span>heading</span></div>
+<div class="ty"><span class="t-body">Claude Code sent 2.1 MB to GitHub.</span><span>body</span></div>
+<div class="ty"><span class="t-strong">Claude Code</span><span>body-strong</span></div>
+<div class="ty"><span class="t-caption ink2">3 min ago · 41 connections</span><span>caption</span></div>
+<div class="ty"><span class="t-micro ink2">CPU · MEM · NET · SSD · BAT</span><span>micro</span></div>
+<div class="ty"><span class="t-statxl">23%</span><span>stat-xl</span></div>
+<div class="ty"><span class="t-stat">61%</span><span>stat</span></div>
+<div class="ty"><span class="t-statbar">↓4.2</span><span>stat-bar</span></div>
+<div class="ty"><span class="t-data">registry.npmjs.org</span><span>data</span></div>
+<div class="ty"><span class="t-data-s">127.0.0.1:5432</span><span>data-small</span></div>
+</section>
+
+</div>
+</div>
+
+<p class="t-caption ink3">Values are tokens.json v1, unchanged. App tiles are monogram placeholders for each app's own icon, and glyphs stand in for SF Symbols.</p>
+
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1520,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light', name: 'Light' }, { id: 'dark', name: 'Dark' }] };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C6 Protection problem</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 2440px; height: 800px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Now</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button" disabled style="opacity: 0.45">Pause</button>
+</header>
+<div class="view" style="gap: 20px">
+
+<div style="flex: none; display: flex; flex-direction: column; gap: 4px">
+<h2 class="t-display">Network protection stopped unexpectedly.</h2>
+<p class="t-body ink2">It stopped at 10:01, 1 min ago. Vitals are still live.</p>
+</div>
+
+<section class="banner danger" aria-label="What happened" style="flex: none; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 12px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<p class="t-strong c-danger" style="display: flex; align-items: center; gap: 8px"><i class="g stop"></i>Network protection isn't running</p>
+<p class="t-body" style="max-width: 720px; text-wrap: pretty">Network protection quit and hasn't come back by itself. Until it's running again, Sight can't see connections or hold agents to their scopes.</p>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px">
+<button class="btn pri" type="button">Restart protection</button>
+<button class="btn" type="button">Turn off for now</button>
+<span class="t-caption ink2" style="margin-left: 4px">Your internet may pause for a moment.</span>
+</div>
+</div>
+</section>
+
+<div style="flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: 24px; align-items: start">
+
+<section style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h3 class="lbl">Working now</h3>
+<p class="t-body ink2" style="display: flex; align-items: center; gap: 8px"><i class="g dash"></i>Connections aren't being watched right now.</p>
+<ul class="card">
+<li style="display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 8px 12px">
+<span class="app agent s36">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 20px"><span class="t-strong">Claude Code</span><span class="t-caption ink3 trunc">acme-api · 49 min</span></div>
+<p class="t-body ink2 trunc">Working in acme-api.</p>
+</div>
+</li>
+<li style="display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line)">
+<span class="app agent s36">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 20px"><span class="t-strong">Cursor</span><span class="t-caption ink3 trunc">storefront-web · 1 h 14 min</span></div>
+<p class="t-body ink2 trunc">Working in storefront-web.</p>
+</div>
+</li>
+<li style="display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line)">
+<span class="app agent s36">OC<span class="bdg"><i class="g loop"></i></span></span>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 20px"><span class="t-strong">OpenClaw</span><span class="t-caption ink3 trunc">Always on · 19 days</span></div>
+<p class="t-body ink2 trunc">Running.</p>
+</div>
+</li>
+</ul>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<div style="display: flex; align-items: baseline"><h3 class="lbl">Since you last looked</h3><a href="#" class="link t-caption" style="margin-left: auto">Open Activity</a></div>
+<ul style="display: flex; flex-direction: column">
+<li style="display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line)">
+<span style="display: grid; place-items: center; width: 20px; height: 18px"><i class="g stop c-danger"></i></span>
+<p class="t-body">Network protection stopped unexpectedly.</p>
+<span class="t-caption ink3" style="padding-top: 2px">1 min ago</span>
+</li>
+<li style="display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line)">
+<span class="app agent s20" style="--under: var(--surface-0)">Cu</span>
+<p class="t-body">Cursor received 4.1 MB from GitHub.</p>
+<span class="t-caption ink3" style="padding-top: 2px">4 min ago</span>
+</li>
+<li style="display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line)">
+<span class="app agent s20" style="--under: var(--surface-0)">CC</span>
+<p class="t-body">Claude Code sent 2.1 MB to GitHub.</p>
+<span class="t-caption ink3" style="padding-top: 2px">31 min ago</span>
+</li>
+</ul>
+</section>
+
+</div>
+
+<section aria-label="Vitals" style="flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); padding-top: 12px">
+<div style="display: flex; align-items: flex-end; gap: 12px; padding: 0 16px 0 0">
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="t-micro ink3">CPU</span><span class="t-stat">23%</span></div>
+<div style="width: 64px; margin-left: auto; padding-bottom: 5px"><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,11 6,10 12,12 18,9 24,10 30,7 36,9 42,8 48,11 54,9 60,10 64,9"></polyline></svg></div>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 12px; padding: 0 16px; border-left: 1px solid var(--line)">
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="t-micro ink3">Memory</span><span class="t-stat">61%</span></div>
+<div style="width: 64px; margin-left: auto; padding-bottom: 5px"><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,7 10,7 20,6.5 30,7 40,6 50,6 64,6"></polyline></svg></div>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 12px; padding: 0 16px; border-left: 1px solid var(--line)">
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="t-micro ink3">Network</span><span class="t-strong">↓ 4.2 MB/s</span><span class="t-strong">↑ 310 KB/s</span></div>
+<div style="width: 64px; margin-left: auto; padding-bottom: 5px"><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,12 8,10 14,4 20,9 28,11 36,5 44,8 52,3 58,7 64,6"></polyline><polyline class="v2" points="0,14 10,13 20,14 30,12 40,14 50,13 64,13"></polyline></svg></div>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 12px; padding: 0 16px; border-left: 1px solid var(--line)">
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="t-micro ink3">Battery</span><span class="t-stat">78%</span></div>
+<div style="width: 64px; margin-left: auto; padding-bottom: 5px"><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,3 16,3.5 32,4 48,4.5 64,5"></polyline></svg></div>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 12px; padding: 0 0 0 16px; border-left: 1px solid var(--line)">
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="t-micro ink3">CPU temperature</span><span class="t-stat">58 °C</span></div>
+<div style="width: 64px; margin-left: auto; padding-bottom: 5px"><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,9 10,8 20,9 30,7 40,8 50,6 64,7"></polyline></svg></div>
+</div>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light' }, { id: 'dark' }] };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A4 Glance, needs you</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.vt{display:flex;flex-direction:column;gap:2px;height:76px;padding:8px 10px;border:0;border-left:1px solid var(--line);background:transparent;text-align:left;min-width:0}
+.vt:first-child{border-left:0}
+.vt:hover{background:var(--surface-3)}
+.rw .show-h{display:none}
+.rw:hover .show-h{display:inline-flex}
+.rw:hover .hide-h{display:none}
+</style>
+</helmet>
+<div style="width: 880px; height: 720px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 440px; height: 720px; display: flex; flex-direction: column">
+
+<div class="mbar">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi open"><span class="m16" role="img" aria-label="16x Sight, one thing is held"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span></span>
+<span class="ph" style="width: 14px"></span>
+<span>Wed 09:40</span>
+</div>
+
+<div style="display: flex; justify-content: flex-end; padding: 6px 40px 0 0">
+<div class="pop {{glassCls}}" role="dialog" aria-label="Glance">
+<div class="in">
+
+<header style="display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px">
+<span class="m16 s32" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="sig hold"></i><i class="on"></i><i class="on"></i></span>
+<h2 class="t-heading" style="flex: 1; min-width: 0">One thing needs you now.</h2>
+<button class="btn">Guard<i class="g chev down"></i></button>
+</header>
+
+<div class="hr"></div>
+
+<section aria-label="Needs you" class="bg1">
+<div class="bg-warn c-warn" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px">
+<i class="g pause"></i><span class="t-strong">Held</span><span class="t-caption" style="margin-left: auto">Stops by itself in 0:24</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px">
+<p class="t-body"><span class="t-strong">Claude Code</span> tried to send 1.2 MB to an address Sight doesn't recognize.</p>
+<p class="t-data-s ink2">files.drop-example.net</p>
+<p class="t-caption ink2">12 seconds earlier it read your AWS credentials file.</p>
+<div style="display: flex; gap: 8px"><button class="btn pri grow">Keep stopped</button><button class="btn grow">Allow once</button></div>
+</div>
+<div class="hr"></div>
+<div style="padding: 0 4px">
+<div class="row can" style="padding: 0 8px; gap: 8px">
+<i class="g note c-notice"></i>
+<span class="t-body" style="flex: 1">3 more to review</span>
+<a class="btn quiet" href="#" style="width: 28px; padding: 0" aria-label="Open review in Scopes"><i class="g chev"></i></a>
+</div>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<div class="bg1" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))">
+<button class="vt"><span class="t-micro ink3">CPU</span><span class="t-stat">23%</span><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,11 6,10 12,12 18,9 24,10 30,7 36,9 42,8 48,10 54,6 60,8 64,9"></polyline></svg></button>
+<button class="vt"><span class="t-micro ink3">Memory</span><span class="t-stat">61%</span><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,7 10,7 20,6.5 30,6.5 40,6 50,6 64,6"></polyline></svg></button>
+<button class="vt"><span class="t-micro ink3">Network</span><span class="t-strong" style="line-height: 16px">↓ 4.2 <span class="t-micro ink3">MB/s</span></span><span class="t-strong" style="line-height: 16px">↑ 310 <span class="t-micro ink3">KB/s</span></span><svg class="spk" style="height: 12px" viewBox="0 0 64 12" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,9 8,8 16,4 24,6 32,3 40,5 48,2 56,4 64,3"></polyline><polyline style="stroke-dasharray: 3 2" points="0,11 8,10.5 16,10 24,10.5 32,9.5 40,10 48,10.5 56,10 64,10"></polyline></svg></button>
+<button class="vt"><span class="t-micro ink3">Battery</span><span class="t-stat">78%</span><svg class="spk" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,3 16,4 32,5 48,6 64,7"></polyline></svg></button>
+</div>
+
+<div class="hr"></div>
+
+<section class="bg1" style="display: flex; flex-direction: column; padding: 0 4px 4px; --under: var(--surface-1)">
+<h3 class="lbl" style="padding: 10px 8px 4px">Active now</h3>
+
+<div class="row two rw can" style="padding: 0 8px">
+<span class="app agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="flex: 1; min-width: 0">
+<p class="trunc"><span class="t-strong">Claude Code</span> <span class="t-caption ink3">acme-api</span></p>
+<p class="t-caption ink2 trunc">Waiting for you</p>
+</div>
+<span class="chip warn"><i class="g pause"></i>Held</span>
+<button class="btn quiet" style="width: 28px; padding: 0" aria-label="Show what Claude Code is talking to"><i class="g chev down"></i></button>
+</div>
+
+<div class="row two rw can" style="padding: 0 8px">
+<span class="app agent">Cu<span class="bdg"><i class="g spark"></i></span></span>
+<div style="flex: 1; min-width: 0">
+<p class="trunc"><span class="t-strong">Cursor</span> <span class="t-caption ink3">storefront-web</span></p>
+<p class="t-caption ink2 trunc">Talking to GitHub</p>
+</div>
+<span class="hide-h" style="width: 48px"><svg class="spk agent" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,11 8,12 16,10 24,11 32,8 40,10 48,4 56,9 64,10"></polyline></svg></span>
+<button class="btn show-h">Pause</button>
+<button class="btn quiet" style="width: 28px; padding: 0" aria-label="Show what Cursor is talking to"><i class="g chev down"></i></button>
+</div>
+
+<div class="row two rw can" style="padding: 0 8px">
+<span class="app agent">OC<span class="bdg"><i class="g loop"></i></span></span>
+<div style="flex: 1; min-width: 0">
+<p class="trunc"><span class="t-strong">OpenClaw</span></p>
+<p class="t-caption ink2 trunc">Always on for 19 days · last active 03:10</p>
+</div>
+<span class="hide-h" style="width: 48px"><svg class="spk agent" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,13 20,13 24,8 28,13 64,13"></polyline></svg></span>
+<button class="btn show-h">Pause</button>
+<button class="btn quiet" style="width: 28px; padding: 0" aria-label="Show what OpenClaw is talking to"><i class="g chev down"></i></button>
+</div>
+
+<div class="row two rw can" style="padding: 0 8px">
+<span class="app agent">Cx<span class="bdg"><i class="g spark"></i></span></span>
+<div style="flex: 1; min-width: 0">
+<p class="trunc"><span class="t-strong">Codex</span> <span class="t-caption ink3">infra-scripts</span></p>
+<p class="t-caption ink2 trunc">Idle</p>
+</div>
+<span class="hide-h" style="width: 48px"><svg class="spk agent" viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,10 10,8 20,11 30,9 40,12 52,13 64,13"></polyline></svg></span>
+<button class="btn show-h">Pause</button>
+<button class="btn quiet" style="width: 28px; padding: 0" aria-label="Show what Codex is talking to"><i class="g chev down"></i></button>
+</div>
+</section>
+
+<div class="hr"></div>
+
+<div class="bg1" style="padding: 0 4px">
+<div class="row can" style="padding: 0 8px">
+<span class="t-body ink2" style="flex: 1">5 apps and macOS are also online.</span>
+<button class="btn quiet" style="width: 28px; padding: 0" aria-label="Show the apps that are online"><i class="g chev down"></i></button>
+</div>
+</div>
+
+<div class="hr"></div>
+
+<footer style="display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 8px">
+<button class="btn quiet">Pause agents</button>
+<button class="btn">Open 16x Sight</button>
+</footer>
+
+</div>
+</div>
+</div>
+
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"glass":{"editor":"enum","options":["clear","tinted"],"default":"clear"},"$preview":{"width":880,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+  themes: [{ id: 'dark' }, { id: 'light' }],
+  glassCls: this.props.glass === 'tinted' ? 'tinted' : ''
+};
+}
+}
+</script>
+</body>
+</html>

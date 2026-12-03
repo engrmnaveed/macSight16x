@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>X5 Network, ten thousand rows</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.ur{display:grid;grid-template-columns:minmax(0,1fr) 112px 88px 64px 116px;column-gap:12px;align-items:center;min-height:36px;padding:0 16px 0 48px;border-top:1px solid var(--line)}
+.cl{display:grid;grid-template-columns:28px 16px 148px minmax(0,1fr) 76px 64px 76px;column-gap:8px;align-items:center;min-height:36px;padding:0 16px 0 8px;border-top:1px solid var(--line)}
+.who{display:flex;align-items:center;gap:6px;min-width:0}
+.st{display:flex;align-items:center;gap:6px;font-size:11px;line-height:14px;white-space:nowrap}
+.hl{background:var(--accent-soft);border-radius:2px}
+</style>
+</helmet>
+<div class="sight light wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Network</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px; outline: 2px solid var(--accent); outline-offset: 1px"><span class="t-body ink" style="flex: 1">cdn</span><span class="t-caption ink2">1,204 match</span><button class="btn quiet" type="button" aria-label="Clear search" style="width: 26px; height: 26px; padding: 0; margin-right: -7px; border: 0"><i class="g x z10"></i></button></span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 16px">
+
+<div style="flex: none; display: flex; align-items: center; gap: 16px">
+<p class="t-heading" style="flex: 1; min-width: 0">10,238 destinations today. 28 are addresses Sight doesn't recognize.</p>
+<div class="seg" role="group" aria-label="Group by"><button class="on" type="button">By service</button><button type="button">By actor</button></div>
+</div>
+
+<section class="card" aria-label="Destinations by service" style="flex: none; overflow: hidden">
+
+<div class="bg2" style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px 0 8px">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Unrecognized stays open" aria-expanded="true"><i class="g chev down"></i></button>
+<i class="g unk z16 ink2"></i>
+<span class="lbl" style="width: 148px">Unrecognized</span>
+<span class="t-caption ink2" style="flex: 1; min-width: 0">Stays open at the top, newest first</span>
+<span class="t-caption ink2">2 match</span>
+<span class="t-strong" style="width: 64px; text-align: right">28</span>
+<span class="t-caption ink2" style="width: 76px; text-align: right">214 KB</span>
+</div>
+<div class="ur"><span class="t-data trunc"><span class="hl">cdn</span>-edge-7.assets.example</span><span class="who"><span class="app s20">Sa</span><span class="t-caption trunc">Safari</span></span><span class="t-caption ink2" style="text-align: right">received 96 KB</span><span class="t-caption ink2">10:01</span><span class="st c-notice" style="font-weight: 600"><i class="g note"></i>New</span></div>
+<div class="ur"><span class="t-data trunc">198.51.100.214</span><span class="who"><span class="app s20">Sp</span><span class="t-caption trunc">Spotify</span></span><span class="t-caption ink2" style="text-align: right">received 41 KB</span><span class="t-caption ink2">09:58</span><span class="st c-notice" style="font-weight: 600"><i class="g note"></i>New</span></div>
+<div class="ur"><span class="t-data trunc">files.drop-example.net</span><span class="who"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-caption trunc">Claude Code</span></span><span class="t-caption ink2" style="text-align: right">nothing sent</span><span class="t-caption ink2">09:40</span><span class="st c-danger" style="font-weight: 600"><i class="g stop"></i>Stopped by you</span></div>
+<div class="ur"><span class="t-data trunc">beacon.metrics.example</span><span class="who"><span class="app s20">Sl</span><span class="t-caption trunc">Slack</span></span><span class="t-caption ink2" style="text-align: right">sent 6 KB</span><span class="t-caption ink2">09:33</span><span class="st c-notice" style="font-weight: 600"><i class="g note"></i>New</span></div>
+<div class="ur"><span class="t-data trunc"><span class="hl">cdn</span>.static.example</span><span class="who"><span class="app s20">Xc</span><span class="t-caption trunc">Xcode</span></span><span class="t-caption ink2" style="text-align: right">received 58 KB</span><span class="t-caption ink2">09:12</span><span class="st c-notice" style="font-weight: 600"><i class="g note"></i>New</span></div>
+<div class="ur"><span class="t-data trunc">203.0.113.42</span><span class="who"><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span><span class="t-caption trunc">Codex</span></span><span class="t-caption ink2" style="text-align: right">nothing sent</span><span class="t-caption ink2">08:31</span><span class="st c-danger" style="font-weight: 600"><i class="g stop"></i>Stopped</span></div>
+<div style="display: flex; align-items: center; min-height: 28px; padding: 0 16px 0 48px; border-top: 1px solid var(--line)"><a href="#" class="link t-caption">22 more</a></div>
+
+<div class="cl">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Model providers"><i class="g chev"></i></button>
+<svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l4.8 2.75v5.5L8 13.5l-4.8-2.75v-5.5z"></path><path d="M8 6.2v3.6M6.2 8h3.6"></path></svg>
+<span class="lbl">Model providers</span>
+<span class="t-caption ink2 trunc">Anthropic and 5 more</span>
+<span></span>
+<span class="t-strong" style="text-align: right">6</span>
+<span class="t-caption ink2" style="text-align: right">21 MB</span>
+</div>
+<div class="cl">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Code hosting"><i class="g chev"></i></button>
+<svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.2-6 2.6"></path></svg>
+<span class="lbl">Code hosting</span>
+<span class="t-caption ink2 trunc">GitHub and 13 more</span>
+<span class="t-caption ink2" style="text-align: right">1 match</span>
+<span class="t-strong" style="text-align: right">14</span>
+<span class="t-caption ink2" style="text-align: right">44 MB</span>
+</div>
+<div class="cl">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Package registries"><i class="g chev"></i></button>
+<svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l5 2.5v6l-5 2.5-5-2.5V5z"></path><path d="M3 5l5 2.5 5-2.5M8 7.5v6"></path></svg>
+<span class="lbl">Package registries</span>
+<span class="t-caption ink2 trunc">npm, PyPI and 29 more</span>
+<span class="t-caption ink2" style="text-align: right">3 match</span>
+<span class="t-strong" style="text-align: right">31</span>
+<span class="t-caption ink2" style="text-align: right">52 MB</span>
+</div>
+<div class="cl">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Your own services"><i class="g chev"></i></button>
+<svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="4" rx="1"></rect><rect x="3" y="9" width="10" height="4" rx="1"></rect><path d="M5.5 5h.01M5.5 11h.01"></path></svg>
+<span class="lbl">Your own services</span>
+<span class="t-caption ink2 trunc">Acme staging, Postgres on this Mac and 7 more</span>
+<span></span>
+<span class="t-strong" style="text-align: right">9</span>
+<span class="t-caption ink2" style="text-align: right">1.2 MB</span>
+</div>
+<div class="cl">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Messaging"><i class="g chev"></i></button>
+<svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11a1.5 1.5 0 0 1-1-1.5z"></path></svg>
+<span class="lbl">Messaging</span>
+<span class="t-caption ink2 trunc">Slack, Telegram, Gmail and 19 more</span>
+<span></span>
+<span class="t-strong" style="text-align: right">22</span>
+<span class="t-caption ink2" style="text-align: right">48 MB</span>
+</div>
+<div class="cl">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Analytics"><i class="g chev"></i></button>
+<svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 13V9M8 13V3.5M12.5 13V6.5"></path></svg>
+<span class="lbl">Analytics</span>
+<span class="t-caption ink2 trunc">Toolchain telemetry and 186 more</span>
+<span class="t-caption ink2" style="text-align: right">2 match</span>
+<span class="t-strong" style="text-align: right">187</span>
+<span class="t-caption ink2" style="text-align: right">6.4 MB</span>
+</div>
+<div class="cl">
+<button class="btn quiet" type="button" style="width: 28px; padding: 0" aria-label="Show Content delivery"><i class="g chev"></i></button>
+<svg class="ic ink2" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12a2.5 2.5 0 0 1-.3-5 3.5 3.5 0 0 1 6.8-.6 2.8 2.8 0 0 1 .5 5.6z"></path></svg>
+<span class="lbl">Content delivery</span>
+<span class="t-caption ink2 trunc">Pictures, video and page files, mostly for Safari. Opens grouped by owner.</span>
+<span class="t-caption ink2" style="text-align: right">1,196 match</span>
+<span class="t-strong" style="text-align: right">9,941</span>
+<span class="t-caption ink2" style="text-align: right">1.9 GB</span>
+</div>
+
+</section>
+
+<p class="t-caption ink3" style="flex: none">Matches are counted as you type and shown per group. Return narrows the list to them. Groups open one at a time, so the list never draws ten thousand rows at once.</p>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1220,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

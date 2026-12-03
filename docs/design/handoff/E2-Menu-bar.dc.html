@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>E2 Settings, Menu bar</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.grip{display:flex;flex-direction:column;gap:3px;width:12px;flex:none}
+.grip>i{display:block;height:0;border-top:1.5px solid var(--ink-3)}
+</style>
+</helmet>
+<div style="width: 800px; height: 640px; display: flex">
+<div class="sight light wall" style="width: 800px; height: 640px; display: flex; align-items: center; justify-content: center">
+<div class="setwin">
+<span class="tl" aria-hidden="true" style="top: 12px"><i></i><i></i><i></i></span>
+<h1 class="t-strong" style="height: 36px; display: grid; place-items: center">Menu bar</h1>
+<nav class="settabs" aria-label="Settings sections" style="padding-top: 4px">
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>General</a>
+<a class="settab on" href="#" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4.5" width="12" height="7" rx="1.5"></rect><path d="M9 7h.01M11.5 7h.01M9 9h.01M11.5 9h.01"></path></svg>Menu bar</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11a1.5 1.5 0 0 1-1-1.5z"></path></svg>Notifications</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Protection</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h2.2l1.3 1.5H12A1.5 1.5 0 0 1 13.5 6.5V11A1.5 1.5 0 0 1 12 12.5H4A1.5 1.5 0 0 1 2.5 11z"></path></svg>Privacy and data</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 13V9M8 13V3.5M12.5 13V6.5"></path></svg>Advanced</a>
+</nav>
+<div class="setbody" style="padding: 16px 24px 20px; gap: 16px">
+
+<section aria-label="Preview" style="display: flex; flex-direction: column; gap: 6px">
+<div class="sight light wall" style="height: 36px; border-radius: 8px; display: flex; align-items: center">
+<div class="mbar" style="flex: 1" role="img" aria-label="Preview of your menu bar: Network graph, CPU 23%, the 16x Sight meter">
+<span class="ph" style="width: 14px"></span>
+<span class="ph" style="width: 14px"></span>
+<span class="mi"><span class="t-micro">NET</span><svg class="spk" style="width: 28px; height: 12px; stroke: var(--bar-ink)" viewBox="0 0 28 12" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,9 4,8 8,4 12,6 16,3 20,5 24,2 28,4"></polyline></svg></span>
+<span class="mi"><span class="t-micro">CPU</span><span class="t-statbar">23%</span></span>
+<span class="mi"><span class="m16"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+<span class="ph" style="width: 14px"></span>
+<span>Wed 10:02</span>
+</div>
+</div>
+<p class="t-caption ink3" style="padding: 0 4px">Preview. macOS hides items that don't fit, so the meter carries everything on its own. Separate items are extra.</p>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start">
+
+<div style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Meter rows</h2>
+<div class="card">
+<div class="setrow" style="min-height: 36px; padding: 4px 12px"><span class="grip" aria-hidden="true"><i></i><i></i></span><p class="t-body grow">CPU</p><button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Show the CPU row"></button></div>
+<div class="setrow" style="min-height: 36px; padding: 4px 12px"><span class="grip" aria-hidden="true"><i></i><i></i></span><p class="t-body grow">Memory</p><button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Show the Memory row"></button></div>
+<div class="setrow" style="min-height: 36px; padding: 4px 12px"><span class="grip" aria-hidden="true"><i></i><i></i></span><p class="t-body grow">Network</p><button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Show the Network row"></button></div>
+<div class="setrow" style="min-height: 36px; padding: 4px 12px"><span class="grip" aria-hidden="true"><i></i><i></i></span><p class="t-body grow">Agents</p><button class="tog on" type="button" role="switch" aria-checked="true" aria-disabled="true" aria-label="Show the Agents row. Stays on while protection is on" style="opacity: 0.45"></button></div>
+</div>
+<p class="t-caption ink3" style="padding: 0 4px">Drag to arrange. The Agents row stays on while protection is on, because that is where a hold shows.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Value beside the meter</h2>
+<div class="card">
+<div class="setrow" style="padding: 8px 12px">
+<div class="seg" role="group" aria-label="Value beside the meter"><button class="on" type="button">None</button><button type="button">CPU %</button><button type="button">Network rate</button></div>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Refresh</h2>
+<div class="card">
+<div class="setrow" style="padding: 8px 12px">
+<p class="t-body grow">Update every</p>
+<button class="btn" type="button">1 second<i class="g chev down"></i></button>
+</div>
+</div>
+</section>
+
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<h2 class="lbl" style="padding: 0 4px">Separate items</h2>
+<div class="card">
+<div class="setrow" style="padding: 4px 12px"><p class="t-body grow">CPU</p><div class="seg" role="group" aria-label="CPU item style"><button class="on" type="button">Text</button><button type="button">Graph</button></div><button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Show a separate CPU item"></button></div>
+<div class="setrow" style="padding: 4px 12px"><p class="t-body grow">Memory</p><div class="seg" role="group" aria-label="Memory item style"><button class="on" type="button" disabled>Text</button><button type="button" disabled>Graph</button></div><button class="tog" type="button" role="switch" aria-checked="false" aria-label="Show a separate Memory item"></button></div>
+<div class="setrow" style="padding: 4px 12px"><p class="t-body grow">Network</p><div class="seg" role="group" aria-label="Network item style"><button type="button">Text</button><button class="on" type="button">Graph</button></div><button class="tog on" type="button" role="switch" aria-checked="true" aria-label="Show a separate Network item"></button></div>
+<div class="setrow" style="padding: 4px 12px"><p class="t-body grow">Disk</p><div class="seg" role="group" aria-label="Disk item style"><button class="on" type="button" disabled>Text</button><button type="button" disabled>Graph</button></div><button class="tog" type="button" role="switch" aria-checked="false" aria-label="Show a separate Disk item"></button></div>
+<div class="setrow" style="padding: 4px 12px"><p class="t-body grow">Battery</p><div class="seg" role="group" aria-label="Battery item style"><button class="on" type="button" disabled>Text</button><button type="button" disabled>Graph</button></div><button class="tog" type="button" role="switch" aria-checked="false" aria-label="Show a separate Battery item"></button></div>
+<div class="setrow" style="padding: 4px 12px"><p class="t-body grow">Temperature</p><div class="seg" role="group" aria-label="Temperature item style"><button class="on" type="button" disabled>Text</button><button type="button" disabled>Graph</button></div><button class="tog" type="button" role="switch" aria-checked="false" aria-label="Show a separate Temperature item"></button></div>
+<div class="setrow" style="padding: 4px 12px"><p class="t-body grow">Agents</p><div class="seg" role="group" aria-label="Agents item style"><button class="on" type="button" disabled>Text</button><button type="button" disabled>Graph</button></div><button class="tog" type="button" role="switch" aria-checked="false" aria-label="Show a separate Agents item"></button></div>
+</div>
+</section>
+
+</div>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

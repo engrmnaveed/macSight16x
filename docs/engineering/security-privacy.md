@@ -1,0 +1,108 @@
+# Security and privacy
+
+A tool that sees every connection and runs code as root has to be held to a higher standard than the things it watches. This document sets that standard. It applies to every ticket.
+
+## 1. What we protect
+
+1. **The Mac's connectivity.** Our filter must never be the reason the network is down.
+2. **The person's data that we collect**: which programs talk to which services, when, how much, from which folders. On its own this is a detailed diary of someone's work.
+3. **Policy integrity**: scopes and rules must not be changed by anything except the person.
+4. **Secrets we pass near**: credential files we inventory, process arguments, captured packets.
+
+## 2. Who we defend against
+
+| Adversary | Wants | Defences |
+|---|---|---|
+| A manipulated or malicious agent running as the user | To leave no trace, widen its own scope, or turn protection off | Policy lives in the root-owned filter and changes only over XPC from our signed app. The agent cannot answer the hold prompt for the person (non-activating panel, no keyboard default; **Verify** resistance to synthetic clicks from a process with Accessibility permission, and record the result as found). Any change to scopes, mode or filter state is written to the timeline as an event the person will see |
+| Local malware as the user | The activity database, or to blind the tool | Database is in the user's folder with user-only permissions. It is not encrypted at rest beyond the disk's own encryption; say so. The filter keeps enforcing if the app is killed. Stopping the filter from outside our app should need administrator rights (**Verify** in S1) |
+| Hostile content | To exploit our parsers or mislead the person through text we display | Every observed string is untrusted (see §5). Decoders are bounds-checked and fuzzed. Displayed strings are length-limited and stripped of control and bidirectional-override characters |
+| Tampered updates or data files | To ship a malicious build or a registry that mislabels an agent | Signed app updates. Registry and knowledge-base files signed and verified against a compiled-in key. Verification failure means ignore and keep the bundled copy |
+| A malicious repository | To get a permissive scope applied | Scope files from a repo (SCP-14, later) are proposals shown to the person, never applied automatically |
+| An impersonator | To get people to install a look-alike or a modified fork | Official builds are signed and notarized by 16xBrains with published provenance. One download location, stated in the README. The name is not licensed to forks |
+| A malicious or careless contributor | To weaken privileged code, or to mislabel an agent or service | Two-maintainer review and a prior design discussion for the filter, helper and extension. Data contributions need evidence, pass schema validation, and are signed only at release. Labels are never for sale |
+| Us, by mistake | — | No telemetry, no accounts, nothing uploaded. We cannot leak what we never receive |
+
+Out of scope: an attacker with root or with physical access to an unlocked Mac; kernel-level compromise.
+
+## 3. What a determined agent can still do
+
+State these in the product's help and never imply otherwise.
+
+- Send data to a destination already in its scope (a repository it may push to, a paste to a permitted service). Scopes narrow where data can go. They do not judge the data.
+- Hide a destination's name with encrypted DNS, Encrypted Client Hello or a bare address. We show "name hidden" and score it, but cannot name it.
+- Act through another program that has its own access: a browser, a cloud CLI with cached login, a connected tool running on the provider's side.
+- Do damage that needs no network at all: delete files, alter code. We are not a sandbox.
+- Race the scanner for process lineage before M5. Network attribution is not affected, since that happens at flow start.
+- Use a granted permission in a way the system gives no signal for. Control of the computer through Accessibility and scripting of other apps through Automation are grant-only: Sight can show that the permission exists, not what was done with it.
+
+## 4. Data we hold
+
+| Data | Where | Kept | Notes |
+|---|---|---|---|
+| Flow records (actor, destination, sizes, times, verdict) | App database | 30 days | No content |
+| Per-minute roll-ups | App database | 1 year | |
+| Process records (path, name, signature, parent, project folder) | App database | 30 days | Arguments are not stored; a redacted command summary is |
+| Vitals history | App database | 1 year at 15-minute resolution | |
+| Scopes, rules, review decisions | App database and a JSON export | Until deleted | |
+| Access ledger entries | App database | Until the item disappears | Type, name and location only. Never values |
+| Permission events and observed uses | App database | 1 year | Which app, which permission, when and for how long. Never what was captured |
+| Packet captures | Files under the app's data folder | 7 days | Created only on request, scoped to a process set, capped in time and size |
+| Filter journal | Filter's data directory | Until drained | Bounded |
+
+Everything can be exported and everything can be deleted from Settings. Deleting really deletes: the database is vacuumed and capture files are removed.
+
+## 5. Engineering rules
+
+1. **Observed data is untrusted input.** Host names, process names and paths, arguments, file names, certificate fields, packet bytes. Never build a shell command, SQL string, file path, regular expression or prompt by interpolating them. Use argument arrays, bound parameters and fixed templates.
+2. **No secret values, anywhere.** The ledger detects a credential's type from its location and, at most, its first line or header, in memory, and stores only the type. Environment variable values are never read. Log statements mark every dynamic value private.
+3. **Least code as root.** The filter and the helper link only our own small packages. No third-party libraries, no scripting, no network clients, no file access outside their own data directory and the capture output.
+4. **Authenticate every XPC peer** by team ID and signing identifier before the first message. Reject unknown message versions.
+5. **No listening sockets.** The product exposes no local server, no remote control and no web UI.
+6. **Fail safe, visibly.** If something we depend on is missing (permission revoked, extension disabled), say so in the interface. Never show stale data as live.
+7. **Parsers are fuzzed.** DNS, TLS ClientHello, pcapng and every decoder get a fuzz target and run in CI for a fixed time budget.
+8. **AI features never act.** If on-device summaries ship (EXP-5), the model reads observed text that an attacker can influence. Its output is displayed as text and nothing else: it cannot create rules, resolve holds, or trigger any action, and its input is delimited and length-limited.
+9. **The app reports itself.** Its own update and registry checks appear in Activity like any other program's.
+
+## 6. Permissions and entitlements
+
+| Capability | Mechanism | Needed for | Who grants it | When the person is asked |
+|---|---|---|---|---|
+| None | — | Vitals, menu bar | — | Never |
+| Network content filter | Network Extension entitlement, content filter provider packaged as a system extension, Developer ID | NET, SCP | Enabled on the App ID by the developer account holder | Onboarding D3: the person approves the extension and the filter in System Settings |
+| System extension install | System Extension entitlement | Activating the filter | Developer account | Same step |
+| Notifications | User Notifications | Needs-you and digest | The person | First time something would be sent |
+| Privileged helper | `SMAppService` daemon | Capture, root-only sensors | The person, in Login Items | First capture (D7) |
+| Full Disk Access | System Settings | Endpoint Security client; reading some agent configuration | The person | When turning on file insights (D8) |
+| Endpoint Security | Entitlement issued by Apple on request | ACC-6, the permission watch (PER), exact lineage | Apple | Not a user prompt. A lead-time risk |
+| Location | Core Location | Showing the Wi-Fi name | The person | Only if they switch the Wi-Fi name on |
+
+Hardened runtime and notarization apply to every binary. The app is not sandboxed (direct distribution). Whether the filter extension must be is an open question in `architecture.md` §13.
+
+## 7. When we get it wrong
+
+- **We stopped something legitimate.** The Stop appears in review with "Allow and add to scope" one click away. The agent's own retry usually succeeds after that.
+- **We broke the network.** The crash-loop breaker disables filtering by itself and screen C6 explains. The manual escape (System Settings, then Network) is documented in the app's help and in onboarding.
+- **We mislabeled an agent.** The person can reclassify any actor; the override is local and permanent.
+- **A security report arrives.** Publish a contact address and a disclosure policy before public beta. Decide who owns it.
+
+## 8. Being open source
+
+The project is public (`../product/open-source.md`). That changes some things and not others.
+
+- **No security through obscurity.** Assume every adversary has read the code. Nothing may rely on a check being hard to find.
+- **Privileged code has a higher bar.** Changes to the filter, the helper and the Endpoint Security extension need two maintainers and a written design discussion first. Outside contributors do not merge there at the start.
+- **Contributed data is untrusted input.** A registry or knowledge-base entry can mislabel an agent or make a hostile service look ordinary. Entries need evidence, pass schema validation, are reviewed by a maintainer, and are signed only in the release job.
+- **Secrets stay out.** Signing keys, notarization credentials and the keys that sign updates and data files never enter the repository or a fork's CI.
+- **Releases can be traced.** A download maps to a tagged commit through published checksums and build provenance.
+- **Reports come in privately** and are answered within three working days.
+
+## 9. Never a tool for watching people
+
+A monitor that is open for anyone to build could be turned on a partner, a child or an employee. The design rules that prevent that are not optional:
+
+- It records what software does. It never captures screen contents, keystrokes, clipboard, messages or browsing history.
+- It cannot be hidden. When it is running, its menu bar item is visible, and there is no setting that removes it.
+- It reports only to the person at the Mac. No remote viewer, no export on a schedule, no account.
+- Permission watch records that a microphone or camera was used and for how long. Never the audio or the picture.
+
+A change that would weaken any of these is refused, whoever asks.

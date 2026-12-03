@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>E4 Settings, Protection</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pick{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 16px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left}
+.pick:first-child{border-top:0}
+.pick.on{background:var(--accent-soft)}
+.radio{display:block;width:16px;height:16px;border-radius:50%;border:1px solid var(--line-strong);background:var(--surface-1);position:relative;flex:none}
+.pick.on .radio{border-color:var(--accent)}
+.pick.on .radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+</style>
+</helmet>
+<div style="width: 800px; height: 640px; display: flex">
+<div class="sight light wall" style="width: 800px; height: 640px; display: flex; align-items: center; justify-content: center">
+<div class="setwin">
+<span class="tl" aria-hidden="true" style="top: 12px"><i></i><i></i><i></i></span>
+<h1 class="t-strong" style="height: 36px; display: grid; place-items: center">Protection</h1>
+<nav class="settabs" aria-label="Settings sections" style="padding-top: 4px">
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>General</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4.5" width="12" height="7" rx="1.5"></rect><path d="M9 7h.01M11.5 7h.01M9 9h.01M11.5 9h.01"></path></svg>Menu bar</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11a1.5 1.5 0 0 1-1-1.5z"></path></svg>Notifications</a>
+<a class="settab on" href="#" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Protection</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h2.2l1.3 1.5H12A1.5 1.5 0 0 1 13.5 6.5V11A1.5 1.5 0 0 1 12 12.5H4A1.5 1.5 0 0 1 2.5 11z"></path></svg>Privacy and data</a>
+<a class="settab" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 13V9M8 13V3.5M12.5 13V6.5"></path></svg>Advanced</a>
+</nav>
+<div class="setbody" style="padding: 16px 24px 20px; gap: 16px">
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Mode</h2>
+<div class="card" role="radiogroup" aria-label="Mode">
+<button class="pick" type="button" role="radio" aria-checked="false"><span class="radio" aria-hidden="true"></span><span class="t-strong" style="width: 76px; flex: none">Watch</span><span class="t-caption ink2">Sight watches and learns. Nothing is stopped.</span></button>
+<button class="pick on" type="button" role="radio" aria-checked="true"><span class="radio" aria-hidden="true"></span><span class="t-strong" style="width: 76px; flex: none">Guard</span><span class="t-caption ink">Agents stay within their scopes. Anything unusual is noted or held.</span></button>
+<button class="pick" type="button" role="radio" aria-checked="false"><span class="radio" aria-hidden="true"></span><span class="t-strong" style="width: 76px; flex: none">Lockdown</span><span class="t-caption ink2">Only what scopes allow gets through. Everything else is stopped.</span></button>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">When a hold times out</h2>
+<div class="card">
+<div class="setrow" style="min-height: 36px; padding: 4px 16px">
+<p class="t-body grow">Wait for you for</p>
+<button class="btn" type="button">30 seconds<i class="g chev down"></i></button>
+</div>
+<div class="setrow" style="min-height: 36px; padding: 4px 16px">
+<p class="t-body grow">Then, for agents and bots</p>
+<button class="btn" type="button">Keep it stopped<i class="g chev down"></i></button>
+</div>
+<div class="setrow" style="min-height: 36px; padding: 4px 16px">
+<p class="t-body grow">Then, for apps</p>
+<button class="btn" type="button">Let it through and note it<i class="g chev down"></i></button>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 class="lbl" style="padding: 0 4px">Learning and pause</h2>
+<div class="card">
+<div class="setrow">
+<div class="grow"><p class="t-body">Learning period</p><p class="t-caption ink2">While it learns, Sight only watches. It asks before changing anything.</p></div>
+<span style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px"><span class="t-caption ink2">Day 3 of 7</span><span class="hbar" style="width: 96px" role="img" aria-label="Day 3 of 7"><b style="width: 43%"></b></span></span>
+<button class="btn" type="button">7 days<i class="g chev down"></i></button>
+</div>
+<div class="setrow">
+<div class="grow"><p class="t-body">Pause also freezes programs</p><p class="t-caption ink2">Pause stops agents' network. With this on, their programs are suspended too.</p></div>
+<button class="tog" type="button" role="switch" aria-checked="false" aria-label="Pause also freezes programs"></button>
+</div>
+</div>
+</section>
+
+<p class="t-caption ink3" style="padding: 0 4px">Sight helps you keep watch. It can miss things, and it says where.</p>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

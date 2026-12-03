@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B14 Scopes and review</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 2440px; height: 800px; display: flex">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div class="sight {{t.id}} wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Scopes</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 200px">Search or filter</span>
+<div class="seg" role="group" aria-label="Depth"><button class="on" type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="gap: 16px">
+
+<section aria-label="Mode" style="flex: none; display: flex; flex-direction: column; gap: 8px">
+<h2 class="lbl">Mode</h2>
+<div role="group" aria-label="Mode" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<button type="button" aria-pressed="false" style="display: flex; flex-direction: column; gap: 2px; min-height: 76px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--line-strong); text-align: left">
+<span class="t-heading">Watch</span>
+<span class="t-caption ink2">Sight watches and learns. Nothing is stopped.</span>
+</button>
+<button type="button" aria-pressed="true" style="display: flex; flex-direction: column; gap: 2px; min-height: 76px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); text-align: left">
+<span style="display: flex; align-items: center; gap: 8px"><span class="t-heading">Guard</span><span class="t-caption" style="margin-left: auto; display: flex; align-items: center; gap: 4px"><i class="g check acc"></i>On</span></span>
+<span class="t-caption ink2">Agents stay within their scopes. Anything unusual is noted or held.</span>
+</button>
+<button type="button" aria-pressed="false" style="display: flex; flex-direction: column; gap: 2px; min-height: 76px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--line-strong); text-align: left">
+<span class="t-heading">Lockdown</span>
+<span class="t-caption ink2">Only what scopes allow gets through. Everything else is stopped.</span>
+</button>
+</div>
+</section>
+
+<section aria-label="Review" style="flex: none; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 8px"><h2 class="lbl">Review</h2><span class="t-caption ink3">3 things to review when you have a minute.</span></div>
+
+<div class="banner" role="status">
+<i class="g check ink3"></i>
+<p class="t-body">Added PyPI to Cursor's scope.</p>
+<button class="btn" type="button">Undo</button>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px">
+
+<article class="card" style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="app agent">CC<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0">
+<h3 class="t-strong">Claude Code reached 2 new services</h3>
+<p class="t-caption ink2">acme-api · today</p>
+</div>
+</div>
+<ul style="display: flex; flex-direction: column">
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; border-top: 1px solid var(--line)">
+<i class="g note c-notice"></i>
+<span class="t-body" style="white-space: nowrap">Toolchain telemetry</span>
+<span class="t-caption ink2 trunc" style="flex: 1">a tool it ran (npx) contacted it</span>
+<span class="t-caption c-notice" style="font-weight: 600">New</span>
+<span class="t-caption ink3" style="white-space: nowrap">noted 09:26</span>
+</li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; border-top: 1px solid var(--line)">
+<i class="g stop c-danger"></i>
+<span class="t-data">files.drop-example.net</span>
+<span class="t-caption ink2 trunc" style="flex: 1">not recognized</span>
+<span class="t-caption c-danger" style="font-weight: 600">Stopped</span>
+<span class="t-caption ink3" style="white-space: nowrap">by you 09:40</span>
+</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto">
+<button class="btn" type="button">Add both to scope</button>
+<button class="btn" type="button">Allow for this session</button>
+<button class="btn" type="button">Stop these</button>
+</div>
+</article>
+
+<article class="card" style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="app agent">Cx<span class="bdg"><i class="g spark"></i></span></span>
+<div style="min-width: 0">
+<h3 class="t-strong">Codex was stopped once</h3>
+<p class="t-caption ink2">infra-scripts · today</p>
+</div>
+</div>
+<ul style="display: flex; flex-direction: column">
+<li style="display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line)">
+<i class="g stop c-danger"></i>
+<div style="flex: 1; min-width: 0">
+<p class="t-body trunc">An address Sight doesn't recognize</p>
+<p class="trunc"><span class="t-data-s ink2">203.0.113.42</span> <span class="t-caption ink2">· It's outside its scope.</span></p>
+</div>
+<span class="t-caption c-danger" style="font-weight: 600">Stopped</span>
+<span class="t-caption ink3">08:31</span>
+</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto">
+<button class="btn" type="button">Keep stopped</button>
+<button class="btn" type="button">Add to scope</button>
+</div>
+</article>
+
+</div>
+</section>
+
+<section aria-label="Scopes" style="flex: none; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 8px"><h2 class="lbl">Scopes</h2><span class="t-caption ink3">What each agent may reach</span></div>
+<div class="card" style="overflow: hidden">
+<div class="tr th" style="grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 64px 120px 28px">
+<span>Actor</span><span>Project</span><span>Preset</span><span style="text-align: right">Services</span><span>Last changed</span><span></span>
+</div>
+<div class="tr" style="min-height: 36px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 64px 120px 28px">
+<span style="display: flex; align-items: center; gap: 10px; min-width: 0"><span class="app agent s20">CC<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong trunc">Claude Code</span></span>
+<span class="t-body trunc">acme-api</span>
+<span class="t-body trunc">Coding agent</span>
+<span class="t-body" style="text-align: right">11</span>
+<span class="t-caption ink2">Today</span>
+<a class="btn quiet" href="#" aria-label="Edit Claude Code's scope" style="width: 28px; padding: 0"><i class="g chev"></i></a>
+</div>
+<div class="tr" style="min-height: 36px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 64px 120px 28px">
+<span style="display: flex; align-items: center; gap: 10px; min-width: 0"><span class="app agent s20">Cu<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong trunc">Cursor</span></span>
+<span class="t-body trunc">storefront-web</span>
+<span class="t-body trunc">Coding agent</span>
+<span class="t-body" style="text-align: right">8</span>
+<span class="t-caption ink2">Just now</span>
+<a class="btn quiet" href="#" aria-label="Edit Cursor's scope" style="width: 28px; padding: 0"><i class="g chev"></i></a>
+</div>
+<div class="tr" style="min-height: 36px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 64px 120px 28px">
+<span style="display: flex; align-items: center; gap: 10px; min-width: 0"><span class="app agent s20">Cx<span class="bdg"><i class="g spark"></i></span></span><span class="t-strong trunc">Codex</span></span>
+<span class="t-body trunc">infra-scripts</span>
+<span class="t-body trunc">Model only</span>
+<span class="t-body" style="text-align: right">2</span>
+<span class="t-caption ink2">Last week</span>
+<a class="btn quiet" href="#" aria-label="Edit Codex's scope" style="width: 28px; padding: 0"><i class="g chev"></i></a>
+</div>
+<div class="tr" style="min-height: 36px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 64px 120px 28px">
+<span style="display: flex; align-items: center; gap: 10px; min-width: 0"><span class="app agent s20">OC<span class="bdg"><i class="g loop"></i></span></span><span class="t-strong trunc">OpenClaw</span></span>
+<span class="t-body ink3">—</span>
+<span class="t-body trunc">Custom</span>
+<span class="t-body" style="text-align: right">9</span>
+<span class="t-caption ink2">19 days ago</span>
+<a class="btn quiet" href="#" aria-label="Edit OpenClaw's scope" style="width: 28px; padding: 0"><i class="g chev"></i></a>
+</div>
+</div>
+</section>
+
+<button type="button" aria-expanded="false" class="row can" style="flex: none; width: 100%; border: 0; background: transparent; text-align: left; gap: 8px">
+<i class="g chev ink3"></i>
+<span class="t-body">Rules (advanced)</span>
+<span class="t-caption ink3">The same scopes as a rule table, for people who want one.</span>
+</button>
+
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themes: [{ id: 'light' }, { id: 'dark' }] };
+}
+}
+</script>
+</body>
+</html>

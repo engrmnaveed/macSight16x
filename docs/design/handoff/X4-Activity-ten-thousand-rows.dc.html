@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>X4 Activity at 16×, ten thousand rows</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./sight.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.tr.xr{grid-template-columns:80px 82px 84px minmax(0,1fr) 120px 46px 30px 46px 52px 50px 62px 58px;column-gap:8px;padding:0 16px}
+.xs{display:flex;align-items:center;gap:8px;height:24px;padding:0 16px;border-top:1px solid var(--line);background:var(--surface-2)}
+.xa{display:flex;align-items:center;gap:4px;min-width:0}
+</style>
+</helmet>
+<div class="sight dark wall" style="width: 1220px; height: 800px; padding: 20px">
+<div class="win">
+<span class="tl" aria-hidden="true"><i></i><i></i><i></i></span>
+<nav class="side" aria-label="Sections">
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11.5a5.5 5.5 0 0 1 11 0"></path><path d="M8 11.5l2.6-3.8"></path></svg>Now</a>
+<a class="nav on" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6"></path></svg>Activity</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z"></path></svg>Agents</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.8"></circle><circle cx="12" cy="4" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><path d="M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4"></path></svg>Network</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="2.5"></circle><path d="M8 8h6M12 8v2.5"></path></svg>Access</a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="10" height="11" rx="2"></rect><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"></path></svg>Scopes<span class="chip notice cnt">3</span></a>
+<a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"></rect><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"></path></svg>System</a>
+</nav>
+<div class="main">
+<header class="tbar">
+<h1 class="t-heading" style="margin-right: auto">Activity</h1>
+<button class="btn" type="button">Today<i class="g chev down"></i></button>
+<span class="field" style="width: 348px; outline: 2px solid var(--accent); outline-offset: 1px"><span class="t-data-s ink trunc" style="flex: 1">actor:"Claude Code" and sent &gt; 100KB</span><span class="t-caption ink2">214 match</span></span>
+<div class="seg" role="group" aria-label="Depth"><button type="button"><span class="m1"></span>1×</button><button type="button"><span class="m4"><i></i><i></i><i></i><i></i></span>4×</button><button class="on" type="button"><span class="m16 full dg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>16×</button></div>
+<button class="btn" type="button"><i class="g rec"></i>Record</button>
+<button class="btn" type="button">Pause</button>
+</header>
+<div class="view" style="padding: 12px 0 0; gap: 10px">
+
+<div style="flex: none; display: flex; align-items: baseline; gap: 8px; padding: 0 16px">
+<p class="t-strong">10,412 connections today</p>
+<p class="t-caption ink2">Showing 1–200</p>
+<p class="t-caption ink3" style="margin-left: auto">Rows load as you scroll, grouped by minute. Return applies the filter. Record captures only what it matches.</p>
+</div>
+
+<div class="bg1" role="region" aria-label="Connections" style="flex: 1; min-height: 0; position: relative; overflow: hidden; border-top: 1px solid var(--line)">
+<div class="tr th xr"><span>Time</span><span>Actor</span><span>Process</span><span>Remote host</span><span>Address and port</span><span>Protocol</span><span>TLS</span><span style="text-align: right">Sent</span><span style="text-align: right">Received</span><span style="text-align: right">Duration</span><span>Verdict</span><span>Rule</span></div>
+<sc-for list="{{groups}}" as="grp" hint-placeholder-count="2">
+<div class="xs"><span class="t-data-s">{{grp.label}}</span><span class="t-caption ink3">{{grp.count}}</span></div>
+<sc-for list="{{grp.rows}}" as="r" hint-placeholder-count="10">
+<div class="tr xr">
+<span class="t-data-s">{{r.t}}</span>
+<span class="xa"><i class="{{r.kg}}"></i><span class="t-caption trunc">{{r.actor}}</span></span>
+<span class="t-data-s ink2 trunc">{{r.proc}}</span>
+<span class="t-data-s trunc">{{r.host}}</span>
+<span class="t-data-s ink2">{{r.addr}}</span>
+<span class="t-data-s ink2">{{r.proto}}</span>
+<span class="t-data-s ink2">{{r.tls}}</span>
+<span class="num" style="font-size: 11px">{{r.sent}}</span>
+<span class="num" style="font-size: 11px">{{r.recv}}</span>
+<span class="num" style="font-size: 11px">{{r.dur}}</span>
+<span class="xa ink3"><i class="g check z10"></i><span class="t-caption trunc">{{r.verdict}}</span></span>
+<span class="t-caption ink2 trunc">{{r.rule}}</span>
+</div>
+</sc-for>
+</sc-for>
+<span aria-hidden="true" style="position: absolute; right: 3px; top: 32px; width: 6px; height: 28px; border-radius: 4px; background: var(--line-strong)"></span>
+</div>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1220,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+var agent = 'g spark acc z10';
+var bot = 'g loop acc z10';
+var sys = 'g gear ink3 z10';
+var app = 'g z10';
+var pool = [
+  { actor: 'Claude Code', kg: agent, proc: 'node 47102', host: 'api.anthropic.com', addr: '160.79.104.10:443', proto: 'TCP', tls: '1.3', sent: '18 KB', recv: '96 KB', dur: '2.41 s', verdict: 'In scope', rule: 'Anthropic' },
+  { actor: 'Cursor', kg: agent, proc: 'node 5310', host: 'api.github.com', addr: '140.82.112.6:443', proto: 'TCP', tls: '1.3', sent: '4 KB', recv: '61 KB', dur: '380 ms', verdict: 'In scope', rule: 'GitHub' },
+  { actor: 'Slack', kg: app, proc: 'Slack 2204', host: 'slack.com', addr: '198.51.100.71:443', proto: 'TCP', tls: '1.3', sent: '2 KB', recv: '9 KB', dur: 'open', verdict: 'Allowed', rule: 'Known app' },
+  { actor: 'macOS', kg: sys, proc: 'apsd 351', host: 'push.apple.com', addr: '192.0.2.20:5223', proto: 'TCP', tls: '1.3', sent: '1 KB', recv: '1 KB', dur: 'open', verdict: 'Allowed', rule: 'System' },
+  { actor: 'Claude Code', kg: agent, proc: 'npm 47388', host: 'registry.npmjs.org', addr: '104.16.3.35:443', proto: 'TCP', tls: '1.3', sent: '3 KB', recv: '1.2 MB', dur: '1.12 s', verdict: 'In scope', rule: 'npm' },
+  { actor: 'Safari', kg: app, proc: 'Safari 3391', host: 'developer.apple.com', addr: '192.0.2.144:443', proto: 'QUIC', tls: '1.3', sent: '9 KB', recv: '410 KB', dur: '3.08 s', verdict: 'Allowed', rule: 'Known app' },
+  { actor: 'OpenClaw', kg: bot, proc: 'OpenClaw 902', host: 'api.telegram.org', addr: '198.51.100.201:443', proto: 'TCP', tls: '1.3', sent: '640 B', recv: '2 KB', dur: '240 ms', verdict: 'In scope', rule: 'Telegram' },
+  { actor: 'macOS', kg: sys, proc: 'timed 402', host: 'time.apple.com', addr: '192.0.2.125:123', proto: 'UDP', tls: 'none', sent: '76 B', recv: '76 B', dur: '18 ms', verdict: 'Allowed', rule: 'System' },
+  { actor: 'Claude Code', kg: agent, proc: 'git 47240', host: 'github.com', addr: '140.82.112.3:443', proto: 'TCP', tls: '1.3', sent: '31 KB', recv: '212 KB', dur: '1.76 s', verdict: 'In scope', rule: 'GitHub' },
+  { actor: 'Mail', kg: app, proc: 'Mail 1873', host: 'imap.gmail.com', addr: '198.51.100.9:993', proto: 'TCP', tls: '1.3', sent: '1 KB', recv: '6 KB', dur: '610 ms', verdict: 'Allowed', rule: 'Known app' },
+  { actor: 'Claude Code', kg: agent, proc: 'psql 47410', host: 'localhost', addr: '127.0.0.1:5432', proto: 'TCP', tls: 'none', sent: '2 KB', recv: '14 KB', dur: '96 ms', verdict: 'In scope', rule: 'This Mac' },
+  { actor: 'Spotify', kg: app, proc: 'Spotify 2877', host: 'api.spotify.com', addr: '198.51.100.140:443', proto: 'TCP', tls: '1.3', sent: '6 KB', recv: '88 KB', dur: '1.30 s', verdict: 'Allowed', rule: 'Known app' }
+];
+function pad(n, w) {
+  var s = String(n);
+  while (s.length < w) s = '0' + s;
+  return s;
+}
+function build(minute, startMs, stepMs, count, offset) {
+  var rows = [];
+  var ms = startMs;
+  for (var i = 0; i < count; i++) {
+    var p = pool[(i * 5 + offset) % pool.length];
+    rows.push({
+      t: minute + ':' + pad(Math.floor(ms / 1000), 2) + '.' + pad(ms % 1000, 3),
+      actor: p.actor, kg: p.kg, proc: p.proc, host: p.host, addr: p.addr, proto: p.proto, tls: p.tls,
+      sent: p.sent, recv: p.recv, dur: p.dur, verdict: p.verdict, rule: p.rule
+    });
+    ms = ms - stepMs - ((i * 137) % 400);
+    if (ms < 0) ms = 0;
+  }
+  return rows;
+}
+return {
+  groups: [
+    { label: '10:02', count: '31 connections so far', rows: build('10:02', 14482, 1873, 7, 0) },
+    { label: '10:01', count: '152 connections', rows: build('10:01', 59871, 2610, 14, 3) }
+  ]
+};
+}
+}
+</script>
+</body>
+</html>
