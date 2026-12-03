@@ -6,9 +6,10 @@
 #   1. formatting       swiftformat --lint .
 #   2. lint             swiftlint --strict
 #   3. import rules     swift Scripts/check-imports.swift
-#   4. generate         xcodegen generate
-#   5. build            the Sight app, Debug, with no warnings
-#   6. package tests    swift test in every folder under Packages/
+#   4. design tokens    Scripts/gen-tokens --check
+#   5. generate         xcodegen generate
+#   6. build            the Sight app, Debug, with no warnings
+#   7. package tests    swift test in every folder under Packages/
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -72,6 +73,9 @@ swiftlint lint --strict --quiet || fail "lint"
 
 step "Import rules"
 swift Scripts/check-imports.swift || fail "import rules"
+
+step "Design tokens (Scripts/gen-tokens --check)"
+Scripts/gen-tokens --check || fail "design tokens: run 'Scripts/gen-tokens' to regenerate"
 
 step "Generate the Xcode project"
 if xcodegen generate --quiet; then

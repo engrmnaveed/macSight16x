@@ -159,3 +159,37 @@ Full rules and sample strings are in `../copy-guide.md`. In short:
 - A world map or globe as the main view.
 - Red and green as the only difference between two states.
 - Web habits in a Mac app: hamburger menus, floating action buttons, toast stacks, breadcrumb trails, page-style scrolling inside a popover.
+
+## 11. From tokens to code
+
+`tokens.json` is the only place a value is written. `Scripts/gen-tokens` turns it into Swift constants and an asset catalog in `Packages/SightUI/Sources/SightUI/Generated/`. Nothing in that folder is edited by hand: change `tokens.json`, run `Scripts/gen-tokens`, and commit both. `Scripts/check` runs `Scripts/gen-tokens --check`, and the SightUI tests compare the generated code with `tokens.json`, so a stale generation fails either way.
+
+| In `tokens.json` | In Swift | Notes |
+|---|---|---|
+| `color.tokens` | `SightColor.ink`, a SwiftUI `Color` | Loads from `Tokens.xcassets` in the package bundle and follows the theme and Increase Contrast |
+| | `ColorToken.ink` | The values: `light`, `dark`, `increaseContrastLight`, `increaseContrastDark` |
+| `type.groups` | `TypeStyle.bodyStrong` | `font`, `size`, `lineHeight`, `weight`, `family`. `sans` is the system font, `mono` the system monospaced font |
+| `spacing.tokens` | `SightSpacing.space4` | `CGFloat` in points. A pixel in the design is a point on screen |
+| `radius.tokens` | `SightRadius.radiusMd` | As above |
+| `size.tokens` | `SightSize.sizeRow2` | As above |
+
+Each kind also has an `all` list in the order of `tokens.json`.
+
+**Names.** A Swift name is the token name in lower camel case: split the name at each `-`, keep the first part as it is, start every later part with a capital letter, and join them. A `.` becomes `_`. The token's kind prefix stays, so a name in Swift is easy to find in the design files.
+
+| Token | Swift |
+|---|---|
+| `surface-0` | `surface0` |
+| `ink-2` | `ink2` |
+| `body-strong` | `bodyStrong` |
+| `space-0.5` | `space0_5` |
+| `radius-md` | `radiusMd` |
+| `size-row-2` | `sizeRow2` |
+
+A color set in the asset catalog has the token's name unchanged (`surface-0`). Token names are lowercase letters and digits joined by `-`, starting with a letter. A `.` may stand only between two digits, and only outside colors. The generator stops with an error if a name breaks this, is a Swift keyword or `all`, or gives the same Swift name as another token of its kind.
+
+**Aliases.** A value written `{name}` takes the value of another token, whole or per theme, and an alias may point at another alias. Colors refer to colors. Spacing, radius and size, and the sizes in type styles, refer to any spacing, radius or size token. An alias to a token that does not exist, or a chain that comes back to itself, stops the generator with an error that names the token.
+
+**Increase Contrast.** Each `increaseContrast` entry becomes a high-contrast variant in the token's color set and in its `increaseContrast` values. An alias in an entry names the other token's standard value. A token without an entry, or a theme an entry leaves out, keeps its standard value. Its color set then has no high-contrast variant, and macOS uses the standard one. The `rules` are prose for the people building views, not values, and are not generated.
+
+**Not generated:** the `shadow` tokens, the CSS font stacks in `type.families`, and the `usage` texts, which appear only as doc comments.
