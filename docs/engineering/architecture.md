@@ -212,7 +212,25 @@ public typealias MetricReadings = [MetricID: Observed<Double>]
 
 ### 6.5 Cost of the sampler
 
-Measured in M1-01: the sampler alone, with stand-in sources that read nothing.
+Measured in M1-01 on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, release build, other work running): the sampler alone, reading seven stand-in sources that return fixed readings and call nothing. CPU time and wakeups are the test process's own, from `proc_pid_rusage`, whose CPU times are Mach time units converted with `mach_timebase_info`. Each run lasted three minutes after six seconds to settle. The ranges cover three passes: two with 20 readings per source, one with none.
+
+| Run | Share of one core | Wakeups per second | Reads per source in 3 min (passes with readings) |
+|---|---|---|---|
+| Test process idle, no sampler | 0.0002–0.0003% | 0.01 | — |
+| Sampler, every source watched (1 s) | 0.027–0.042% | 0.99–1.02 | 181–182 |
+| Sampler, nothing watched (5 s) | 0.0066–0.0089% | 0.20–0.22 | 36 |
+
+- **The scheduler's cost is negligible**: at most 0.042% of a core at one second, under a twentieth of what NFR-1 allows the whole app, and 0.009% at five seconds, under a fiftieth. Each wakeup costs about 0.3 to 0.4 ms of CPU for all seven sources together.
+- **One wakeup per due second**, as designed (§6.3): sources due at the same second share it.
+- **The rings cost little.** 140 readings a second cost no more than none, within the spread between runs.
+- What the sources themselves cost is theirs to measure (M1-02 to M1-07); spike S2 §4.7 has the sensors.
+
+To reproduce (about ten minutes per pass; `SIGHT_MEASURE_SECONDS` and `SIGHT_MEASURE_METRICS` change the length and the readings per source):
+
+```
+SIGHT_MEASURE=sampler swift test -c release -Xswiftc -enable-testing \
+    --package-path Packages/SightVitals --filter VitalsSamplerCostTests
+```
 
 ## 7. Menu bar and windows
 
