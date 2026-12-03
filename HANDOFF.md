@@ -48,16 +48,14 @@ Rules of order:
 - The repository is public. Nothing is committed that would be a problem in front of a stranger.
 - What needs nothing from Apple is built first. Capabilities that need a developer account or a granted entitlement sit behind a provider seam (`docs/decisions.md` #4).
 
-Work that does not depend on screens may run during the design phase **if Naveed agrees**: filing the Endpoint Security entitlement request, spikes S1, S2, S5 and S6, and tickets M0-01, M0-02, M0-06, M0-07, M0-12 and M0-13. S1 and S5 are worth doing early because they can change what the screens are able to show.
-
 ## 3. Where things stand
 
 Last updated: 3 December 2026.
 
 | Area | State |
 |---|---|
-| Documentation pack | Written. Not yet reviewed line by line by the owner. Public-reader review under way |
-| Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec and copy-guide updates (P15) under way |
+| Documentation pack | Written and reviewed for a public reader. Not yet reviewed line by line by the owner |
+| Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec, copy guide and tokens updated to match (P15) |
 | Code | None. M0 under way |
 | Repository | `github.com/engrmnaveed/macSight16x`, public. First push follows the readiness pass |
 | Rule files | In `.claude/rules/` |
@@ -88,7 +86,7 @@ Owner decisions:
 | Claims and conduct | **Decided:** a helper giving better oversight; never "impossible"; nothing hidden; watches software, never people; no paid tier, telemetry or paid labels |
 | When the repository opens | **Decided: now**, as a pre-alpha, after a readiness pass |
 | Capability order | **Decided:** what needs nothing from Apple first; gated capabilities behind a provider seam |
-| Contribution terms | Open. Recommended: sign-off, no separate agreement |
+| Contribution terms | **Decided:** Developer Certificate of Origin sign-off, no separate agreement (`docs/decisions.md` #12). The owner may reverse it before outside contributions arrive |
 | Minimum system: macOS 26, Apple silicon only | Recommended, not confirmed |
 | Distribution: direct, Developer ID, plus build from source | Recommended, not confirmed |
 | Telemetry: none | **Decided** |
@@ -104,14 +102,15 @@ The full record is `docs/design/handoff/design-outcome.md`. Read it before any U
 - Handoff bundle saved at: `docs/design/handoff/` on 3 December 2026. Its `_runtime/` folder is not committed (`docs/decisions.md` #7); to view an artboard in a browser, export again from the canvas or read the markup directly.
 - Menu bar direction chosen in P1, and why: direction c. Sixteen cells; when something needs the person, the bottom-right four cells fuse into one 7 px signal (ring, pause, octagon). A single 3 px cell cannot show three shapes apart.
 - Hold prompt layout chosen in P6, and why: sentence first (`C1b`). One title-size sentence, then each choice states its consequence.
-- Tokens that differ from `docs/design/design-system/tokens.json`, and whether the file was updated: none changed. One addition, `size-row-2` = 44 px, is being applied with the P15 document updates.
-- Places the design departs from `docs/design/screen-spec.md`, and whether the spec was updated: listed in design-outcome §6. The spec and copy guide are being updated to match (P15 ticket).
-- Open design questions: the owner-facing ones are decided in `docs/decisions.md` #6. The engineering ones in design-outcome §7 stay open until a spike or ticket settles each.
+- Tokens that differ from `docs/design/design-system/tokens.json`, and whether the file was updated: no value changed. Two additions were made in P15: `size-row-2` = 44 px, and the Increase Contrast mapping (`increaseContrast`, existing values only). Status colours for Increase Contrast wait for the M6 audit.
+- Places the design departs from `docs/design/screen-spec.md`, and whether the spec was updated: applied in P15. `screen-spec.md` indexes all 69 artboards and applies each departure at its ID; `copy-guide.md` has the new strings. Differences found during P15 that the outcome record did not list are in design-outcome §12.
+- Open design questions: the owner-facing ones are decided in `docs/decisions.md` #6. The engineering ones in design-outcome §7 stay open until a spike or ticket settles each. Signal strength is shown in words, and the thresholds that turn a score into Strong, Medium or Light are not yet defined (M3). The artboards cannot be rendered from the repository; PNG stills exported from the canvas would help UI tickets and public readers (owner task).
 - Usability checks run (five-second test, Owner test) and results: none yet. Planned after M2 and after M3.
 - Nothing has been rendered on a device. Wave 2 (56 of 69 artboards) was built to the approved decisions but not reviewed frame by frame, so each UI ticket looks at its frames first and raises anything that does not hold up.
 
 | Group | Artboards | Designed | Approved by owner |
 |---|---|---|---|
+| Start | 00, S1, P13 | Yes | 3 Dec 2026, frame by frame |
 | A Menu bar | A0–A7 | Yes | 3 Dec 2026. A0, A1, A3, A4 frame by frame; the rest accepted as final |
 | B Main window | B1–B18 | Yes | 3 Dec 2026. B2, B7, B10 frame by frame; the rest accepted as final |
 | C Moments | C1–C6 | Yes | 3 Dec 2026. C1 frame by frame (sentence first chosen); the rest accepted as final |
@@ -209,8 +208,8 @@ An open-source project is judged by its documents before its code. You own them.
 - Screenshots come from demo mode with the sample data, never from a real machine.
 - The voice is the copy guide's: plain, calm, factual. No fear and no superlatives.
 - Every ticket that changes behavior updates the public docs that describe it.
-- The current root `README.md` is the index to this planning pack. Before the repository opens, replace it with the public README from the blueprint, and move the pack index to `docs/README.md`.
-- Review every doc in this pack for a public reader before the first push. Notes about other products stay factual.
+- The root `README.md` is the pre-alpha front door. It is rewritten to the full blueprint, with screenshots from demo mode, in M1-18. The index of the planning pack is `docs/README.md`.
+- Every doc was reviewed for a public reader before the first push. Keep it that way: notes about other products stay factual.
 
 ## 9. Working with Naveed
 
@@ -247,7 +246,6 @@ Next:
 ## 11. First session
 
 1. Read `docs/product/VISION.md`, this file, `CLAUDE.md`, PRD §1 to §6 and §12, `docs/product/open-source.md` §1 to §3, and `docs/planning/roadmap.md`.
-2. If `claude-rules/` still exists at the project root, ask Naveed to move its three files into `.claude/rules/`. The tool that created this pack could not write there.
-3. Check §4. If the design phase is not closed, say so and ask what he wants done in the meantime (see the last paragraph of §2).
-4. Confirm the state of every human gate and owner decision in §3 with him, and update the tables.
-5. Report where things stand and what you need from him. Then start M0-01.
+2. Check §4. If the design phase is not closed, say so and ask what he wants done in the meantime.
+3. Confirm the state of every human gate and owner decision in §3 with him, and update the tables.
+4. Report where things stand and what you need from him. Then pick the next ticket by §5.

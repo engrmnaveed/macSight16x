@@ -4,7 +4,7 @@ An open-source, native macOS menu bar app by 16xBrains. It shows what happens af
 
 The product name is 16x Sight ("Sight" for short in interface text). Use the constants for product name and bundle identifiers; never hard-code them.
 
-**Status:** documentation only. No code exists yet. The first ticket is M0-01 in `docs/planning/backlog.md`. Current state is kept in `HANDOFF.md` §3.
+**Status:** pre-alpha. The design is final and milestone M0 (foundations) is under way. Current state is kept in `HANDOFF.md` §3, and decisions in `docs/decisions.md`.
 
 **Read `docs/product/VISION.md` before anything else.** It says why the product exists, what its role is, and how to decide when the plan does not say.
 
@@ -18,6 +18,9 @@ The product name is 16x Sight ("Sight" for short in interface text). Use the con
 | How the open-source project is run, README blueprint | `docs/product/open-source.md` |
 | What to build and why (requirement IDs such as `NET-3`) | `docs/product/PRD.md` |
 | Where the project stands, sequence, design outcomes | `HANDOFF.md` |
+| What has been decided, when and by whom | `docs/decisions.md` |
+| Index of every document | `docs/README.md` |
+| The final design and how it departs from the spec | `docs/design/handoff/design-outcome.md` |
 | What to do next | `docs/planning/backlog.md` |
 | Order, spikes, human gates, risks | `docs/planning/roadmap.md` |
 | Processes, packages, storage, IPC | `docs/engineering/architecture.md` |
@@ -61,6 +64,8 @@ Scripts/gen-tokens
 ## How to work
 
 - One ticket at a time per agent, in backlog order unless the lead agent or the owner says otherwise. Name the ticket in commits: `M1-02: CPU source`.
+- `main` is protected. Work on a branch, sign off every commit (`git commit -s`), and open a pull request. Only the lead merges.
+- There is no Apple developer account yet. Everything must build, test and run with no team, no profile and no Apple-granted entitlement (`docs/decisions.md` #4).
 - Use plan mode first for anything touching the network filter, the policy evaluator, XPC interfaces or the database schema.
 - Tests arrive with the code. Model packages are written test-first.
 - UI tickets name their artboards. Rebuild them natively in SwiftUI or AppKit from the Claude Design frames and notes. Never port HTML or CSS.
@@ -75,11 +80,11 @@ Scripts/gen-tokens
 3. **The filter target stays minimal**: no third-party code, no I/O and no awaits in `handleNewFlow`, and it cannot drop or pause while `SIGHT_WATCH_ONLY=1`.
 4. **Observed data is untrusted input**: host names, process names and paths, arguments, file names, certificate fields, packet bytes. Never interpolate them into shell commands, SQL, file paths, regular expressions or prompts. Log them as private.
 5. **Never read, store, log or print secret values**: contents of credential files, environment variable values, full argument lists.
-6. **No telemetry.** The app makes no network calls except the update and registry checks.
+6. **No telemetry.** The app makes no network calls except the update and registry checks, and a lookup of the public address made only when the person asks for it (VIT-4).
 7. **No signing material in the repository**: certificates, profiles, private keys, notarization credentials.
 8. **Do not guess identifiers.** Agent fingerprints come from the probe tool on real installs. Sample data in the copy guide is for mock-ups only.
 9. **Root code is our code only.** Nothing third-party in the filter or the helper.
-10. **This repository will be public.** Write every file, comment and commit message for a public reader. No secrets, no private notes, no personal or customer information.
+10. **This repository is public.** Write every file, comment and commit message for a public reader. No secrets, no private notes, no personal or customer information.
 11. **Watch software, never people.** Nothing that captures screen contents, keystrokes, messages or browsing history. No hidden mode.
 12. **No overclaiming.** Interface text and docs never say the product sees everything or makes abuse impossible, and never imitate a macOS system prompt.
 13. **The license is Apache-2.0.** Every source file starts with `// SPDX-License-Identifier: Apache-2.0`. `LICENSE` is the unmodified official text; never retype or edit it.
