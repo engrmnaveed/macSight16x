@@ -17,27 +17,41 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../SightCore"),
-        .package(path: "../SightActors"),
-        .package(path: "../SightNet"),
-        .package(path: "../SightPolicy"),
         .package(path: "../SightVitals"),
+        // App only (architecture §3). Pinned to one release; docs/engineering/store.md records why and its license.
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
     ],
     targets: [
         .target(
             name: "SightStore",
             dependencies: [
                 .product(name: "SightCore", package: "SightCore"),
-                .product(name: "SightActorsCore", package: "SightActors"),
-                .product(name: "SightActorsSessions", package: "SightActors"),
-                .product(name: "SightNet", package: "SightNet"),
-                .product(name: "SightPolicy", package: "SightPolicy"),
+                .product(name: "SightVitals", package: "SightVitals"),
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ],
+            swiftSettings: strictSettings
+        ),
+        // Test only: a process the crash test kills part-way through a write. Never linked into the app.
+        .executableTarget(
+            name: "SightStoreCrashWriter",
+            dependencies: [
+                "SightStore",
+                .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightVitals", package: "SightVitals"),
             ],
+            path: "Tests/SightStoreCrashWriter",
             swiftSettings: strictSettings
         ),
         .testTarget(
             name: "SightStoreTests",
-            dependencies: ["SightStore"],
+            dependencies: [
+                "SightStore",
+                "SightStoreCrashWriter",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightVitals", package: "SightVitals"),
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ],
+            resources: [.copy("Fixtures")],
             swiftSettings: strictSettings
         ),
     ],

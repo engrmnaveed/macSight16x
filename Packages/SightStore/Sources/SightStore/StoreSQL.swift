@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// Every SQL statement the store runs, as fixed text with `?` placeholders.
+///
+/// Values only ever travel as bound arguments. Nothing is interpolated or concatenated into these strings, and no
+/// other file in the package holds SQL: `Scripts/check-sql.swift` checks both (hard rule 4).
+enum StoreSQL {
+    // MARK: - Connection
+
+    /// Set on every connection. Durability is one sync per commit; the WAL is cut back to 8 MiB after a checkpoint;
+    /// sealing sorts six hours of minutes in memory rather than in a temporary file (about 12% fewer bytes written).
+    static let connectionPragmas = """
+    PRAGMA synchronous = FULL; PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY
+    """
+
+    /// SQLite's own check of the file's structure.
+    static let quickCheck = "PRAGMA quick_check"
+
+    /// Copies the WAL into the database and empties it.
+    static let checkpointTruncate = "PRAGMA wal_checkpoint(TRUNCATE)"
+
+    /// Rebuilds the file so that deleted rows leave nothing behind.
+    static let vacuum = "VACUUM"
+
+    // MARK: - Series
+
+    static let seriesLookup = """
+    SELECT id, source FROM metric_series
+    WHERE name = ? AND instance_kind = ? AND instance_index = ? AND instance_text = ? AND instance_truncated = ?
+    """
+
+    static let seriesInsert = """
+    INSERT INTO metric_series (source, name, instance_kind, instance_index, instance_text, instance_truncated)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+    """
+
+    static let seriesCount = "SELECT count(*) FROM metric_series"
+
+    static let seriesIDs = "SELECT id FROM metric_series ORDER BY id"
+
+    static let seriesNamed = """
+    SELECT instance_kind, instance_index, instance_text, instance_truncated FROM metric_series
+    WHERE name = ? ORDER BY instance_kind, instance_index, instance_text, instance_truncated
+    """
+
+    /// Series with no row left in any tier.
+    static let seriesDeleteEmpty = """
+    DELETE FROM metric_series
+    WHERE NOT EXISTS (SELECT 1 FROM metric_1h WHERE series = metric_series.id)
+      AND NOT EXISTS (SELECT 1 FROM metric_15m WHERE series = metric_series.id)
+      AND NOT EXISTS (SELECT 1 FROM metric_1m WHERE series = metric_series.id)
+      AND id NOT IN (SELECT series FROM metric_1m_recent)
+    """
+
+    // MARK: - Minutes
+
+    static let recentReplace = """
+    INSERT OR REPLACE INTO metric_1m_recent (start, series, mean, lowest, highest, latest, readings, unknown)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """
+
+    /// A minute in which no read was due. Never replaces a minute that has readings.
+    static let recentMarker = """
+    INSERT OR IGNORE INTO metric_1m_recent (start, series, mean, lowest, highest, latest, readings, unknown)
+    VALUES (?, ?, NULL, NULL, NULL, NULL, 0, 0)
+    """
+
+    static let recentDeleteFrom = "DELETE FROM metric_1m_recent WHERE start >= ?"
+
+    static let recentDeleteBefore = "DELETE FROM metric_1m_recent WHERE start < ?"
+
+    /// Seals the minutes before a time: copies them into the series-ordered table. A minute already there is
+    /// replaced, since the recent row is the newer write, unless the recent row only says no read was due and the
+    /// sealed one has readings.
+    static let moveToSealed = """
+    INSERT INTO metric_1m (series, start, mean, lowest, highest, latest, readings, unknown)
+    SELECT series, start, mean, lowest, highest, latest, readings, unknown FROM metric_1m_recent
+    WHERE start < ? ORDER BY series, start
+    ON CONFLICT (series, start) DO UPDATE SET
+      mean = excluded.mean, lowest = excluded.lowest, highest = excluded.highest, latest = excluded.latest,
+      readings = excluded.readings, unknown = excluded.unknown
+    WHERE excluded.readings + excluded.unknown > 0 OR metric_1m.readings + metric_1m.unknown = 0
+    """
+
+    static let sealedMinutes = """
+    SELECT start, mean, lowest, highest, latest, readings, unknown FROM metric_1m
+    WHERE series = ? AND start >= ? AND start < ? ORDER BY start
+    """
+
+    static let recentMinutes = """
+    SELECT start, mean, lowest, highest, latest, readings, unknown FROM metric_1m_recent
+    WHERE start >= ? AND start < ? AND series = ? ORDER BY start
+    """
+
+    static let sealedDeleteBefore = "DELETE FROM metric_1m WHERE start < ?"
+
+    static let earliestSealedMinute = "SELECT min(start) FROM metric_1m"
+
+    static let earliestRecentMinute = "SELECT min(start) FROM metric_1m_recent"
+
+    // MARK: - Coarse tiers
+
+    static let quarterReplace = """
+    INSERT OR REPLACE INTO metric_15m
+      (series, start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+
+    static let hourReplace = """
+    INSERT OR REPLACE INTO metric_1h
+      (series, start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+
+    static let quarters = """
+    SELECT start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes FROM metric_15m
+    WHERE series = ? AND start >= ? AND start < ? ORDER BY start
+    """
+
+    static let hours = """
+    SELECT start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes FROM metric_1h
+    WHERE series = ? AND start >= ? AND start < ? ORDER BY start
+    """
+
+    static let quarterDeleteBefore = "DELETE FROM metric_15m WHERE start < ?"
+
+    static let hourDeleteBefore = "DELETE FROM metric_1h WHERE start < ?"
+
+    // MARK: - Gaps
+
+    /// A gap the sampler merged from several keeps its start and reason, so it only ever grows its end.
+    static let gapUpsert = """
+    INSERT INTO metric_gap (source, start, finish, reason) VALUES (?, ?, ?, ?)
+    ON CONFLICT (source, start, reason) DO UPDATE SET finish = max(finish, excluded.finish)
+    """
+
+    static let gapsOfSource = """
+    SELECT start, finish, reason FROM metric_gap
+    WHERE source = ? AND finish >= ? AND start < ? ORDER BY start, reason
+    """
+
+    static let gapDeleteBefore = "DELETE FROM metric_gap WHERE finish < ?"
+
+    // MARK: - Progress and clock
+
+    static let progressRead = """
+    SELECT pulled_through, moved_through, downsampled_through, retained_on,
+           clock_offset, clocks_agree_since, running_total, retention_reference
+    FROM metric_progress WHERE id = 1
+    """
+
+    static let progressWrite = """
+    UPDATE metric_progress SET pulled_through = ?, moved_through = ?, downsampled_through = ?, retained_on = ?,
+      clock_offset = ?, clocks_agree_since = ?, running_total = ?, retention_reference = ?
+    WHERE id = 1
+    """
+
+    /// What a read needs to know about where the jobs are.
+    static let progressForReads = "SELECT pulled_through, downsampled_through FROM metric_progress WHERE id = 1"
+
+    static let checkpointsRead = "SELECT running, wall FROM metric_clock_checkpoint ORDER BY running"
+
+    static let checkpointsClear = "DELETE FROM metric_clock_checkpoint"
+
+    static let checkpointInsert = "INSERT OR REPLACE INTO metric_clock_checkpoint (running, wall) VALUES (?, ?)"
+
+    // MARK: - Erasing
+
+    /// Every vitals row, and where each job had reached. The schema stays.
+    static let eraseVitals = """
+    DELETE FROM metric_1m_recent;
+    DELETE FROM metric_1m;
+    DELETE FROM metric_15m;
+    DELETE FROM metric_1h;
+    DELETE FROM metric_gap;
+    DELETE FROM metric_clock_checkpoint;
+    DELETE FROM metric_series;
+    UPDATE metric_progress SET pulled_through = NULL, moved_through = NULL, downsampled_through = NULL,
+      retained_on = NULL, clock_offset = NULL, clocks_agree_since = NULL, running_total = 0,
+      retention_reference = NULL
+    WHERE id = 1
+    """
+}

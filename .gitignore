@@ -5,6 +5,8 @@
 .build/
 .swiftpm/
 Package.resolved
+# Except where a package depends on a third-party package: pinned, and checked by Scripts/check-imports.swift.
+!Packages/SightStore/Package.resolved
 
 # Xcode. The project is generated from project.yml and never committed.
 *.xcodeproj
