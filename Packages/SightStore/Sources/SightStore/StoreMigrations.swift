@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import GRDB
+
+/// The database's migrations, in the order they run.
+///
+/// Each is named and its SQL is fixed text in `StoreSQL`. A released migration is never edited: a change to the schema
+/// is a new migration at the end of the list. The database is never erased because its schema changed.
+enum StoreMigrations {
+    /// Every migration's name, oldest first.
+    static let identifiers = ["metrics-1"]
+
+    /// A migrator that knows every migration of this version.
+    static func migrator() -> DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("metrics-1") { connection in
+            try connection.execute(sql: StoreSQL.metrics1)
+        }
+        return migrator
+    }
+}
