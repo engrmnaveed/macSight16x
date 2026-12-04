@@ -17,7 +17,7 @@ struct MetricHistory: Sendable {
     /// The most gaps kept per source. Gaps that follow one another merge, so this is rarely reached.
     static let gapLimit = 3600
 
-    private var rings: [MetricID: MetricRing] = [:]
+    private var rings: [MetricID: SourceRing] = [:]
     private var gapsBySource: [MetricSourceID: SourceGaps] = [:]
     private var lastSweep: Date?
 
@@ -26,12 +26,26 @@ struct MetricHistory: Sendable {
         Set(rings.keys)
     }
 
+    /// The metrics of one source that have a point after a cutoff. A metric belongs to the source that first
+    /// recorded it, and stays among that source's metrics while it has a point, whether or not it still appears.
+    func metrics(of source: MetricSourceID, after cutoff: Date = .distantPast) -> Set<MetricID> {
+        var found: Set<MetricID> = []
+        for (metric, kept) in rings where kept.source == source {
+            if let latest = kept.ring.latest, latest.time > cutoff {
+                found.insert(metric)
+            }
+        }
+        return found
+    }
+
     /// Adds each reading of a sample to its metric's ring, and closes the source's open gap.
     mutating func record(_ sample: MetricSample) {
         let cutoff = sample.time.addingTimeInterval(-Self.span)
         for (metric, reading) in sample.readings {
-            rings[metric, default: MetricRing()].append(MetricPoint(time: sample.time, value: reading))
-            rings[metric]?.removePoints(through: cutoff)
+            // The source is noted only when the ring is made, so recording costs no more than before.
+            rings[metric, default: SourceRing(source: sample.source)].ring
+                .append(MetricPoint(time: sample.time, value: reading))
+            rings[metric]?.ring.removePoints(through: cutoff)
         }
         gapsBySource[sample.source]?.isOpen = false
         if lastSweep.map({ sample.time.timeIntervalSince($0) >= Self.sweepInterval }) ?? true {
@@ -53,17 +67,17 @@ struct MetricHistory: Sendable {
 
     /// The newest point of a metric after a cutoff, or `nil` when it has none.
     func latest(of metric: MetricID, after cutoff: Date = .distantPast) -> MetricPoint? {
-        rings[metric]?.latest.flatMap { $0.time > cutoff ? $0 : nil }
+        rings[metric]?.ring.latest.flatMap { $0.time > cutoff ? $0 : nil }
     }
 
     /// A metric's points at or after a date and after a cutoff, oldest first.
     func points(of metric: MetricID, since date: Date, after cutoff: Date = .distantPast) -> [MetricPoint] {
-        Array((rings[metric]?.points(since: date) ?? []).drop { $0.time <= cutoff })
+        Array((rings[metric]?.ring.points(since: date) ?? []).drop { $0.time <= cutoff })
     }
 
     /// A metric's newest points after a cutoff, at most `limit` of them, oldest first.
     func points(of metric: MetricID, last limit: Int, after cutoff: Date = .distantPast) -> [MetricPoint] {
-        Array((rings[metric]?.points(last: limit) ?? []).drop { $0.time <= cutoff })
+        Array((rings[metric]?.ring.points(last: limit) ?? []).drop { $0.time <= cutoff })
     }
 
     /// A source's gaps that end at or after a date and after a cutoff, oldest first.
@@ -73,8 +87,8 @@ struct MetricHistory: Sendable {
 
     private mutating func sweep(through cutoff: Date) {
         for metric in Array(rings.keys) {
-            rings[metric]?.removePoints(through: cutoff)
-            if rings[metric]?.isEmpty == true {
+            rings[metric]?.ring.removePoints(through: cutoff)
+            if rings[metric]?.ring.isEmpty == true {
                 rings[metric] = nil
             }
         }
@@ -85,6 +99,12 @@ struct MetricHistory: Sendable {
             }
         }
     }
+}
+
+/// One metric's points, and the source that recorded them.
+private struct SourceRing: Sendable {
+    let source: MetricSourceID
+    var ring = MetricRing()
 }
 
 /// One source's gaps, oldest first.

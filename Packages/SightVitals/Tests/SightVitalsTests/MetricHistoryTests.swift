@@ -60,6 +60,37 @@ struct MetricHistoryTests {
         #expect(history.metrics == [Self.core0])
     }
 
+    // MARK: - Metrics of a source
+
+    @Test func `a source's metrics are those with points, each under the source that recorded it`() {
+        let disk = MetricSourceID("disk")
+        let free = MetricID(StandIn.other, instance: .index(0))
+        var history = MetricHistory()
+        #expect(history.metrics(of: Self.cpu).isEmpty)
+
+        history.record(Self.sample(0, [Self.core0: .known(1), Self.core1: .unknown(.notReported)]))
+        history.record(MetricSample(source: disk, time: Self.at(0), readings: [free: .known(2)]))
+        // A point with no value is still a point: the metric was read.
+        #expect(history.metrics(of: Self.cpu) == [Self.core0, Self.core1])
+        #expect(history.metrics(of: disk) == [free])
+        #expect(history.metrics(of: "gpu").isEmpty)
+    }
+
+    @Test func `a metric that came and went stays among its source's metrics for the hour`() {
+        var history = MetricHistory()
+        history.record(Self.sample(0, [Self.core0: .known(1)]))
+        // An interface that was up for one read.
+        history.record(Self.sample(60, [Self.core0: .known(1), Self.core1: .known(1)]))
+        for minute in 2 ... 60 {
+            history.record(Self.sample(Double(minute * 60), [Self.core0: .known(1)]))
+        }
+        #expect(history.metrics(of: Self.cpu) == [Self.core0, Self.core1])
+        // Once its only point is an hour old, it is among them no more, whether or not it has been swept.
+        #expect(history.metrics(of: Self.cpu, after: Self.at(60)) == [Self.core0])
+        history.record(Self.sample(3660, [Self.core0: .known(1)]))
+        #expect(history.metrics(of: Self.cpu) == [Self.core0])
+    }
+
     // MARK: - Gaps
 
     @Test func `gaps with the same reason and no sample between merge`() {

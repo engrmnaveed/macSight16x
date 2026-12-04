@@ -23,21 +23,25 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         .seconds(3600)
     }
 
-    private let clock: SamplerClock
+    // What is recorded, and the clock to date it by. Not private, because the read side of `VitalsProvider` is in
+    // VitalsSampler+Reading.swift; nothing outside the sampler's own files touches these.
+    let clock: SamplerClock
+    var sourceCapabilities: [MetricSourceID: SourceCapabilities] = [:]
+    var history = MetricHistory()
+    var latestSamples: [MetricSourceID: MetricSample] = [:]
+    var subscribers: [Int: AsyncStream<VitalsUpdate>.Continuation] = [:]
+    var nextSubscriber = 0
+
     private let sources: [MetricSourceID: any MetricSource]
     private let order: [MetricSourceID]
 
-    private var sourceCapabilities: [MetricSourceID: SourceCapabilities] = [:]
     /// Each request for capabilities is numbered, so an older answer never replaces a newer one.
     private var asks = 0
     private var appliedAsk: [MetricSourceID: Int] = [:]
     private var attention = VitalsAttention.background
     private var schedule = SamplingSchedule()
-    private var history = MetricHistory()
-    private var latestSamples: [MetricSourceID: MetricSample] = [:]
-    private var pendingMisses: [MetricSourceID: ClosedRange<Int64>] = [:]
-    private var subscribers: [Int: AsyncStream<VitalsUpdate>.Continuation] = [:]
-    private var nextSubscriber = 0
+    /// The slots each source skipped while its read ran: from the start of the first to the end of the last.
+    private var pendingMisses: [MetricSourceID: (from: Int64, until: Int64)] = [:]
 
     private var isRunning = false
     private var runWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
@@ -84,8 +88,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                 let now = start.duration(to: clock.now)
                 for step in schedule.steps(at: now) {
                     switch step {
-                    case let .read(id, _):
+                    case let .read(id, slot):
                         guard let source = sources[id] else { continue }
+                        // The slot ends where the next one starts, at the interval in force now. A source that is
+                        // read always has an interval; the grid's one second stands in, so no gap can be empty.
+                        let slotEnd = slot + (schedule.interval(of: id) ?? 1)
                         let continuity = schedule.continuity(of: id)
                         let context = SampleContext(
                             time: clock.date(at: clock.now),
@@ -94,10 +101,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                         )
                         group.addTask {
                             let result = await Self.read(source, context)
-                            await self.finish(id, startedAt: context.time, with: result)
+                            await self.finish(id, slot: slot ..< slotEnd, startedAt: context.time, with: result)
                         }
-                    case let .missed(id, from, to, reason):
-                        missed(id, from: from, to: to, reason: reason)
+                    case let .missed(id, from, until, reason):
+                        missed(id, from: from, until: until, reason: reason)
                     }
                 }
                 let wake = schedule.nextWake().map { start.advanced(by: .seconds($0)) }
@@ -160,8 +167,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         }
     }
 
+    /// Records what a read returned. A read that failed is a gap as long as its slot, `slot`, in seconds since the
+    /// run started: a gap covers the slots it stands for, so it is never of zero length.
     private func finish(
         _ id: MetricSourceID,
+        slot: Range<Int64>,
         startedAt time: Date,
         with result: Result<MetricReadings, SampleFailure>
     ) {
@@ -174,27 +184,33 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             publish(.sampled(sample))
         case .failure(.readFailed):
             schedule.finishedReading(id, succeeded: false)
-            record(ObservationGap(from: time, to: time, reason: .sourceFailed), of: id)
+            recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
         case let .failure(.unavailable(reason)):
             schedule.finishedReading(id, succeeded: false)
-            record(ObservationGap(from: time, to: time, reason: .sourceFailed), of: id)
+            recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
             apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
         }
-        if let slots = pendingMisses.removeValue(forKey: id), let from = date(ofSlot: slots.lowerBound),
-           let to = date(ofSlot: slots.upperBound)
-        {
-            record(ObservationGap(from: from, to: to, reason: .fellBehind), of: id)
+        if let skipped = pendingMisses.removeValue(forKey: id) {
+            recordGap(of: id, from: skipped.from, until: skipped.until, reason: .fellBehind)
         }
     }
 
-    private func missed(_ id: MetricSourceID, from: Int64, to: Int64, reason: GapReason) {
+    /// Takes note of slots that passed without a read. They end at `until`, the start of the slot after the last.
+    private func missed(_ id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
         if reason == .fellBehind {
             // Recorded when the read in progress ends, so the source's updates stay in time order.
-            let lower = pendingMisses[id]?.lowerBound ?? from
-            pendingMisses[id] = min(lower, from) ... to
-        } else if let fromDate = date(ofSlot: from), let toDate = date(ofSlot: to) {
-            record(ObservationGap(from: fromDate, to: toDate, reason: reason), of: id)
+            let earlier = pendingMisses[id]
+            pendingMisses[id] = (min(earlier?.from ?? from, from), max(earlier?.until ?? until, until))
+        } else {
+            recordGap(of: id, from: from, until: until, reason: reason)
         }
+    }
+
+    /// Records the gap that slots without a reading stand for: from the start of the first to the start of the slot
+    /// after the last, both in seconds since the run started.
+    private func recordGap(of id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
+        guard let fromDate = date(ofSlot: from), let toDate = date(ofSlot: until) else { return }
+        record(ObservationGap(from: fromDate, to: toDate, reason: reason), of: id)
     }
 
     /// Takes a source's capabilities, unless a newer request has already been answered, and reads it or stops reading
@@ -242,10 +258,6 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         for continuation in subscribers.values {
             continuation.yield(update)
         }
-    }
-
-    private func unsubscribe(_ key: Int) {
-        subscribers[key] = nil
     }
 
     private func nextAsk() -> Int {
@@ -306,11 +318,6 @@ extension VitalsSampler {
         origin.map { clock.date(at: $0.advanced(by: .seconds(slot))) }
     }
 
-    /// Points at or before this date are more than an hour old.
-    private func historyCutoff() -> Date {
-        clock.date(at: clock.now).addingTimeInterval(-MetricHistory.span)
-    }
-
     /// Sleeps until a deadline, or until `wakeIfSooner` finds something due before it.
     private func sleep(until deadline: SamplerClock.Instant) async {
         let clock = clock
@@ -331,54 +338,6 @@ extension VitalsSampler {
         if origin.advanced(by: .seconds(next)) < nap.until {
             nap.task.cancel()
         }
-    }
-}
-
-/// The parts of `VitalsProvider` that read what was recorded.
-public extension VitalsSampler {
-    /// A new stream of everything the sampler records from now on. It ends when the subscriber stops reading it.
-    func updates() -> AsyncStream<VitalsUpdate> {
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: VitalsUpdate.self,
-            bufferingPolicy: .bufferingNewest(Self.updateBufferLimit)
-        )
-        let key = nextSubscriber
-        nextSubscriber += 1
-        subscribers[key] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { await self?.unsubscribe(key) }
-        }
-        return stream
-    }
-
-    /// What each source can tell, as last reported.
-    func capabilities() -> [MetricSourceID: SourceCapabilities] {
-        sourceCapabilities
-    }
-
-    /// The newest sample of a source in the last hour, or `nil` when it has none or is unavailable.
-    func latestSample(of id: MetricSourceID) -> MetricSample? {
-        latestSamples[id].flatMap { $0.time > historyCutoff() ? $0 : nil }
-    }
-
-    /// The newest point of a metric in the last hour, or `nil` when it has none.
-    func latest(of metric: MetricID) -> MetricPoint? {
-        history.latest(of: metric, after: historyCutoff())
-    }
-
-    /// A metric's points at or after a date and in the last hour, oldest first.
-    func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
-        history.points(of: metric, since: date, after: historyCutoff())
-    }
-
-    /// A metric's newest points in the last hour, at most `limit` of them, oldest first.
-    func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {
-        history.points(of: metric, last: limit, after: historyCutoff())
-    }
-
-    /// A source's gaps that end at or after a date and in the last hour, oldest first.
-    func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
-        history.gaps(of: source, since: date, after: historyCutoff())
     }
 }
 
