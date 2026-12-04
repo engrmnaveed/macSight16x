@@ -253,6 +253,12 @@ Measured in M1-01 on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, re
 - **Wakeups** are `ri_interrupt_wkups`. The package idle wakeups (`ri_pkg_idle_wkups`) were 0.00 to 0.01 a second in every run; whether they are also counted as interrupt wakeups is not documented, and does not change these figures.
 - What the sources themselves cost is theirs to measure (M1-02 to M1-07); spike S2 §4.7 has the sensors.
 
+**Measured again in M1-20 (b)**, on 4 December 2026, on the same kind of Mac, after the sampler began to ask sources again and to hold readings to their tables. The code before (`main`) and after were run side by side in two rounds, each a pass with 20 readings per source:
+
+- Every source watched: 0.0193% and 0.0399% of a core before, 0.0206% and 0.0469% after. Nothing watched: 0.0038% and 0.0084% before, 0.0040% and 0.0093% after. Wakeups were unchanged, 1.00 to 1.01 and 0.21 to 0.23 a second.
+- So the sampler stays within the M1-01 figures above. In each round the new code cost a little more than the old, 7% and 18%; the same code varied twice as much from one round to the next, so the difference is within noise, though some of it may be real: every reading is now checked against its source's table.
+- **One request for capabilities** costs each source at most 0.085 ms of CPU (the battery and power sources, which read the power sources once; `disk.io` 0.08 ms, `network` 0.03 ms, the others under 0.01 ms), and at most 0.32 ms for a source's first request. At one a minute, which a Mac without a battery now pays for as long as the app runs, that is under 0.0002% of a core. To reproduce: `SIGHT_MEASURE=asks`, filter `CapabilityAskCostTests`.
+
 To reproduce (about ten minutes per pass; `SIGHT_MEASURE_SECONDS` and `SIGHT_MEASURE_METRICS` change the length and the readings per source):
 
 ```
