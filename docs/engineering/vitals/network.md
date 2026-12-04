@@ -30,7 +30,7 @@ The source id is `network`. Every metric's coverage is `exact`. An interface's i
 
 - An interface's rate, on the first read, after a hole (the context's `continuousElapsed` is `nil`, or not positive), when the previous read did not have an interface of that name, or when its counter went backwards. A counter that went backwards means the interface was reset, or a new interface took the name: that read starts a new history. No wrap at 2^32 or any other size is assumed and repaired. One reset cannot be seen: a new interface that takes an old name with a counter already above the old one's. That read's rate is the new counter minus the old one. The new counter started from zero during the interval, so the figure is lower than the traffic in that interval: an underestimate, never a spike.
 - A total rate, when any counted interface's rate is unknown, or when the set of counted interfaces changed since the previous read (one appeared or went away), since the traffic of an interface that went away between two reads is lost.
-- All four totals, until System Configuration has answered for the interfaces present, and while its last answer named no Wi-Fi, wired or cellular port (§3). A read never waits for System Configuration: it asks beside the read, so after an interface comes or goes the totals are unknown for one read, and the total rates for two.
+- All four totals, until System Configuration's first usable answer, and while an interface that could be a port, by its link type, has appeared since its last answer (§3). A read never waits for System Configuration: it asks beside the read, so after such an interface appears the totals are unknown for one read, and the total rates for two. An answer that is no use leaves the last good one in place, so totals that were known stay known. Interfaces that go away, and new ones that can never be ports (a VPN's tunnel, a bridge), need no answer: the totals stay known.
 - The path's three readings, before the monitor's first answer. Expensive and constrained are known only while connected.
 
 Interfaces come and go: a read has readings only for the interfaces present. Interfaces are known by name only; the system reuses interface indexes as tunnels and bridges come and go.
@@ -55,7 +55,7 @@ On macOS 27.2.1 `getifaddrs` gives link-local IPv6 addresses with their scope in
 
 ## 3. Which interfaces the totals count
 
-**Rule:** an interface counts toward the totals when it is a network port of kind Wi-Fi, wired or cellular. The kind comes from System Configuration's list of the Mac's network ports (the ones a person can set up in System Settings) and its type for each: `IEEE80211` is Wi-Fi, `Ethernet` is wired, `WWAN` is cellular. An interface whose link type is `IFT_CELLULAR` is cellular whether listed or not. Everything else is "other" and is not counted. `SCNetworkInterfaceCopyAll` reports a failure as an empty or short list, not as nothing; every Mac has at least one Wi-Fi or wired port, so a list that names none is treated as no answer, and the totals stay unknown. The rule is by type: names are used only to match an interface in the MIB with its entry in System Configuration.
+**Rule:** an interface counts toward the totals when it is a network port of kind Wi-Fi, wired or cellular. The kind comes from System Configuration's list of the Mac's network ports (the ones a person can set up in System Settings) and its type for each: `IEEE80211` is Wi-Fi, `Ethernet` is wired, `WWAN` is cellular. An interface whose link type is `IFT_CELLULAR` is cellular whether listed or not. Everything else is "other" and is not counted. `SCNetworkInterfaceCopyAll` reports a failure as an empty or short list, not as nothing; every Mac has at least one Wi-Fi or wired port, so a list that names none is treated as no answer: the last good answer stays, and before the first one the totals are unknown. The rule is by type: names are used only to match an interface in the MIB with its entry in System Configuration.
 
 Counting only ports counts each byte once, on the port that carried it:
 
@@ -70,13 +70,17 @@ Counting only ports counts each byte once, on the port that carried it:
 
 On the Mac measured, the counted interfaces were `en0` (Wi-Fi) and `en1` to `en6` (wired ports, some of them members of `bridge0`). System Configuration also listed `bridge0`, as type `Bridge`, which is "other".
 
+**When interfaces come and go.** An interface that appears after System Configuration's last answer is classified at once if its link type can never be a port's: loopback (`IFT_LOOP`), tunnels and encapsulation (`IFT_OTHER`, `IFT_GIF`, `IFT_STF`, `IFT_FAITH`, `IFT_ENC`), interfaces built from others (`IFT_BRIDGE`, `IFT_L2VLAN`, `IFT_IEEE8023ADLAG`), and packet taps and logs (`IFT_PKTAP`, `IFT_PFLOG`, `IFT_PFSYNC`). Every other link type, including Ethernet, cellular and any type not on that list, waits for System Configuration. The list is short on purpose: a type is on it only if `net/if_types.h` defines it as one of those software interfaces. On the Mac measured, the tunnels (`utun`) were type 1 (`IFT_OTHER`), the bridges 209 (`IFT_BRIDGE`), and every interface System Configuration listed as Wi-Fi or wired was type 6 (`IFT_ETHER`). `IFT_OTHER` means "none of the above"; on macOS it is what VPN tunnels and IPsec use, and no port seen used it. An interface classified this way is checked again at the next answer, which wins.
+
+**A later answer never drops a port that is still present.** If System Configuration's new answer leaves out a port that its previous answer listed, and the port's interface is still there, the port keeps its kind. A short answer therefore cannot lower totals that read as known.
+
 Why not decide by link type or by the kernel's "functional type": the link type (`ifi_type`) is `IFT_ETHER` for Wi-Fi, wired ports, `awdl0`, `llw0`, `ap1` and the virtual machine interfaces alike. The functional type (`SIOCGIFFUNCTIONALTYPE`, `net/if.h`) separates `awdl0` from Wi-Fi but reports `vmenet0`, `vmenet1`, the `anpi` interfaces and the bridges as wired, so it would count virtual machine traffic twice. System Configuration lists none of the virtual machine or `anpi` interfaces, and lists a bridge as type `Bridge`.
 
 **What the rule gets wrong:**
 
 - With Internet Sharing on, forwarded traffic is counted twice: once on the port it came in on and once on the port it left by.
 - A VPN's own overhead is included, on the port under the tunnel.
-- System Configuration is asked again when the set of interface names changes, and after every 60 seconds of sampling, counted from the sampler's elapsed time (the source keeps no clock). A port that appears in the MIB before System Configuration lists it, or an adapter replaced by another under the same name, can be left out of the totals, or kept with its old kind, for up to a minute.
+- System Configuration is asked again on the first read of each sampler run, when an interface that could be a port appears, and after every 60 seconds of sampling, counted from the sampler's elapsed time (the source keeps no clock). A port that appears in the MIB before System Configuration lists it can be left out of the totals for up to a minute. An adapter replaced by another under the same name, between two reads, keeps the old one's kind until the next answer; if the old one was a port, it keeps that kind for as long as an interface of that name is present.
 - The total counters are sums at one moment, not since-boot counts: they fall when a counted interface goes away (a USB adapter unplugged).
 
 ## 4. Platform fact: the routing table's counters are coarse
@@ -144,7 +148,7 @@ Release build; each step called thousands of times in a row and averaged. Wall t
 | System Configuration's kinds | 50 | 2.5 ms (1.4 to 8 ms over several runs) | 2.4 ms |
 | Facts | 500 | 58 µs | 58 µs |
 
-At one read a second, the source uses about 70 µs of CPU a second, 0.007% of a core. About 40 µs of that is System Configuration's answer once a minute, spread over the minute; the read itself is the other 30 to 45 µs. System Configuration is asked on the first read, when the set of interface names changes and after every minute of sampling, beside the read and off the shared cooperative pool, so no read waits for it. The routing table's list, no longer used, cost 137 µs for the same interfaces.
+At one read a second, the source uses about 70 µs of CPU a second, 0.007% of a core. About 40 µs of that is System Configuration's answer once a minute, spread over the minute; the read itself is the other 30 to 45 µs. System Configuration is asked on the first read of each sampler run, when an interface that could be a port appears, and after every minute of sampling, beside the read and off the shared cooperative pool, so no read waits for it. The routing table's list, no longer used, cost 137 µs for the same interfaces.
 
 **Memory.** Each interface has four metrics, so this Mac's 29 interfaces and the seven other metrics make 123 metrics. By architecture §6.4's figure of about 84 KB per metric read every second for an hour, the rings would hold about 10 MB at most.
 
