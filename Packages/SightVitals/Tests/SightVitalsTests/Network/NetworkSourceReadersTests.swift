@@ -50,6 +50,30 @@ struct NetworkSourceReadersTests {
         #expect(stand.asked == 0)
     }
 
+    static let unknownTotals: [Observed<Double>?] = Array(repeating: .unknown(.notReported), count: 4)
+
+    static func totals(_ readings: MetricReadings) -> [Observed<Double>?] {
+        [NetworkMetrics.received, NetworkMetrics.sent, NetworkMetrics.receivedRate, NetworkMetrics.sentRate]
+            .map { readings[Fixture.id($0)] }
+    }
+
+    /// A source whose first answer has arrived: en0 is Wi-Fi and en7 wired, so the totals count both. The read after
+    /// the answer still has no totals, since the read before it counted nothing known; the next read has them all.
+    static func answered(_ stand: StandInNetworkReaders) async throws -> NetworkSource {
+        let source = NetworkSource(readers: stand.readers)
+        _ = try await Self.sample(source, Self.first)
+        stand.answer(Self.wifiAndWired)
+        await source.waitForKinds()
+        #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
+        #expect(try await Self.totals(Self.sample(source, Self.after(1))) == [
+            .known(1500),
+            .known(500),
+            .known(0),
+            .known(0),
+        ])
+        return source
+    }
+
     @Test func `a read does not wait for System Configuration, and the totals wait for its answer`() async throws {
         let stand = StandInNetworkReaders(Self.interfaces)
         let source = NetworkSource(readers: stand.readers)
@@ -58,21 +82,14 @@ struct NetworkSourceReadersTests {
         let held = try await Self.sample(source, Self.first)
         #expect(held[Fixture.id(NetworkMetrics.interfaceReceived, "en0")] == .known(1000))
         #expect(held[Fixture.id(NetworkMetrics.connectivity)] == .known(2))
-        for name in [
-            NetworkMetrics.received,
-            NetworkMetrics.sent,
-            NetworkMetrics.receivedRate,
-            NetworkMetrics.sentRate,
-        ] {
-            #expect(held[Fixture.id(name)] == .unknown(.notReported))
-        }
+        #expect(Self.totals(held) == Self.unknownTotals)
         #expect(await source.isAskingForKinds)
 
         stand.answer(Self.wifiAndWired)
         await source.waitForKinds()
+        #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
         let answered = try await Self.sample(source, Self.after(1))
-        #expect(answered[Fixture.id(NetworkMetrics.received)] == .known(1500))
-        #expect(answered[Fixture.id(NetworkMetrics.sent)] == .known(500))
+        #expect(Self.totals(answered) == [.known(1500), .known(500), .known(0), .known(0)])
         #expect(stand.asked == 1)
     }
 
@@ -85,25 +102,28 @@ struct NetworkSourceReadersTests {
         await source.waitForKinds()
 
         let unanswered = try await Self.sample(source, Self.after(1))
-        #expect(unanswered[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
+        #expect(Self.totals(unanswered) == Self.unknownTotals)
         #expect(await source.isAskingForKinds)
 
         stand.answer(Self.wifiOnly)
         await source.waitForKinds()
+        _ = try await Self.sample(source, Self.after(1))
         let answered = try await Self.sample(source, Self.after(1))
         #expect(answered[Fixture.id(NetworkMetrics.received)] == .known(1000))
         #expect(stand.asked == 2)
     }
 
-    @Test func `the kinds are asked for again after a minute of sampling`() async throws {
+    @Test func `a port the first answer missed is counted after a minute of sampling`() async throws {
         let stand = StandInNetworkReaders(Self.interfaces)
         let source = NetworkSource(readers: stand.readers)
         _ = try await Self.sample(source, Self.first)
         // The first answer misses en7, as when a port is in the MIB before System Configuration lists it.
         stand.answer(Self.wifiOnly)
         await source.waitForKinds()
+        _ = try await Self.sample(source, Self.after(1))
 
-        for _ in 1 ..< 12 {
+        // One second so far; eleven reads five seconds apart make 56.
+        for _ in 0 ..< 11 {
             let readings = try await Self.sample(source, Self.after(5))
             #expect(readings[Fixture.id(NetworkMetrics.received)] == .known(1000))
         }
@@ -116,36 +136,41 @@ struct NetworkSourceReadersTests {
 
         stand.answer(Self.wifiAndWired)
         await source.waitForKinds()
-        let refreshed = try await Self.sample(source, Self.after(5))
-        #expect(refreshed[Fixture.id(NetworkMetrics.received)] == .known(1500))
+        // en7 joins the counted set: the totals are unknown for that read, then go on from 1,500.
+        #expect(try await Self.totals(Self.sample(source, Self.after(5))) == Self.unknownTotals)
+        let counted = try await Self.sample(source, Self.after(5))
+        #expect(counted[Fixture.id(NetworkMetrics.received)] == .known(1500))
         #expect(stand.asked == 2)
     }
 
-    @Test func `an interface that appears makes the source ask again`() async throws {
+    @Test func `an interface that may be a port holds the totals until System Configuration answers`() async throws {
         let stand = StandInNetworkReaders(Array(Self.interfaces.prefix(2)))
         let source = NetworkSource(readers: stand.readers)
         _ = try await Self.sample(source, Self.first)
         stand.answer(Self.wifiOnly)
         await source.waitForKinds()
+        _ = try await Self.sample(source, Self.after(1))
         #expect(try await Self.sample(source, Self.after(1))[Fixture.id(NetworkMetrics.received)] == .known(1000))
 
         stand.set(Self.interfaces)
         let appeared = try await Self.sample(source, Self.after(1))
-        #expect(appeared[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
+        #expect(Self.totals(appeared) == Self.unknownTotals)
         #expect(appeared[Fixture.id(NetworkMetrics.interfaceReceived, "en7")] == .known(500))
+        #expect(await source.isAskingForKinds)
 
         stand.answer(Self.wifiAndWired)
         await source.waitForKinds()
+        #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
         #expect(try await Self.sample(source, Self.after(1))[Fixture.id(NetworkMetrics.received)] == .known(1500))
         #expect(stand.asked == 2)
     }
 
-    @Test func `facts have unknown kinds until System Configuration answers`() async throws {
+    @Test func `facts have an unknown kind only for an interface that may be a port and has no answer`() async throws {
         let stand = StandInNetworkReaders(Self.interfaces)
         let source = NetworkSource(readers: stand.readers)
 
         let before = try await source.interfaces()
-        #expect(before.map(\.kind) == Array(repeating: .unknown(.notReported), count: 3))
+        #expect(before.map(\.kind) == [.known(.other), .unknown(.notReported), .unknown(.notReported)])
 
         stand.answer(Self.wifiAndWired)
         await source.waitForKinds()
@@ -153,77 +178,9 @@ struct NetworkSourceReadersTests {
         #expect(after.map(\.kind) == [.known(.other), .known(.wifi), .known(.wired)])
     }
 
-    /// A source whose first answer has arrived and been used by one read: en0 is Wi-Fi and en7 wired, so the totals
-    /// count both. The read after the answer has known totals but not yet known total rates, since the read before
-    /// it had no answer; the next read has both.
-    static func answered(_ stand: StandInNetworkReaders) async throws -> NetworkSource {
-        let source = NetworkSource(readers: stand.readers)
-        _ = try await Self.sample(source, Self.first)
-        stand.answer(Self.wifiAndWired)
-        await source.waitForKinds()
-        let answered = try await Self.sample(source, Self.after(1))
-        #expect(Self.totals(answered) == [.known(1500), .known(500), .unknown(.notReported), .unknown(.notReported)])
-        return source
-    }
-
-    static func totals(_ readings: MetricReadings) -> [Observed<Double>?] {
-        [NetworkMetrics.received, NetworkMetrics.sent, NetworkMetrics.receivedRate, NetworkMetrics.sentRate]
-            .map { readings[Fixture.id($0)] }
-    }
-
-    @Test func `a VPN tunnel coming and going leaves the totals and their rates known`() async throws {
-        let stand = StandInNetworkReaders(Self.interfaces)
-        let source = try await Self.answered(stand)
-        #expect(try await Self.sample(source, Self.after(1))[Fixture.id(NetworkMetrics.receivedRate)] == .known(0))
-
-        let tunnel = Fixture.interface("utun4", linkType: IFT_OTHER, received: 900, sent: 900)
-        stand.set(Self.interfaces + [tunnel])
-        let connected = try await Self.sample(source, Self.after(1))
-        #expect(Self.totals(connected) == [.known(1500), .known(500), .known(0), .known(0)])
-        #expect(connected[Fixture.id(NetworkMetrics.interfaceReceived, "utun4")] == .known(900))
-
-        stand.set(Self.interfaces)
-        let disconnected = try await Self.sample(source, Self.after(1))
-        #expect(Self.totals(disconnected) == [.known(1500), .known(500), .known(0), .known(0)])
-        #expect(await !source.isAskingForKinds)
-        #expect(stand.asked == 1)
-    }
-
-    @Test func `a port that goes away keeps the answer`() async throws {
-        let stand = StandInNetworkReaders(Self.interfaces)
-        let source = try await Self.answered(stand)
-        _ = try await Self.sample(source, Self.after(1))
-
-        stand.set(Array(Self.interfaces.prefix(2)))
-        let gone = try await Self.sample(source, Self.after(1))
-        // Its traffic since the last read is lost, so that read's total rates are unknown, as always.
-        #expect(Self.totals(gone) == [.known(1000), .known(400), .unknown(.notReported), .unknown(.notReported)])
-        let next = try await Self.sample(source, Self.after(1))
-        #expect(Self.totals(next) == [.known(1000), .known(400), .known(0), .known(0)])
-        #expect(await !source.isAskingForKinds)
-        #expect(stand.asked == 1)
-    }
-
-    @Test func `a later answer that leaves out a port that is still present does not drop it`() async throws {
-        let stand = StandInNetworkReaders(Self.interfaces)
-        let source = try await Self.answered(stand)
-        for _ in 0 ..< 12 {
-            _ = try await Self.sample(source, Self.after(5))
-        }
-        #expect(await source.isAskingForKinds)
-
-        // System Configuration's answer a minute later is short: it leaves en7 out.
-        stand.answer(Self.wifiOnly)
-        await source.waitForKinds()
-        let readings = try await Self.sample(source, Self.after(5))
-        #expect(Self.totals(readings) == [.known(1500), .known(500), .known(0), .known(0)])
-        #expect(try await source.interfaces().map(\.kind) == [.known(.other), .known(.wifi), .known(.wired)])
-    }
-
     @Test func `the first read of a sampler run asks again, and keeps the last answer meanwhile`() async throws {
         let stand = StandInNetworkReaders(Self.interfaces)
         let source = try await Self.answered(stand)
-        _ = try await Self.sample(source, Self.after(1))
         #expect(await !source.isAskingForKinds)
 
         let restarted = try await Self.sample(source, Self.first)

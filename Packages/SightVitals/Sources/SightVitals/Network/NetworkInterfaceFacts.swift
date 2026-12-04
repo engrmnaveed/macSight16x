@@ -42,13 +42,13 @@ extension NetworkInterfaceFacts {
     /// The facts of every interface present, in the order the interface MIB listed them.
     static func list(
         interfaces: [NetworkInterfaceCounters],
-        listed: Observed<[ObservedString: NetworkInterfaceKind]>,
+        kinds: [ObservedString: Observed<NetworkInterfaceKind>],
         addresses: [ObservedString: NetworkAddressReader.Addresses]
     ) -> [NetworkInterfaceFacts] {
         interfaces.map { interface in
             NetworkInterfaceFacts(
                 name: interface.name,
-                kind: listed.map { NetworkInterfaceKind(listed: $0[interface.name], linkType: interface.linkType) },
+                kind: kinds[interface.name] ?? .unknown(.notReported),
                 isUp: interface.isUp,
                 ipv4Addresses: addresses[interface.name]?.ipv4 ?? [],
                 ipv6Addresses: addresses[interface.name]?.ipv6 ?? []

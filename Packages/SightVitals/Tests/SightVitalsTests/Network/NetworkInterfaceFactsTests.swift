@@ -30,10 +30,17 @@ struct NetworkInterfaceFactsTests {
         ),
     ]
 
+    /// Each interface's kind, as System Configuration answered for all of them with `listed`.
+    static func answered(_ listed: [ObservedString: NetworkInterfaceKind])
+        -> [ObservedString: Observed<NetworkInterfaceKind>]
+    {
+        NetworkInterfaceKind.kinds(of: interfaces, answered: Set(interfaces.map(\.name)), listed: listed)
+    }
+
     @Test func `each interface gets its kind, state and addresses, in the order listed`() {
         let facts = NetworkInterfaceFacts.list(
             interfaces: Self.interfaces,
-            listed: .known([ObservedString("en0"): .wifi]),
+            kinds: Self.answered([ObservedString("en0"): .wifi]),
             addresses: Self.addresses
         )
 
@@ -62,19 +69,19 @@ struct NetworkInterfaceFactsTests {
         ])
     }
 
-    @Test func `the kind is unknown when System Configuration did not answer`() {
+    @Test func `before System Configuration answers, only a port's kind is unknown`() {
         let facts = NetworkInterfaceFacts.list(
             interfaces: Self.interfaces,
-            listed: .unknown(.notReported),
+            kinds: NetworkInterfaceKind.kinds(of: Self.interfaces, answered: [], listed: [:]),
             addresses: Self.addresses
         )
-        #expect(facts.map(\.kind) == Array(repeating: .unknown(.notReported), count: 3))
+        #expect(facts.map(\.kind) == [.unknown(.notReported), .known(.other), .known(.other)])
     }
 
     @Test func `facts survive coding`() throws {
         let facts = NetworkInterfaceFacts.list(
             interfaces: Self.interfaces,
-            listed: .known([:]),
+            kinds: Self.answered([:]),
             addresses: Self.addresses
         )
         let decoded = try JSONDecoder().decode([NetworkInterfaceFacts].self, from: JSONEncoder().encode(facts))
@@ -84,7 +91,7 @@ struct NetworkInterfaceFactsTests {
     @Test func `printing or dumping facts shows neither the name nor the addresses`() {
         let facts = NetworkInterfaceFacts.list(
             interfaces: Self.interfaces,
-            listed: .known([:]),
+            kinds: Self.answered([:]),
             addresses: Self.addresses
         )
         var dumped = ""

@@ -11,7 +11,8 @@ enum NetworkReadings {
     ///   previous read saw an interface of the same name, `elapsed` is known and positive, and the counter did not go
     ///   backwards. A counter that went backwards (the interface was reset, or a new one took the name) starts a new
     ///   history: that read's rate is unknown, never negative, and no wrap is assumed.
-    /// - The total counters are the sums over the counted interfaces. The total rates are known only when the same
+    /// - The total counters are the sums over the counted interfaces, known only when the previous read counted the
+    ///   same interfaces and none of their counters went backwards. The total rates are known only when the same
     ///   interfaces were counted in both reads and each has a known rate. Both are unknown when the kinds are.
     /// - The path's state is unknown until the monitor has answered; expensive and constrained are known only while
     ///   connected.
@@ -49,8 +50,8 @@ enum NetworkReadings {
         case let .known(counted):
             let members = interfaces.filter { counted.contains($0.name) }
             let sameSet = previous?.counted == .known(counted)
-            readings[MetricID(NetworkMetrics.received)] = .known(members.reduce(0) { $0 + Double($1.received) })
-            readings[MetricID(NetworkMetrics.sent)] = .known(members.reduce(0) { $0 + Double($1.sent) })
+            readings[MetricID(NetworkMetrics.received)] = sum(members, \.received, sameSet: sameSet, before: before)
+            readings[MetricID(NetworkMetrics.sent)] = sum(members, \.sent, sameSet: sameSet, before: before)
             readings[MetricID(NetworkMetrics.receivedRate)] = total(members.map { receivedRates[$0.name] }, sameSet)
             readings[MetricID(NetworkMetrics.sentRate)] = total(members.map { sentRates[$0.name] }, sameSet)
         case .unknown:
@@ -99,6 +100,26 @@ enum NetworkReadings {
     private static func rate(from earlier: UInt64?, to now: UInt64, seconds: Double?) -> Observed<Double> {
         guard let earlier, let seconds, now >= earlier else { return .unknown(.notReported) }
         return .known(Double(now - earlier) / seconds)
+    }
+
+    /// The sum of the counted interfaces' counters, or unknown when the counted set is not the previous read's or any
+    /// of the counters went backwards since it, so that the total never jumps (docs/engineering/vitals/README.md
+    /// rule 7).
+    private static func sum(
+        _ members: [NetworkInterfaceCounters],
+        _ counter: KeyPath<NetworkInterfaceCounters, UInt64>,
+        sameSet: Bool,
+        before: [ObservedString: NetworkInterfaceCounters]
+    ) -> Observed<Double> {
+        guard sameSet else { return .unknown(.notReported) }
+        var sum = 0.0
+        for member in members {
+            guard let earlier = before[member.name], member[keyPath: counter] >= earlier[keyPath: counter] else {
+                return .unknown(.notReported)
+            }
+            sum += Double(member[keyPath: counter])
+        }
+        return .known(sum)
     }
 
     /// The sum of the counted interfaces' rates, or unknown when the counted set changed or any rate is unknown.

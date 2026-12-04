@@ -20,11 +20,15 @@ public actor NetworkSource: MetricSource {
     /// came or went: a port can appear in the interface MIB before System Configuration lists it.
     static let kindsLifetime: Duration = .seconds(60)
 
+    /// How many answers in a row may leave out a port the source already knows, while its interface stays present,
+    /// before the port is dropped. A short answer does not lower the totals; a lasting change is followed.
+    static let keptPortAnswers = 2
+
     private static let log = SightLog(.vitals)
 
     private let readers: NetworkReaders
     private var previous: NetworkSnapshot?
-    private var kinds: KindsAnswer?
+    private var kinds = NetworkKindsAnswer()
     private var kindsRefresh: Task<Void, Never>?
     private var sinceKindsRefresh: Duration = .zero
 
@@ -50,10 +54,10 @@ public actor NetworkSource: MetricSource {
 
     /// Reads every interface's counters and the path's state, and works out rates since the previous read.
     ///
-    /// It never waits for System Configuration: it uses its last answer, and asks again beside the read on the first
-    /// read of a sampler run, when an interface that could be a port appears, or when the answer is a minute of
-    /// sampling old. While an interface that could be a port has no answer, the totals are unknown; each interface's
-    /// readings and the path's never depend on it.
+    /// It never waits for System Configuration. It asks beside the read about every interface it has no answer for,
+    /// on the first read of a sampler run, and when its answer is a minute of sampling old. A new interface whose
+    /// link type may be a port's leaves the totals unknown until the answer comes; each interface's readings and the
+    /// path's never depend on it.
     public func sample(context: SampleContext) throws(SampleFailure) -> MetricReadings {
         guard let interfaces = readers.counters(), !interfaces.isEmpty else {
             Self.log.error("The interface MIB answered for no network interface")
@@ -64,8 +68,8 @@ public actor NetworkSource: MetricSource {
         }
         // A read with no previous one starts a sampler run: time while the sampler was stopped never counted toward
         // the answer's age, so ask again.
-        refreshKindsIfNeeded(for: interfaces, startingRun: context.sincePrevious == nil)
-        let snapshot = NetworkSnapshot(interfaces: interfaces, listed: listedKinds(for: interfaces))
+        let interfaceKinds = kinds(of: interfaces, startingRun: context.sincePrevious == nil)
+        let snapshot = NetworkSnapshot(interfaces: interfaces, kinds: interfaceKinds)
         defer { previous = snapshot }
         return NetworkReadings.make(
             current: snapshot,
@@ -75,8 +79,8 @@ public actor NetworkSource: MetricSource {
         )
     }
 
-    /// Reads what each interface present is: its kind, whether it is up, and its addresses. Kinds are unknown while
-    /// an interface that could be a port has no answer from System Configuration.
+    /// Reads what each interface present is: its kind, whether it is up, and its addresses. A new interface whose
+    /// link type may be a port's has an unknown kind until System Configuration answers about it.
     public func interfaces() throws(SampleFailure) -> [NetworkInterfaceFacts] {
         guard let interfaces = readers.counters(), !interfaces.isEmpty else {
             throw .unavailable(.interfaceMissing)
@@ -85,10 +89,9 @@ public actor NetworkSource: MetricSource {
             Self.log.error("Could not read the network interfaces' addresses")
             throw .readFailed
         }
-        refreshKindsIfNeeded(for: interfaces)
         return NetworkInterfaceFacts.list(
             interfaces: interfaces,
-            listed: listedKinds(for: interfaces),
+            kinds: kinds(of: interfaces),
             addresses: addresses
         )
     }
@@ -103,34 +106,27 @@ public actor NetworkSource: MetricSource {
         await kindsRefresh?.value
     }
 
-    /// The last answer from System Configuration, unless an interface it was not asked about could be a port.
-    /// Interfaces that went away since do not matter, and a new one whose link type is never a port's is `other`
-    /// without asking (`NetworkInterfaceKind.neverPortLinkTypes`).
-    private func listedKinds(for interfaces: [NetworkInterfaceCounters])
-        -> Observed<[ObservedString: NetworkInterfaceKind]>
-    {
-        guard let kinds, unanswered(interfaces, by: kinds).isEmpty else { return .unknown(.notReported) }
-        return .known(kinds.listed)
+    /// Each present interface's kind, after forgetting interfaces that went away, so that a name that comes back is
+    /// a new interface. Asks System Configuration again, beside the read, when needed.
+    private func kinds(
+        of interfaces: [NetworkInterfaceCounters],
+        startingRun: Bool = false
+    ) -> [ObservedString: Observed<NetworkInterfaceKind>] {
+        kinds.keepOnly(Set(interfaces.map(\.name)))
+        refreshKindsIfNeeded(for: interfaces, startingRun: startingRun)
+        return NetworkInterfaceKind.kinds(of: interfaces, answered: kinds.answered, listed: kinds.listed)
     }
 
-    /// The interfaces that could be a port and that `kinds` was not asked about.
-    private func unanswered(
-        _ interfaces: [NetworkInterfaceCounters],
-        by kinds: KindsAnswer
-    ) -> [NetworkInterfaceCounters] {
-        interfaces.filter { !kinds.names.contains($0.name) && NetworkInterfaceKind.mayBePort(linkType: $0.linkType) }
-    }
-
-    /// Asks System Configuration again, beside the read, unless a request is already under way: when there is no
-    /// answer, when a sampler run starts, when an interface that could be a port has no answer, or when the answer
-    /// is `kindsLifetime` of sampling old.
+    /// Asks System Configuration again, beside the read, unless a request is already under way: when an interface
+    /// present has no answer, whatever its link type, when a sampler run starts, or when the answer is
+    /// `kindsLifetime` of sampling old.
     private func refreshKindsIfNeeded(for interfaces: [NetworkInterfaceCounters], startingRun: Bool = false) {
         guard kindsRefresh == nil else { return }
-        if !startingRun, let kinds, unanswered(interfaces, by: kinds).isEmpty, sinceKindsRefresh < Self.kindsLifetime {
+        let names = Set(interfaces.map(\.name))
+        if !startingRun, names.isSubset(of: kinds.answered), sinceKindsRefresh < Self.kindsLifetime {
             return
         }
         sinceKindsRefresh = .zero
-        let names = Set(interfaces.map(\.name))
         let read = readers.kinds
         // A weak reference: a request that never returns must not keep the source, or its path monitor, alive.
         kindsRefresh = Task { [weak self] in
@@ -141,22 +137,11 @@ public actor NetworkSource: MetricSource {
 
     /// Keeps a known answer and ends the request. An unknown answer is not kept: the last good one stays.
     ///
-    /// A port the last answer listed, and still present when asked again, stays a port if the new answer leaves it
-    /// out, so a short answer cannot quietly drop a port from totals that read as known.
+    /// A port the source knew, still present when asked again, stays a port if the new answer leaves it out, through
+    /// `keptPortAnswers` such answers in a row, so a short answer cannot lower totals that read as known.
     private func keepKinds(_ answer: Observed<[ObservedString: NetworkInterfaceKind]>, for names: Set<ObservedString>) {
         kindsRefresh = nil
-        guard case var .known(listed) = answer else { return }
-        for (name, kind) in kinds?.listed ?? [:]
-            where kind.countsTowardTotals && listed[name] == nil && names.contains(name)
-        {
-            listed[name] = kind
-        }
-        kinds = KindsAnswer(names: names, listed: listed)
+        guard case let .known(listed) = answer else { return }
+        kinds = kinds.updated(with: listed, for: names, keepingPortsFor: Self.keptPortAnswers)
     }
-}
-
-/// System Configuration's kinds by name, and the interfaces present when it was asked.
-private struct KindsAnswer {
-    let names: Set<ObservedString>
-    let listed: [ObservedString: NetworkInterfaceKind]
 }

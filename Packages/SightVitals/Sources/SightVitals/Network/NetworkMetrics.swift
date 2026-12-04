@@ -21,12 +21,13 @@ public enum NetworkMetrics {
     /// Bytes per second one interface sent since the previous read.
     public static let interfaceSentRate: MetricName = "network.interface.sent.rate"
 
-    /// Bytes received, summed over the interfaces that count toward the totals (`NetworkInterfaceKind`). A count. It
-    /// falls when a counted interface goes away.
+    /// Bytes received, summed over the interfaces that count toward the totals (`NetworkInterfaceKind`). A count.
+    /// Unknown for a read in which a counted interface is new or gone, or its counter went backwards, so it never
+    /// jumps.
     public static let received: MetricName = "network.received"
 
-    /// Bytes sent, summed over the interfaces that count toward the totals. A count. It falls when a counted
-    /// interface goes away.
+    /// Bytes sent, summed over the interfaces that count toward the totals. A count. Unknown for a read in which a
+    /// counted interface is new or gone, or its counter went backwards, so it never jumps.
     public static let sent: MetricName = "network.sent"
 
     /// Bytes per second received over the interfaces that count toward the totals, since the previous read.
