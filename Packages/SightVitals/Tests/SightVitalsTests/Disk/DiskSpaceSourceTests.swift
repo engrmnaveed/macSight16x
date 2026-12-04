@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
 import SightCore
 @testable import SightVitals
 import Testing
@@ -53,19 +52,41 @@ struct DiskSpaceSourceTests {
         }
     }
 
-    @Test func `a sample and a request for volumes that overlap both succeed`() async throws {
+    /// A source whose first read holds the queue until the test lets it go.
+    static func heldSource(_ stuck: StuckRead) -> DiskSpaceSource {
         let script = Script([Result<VolumeSnapshot, SampleFailure>.success(Self.snapshot)])
-        let source = DiskSpaceSource { includingSpace throws(SampleFailure) in
-            // About as long as a real read of the space on one volume.
-            usleep(7000)
+        return DiskSpaceSource(reader: { includingSpace throws(SampleFailure) in
+            if stuck.begun == 0 {
+                stuck.block()
+            }
             return try script.next(includingSpace)
+        }, patience: .seconds(3600))
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func `a sample and a request for volumes that overlap both succeed`(sampleFirst: Bool) async throws {
+        let stuck = StuckRead()
+        let source = Self.heldSource(stuck)
+        let readings: Task<MetricReadings, any Error>
+        let volumes: Task<[DiskVolume], any Error>
+
+        // The first read is held until the second caller is in line behind it, so the two calls overlap for certain.
+        if sampleFirst {
+            readings = Task { try await source.sample(context: Fixtures.context(after: nil)) }
+            await stuck.untilStarted()
+            volumes = Task { try await source.volumes() }
+        } else {
+            volumes = Task { try await source.volumes() }
+            await stuck.untilStarted()
+            readings = Task { try await source.sample(context: Fixtures.context(after: nil)) }
         }
-        for _ in 0 ..< 10 {
-            async let readings = source.sample(context: Fixtures.context(after: nil))
-            async let volumes = source.volumes()
-            #expect(try await readings.count == DiskSpaceMetrics.all.count)
-            #expect(try await volumes.map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
+        while source.waitingCallers == 0 {
+            await Task.yield()
         }
+        stuck.release()
+
+        #expect(try await readings.value.count == DiskSpaceMetrics.all.count)
+        #expect(try await volumes.value.map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
     }
 
     @Test(.timeLimit(.minutes(1)))

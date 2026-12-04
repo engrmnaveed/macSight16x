@@ -173,6 +173,46 @@ struct OffPoolReaderTests {
         #expect(try await reader.run { () throws(SampleFailure) in 5 } == 5)
     }
 
+    @Test func `a timer is set only while someone waits behind a read`() async throws {
+        let reader = OffPoolReader(label: "test", patience: Self.patient)
+        let stuck = StuckRead()
+        let first = await Self.startStuck(reader, stuck)
+        #expect(!reader.isTimerSet)
+
+        let waiter = await Self.startWaiting(reader, value: 2)
+        #expect(reader.isTimerSet)
+        waiter.cancel()
+        await #expect(throws: SampleFailure.readFailed) { try await waiter.value }
+        #expect(!reader.isTimerSet)
+
+        let next = await Self.startWaiting(reader, value: 3)
+        #expect(reader.isTimerSet)
+        stuck.release()
+        #expect(try await first.value == 1)
+        #expect(try await next.value == 3)
+        await reader.drained()
+        #expect(!reader.isTimerSet)
+    }
+
+    @Test func `a caller that joins behind a read older than the patience is refused at once, with no timer`(
+    ) async throws {
+        let reader = OffPoolReader(label: "test", patience: .zero)
+        let stuck = StuckRead()
+        let runs = RunCount()
+        let first = await Self.startStuck(reader, stuck)
+
+        await #expect(throws: SampleFailure.readFailed) {
+            try await reader.run { () throws(SampleFailure) in runs.add() }
+        }
+        #expect(!reader.isTimerSet)
+        #expect(reader.waitingCallers == 0)
+
+        stuck.release()
+        #expect(try await first.value == 1)
+        await reader.drained()
+        #expect(runs.value == 0)
+    }
+
     @Test func `a caller cancelled before its read begins never runs it`() async throws {
         let reader = OffPoolReader(label: "test")
         let runs = RunCount()
@@ -236,6 +276,7 @@ struct OffPoolReaderStressTests {
         #expect(result.mostRunning == 1)
         #expect(result.succeeded > 0)
         #expect(reader.waitingCallers == 0)
+        #expect(!reader.isTimerSet)
     }
 
     /// One call: a read that now and then is slower than the patience or fails, sometimes cancelled, with its outcome

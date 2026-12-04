@@ -10,26 +10,33 @@ import Synchronization
 /// - A caller waits its turn behind the read in flight, so reads that only overlap all succeed.
 /// - A read that has run longer than `patience` is overdue: every caller waiting behind it gets
 ///   `SampleFailure.readFailed` at once, and so does every new caller until the overdue read ends. Their reads never
-///   run.
+///   run. The limit applies to each read in turn, so a caller behind several healthy reads can wait up to `patience`
+///   for each of them.
 /// - A caller whose task is cancelled gets `SampleFailure.readFailed` at once, whether its read has begun or not.
 /// - A read that has begun cannot be stopped: it finishes on the queue and, if its caller has gone, its result is
 ///   dropped.
 ///
-/// It keeps time with the system's uptime clock (`DispatchTime`), only to tell when a read is overdue.
+/// A read with nobody waiting behind it sets no timer, so reads that do not overlap wake the process for nothing.
+/// The reader times a read only while someone waits behind it, with one timer that it cancels as soon as the read
+/// ends or the last caller stops waiting, and checks the read's age whenever a caller joins. It keeps time with the
+/// system's uptime clock (`DispatchTime`), only to tell when a read is overdue.
 final class OffPoolReader: Sendable {
-    /// How long a read may run before callers stop waiting behind it. A read of every local volume took 7 ms at the
+    /// How long a read may run before callers stop waiting behind it. A read of every local volume took 6.8 ms at the
     /// median and 33 ms at the longest under heavy load, so overlapping reads never come near it; a read still running
     /// after a second is stuck, or waiting on hardware such as a disk spinning up (docs/engineering/vitals/disk.md §3).
     static let standardPatience: Duration = .seconds(1)
 
     private let queue: DispatchQueue
-    private let patience: Duration
+    private let patience: DispatchTimeInterval
+    private let leeway: DispatchTimeInterval
     private let line = Mutex(Line())
 
     /// Makes a reader with a serial queue of its own, named `label`, that waits up to `patience` behind a read.
     init(label: String, patience: Duration = standardPatience) {
         queue = DispatchQueue(label: label, qos: .utility)
-        self.patience = patience
+        self.patience = patience.dispatchInterval
+        // A tenth of the patience, so the system can fire the timer together with other work.
+        leeway = (patience / 10).dispatchInterval
     }
 
     /// Runs `work` on the queue after the reads ahead of it, and returns what it returned, or fails as the type
@@ -38,7 +45,13 @@ final class OffPoolReader: Sendable {
         _ work: @escaping @Sendable () throws(SampleFailure) -> Value
     ) async throws(SampleFailure) -> Value {
         let handoff = Handoff<Value>()
-        guard let ticket = line.withLock({ $0.join(giveUp: { handoff.giveUp() }) }) else {
+        let joined = line.withLock { line in
+            join(&line, giveUp: { handoff.giveUp() })
+        }
+        guard case let .joined(ticket) = joined else {
+            if case let .refused(waiting) = joined {
+                waiting.forEach { $0() }
+            }
             throw .readFailed
         }
         let result = await withTaskCancellationHandler {
@@ -52,10 +65,32 @@ final class OffPoolReader: Sendable {
                 }
             }
         } onCancel: {
-            handoff.cancel()
+            // Out of line first, so that by the time the caller sees its failure, no timer is left for nobody.
             line.withLock { $0.leave(ticket) }
+            handoff.cancel()
         }
         return try result.get()
+    }
+
+    private enum Joined {
+        /// In line, under this ticket.
+        case joined(UInt64)
+        /// Refused because the read running is overdue; the callers that were waiting behind it, now to be let go.
+        case refused([@Sendable () -> Void])
+    }
+
+    /// Takes a place in line, unless the read running is overdue. Checks the read's age first, since no timer runs
+    /// while nobody waits, and sets the timer when this caller is the first to wait behind it.
+    private func join(_ line: inout Line, giveUp: @escaping @Sendable () -> Void) -> Joined {
+        if let started = line.currentStart, !line.isOverdue, DispatchTime.now() >= started + patience {
+            return .refused(line.markOverdue())
+        }
+        guard !line.isOverdue else { return .refused([]) }
+        let ticket = line.join(giveUp: giveUp)
+        if let current = line.current, let started = line.currentStart, line.timer == nil {
+            line.timer = overdueTimer(for: current, at: started + patience)
+        }
+        return .joined(ticket)
     }
 
     /// Runs on the queue when a caller's turn comes: runs its read, unless the caller has stopped waiting.
@@ -67,36 +102,53 @@ final class OffPoolReader: Sendable {
         let begun = line.withLock { line in
             line.leave(ticket)
             guard handoff.begin() else { return false }
-            line.start(ticket)
+            let now = DispatchTime.now()
+            line.start(ticket, at: now)
+            if line.hasWaiting {
+                line.timer = overdueTimer(for: ticket, at: now + patience)
+            }
             return true
         }
         guard begun else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + patience.dispatchInterval) {
-            self.markOverdue(ticket)
-        }
         let result = Result(catching: work)
         line.withLock { $0.end(ticket) }
         handoff.finish(result)
     }
 
-    /// Marks a read overdue if it is still running, and lets go of every caller waiting behind it.
-    private func markOverdue(_ ticket: UInt64) {
-        let waiting = line.withLock { $0.markOverdue(ticket) }
-        for giveUp in waiting {
-            giveUp()
+    /// A timer that marks a read overdue at a deadline. The line keeps it, and cancels it when it is no longer needed.
+    private func overdueTimer(for ticket: UInt64, at deadline: DispatchTime) -> any DispatchSourceTimer {
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: deadline, leeway: leeway)
+        timer.setEventHandler { [weak self] in
+            self?.timerFired(for: ticket)
         }
+        timer.resume()
+        return timer
+    }
+
+    /// Marks a read overdue if it is still the one running, and lets go of every caller waiting behind it.
+    private func timerFired(for ticket: UInt64) {
+        let waiting = line.withLock { line in
+            line.current == ticket ? line.markOverdue() : []
+        }
+        waiting.forEach { $0() }
     }
 
     /// Marks the read now running overdue, as if `patience` had passed. For tests.
     func expireCurrentRead() {
         if let ticket = line.withLock({ $0.current }) {
-            markOverdue(ticket)
+            timerFired(for: ticket)
         }
     }
 
     /// How many callers are waiting for their read to begin. For tests.
     var waitingCallers: Int {
-        line.withLock { $0.waiting.count }
+        line.withLock { $0.waitingCount }
+    }
+
+    /// Whether a timer is set for the read running. For tests.
+    var isTimerSet: Bool {
+        line.withLock { $0.timer != nil }
     }
 
     /// Returns once every read begun so far has finished, including any whose caller stopped waiting. For tests.
@@ -107,42 +159,64 @@ final class OffPoolReader: Sendable {
     }
 }
 
-/// The reader's queue as callers see it: who is waiting, which read is running, and whether it is overdue.
+/// The reader's queue as callers see it: who is waiting, which read is running since when, whether it is overdue, and
+/// the timer set for it while anyone waits.
 private struct Line {
     private var nextTicket: UInt64 = 0
     /// The read now running.
     private(set) var current: UInt64?
-    private var isOverdue = false
+    /// When the read now running began.
+    private(set) var currentStart: DispatchTime?
+    private(set) var isOverdue = false
     /// For each caller whose read has not begun, how to let it go.
-    private(set) var waiting: [UInt64: @Sendable () -> Void] = [:]
+    private var waiting: [UInt64: @Sendable () -> Void] = [:]
+    /// The timer that marks the read running overdue. Set only while someone waits behind it.
+    var timer: (any DispatchSourceTimer)? {
+        didSet { oldValue?.cancel() }
+    }
 
-    /// Takes a place in line, or `nil` when the read running is overdue.
-    mutating func join(giveUp: @escaping @Sendable () -> Void) -> UInt64? {
-        guard !isOverdue else { return nil }
+    var hasWaiting: Bool {
+        !waiting.isEmpty
+    }
+
+    var waitingCount: Int {
+        waiting.count
+    }
+
+    /// Takes a place in line.
+    mutating func join(giveUp: @escaping @Sendable () -> Void) -> UInt64 {
         defer { nextTicket += 1 }
         waiting[nextTicket] = giveUp
         return nextTicket
     }
 
+    /// Leaves the line, if still in it. With nobody left waiting, the timer is not needed.
     mutating func leave(_ ticket: UInt64) {
         waiting[ticket] = nil
+        if waiting.isEmpty {
+            timer = nil
+        }
     }
 
-    mutating func start(_ ticket: UInt64) {
+    mutating func start(_ ticket: UInt64, at time: DispatchTime) {
         current = ticket
+        currentStart = time
         isOverdue = false
+        timer = nil
     }
 
     mutating func end(_ ticket: UInt64) {
         guard current == ticket else { return }
         current = nil
+        currentStart = nil
         isOverdue = false
+        timer = nil
     }
 
-    /// Marks the read overdue if it is the one running, and hands back every waiting caller, now out of line.
-    mutating func markOverdue(_ ticket: UInt64) -> [@Sendable () -> Void] {
-        guard current == ticket else { return [] }
+    /// Marks the read running overdue, and hands back every waiting caller, now out of line.
+    mutating func markOverdue() -> [@Sendable () -> Void] {
         isOverdue = true
+        timer = nil
         defer { waiting = [:] }
         return Array(waiting.values)
     }
