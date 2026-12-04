@@ -22,8 +22,9 @@ struct MemoryFormulasTests {
 
     @Test func `each figure follows its formula, page counter by page counter`() {
         let readings = readings()
-        // used = physical − (free_count + external_page_count) × p = (1,048,576 − 320,000) pages
-        #expect(reading(MemoryMetric.used, in: readings) == Fixture.bytes(pages: 728_576))
+        // used = physical − (free_count − speculative_count + external_page_count) × p
+        //      = (1,048,576 − (20,000 − 1,000 + 300,000)) pages
+        #expect(reading(MemoryMetric.used, in: readings) == Fixture.bytes(pages: 729_576))
         // app = (internal_page_count − purgeable_count) × p
         #expect(reading(MemoryMetric.app, in: readings) == Fixture.bytes(pages: 490_000))
         // wired = wire_count × p
@@ -35,7 +36,7 @@ struct MemoryFormulasTests {
         // free = (free_count − speculative_count) × p
         #expect(reading(MemoryMetric.free, in: readings) == Fixture.bytes(pages: 19000))
         // used share = used ÷ physical memory
-        #expect(reading(MemoryMetric.usedShare, in: readings) == .known(728_576.0 / 1_048_576.0))
+        #expect(reading(MemoryMetric.usedShare, in: readings) == .known(729_576.0 / 1_048_576.0))
         #expect(reading(MemoryMetric.swapUsed, in: readings) == .known(805_306_368))
         #expect(reading(MemoryMetric.swapTotal, in: readings) == .known(2_147_483_648))
         #expect(reading(MemoryMetric.pressure, in: readings) == .known(0))
@@ -55,17 +56,16 @@ struct MemoryFormulasTests {
         // App memory and cached files split the anonymous and file-backed pages between them.
         #expect(try value(MemoryMetric.app) + value(MemoryMetric.cached)
             == Double(pages.internalPageCount + pages.externalPageCount) * page)
-        // Used, free and cached cover physical memory, with speculative pages in none of them and purgeable pages
-        // in both used and cached, as Activity Monitor counts them.
+        // Used, free and cached cover physical memory, with purgeable pages in both used and cached, as Activity
+        // Monitor counts them. Speculative pages are in cached alone.
         #expect(try value(MemoryMetric.used) + value(MemoryMetric.free) + value(MemoryMetric.cached)
-            == Double(Fixture.physicalMemory) - Double(pages.speculativeCount) * page
-            + Double(pages.purgeableCount) * page)
+            == Double(Fixture.physicalMemory) + Double(pages.purgeableCount) * page)
         // Used is app, wired and compressed memory plus the rest: physical pages in none of the counted lists, plus
-        // purgeable pages, less speculative ones. Anonymous and file-backed pages are the active and inactive lists
-        // with the speculative pages, which `free_count` already holds.
+        // purgeable pages. Anonymous and file-backed pages are the active and inactive lists with the speculative
+        // pages, which `free_count` also holds.
         let listed = pages.freeCount + pages.wireCount + pages.internalPageCount + pages.externalPageCount
             - pages.speculativeCount + pages.compressorPageCount
-        let rest = Double(Fixture.physicalPages - listed + pages.purgeableCount - pages.speculativeCount) * page
+        let rest = Double(Fixture.physicalPages - listed + pages.purgeableCount) * page
         #expect(try value(MemoryMetric.used)
             == value(MemoryMetric.app) + value(MemoryMetric.wired) + value(MemoryMetric.compressed) + rest)
         #expect(try value(MemoryMetric.usedShare) == value(MemoryMetric.used) / Double(Fixture.physicalMemory))
@@ -125,9 +125,26 @@ struct MemoryFormulasTests {
         #expect(reading(MemoryMetric.used, in: readings)?.isKnown == true)
     }
 
-    @Test func `more speculative than free pages leaves free memory unknown, not zero`() {
+    @Test func `more speculative than free pages leaves free and used memory unknown, not zero`() {
         let readings = readings(Fixture.with { $0.speculativeCount = 30000 })
         #expect(reading(MemoryMetric.free, in: readings) == .unknown(.notReported))
+        #expect(reading(MemoryMetric.used, in: readings) == .unknown(.notReported))
+        #expect(reading(MemoryMetric.usedShare, in: readings) == .unknown(.notReported))
+    }
+
+    @Test func `speculative pages leave used once, as free and file-backed pages`() {
+        let few = readings(Fixture.typical)
+        let many = readings(Fixture.with { $0.speculativeCount = 15000 })
+        // 14,000 more speculative pages are 14,000 fewer free pages: used grows by them, as they are counted in
+        // file-backed pages too, and cached does not change.
+        guard case let .known(usedFew) = reading(MemoryMetric.used, in: few),
+              case let .known(usedMany) = reading(MemoryMetric.used, in: many)
+        else {
+            Issue.record("Used was not known.")
+            return
+        }
+        #expect(usedMany - usedFew == Double(14000 * Fixture.pageSize))
+        #expect(reading(MemoryMetric.cached, in: many) == reading(MemoryMetric.cached, in: few))
     }
 
     @Test func `free and file-backed pages beyond physical memory leave used and its share unknown`() {

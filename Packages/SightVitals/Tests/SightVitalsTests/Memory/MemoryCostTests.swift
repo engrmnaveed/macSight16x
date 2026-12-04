@@ -11,36 +11,37 @@ import Testing
 ///     SIGHT_MEASURE=memory swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightVitals --filter MemoryCostTests
 ///
-/// The kernel answers `host_statistics64` from a cache when a process calls it more than a few times a second, so
-/// the reads that count are one second apart, as the sampler makes them. `SIGHT_MEASURE_SECONDS` sets how many of
-/// those there are (60 by default). The results are printed; the figures in docs/engineering/vitals/memory.md come
-/// from this test.
+/// The reads that count are one second apart, as the sampler makes them. Back to back, the kernel answers
+/// `host_statistics64` from its cache, which is cheaper. `SIGHT_MEASURE_SECONDS` sets how many spaced reads there are
+/// (60 by default). The results are printed; the figures in docs/engineering/vitals/memory.md come from this test.
 @Suite(.serialized, .enabled(if: MemoryCost.isRequested))
 struct MemoryCostTests {
     @Test func `one read costs microseconds`() async throws {
         let context = SampleContext(time: Date(), sincePrevious: nil, isContinuous: false)
         let source = MemorySource()
+        let reader = MemoryReader()
         _ = try await source.sample(context: context)
 
-        // A read a second, as the sampler reads a watched source: each one fresh from the kernel.
+        // A read a second, as the sampler reads a watched source. Fresh from the kernel unless another program is
+        // polling the same call.
         var spaced: [MemoryCost.Cost] = []
         var repeated = 0
-        var previous = try MemoryReader.snapshot()
+        var previous = try reader.snapshot()
         for _ in 0 ..< MemoryCost.seconds {
             try await Task.sleep(for: .seconds(1))
-            let call = try MemoryCost.time { try MemoryReader.snapshot() }
+            let call = try MemoryCost.time { try reader.snapshot() }
             repeated += call.value == previous ? 1 : 0
             previous = call.value
             spaced.append(call.cost)
         }
 
-        // Many reads in a row: after the first few each second, the kernel's cached answer.
-        let burst = try (0 ..< 20000).map { _ in try MemoryCost.time { try MemoryReader.snapshot() }.cost }
+        // Many reads in a row: after the first few, the kernel's cached answer.
+        let burst = try (0 ..< 20000).map { _ in try MemoryCost.time { try reader.snapshot() }.cost }
         // The formulas alone, on a fixed snapshot.
         let formulas = (0 ..< 20000).map { _ in
             MemoryCost.time { MemoryFormulas.readings(from: MemoryFixtures.typical, pressure: .known(.normal)) }.cost
         }
-        let facts = try (0 ..< 20000).map { _ in try MemoryCost.time { try MemoryReader.physicalMemory() }.cost }
+        let facts = (0 ..< 20000).map { _ in MemoryCost.time { source.facts() }.cost }
 
         print("Memory source cost")
         print("| Call | Calls | Mean wall time | Median | 99th percentile | Mean CPU time |")
@@ -48,7 +49,7 @@ struct MemoryCostTests {
         print(MemoryCost.row("Reader, one call a second (fresh)", spaced))
         print(MemoryCost.row("Reader, back to back (mostly cached)", burst))
         print(MemoryCost.row("Formulas alone", formulas))
-        print(MemoryCost.row("Physical memory alone (`facts()`)", facts))
+        print(MemoryCost.row("`facts()`, physical memory kept after the first read", facts))
         print("Reads a second apart that returned the same figures as the one before: \(repeated) of \(spaced.count)")
         let cpu = spaced.map(\.cpu).reduce(0, +) / Double(max(spaced.count, 1))
         print(String(format: "Share of one core: %.5f%% at 1 s, %.6f%% at 5 s", cpu * 100, cpu / 5 * 100))

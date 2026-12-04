@@ -6,7 +6,7 @@ import SightCore
 ///
 /// The formulas are those of docs/engineering/vitals/memory.md, page counter by page counter, with `p` the page size:
 ///
-/// - used = physical memory − (`free_count` + `external_page_count`) × p
+/// - used = physical memory − (`free_count` − `speculative_count` + `external_page_count`) × p
 /// - app = (`internal_page_count` − `purgeable_count`) × p
 /// - wired = `wire_count` × p
 /// - compressed = `compressor_page_count` × p
@@ -31,7 +31,10 @@ enum MemoryFormulas {
             value.map { .known(Double($0)) } ?? .unknown(.notReported)
         }
 
-        let notUsed = bytes(sum(pages.freeCount, pages.externalPageCount))
+        // Speculative pages are inside both `free_count` and `external_page_count`; they leave free pages here, so
+        // used takes them out once.
+        let freePages = difference(pages.freeCount, pages.speculativeCount)
+        let notUsed = bytes(freePages.flatMap { sum($0, pages.externalPageCount) })
         let used = notUsed.flatMap { difference(snapshot.physicalMemory, $0) }
         let share: Observed<Double> = if let used, snapshot.physicalMemory > 0 {
             .known(Double(used) / Double(snapshot.physicalMemory))
@@ -45,7 +48,7 @@ enum MemoryFormulas {
             MetricID(MemoryMetric.wired): observed(bytes(pages.wireCount)),
             MetricID(MemoryMetric.compressed): observed(bytes(pages.compressorPageCount)),
             MetricID(MemoryMetric.cached): observed(bytes(sum(pages.externalPageCount, pages.purgeableCount))),
-            MetricID(MemoryMetric.free): observed(bytes(difference(pages.freeCount, pages.speculativeCount))),
+            MetricID(MemoryMetric.free): observed(bytes(freePages)),
             MetricID(MemoryMetric.usedShare): share,
             MetricID(MemoryMetric.swapUsed): snapshot.swap.map { Double($0.used) },
             MetricID(MemoryMetric.swapTotal): snapshot.swap.map { Double($0.total) },

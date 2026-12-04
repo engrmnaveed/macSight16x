@@ -5,7 +5,8 @@
 /// There is one of each, so none has a `MetricInstance`.
 public enum MemoryMetric {
     /// Memory in use, in bytes, as Activity Monitor's "Memory Used": physical memory less free pages and file-backed
-    /// pages. More than app, wired and compressed memory together (the notes file says by how much and why).
+    /// pages. Not the sum of app, wired and compressed memory: the notes file says what the difference holds, and
+    /// nothing guarantees it is zero or more.
     public static let used: MetricName = "memory.used"
 
     /// Memory apps hold for themselves, in bytes, as Activity Monitor's "App Memory": anonymous pages less
