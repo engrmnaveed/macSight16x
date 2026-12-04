@@ -8,10 +8,12 @@ public struct DiskVolume: Sendable, Codable, Equatable {
     ///
     /// The volume's file-system UUID, which it keeps wherever and however often it is mounted, so two volumes with
     /// the same name stay apart and one volume keeps its history when it comes back under another path. A volume
-    /// with no UUID, or one whose UUID another mounted volume shares, is known by where it is mounted instead.
+    /// with no UUID is known by where it is mounted. When two mounted volumes share a UUID, the one already known
+    /// under it keeps it and the other is known by where it is mounted.
     public let instance: MetricInstance
 
-    /// The volume's name as Finder shows it. Untrusted. For a network volume, the last part of where it is mounted.
+    /// The volume's name as Finder shows it. Untrusted. For a volume that is not local, the last part of where it is
+    /// mounted.
     public let name: Observed<ObservedString>
 
     /// Whether this is the volume the Mac started from.
@@ -23,12 +25,10 @@ public struct DiskVolume: Sendable, Codable, Equatable {
     /// Whether the volume is on removable media, such as a memory card.
     public let isRemovable: Observed<Bool>
 
-    /// Whether the volume is served over the network.
-    public let isNetwork: Observed<Bool>
-
-    /// Whether the space source reads this volume's space. False for a network volume, and for one it cannot tell
-    /// is local, so a server that stops answering cannot hold up the other volumes.
-    public let isSpaceRead: Bool
+    /// Whether the kernel marks the volume local. Space is read only for a local volume, and nothing at all is asked
+    /// of one that is not, so a network server that stops answering cannot hold up the others. Not local usually
+    /// means a network share, but not always.
+    public let isLocal: Bool
 
     /// Describes a volume.
     public init(
@@ -37,15 +37,13 @@ public struct DiskVolume: Sendable, Codable, Equatable {
         isStartup: Observed<Bool>,
         isInternal: Observed<Bool>,
         isRemovable: Observed<Bool>,
-        isNetwork: Observed<Bool>,
-        isSpaceRead: Bool
+        isLocal: Bool
     ) {
         self.instance = instance
         self.name = name
         self.isStartup = isStartup
         self.isInternal = isInternal
         self.isRemovable = isRemovable
-        self.isNetwork = isNetwork
-        self.isSpaceRead = isSpaceRead
+        self.isLocal = isLocal
     }
 }

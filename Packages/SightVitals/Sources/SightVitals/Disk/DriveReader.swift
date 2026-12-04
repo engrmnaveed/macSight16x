@@ -14,8 +14,11 @@ import SightCore
 enum DriveReader {
     private static let log = SightLog(.vitals)
 
+    /// How many times to walk the list of drives when it keeps changing during the walk.
+    static let attempts = 3
+
     /// Every driver that has media, in the registry's order. A driver with no media (an empty card reader) has
-    /// nothing to read or write and is left out.
+    /// nothing to read or write and is left out. Every failure is passing: a later read can succeed.
     static func read() throws(SampleFailure) -> DriveSnapshot {
         var iterator: io_iterator_t = 0
         // IOServiceGetMatchingServices takes over the matching dictionary, so it is not released here.
@@ -26,21 +29,28 @@ enum DriveReader {
         }
         defer { IOObjectRelease(iterator) }
 
+        for _ in 0 ..< attempts {
+            let drives = walk(iterator)
+            if IOIteratorIsValid(iterator) != 0 {
+                return DriveSnapshot(drives: drives)
+            }
+            // A drive came or went during the walk, so it may have missed or repeated one: walk again from the start.
+            IOIteratorReset(iterator)
+        }
+        log.info("Disk activity: the list of drives kept changing during \(attempts, privacy: .public) walks")
+        throw .readFailed
+    }
+
+    private static func walk(_ iterator: io_iterator_t) -> [DriveSnapshot.Drive] {
         var drives: [DriveSnapshot.Drive] = []
         while true {
             let driver = IOIteratorNext(iterator)
-            guard driver != 0 else { break }
+            guard driver != 0 else { return drives }
             defer { IOObjectRelease(driver) }
             if let drive = drive(at: driver) {
                 drives.append(drive)
             }
         }
-        // A drive came or went while the list was being walked: this read missed or repeated one.
-        guard IOIteratorIsValid(iterator) != 0 else {
-            log.info("Disk activity: the list of drives changed during a read")
-            throw .readFailed
-        }
-        return DriveSnapshot(drives: drives)
     }
 
     private static func drive(at driver: io_registry_entry_t) -> DriveSnapshot.Drive? {

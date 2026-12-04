@@ -52,6 +52,45 @@ struct DiskSpaceSourceTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func `with a read stuck, a cancelled sample returns at once and other reads fail fast`() async throws {
+        let stuck = StuckRead()
+        let script = Script([Result<VolumeSnapshot, SampleFailure>.success(Self.snapshot)])
+        let source = DiskSpaceSource { includingSpace throws(SampleFailure) in
+            if stuck.begun == 0 {
+                stuck.block()
+            }
+            return try script.next(includingSpace)
+        }
+        let sample = Task { try await source.sample(context: Fixtures.context(after: nil)) }
+        await stuck.untilStarted()
+
+        sample.cancel()
+        await #expect(throws: SampleFailure.readFailed) { try await sample.value }
+        await #expect(throws: SampleFailure.readFailed) { try await source.volumes() }
+        await #expect(throws: SampleFailure.readFailed) {
+            try await source.sample(context: Fixtures.context(after: nil))
+        }
+
+        stuck.release()
+        await source.drained()
+        #expect(try await source.volumes().map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
+    }
+
+    @Test func `the source remembers which volume holds a UUID from one read to the next`() async throws {
+        let original = Fixtures.volume("Copy", at: "/Volumes/Copy", uuid: Fixtures.backupUUID)
+        let newcomer = Fixtures.volume("Copy", at: "/Volumes/Copy 1", uuid: Fixtures.backupUUID)
+        let script = Script([
+            Result<VolumeSnapshot, SampleFailure>.success(VolumeSnapshot(volumes: [original])),
+            .success(VolumeSnapshot(volumes: [newcomer, original])),
+        ])
+        let source = DiskSpaceSource { includingSpace throws(SampleFailure) in try script.next(includingSpace) }
+
+        _ = try await source.sample(context: Fixtures.context(after: nil))
+        let volumes = try await source.volumes()
+        #expect(volumes.map(\.instance) == [Fixtures.named("/Volumes/Copy 1"), Fixtures.named(Fixtures.backupUUID)])
+    }
+
     // MARK: - This Mac
 
     @Test func `this Mac's volumes read as whole, honest numbers, with the startup volume once`() async throws {
@@ -61,11 +100,14 @@ struct DiskSpaceSourceTests {
 
         #expect(source.capabilities().contradictions(in: readings).isEmpty)
         #expect(volumes.count(where: { $0.isStartup == .known(true) }) == 1)
-        let read = Set(volumes.filter(\.isSpaceRead).map(\.instance))
+        #expect(volumes.contains { $0.isLocal })
+        // The sample and the request for volumes are two reads, and a volume may mount between them, so each read is
+        // checked on its own.
+        let read = Set(readings.keys.compactMap(\.instance))
         #expect(!read.isEmpty)
-        #expect(Set(readings.keys.compactMap(\.instance)) == read)
 
         for instance in read {
+            #expect(DiskSpaceMetrics.all.allSatisfy { readings[MetricID($0, instance: instance)] != nil })
             func figure(_ name: MetricName) -> Double? {
                 guard case let .known(value) = readings[MetricID(name, instance: instance)] else { return nil }
                 return value

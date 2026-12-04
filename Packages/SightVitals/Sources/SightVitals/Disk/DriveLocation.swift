@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import IOKit.storage
+
 /// Where a drive is, as its driver reports it under "Physical Interconnect Location"
 /// (`IOKit/storage/IOStorageProtocolCharacteristics.h`).
 public enum DriveLocation: String, Sendable, Codable, Hashable, CaseIterable {
@@ -20,11 +22,11 @@ extension DriveLocation {
     /// not define.
     init?(registryValue: String) {
         switch registryValue {
-        case "Internal": self = .builtIn
-        case "External": self = .external
-        case "Internal/External": self = .builtInOrExternal
-        case "File": self = .file
-        case "RAM": self = .memory
+        case kIOPropertyInternalKey: self = .builtIn
+        case kIOPropertyExternalKey: self = .external
+        case kIOPropertyInternalExternalKey: self = .builtInOrExternal
+        case kIOPropertyInterconnectFileKey: self = .file
+        case kIOPropertyInterconnectRAMKey: self = .memory
         default: return nil
         }
     }

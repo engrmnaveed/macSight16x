@@ -48,7 +48,7 @@ enum DiskFixtures {
             isStartup: .known(isStartup),
             isInternal: .known(isStartup),
             isRemovable: .known(false),
-            isNetwork: .known(false),
+            isLocal: true,
             space: VolumeSnapshot.Space(total: total, free: free, available: available)
         )
     }
@@ -61,7 +61,7 @@ enum DiskFixtures {
             isStartup: .unknown(.notReported),
             isInternal: .unknown(.notReported),
             isRemovable: .unknown(.notReported),
-            isNetwork: .known(true),
+            isLocal: false,
             space: nil
         )
     }

@@ -7,10 +7,18 @@ import Testing
 struct DiskSpaceReadingsTests {
     typealias Fixtures = DiskFixtures
 
+    /// Readings for a first read, when no volume holds a UUID yet.
     static func readings(_ volumes: [VolumeSnapshot.Volume]) -> MetricReadings {
-        let readings = DiskSpaceReadings.readings(from: VolumeSnapshot(volumes: volumes))
+        let snapshot = VolumeSnapshot(volumes: volumes)
+        let instances = DiskSpaceReadings.instances(of: snapshot).instances
+        let readings = DiskSpaceReadings.readings(from: snapshot, instances: instances)
         Fixtures.expectHonest(readings, DiskSpaceMetrics.coverage)
         return readings
+    }
+
+    static func volumes(_ volumes: [VolumeSnapshot.Volume]) -> [DiskVolume] {
+        let snapshot = VolumeSnapshot(volumes: volumes)
+        return DiskSpaceReadings.volumes(from: snapshot, instances: DiskSpaceReadings.instances(of: snapshot).instances)
     }
 
     static func reading(
@@ -50,15 +58,14 @@ struct DiskSpaceReadingsTests {
             Fixtures.volume("Backup", at: "/Volumes/Backup", uuid: Fixtures.backupUUID, free: 1),
             Fixtures.volume("Backup", at: "/Volumes/Backup 1", uuid: Fixtures.otherBackupUUID, free: 2),
         ])
-        #expect(Self.instances(in: readings) == [
-            Fixtures.named(Fixtures.backupUUID), Fixtures.named(Fixtures.otherBackupUUID),
-        ])
-        #expect(Self.reading(DiskSpaceMetrics.free, Fixtures.named(Fixtures.backupUUID), in: readings) == .known(1))
-        #expect(Self
-            .reading(DiskSpaceMetrics.free, Fixtures.named(Fixtures.otherBackupUUID), in: readings) == .known(2))
+        let first = Fixtures.named(Fixtures.backupUUID)
+        let second = Fixtures.named(Fixtures.otherBackupUUID)
+        #expect(Self.instances(in: readings) == [first, second])
+        #expect(Self.reading(DiskSpaceMetrics.free, first, in: readings) == .known(1))
+        #expect(Self.reading(DiskSpaceMetrics.free, second, in: readings) == .known(2))
     }
 
-    @Test func `two volumes that share a UUID are told apart by where they are mounted`() {
+    @Test func `two volumes that share a UUID at the first read are both known by where they are mounted`() {
         let readings = Self.readings([
             Self.startup,
             Fixtures.volume("Copy", at: "/Volumes/Copy", uuid: Fixtures.backupUUID),
@@ -67,6 +74,29 @@ struct DiskSpaceReadingsTests {
         #expect(Self.instances(in: readings) == [
             Fixtures.named(Fixtures.startupUUID), Fixtures.named("/Volumes/Copy"), Fixtures.named("/Volumes/Copy 1"),
         ])
+    }
+
+    @Test func `a volume already known under a UUID keeps it when another with the same UUID mounts`() {
+        let original = Fixtures.volume("Copy", at: "/Volumes/Copy", uuid: Fixtures.backupUUID)
+        let newcomer = Fixtures.volume("Copy", at: "/Volumes/Copy 1", uuid: Fixtures.backupUUID)
+        let uuid = Fixtures.named(Fixtures.backupUUID)
+        let newcomerPath = Fixtures.named("/Volumes/Copy 1")
+
+        let first = DiskSpaceReadings.instances(of: VolumeSnapshot(volumes: [original]))
+        #expect(first.instances == [uuid])
+        let second = DiskSpaceReadings.instances(
+            of: VolumeSnapshot(volumes: [original, newcomer]),
+            holders: first.holders
+        )
+        #expect(second.instances == [uuid, newcomerPath])
+        let third = DiskSpaceReadings.instances(
+            of: VolumeSnapshot(volumes: [newcomer, original]),
+            holders: second.holders
+        )
+        #expect(third.instances == [newcomerPath, uuid])
+        // Once the original is gone, the other is the only volume with the UUID, and takes it.
+        let fourth = DiskSpaceReadings.instances(of: VolumeSnapshot(volumes: [newcomer]), holders: third.holders)
+        #expect(fourth.instances == [uuid])
     }
 
     @Test func `a volume with no UUID is known by where it is mounted`() {
@@ -79,36 +109,19 @@ struct DiskSpaceReadingsTests {
             Fixtures.volume("Card", at: "/Volumes/Card", free: 1),
             Fixtures.volume("Card", at: "/Volumes/Card", free: 2),
         ])
-        #expect(DiskSpaceReadings.instances(of: snapshot) == [Fixtures.named("/Volumes/Card"), nil])
+        #expect(DiskSpaceReadings.instances(of: snapshot).instances == [Fixtures.named("/Volumes/Card"), nil])
         let readings = Self.readings(snapshot.volumes)
         #expect(Self.reading(DiskSpaceMetrics.free, Fixtures.named("/Volumes/Card"), in: readings) == .known(1))
-        #expect(DiskSpaceReadings.volumes(from: snapshot).count == 1)
+        #expect(Self.volumes(snapshot.volumes).count == 1)
     }
 
-    @Test func `a network volume is listed, but its space is not read`() {
-        let snapshot = VolumeSnapshot(volumes: [Self.startup, Fixtures.networkVolume("Share", at: "/Volumes/Share")])
-        let readings = Self.readings(snapshot.volumes)
+    @Test func `a volume that is not local is listed, but its space is not read`() {
+        let share = Fixtures.networkVolume("Share", at: "/Volumes/Share")
+        let readings = Self.readings([Self.startup, share])
         #expect(Self.instances(in: readings) == [Fixtures.named(Fixtures.startupUUID)])
-        let volumes = DiskSpaceReadings.volumes(from: snapshot)
+        let volumes = Self.volumes([Self.startup, share])
         #expect(volumes.map(\.instance) == [Fixtures.named(Fixtures.startupUUID), Fixtures.named("/Volumes/Share")])
-        #expect(volumes.map(\.isNetwork) == [.known(false), .known(true)])
-        #expect(volumes.map(\.isSpaceRead) == [true, false])
-    }
-
-    @Test func `a volume not known to be local is not read either`() {
-        let unsure = VolumeSnapshot.Volume(
-            mountPath: ObservedString("/Volumes/Unsure"),
-            uuid: nil,
-            name: .known(ObservedString("Unsure")),
-            isStartup: .unknown(.notReported),
-            isInternal: .unknown(.notReported),
-            isRemovable: .unknown(.notReported),
-            isNetwork: .unknown(.notReported),
-            space: nil
-        )
-        let snapshot = VolumeSnapshot(volumes: [unsure])
-        #expect(Self.readings(snapshot.volumes).isEmpty)
-        #expect(DiskSpaceReadings.volumes(from: snapshot).map(\.isSpaceRead) == [false])
+        #expect(volumes.map(\.isLocal) == [true, false])
     }
 
     @Test func `a volume that appears and one that disappears change only their own readings`() {
@@ -116,12 +129,9 @@ struct DiskSpaceReadingsTests {
         let card = Fixtures.volume("Card", at: "/Volumes/Card")
         let before = Self.readings([Self.startup, backup])
         let after = Self.readings([Self.startup, card])
-        #expect(Self.instances(in: before) == [
-            Fixtures.named(Fixtures.startupUUID),
-            Fixtures.named(Fixtures.backupUUID),
-        ])
-        #expect(Self.instances(in: after) == [Fixtures.named(Fixtures.startupUUID), Fixtures.named("/Volumes/Card")])
         let startup = Fixtures.named(Fixtures.startupUUID)
+        #expect(Self.instances(in: before) == [startup, Fixtures.named(Fixtures.backupUUID)])
+        #expect(Self.instances(in: after) == [startup, Fixtures.named("/Volumes/Card")])
         for name in DiskSpaceMetrics.all {
             #expect(Self.reading(name, startup, in: before) == Self.reading(name, startup, in: after))
         }
@@ -137,13 +147,9 @@ struct DiskSpaceReadingsTests {
     }
 
     @Test func `a volume whose values could not be read at all has every figure unknown`() {
-        let readings = Self.readings([Fixtures.volume(
-            "Odd",
-            at: "/Volumes/Odd",
-            total: nil,
-            free: nil,
-            available: nil
-        )])
+        let readings = Self.readings([
+            Fixtures.volume("Odd", at: "/Volumes/Odd", total: nil, free: nil, available: nil),
+        ])
         #expect(readings.count == 4)
         #expect(readings.values.allSatisfy { $0 == .unknown(.notReported) })
     }
@@ -179,16 +185,14 @@ struct DiskSpaceReadingsTests {
     }
 
     @Test func `volume facts carry the name, kind and instance of each volume`() {
-        let volumes = DiskSpaceReadings.volumes(from: VolumeSnapshot(volumes: [Self.startup]))
-        #expect(volumes == [
+        #expect(Self.volumes([Self.startup]) == [
             DiskVolume(
                 instance: Fixtures.named(Fixtures.startupUUID),
                 name: .known(ObservedString("Startup")),
                 isStartup: .known(true),
                 isInternal: .known(true),
                 isRemovable: .known(false),
-                isNetwork: .known(false),
-                isSpaceRead: true
+                isLocal: true
             ),
         ])
     }

@@ -24,11 +24,11 @@ struct VolumeSnapshot: Sendable, Equatable {
         /// Whether the volume is on removable media.
         let isRemovable: Observed<Bool>
 
-        /// Whether the volume is served over the network.
-        let isNetwork: Observed<Bool>
+        /// Whether the kernel marks the volume local (`MNT_LOCAL`). Nothing else is asked of a volume that is not.
+        let isLocal: Bool
 
-        /// The space figures, or `nil` when space was not read for this volume: a volume not known to be local, or
-        /// a read that asked only for facts.
+        /// The space figures, or `nil` when space was not read for this volume: a volume that is not local, or a
+        /// read that asked only for facts.
         let space: Space?
     }
 

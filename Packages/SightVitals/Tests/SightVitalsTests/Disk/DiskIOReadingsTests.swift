@@ -45,8 +45,8 @@ struct DiskIOReadingsTests {
         #expect(Self.driveReading(DiskIOMetrics.driveWriteRate, "disk0", in: readings) == .known(10e6))
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk8", in: readings) == .known(5e6))
         #expect(Self.driveReading(DiskIOMetrics.driveWriteRate, "disk8", in: readings) == .known(3e6))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesRead, "disk0", in: readings) == .known(1100e6))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesWritten, "disk8", in: readings) == .known(6e6))
+        #expect(Self.driveReading(DiskIOMetrics.driveRead, "disk0", in: readings) == .known(1100e6))
+        #expect(Self.driveReading(DiskIOMetrics.driveWrite, "disk8", in: readings) == .known(6e6))
         #expect(Self.total(DiskIOMetrics.readRate, in: readings) == .known(55e6))
         #expect(Self.total(DiskIOMetrics.writeRate, in: readings) == .known(13e6))
         #expect(readings.count == 2 * 4 + 2)
@@ -54,8 +54,8 @@ struct DiskIOReadingsTests {
 
     @Test func `the first read has counters but no rates`() {
         let readings = Self.readings(nil, [Fixtures.drive("disk0", read: 7, written: 9)], after: nil)
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesRead, "disk0", in: readings) == .known(7))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesWritten, "disk0", in: readings) == .known(9))
+        #expect(Self.driveReading(DiskIOMetrics.driveRead, "disk0", in: readings) == .known(7))
+        #expect(Self.driveReading(DiskIOMetrics.driveWrite, "disk0", in: readings) == .known(9))
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk0", in: readings) == .unknown(.notReported))
         #expect(Self.driveReading(DiskIOMetrics.driveWriteRate, "disk0", in: readings) == .unknown(.notReported))
         #expect(Self.total(DiskIOMetrics.readRate, in: readings) == .unknown(.notReported))
@@ -72,7 +72,7 @@ struct DiskIOReadingsTests {
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk0", in: readings) == .unknown(.notReported))
         #expect(Self.driveReading(DiskIOMetrics.driveWriteRate, "disk0", in: readings) == .unknown(.notReported))
         #expect(Self.total(DiskIOMetrics.readRate, in: readings) == .unknown(.notReported))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesRead, "disk0", in: readings) == .known(900))
+        #expect(Self.driveReading(DiskIOMetrics.driveRead, "disk0", in: readings) == .known(900))
     }
 
     @Test func `a counter that went backwards leaves its rate and the total unknown`() {
@@ -102,7 +102,7 @@ struct DiskIOReadingsTests {
         )
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk0", in: readings) == .known(100))
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk8", in: readings) == .unknown(.notReported))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesRead, "disk8", in: readings) == .known(5000))
+        #expect(Self.driveReading(DiskIOMetrics.driveRead, "disk8", in: readings) == .known(5000))
         #expect(Self.total(DiskIOMetrics.readRate, in: readings) == .unknown(.notReported))
     }
 
@@ -112,7 +112,7 @@ struct DiskIOReadingsTests {
             [Fixtures.drive("disk0", read: 200)]
         )
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk0", in: readings) == .known(100))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesRead, "disk8", in: readings) == nil)
+        #expect(Self.driveReading(DiskIOMetrics.driveRead, "disk8", in: readings) == nil)
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk8", in: readings) == nil)
         #expect(Self.total(DiskIOMetrics.readRate, in: readings) == .unknown(.notReported))
     }
@@ -123,7 +123,7 @@ struct DiskIOReadingsTests {
             [Fixtures.drive("disk8", id: 3, read: 900)]
         )
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk8", in: readings) == .unknown(.notReported))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesRead, "disk8", in: readings) == .known(900))
+        #expect(Self.driveReading(DiskIOMetrics.driveRead, "disk8", in: readings) == .known(900))
         #expect(Self.total(DiskIOMetrics.readRate, in: readings) == .unknown(.notReported))
     }
 
@@ -132,8 +132,8 @@ struct DiskIOReadingsTests {
             [Fixtures.drive("disk0", read: 0, written: 0), Fixtures.drive("disk8", id: 2, read: nil, written: nil)],
             [Fixtures.drive("disk0", read: 200, written: 0), Fixtures.drive("disk8", id: 2, read: nil, written: nil)]
         )
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesRead, "disk8", in: readings) == .unknown(.notReported))
-        #expect(Self.driveReading(DiskIOMetrics.driveBytesWritten, "disk8", in: readings) == .unknown(.notReported))
+        #expect(Self.driveReading(DiskIOMetrics.driveRead, "disk8", in: readings) == .unknown(.notReported))
+        #expect(Self.driveReading(DiskIOMetrics.driveWrite, "disk8", in: readings) == .unknown(.notReported))
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk8", in: readings) == .unknown(.notReported))
         #expect(Self.driveReading(DiskIOMetrics.driveReadRate, "disk0", in: readings) == .known(100))
         #expect(Self.total(DiskIOMetrics.readRate, in: readings) == .unknown(.notReported))
