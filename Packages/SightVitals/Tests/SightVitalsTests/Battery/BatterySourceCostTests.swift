@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightVitals
+import Testing
+
+/// Measures one read of this Mac's power sources, and compares the readings with `pmset -g batt` taken right after.
+/// It reads this Mac and needs a battery, so it runs only when asked for:
+///
+///     SIGHT_MEASURE=battery swift test -c release -Xswiftc -enable-testing \
+///         --package-path Packages/SightVitals --filter BatterySourceCostTests
+///
+/// The results are printed; the figures in docs/engineering/vitals/battery.md come from this test.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "battery"))
+struct BatterySourceCostTests {
+    static let reads = 2000
+    static let context = SampleContext(time: .now, sincePrevious: nil, isContinuous: false)
+
+    @Test func `one read costs little`() async throws {
+        _ = PowerSourcesReader.read()
+        let reader = try Self.measure { _ = PowerSourcesReader.read() }
+
+        let source = BatterySource()
+        _ = await source.capabilities()
+        let before = try CostRun.Usage.now()
+        let start = ContinuousClock.now
+        for _ in 0 ..< Self.reads {
+            _ = try await source.sample(context: Self.context)
+        }
+        let after = try CostRun.Usage.now()
+        let sampled = (
+            cpu: (after.cpuSeconds - before.cpuSeconds) / Double(Self.reads),
+            wall: start.duration(to: .now) / .seconds(1) / Double(Self.reads)
+        )
+
+        print("Battery source cost: \(Self.reads) reads in a row, this process only")
+        print("| Path | CPU per read | Wall time per read | Share of one core at 1 s | at 5 s | at 60 s |")
+        print("|---|---|---|---|---|---|")
+        print(Self.row("Reader alone", reader))
+        print(Self.row("Source, sample(context:)", sampled))
+        // Well under a tenth of NFR-1's budget for the whole app, even at one read a second.
+        #expect(sampled.cpu < 0.001)
+    }
+
+    @Test func `readings agree with pmset at the same moment`() async throws {
+        let source = BatterySource()
+        let capabilities = await source.capabilities()
+        try #require(capabilities.isAvailable, "This Mac has no battery to compare.")
+        print("| Round | Sight charge | pmset charge | Sight state | pmset state | Sight time | pmset time |")
+        print("|---|---|---|---|---|---|---|")
+        for round in 1 ... 5 {
+            let readings = try await source.sample(context: Self.context)
+            let pmset = try #require(try Self.pmset())
+            let charge = readings[MetricID(BatteryMetric.charge)]
+            let state = readings[MetricID(BatteryMetric.state)].flatMap(Self.state(of:))
+            let time = [BatteryMetric.timeToEmpty, BatteryMetric.timeToFull]
+                .compactMap { readings[MetricID($0)] }
+                .compactMap {
+                    if case let .known(seconds) = $0 {
+                        Int(seconds / 60)
+                    } else {
+                        nil
+                    }
+                }
+                .first
+            let sight = (
+                charge: charge.map(Self.text(of:)) ?? "—",
+                state: state.map { "\($0)" } ?? "—",
+                time: time.map(Self.clock(minutes:)) ?? "none"
+            )
+            print(
+                "| \(round) | \(sight.charge) | \(pmset.percent)% | \(sight.state) | \(pmset.state) | \(sight.time)"
+                    + " | \(pmset.time ?? "none") |"
+            )
+            #expect(charge == .known(Double(pmset.percent) / 100))
+            #expect(state == Self.expectedState(pmset.state))
+            if let time {
+                #expect(Self.clock(minutes: time) == pmset.time)
+            }
+        }
+    }
+
+    // MARK: - Measuring
+
+    static func measure(_ read: () -> Void) throws -> (cpu: Double, wall: Double) {
+        let before = try CostRun.Usage.now()
+        let start = ContinuousClock.now
+        for _ in 0 ..< reads {
+            read()
+        }
+        let after = try CostRun.Usage.now()
+        return (
+            cpu: (after.cpuSeconds - before.cpuSeconds) / Double(reads),
+            wall: start.duration(to: .now) / .seconds(1) / Double(reads)
+        )
+    }
+
+    static func row(_ label: String, _ cost: (cpu: Double, wall: Double)) -> String {
+        String(
+            format: "| %@ | %.3f ms | %.3f ms | %.4f%% | %.4f%% | %.5f%% |",
+            label, cost.cpu * 1000, cost.wall * 1000, cost.cpu * 100, cost.cpu / 5 * 100, cost.cpu / 60 * 100
+        )
+    }
+
+    // MARK: - pmset
+
+    /// What `pmset -g batt` says about the internal battery.
+    struct Pmset {
+        let percent: Int
+        let state: String
+        /// "H:MM", or nil when pmset gives no time.
+        let time: String?
+    }
+
+    /// Runs `pmset -g batt` and reads its internal battery line: "NN%; state; H:MM remaining", where the time can be
+    /// "(no estimate)" or missing.
+    static func pmset() throws -> Pmset? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = ["-g", "batt"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard let output = String(bytes: data, encoding: .utf8),
+              let line = output.split(separator: "\n").first(where: { $0.contains("InternalBattery") }),
+              let match = line.firstMatch(of: /(\d+)%; ([^;]+);\s*(\d+:\d\d)?/),
+              let percent = Int(match.1)
+        else { return nil }
+        return Pmset(percent: percent, state: String(match.2), time: match.3.map(String.init))
+    }
+
+    static func expectedState(_ pmset: String) -> BatteryState? {
+        switch pmset {
+        case "discharging": .onBattery
+        case "charging", "finishing charge": .charging
+        case "charged": .full
+        case "AC attached": .notCharging
+        default: nil
+        }
+    }
+
+    static func state(of reading: Observed<Double>) -> BatteryState? {
+        guard case let .known(value) = reading else { return nil }
+        return BatteryState(rawValue: Int(value))
+    }
+
+    static func text(of reading: Observed<Double>) -> String {
+        guard case let .known(value) = reading else { return "unknown" }
+        return String(format: "%.0f%%", value * 100)
+    }
+
+    static func clock(minutes: Int) -> String {
+        String(format: "%d:%02d", minutes / 60, minutes % 60)
+    }
+}
