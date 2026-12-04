@@ -35,7 +35,8 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     private var schedule = SamplingSchedule()
     private var history = MetricHistory()
     private var latestSamples: [MetricSourceID: MetricSample] = [:]
-    private var pendingMisses: [MetricSourceID: ClosedRange<Int64>] = [:]
+    /// The slots each source skipped while its read ran: from the start of the first to the end of the last.
+    private var pendingMisses: [MetricSourceID: (from: Int64, until: Int64)] = [:]
     private var subscribers: [Int: AsyncStream<VitalsUpdate>.Continuation] = [:]
     private var nextSubscriber = 0
 
@@ -84,8 +85,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                 let now = start.duration(to: clock.now)
                 for step in schedule.steps(at: now) {
                     switch step {
-                    case let .read(id, _):
+                    case let .read(id, slot):
                         guard let source = sources[id] else { continue }
+                        // The slot ends where the next one starts, at the interval in force now. A source that is
+                        // read always has an interval; the grid's one second stands in, so no gap can be empty.
+                        let slotEnd = slot + (schedule.interval(of: id) ?? 1)
                         let continuity = schedule.continuity(of: id)
                         let context = SampleContext(
                             time: clock.date(at: clock.now),
@@ -94,10 +98,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                         )
                         group.addTask {
                             let result = await Self.read(source, context)
-                            await self.finish(id, startedAt: context.time, with: result)
+                            await self.finish(id, slot: slot ..< slotEnd, startedAt: context.time, with: result)
                         }
-                    case let .missed(id, from, to, reason):
-                        missed(id, from: from, to: to, reason: reason)
+                    case let .missed(id, from, until, reason):
+                        missed(id, from: from, until: until, reason: reason)
                     }
                 }
                 let wake = schedule.nextWake().map { start.advanced(by: .seconds($0)) }
@@ -160,8 +164,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         }
     }
 
+    /// Records what a read returned. A read that failed is a gap as long as its slot, `slot`, in seconds since the
+    /// run started: a gap covers the slots it stands for, so it is never of zero length.
     private func finish(
         _ id: MetricSourceID,
+        slot: Range<Int64>,
         startedAt time: Date,
         with result: Result<MetricReadings, SampleFailure>
     ) {
@@ -174,27 +181,33 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             publish(.sampled(sample))
         case .failure(.readFailed):
             schedule.finishedReading(id, succeeded: false)
-            record(ObservationGap(from: time, to: time, reason: .sourceFailed), of: id)
+            recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
         case let .failure(.unavailable(reason)):
             schedule.finishedReading(id, succeeded: false)
-            record(ObservationGap(from: time, to: time, reason: .sourceFailed), of: id)
+            recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
             apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
         }
-        if let slots = pendingMisses.removeValue(forKey: id), let from = date(ofSlot: slots.lowerBound),
-           let to = date(ofSlot: slots.upperBound)
-        {
-            record(ObservationGap(from: from, to: to, reason: .fellBehind), of: id)
+        if let skipped = pendingMisses.removeValue(forKey: id) {
+            recordGap(of: id, from: skipped.from, until: skipped.until, reason: .fellBehind)
         }
     }
 
-    private func missed(_ id: MetricSourceID, from: Int64, to: Int64, reason: GapReason) {
+    /// Takes note of slots that passed without a read. They end at `until`, the start of the slot after the last.
+    private func missed(_ id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
         if reason == .fellBehind {
             // Recorded when the read in progress ends, so the source's updates stay in time order.
-            let lower = pendingMisses[id]?.lowerBound ?? from
-            pendingMisses[id] = min(lower, from) ... to
-        } else if let fromDate = date(ofSlot: from), let toDate = date(ofSlot: to) {
-            record(ObservationGap(from: fromDate, to: toDate, reason: reason), of: id)
+            let earlier = pendingMisses[id]
+            pendingMisses[id] = (min(earlier?.from ?? from, from), max(earlier?.until ?? until, until))
+        } else {
+            recordGap(of: id, from: from, until: until, reason: reason)
         }
+    }
+
+    /// Records the gap that slots without a reading stand for: from the start of the first to the start of the slot
+    /// after the last, both in seconds since the run started.
+    private func recordGap(of id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
+        guard let fromDate = date(ofSlot: from), let toDate = date(ofSlot: until) else { return }
+        record(ObservationGap(from: fromDate, to: toDate, reason: reason), of: id)
     }
 
     /// Takes a source's capabilities, unless a newer request has already been answered, and reads it or stops reading
@@ -359,6 +372,11 @@ public extension VitalsSampler {
     /// The newest sample of a source in the last hour, or `nil` when it has none or is unavailable.
     func latestSample(of id: MetricSourceID) -> MetricSample? {
         latestSamples[id].flatMap { $0.time > historyCutoff() ? $0 : nil }
+    }
+
+    /// The metrics of a source that have points in the last hour, whether or not they still appear in its samples.
+    func metrics(of id: MetricSourceID) -> Set<MetricID> {
+        history.metrics(of: id, after: historyCutoff())
     }
 
     /// The newest point of a metric in the last hour, or `nil` when it has none.
