@@ -76,7 +76,9 @@ For M1-02 to M1-07, from its review (`../decisions.md` #28): a source reads thro
 **M1-05 Disk source.** Space per volume, read and write rates, health if S2 allows. Refs: VIT-3.
 **M1-06 Battery and power source.** Charge, state, health, cycles, time remaining, draw; Bluetooth device batteries if available. Refs: VIT-5.
 **M1-07 Sensor sources.** Per the S2 report, each behind capability checks. Refs: VIT-6, VIT-7.
+Also waiting on the same decision (spike S2 §7), found while building M1-02 to M1-06 and listed in `../engineering/vitals/README.md`: CPU usage by kind of core, memory pressure at launch, battery cycle count and power draw, Bluetooth accessory batteries, and disk health through the NVMe S.M.A.R.T. header (which needs a small C module target in `SightVitals`).
 Done when (each of M1-02 to M1-07): values agree with Activity Monitor or the relevant system tool within a stated tolerance on the test Mac; the source reports "unavailable" cleanly when its interface is missing.
+From the build of M1-02 to M1-06 (`../decisions.md` #29 to #32): every source follows the rules in `../engineering/vitals/README.md`. Each was compared with its system tool on the development Mac; repeating the comparison on the test Mac is a Verify item in each source's notes. M1-04 reads the interface MIB, not the route `sysctl`. M1-06 is two sources, `battery` and `power`.
 
 **M1-08 Per-process sampler.** CPU, memory, disk I/O and energy per process from `libproc`, top-N by each. Processes grouped by app bundle for now (actors arrive in M2).
 Refs: VIT-1, VIT-2, VIT-3. Done when: top five match Activity Monitor's ordering on a loaded machine.
@@ -94,6 +96,7 @@ Refs: BAR-3, A3 (vitals regions), A5. Done when: matches the frames in light and
 
 **M1-12 Metric dropdowns and separate items.** A7a to A7f content, reachable from the strip and from optional separate status items.
 Refs: BAR-2, A2, A7. Done when: each dropdown matches its frame; separate items can be turned on and off live.
+From the sources (`../decisions.md` #32, `../engineering/vitals/README.md`): in A7b, used is not the sum of app, wired and compressed, and the difference can be below zero, so decide how the bar shows the rest; the Mac's installed memory needs a formatter that prints whole gigabytes ("8 GB"). In A7a, bars cannot be grouped by kind of core until the decision from spike S2 §7; until then they are in the kernel's order.
 
 **M1-13 System section.** Main window shell (sidebar, toolbar with depth dial present but only 1× and 4× meaningful here) and B16, B17.
 Refs: B16, B17. Done when: panels reflow at minimum window size; charts share one range control.
@@ -109,12 +112,17 @@ Refs: E1, E2, BAR-4.
 **M1-17 Alpha hardening.** Measure NFR-1 and NFR-2. Accessibility pass on everything built so far. Fix what fails.
 Done when: figures are recorded in `docs/engineering/measurements.md`.
 Also from the review of M1-01: measure memory (NFR-2) with every source running, and cap the metrics one source may add if needed; give a read that never returns a deadline, so a hung source shows as a gap instead of nothing.
+From the sources: on a Mac with 29 interfaces the network source makes about 120 metrics, and the CPU source makes three per core; if memory is tight, read only interfaces that are up or counted in the totals.
 
 **M1-18 Public README and build guide.** Write the public README to the blueprint, with screenshots from demo mode, the permissions table, the limits section and a build-from-source guide that says what works without an Apple developer account. The pre-alpha README written before the first push is the starting point; this pack's index already lives in `docs/README.md`.
 Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen the project builds and runs demo mode from a clean clone by following it, and every claim in the README is true of the Alpha build.
 
 **M1-19 Vitals in demo mode.** `SightDemo` implements the `VitalsProvider` protocol from M1-01 with the copy guide's sample vitals (§8) and a fixed hour of history that ends at the sample day's "now", so every vitals screen runs in demo mode. It does not run the sampler.
 Refs: OSS-2, architecture §6 and §15.1, decisions #27 and #28. Done when: a test checks the fixtures against the copy guide's vitals line, and the app in demo mode reads no sensor or counter of the Mac it runs on.
+Needs M1-20 first: facts such as uptime, core counts, installed memory and the list of volumes reach a screen through the provider, so demo mode can supply them.
+
+**M1-20 Sampler framework, second pass.** What the five sources needed and each had to work around. (a) One shared helper for a read off the shared pool: it answers a cancelled caller at once, lets an ordinary overlapping caller wait its turn, fails fast once a call has been stuck longer than a stated time, and holds at most one thread. Lift it from the disk source and use it in the power, battery and network sources; two sources that share a reader must not block each other for good. (b) Capabilities are asked again after wake, and at a slow rate for a source that answered "unavailable", so a wrong first answer does not last the whole run; a source can say its coverage changed (a key that appears later). The sampler drops a reading that the table it has applied does not allow, so a reading can never contradict the published capabilities. (c) A source can ask for a read on a system event: the power source changed, memory pressure changed, the network path changed. (d) Facts that are not metrics (uptime, core counts, installed memory, volumes, interfaces, the adapter) reach screens and demo mode through `VitalsProvider`. (e) Consider a coverage word for a metric that is exact only after its first change (memory pressure).
+Refs: architecture §6, decisions #28 and #30, `../engineering/vitals/README.md`. Done when: each of (a) to (d) has tests; a plug or unplug shows within a second; a source whose first read failed appears without a relaunch; M1-19 can supply every fact a vitals screen reads.
 
 ---
 
