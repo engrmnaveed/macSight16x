@@ -141,7 +141,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 | Metric | Source | Notes |
 |---|---|---|
 | CPU total and per core | Mach host processor info | Core type from `sysctl` performance levels |
-| Memory | Mach VM statistics, `sysctl` | Pressure from the kernel's pressure level |
+| Memory | Mach VM statistics, `sysctl` | Used as Activity Monitor counts it. Pressure from the dispatch memory-pressure source, which reports changes only, so unknown until the first change (`vitals/memory.md`) |
 | Per-process CPU, memory, disk I/O, energy | `libproc` resource usage | Summed per session and actor (VIT-10) |
 | Disk space and I/O | Volume resource values, IOKit block storage statistics | S.M.A.R.T. through IOKit. **Verify** |
 | Network throughput | Interface counters (64-bit route sysctl) | Per-actor data comes from flows once the filter is on. Nothing documented gives network bytes per process (spike S7 §4.2) |
