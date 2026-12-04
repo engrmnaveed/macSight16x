@@ -55,6 +55,18 @@ struct AppBundleTests {
         ),
         Case(path: "Applications/Example.app/Contents/MacOS/Example", bundle: nil, name: nil),
         Case(path: "", bundle: nil, name: nil),
+        // A slash is a slash even where a combining or prepended mark makes it part of one character.
+        Case(
+            path: "/Applications/Example.app/\u{301}Contents/MacOS/Example",
+            bundle: "/Applications/Example.app",
+            name: "Example"
+        ),
+        Case(path: "/tmp/a\u{0600}/Evil.app/Contents/MacOS/Evil", bundle: "/tmp/a\u{0600}/Evil.app", name: "Evil"),
+        Case(
+            path: "/\u{301}Applications/Example.app/Contents/MacOS/Example",
+            bundle: "/\u{301}Applications/Example.app",
+            name: "Example"
+        ),
     ]
 
     @Test(arguments: cases) func `the outermost bundle on the path`(_ example: Case) {
