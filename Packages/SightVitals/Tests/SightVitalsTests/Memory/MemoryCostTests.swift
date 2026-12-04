@@ -46,7 +46,7 @@ struct MemoryCostTests {
         print("Memory source cost")
         print("| Call | Calls | Mean wall time | Median | 99th percentile | Mean CPU time |")
         print("|---|---|---|---|---|---|")
-        print(MemoryCost.row("Reader, one call a second (fresh)", spaced))
+        print(MemoryCost.row("Reader, one call a second", spaced))
         print(MemoryCost.row("Reader, back to back (mostly cached)", burst))
         print(MemoryCost.row("Formulas alone", formulas))
         print(MemoryCost.row("`facts()`, physical memory kept after the first read", facts))

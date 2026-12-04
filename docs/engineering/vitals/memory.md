@@ -67,7 +67,7 @@ Speculative pages are counted twice in the structure: `mach/vm_statistics.h` say
 
 The ticket gave "memory used is app memory plus wired plus compressed", and said to follow Activity Monitor where definitions differ. On this Mac they differ. Activity Monitor's "Memory Used" was 2.1 to 2.4% of physical memory above the sum of its own App Memory, Wired Memory and Compressed figures, in all three samples (§4). The formula in §3 matched it to the hundredth of a point in sample B, the sample with its speculative count recorded (the earlier formula below: within 0.04 points in samples A and B); app plus wired plus compressed would have read 2.2 to 2.6 points low, outside the ticket's 2% tolerance. So `memory.used` follows Activity Monitor.
 
-An earlier version of the formula, `P − (free_count + external_page_count) × p`, took speculative pages out twice. With few speculative pages the two versions differ by a few hundredths of a point, less than the spread between Activity Monitor and the source. The formula takes them out once because the structure counts them twice (above), and sample B fits that: the earlier formula read 0.02 points low there, with speculative pages at 0.02%. It is **not yet settled against Activity Monitor**: a sample with many speculative pages (read ahead from large files with `F_RDADVISE`, without being used, about 1% of physical memory) was prepared, but the Mac's screen was locked and Activity Monitor could not be read (§7).
+An earlier version of the formula, `P − (free_count + external_page_count) × p`, took speculative pages out twice. The two versions differ by exactly the share of speculative pages, and that share varies a lot: 0.02 to 0.20% of physical memory in the reads behind §4, about 1% after reading large files ahead, and about 2% in other live reads on the same day. So the two formulas can differ by about two points, as much as the ticket's whole tolerance. The formula takes them out once because the structure counts them twice (above), and sample B fits that: the earlier formula read 0.02 points low there, with speculative pages at 0.02%. It is **not yet settled against Activity Monitor**: a sample with many speculative pages (read ahead from large files with `F_RDADVISE`, without being used, about 1% of physical memory) was prepared, but the Mac's screen was locked and Activity Monitor could not be read (§7).
 
 What the difference is made of, on this Mac:
 
@@ -144,6 +144,72 @@ The age of an answer is the time since the other process first received it. Whil
 
 So **another program polling this call can make the memory figures up to about a second old**, even at the sampler's one read a second; fresh answers are not guaranteed. A cached answer is still one consistent set of counts from one moment, so the figures stay consistent with each other. Calls for CPU load did not affect it.
 
+To repeat the cache measurement, save this as `cache-probe.swift`:
+
+```swift
+import Darwin
+
+let host = mach_host_self()
+
+/// Three counts that change whenever anything on the Mac faults in a page.
+func vmAnswer() -> [UInt64] {
+    var stats = vm_statistics64()
+    var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
+    _ = withUnsafeMutablePointer(to: &stats) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            host_statistics64(host, HOST_VM_INFO64, $0, &count)
+        }
+    }
+    return [stats.faults, stats.zero_fill_count, UInt64(stats.free_count)]
+}
+
+func cpuLoad() {
+    var info = host_cpu_load_info()
+    var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
+    _ = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            host_statistics(host, HOST_CPU_LOAD_INFO, $0, &count)
+        }
+    }
+}
+
+switch CommandLine.arguments.dropFirst().first {
+case "poll-vm", "poll-cpu": // 200 calls a second for 15 seconds
+    let memory = CommandLine.arguments[1] == "poll-vm"
+    for _ in 0 ..< 3000 {
+        if memory { _ = vmAnswer() } else { cpuLoad() }
+        usleep(5000)
+    }
+case "read": // a read every 300 ms, 25 times
+    var previous = vmAnswer()
+    var differed = 0
+    for _ in 0 ..< 25 {
+        usleep(300_000)
+        // Fault in fresh memory, so this process alone changes the counts between two reads.
+        let memory = UnsafeMutableRawPointer.allocate(byteCount: 1 << 20, alignment: 16384)
+        memset(memory, 1, 1 << 20)
+        memory.deallocate()
+        let answer = vmAnswer()
+        differed += answer == previous ? 0 : 1
+        previous = answer
+    }
+    print("\(differed) of 25 reads differed from the read before")
+default:
+    print("usage: cache-probe poll-vm | poll-cpu | read")
+}
+```
+
+Then build it and run the three cases; each takes about 15 seconds:
+
+```
+swiftc -O cache-probe.swift -o cache-probe
+./cache-probe read                            # alone: most reads differ
+./cache-probe poll-vm & ./cache-probe read; wait   # another process polls the memory call: about 8 of 25
+./cache-probe poll-cpu & ./cache-probe read; wait  # another process polls CPU load: most reads differ
+```
+
+Two rounds of this on 4 December 2026 gave 19 and 24 of 25 alone, 9 and 8 with the memory call polled, and 21 and 20 with CPU load polled. Any other program polling the memory call at the same time lowers the first and third figures.
+
 To reproduce the cost (about a minute; `SIGHT_MEASURE_SECONDS` changes the number of spaced reads):
 
 ```
@@ -161,7 +227,7 @@ SIGHT_MEASURE=memory swift test -c release -Xswiftc -enable-testing \
 
 - **A watcher started while the level is already warning or critical.** Whether the dispatch source then delivers an event at once, or only at the next change, was not tested: the level stayed normal here, and raising it on purpose needs a memory-hungry test on the test Mac. If no event comes, `memory.pressure` stays unknown through the whole of a high-pressure spell that began before the app started.
 - **Speculative pages inside `external_page_count`.** Seen in every read on this Mac (§3); no header says so. The formula for used depends on it.
-- **Used with many speculative pages, against Activity Monitor.** The pair that settles whether Activity Monitor takes speculative pages out of "Memory Used" once, as the formula does (§3.1). To take it: read large files that are not in memory ahead with `fcntl(F_RDADVISE)` until `vm_stat` shows speculative pages near 1% of physical memory, then read Activity Monitor and the source within the same second. Not taken because the screen was locked.
+- **Used with many speculative pages, against Activity Monitor.** This one reading decides between the two formulas of §3.1: whether Activity Monitor takes speculative pages out of "Memory Used" once, as the formula does, or twice. It needs a person at the screen, because Activity Monitor cannot be read while the screen is locked. To take it: read large files that are not in memory ahead with `fcntl(F_RDADVISE)` until `vm_stat` shows speculative pages near 1% of physical memory, then read Activity Monitor and the source within the same second. Not taken because the screen was locked.
 
 ## 8. Left out, and why
 
