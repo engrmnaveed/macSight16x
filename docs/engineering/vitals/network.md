@@ -1,0 +1,171 @@
+# Network source
+
+Ticket M1-04, requirement VIT-4 in [`../../product/PRD.md`](../../product/PRD.md). The code is in `Packages/SightVitals/Sources/SightVitals/Network/`, and the framework it plugs into is in [`../architecture.md`](../architecture.md) §6.
+
+The source reads byte counters the system already keeps, and asks the system's path monitor whether the Mac is connected. It makes no network call of its own.
+
+Measured on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, 29 network interfaces), from an ordinary test process: no `sudo`, no entitlement, nothing installed. Figures are from one machine on one day: treat them as sizes, not constants.
+
+## 1. Metrics
+
+The source id is `network`. Every metric's coverage is `exact`. An interface's instance is its name as the system reports it (`en0`), as an `ObservedString`.
+
+| Metric | Unit | Instance | Meaning |
+|---|---|---|---|
+| `network.interface.received` | bytes (a count) | interface | Bytes the interface has received since it was attached, usually since the Mac started |
+| `network.interface.sent` | bytes (a count) | interface | Bytes it has sent since it was attached |
+| `network.interface.received.rate` | bytes per second | interface | Bytes received since the previous read, per second |
+| `network.interface.sent.rate` | bytes per second | interface | Bytes sent since the previous read, per second |
+| `network.received` | bytes (a count) | none | `network.interface.received` summed over the interfaces the totals count (§3) |
+| `network.sent` | bytes (a count) | none | The same for bytes sent |
+| `network.received.rate` | bytes per second | none | The received rates summed over the counted interfaces |
+| `network.sent.rate` | bytes per second | none | The same for bytes sent |
+| `network.connectivity` | state, `NetworkConnectivity` | none | 0 not connected, 1 needs a connection to be set up (as a VPN on demand), 2 connected |
+| `network.connectivity.expensive` | state, `NetworkPathFlag` | none | 1 when the system treats the path as expensive (cellular, a personal hotspot), else 0 |
+| `network.connectivity.constrained` | state, `NetworkPathFlag` | none | 1 when the path is constrained (Low Data Mode), else 0 |
+
+**When a reading is unknown** (`.unknown(.notReported)`, never a zero):
+
+- An interface's rate, on the first read, after a hole (the context's `continuousElapsed` is `nil`, or not positive), when the previous read did not have an interface of that name, or when its counter went backwards. A counter that went backwards means the interface was reset, or a new interface took the name: that read starts a new history. No wrap at 2^32 or any other size is assumed and repaired.
+- A total rate, when any counted interface's rate is unknown, or when the set of counted interfaces changed since the previous read (one appeared or went away), since the traffic of an interface that went away between two reads is lost.
+- All four totals, when System Configuration did not say what kind each interface is (§3).
+- The path's three readings, before the monitor's first answer. Expensive and constrained are known only while connected.
+
+Interfaces come and go: a read has readings only for the interfaces present. Interfaces are known by name only; the system reuses interface indexes as tunnels and bridges come and go.
+
+**Facts read on request**, not metrics: `NetworkSource.interfaces()` returns a `NetworkInterfaceFacts` for each interface present, with its name, its kind (Wi-Fi, wired, cellular or other; unknown if System Configuration did not answer), whether it is up (`IFF_UP`), and the IPv4 and IPv6 addresses assigned to it, as text. These are the Mac's own addresses on its networks, not the public address the internet sees. They are private data: never logged in the clear, never in fixtures or notes.
+
+## 2. Where each figure comes from
+
+| Figure | Interface | Documentation |
+|---|---|---|
+| Byte counters, name, flags, link type | The interface MIB sysctl: `net.link.generic.system.ifcount` for the last row, then each row's `IFDATA_GENERAL` column (`CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, row, IFDATA_GENERAL`), an `ifmibdata` holding the name, flags and an `if_data64` with `ifi_ibytes`, `ifi_obytes` and `ifi_type` | `ifmib(4)`, `net/if_mib.h`, `net/if_var.h`, `net/if_types.h` |
+| Rates | Change of a counter divided by `SampleContext.continuousElapsed` | architecture §6.1 |
+| Kind of interface | `SCNetworkInterfaceCopyAll`, `SCNetworkInterfaceGetBSDName`, `SCNetworkInterfaceGetInterfaceType`; plus `IFT_CELLULAR` from the MIB | `SystemConfiguration/SCNetworkConfiguration.h` |
+| Connectivity | `NWPathMonitor`: `status`, `isExpensive`, `isConstrained` | Network framework |
+| Addresses | `getifaddrs` | `getifaddrs(3)` |
+
+How the MIB is read, as `ifmib(4)` describes: rows 1 to the last row, one sysctl each. The table can have holes; a row that answers `ENOENT` (or fails any other way) is skipped for that read and does not fail the whole read. The buffer is one `ifmibdata` long, and an answer of any other length is skipped, so nothing is read past what the system wrote. A name must end within its field and not be empty. Each row carries its own name, so nothing can change between listing an interface and reading it. If the MIB is not there at all, or answers for no interface (every Mac has a loopback interface), the source reports `.unavailable(.interfaceMissing)`.
+
+The path monitor reports by callback, on a queue of its own, whenever the path changes; the source keeps its latest answer and returns it when read. It sends no traffic: while a process ran the monitor, `lsof -i` listed no internet socket for it.
+
+On macOS 27.2.1 `getifaddrs` gives link-local IPv6 addresses with their scope in `sin6_scope_id` and the address bytes clean. The source still clears the third and fourth bytes of a link-local address, where BSD network code has by convention put the interface index; in a link-local address they are always zero.
+
+## 3. Which interfaces the totals count
+
+**Rule:** an interface counts toward the totals when it is a network port of kind Wi-Fi, wired or cellular. The kind comes from System Configuration's list of the Mac's network ports (the ones a person can set up in System Settings) and its type for each: `IEEE80211` is Wi-Fi, `Ethernet` is wired, `WWAN` is cellular. An interface whose link type is `IFT_CELLULAR` is cellular whether listed or not. Everything else is "other" and is not counted. The rule is by type: names are used only to match an interface in the MIB with its entry in System Configuration.
+
+Counting only ports counts each byte once, on the port that carried it:
+
+| Left out | Why |
+|---|---|
+| Loopback (`lo0`) | Traffic that never leaves the Mac |
+| Tunnels: a VPN's `utun`, IPsec, `gif`, `stf` | Their traffic is carried by a port, which already counts it (with the tunnel's overhead) |
+| Bridges (`bridge0`, the Thunderbolt Bridge; `bridge100` for virtual machines), VLANs, bonds | Their traffic passes through member ports or a parent port, which count it |
+| Apple's peer-to-peer interfaces (`awdl0`, `llw0`, `nan0`) | AirDrop, Continuity and Wi-Fi Aware traffic between nearby devices, not the Mac's traffic with its networks |
+| Virtual machines' interfaces (`vmenet`) | Traffic between the Mac and its virtual machines; what a virtual machine sends out is counted again on the port |
+| Packet taps, internal interfaces (`pktap0`, `anpi`), the access point interface (`ap1`) | Not ports System Configuration lists |
+
+On the Mac measured, the counted interfaces were `en0` (Wi-Fi) and `en1` to `en6` (wired ports, some of them members of `bridge0`). System Configuration also listed `bridge0`, as type `Bridge`, which is "other".
+
+Why not decide by link type or by the kernel's "functional type": the link type (`ifi_type`) is `IFT_ETHER` for Wi-Fi, wired ports, `awdl0`, `llw0`, `ap1` and the virtual machine interfaces alike. The functional type (`SIOCGIFFUNCTIONALTYPE`, `net/if.h`) separates `awdl0` from Wi-Fi but reports `vmenet0`, `vmenet1`, the `anpi` interfaces and the bridges as wired, so it would count virtual machine traffic twice. System Configuration lists none of the virtual machine or `anpi` interfaces, and lists a bridge as type `Bridge`.
+
+**What the rule gets wrong:**
+
+- With Internet Sharing on, forwarded traffic is counted twice: once on the port it came in on and once on the port it left by.
+- A VPN's own overhead is included, on the port under the tunnel.
+- The kinds are read again only when the set of interface names changes. If one adapter is unplugged and another plugged in under the same name between two reads, the old kind is kept until the names change again.
+- The total counters are sums at one moment, not since-boot counts: they fall when a counted interface goes away (a USB adapter unplugged).
+
+## 4. Platform fact: the routing table's counters are coarse
+
+The ticket first named the routing table's interface list, the `NET_RT_IFLIST2` sysctl (`if_msghdr2`, `if_data64`), and so did architecture §6. On macOS 27.2.1, for a process without a private entitlement, it gives each byte counter **wrapped at 2^32 and rounded down to a multiple of 1,024**. `getifaddrs`' link-level `if_data` gives the same values. The interface MIB gives the full counters, equal to `netstat -ibn` byte for byte. `netstat` is signed with the private entitlement `com.apple.private.network.statistics`.
+
+One process read the counters both ways at one moment, and `netstat -ibn` ran right after it; nothing had changed in between.
+
+| Interface | Bytes | `netstat -ibn` | That, modulo 2^32 | `NET_RT_IFLIST2` | Interface MIB |
+|---|---|---|---|---|---|
+| en0 | received | 64,846,220,462 | 421,711,022 | 421,710,848 | 64,846,220,462 |
+| en0 | sent | 15,255,410,643 | 2,370,508,755 | 2,370,507,776 | 15,255,410,643 |
+| lo0 | received | 89,219,769,176 | 3,320,423,256 | 3,320,422,400 | 89,219,769,176 |
+| awdl0 | received | 1,998,650 | 1,998,650 | 1,997,824 | 1,998,650 |
+| awdl0 | sent | 3,206,145 | 3,206,145 | 3,206,144 | 3,206,145 |
+| utun0 | sent | 80 | 80 | 0 | 80 |
+
+Rates from the routing table's counters are right to within 1 KiB per read (a 1 GiB loopback transfer agreed to 0.44%), but its since-boot counters are wrong, and they wrap every 4 GiB, which a 1 Gb/s link passes in about 34 seconds.
+
+## 5. Checked against the system
+
+### 5.1 Counters against `netstat`
+
+The source read every interface, then `netstat -ibn` ran (`-n`, so it looks up no names), then the source read again. Every interface's `netstat` figure has to lie between the two reads; with nothing changing in that time, all three were equal for all 29 interfaces.
+
+| Interface | Received: source, netstat, source | Sent: source, netstat, source |
+|---|---|---|
+| en0 | 64,849,372,821 (all three) | 15,261,640,470 (all three) |
+| lo0 | 89,221,402,802 (all three) | 89,221,402,802 (all three) |
+| awdl0 | 1,998,650 | 3,206,145 |
+| bridge100 | 0 | 37,758,845 |
+| bridge101 | 0 | 5,051,542 |
+| vmenet0 | 92,499 | 2,533,258 |
+| vmenet1 | 91,190 | 2,525,771 |
+| utun1 | 0 | 57,278 |
+| utun2 | 0 | 57,218 |
+| utun3 | 0 | 57,218 |
+| utun5 | 7,800 | 4,605 |
+| utun6 | 0 | 57,278 |
+| nan0 | 0 | 26,820 |
+| utun0 | 0 | 80 |
+| anpi0, anpi1, anpi2, ap1, bridge0, en1 to en6, gif0, llw0, pktap0, stf0 | 0 | 0 |
+
+### 5.2 Loopback rate against a known transfer
+
+A TCP connection over 127.0.0.1, inside the test process, carried a known number of bytes. The source was read just before the transfer began and just after the other end had read every byte, with the time between the two reads as the context's elapsed time. Loopback counts each packet once sent and once received, so both rates should equal the transfer's size over that time, plus TCP and IP headers and acknowledgements, and any other software's loopback traffic.
+
+| Transfer | Time between reads | Known rate | lo0 received rate | lo0 sent rate | Difference |
+|---|---|---|---|---|---|
+| 64 MiB | 19 ms | 3,475.5 MB/s | 3,492.7 MB/s | 3,492.7 MB/s | +0.50% |
+| 256 MiB | 74 ms | 3,648.6 MB/s | 3,664.4 MB/s | 3,664.4 MB/s | +0.43% |
+| 1,024 MiB | 266 ms | 4,041.4 MB/s | 4,059.3 MB/s | 4,059.3 MB/s | +0.44% |
+
+The difference is the headers: about 52 bytes for each segment of up to 16 KB on loopback, about 0.3%, plus acknowledgements.
+
+## 6. Cost
+
+Release build; each step called thousands of times in a row and averaged. Wall time from `ContinuousClock`; CPU time is the calling thread's (`CLOCK_THREAD_CPUTIME_ID`), so the System Configuration read, which runs on a queue of its own, shows only part of its CPU time. 29 interfaces.
+
+| Step | Calls | Wall time per call | CPU time per call |
+|---|---|---|---|
+| Counter read: every row of the interface MIB | 5,000 | 22 µs | 21 µs |
+| Readings from two snapshots | 5,000 | 27 µs | 25 µs |
+| **One whole read**, kinds already known | 5,000 | **66 µs** | **51 µs** |
+| System Configuration's kinds | 50 | 1.4 to 8 ms over several runs | |
+| Facts, kinds already known | 500 | 72 µs | 67 µs |
+
+At one read a second, that is about 0.005% of a core. The routing table's list cost 137 µs for the same interfaces. System Configuration is asked only on the first read and when the set of interface names changes, and off the shared cooperative pool. Its 1.4 to 8 ms is wall time, with other work running on the Mac.
+
+**Memory.** Each interface has four metrics, so this Mac's 29 interfaces and the seven other metrics make 123 metrics. By architecture §6.4's figure of about 84 KB per metric read every second for an hour, the rings would hold about 10 MB at most.
+
+To reproduce (about two seconds; it makes traffic on loopback only):
+
+```
+SIGHT_MEASURE=network swift test -c release -Xswiftc -enable-testing \
+    --package-path Packages/SightVitals --filter NetworkSourceMeasureTests
+```
+
+## 7. Left out, and why
+
+| Left out | Why |
+|---|---|
+| The public address | It needs a call to an outside service, made only when the person asks (CLAUDE.md hard rule 6). Its own ticket |
+| Wi-Fi name and signal | They need Location permission. Priority P1 |
+| Network use per process | Nothing documented gives it without the network filter (spike S7 §4.2) |
+| Session totals (VIT-4) | Bytes since the app started are worked out by whoever shows them, from the rates or the counters; the source gives the figures they need |
+| Packets, errors, drops, link speed | Not asked for by VIT-4. The same MIB row has them (`ifi_ipackets`, `ifi_ierrors`, `ifi_iqdrops`, `ifi_baudrate` and others) if a screen needs them |
+
+No undocumented interface was needed.
+
+## 8. Watch
+
+- **The MIB's counters are exact for an ordinary process; the routing table's are not (§4).** That looks deliberate, so Apple may coarsen the MIB the same way in a later release. If it does, the since-boot counters become approximate: rounded down, and wrapping at 2^32. The source then still reports honestly: a counter that wraps reads as a counter that went backwards, so that read's rate for the interface, and the total rate, are unknown, never negative and never a spike; between wraps the rates are right to within the rounding per read. The live tests check only what holds either way, so they would keep passing. Run the measurement above on each new macOS release: its comparison with `netstat` shows the change at once. Architecture §6 marks this **Verify**.
+- **Memory with many interfaces.** A Mac with many tunnels and virtual machine interfaces has many rings (§6). If the memory budget (NFR-2) gets tight, readings could be limited to interfaces that are up, or that count toward the totals, plus loopback.
