@@ -20,6 +20,11 @@ public actor NetworkSource: MetricSource {
     /// came or went: a port can appear in the interface MIB before System Configuration lists it.
     static let kindsLifetime: Duration = .seconds(60)
 
+    /// How much of the sampler's time a request to System Configuration may take before the source stops waiting
+    /// for it. An answer took 1.4 to 8 ms when measured, so a request still under way after ten seconds of sampling
+    /// is stuck (docs/engineering/vitals/network.md §3).
+    static let kindsPatience: Duration = .seconds(10)
+
     /// How many answers in a row may leave out a port the source already knows, while its interface stays present,
     /// before the port is dropped. A short answer does not lower the totals; a lasting change is followed.
     static let keptPortAnswers = 2
@@ -31,6 +36,8 @@ public actor NetworkSource: MetricSource {
     private var kinds = NetworkKindsAnswer()
     private var kindsRefresh: Task<Void, Never>?
     private var sinceKindsRefresh: Duration = .zero
+    /// The sampler's time since the request under way was made.
+    private var sinceKindsRequest: Duration = .zero
 
     /// Makes the source and starts watching the network path.
     public init() {
@@ -57,7 +64,8 @@ public actor NetworkSource: MetricSource {
     /// It never waits for System Configuration. It asks beside the read about every interface it has no answer for,
     /// on the first read of a sampler run, and when its answer is a minute of sampling old. A new interface whose
     /// link type may be a port's leaves the totals unknown until the answer comes; each interface's readings and the
-    /// path's never depend on it.
+    /// path's never depend on it. A request still under way after `kindsPatience` of sampling is given up, so a
+    /// call that never returns does not stop the source from asking again.
     public func sample(context: SampleContext) throws(SampleFailure) -> MetricReadings {
         guard let interfaces = readers.counters(), !interfaces.isEmpty else {
             Self.log.error("The interface MIB answered for no network interface")
@@ -65,7 +73,9 @@ public actor NetworkSource: MetricSource {
         }
         if let since = context.sincePrevious {
             sinceKindsRefresh += since
+            sinceKindsRequest += since
         }
+        giveUpStuckKindsRequest()
         // A read with no previous one starts a sampler run: time while the sampler was stopped never counted toward
         // the answer's age, so ask again.
         let interfaceKinds = kinds(of: interfaces, startingRun: context.sincePrevious == nil)
@@ -127,6 +137,7 @@ public actor NetworkSource: MetricSource {
             return
         }
         sinceKindsRefresh = .zero
+        sinceKindsRequest = .zero
         let read = readers.kinds
         kinds.request(names)
         // A weak reference: a request that never returns must not keep the source, or its path monitor, alive.
@@ -134,6 +145,15 @@ public actor NetworkSource: MetricSource {
             let answer = await read()
             await self?.keepKinds(answer)
         }
+    }
+
+    /// Stops waiting for a request that has been under way for `kindsPatience` of the sampler's time: the source
+    /// keeps no clock, so the time comes from the reads. The request then ends with no answer, the last good answer
+    /// stays, and a later read asks again. While the stuck call still holds the reader, each new request fails at
+    /// once; when the call returns, the next request is answered.
+    private func giveUpStuckKindsRequest() {
+        guard let kindsRefresh, sinceKindsRequest >= Self.kindsPatience else { return }
+        kindsRefresh.cancel()
     }
 
     /// Keeps a known answer and ends the request. An unknown answer is not kept: the last good one stays.

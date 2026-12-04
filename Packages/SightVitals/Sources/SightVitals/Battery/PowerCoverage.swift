@@ -5,7 +5,8 @@ import SightCore
 /// Which power metrics a Mac can give, worked out from one read of its power sources.
 enum PowerCoverage {
     /// The metrics every Mac gives: its supply, Low Power Mode, and the charge of any UPS. Reported on their own when
-    /// a request for capabilities was cancelled before it could look, so the next read decides.
+    /// the first request for capabilities could not look (it was cancelled, or a read ahead of it was stuck), so the
+    /// next read decides.
     static let promised: [MetricName: Coverage] = [
         PowerMetric.supply: .exact,
         PowerMetric.lowPowerMode: .exact,
