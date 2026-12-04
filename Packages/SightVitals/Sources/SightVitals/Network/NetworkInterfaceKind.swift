@@ -24,6 +24,20 @@ public enum NetworkInterfaceKind: String, Sendable, Codable, CaseIterable {
         self != .other
     }
 
+    /// Link types (net/if_types.h) that are never a Wi-Fi, wired or cellular port: loopback, tunnels, bridges, VLANs,
+    /// bonds, and packet taps and logs. Each carries traffic that a port carries too, or none that leaves the Mac. An
+    /// interface of one of these types is `other` as soon as it appears; any other type waits for System
+    /// Configuration's answer.
+    static let neverPortLinkTypes: Set<UInt8> = Set([
+        IFT_LOOP, IFT_OTHER, IFT_GIF, IFT_STF, IFT_FAITH, IFT_ENC, IFT_BRIDGE, IFT_L2VLAN, IFT_IEEE8023ADLAG,
+        IFT_PKTAP, IFT_PFLOG, IFT_PFSYNC,
+    ].map { UInt8($0) })
+
+    /// Whether an interface of this link type could be a port, so that its kind has to wait for System Configuration.
+    static func mayBePort(linkType: UInt8) -> Bool {
+        !neverPortLinkTypes.contains(linkType)
+    }
+
     /// The kind of an interface, from System Configuration's kind for its name (`nil` when it does not list the
     /// interface) and its link type in the interface MIB (`ifi_type`, net/if_types.h).
     init(listed: NetworkInterfaceKind?, linkType: UInt8) {

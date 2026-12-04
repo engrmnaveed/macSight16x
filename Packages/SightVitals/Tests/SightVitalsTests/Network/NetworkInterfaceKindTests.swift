@@ -76,6 +76,18 @@ struct NetworkInterfaceKindTests {
         #expect(NetworkKindReader.kinds(of: [(name: "bridge0", type: "Bridge")]) == .unknown(.notReported))
     }
 
+    @Test(arguments: [
+        IFT_LOOP, IFT_OTHER, IFT_GIF, IFT_STF, IFT_BRIDGE, IFT_L2VLAN, IFT_IEEE8023ADLAG, IFT_PKTAP,
+    ])
+    func `loopback, tunnels, bridges, VLANs, bonds and packet taps are never ports`(linkType: Int32) {
+        #expect(!NetworkInterfaceKind.mayBePort(linkType: UInt8(linkType)))
+    }
+
+    @Test(arguments: [IFT_ETHER, IFT_CELLULAR, IFT_IEEE1394, IFT_PPP, 0x47])
+    func `an Ethernet, cellular or unnamed link type waits for System Configuration`(linkType: Int32) {
+        #expect(NetworkInterfaceKind.mayBePort(linkType: UInt8(linkType)))
+    }
+
     @Test func `only ports count toward the totals`() {
         #expect(NetworkInterfaceKind.allCases.filter(\.countsTowardTotals) == [.wifi, .wired, .cellular])
     }
