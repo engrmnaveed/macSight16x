@@ -1,0 +1,65 @@
+# Vitals sources
+
+Each source in `Packages/SightVitals` reads one part of the Mac through the sampler framework (`../architecture.md` §6). This folder holds one notes file per source: what it reads and through which interface, how its figures were compared with the system's own tools, what a read costs, what it leaves out, and what is still to verify.
+
+| Source id | Ticket | Reads | Notes |
+|---|---|---|---|
+| `cpu` | M1-02 | Usage in total and per core, split into user and system; load averages | [cpu.md](cpu.md) |
+| `memory` | M1-03 | Used, app, wired, compressed, cached, free, swap, pressure | [memory.md](memory.md) |
+| `network` | M1-04 | Bytes and rates per interface and in total; connectivity | [network.md](network.md) |
+| `disk.space`, `disk.io` | M1-05 | Space per volume; read and write rates per drive and in total | [disk.md](disk.md) |
+| `battery`, `power` | M1-06 | The internal battery; power supply, the adapter's rating, Low Power Mode, a UPS | [battery.md](battery.md) |
+
+Temperatures, fans, power rails and the GPU (M1-07) are not built yet.
+
+## Rules every source follows
+
+These were settled when the first five sources were reviewed together (`../../decisions.md` #28 and #30). A new source follows them, and a review checks them.
+
+**Names and values**
+
+1. A metric name is lowercase words joined by dots and starts with its source's id: `disk.io.drive.read.rate`.
+2. A name carries no unit. A byte counter is the bare name (`network.received`), its rate adds `.rate`, and a part of a whole adds `.share` (`memory.used.share`).
+3. A value is a `Double` in a base unit: bytes, bytes per second, seconds, watts, volts, amperes. A share runs from 0 to 1. A state is a small whole number with a Swift enum beside it.
+4. A metric that is one minus another is not stored. CPU idle is 1 minus usage.
+
+**Unknown, missing and failed**
+
+5. A metric the source covers is in every reading. When it has no value now (time to empty while charging), it is unknown, not left out, so a chart breaks instead of drawing across.
+6. A rate comes from a counter and the read context's `continuousElapsed`. It is unknown on the first read, after anything came between two reads, and when the counter went backwards. A counter that went backwards starts a new history; no wrap is assumed.
+7. A total made from several counters is unknown for a read in which any of them is new, gone or went backwards. A missing reading is never a zero.
+8. A source is unavailable as "interface missing" only when the interface truly is missing. One failed read, at launch or later, is a failed read, and the source stays available.
+
+**Reading**
+
+9. Documented interfaces only: a public header or Apple documentation. Anything else is listed under "needs a decision" in the source's notes and stays out of the code until the project decides (see below).
+10. A read that can block runs off Swift's shared pool, answers a cancelled caller at once, and never lets a stuck call hold more than one thread.
+11. A source is a reader plus pure functions. The pure functions are tested on fixtures. Tests against the live system assert only what holds on every Mac, because continuous integration runs on a virtual Mac. Comparisons with system tools and cost measurements run only when asked for (`SIGHT_MEASURE`).
+
+**Privacy**
+
+12. Names the system reports (a volume, an interface, a UPS) are observed data: they are carried as observed strings and print redacted. Addresses are facts kept apart from metrics, and print redacted too.
+13. Nothing that identifies the Mac a figure was measured on goes into fixtures, notes or commit messages: no serial numbers, UUIDs, addresses, or host, user, volume or network names. Figures are given as shares where an absolute figure would say more than it needs to.
+
+## Left out until a decision
+
+The project has not yet decided whether Sight may read undocumented, read-only interfaces (spike S2, report §7). Until it does, these are not read, and the screens that would show them show nothing:
+
+| What | Why no documented interface gives it | Notes |
+|---|---|---|
+| CPU usage by kind of core | The documented `sysctl` names give how many cores of each kind, not which core is which | [cpu.md](cpu.md) |
+| Memory pressure at launch | The documented pressure source reports changes only, so pressure is unknown until it first changes | [memory.md](memory.md) |
+| Battery cycle count, power draw, and on some Macs voltage, maximum capacity and condition | Only the battery's registry entry has them | [battery.md](battery.md) |
+| Bluetooth accessory batteries | The documented power-source list does not include them | [battery.md](battery.md) |
+| Disk health | The NVMe S.M.A.R.T. header ships in the SDK but has no documentation page, and needs a small C module target | [disk.md](disk.md) |
+| Temperatures, fan speeds, power rails, GPU | Spike S2 | `../spikes/` |
+
+## What the platform does that the headers do not say
+
+Measured while building the sources, on macOS 27.2 and Apple silicon. Each is a **Verify** item on a new macOS release.
+
+- **`host_statistics64` answers from a cache when it is called often, and the cache is shared by every process.** Another program that polls it can make memory figures up to about a second old. `host_processor_info` is not cached. ([memory.md](memory.md), [cpu.md](cpu.md))
+- **The route `sysctl` (`NET_RT_IFLIST2`) and `getifaddrs` give an ordinary process coarse byte counters:** wrapped at 32 bits and rounded down to 1 KiB. The interface MIB (`ifmib(4)`) gives the full counters. ([network.md](network.md), decision #29)
+- **A CPU idle tick counter can step backwards without a reset.** It is rare (seen only in back-to-back reads, never at one read a second), and a step can be as large as a hundred ticks. ([cpu.md](cpu.md))
+- **Listing volumes with `mountedVolumeURLs` and `.skipHiddenVolumes` reads each browseable volume's root,** so it can wait on a dead network share. The kernel's mount table (`getfsstat` with `MNT_NOWAIT`) does not. ([disk.md](disk.md))
+- **System tools need care as a yardstick.** `top` takes over a second for its first sample, so a comparison follows the tool's own lines, not a clock; `iostat`'s "MB" is 1,048,576 bytes. ([cpu.md](cpu.md), [disk.md](disk.md))
