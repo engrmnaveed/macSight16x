@@ -48,6 +48,23 @@ struct PowerSourceTests {
         #expect(readings[MetricID(PowerMetric.adapterRating)] == nil)
     }
 
+    @Test func `an adapter that appears later makes the source ask to be asked again`() async throws {
+        let source = Self.source(ScriptedPowerSources(
+            BatteryFixtures.snapshot([], adapter: nil),
+            BatteryFixtures.snapshot([])
+        ))
+        let line = SourceRequestLine()
+        await source.connect(SourceRequests(of: PowerMetric.source, on: line))
+        #expect(await source.capabilities().coverage(of: PowerMetric.adapterRating) == .unavailable)
+        #expect(try await source.sample(context: Self.context)[MetricID(PowerMetric.adapterRating)] == nil)
+        #expect(line.takeCapabilitiesChanged() == [PowerMetric.source])
+
+        let second = await source.capabilities()
+        #expect(second.coverage(of: PowerMetric.adapterRating) == .exact)
+        #expect(try await source.sample(context: Self.context)[MetricID(PowerMetric.adapterRating)] == .known(65))
+        #expect(line.takeCapabilitiesChanged().isEmpty)
+    }
+
     @Test func `a first read that fails is tried again before the interface is called missing`() async {
         let script = ScriptedPowerSources(nil, BatteryFixtures.snapshot([]))
         #expect(await Self.source(script).capabilities().isAvailable)

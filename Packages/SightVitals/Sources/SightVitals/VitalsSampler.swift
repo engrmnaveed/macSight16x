@@ -7,24 +7,44 @@ import SightCore
 ///
 /// Start it with `run()` in a task and stop it by cancelling the task. Everything else can be called at any time,
 /// before, during or after a run. How it schedules is in docs/engineering/architecture.md §6.3.
+///
+/// The type is spread over four files. This one holds its state, the run loop and what a read's result does.
+/// `VitalsSampler+Asking.swift` asks the sources what they can tell, `VitalsSampler+Running.swift` keeps runs one at
+/// a time and tells the time, and `VitalsSampler+Reading.swift` is the read side of `VitalsProvider`. Swift has no
+/// access level for "this type's own files", so what those files share is internal rather than private. Nothing
+/// outside the four files touches it.
 public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// How many updates a subscriber can fall behind before it loses the oldest of them.
     public static var updateBufferLimit: Int {
         1024
     }
 
+    /// How often a source that is unavailable, or whose last read failed, is asked again what it can tell.
+    public static var unavailableRecheck: Duration {
+        .seconds(CapabilityAsks.recheckSeconds)
+    }
+
+    /// How late a wakeup must come for every source to be asked again what it can tell: the Mac slept, or the
+    /// process was held, for at least this long.
+    public static var lateWake: Duration {
+        .seconds(5)
+    }
+
     /// How late a wakeup may come, so the system can group it with others.
-    private static var wakeTolerance: Duration {
+    static var wakeTolerance: Duration {
         .milliseconds(100)
     }
 
-    /// How long to sleep when no source is due at all.
+    /// How long to sleep when nothing is due at all.
     private static var idleWait: Duration {
         .seconds(3600)
     }
 
-    // What is recorded, and the clock to date it by. Not private, because the read side of `VitalsProvider` is in
-    // VitalsSampler+Reading.swift; nothing outside the sampler's own files touches these.
+    private static var log: SightLog {
+        SightLog(.vitals)
+    }
+
+    // What is recorded, and the clock to date it by.
     let clock: SamplerClock
     var sourceCapabilities: [MetricSourceID: SourceCapabilities] = [:]
     var history = MetricHistory()
@@ -32,22 +52,29 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     var subscribers: [Int: AsyncStream<VitalsUpdate>.Continuation] = [:]
     var nextSubscriber = 0
 
-    private let sources: [MetricSourceID: any MetricSource]
-    private let order: [MetricSourceID]
+    let sources: [MetricSourceID: any MetricSource]
+    let order: [MetricSourceID]
 
     /// Each request for capabilities is numbered, so an older answer never replaces a newer one.
-    private var asks = 0
+    var askCount = 0
     private var appliedAsk: [MetricSourceID: Int] = [:]
+    /// Which sources are to be asked again, and which are being asked.
+    var capabilityAsks = CapabilityAsks()
+    /// Where the sources of the run in progress leave their requests, or `nil` when no run is in progress.
+    var requestLine: SourceRequestLine?
+    /// The sources that have been handed this run's `SourceRequests`.
+    var connected: Set<MetricSourceID> = []
+
     private var attention = VitalsAttention.background
-    private var schedule = SamplingSchedule()
+    var schedule = SamplingSchedule()
     /// The slots each source skipped while its read ran: from the start of the first to the end of the last.
     private var pendingMisses: [MetricSourceID: (from: Int64, until: Int64)] = [:]
 
-    private var isRunning = false
-    private var runWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
-    private var nextRunWaiter = 0
-    private var origin: SamplerClock.Instant?
-    private var nap: (task: Task<Void, Never>, until: SamplerClock.Instant)?
+    var isRunning = false
+    var runWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    var nextRunWaiter = 0
+    var origin: SamplerClock.Instant?
+    var nap: (task: Task<Void, Never>, until: SamplerClock.Instant)?
 
     /// Makes a sampler for these sources on this clock. Of two sources with the same identifier, the first is kept and
     /// the second is never read.
@@ -65,10 +92,13 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
 
     // MARK: - Running
 
-    /// Asks every source for its capabilities, then reads them on schedule until the task is cancelled.
+    /// Asks every source for its capabilities, and reads each on schedule from the moment it has answered, until the
+    /// task is cancelled.
     ///
-    /// One run at a time: a run started while another is still running waits for it to end, so stopping and starting
-    /// again at once works. After a cancel, a run returns when the reads in progress have returned.
+    /// A run does not wait for every source's answer before it reads the first: a source that never answers holds
+    /// only itself. One run at a time: a run started while another is still running waits for it to end, so stopping
+    /// and starting again at once works. After a cancel, a run returns when the reads and requests in progress have
+    /// returned.
     public func run() async {
         guard await takeOverRunning() else { return }
         defer { endRunning() }
@@ -77,15 +107,13 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         origin = start
         schedule = SamplingSchedule()
         pendingMisses = [:]
-
-        for answer in await askCapabilities() {
-            // From the start, so the first read is at once even if a source took a while to answer.
-            apply(answer.capabilities, to: answer.source, ask: answer.ask, at: .zero)
-        }
+        let line = beginAsking()
 
         await withDiscardingTaskGroup { group in
+            group.addTask { await self.serveRequests(on: line) }
             while !Task.isCancelled {
                 let now = start.duration(to: clock.now)
+                startAsks(at: now, in: &group)
                 for step in schedule.steps(at: now) {
                     switch step {
                     case let .read(id, slot):
@@ -107,8 +135,15 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                         missed(id, from: from, until: until, reason: reason)
                     }
                 }
-                let wake = schedule.nextWake().map { start.advanced(by: .seconds($0)) }
-                await sleep(until: wake ?? clock.now.advanced(by: Self.idleWait))
+                let deadline = nextWake().map { start.advanced(by: .seconds($0)) }
+                    ?? clock.now.advanced(by: Self.idleWait)
+                await sleep(until: deadline)
+                let late = deadline.duration(to: clock.now)
+                if late > Self.lateWake {
+                    // The Mac slept, or the process was held: what a source can tell may have changed meanwhile.
+                    Self.log.notice("Woke \(late.components.seconds, privacy: .public) s late: asking every source")
+                    askEverySource()
+                }
             }
         }
     }
@@ -123,38 +158,17 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         wakeIfSooner()
     }
 
-    /// Asks a source again what it can tell, and reads it or stops reading it to match.
-    public func refreshCapabilities(of id: MetricSourceID) async {
-        guard let source = sources[id] else { return }
-        let ask = nextAsk()
-        let capabilities = await source.capabilities()
-        apply(capabilities, to: id, ask: ask, at: elapsed())
-        wakeIfSooner()
+    /// The next time anything is due, in whole seconds since the run started: a read, or a slow request to a source
+    /// that is unavailable or failing. `nil` when nothing is.
+    func nextWake() -> Int64? {
+        switch (schedule.nextWake(), capabilityAsks.nextRecheck()) {
+        case let (read?, ask?): min(read, ask)
+        case let (read?, nil): read
+        case let (nil, ask): ask
+        }
     }
 
     // MARK: - Steps
-
-    /// A source's answer to a numbered request for its capabilities.
-    private struct Answer {
-        let source: MetricSourceID
-        let ask: Int
-        let capabilities: SourceCapabilities
-    }
-
-    private func askCapabilities() async -> [Answer] {
-        let asked = order.compactMap { id in sources[id].map { (id, nextAsk(), $0) } }
-        let found = await withTaskGroup(of: (MetricSourceID, SourceCapabilities).self) { group in
-            for (id, _, source) in asked {
-                group.addTask { await (id, source.capabilities()) }
-            }
-            var found: [MetricSourceID: SourceCapabilities] = [:]
-            for await (id, capabilities) in group {
-                found[id] = capabilities
-            }
-            return found
-        }
-        return asked.compactMap { id, ask, _ in found[id].map { Answer(source: id, ask: ask, capabilities: $0) } }
-    }
 
     private static func read(
         _ source: any MetricSource,
@@ -178,12 +192,18 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         switch result {
         case let .success(readings):
             schedule.finishedReading(id, succeeded: true)
-            let sample = MetricSample(source: id, time: time, readings: readings)
-            history.record(sample)
-            latestSamples[id] = sample
-            publish(.sampled(sample))
+            if let allowed = allowed(readings, of: id) {
+                // Only a sample that is kept shows the source is well. One that came back after the source became
+                // unavailable changes nothing: the source is still asked again at the minute.
+                capabilityAsks.setStruggling(id, false)
+                let sample = MetricSample(source: id, time: time, readings: allowed)
+                history.record(sample)
+                latestSamples[id] = sample
+                publish(.sampled(sample))
+            }
         case .failure(.readFailed):
             schedule.finishedReading(id, succeeded: false)
+            capabilityAsks.setStruggling(id, true)
             recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
         case let .failure(.unavailable(reason)):
             schedule.finishedReading(id, succeeded: false)
@@ -193,6 +213,29 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         if let skipped = pendingMisses.removeValue(forKey: id) {
             recordGap(of: id, from: skipped.from, until: skipped.until, reason: .fellBehind)
         }
+    }
+
+    /// The readings of a source that the capabilities applied now allow, so that nothing recorded or published can
+    /// contradict the table subscribers have: a value for a metric the table says the source cannot know is left out,
+    /// and so is `notCovered` for a metric it covers. `nil` when the source is unavailable by now, and nothing of the
+    /// sample is kept. A reading left out is a reason to ask the source again: it is out of step with its table.
+    private func allowed(_ readings: MetricReadings, of id: MetricSourceID) -> MetricReadings? {
+        guard let table = sourceCapabilities[id], table.isAvailable else {
+            Self.log.notice("Dropped \(readings.count, privacy: .public) readings: \(id.text) is unavailable")
+            return nil
+        }
+        // The usual case: every reading is allowed, and nothing is copied.
+        if readings.allSatisfy({ table.allows($0.value, for: $0.key.name) }) {
+            return readings
+        }
+        let kept = readings.filter { table.allows($0.value, for: $0.key.name) }
+        let dropped = readings.count - kept.count
+        Self.log.notice("Dropped \(dropped, privacy: .public) readings the table of \(id.text) does not allow")
+        if let now = elapsed() {
+            capabilityAsks.wantAfterDrop(id, at: now)
+            wakeIfSooner()
+        }
+        return kept
     }
 
     /// Takes note of slots that passed without a read. They end at `until`, the start of the slot after the last.
@@ -214,12 +257,13 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     }
 
     /// Takes a source's capabilities, unless a newer request has already been answered, and reads it or stops reading
-    /// it to match.
-    private func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) {
+    /// it to match. The table is published before any read it allows can be made.
+    func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) {
         guard ask > appliedAsk[id] ?? 0 else { return }
         appliedAsk[id] = ask
         let changed = sourceCapabilities[id] != capabilities
         sourceCapabilities[id] = capabilities
+        capabilityAsks.setStruggling(id, !capabilities.isAvailable)
         if !capabilities.isAvailable {
             latestSamples[id] = nil
         }
@@ -260,84 +304,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         }
     }
 
-    private func nextAsk() -> Int {
-        asks += 1
-        return asks
-    }
-}
-
-/// Running one at a time, and time.
-extension VitalsSampler {
-    // MARK: - One run at a time
-
-    /// Waits until no other run is running, then marks this one as running. False if the task was cancelled first.
-    private func takeOverRunning() async -> Bool {
-        while isRunning {
-            if Task.isCancelled {
-                return false
-            }
-            let key = nextRunWaiter
-            nextRunWaiter += 1
-            await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    runWaiters[key] = continuation
-                }
-            } onCancel: {
-                Task { await self.stopWaiting(key) }
-            }
-        }
-        if Task.isCancelled {
-            return false
-        }
-        isRunning = true
-        return true
-    }
-
-    private func stopWaiting(_ key: Int) {
-        runWaiters.removeValue(forKey: key)?.resume()
-    }
-
-    private func endRunning() {
-        isRunning = false
-        origin = nil
-        nap = nil
-        let waiting = runWaiters.values
-        runWaiters = [:]
-        for continuation in waiting {
-            continuation.resume()
-        }
-    }
-
-    // MARK: - Time
-
-    private func elapsed() -> Duration? {
-        origin.map { $0.duration(to: clock.now) }
-    }
-
-    private func date(ofSlot slot: Int64) -> Date? {
-        origin.map { clock.date(at: $0.advanced(by: .seconds(slot))) }
-    }
-
-    /// Sleeps until a deadline, or until `wakeIfSooner` finds something due before it.
-    private func sleep(until deadline: SamplerClock.Instant) async {
-        let clock = clock
-        let task = Task<Void, Never> {
-            try? await clock.sleep(until: deadline, tolerance: Self.wakeTolerance)
-        }
-        nap = (task, deadline)
-        await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-        nap = nil
-    }
-
-    private func wakeIfSooner() {
-        guard let origin, let nap, let next = schedule.nextWake() else { return }
-        if origin.advanced(by: .seconds(next)) < nap.until {
-            nap.task.cancel()
-        }
+    func nextAsk() -> Int {
+        askCount += 1
+        return askCount
     }
 }
 
