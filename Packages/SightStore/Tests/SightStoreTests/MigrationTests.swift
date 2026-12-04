@@ -45,6 +45,7 @@ struct MigrationTests {
         #expect(state.journalMode == "wal")
         #expect(state.synchronous == 2)
         #expect(state.foreignKeys == 1)
+        #expect(state.tempStore == 2)
     }
 
     @Test func `every sample row has an entry for every migration`() {
@@ -111,6 +112,7 @@ struct MigrationTests {
         let journalMode: String?
         let synchronous: Int?
         let foreignKeys: Int?
+        let tempStore: Int?
 
         init(_ connection: Database) throws {
             integrity = try String.fetchAll(connection, sql: "PRAGMA integrity_check")
@@ -119,6 +121,7 @@ struct MigrationTests {
             journalMode = try String.fetchOne(connection, sql: "PRAGMA journal_mode")
             synchronous = try Int.fetchOne(connection, sql: "PRAGMA synchronous")
             foreignKeys = try Int.fetchOne(connection, sql: "PRAGMA foreign_keys")
+            tempStore = try Int.fetchOne(connection, sql: "PRAGMA temp_store")
         }
     }
 }
