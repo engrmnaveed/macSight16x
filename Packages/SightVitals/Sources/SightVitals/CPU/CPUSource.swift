@@ -32,12 +32,11 @@ public actor CPUSource: MetricSource {
     }
 
     /// Every metric this source names, and whether it gives the levels on this Mac.
+    ///
+    /// The source is always available: `host_processor_info` is on every macOS. It does not read here, so one
+    /// failure cannot hide the source; a read that fails is a failed read, and the next slot tries again.
     public func capabilities() -> SourceCapabilities {
-        guard let snapshot = read(), !snapshot.cores.isEmpty else {
-            return .unavailable(.interfaceMissing)
-        }
-        let layout = CoreLayout.documented(levelCount: levelCount, coreCount: snapshot.cores.count)
-        return Self.capabilities(givesLevels: layout != nil)
+        Self.capabilities(givesLevels: CoreLayout.isDocumented(levelCount: levelCount))
     }
 
     /// Reads the counters and returns the shares of time since the previous read, and the load averages.

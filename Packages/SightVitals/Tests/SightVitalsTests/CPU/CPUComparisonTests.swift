@@ -71,7 +71,9 @@ struct CPUComparisonTests {
 
     /// Prints both sets of figures and checks they agree within 3 percentage points.
     static func report(_ tool: String, run: (line: String, readings: MetricReadings), theirs: [Double]) throws {
+        // Usage, user and system; idle is what usage leaves.
         let ours = try #require(CPUFixtures.shares(run.readings, .machine)).map { $0 * 100 }
+        let idle = 100 - ours[0]
         try #require(theirs.count == 3)
         let cores = run.readings.keys.filter { $0.name == CPUMetric.coreUsage }.count
         let perCore = (0 ..< cores).map { core in
@@ -82,7 +84,7 @@ struct CPUComparisonTests {
             format: "| Sight | %.2f | %.2f | %.2f | %.2f |",
             ours[1],
             ours[2],
-            ours[3],
+            idle,
             ours[0]
         ))
         print(String(
@@ -97,7 +99,7 @@ struct CPUComparisonTests {
 
         #expect(abs(ours[1] - theirs[0]) <= 3, "user")
         #expect(abs(ours[2] - theirs[1]) <= 3, "system")
-        #expect(abs(ours[3] - theirs[2]) <= 3, "idle")
+        #expect(abs(idle - theirs[2]) <= 3, "idle")
         #expect(abs(ours[0] - theirs[0] - theirs[1]) <= 3, "usage")
     }
 }
