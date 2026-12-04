@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+
+@testable import SightVitals
+import Synchronization
+
+/// Power source snapshots handed out one per read in order, the last one for good, with no pause between attempts.
+final class ScriptedPowerSources: Sendable {
+    private let state: Mutex<(remaining: [PowerSourcesSnapshot?], reads: Int)>
+
+    init(_ snapshots: PowerSourcesSnapshot?...) {
+        state = Mutex((snapshots, 0))
+    }
+
+    /// How many reads have been made.
+    var reads: Int {
+        state.withLock { $0.reads }
+    }
+
+    /// Reads through this script.
+    var read: PowerSourcesRead {
+        PowerSourcesRead(read: { self.next() }, pause: .zero)
+    }
+
+    private func next() -> PowerSourcesSnapshot? {
+        state.withLock { state in
+            state.reads += 1
+            return state.remaining.count > 1 ? state.remaining.removeFirst() : state.remaining.first.flatMap(\.self)
+        }
+    }
+}

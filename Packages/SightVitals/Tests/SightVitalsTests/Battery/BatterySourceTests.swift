@@ -3,7 +3,6 @@
 import Foundation
 import SightCore
 @testable import SightVitals
-import Synchronization
 import Testing
 
 struct BatterySourceTests {
@@ -13,76 +12,70 @@ struct BatterySourceTests {
         isContinuous: false
     )
 
-    /// A source that reads the given snapshots in turn, then the last one again.
-    static func source(_ snapshots: PowerSourcesSnapshot?...) -> BatterySource {
-        let script = Script(snapshots)
-        return BatterySource { script.next() }
+    static func source(_ script: ScriptedPowerSources) -> BatterySource {
+        BatterySource(reads: script.read)
     }
 
-    /// Snapshots handed out in order, the last one for good.
-    final class Script: Sendable {
-        private let remaining: Mutex<[PowerSourcesSnapshot?]>
-
-        init(_ snapshots: [PowerSourcesSnapshot?]) {
-            remaining = Mutex(snapshots)
-        }
-
-        func next() -> PowerSourcesSnapshot? {
-            remaining.withLock { $0.count > 1 ? $0.removeFirst() : $0.first.flatMap(\.self) }
-        }
-    }
-
-    @Test func `a Mac without a battery is unavailable, as hardware absent`() async throws {
-        let source = Self.source(BatteryFixtures.snapshot([], adapter: nil))
+    @Test func `a Mac without a battery is unavailable, as hardware absent`() async {
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([], adapter: nil)))
         #expect(source.id == BatteryMetric.source)
         #expect(await source.capabilities() == .unavailable(.hardwareAbsent))
         await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
             try await source.sample(context: Self.context)
         }
-        #expect(try await source.facts().hasBattery == false)
     }
 
-    @Test func `no power source information at all is a missing interface, and a failed read`() async {
-        let source = Self.source(nil)
-        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
-        await #expect(throws: SampleFailure.readFailed) {
-            try await source.sample(context: Self.context)
-        }
-        await #expect(throws: SampleFailure.readFailed) {
-            try await source.facts()
-        }
-    }
-
-    @Test func `a battery reads with the coverage it reported and the slower rule`() async throws {
-        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.charging, BatteryFixtures.accessory])
-        let source = Self.source(snapshot)
+    @Test func `a battery reads with the coverage it reported and the shared rule`() async throws {
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([BatteryFixtures.charging])))
         let capabilities = await source.capabilities()
         #expect(capabilities.isAvailable)
-        #expect(capabilities.rule == BatteryCoverage.rule)
+        #expect(capabilities.rule == PowerSourcesRead.rule)
         let readings = try await source.sample(context: Self.context)
         #expect(capabilities.contradictions(in: readings).isEmpty)
         #expect(readings[MetricID(BatteryMetric.charge)] == .known(0.41))
-        #expect(readings.keys.contains { $0.name == BatteryMetric.accessoryCharge })
     }
 
     @Test func `readings never claim more than the reported coverage, even when a key appears later`() async throws {
-        let source = Self.source(
+        let source = Self.source(ScriptedPowerSources(
             BatteryFixtures.snapshot([BatteryFixtures.full]),
             BatteryFixtures.snapshot([BatteryFixtures.everyKey])
-        )
+        ))
         let capabilities = await source.capabilities()
         let readings = try await source.sample(context: Self.context)
         #expect(capabilities.contradictions(in: readings).isEmpty)
         #expect(readings[MetricID(BatteryMetric.voltage)] == nil)
     }
 
-    @Test func `a battery that goes away while being read makes the source unavailable`() async {
-        let source = Self.source(
+    // MARK: - Failures
+
+    @Test func `once a battery was reported, a read without one is a failed read, not a missing battery`() async {
+        let source = Self.source(ScriptedPowerSources(
             BatteryFixtures.snapshot([BatteryFixtures.full]),
-            BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
-        )
-        _ = await source.capabilities()
-        await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
+            BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])]),
+            BatteryFixtures.snapshot([BatteryFixtures.full])
+        ))
+        #expect(await source.capabilities().isAvailable)
+        await #expect(throws: SampleFailure.readFailed) {
+            try await source.sample(context: Self.context)
+        }
+        // The next read finds the battery again.
+        await #expect(throws: Never.self) {
+            try await source.sample(context: Self.context)
+        }
+    }
+
+    @Test func `a first read that fails is tried again before the interface is called missing`() async {
+        let script = ScriptedPowerSources(nil, nil, BatteryFixtures.snapshot([BatteryFixtures.full]))
+        #expect(await Self.source(script).capabilities().isAvailable)
+        #expect(script.reads == PowerSourcesRead.attempts)
+    }
+
+    @Test func `no power source information in every attempt is a missing interface, and a read fails`() async {
+        let script = ScriptedPowerSources(nil)
+        let source = Self.source(script)
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+        #expect(script.reads == PowerSourcesRead.attempts)
+        await #expect(throws: SampleFailure.readFailed) {
             try await source.sample(context: Self.context)
         }
     }
@@ -98,14 +91,10 @@ struct BatterySourceTests {
             await #expect(throws: SampleFailure.self) {
                 try await source.sample(context: Self.context)
             }
-            if capabilities.unavailableReason == .hardwareAbsent {
-                #expect(try await source.facts().hasBattery == false)
-            }
             return
         }
         let readings = try await source.sample(context: Self.context)
         #expect(capabilities.contradictions(in: readings).isEmpty)
-        #expect(try await source.facts().hasBattery)
         for (metric, reading) in readings {
             guard case let .known(value) = reading else { continue }
             #expect(Self.isPlausible(value, for: metric.name), "\(metric.name.text)")
@@ -115,19 +104,15 @@ struct BatterySourceTests {
     /// Whether a value is in the range its metric's unit allows.
     static func isPlausible(_ value: Double, for name: MetricName) -> Bool {
         switch name {
-        case BatteryMetric.charge, BatteryMetric.maximumCapacity, BatteryMetric.accessoryCharge:
+        case BatteryMetric.charge, BatteryMetric.maximumCapacity:
             (0 ... 1).contains(value)
         case BatteryMetric.state:
             BatteryState(rawValue: Int(value)) != nil && value.rounded() == value
         case BatteryMetric.health:
             BatteryHealth(rawValue: Int(value)) != nil && value.rounded() == value
-        case BatteryMetric.supply:
-            PowerSupply(rawValue: Int(value)) != nil && value.rounded() == value
-        case BatteryMetric.lowPowerMode:
-            LowPowerMode(rawValue: Int(value)) != nil && value.rounded() == value
-        case BatteryMetric.timeToEmpty, BatteryMetric.timeToFull, BatteryMetric.voltage:
+        case BatteryMetric.timeToEmpty, BatteryMetric.timeToFull:
             value >= 0
-        case BatteryMetric.adapterPower:
+        case BatteryMetric.voltage:
             value > 0
         case BatteryMetric.current:
             value.isFinite

@@ -77,9 +77,9 @@ enum BatteryFixtures {
         ])
     }
 
-    /// An accessory in the power source list. No accessory was connected to the Mac the other fixtures follow, so the
-    /// type and transport are made up: the header documents only internal batteries and UPSs.
-    static var accessory: [String: Any] {
+    /// A source of a type the header does not document. The documented call lists no accessories on the Mac the other
+    /// fixtures follow; this one is made up, to show that such a source is ignored.
+    static var otherType: [String: Any] {
         [
             "Current Capacity": 64,
             "Is Present": true,

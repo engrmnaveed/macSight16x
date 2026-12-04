@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Whether Low Power Mode is on: the value of the `battery.lowpowermode` metric.
+/// Whether Low Power Mode is on: the value of the `power.lowpowermode` metric.
 public enum LowPowerMode: Int, Sendable, Codable, Hashable, CaseIterable {
     /// Low Power Mode is off.
     case disabled = 0

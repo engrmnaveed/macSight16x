@@ -5,7 +5,7 @@ import SightCore
 @testable import SightVitals
 import Testing
 
-struct PowerAdapterFactsTests {
+struct PowerFactsTests {
     @Test func `an adapter's documented keys are read, in watts and amperes`() {
         let adapter = PowerAdapterFacts(BatteryFixtures.values(BatteryFixtures.adapter))
         #expect(adapter.ratedPower == .known(65))
@@ -23,14 +23,14 @@ struct PowerAdapterFactsTests {
     }
 
     @Test func `facts say whether there is a battery, and code and decode`() throws {
-        let laptop = BatteryFacts(BatteryFixtures.snapshot([BatteryFixtures.full]))
-        let desktop = BatteryFacts(BatteryFixtures.snapshot([], adapter: nil))
+        let laptop = PowerFacts(BatteryFixtures.snapshot([BatteryFixtures.full]))
+        let desktop = PowerFacts(BatteryFixtures.snapshot([], adapter: nil))
         #expect(laptop.hasBattery)
         #expect(laptop.adapter?.ratedPower == .known(65))
         #expect(!desktop.hasBattery)
         #expect(desktop.adapter == nil)
         for facts in [laptop, desktop] {
-            let decoded = try JSONDecoder().decode(BatteryFacts.self, from: JSONEncoder().encode(facts))
+            let decoded = try JSONDecoder().decode(PowerFacts.self, from: JSONEncoder().encode(facts))
             #expect(decoded == facts)
         }
     }

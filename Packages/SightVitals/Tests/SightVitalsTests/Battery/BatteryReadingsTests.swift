@@ -20,13 +20,6 @@ struct BatteryReadingsTests {
             }
         }
 
-        var providing: String {
-            switch self {
-            case .onBattery, .estimatingEmpty: "Battery Power"
-            default: "AC Power"
-            }
-        }
-
         var state: BatteryState {
             switch self {
             case .onBattery, .estimatingEmpty: .onBattery
@@ -68,6 +61,10 @@ struct BatteryReadingsTests {
         return readings
     }
 
+    static func readings(of battery: [String: Any]) -> MetricReadings {
+        readings(BatteryFixtures.snapshot([battery]))
+    }
+
     static func reading(_ name: MetricName, in readings: MetricReadings) -> Observed<Double>? {
         readings[MetricID(name)]
     }
@@ -76,12 +73,7 @@ struct BatteryReadingsTests {
 
     @Test(arguments: Case.allCases)
     func `each state reads its charge, state and times`(fixture: Case) {
-        let snapshot = BatteryFixtures.snapshot(
-            [fixture.dictionary],
-            providing: fixture.providing,
-            adapter: fixture.state == .onBattery ? nil : BatteryFixtures.adapter
-        )
-        let readings = Self.readings(snapshot)
+        let readings = Self.readings(of: fixture.dictionary)
         #expect(Self.reading(BatteryMetric.state, in: readings) == .known(Double(fixture.state.rawValue)))
         #expect(Self.reading(BatteryMetric.charge, in: readings) == .known(fixture.charge))
         #expect(Self.reading(BatteryMetric.timeToEmpty, in: readings) == fixture.timeToEmpty)
@@ -89,18 +81,15 @@ struct BatteryReadingsTests {
     }
 
     @Test func `still estimating is unknown, never zero`() {
-        let empty = Self.readings(BatteryFixtures.snapshot(
-            [BatteryFixtures.estimatingEmpty],
-            providing: "Battery Power"
-        ))
-        let full = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.estimatingFull]))
+        let empty = Self.readings(of: BatteryFixtures.estimatingEmpty)
+        let full = Self.readings(of: BatteryFixtures.estimatingFull)
         #expect(Self.reading(BatteryMetric.timeToEmpty, in: empty) == .unknown(.notReported))
         #expect(Self.reading(BatteryMetric.timeToFull, in: full) == .unknown(.notReported))
     }
 
     @Test func `a time that does not apply in this state is not reported, whatever the key says`() {
         // The real dictionary says zero for both times while full on the adapter; the header says neither is valid.
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.full]))
+        let readings = Self.readings(of: BatteryFixtures.full)
         #expect(Self.reading(BatteryMetric.timeToEmpty, in: readings) == .unknown(.notReported))
         #expect(Self.reading(BatteryMetric.timeToFull, in: readings) == .unknown(.notReported))
     }
@@ -112,61 +101,21 @@ struct BatteryReadingsTests {
         #expect(BatteryReadings.state(of: BatteryFixtures.battery(offLine)) == .unknown(.notReported))
     }
 
-    // MARK: - Adapter and supply
-
-    @Test func `an adapter connected and charging`() {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.charging]))
-        #expect(Self.reading(BatteryMetric.supply, in: readings) == .known(Double(PowerSupply.external.rawValue)))
-        #expect(Self.reading(BatteryMetric.adapterPower, in: readings) == .known(65))
-        #expect(Self.reading(BatteryMetric.state, in: readings) == .known(Double(BatteryState.charging.rawValue)))
-    }
-
-    @Test func `an adapter connected and not charging`() {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.notCharging]))
-        #expect(Self.reading(BatteryMetric.supply, in: readings) == .known(Double(PowerSupply.external.rawValue)))
-        #expect(Self.reading(BatteryMetric.adapterPower, in: readings) == .known(65))
-        #expect(Self.reading(BatteryMetric.state, in: readings) == .known(Double(BatteryState.notCharging.rawValue)))
-    }
-
-    @Test func `no adapter on battery power`() {
-        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.onBattery], providing: "Battery Power", adapter: nil)
-        let readings = Self.readings(snapshot)
-        #expect(Self.reading(BatteryMetric.supply, in: readings) == .known(Double(PowerSupply.battery.rawValue)))
-        #expect(Self.reading(BatteryMetric.adapterPower, in: readings) == .unknown(.notReported))
-    }
-
-    @Test func `an adapter that reports no rating has no power reading`() {
-        let snapshot = BatteryFixtures.snapshot(
-            [BatteryFixtures.full],
-            adapter: BatteryFixtures.adapter.without("Watts")
-        )
-        #expect(Self.reading(BatteryMetric.adapterPower, in: Self.readings(snapshot)) == .unknown(.notReported))
-    }
-
-    @Test func `an unknown supply is not reported`() {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.full], providing: nil))
-        #expect(Self.reading(BatteryMetric.supply, in: readings) == .unknown(.notReported))
-    }
-
-    @Test(arguments: [false, true])
-    func `low power mode is read as a state`(isOn: Bool) {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.full], lowPowerMode: isOn))
-        let expected: LowPowerMode = isOn ? .enabled : .disabled
-        #expect(Self.reading(BatteryMetric.lowPowerMode, in: readings) == .known(Double(expected.rawValue)))
+    @Test func `only the battery's own metrics are read`() {
+        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.everyKey, BatteryFixtures.ups]))
+        #expect(readings.keys.allSatisfy { $0.name.text.hasPrefix("battery.") && $0.instance == nil })
     }
 
     // MARK: - Missing and wrong keys
 
     @Test func `a missing capacity leaves the charge unknown and the rest as read`() {
-        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.onBattery.without("Current Capacity")])
-        let readings = Self.readings(snapshot)
+        let readings = Self.readings(of: BatteryFixtures.onBattery.without("Current Capacity"))
         #expect(Self.reading(BatteryMetric.charge, in: readings) == .unknown(.notReported))
         #expect(Self.reading(BatteryMetric.state, in: readings) == .known(Double(BatteryState.onBattery.rawValue)))
     }
 
     @Test func `a missing power source state leaves the state and both times unknown`() {
-        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.onBattery.without("Power Source State")])
-        let readings = Self.readings(snapshot)
+        let readings = Self.readings(of: BatteryFixtures.onBattery.without("Power Source State"))
         #expect(Self.reading(BatteryMetric.state, in: readings) == .unknown(.notReported))
         #expect(Self.reading(BatteryMetric.timeToEmpty, in: readings) == .unknown(.notReported))
         #expect(Self.reading(BatteryMetric.timeToFull, in: readings) == .unknown(.notReported))
@@ -179,22 +128,21 @@ struct BatteryReadingsTests {
 
     @Test func `values of the wrong type are not read`() {
         let wrong = BatteryFixtures.onBattery.with(["Current Capacity": "72", "Time to Empty": 254.5])
-        let readings = Self.readings(BatteryFixtures.snapshot([wrong]))
+        let readings = Self.readings(of: wrong)
         #expect(Self.reading(BatteryMetric.charge, in: readings) == .unknown(.notReported))
         #expect(Self.reading(BatteryMetric.timeToEmpty, in: readings) == .unknown(.notReported))
     }
 
     @Test(arguments: [(101, 100), (-1, 100), (50, 0)])
     func `a charge outside 0 to 1 is not reported`(current: Int, max: Int) {
-        let battery = BatteryFixtures.full.with(["Current Capacity": current, "Max Capacity": max])
-        let readings = Self.readings(BatteryFixtures.snapshot([battery]))
+        let readings = Self.readings(of: BatteryFixtures.full.with(["Current Capacity": current, "Max Capacity": max]))
         #expect(Self.reading(BatteryMetric.charge, in: readings) == .unknown(.notReported))
     }
 
     // MARK: - Keys only some batteries publish
 
     @Test func `voltage, current, health and maximum capacity where published`() {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.everyKey], providing: "Battery Power"))
+        let readings = Self.readings(of: BatteryFixtures.everyKey)
         #expect(Self.reading(BatteryMetric.voltage, in: readings) == .known(12.65))
         #expect(Self.reading(BatteryMetric.current, in: readings) == .known(-1.52))
         #expect(Self.reading(BatteryMetric.health, in: readings) == .known(Double(BatteryHealth.fair.rawValue)))
@@ -202,16 +150,21 @@ struct BatteryReadingsTests {
     }
 
     @Test func `none of them where not published`() {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.full]))
+        let readings = Self.readings(of: BatteryFixtures.full)
         #expect(Self.reading(BatteryMetric.voltage, in: readings) == nil)
         #expect(Self.reading(BatteryMetric.health, in: readings) == nil)
         #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == nil)
         #expect(Self.reading(BatteryMetric.current, in: readings) == .known(0))
     }
 
+    @Test(arguments: [0, -1])
+    func `a voltage that is not above zero is not reported`(millivolts: Int) {
+        let readings = Self.readings(of: BatteryFixtures.everyKey.with(["Voltage": millivolts]))
+        #expect(Self.reading(BatteryMetric.voltage, in: readings) == .unknown(.notReported))
+    }
+
     @Test func `a maximum capacity above the design capacity reads as the whole of it`() {
-        let battery = BatteryFixtures.everyKey.with(["Nominal Capacity": 5100])
-        let readings = Self.readings(BatteryFixtures.snapshot([battery]))
+        let readings = Self.readings(of: BatteryFixtures.everyKey.with(["Nominal Capacity": 5100]))
         #expect(Self.reading(BatteryMetric.maximumCapacity, in: readings) == .known(1))
     }
 
@@ -230,48 +183,27 @@ struct BatteryReadingsTests {
         #expect(Self.reading(BatteryMetric.health, in: readings) == nil)
     }
 
-    // MARK: - Accessories and the list
+    // MARK: - Finding the battery
 
-    @Test func `an accessory in the list reads its charge under its own name`() {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.full, BatteryFixtures.accessory]))
-        let mouse = MetricID(BatteryMetric.accessoryCharge, instance: .named(ObservedString("Example Mouse")))
-        #expect(readings[mouse] == .known(0.64))
-        // The Mac's own figures stay the battery's, not the accessory's.
-        #expect(Self.reading(BatteryMetric.charge, in: readings) == .known(1))
-    }
-
-    @Test func `a UPS in the list is read like an accessory`() {
-        let readings = Self.readings(BatteryFixtures.snapshot([BatteryFixtures.full, BatteryFixtures.ups]))
-        let ups = MetricID(BatteryMetric.accessoryCharge, instance: .named(ObservedString("Example UPS")))
-        #expect(readings[ups] == .known(0.9))
-    }
-
-    @Test func `accessories that are absent, unnamed or named twice`() {
-        let snapshot = BatteryFixtures.snapshot([
-            BatteryFixtures.accessory,
-            BatteryFixtures.accessory.with(["Current Capacity": 10]),
-            BatteryFixtures.accessory.with(["Name": "Gone", "Is Present": false]),
-            BatteryFixtures.accessory.without("Name"),
-            BatteryFixtures.full,
-        ])
-        let readings = Self.readings(snapshot)
-        let accessories = readings.filter { $0.key.name == BatteryMetric.accessoryCharge }
-        #expect(accessories.count == 1)
-        #expect(accessories.first?.value == .known(0.64))
-    }
-
-    @Test func `a battery marked absent, or a list without one, reads nothing`() {
+    @Test func `a battery marked absent, one with no type, or a list without one, reads nothing`() {
         let absent = BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
+        let untyped = BatteryFixtures.snapshot([BatteryFixtures.full.without("Type")])
         let upsOnly = BatteryFixtures.snapshot([BatteryFixtures.ups], adapter: nil)
-        let empty = BatteryFixtures.snapshot([], providing: "AC Power", adapter: nil)
-        for snapshot in [absent, upsOnly, empty] {
+        let empty = BatteryFixtures.snapshot([], adapter: nil)
+        for snapshot in [absent, untyped, upsOnly, empty] {
             #expect(snapshot.battery == nil)
             #expect(BatteryReadings.readings(from: snapshot, coverage: [BatteryMetric.charge: .exact]).isEmpty)
         }
     }
 
+    @Test func `an entry with no type is never taken for anything`() {
+        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.full.without("Type"), BatteryFixtures.otherType])
+        #expect(snapshot.battery == nil)
+        #expect(snapshot.upsSources.isEmpty)
+    }
+
     @Test func `the battery is found wherever it is in the list`() {
-        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.accessory, BatteryFixtures.charging])
-        #expect(Self.reading(BatteryMetric.charge, in: Self.readings(snapshot)) == .known(0.41))
+        let list = [BatteryFixtures.otherType, BatteryFixtures.ups, BatteryFixtures.charging]
+        #expect(Self.reading(BatteryMetric.charge, in: Self.readings(BatteryFixtures.snapshot(list))) == .known(0.41))
     }
 }

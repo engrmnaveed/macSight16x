@@ -5,8 +5,8 @@ import SightCore
 @testable import SightVitals
 import Testing
 
-/// Measures one read of this Mac's power sources, and compares the readings with `pmset -g batt` taken right after.
-/// It reads this Mac and needs a battery, so it runs only when asked for:
+/// Measures one read of each power source on this Mac, and compares the battery's readings with `pmset -g batt` taken
+/// right after. It reads this Mac and needs a battery, so it runs only when asked for:
 ///
 ///     SIGHT_MEASURE=battery swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightVitals --filter BatterySourceCostTests
@@ -21,26 +21,17 @@ struct BatterySourceCostTests {
         _ = PowerSourcesReader.read()
         let reader = try Self.measure { _ = PowerSourcesReader.read() }
 
-        let source = BatterySource()
-        _ = await source.capabilities()
-        let before = try CostRun.Usage.now()
-        let start = ContinuousClock.now
-        for _ in 0 ..< Self.reads {
-            _ = try await source.sample(context: Self.context)
-        }
-        let after = try CostRun.Usage.now()
-        let sampled = (
-            cpu: (after.cpuSeconds - before.cpuSeconds) / Double(Self.reads),
-            wall: start.duration(to: .now) / .seconds(1) / Double(Self.reads)
-        )
+        let battery = try await Self.measure(BatterySource())
+        let power = try await Self.measure(PowerSource())
 
-        print("Battery source cost: \(Self.reads) reads in a row, this process only")
+        print("Battery and power source cost: \(Self.reads) reads in a row, this process only")
         print("| Path | CPU per read | Wall time per read | Share of one core at 1 s | at 5 s | at 60 s |")
         print("|---|---|---|---|---|---|")
         print(Self.row("Reader alone", reader))
-        print(Self.row("Source, sample(context:)", sampled))
+        print(Self.row("Battery source, sample(context:)", battery))
+        print(Self.row("Power source, sample(context:)", power))
         // Well under a tenth of NFR-1's budget for the whole app, even at one read a second.
-        #expect(sampled.cpu < 0.001)
+        #expect(battery.cpu + power.cpu < 0.001)
     }
 
     @Test func `readings agree with pmset at the same moment`() async throws {
@@ -77,11 +68,28 @@ struct BatterySourceCostTests {
             #expect(state == Self.expectedState(pmset.state))
             if let time {
                 #expect(Self.clock(minutes: time) == pmset.time)
+            } else if let shown = pmset.time {
+                // The one documented difference: full on the adapter, pmset prints 0:00 where no time applies.
+                #expect(shown == "0:00" && state == .full, "pmset shows \(shown) and the source shows no time")
             }
         }
     }
 
     // MARK: - Measuring
+
+    static func measure(_ source: some MetricSource) async throws -> (cpu: Double, wall: Double) {
+        _ = await source.capabilities()
+        let before = try CostRun.Usage.now()
+        let start = ContinuousClock.now
+        for _ in 0 ..< reads {
+            _ = try await source.sample(context: context)
+        }
+        let after = try CostRun.Usage.now()
+        return (
+            cpu: (after.cpuSeconds - before.cpuSeconds) / Double(reads),
+            wall: start.duration(to: .now) / .seconds(1) / Double(reads)
+        )
+    }
 
     static func measure(_ read: () -> Void) throws -> (cpu: Double, wall: Double) {
         let before = try CostRun.Usage.now()
