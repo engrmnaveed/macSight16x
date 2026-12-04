@@ -12,41 +12,64 @@ struct MemorySourceTests {
         isContinuous: false
     )
 
-    static func failing() throws(MemoryReadFailure) -> MemorySnapshot {
-        throw .vmStatistics(5)
+    /// A source whose reads give these results, with this pressure level.
+    static func source(
+        read: @escaping @Sendable () throws(MemoryReadFailure) -> MemorySnapshot = { MemoryFixtures.typical },
+        physicalMemory: @escaping @Sendable () throws(MemoryReadFailure) -> UInt64 = { MemoryFixtures.physicalMemory },
+        pressure: Observed<MemoryPressure> = .unknown(.notReported)
+    ) -> MemorySource {
+        MemorySource(read: read, physicalMemory: physicalMemory, pressure: { pressure })
     }
 
     // MARK: - With fixtures
 
     @Test func `a source that can read covers every metric exactly, on the standard rule`() async {
-        let source = MemorySource(read: { MemoryFixtures.typical }, pressure: { .unknown(.notReported) })
-        let capabilities = await source.capabilities()
+        let capabilities = await Self.source().capabilities()
         #expect(capabilities.isAvailable)
         #expect(capabilities.rule == .standard)
         #expect(Set(capabilities.coverage.keys) == Set(MemoryMetric.all))
         #expect(capabilities.coverage.values.allSatisfy { $0 == .exact })
     }
 
-    @Test func `a source whose page counts cannot be read is unavailable`() async {
-        let source = MemorySource(read: Self.failing, pressure: { .unknown(.notReported) })
+    @Test func `a kernel without the page counts the source reads makes it unavailable`() async {
+        let source = Self.source(read: { () throws(MemoryReadFailure) in throw .fieldsMissing })
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+        await #expect(throws: SampleFailure.unavailable(.interfaceMissing)) {
+            try await source.sample(context: Self.context)
+        }
     }
 
-    @Test func `a failed read is one failed read`() async {
-        let source = MemorySource(read: Self.failing, pressure: { .known(.normal) })
+    @Test(arguments: [
+        MemoryReadFailure.vmStatistics(5),
+        .pageSize(5),
+        .physicalMemory(22),
+    ])
+    func `any other failure is one failed read, and the source stays available`(failure: MemoryReadFailure) async {
+        let source = Self.source(read: { () throws(MemoryReadFailure) in throw failure })
+        #expect(await source.capabilities().isAvailable)
         await #expect(throws: SampleFailure.readFailed) {
             try await source.sample(context: Self.context)
         }
     }
 
     @Test func `a read passes the snapshot and the latest pressure level to the formulas`() async throws {
-        let source = MemorySource(read: { MemoryFixtures.typical }, pressure: { .known(.warning) })
-        let readings = try await source.sample(context: Self.context)
+        let readings = try await Self.source(pressure: .known(.warning)).sample(context: Self.context)
         #expect(readings == MemoryFormulas.readings(from: MemoryFixtures.typical, pressure: .known(.warning)))
         #expect(readings[MetricID(MemoryMetric.pressure)] == .known(1))
     }
 
+    @Test func `the facts give the physical memory the reader gives`() {
+        #expect(Self.source().facts() == .known(MemoryFacts(physicalMemory: 17_179_869_184)))
+        let failing = Self.source(physicalMemory: { () throws(MemoryReadFailure) in throw .physicalMemory(22) })
+        #expect(failing.facts() == .unknown(.notReported))
+        let tooLarge = Self.source(physicalMemory: { UInt64.max })
+        #expect(tooLarge.facts() == .unknown(.notReported))
+    }
+
     @Test func `the read failure names its call and code for the log`() {
+        #expect(MemoryReadFailure.fieldsMissing.code == 0)
+        #expect(MemoryReadFailure.fieldsMissing.isInterfaceMissing)
+        #expect(!MemoryReadFailure.vmStatistics(5).isInterfaceMissing)
         #expect(MemoryReadFailure.vmStatistics(5).code == 5)
         #expect(MemoryReadFailure.pageSize(4).code == 4)
         #expect(MemoryReadFailure.physicalMemory(22).code == 22)
@@ -100,7 +123,12 @@ struct MemorySourceTests {
     }
 
     @Test func `this Mac's snapshot holds what the headers promise`() throws {
-        let snapshot = try MemoryReader.snapshot()
+        let reader = MemoryReader()
+        let snapshot = try reader.snapshot()
+        #expect(try reader.constants() == MemoryReader.Constants(
+            pageSize: snapshot.pageSize,
+            physicalMemory: snapshot.physicalMemory
+        ))
         #expect(snapshot.pageSize > 0 && snapshot.pageSize & (snapshot.pageSize - 1) == 0, "a power of two")
         #expect(snapshot.physicalMemory > 0)
         // `mach/vm_statistics.h`: speculative pages are already counted in `free_count`.

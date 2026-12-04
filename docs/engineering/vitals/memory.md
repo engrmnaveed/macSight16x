@@ -29,13 +29,14 @@ Every call is declared in a public header of the macOS SDK. Nothing undocumented
 
 | Call | Header | Gives |
 |---|---|---|
+| `mach_host_self` | `mach/mach_init.h` | The host port the two calls below take. Taken once for the process |
 | `host_statistics64(host, HOST_VM_INFO64, …)` | `mach/mach_host.h`; the structure `vm_statistics64` in `mach/vm_statistics.h` | Page counts: `free_count`, `speculative_count`, `wire_count`, `internal_page_count`, `external_page_count`, `purgeable_count`, `compressor_page_count` |
-| `host_page_size` | `mach/mach_host.h` | The size of the pages those counts are in (16,384 bytes here) |
-| `sysctl` with `CTL_HW`, `HW_MEMSIZE` (`hw.memsize`) | `sys/sysctl.h`; `sysctl(3)` | Physical memory in bytes |
+| `host_page_size` | `mach/mach_init.h` | The size of the pages those counts are in (16,384 bytes here). Read once |
+| `sysctl` with `CTL_HW`, `HW_MEMSIZE` (`hw.memsize`) | `sys/sysctl.h`; `sysctl(3)` | Physical memory in bytes. Read once |
 | `sysctl` with `CTL_VM`, `VM_SWAPUSAGE` (`vm.swapusage`) | `sys/sysctl.h`, `struct xsw_usage` | Swap total and used, in bytes |
 | `DispatchSource.makeMemoryPressureSource` | `dispatch/source.h`, `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE` | Changes of the pressure level |
 
-The fields the source reads were all in revision 1 of `vm_statistics64`. The reader asks for the whole structure the SDK declares, and fails the read if the kernel fills fewer words than reach `internal_page_count`.
+The fields the source reads were all in revision 1 of `vm_statistics64`. The reader asks for the whole structure the SDK declares. If the kernel fills fewer words than reach `internal_page_count`, the interface is missing and the source reports itself unavailable; any other failed call is one failed read, and the source stays available. The page size and physical memory do not change while the Mac runs, so the reader reads them on the first read and keeps them.
 
 ## 3. Formulas
 
@@ -43,7 +44,7 @@ With `p` the page size and `P` physical memory in bytes:
 
 | Metric | Formula |
 |---|---|
-| used | `P − (free_count + external_page_count) × p` |
+| used | `P − (free_count − speculative_count + external_page_count) × p` |
 | app | `(internal_page_count − purgeable_count) × p` |
 | wired | `wire_count × p` |
 | compressed | `compressor_page_count × p` |
@@ -57,24 +58,27 @@ A figure whose formula would go below zero or overflow is `.unknown(.notReported
 How the parts relate:
 
 - **App and cached** split the anonymous and file-backed pages between them: `app + cached = (internal_page_count + external_page_count) × p`.
-- **Used, free and cached** together are physical memory, less speculative pages, plus purgeable pages: purgeable pages are in both used and cached, as Activity Monitor counts them (its "Memory Used" and "Cached Files", with the free pages, add up to more than its "Physical Memory" by about the purgeable amount).
-- **Used is more than app, wired and compressed together.** `used − (app + wired + compressed)` is the physical memory in none of the page lists the structure counts, plus purgeable pages, less speculative pages. The rest of this section is about that difference.
+- **Used, free and cached** together are physical memory plus purgeable pages: purgeable pages are in both used and cached, as Activity Monitor counts them (its "Memory Used" and "Cached Files", with the free pages, add up to more than its "Physical Memory" by about the purgeable amount). Speculative pages are in cached only.
+- **Used is not app, wired and compressed together.** `used − (app + wired + compressed)` is the physical memory in none of the page lists the structure counts, plus purgeable pages. Both were positive on this Mac, but no header promises that the page lists never add up to more than physical memory, so **a screen must not assume the difference is zero or more**. The rest of this section is about that difference.
+
+Speculative pages are counted twice in the structure: `mach/vm_statistics.h` says they are inside `free_count`, and on this Mac `internal_page_count + external_page_count` equalled the active, inactive and speculative pages together in every read, so they are inside `external_page_count` too. Used takes them out once, through free pages (§3.1).
 
 ### 3.1 Which "used"
 
-The ticket gave "memory used is app memory plus wired plus compressed", and said to follow Activity Monitor where definitions differ. On this Mac they differ. Activity Monitor's "Memory Used" was 2.1 to 2.4% of physical memory above the sum of its own App Memory, Wired Memory and Compressed figures, in all three samples (§4). The formula in §3 matched it within 0.04 percentage points; app plus wired plus compressed would have read 2.2 to 2.6 points low, outside the ticket's 2% tolerance. So `memory.used` follows Activity Monitor.
+The ticket gave "memory used is app memory plus wired plus compressed", and said to follow Activity Monitor where definitions differ. On this Mac they differ. Activity Monitor's "Memory Used" was 2.1 to 2.4% of physical memory above the sum of its own App Memory, Wired Memory and Compressed figures, in all three samples (§4). The formula in §3 matched it to the hundredth of a point in sample B, the sample with its speculative count recorded (the earlier formula below: within 0.04 points in samples A and B); app plus wired plus compressed would have read 2.2 to 2.6 points low, outside the ticket's 2% tolerance. So `memory.used` follows Activity Monitor.
+
+An earlier version of the formula, `P − (free_count + external_page_count) × p`, took speculative pages out twice. With few speculative pages the two versions differ by a few hundredths of a point, less than the spread between Activity Monitor and the source. The formula takes them out once because the structure counts them twice (above), and sample B fits that: the earlier formula read 0.02 points low there, with speculative pages at 0.02%. It is **not yet settled against Activity Monitor**: a sample with many speculative pages (read ahead from large files with `F_RDADVISE`, without being used, about 1% of physical memory) was prepared, but the Mac's screen was locked and Activity Monitor could not be read (§7).
 
 What the difference is made of, on this Mac:
 
 | Part | Share of physical memory | Note |
 |---|---|---|
-| Pages in none of the counted lists | 1.87% | The same in every sample: physical memory less free, active, inactive, wired and compressor pages |
+| Pages in none of the counted lists | 1.87% | The same in every read: physical memory less free, active, inactive, wired and compressor pages |
 | Purgeable pages | 0.31 to 0.60% | Counted in used, and again in cached |
-| Less speculative pages | −0.02 to −0.20% | Already inside `free_count` |
 
 What the uncounted pages hold is not documented. This Mac reports memory-tagging storage in the newer fields of the structure (3.1% of physical memory set aside for it, of which 0.4% held tags); that accounts for part of it at most. Whether Activity Monitor on earlier macOS versions showed "Memory Used" equal to the three parts was not checked here.
 
-For screens: the A7b memory dropdown draws app, wired and compressed, with "the rest available". With this definition, used is more than those three parts, so a screen that shows both needs a fourth part or wording for it.
+For screens: the A7b memory dropdown draws app, wired and compressed, with "the rest available". Used is not those three parts together, so a screen that shows both has to show or word the difference, and must not assume it is zero or more. How A7b does it is decided in that screen's ticket.
 
 ### 3.2 Free
 
@@ -82,67 +86,95 @@ Activity Monitor does not show free memory, so free follows `vm_stat`, whose "Pa
 
 ### 3.3 Pressure
 
-The documented route is the dispatch memory-pressure source. It reports **changes** only: the header says the condition "has returned to normal", "has changed to warning", "has changed to critical". No public header or Apple document gives the level at the moment the source starts, so `memory.pressure` is `.unknown(.notReported)` until the level first changes after the source is made. On a Mac that stays at normal, that can be for as long as the app runs (§6).
+The documented route is the dispatch memory-pressure source. It reports **changes** only: the header says the condition "has returned to normal", "has changed to warning", "has changed to critical". No public header or Apple document gives the level at the moment the source starts, so `memory.pressure` is `.unknown(.notReported)` until the level first changes after the source is made. On a Mac that stays at normal, that can be for as long as the app runs (§6, §7).
 
 - The watcher lives as long as the `MemorySource`. Its handler runs on a shared utility queue and only stores the level under a lock; a read takes the latest level.
 - A source joins every event since its handler last ran into one mask. A mask with more than one level means the level changed more than once and the order is lost: the level is unknown until the next event. Never the worse of the two, never the last bit.
 
 ## 4. Compared with the system
 
-Two paired samples, taken while the Mac was busy with other work. Each pair is Activity Monitor's Memory tab, read from a screenshot, and the formulas of §3 run on fresh counters within the same second. Activity Monitor updates on its own schedule, so its figures can be a few seconds older. Figures are shares of physical memory, so the Mac's memory size is left out, as in spike S2; Activity Monitor shows two decimals of a gigabyte, about 0.02 points here.
+Paired samples, taken while the Mac was busy with other work. Each pair is Activity Monitor's Memory tab, read from a screenshot, and the formulas of §3 run on fresh counters within the same second. Activity Monitor updates on its own schedule, so its figures can be a few seconds older. Figures are shares of physical memory, so the Mac's memory size is left out, as in spike S2.
 
 | Figure | Activity Monitor (A) | Source (A) | Difference | Activity Monitor (B) | Source (B) | Difference |
 |---|---|---|---|---|---|---|
-| Memory Used | 85.10% | 85.06% | −0.04 | 85.19% | 85.17% | −0.02 |
+| Memory Used | 85.10% | — | — | 85.19% | 85.19% | 0.00 |
 | App Memory | 41.83% | 41.90% | +0.07 | 42.48% | 42.38% | −0.10 |
 | Wired Memory | 13.04% | 12.87% | −0.17 | 12.88% | 12.89% | +0.01 |
 | Compressed | 27.94% | 27.93% | −0.01 | 27.75% | 27.75% | 0.00 |
 | Cached Files | 14.81% | 14.92% | +0.11 | 14.58% | 14.67% | +0.09 |
 | Swap Used | 11.60% | 11.61% | +0.01 | 11.60% | 11.61% | +0.01 |
-| *App + wired + compressed, for comparison* | | *82.70%* | *−2.40* | | *83.02%* | *−2.17* |
+| *Speculative pages* | | *not recorded* | | | *0.02%* | |
+| *Used, earlier formula (§3.1)* | | *85.06%* | *−0.04* | | *85.17%* | *−0.02* |
+| *App + wired + compressed* | | *82.70%* | *−2.40* | | *83.02%* | *−2.17* |
 
-The largest difference in the four figures the ticket names is 0.17 points (wired, sample A), against a tolerance of 2. Cached files read about 0.1 points above Activity Monitor in both samples; the cause was not found, and it is inside the tolerance. A third pair, taken first and without the formula for used, agreed on app, wired, compressed and cached within 0.25 points; there app plus wired plus compressed was 2.63 points below Activity Monitor's "Memory Used".
+The speculative count was not recorded for sample A, so its used under the formula of §3 is not known; the earlier formula read 0.04 points low there. The largest difference in the four figures the ticket names is 0.17 points (wired, sample A), against a tolerance of 2. Cached files read about 0.1 points above Activity Monitor in samples A and B; the cause was not found, and it is inside the tolerance. A first pair, taken before any of these, agreed on app, wired, compressed and cached within 0.25 points; there app plus wired plus compressed was 2.63 points below Activity Monitor's "Memory Used".
 
 The other tools, run in the same second as the source:
 
 - **`vm_stat`**: its "Pages free" was 37,983 against `free_count − speculative_count` = 37,986 a moment earlier. Its "Pages wired down", "File-backed pages", "Anonymous pages" and "Pages occupied by compressor" are the same counters as `wire_count`, `external_page_count`, `internal_page_count` and `compressor_page_count`, and agreed to within the change between two calls.
-- **`sysctl vm.swapusage`**: the same structure the source reads; used and total equal to the byte. Activity Monitor's "Swap Used" matched (5,704.81 MB is 5.57 GB in binary units).
+- **`sysctl vm.swapusage`**: the same structure the source reads; used and total equal to the byte. Activity Monitor's "Swap Used" matched it to its two decimals.
 - **`memory_pressure`**, run without `sudo`: prints page counts and "System-wide memory free percentage" (58 to 60% here), not the pressure level. Activity Monitor's graph was green throughout. The source reported pressure as unknown, as designed, because the level did not change during the samples.
 
 ## 5. Cost
 
-One read of `sample(context:)` makes four system calls (`host_page_size`, `sysctl` twice, `host_statistics64`) and applies the formulas. Measured with the release build (`MemoryCostTests`): 60 reads one second apart, as the sampler reads a watched source, each timed on the wall clock (`ContinuousClock`) and in the calling thread's CPU time (`clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)`).
+The first read takes the page size and physical memory (`host_page_size`, one `sysctl`) and keeps them. Every read makes two system calls (`host_statistics64` and one `sysctl` for swap) and applies the formulas. Measured with the release build (`MemoryCostTests`): 60 reads one second apart, as the sampler reads a watched source, each timed on the wall clock (`ContinuousClock`) and in the calling thread's CPU time (`clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)`).
 
 | Call | Calls | Mean wall time | Median | 99th percentile | Mean CPU time |
 |---|---|---|---|---|---|
-| Reader, one call a second (fresh) | 60 | 13.2 µs | 13.0 µs | 27.1 µs | 14.8 µs |
-| Reader, back to back (mostly cached, below) | 20,000 | 1.2 µs | 1.2 µs | 1.5 µs | 1.3 µs |
-| Formulas alone | 20,000 | 0.45 µs | 0.29 µs | 0.38 µs | 0.44 µs |
-| Physical memory alone (`facts()`) | 20,000 | 0.40 µs | 0.25 µs | 0.42 µs | 0.39 µs |
+| Reader, one call a second | 60 | 20.2 µs | 20.5 µs | 31.6 µs | 23.5 µs |
+| Reader, back to back (mostly the kernel's cached answer) | 20,000 | 0.87 µs | 0.88 µs | 1.08 µs | 1.01 µs |
+| Formulas alone | 20,000 | 0.33 µs | 0.33 µs | 0.42 µs | 0.47 µs |
+| `facts()` | 20,000 | 0.04 µs | 0.04 µs | 0.04 µs | 0.17 µs |
 
-That is 0.0015% of one core at one read a second and 0.0003% at one every five seconds. Nothing in a read blocks, so it runs where it is called, on the cooperative pool.
+That is 0.0024% of one core at one read a second and 0.0005% at one every five seconds. An earlier run the same day, with the page size and physical memory read every time, measured a median of 13 µs for the spaced reads; the spread between runs is larger than what the two saved calls cost. Nothing in a read blocks, so it runs where it is called, on the cooperative pool.
 
-**The kernel caches `host_statistics64` for frequent callers.** Back to back, 20 calls with fresh memory touched between them returned the same figures every time. Called every 100 ms, two answers were fresh in the first second, then the same figures until the second ended. Called once a second, all 60 answers were fresh. This matches the rate limit in the open-source XNU kernel for processes that are not part of the system, which no header or Apple document describes. In that source the allowance is per process and shared with `host_statistics` for CPU load, so another part of the app calling either in the same second could get a cached answer. That sharing was read from the source, not measured. At one read a second this source stays inside the allowance.
+### 5.1 The kernel's cache
 
-To reproduce (about a minute; `SIGHT_MEASURE_SECONDS` changes the number of spaced reads):
+The kernel keeps one cached answer to `host_statistics64(HOST_VM_INFO64)` **for all processes**, and hands it out when the call is made often, by this process or by any other. No header or Apple document describes this; it was measured here with two ordinary processes:
+
+| This process reads | Another process meanwhile | Reads that differed from the read before | Age of the answers |
+|---|---|---|---|
+| every 300 ms | nothing | 25 of 25 | — |
+| every 300 ms | calls the same function 200 times a second | 8 of 25 | median 0.44 s, up to 0.92 s |
+| every 300 ms | calls `host_statistics(HOST_CPU_LOAD_INFO)` 200 times a second | 24 of 25 | — |
+| every second | nothing | 30 of 30 | — |
+| every second | calls the same function 200 times a second | 30 of 30 | median 27 ms, up to 95 ms; 21 of 30 were answers the other process had already been given |
+
+The age of an answer is the time since the other process first received it. While the other process polled, a new answer appeared 4.5 to 5.6 times a second, with gaps of up to 1.0 s. Back to back, 20 calls from one process returned the same figures every time.
+
+So **another program polling this call can make the memory figures up to about a second old**, even at the sampler's one read a second; fresh answers are not guaranteed. A cached answer is still one consistent set of counts from one moment, so the figures stay consistent with each other. Calls for CPU load did not affect it.
+
+To reproduce the cost (about a minute; `SIGHT_MEASURE_SECONDS` changes the number of spaced reads):
 
 ```
 SIGHT_MEASURE=memory swift test -c release -Xswiftc -enable-testing \
     --package-path Packages/SightVitals --filter MemoryCostTests
 ```
 
-## 6. Left out, and why
+## 6. Needs a decision
+
+| What | Gives | Why it is not used |
+|---|---|---|
+| The sysctl `kern.memorystatus_vm_pressure_level` | The pressure level at any moment, readable without privileges: 1, 2 or 4 (normal, warning, critical, the same numbers as the dispatch flags). With it, `memory.pressure` would be known from the first read instead of from the first change | It is in no public header or Apple document, and whether undocumented interfaces may be used is not decided (spike S2 §7) |
+
+## 7. Verify
+
+- **A watcher started while the level is already warning or critical.** Whether the dispatch source then delivers an event at once, or only at the next change, was not tested: the level stayed normal here, and raising it on purpose needs a memory-hungry test on the test Mac. If no event comes, `memory.pressure` stays unknown through the whole of a high-pressure spell that began before the app started.
+- **Speculative pages inside `external_page_count`.** Seen in every read on this Mac (§3); no header says so. The formula for used depends on it.
+- **Used with many speculative pages, against Activity Monitor.** The pair that settles whether Activity Monitor takes speculative pages out of "Memory Used" once, as the formula does (§3.1). To take it: read large files that are not in memory ahead with `fcntl(F_RDADVISE)` until `vm_stat` shows speculative pages near 1% of physical memory, then read Activity Monitor and the source within the same second. Not taken because the screen was locked.
+
+## 8. Left out, and why
 
 | Left out | Why |
 |---|---|
-| The pressure level when the source starts | The only way found is the sysctl `kern.memorystatus_vm_pressure_level`, readable without privileges, which gives 1, 2 or 4 (normal, warning, critical, the same numbers as the dispatch flags). It is in no public header or Apple document, and whether undocumented interfaces may be used is not decided (spike S2 §7). With it, `memory.pressure` would be known from the first read instead of from the first change |
 | `kern.memorystatus_level` | What `memory_pressure` prints as "System-wide memory free percentage". Undocumented, and not asked for |
 | Top five consumers | VIT-2 asks for them, but per-process figures belong to the per-process sampler (M1-08) |
 | Page-in, swap-in and compression rates | Not asked for by VIT-2. The counters are in the same structure if a later ticket wants them |
 | Memory-tagging fields of `vm_statistics64` | Newer than the fields the source reads, and not asked for |
 
-## 7. Tests
+## 9. Tests
 
-- **Fixtures** (`MemoryFormulasTests`, `MemoryPressureTests`, `MemorySourceTests`), on made-up figures for a 16 GB Mac: each formula; how the parts add up; a missing swap figure; no swap set up (a known zero); each pressure level, and pressure not yet reported; an event naming several levels; counts that would go below zero or overflow; a failed read (`readFailed`) and a source that cannot read at all (`interfaceMissing`). Every set of readings goes through `contradictions(in:)`.
-- **This Mac** (`MemorySourceTests`): only what holds on any Mac. The source is available; every figure that is always counted is known and between zero and physical memory; app and free, when known, too; the share is between 0 and 1; swap used is not more than swap total; pressure, when known, is one of the three states; no contradictions.
+- **Fixtures** (`MemoryFormulasTests`, `MemoryPressureTests`, `MemorySourceTests`), on made-up figures for a 16 GB Mac: each formula; how the parts add up; speculative pages leaving used once; a missing swap figure; no swap set up (a known zero); each pressure level, and pressure not yet reported; an event naming several levels; counts that would go below zero or overflow; a kernel without the fields (`interfaceMissing`) and any other failed call (`readFailed`, source still available); physical memory through the injected reader. Every set of readings goes through `contradictions(in:)`.
+- **Field mapping** (`MemoryReaderTests`): a `vm_statistics64` with a different number in every word, so each count is shown to come from its own field.
+- **This Mac** (`MemorySourceTests`): only what holds on any Mac. The source is available; every figure that is always counted is known and between zero and physical memory; app and free, when known, too; the share is between 0 and 1; swap used is not more than swap total; pressure, when known, is one of the three states; no contradictions; the reader keeps the constants it read.
 - **Cost** (`MemoryCostTests`): runs only when asked for, as above.
