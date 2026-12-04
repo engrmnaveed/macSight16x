@@ -21,7 +21,8 @@ struct VitalsSamplerStuckReadTests {
         let reader = OffPoolReader(label: "test", patience: Self.patient)
         let held = OffPoolSource("held", reader: reader, stuck: stuck)
         var run = await SamplerRun.start([CountingSource("cpu"), held], watched: ["cpu", "held"], clock: clock)
-        #expect(await run.next(3).last == run.sampled("cpu", at: 0, value: 1))
+        // The two sources answer in no fixed order, and each is read as soon as it has answered.
+        #expect(await run.next(3).contains(run.sampled("cpu", at: 0, value: 1)))
         await stuck.untilStarted()
 
         // The other source keeps its schedule while the read is stuck.

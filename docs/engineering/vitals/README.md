@@ -42,6 +42,11 @@ These were settled when the first five sources were reviewed together (`../../de
 12. Names the system reports (a volume, an interface, a UPS) are observed data: they are carried as observed strings and print redacted. Addresses are facts kept apart from metrics, and print redacted too.
 13. Nothing that identifies the Mac a figure was measured on goes into fixtures, notes or commit messages: no serial numbers, UUIDs, addresses, or host, user, volume or network names. Figures are given as shares where an absolute figure would say more than it needs to.
 
+**Coverage that changes while running**
+
+14. A source reports its coverage when it is asked, and holds its readings to the table it last reported: a key that appears later is left out until the source has been asked again. A source whose coverage can change keeps the `SourceRequests` the sampler hands it in `connect(_:)` and calls `capabilitiesChanged()` when a read shows more than its table (`../architecture.md` §6.1). It declares `connect(_:)` as `async`. The sampler drops any reading the applied table does not allow, but a source does not lean on that: its own tests still run its readings through `contradictions(in:)`.
+15. What a single look cannot settle is left to the reads. The sampler asks a source whose last read failed for its capabilities every minute, so `capabilities()` must not conclude from one odd snapshot what `sample(context:)` would count as one failed read ([battery.md](battery.md) §1).
+
 ## Left out until a decision
 
 The project has not yet decided whether Sight may read undocumented, read-only interfaces (spike S2, report §7). Until it does, these are not read, and the screens that would show them show nothing:
@@ -68,3 +73,7 @@ Measured while building the sources, on macOS 27.2 and Apple silicon. Each is a 
 - **`proc_pid_rusage` gives CPU times in Mach time units**, 125/3 ns each on Apple silicon; the header gives no unit. Its disk write counter counts a write when the process makes it, its read counter only reads that reach storage. ([processes.md](processes.md))
 - **`top`'s second sample covers less time than it reports**: a busy loop read 85.8% there and 99.6% from the third sample on. A comparison with `top` uses its third sample. ([processes.md](processes.md))
 - **The CPU tick counters fall short of the wall clock.** Summed over every core, `host_processor_info`'s ticks were fewer than 100 a second a core in every 2-second interval measured: by up to 0.006 of a core a core on a quiet Mac and 0.017 under a load that switched every 10 ms. Why is not known. A figure that compares ticks with an exact time reads low by that much. ([processes.md](processes.md) §4.3)
+
+## To verify on the test Mac
+
+- **Waking from sleep is seen as a late wakeup** (M1-20). After a wakeup that comes more than five seconds late, the sampler asks every source again what it can tell (`../architecture.md` §6.2). The reasoning is that the app's clock, `ContinuousClock`, keeps counting while the Mac sleeps, so the wakeup that fell due during the sleep arrives late by about the length of the sleep. This is tested on a manual clock only: the Mac the sampler was built on is never put to sleep. **Verify** by letting the test Mac sleep for a minute while Sight runs: the vitals log should carry one line saying how late the wakeup came and that every source is asked, each source should have a `notRunning` gap over the sleep, and a source whose answer is different after the sleep should publish new capabilities without a restart. A sleep shorter than five seconds should log nothing.
