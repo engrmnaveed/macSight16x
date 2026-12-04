@@ -20,9 +20,14 @@ final class ScriptedPowerSources: Sendable {
         state.withLock { $0.reads }
     }
 
-    /// Reads through this script.
+    /// Reads through this script, on a reader of its own.
     var read: PowerSourcesRead {
-        PowerSourcesRead(read: { self.next() }, pause: .zero)
+        read(pause: .zero)
+    }
+
+    /// Reads through this script, on a reader of its own, waiting `pause` between attempts.
+    func read(pause: Duration) -> PowerSourcesRead {
+        PowerSourcesRead(read: { self.next() }, pause: pause)
     }
 
     private func next() -> PowerSourcesSnapshot? {

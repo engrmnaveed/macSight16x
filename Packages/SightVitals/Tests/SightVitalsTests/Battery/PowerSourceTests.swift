@@ -55,7 +55,7 @@ struct PowerSourceTests {
     }
 
     @Test func `a cancelled request reports the source available with what every Mac gives`() async throws {
-        let source = Self.source(ScriptedPowerSources(nil, BatteryFixtures.snapshot([BatteryFixtures.charging])))
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([BatteryFixtures.charging])))
         let capabilities = await inCancelledTask { await source.capabilities() }
         #expect(capabilities == SourceCapabilities(coverage: PowerCoverage.promised, rule: PowerSourcesRead.rule))
         let readings = try await source.sample(context: Self.context)

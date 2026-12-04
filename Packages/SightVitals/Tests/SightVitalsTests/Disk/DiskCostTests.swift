@@ -16,7 +16,6 @@ import Testing
 /// size into a temporary folder it creates, reads it back, and prints the disk activity source's rates each second,
 /// to set beside `iostat -d -w 1` run at the same time; it removes the folder when done. `SIGHT_MEASURE_MEGABYTES`
 /// sets the size in MiB (3,000 by default) and `SIGHT_MEASURE_PACE` the MiB written or read per second (300).
-/// `SIGHT_MEASURE=offpool` measures the wakeups and memory the off-pool reader adds when reads do not overlap.
 /// Nothing is asserted beyond the reads working: the figures are printed.
 @Suite(.serialized)
 struct DiskCostTests {
@@ -87,54 +86,7 @@ struct DiskCostTests {
         await sampler.value
     }
 
-    @Test(.enabled(if: measure == "offpool"))
-    func `what the off-pool reader costs when reads do not overlap`() async throws {
-        // Twelve reads two seconds apart, beside the same twelve pauses with no read, at the standard patience.
-        let idle = try await Self.wakeups(reads: 12, reading: false)
-        let reading = try await Self.wakeups(reads: 12, reading: true)
-        print("| Run | Interrupt wakeups | Package idle wakeups |")
-        print("|---|---|---|")
-        print("| 12 pauses of 2 s, no read | \(idle.interrupt) | \(idle.idle) |")
-        print("| 12 pauses of 2 s, one quick read before each | \(reading.interrupt) | \(reading.idle) |")
-
-        // 200,000 quick reads one after another, at a patience of an hour, and the memory still held after them.
-        let reader = OffPoolReader(label: "cost", patience: .seconds(3600))
-        let before = try Self.footprint()
-        for value in 0 ..< 200_000 {
-            _ = try await reader.run { () throws(SampleFailure) in value }
-        }
-        let after = try Self.footprint()
-        print("200,000 reads at a patience of an hour: physical footprint grew by "
-            + String(format: "%.1f MB", Double(Int64(after) - Int64(before)) / 1_000_000))
-    }
-
     // MARK: - Helpers
-
-    /// This process's wakeups over `reads` pauses of two seconds, with one quick read before each pause or none.
-    static func wakeups(reads: Int, reading: Bool) async throws -> (interrupt: UInt64, idle: UInt64) {
-        let reader = OffPoolReader(label: "cost")
-        let before = try CostRun.Usage.now()
-        for value in 0 ..< reads {
-            if reading {
-                _ = try await reader.run { () throws(SampleFailure) in value }
-            }
-            try await Task.sleep(for: .seconds(2))
-        }
-        let after = try CostRun.Usage.now()
-        return (after.interruptWakeups - before.interruptWakeups, after.idleWakeups - before.idleWakeups)
-    }
-
-    /// This process's physical footprint in bytes, from `proc_pid_rusage`.
-    static func footprint() throws -> UInt64 {
-        var info = rusage_info_v4()
-        let status = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
-            }
-        }
-        guard status == 0 else { throw CostRun.Failure.usageUnreadable }
-        return info.ri_phys_footprint
-    }
 
     static func cost(_ label: String, reads: Int, _ body: () throws -> Void) throws -> String {
         var walls: [Double] = []

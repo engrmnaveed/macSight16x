@@ -34,6 +34,52 @@ struct BatterySourceCostTests {
         #expect(battery.cpu + power.cpu < 0.001)
     }
 
+    @Test func `both sources read on the same wakeup, as the sampler reads them`() async throws {
+        let battery = BatterySource()
+        let power = PowerSource()
+        _ = await battery.capabilities()
+        _ = await power.capabilities()
+        let before = try CostRun.Usage.now()
+        let start = ContinuousClock.now
+        for _ in 0 ..< Self.reads {
+            async let first = battery.sample(context: Self.context)
+            async let second = power.sample(context: Self.context)
+            _ = try await (first, second)
+        }
+        let after = try CostRun.Usage.now()
+        let cost = (
+            cpu: (after.cpuSeconds - before.cpuSeconds) / Double(Self.reads),
+            wall: start.duration(to: .now) / .seconds(1) / Double(Self.reads)
+        )
+        print("| Path | CPU per pair of reads | Wall time per pair | Share of one core at 1 s | at 5 s | at 60 s |")
+        print("|---|---|---|---|---|---|")
+        print(Self.row("Both sources at once", cost))
+    }
+
+    @Test func `both sources read every two seconds wake the process no more than it wakes anyway`() async throws {
+        let battery = BatterySource()
+        let power = PowerSource()
+        _ = await battery.capabilities()
+        _ = await power.capabilities()
+        var wakeups: [Bool: UInt64] = [:]
+        for reading in [false, true] {
+            let before = try CostRun.Usage.now()
+            for _ in 0 ..< 12 {
+                if reading {
+                    async let first = battery.sample(context: Self.context)
+                    async let second = power.sample(context: Self.context)
+                    _ = try await (first, second)
+                }
+                try await Task.sleep(for: .seconds(2))
+            }
+            wakeups[reading] = try CostRun.Usage.now().interruptWakeups - before.interruptWakeups
+        }
+        print("| Run | Interrupt wakeups |")
+        print("|---|---|")
+        print("| 12 pauses of 2 s, no read | \(wakeups[false] ?? 0) |")
+        print("| 12 pauses of 2 s, both sources read before each | \(wakeups[true] ?? 0) |")
+    }
+
     @Test func `readings agree with pmset at the same moment`() async throws {
         let source = BatterySource()
         let capabilities = await source.capabilities()
