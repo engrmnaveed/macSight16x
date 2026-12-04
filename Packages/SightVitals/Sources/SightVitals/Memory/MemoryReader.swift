@@ -8,6 +8,9 @@ import SightCore
 /// Every call is declared in a public header: `host_statistics64` and `host_page_size` (`mach/mach_host.h`), and
 /// `sysctl` with `CTL_HW`/`HW_MEMSIZE` and `CTL_VM`/`VM_SWAPUSAGE` (`sys/sysctl.h`). None blocks: one read takes
 /// microseconds (docs/engineering/vitals/memory.md).
+///
+/// The kernel answers `host_statistics64` from a cache once a process has called it more than a few times in a
+/// second, so page counts are fresh at the sampler's rates (one read a second at most) and not when read in a loop.
 enum MemoryReader {
     /// The host port, taken once for the process, so a read does not add a reference to it each time.
     private static let host = mach_host_self()
