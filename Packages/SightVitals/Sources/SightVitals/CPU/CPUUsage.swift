@@ -35,11 +35,12 @@ enum CPUUsage {
     static let loadNames = [CPUMetric.loadOneMinute, CPUMetric.loadFiveMinutes, CPUMetric.loadFifteenMinutes]
 
     /// How far a core's ticks over one interval may stray from the median core's, in ticks, before it has no figure.
-    /// With `strayShare`, two to three times the widest gap measured (docs/engineering/vitals/cpu.md §3).
+    /// With `strayShare`, about 2.5 times the widest gap measured at five seconds and three at one second
+    /// (docs/engineering/vitals/cpu.md §3).
     static let strayTicks = 8.0
 
     /// How far a core's ticks may stray from the median core's, as a share of the median, on top of `strayTicks`.
-    static let strayShare = 0.01
+    static let strayShare = 0.02
 
     /// Readings for one read: the shares of time since the previous read for the whole machine, each core and each
     /// level of `layout`, and the load averages.

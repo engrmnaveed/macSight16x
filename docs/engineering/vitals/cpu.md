@@ -21,7 +21,7 @@ Usage is user plus system for every group. **Idle is not a metric**: it is 1 min
 
 - on the first read, and on any read whose context says something came between it and the previous read (`continuousElapsed` is `nil`);
 - for every group when the number of cores the kernel lists changed between the two reads;
-- for a core whose counters went backwards, or whose ticks over the interval stray from the median core's by more than 8 ticks plus 1% (§3), and for every group that holds it: the whole machine, its level;
+- for a core whose counters went backwards, or whose ticks over the interval stray from the median core's by more than 8 ticks plus 2% (§3), and for every group that holds it: the whole machine, its level;
 - for a core whose counters did not move at all. It adds no time to its groups, so their figures stand.
 
 Facts that do not change from one second to the next are on `CPUFacts`, read on request with `CPUSource.facts()`:
@@ -55,7 +55,7 @@ Every interface the source calls is documented:
 
 The kernel copies the counters into the reading process's memory; the reader frees them at once with `vm_deallocate`, and takes the host port once, since each call of `mach_host_self()` adds a reference to it. Each call takes microseconds (§7), so a read stays on the shared cooperative pool.
 
-`host_processor_info` is not cached the way `host_statistics` is for an ordinary process (see the memory source's notes): read every 10 ms, it gave a fresh answer 100 times out of 100, each 15 to 25 ticks further on across the 15 cores; every 100 ms, about 150; every second, about 1,500. Two reads microseconds apart can be the same, since a tick is 10 ms. The source does not call `host_statistics`, so it neither uses nor depends on that budget.
+`host_processor_info` is not cached the way `host_statistics` is for an ordinary process (see the memory source's notes): read every 10 ms, it gave a fresh answer 100 times out of 100, each 15 to 25 ticks further on across the 15 cores; every 100 ms, about 150; every second, about 1,500. Two reads microseconds apart can be the same, since a tick is 10 ms. The source does not call `host_statistics`, so it neither uses nor depends on that cache.
 
 ## 3. How the figures are made
 
@@ -63,7 +63,7 @@ The kernel copies the counters into the reading process's memory; the reader fre
 - **Nice time is user time.** The kernel keeps a nice counter, but it stayed at zero on this Mac even while three busy loops ran under `nice -n 15`. It is counted as user time, so that usage still counts it if a kernel ever fills it, and there is no `cpu.nice` metric.
 - **The counters are 32 bits wide and wrap.** A step is taken modulo 2³², so a counter that wrapped between two reads counts the ticks across the wrap. At 100 ticks a second a counter wraps after about 497 days of awake time, which an idle counter on a long-running Mac reaches. A forward step of 2³¹ ticks or more (about 248 days) cannot happen between two reads with nothing between them, which are at most an hour apart, so it is taken as a counter that went backwards: that core has no figure.
 - **A core's idle counter steps back now and then, without a reset.** Read back to back for 20 seconds (6.0 million reads), some core's idle counter stepped back 27 times, by up to 103 ticks; no other counter did. A probe in the review saw 21 in 5.7 million reads, by up to 69. Read through the sampler, every second and every five seconds for 10 minutes in all, no counter stepped back. A step back the source sees gives that core no figure. The harder case is a read that lands while the counter is ahead, followed by one after it has caught up: the core then has too many idle ticks in one interval and too few in the next, and nothing steps back.
-- **So a core whose ticks stray from the other cores' has no figure.** Every core counts the same time, so over one interval their ticks agree to within a few. A core whose ticks are more than 8 ticks plus 1% of the median away from the median core's has no figure, nor has any group that holds it: at one read a second that is 9 ticks, at one read every five seconds 13, two to three times the widest gap measured (below). A read ahead smaller than that goes through, and can move one core's figures by up to 9 points for two intervals at one read a second. Cores that did not move are not checked, and with fewer than two cores that moved nothing is.
+- **So a core whose ticks stray from the other cores' has no figure.** Every core counts the same time, so over one interval their ticks agree to within a few. A core whose ticks are more than 8 ticks plus 2% of the median away from the median core's has no figure, nor has any group that holds it: at one read a second that is 10 ticks, at one read every five seconds 18. The widest gaps measured were ±3 ticks at one second and −7 to +4 at five seconds (in the review's run under 34 threads), so the band is about three and 2.5 times as wide. It was widened from 1% after review: one stray core blanks the whole-machine figure, so a false alarm would make the menu bar figure flicker. A read ahead smaller than the band goes through, and can move one core's figures by up to 10 points for two intervals at one read a second. Cores that did not move are not checked, and with fewer than two cores that moved nothing is.
 
   The band was measured through the live sampler with `CPUTickBandTests`: two sources that record every core's ticks, one read every second and one every five seconds, idle for 4 minutes and under 8 and 20 busy loops for 4 and 2 minutes. Gaps are in ticks.
 
@@ -75,6 +75,10 @@ The kernel copies the counters into the reading process's memory; the reader fre
   | Every 5 s | None | 705 | −8.3 to +1.5 | −6 to +2 | 0 |
   | Every 5 s | 8 busy loops | 720 | −7.5 to +2.6 | −5 to +3 | 0 |
   | Every 5 s | 20 busy loops | 345 | −1.6 to +1.8 | −2 to +2 | 0 |
+  | Every second | 24 busy loops, 12 min | 10,485 | −2.3 to +2.5 | −2 to +2 | 0 |
+  | Every 5 s | 24 busy loops, 12 min | 2,085 | −2.1 to +2.2 | −2 to +2 | 0 |
+  | Every second | None, 12 min | 10,485 | −2.9 to +2.6 | −3 to +3 | 0 |
+  | Every 5 s | None, 12 min | 2,085 | −6.3 to +2.0 | −6 to +3 (5 gaps of 4 or more, 1 of 6, none of 8) | 0 |
 
   With the guard in place, a further 2 minutes idle (1,785 core intervals at one second, 345 at five) left no core outside the band.
 
@@ -174,3 +178,4 @@ SIGHT_MEASURE=cpu-band swift test -c release -Xswiftc -enable-testing \
 - **On the test Mac.** The ticket's "Done when" names the test Mac; the comparison (§6), the cost (§7) and the band (§3) were measured on the development Mac. Repeat `CPUComparisonTests` and `CPUTickBandTests` on the test Mac and add the figures here.
 - **Load averages across sleep** (§1): read them just before and just after a sleep.
 - **A sleep inside an interval** (§3): read every five seconds, sleep the Mac for about two seconds between reads, and check that the read after the wake keeps every core's figure.
+- **A virtual Mac** (§3): while the host does not run one of its virtual CPUs, that CPU's user and system counters may fall behind the others' and catch up later, which would put it outside the band and leave the whole machine without a figure for that read. Reasoned, not measured: run `CPUTickBandTests` on a virtual Mac, such as the one CI uses, and count the cores outside the band.
