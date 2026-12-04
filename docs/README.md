@@ -61,6 +61,7 @@ In `docs/`:
 | [actors-and-agents.md](engineering/actors-and-agents.md) | Attributing activity to agents, bots and sessions |
 | [policy-engine.md](engineering/policy-engine.md) | Scopes, risk signals, verdicts, holds, pause |
 | [security-privacy.md](engineering/security-privacy.md) | Threat model, data held, engineering rules, being open source, what a determined program can still do |
+| [store.md](engineering/store.md) | The metrics store: tiers and retention, tables, intake from the sampler, a wrong clock, what a crash loses, size and read times |
 | `engineering/spikes/` | Reports from the M0 spikes, added as each one is done |
 | [engineering/vitals/](engineering/vitals/README.md) | The vitals sources: the rules each follows, what is left out and why, and one notes file per source with its interfaces, comparisons and costs |
 | **planning/** | |
