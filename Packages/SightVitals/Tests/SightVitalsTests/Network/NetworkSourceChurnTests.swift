@@ -171,10 +171,10 @@ struct NetworkSourceChurnTests {
         #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
         #expect(await source.isAskingForKinds)
         #expect(try await source.interfaces().map(\.kind) == [.known(.other), .known(.wifi), .unknown(.notReported)])
-        #expect(stand.asked == 3)
 
         stand.answer(Self.wifiAndWired)
         await source.waitForKinds()
+        #expect(stand.asked == 3)
         #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
         let counted = try await Self.sample(source, Self.after(1))
         #expect(Self.totals(counted) == [.known(1500), .known(500), .known(0), .known(0)])
