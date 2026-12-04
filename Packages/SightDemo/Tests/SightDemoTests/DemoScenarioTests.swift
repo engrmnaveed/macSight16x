@@ -162,9 +162,9 @@ struct DemoScenarioTests {
         let upload = try Self.connections(of: "Claude Code", to: "GitHub", startingAt: Day.at(9, 31))
         #expect(upload.map { Day.formatter.byteSize(Int64(Self.bytes($0).sent)) } == ["2.1 MB"])
 
-        // "09:26 New: a tool Claude Code ran (npx) contacted telemetry.toolchain-example.io for the first time."
+        // "09:26 New: a tool Claude Code ran (npx) contacted telemetry.toolchain.example for the first time."
         let telemetry = try Self.connections(of: "Claude Code", to: "Toolchain telemetry", startingAt: Day.at(9, 26))
-        #expect(telemetry.map(Self.hostText) == ["telemetry.toolchain-example.io"])
+        #expect(telemetry.map(Self.hostText) == ["telemetry.toolchain.example"])
         #expect(telemetry.map(Self.processName) == ["npx"])
         #expect(Self.firstContact(with: "Toolchain telemetry") == telemetry.first?.firstSeen)
 
@@ -190,12 +190,12 @@ struct DemoScenarioTests {
     }
 
     @Test func `the held upload is in the fixtures`() throws {
-        // "Held: Claude Code tried to send 1.2 MB to files.drop-example.net." Who: Claude Code · acme-api · through
+        // "Held: Claude Code tried to send 1.2 MB to files.drop.example." Who: Claude Code · acme-api · through
         // curl. Sight held it and the person kept it stopped, so nothing was sent.
         let held = try Self.connections(of: "Claude Code", to: nil, startingAt: Day.at(9, 40))
         #expect(held.count == 1)
         let connection = try #require(held.first)
-        #expect(Self.hostText(connection) == "files.drop-example.net")
+        #expect(Self.hostText(connection) == "files.drop.example")
         #expect(Self.processName(connection) == "curl")
         #expect(Self.bytes(connection) == ByteCounts(sent: 0, received: 0))
         #expect(connection.end?.isExact == true)

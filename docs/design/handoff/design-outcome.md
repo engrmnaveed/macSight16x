@@ -114,6 +114,7 @@ Light and dark pairs sit side by side inside one artboard, not as two frames.
 - **Clock.** Section 8 puts "now" at 10:02 and the hold at 09:40 with a 24-second countdown. Hold screens are set at 09:40, everything else at 10:02. On 10:02 screens the 09:40 line reads "Stopped: … You kept it stopped."
 - **New strings** written in the copy-guide voice, to review and add: consequence captions on the hold choices; "Paused"; "Sees use" and "Grant only"; "Tools it ran"; "Allowed" as the status of an app that has no scope; the offline, empty and loading sentences on the F sheets; all onboarding and settings captions.
 - **"Protected folder"** appears on D8 and in the B18 spec as the macOS term. It is not the banned "protected" claim.
+- **Sample hosts.** The frames show `files.drop-example.net` and `telemetry.toolchain-example.io`; the documents and demo mode use `files.drop.example` and `telemetry.toolchain.example`, because sample data should not point at a name a stranger can own (decision #27, M0-18).
 
 ## 7. Open questions
 
@@ -180,12 +181,12 @@ Claude Code session, `acme-api`, started 09:12:
 | PyPI | `pypi.org`, `files.pythonhosted.org` | 40 KB | 2.1 MB | 6 | 09:21 | In scope |
 | Acme staging | `staging.acme-api.example` | 180 KB | 520 KB | 12 | 09:18 | In scope |
 | Postgres on this Mac | `127.0.0.1:5432` | 12 KB | 96 KB | 9 | 09:16 | In scope |
-| Toolchain telemetry | `telemetry.toolchain-example.io` | 8 KB | 2 KB | 1 | 09:26 | New, noted |
-| Not recognized | `files.drop-example.net` | 0 of 1.2 MB | 0 | 1 | 09:40 | Held, then stopped by the person |
+| Toolchain telemetry | `telemetry.toolchain.example` | 8 KB | 2 KB | 1 | 09:26 | New, noted |
+| Not recognized | `files.drop.example` | 0 of 1.2 MB | 0 | 1 | 09:40 | Held, then stopped by the person |
 
 The held connection: `curl` PID 48213, started by `zsh` 48190 ← `node` 47102 ← Terminal 611; address `203.0.113.77:443`; TLS 1.3, ALPN `h2`; certificate issuer "Example Trust CA" (invented); held at 09:40:07.412.
 
-Review queue (the Scopes count of 3): Toolchain telemetry (New); `files.drop-example.net` (stopped by the person); Codex → `203.0.113.42` (stopped, outside its scope, 08:31).
+Review queue (the Scopes count of 3): Toolchain telemetry (New); `files.drop.example` (stopped by the person); Codex → `203.0.113.42` (stopped, outside its scope, 08:31).
 
 Everything else that was invented is listed in the note beside its artboard on the canvas, and in `canvas.json` under `annotations`. Addresses for unrecognized destinations use documentation ranges and reserved example domains only.
 

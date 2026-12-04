@@ -110,15 +110,15 @@ extension SampleDay {
             process: .claudeCode, service: .pypi, host: "files.pythonhosted.org", remote: Remote.pythonHosted,
             first: at(9, 21, 10), last: at(9, 22, 10), count: 3, sent: 30000, received: 2_000_000
         ),
-        // "09:26 New: a tool Claude Code ran (npx) contacted telemetry.toolchain-example.io for the first time."
+        // "09:26 New: a tool Claude Code ran (npx) contacted telemetry.toolchain.example for the first time."
         TrafficRow(
-            process: .npx, service: .telemetry, host: "telemetry.toolchain-example.io", remote: Remote.telemetry,
+            process: .npx, service: .telemetry, host: "telemetry.toolchain.example", remote: Remote.telemetry,
             first: at(9, 26, 2), sent: 8000, received: 2000, length: 3
         ),
-        // "09:40 Held: Claude Code tried to send 1.2 MB to files.drop-example.net." Sight held it for 24
+        // "09:40 Held: Claude Code tried to send 1.2 MB to files.drop.example." Sight held it for 24
         // seconds and the person kept it stopped, so nothing was sent.
         TrafficRow(
-            process: .curl, service: .notRecognized, host: "files.drop-example.net", remote: Remote.drop,
+            process: .curl, service: .notRecognized, host: "files.drop.example", remote: Remote.drop,
             first: at(9, 40, 7), sent: 0, received: 0, length: 24
         ),
     ] + (1 ... 6).map { sample($0, from: .claudeCode, at: at(9, 30 + $0), sent: 2000, received: 6000) }

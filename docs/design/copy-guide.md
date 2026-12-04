@@ -49,10 +49,10 @@ Kinds of actor are always called **app**, **agent**, **bot** and **system**. Do 
 | Ongoing | {Actor} is talking to {Service}. | Claude Code is talking to Anthropic. |
 | Sent / received | {Actor} sent {amount} to {Service}. | Claude Code sent 2.1 MB to GitHub. |
 | Burst | {Actor} installed {n} packages from {Registry}. | Claude Code installed 38 packages from npm. |
-| Through a helper | A tool {Agent} ran ({tool}) contacted {Service}. | A tool Claude Code ran (npx) contacted telemetry.toolchain-example.io. |
-| New | New: {Actor} contacted {Service} for the first time. | New: Claude Code contacted telemetry.toolchain-example.io for the first time. |
-| Held | Held: {Actor} tried to send {amount} to {Service}. Waiting for you. | Held: Claude Code tried to send 1.2 MB to files.drop-example.net. Waiting for you. |
-| Held, then kept stopped | Stopped: {Actor} tried to send {amount} to {Service}. You kept it stopped. | Stopped: Claude Code tried to send 1.2 MB to files.drop-example.net. You kept it stopped. (B3) |
+| Through a helper | A tool {Agent} ran ({tool}) contacted {Service}. | A tool Claude Code ran (npx) contacted telemetry.toolchain.example. |
+| New | New: {Actor} contacted {Service} for the first time. | New: Claude Code contacted telemetry.toolchain.example for the first time. |
+| Held | Held: {Actor} tried to send {amount} to {Service}. Waiting for you. | Held: Claude Code tried to send 1.2 MB to files.drop.example. Waiting for you. |
+| Held, then kept stopped | Stopped: {Actor} tried to send {amount} to {Service}. You kept it stopped. | Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped. (B3) |
 | Stopped | Stopped: {Actor} tried to reach {Service}. It's outside its scope. | Stopped: Codex tried to reach an address Sight doesn't recognize (203.0.113.42). It's outside its scope. |
 | Sensitive read | {Agent} read {thing}. | Claude Code read your AWS credentials file. |
 | Exposure | {Bot} accepts connections from any device on your network. | OpenClaw accepts connections from any device on your network. |
@@ -229,7 +229,7 @@ Illustrative values for design only. They are not measurements, and details abou
 
 **This Mac:** MacBook Pro 14-inch, Apple M4 Pro, 24 GB, macOS 27.1. Wednesday, 10:02.
 
-**Two clock times.** "Now" is 10:02. The hold happened at 09:40, when Sight held the upload and waited 24 seconds for a decision. Screens about the hold itself (A4, B2, C1, C2 and the start of P13) are set at 09:40, with "Stops by itself in 0:24" on the countdown. Every other screen is set at 10:02, after the person chose Keep stopped, so there the 09:40 line reads "Stopped: Claude Code tried to send 1.2 MB to files.drop-example.net. You kept it stopped." (B3).
+**Two clock times.** "Now" is 10:02. The hold happened at 09:40, when Sight held the upload and waited 24 seconds for a decision. Screens about the hold itself (A4, B2, C1, C2 and the start of P13) are set at 09:40, with "Stops by itself in 0:24" on the countdown. Every other screen is set at 10:02, after the person chose Keep stopped, so there the 09:40 line reads "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped." (B3).
 
 **Vitals:** CPU 23% (performance cores 31%, efficiency cores 9%), load 2.41 · Memory 61% of 24 GB, pressure normal, no swap · Network ↓ 4.2 MB/s ↑ 310 KB/s on Wi-Fi "Studio-5G" · Disk 412 GB free of 994 GB · Battery 78%, 5 h 12 min left, drawing 14.2 W · CPU 58 °C · Fans 1,450 rpm · GPU 12%.
 
@@ -254,8 +254,8 @@ Illustrative values for design only. They are not measurements, and details abou
 | PyPI | Package registry | `pypi.org`, `files.pythonhosted.org` | In scope |
 | Acme staging | Your own service | `staging.acme-api.example` | In scope |
 | Postgres on this Mac | This Mac only | `127.0.0.1:5432` | In scope |
-| Toolchain telemetry | Analytics | `telemetry.toolchain-example.io` | New · noted |
-| Not recognized | Unrecognized | `files.drop-example.net` | New · held |
+| Toolchain telemetry | Analytics | `telemetry.toolchain.example` | New · noted |
+| Not recognized | Unrecognized | `files.drop.example` | New · held |
 
 **Timeline, newest first:**
 
@@ -263,10 +263,10 @@ Illustrative values for design only. They are not measurements, and details abou
 |---|---|
 | 10:01 | Claude Code is talking to Anthropic. |
 | 09:58 | Cursor received 4.1 MB from GitHub. |
-| 09:40 | Held: Claude Code tried to send 1.2 MB to files.drop-example.net. Waiting for you. (On 10:02 screens: "Stopped: … You kept it stopped.") |
+| 09:40 | Held: Claude Code tried to send 1.2 MB to files.drop.example. Waiting for you. (On 10:02 screens: "Stopped: … You kept it stopped.") |
 | 09:40 | Claude Code read your AWS credentials file. |
 | 09:31 | Claude Code sent 2.1 MB to GitHub. |
-| 09:26 | New: a tool Claude Code ran (npx) contacted telemetry.toolchain-example.io for the first time. |
+| 09:26 | New: a tool Claude Code ran (npx) contacted telemetry.toolchain.example for the first time. |
 | 09:14 | Claude Code installed 38 packages from npm. |
 | 09:12 | Claude Code started working in acme-api. |
 | 08:47 | Cursor started working in storefront-web. |
@@ -276,7 +276,7 @@ Illustrative values for design only. They are not measurements, and details abou
 
 - Sentence: "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize." (C1, A4)
 - Who: Claude Code · acme-api · through `curl`
-- Where: `files.drop-example.net` — "Not recognized. No app on this Mac has contacted it before."
+- Where: `files.drop.example` — "Not recognized. No app on this Mac has contacted it before."
 - Signals, strongest first, with their strength:
   1. "12 seconds earlier it read your AWS credentials file" — Strong
   2. "Upload: 1.2 MB, more than this agent usually sends to a new service" — Medium
