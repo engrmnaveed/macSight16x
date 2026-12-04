@@ -1,0 +1,153 @@
+# Disk sources
+
+Ticket M1-05, requirement VIT-3 in [`PRD.md`](../../product/PRD.md). The code is in `Packages/SightVitals/Sources/SightVitals/Disk/`, the tests in `Packages/SightVitals/Tests/SightVitalsTests/Disk/`. Both sources plug into the sampler framework of [`architecture.md`](../architecture.md) §6.
+
+Measured on 4 December 2026 on one Mac: Apple silicon (M5 Pro), macOS 27.2.1, one internal SSD, no external drive attached, release build, other work (including builds) running at the same time. Figures are from one machine on one day: treat them as sizes, not constants. **Verify** marks what was not tested here.
+
+## 1. Two sources
+
+| Source | Reads | Rule | CPU per read |
+|---|---|---|---|
+| `disk.space` (`DiskSpaceSource`) | Space on each mounted volume | Every 10 s while watched, every 60 s otherwise | 6.9 ms per local volume |
+| `disk.io` (`DiskIOSource`) | Bytes read and written by each drive | Standard: every 1 s while watched, every 5 s otherwise | 0.07 ms for every drive |
+
+Space changes slowly and costs a hundred times more to read than drive activity, which changes fast and is cheap. At the standard rule, space alone would take 0.69% of a core for one volume, most of what NFR-1 allows the whole app. Split, each reads at the pace its figures need (§6).
+
+## 2. Metrics
+
+Every figure is a `Double`. Coverage is `exact` for every metric: a reading the system did not give this time is `.unknown(.notReported)`, never zero.
+
+| Name | Unit | Instance | Meaning | From |
+|---|---|---|---|---|
+| `disk.space.total` | bytes | volume | Capacity. On APFS, the whole container's, shared by its volumes | `URLResourceKey.volumeTotalCapacityKey` |
+| `disk.space.free` | bytes | volume | Space that can be written now without the system freeing anything. What `df` calls available | `volumeAvailableCapacityKey` |
+| `disk.space.available` | bytes | volume | Space available for files a person keeps, as Finder shows it. Counts what the system would free on demand | `volumeAvailableCapacityForImportantUsageKey` |
+| `disk.space.used` | bytes | volume | `total − free` (§3) | Worked out |
+| `disk.io.read.rate` | bytes per second | none | Read by every counted drive, together (§4) | Worked out |
+| `disk.io.write.rate` | bytes per second | none | Written to every counted drive, together | Worked out |
+| `disk.io.drive.read.rate` | bytes per second | drive | Read by one drive since the previous read | Counter change ÷ `continuousElapsed` |
+| `disk.io.drive.write.rate` | bytes per second | drive | Written to one drive since the previous read | Counter change ÷ `continuousElapsed` |
+| `disk.io.drive.read.bytes` | bytes | drive | Read by one drive since its driver started | `kIOBlockStorageDriverStatisticsBytesReadKey` |
+| `disk.io.drive.write.bytes` | bytes | drive | Written to one drive since its driver started | `kIOBlockStorageDriverStatisticsBytesWrittenKey` |
+
+The resource keys are documented on `URLResourceKey` in Apple's Foundation documentation; the Finder figure's meaning is in Apple's article "Checking Volume Storage Capacity". The statistics keys are in the public header `IOKit/storage/IOBlockStorageDriver.h`.
+
+Facts that are not numbers changing over time are read on request: `DiskSpaceSource.volumes()` returns a `DiskVolume` for each volume (its instance, name, and whether it is the startup volume, internal, removable or on the network), and `DiskIOSource.drives()` returns a `DiskDrive` for each drive (its BSD name, its location from "Physical Interconnect Location" in `IOKit/storage/IOStorageProtocolCharacteristics.h`, and whether it is virtual).
+
+## 3. Volumes
+
+**Which.** `FileManager.mountedVolumeURLs(includingResourceValuesForKeys:options:)` with `.skipHiddenVolumes`, and no keys to prefetch. The system's helper volumes (Preboot, VM, Update, Recovery, the data volume, simulator runtimes) are hidden, so the startup disk appears once, as the volume Finder shows. On the measured Mac the list was that one volume; the kernel's list of mounts had 14.
+
+**Instance.** A volume's file-system UUID (`volumeUUIDStringKey`, parsed and written back in its usual form), as an `ObservedString`. A volume keeps its UUID wherever and however often it is mounted, so:
+
+- two volumes with the same name (`/Volumes/Backup` and `/Volumes/Backup 1`) stay apart;
+- a drive unplugged and another with the same name plugged in do not share a history, as they would if the instance were the mount path;
+- a volume that comes back under another path keeps its history.
+
+A volume with no UUID, or one whose UUID another mounted volume shares (a copied disk image, for instance), is known by its mount path instead. Mount paths begin with `/` and UUIDs never do, so the two cannot collide; if two instances still came out the same, the second volume is left out rather than mixed into the first. **Verify**: that the startup volume's UUID stays the same across macOS updates, so its long-term history does not split at an update.
+
+**Network volumes are listed but their space is not read.** Whether a volume is local comes from the kernel's list of mounts, `getfsstat(2)` with `MNT_NOWAIT`, which asks no file system for anything, so a server that does not answer cannot hold it up. A volume that is not local, or that cannot be matched to the list, gets no resource-value call at all: its name is the last part of its mount path and its space is not read (`DiskVolume.isSpaceRead` is false). Reading a stale network mount can block for minutes, and its space is the server's, not this Mac's. Every read also runs on the space source's own serial queue, off the shared cooperative pool, so a local volume that stops answering holds up only the next reads of `disk.space`: the sampler records the skipped slots as `fellBehind` (§6.3), and `disk.io` keeps its schedule. **Verify**: that `mountedVolumeURLs` itself does not wait on a dead network mount. It was not tested here: that needs a network mount whose server goes away.
+
+**Used** is `total − free`, in whole bytes. It is what is taken now: on APFS that includes the other volumes in the same container (the system volume, the data volume, the VM volume) and purgeable files. So `used + free = total` always holds. It is not the same as `df`'s "Used" column, which counts one volume's own blocks (§5.1). It is unknown when either figure is, or when `free` is more than `total`.
+
+**Free and available differ by purgeable space.** `free` is space that can be written this moment. `available` (the Finder figure) adds what the system would free when a person needs it: purgeable files, caches it can rebuild, and local snapshots. On the measured Mac it was 12.5 GB more than `free` (§5.1). A screen that says "free" should say which one it shows.
+
+## 4. Drive activity
+
+**Per drive, not per volume.** The system counts bytes at the drive: the block storage driver of `IOKit/storage/IOBlockStorageDriver.h`. The volumes of an APFS container share one drive, so no figure here belongs to a volume. Which volumes are on which drive is not worked out yet (§8).
+
+**Which drives.** Every `IOBlockStorageDriver` in the I/O registry that presents whole-disk media (`IOMedia` with `Whole` true, `IOKit/storage/IOMedia.h`). A driver with no media, such as an empty card reader, has nothing to count and is left out. On the measured Mac there were four drivers: the internal SSD, an empty card reader, and two disk images (simulator runtimes).
+
+**Instance.** The BSD name of the drive's whole-disk media (`kIOBSDNameKey`, `IOKit/IOBSD.h`), such as `disk0`, as `iostat` and `diskutil` show it; checked to be 1 to 32 ASCII letters and digits. The system may give the name to another drive once one is gone, so the snapshot also keeps the driver's registry entry ID: when it changes under the same name, the new drive's rate starts unknown rather than as a jump.
+
+**Rates** are a counter's change since the previous read divided by the context's `continuousElapsed`. A rate is unknown on the first read; when something came between two reads; when the drive was not there before or is another drive under the same name; and when a counter is missing or went backwards. A wrapped 64-bit counter reads as one that went backwards. Counters are subtracted as whole numbers before they become `Double`.
+
+**The total** sums the drives counted in it: every drive that does not say it is virtual. A disk image or RAM disk reports "Virtual Interface" as its "Physical Interconnect" (`kIOPropertyPhysicalInterconnectTypeVirtual`). Disk images are left out because reading one also reads the drive that holds the image file, so counting both would count those bytes twice. A drive that does not report its interconnect is counted. The total is known only when the same counted drives were there at both reads and every one of their rates is known; a counted drive that comes or goes makes it unknown for one read. With no counted drive it is unknown, not zero.
+
+There is no machine total of the byte counters: their sum drops when a drive is detached, and a consumer that turned it into a rate would be wrong.
+
+## 5. Checked against the system
+
+### 5.1 Space and `df -k`
+
+The startup volume, read by the source and by `df -k /` a moment apart, in 1024-byte blocks:
+
+| Figure | Sight | `df -k` | Note |
+|---|---|---|---|
+| Total | 1,948,404,040 | 1,948,404,040 (1024-blocks) | Equal |
+| Free | 941,213,744 | 941,213,720 (Available) | 24 KiB apart, read a moment apart on a busy Mac |
+| Available, as Finder shows it | 953,408,850 | — | 12,195,106 more than free (12.5 GB): purgeable space |
+| Used | 1,007,190,296 | 13,438,212 (Used) | `df` counts the system volume's own blocks; Sight counts the whole container (§3) |
+
+Free agrees with `df`. The Finder figure is larger by the purgeable space, as its documentation says it is.
+
+### 5.2 Rates and `iostat`
+
+A file of known size, written and then read back past the file cache (`F_NOCACHE`) in a temporary folder the test created and removed, at a steady 300 MiB a second for ten seconds each way. `iostat -d -w 1 disk0` ran at the same time; both printed once a second, about a tenth of a second apart. `iostat` shows reads and writes together, so Sight's figure here is read plus write for the internal SSD. Other activity on the Mac shows in both.
+
+| Second | Writing: Sight (MiB/s) | Writing: `iostat` (MB/s) | Reading: Sight (MiB/s) | Reading: `iostat` (MB/s) |
+|---|---|---|---|---|
+| 1 | 327.9 | 322.09 | 300.3 | 298.97 |
+| 2 | 347.0 | 344.21 | 329.7 | 324.16 |
+| 3 | 317.5 | 319.66 | 320.9 | 326.01 |
+| 4 | 307.3 | 307.48 | 339.3 | 328.74 |
+| 5 | 323.1 | 318.08 | 308.7 | 322.02 |
+| 6 | 299.9 | 306.08 | 317.9 | 316.14 |
+| 7 | 340.0 | 341.10 | | |
+| 8 | 318.6 | 321.50 | | |
+| 9 | 337.2 | 329.07 | | |
+| **Mean** | **324.3** | **323.3** | **319.5** | **319.3** |
+
+- The means agree within 0.3%; single seconds within 4.1%, the rest of the difference being where each tool's second begins.
+- `iostat`'s "MB" is 1,048,576 bytes: with a million it would sit 4.9% above Sight's MiB in every row. Its manual page says only "megabytes".
+- Sight's read rate alone during the read was 298.3 to 303.3 MiB/s, the pace the test set. The writes were 300 MiB/s from the test and about 24 MiB/s from the rest of the Mac.
+
+## 6. Cost
+
+CPU time of the test process (`proc_pid_rusage`), divided by the number of reads; wall times per read. Release build.
+
+| Read | Reads | CPU per read | Wall median | Wall 90th percentile | Longest |
+|---|---|---|---|---|---|
+| Space, every local volume (one here) | 300 | 6.864 ms | 6.845 ms | 7.027 ms | 21.855 ms |
+| Volume facts only (`volumes()`) | 3,000 | 0.031 ms | 0.031 ms | 0.033 ms | 0.066 ms |
+| Drive statistics, every driver (four here) | 3,000 | 0.067 ms | 0.064 ms | 0.075 ms | 0.440 ms |
+| Drive readings from two snapshots (no system calls) | 30,000 | 0.003 ms | 0.003 ms | 0.003 ms | 0.107 ms |
+
+- **The Finder figure is nearly all of the space read.** Total and free alone cost 0.014 ms; the Finder figure 6.8 ms, about 92% of it kernel time (300 reads: 0.15 s user, 1.82 s system). The system's purgeable-space daemon gained 10 ms of CPU over those 300 reads, so the work is in the reading process.
+- **Space** at its rule: 0.069% of a core per local volume while watched (every 10 s), 0.011% otherwise (every 60 s). Each further local volume is assumed to add as much; **Verify** with an external drive attached.
+- **Drive activity** at the standard rule: 0.0067% of a core while watched, 0.0013% otherwise. A read takes well under a millisecond, so it runs where it is called, on the cooperative pool. A space read runs on the source's own queue (§3).
+
+To reproduce:
+
+```
+SIGHT_MEASURE=disk swift test -c release -Xswiftc -enable-testing \
+    --package-path Packages/SightVitals --filter DiskCostTests
+SIGHT_MEASURE=disk-write swift test -c release -Xswiftc -enable-testing \
+    --package-path Packages/SightVitals --filter DiskCostTests   # with iostat -d -w 1 running beside it
+```
+
+The second writes 3,000 MiB to a temporary folder and removes it; `SIGHT_MEASURE_MEGABYTES` and `SIGHT_MEASURE_PACE` change the size and the pace.
+
+## 7. Health (S.M.A.R.T.): not built, waiting on a decision
+
+NVMe drives report health through IOKit's NVMe SMART plug-in, declared in the public SDK header `IOKit/storage/nvme/NVMeSMARTLibExternal.h`. On the measured Mac the internal SSD's block storage device says `NVMe SMART Capable` and lists the plug-in. Opened as an ordinary process, without root or an entitlement, it answered: 3.4 ms to open the plug-in, 0.13 ms per read. The 512-byte log it returns holds a "Critical Warning" byte whose bits the NVMe specification defines (spare space below its threshold, temperature out of range, reliability degraded, media read-only, backup memory failed). Zero is the plain verdict "no warning"; anything else is a failing drive. It read zero here, and `diskutil info` showed "SMART Status: Verified" for the same drive. The same log has the spare space left, the share of rated life used, the temperature and the power-on hours.
+
+It is not built because Swift cannot reach it as things stand: the header is not in IOKit's Swift module map, so `import IOKit` does not see its types. Two ways in:
+
+1. A system-library target in `SightVitals` whose module map includes the SDK header: a new folder and a change to `Package.swift`, no code of our own outside Swift.
+2. Hand-written copies of the plug-in's function table and data layout in Swift. Rejected: nothing would check them against the header.
+
+**Needs a decision**: whether to add the module target (1). With it, health would be a state metric, `disk.health` per drive (0 no warning, 1 warning), read on a slow rule, with the plug-in opened once per drive and kept.
+
+ATA drives have their own plug-in (`IOKit/storage/ata/ATASMARTLib.h`, which is in the module map). The internal drives of Apple silicon Macs are NVMe, and USB enclosures rarely pass S.M.A.R.T. through, so it is left out.
+
+## 8. Left out, and why
+
+| What | Why |
+|---|---|
+| Space on network volumes | Reading a stale mount can block; the space is the server's (§3) |
+| Health | Needs a module target (§7) |
+| Activity per volume | The system counts at the drive. Mapping volumes to drives (walking the registry from a volume's BSD device to its drive) is possible with documented calls; no screen needs it yet |
+| Operations per second, latency, errors | In the same statistics dictionary; VIT-3 does not ask for them. Cheap to add |
+| A machine total of the byte counters | Drops when a drive is detached (§4) |
+| Top consumers by I/O | Per-process figures belong to the per-process sampler (M1-08) |
