@@ -39,17 +39,33 @@ struct PowerSourcesRead: Sendable {
         }
     }
 
+    /// How a request that may try several times ended.
+    enum Outcome: Sendable, Equatable {
+        /// A read worked.
+        case answered(PowerSourcesSnapshot)
+        /// Every attempt failed: the system gives no power source information at all.
+        case unanswered
+        /// The request was cancelled after a failed read and before the next attempt. Nothing is concluded from it.
+        case cancelled
+    }
+
     /// Reads up to `attempts` times, `pause` apart, until one works, so a single failed read is not taken for a
-    /// missing interface. Returns `nil` when none worked. The pause suspends; it holds no thread.
-    func untilAnswered() async -> PowerSourcesSnapshot? {
+    /// missing interface. The pause suspends; it holds no thread. A cancelled request stops retrying at once and says
+    /// so, rather than make its attempts without pausing and conclude the interface is missing.
+    func untilAnswered() async -> Outcome {
         for attempt in 1 ... Self.attempts {
             if let snapshot = await once() {
-                return snapshot
+                return .answered(snapshot)
             }
-            if attempt < Self.attempts {
-                try? await Task.sleep(for: pause)
+            guard attempt < Self.attempts else { break }
+            do {
+                // Checked before pausing, so a cancelled request stops whatever the pause.
+                try Task.checkCancellation()
+                try await Task.sleep(for: pause)
+            } catch {
+                return .cancelled
             }
         }
-        return nil
+        return .unanswered
     }
 }

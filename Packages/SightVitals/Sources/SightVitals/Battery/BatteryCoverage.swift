@@ -4,18 +4,23 @@ import SightCore
 
 /// Which battery metrics a Mac can give, worked out from what its battery publishes.
 enum BatteryCoverage {
+    /// The metrics every battery of Apple's gives, from the keys the header says such a battery publishes: charge,
+    /// state and the two times. Reported on their own when a request for capabilities was cancelled before it could
+    /// look, so the next read decides.
+    static let promised: [MetricName: Coverage] = [
+        BatteryMetric.charge: .exact,
+        BatteryMetric.state: .exact,
+        BatteryMetric.timeToEmpty: .exact,
+        BatteryMetric.timeToFull: .exact,
+    ]
+
     /// The coverage of each metric for a Mac with this battery.
     ///
     /// The keys the header says Apple's batteries publish give charge, state and the two times. Current, voltage,
     /// health and maximum capacity are covered only when this battery published their keys when it was asked: the
     /// header promises voltage, but Apple's batteries do not all publish it.
     static func coverage(of battery: PowerSourceDescription) -> [MetricName: Coverage] {
-        var coverage: [MetricName: Coverage] = [
-            BatteryMetric.charge: .exact,
-            BatteryMetric.state: .exact,
-            BatteryMetric.timeToEmpty: .exact,
-            BatteryMetric.timeToFull: .exact,
-        ]
+        var coverage = promised
         if battery.milliamperes != nil {
             coverage[BatteryMetric.current] = .exact
         }
