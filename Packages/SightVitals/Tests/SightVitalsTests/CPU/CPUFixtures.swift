@@ -36,7 +36,7 @@ enum CPUFixtures {
         CPUUsage.readings(previous: previous, current: current, context: context, layout: layout)
     }
 
-    /// The four readings of one group, in the order usage, user, system, idle.
+    /// The three readings of one group, in the order usage, user, system.
     static func group(
         _ readings: MetricReadings,
         _ names: CPUUsage.Names,
@@ -45,7 +45,7 @@ enum CPUFixtures {
         names.all.map { readings[MetricID($0, instance: instance)] }
     }
 
-    /// The four known readings of a group, or `nil` when any is missing or unknown.
+    /// The three known readings of a group, or `nil` when any is missing or unknown.
     static func shares(
         _ readings: MetricReadings,
         _ names: CPUUsage.Names,
@@ -59,7 +59,7 @@ enum CPUFixtures {
         return values
     }
 
-    static let unknownGroup: [Observed<Double>?] = Array(repeating: .unknown(.notReported), count: 4)
+    static let unknownGroup: [Observed<Double>?] = Array(repeating: .unknown(.notReported), count: 3)
 
     /// Whether two lists of shares are equal to within rounding.
     static func close(_ lhs: [Double]?, _ rhs: [Double], within tolerance: Double = 1e-12) -> Bool {

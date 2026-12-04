@@ -11,7 +11,7 @@ import Testing
 ///         --package-path Packages/SightVitals --filter CPUSourceMeasurementTests
 ///
 /// `SIGHT_MEASURE_SECONDS` sets the length of the sampler run (60 by default). The figures in
-/// docs/engineering/vitals/cpu.md §6 come from this test; `CPUComparisonTests` has the comparison with system tools.
+/// docs/engineering/vitals/cpu.md §7 come from this test; `CPUComparisonTests` has the comparison with system tools.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "cpu"))
 struct CPUSourceMeasurementTests {
     static var seconds: Int? {

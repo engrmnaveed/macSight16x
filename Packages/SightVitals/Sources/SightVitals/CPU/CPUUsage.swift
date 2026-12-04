@@ -4,46 +4,51 @@ import SightCore
 
 /// Turns two reads of the CPU's counters into readings. Pure: no system calls and no clock.
 enum CPUUsage {
-    /// The four names of one group of cores: the whole machine, one core, or one level.
+    /// The three names of one group of cores: the whole machine, one core, or one level.
     struct Names: Sendable {
         let usage: MetricName
         let user: MetricName
         let system: MetricName
-        let idle: MetricName
 
         var all: [MetricName] {
-            [usage, user, system, idle]
+            [usage, user, system]
         }
 
         static let machine = Names(
             usage: CPUMetric.usage,
             user: CPUMetric.user,
-            system: CPUMetric.system,
-            idle: CPUMetric.idle
+            system: CPUMetric.system
         )
         static let core = Names(
             usage: CPUMetric.coreUsage,
             user: CPUMetric.coreUser,
-            system: CPUMetric.coreSystem,
-            idle: CPUMetric.coreIdle
+            system: CPUMetric.coreSystem
         )
         static let level = Names(
             usage: CPUMetric.levelUsage,
             user: CPUMetric.levelUser,
-            system: CPUMetric.levelSystem,
-            idle: CPUMetric.levelIdle
+            system: CPUMetric.levelSystem
         )
     }
 
     /// The load average names, which every Mac gives.
     static let loadNames = [CPUMetric.loadOneMinute, CPUMetric.loadFiveMinutes, CPUMetric.loadFifteenMinutes]
 
-    /// Readings for one read: the shares of time in each state since the previous read for the whole machine, each
-    /// core and each level of `layout`, and the load averages.
+    /// How far a core's ticks over one interval may stray from the median core's, in ticks, before it has no figure.
+    /// With `strayShare`, two to three times the widest gap measured (docs/engineering/vitals/cpu.md §3).
+    static let strayTicks = 8.0
+
+    /// How far a core's ticks may stray from the median core's, as a share of the median, on top of `strayTicks`.
+    static let strayShare = 0.01
+
+    /// Readings for one read: the shares of time since the previous read for the whole machine, each core and each
+    /// level of `layout`, and the load averages.
     ///
     /// A share is `.unknown(.notReported)` on the first read, when the context says something came between the two
-    /// reads, when the number of cores changed, for a core whose counters went backwards or did not move, and for a
-    /// group that holds such a core. Levels are read only with a layout; without one they are left out.
+    /// reads, and when the number of cores changed. A core whose counters went backwards, or whose ticks stray from
+    /// the other cores' (`withoutStrays`), has none, and nor has any group that holds it. A core whose counters did
+    /// not move has none either, but adds no time to its groups, so their shares stand. Levels are read only with a
+    /// layout; without one they are left out.
     static func readings(
         previous: CPUSnapshot?,
         current: CPUSnapshot,
@@ -80,7 +85,29 @@ enum CPUUsage {
         guard let previous, context.continuousElapsed != nil, previous.cores.count == current.cores.count else {
             return Array(repeating: nil, count: current.cores.count)
         }
-        return zip(previous.cores, current.cores).map { TickDelta(from: $0, to: $1) }
+        return withoutStrays(zip(previous.cores, current.cores).map { TickDelta(from: $0, to: $1) })
+    }
+
+    /// The same deltas, with `nil` for a core whose ticks stray from the median core's by more than `strayTicks`
+    /// plus `strayShare` of the median.
+    ///
+    /// Every core counts the same time, so over one interval their ticks agree to within a few. A core's idle counter
+    /// can read ahead and later step back; a read that lands while it is ahead gives that core too many ticks in one
+    /// interval and too few in the next, and this finds both. The other cores are the reference rather than the
+    /// interval's length, because a sleep inside an interval stops every core alike. Cores that did not move are left
+    /// as they are and are not part of the median. With fewer than two cores that moved, there is nothing to compare.
+    static func withoutStrays(_ deltas: [TickDelta?]) -> [TickDelta?] {
+        let totals = deltas.compactMap { $0?.total }.filter { $0 > 0 }.sorted()
+        guard totals.count >= 2 else { return deltas }
+        let middle = totals.count / 2
+        let median = totals.count.isMultiple(of: 2)
+            ? (Double(totals[middle - 1]) + Double(totals[middle])) / 2
+            : Double(totals[middle])
+        let allowed = strayTicks + strayShare * median
+        return deltas.map { delta in
+            guard let delta, delta.total > 0 else { return delta }
+            return abs(Double(delta.total) - median) <= allowed ? delta : nil
+        }
     }
 
     /// The ticks of several cores added up, or `nil` when any of them has no figure or there are none.
@@ -94,7 +121,7 @@ enum CPUUsage {
         return total
     }
 
-    /// Adds one group's four readings: its shares, or `.unknown(.notReported)` for each when it has none.
+    /// Adds one group's three readings: its shares, or `.unknown(.notReported)` for each when it has none.
     private static func add(
         _ shares: CPUShares?,
         as names: Names,
@@ -105,6 +132,5 @@ enum CPUUsage {
         readings[MetricID(names.usage, instance: instance)] = shares.map { .known($0.usage) } ?? unknown
         readings[MetricID(names.user, instance: instance)] = shares.map { .known($0.user) } ?? unknown
         readings[MetricID(names.system, instance: instance)] = shares.map { .known($0.system) } ?? unknown
-        readings[MetricID(names.idle, instance: instance)] = shares.map { .known($0.idle) } ?? unknown
     }
 }

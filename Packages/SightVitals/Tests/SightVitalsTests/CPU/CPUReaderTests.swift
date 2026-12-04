@@ -13,13 +13,12 @@ struct CPUReaderTests {
         #expect(cores.count <= ProcessInfo.processInfo.processorCount)
     }
 
-    @Test func `the counters never go backwards between two reads`() throws {
+    /// A counter can step back a little between two reads (docs/engineering/vitals/cpu.md §3), so this asserts only
+    /// that both reads list the same cores.
+    @Test func `two reads in a row list the same cores`() throws {
         let first = try #require(CPUReader.coreTicks())
         let second = try #require(CPUReader.coreTicks())
         #expect(first.count == second.count)
-        for (old, new) in zip(first, second) {
-            #expect(TickDelta(from: old, to: new) != nil)
-        }
     }
 
     @Test func `the processor's facts are in range`() throws {

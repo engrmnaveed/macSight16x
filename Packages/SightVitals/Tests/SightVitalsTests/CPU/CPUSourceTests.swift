@@ -28,7 +28,7 @@ struct CPUSourceTests {
         let second = try await source.sample(context: Fixture.continuous)
 
         #expect(Fixture.group(first, .machine) == Fixture.unknownGroup)
-        #expect(Fixture.close(Fixture.shares(second, .machine), [0.5, 0.35, 0.15, 0.5]))
+        #expect(Fixture.close(Fixture.shares(second, .machine), [0.5, 0.35, 0.15]))
         let capabilities = CPUSource.capabilities(givesLevels: false)
         #expect(capabilities.contradictions(in: first).isEmpty)
         #expect(capabilities.contradictions(in: second).isEmpty)
@@ -48,30 +48,38 @@ struct CPUSourceTests {
 
         #expect(Fixture.group(afterFailure, .machine) == Fixture.unknownGroup)
         // From `after` to `later`: core 0 moved 40, 10, 50; core 1 moved 10, 10, 80.
-        #expect(Fixture.close(Fixture.shares(next, .machine), [0.35, 0.25, 0.1, 0.65]))
+        #expect(Fixture.close(Fixture.shares(next, .machine), [0.35, 0.25, 0.1]))
     }
 
-    @Test func `a source with no counters to read is unavailable`() async {
-        let source = Self.source(levelCount: 1, [nil, Fixture.snapshot([])])
-        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
-        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    @Test func `a failed read leaves the source available, and the next read tries again`() async throws {
+        let source = Self.source(levelCount: 1, [nil, Fixture.snapshot([]), Self.before])
+        #expect(await source.capabilities() == CPUSource.capabilities(givesLevels: true))
+        await #expect(throws: SampleFailure.readFailed) {
+            try await source.sample(context: Fixture.first)
+        }
+        await #expect(throws: SampleFailure.readFailed) {
+            try await source.sample(context: Fixture.first)
+        }
+        #expect(await source.capabilities().isAvailable)
+        let readings = try await source.sample(context: Fixture.first)
+        #expect(Fixture.group(readings, .machine) == Fixture.unknownGroup)
     }
 
     @Test func `with one level, the source gives that level`() async throws {
-        let source = Self.source(levelCount: 1, [Self.before, Self.before, Self.after])
+        let source = Self.source(levelCount: 1, [Self.before, Self.after])
         let capabilities = await source.capabilities()
         _ = try await source.sample(context: Fixture.first)
         let readings = try await source.sample(context: Fixture.continuous)
 
         #expect(capabilities == CPUSource.capabilities(givesLevels: true))
-        #expect(Fixture.close(Fixture.shares(readings, .level, .index(0)), [0.5, 0.35, 0.15, 0.5]))
-        #expect(Fixture.group(readings, .level, .index(1)) == [nil, nil, nil, nil])
+        #expect(Fixture.close(Fixture.shares(readings, .level, .index(0)), [0.5, 0.35, 0.15]))
+        #expect(Fixture.group(readings, .level, .index(1)) == [nil, nil, nil])
         #expect(capabilities.contradictions(in: readings).isEmpty)
     }
 
     @Test(arguments: [nil, 2, 3])
     func `with more levels, or none reported, the source leaves levels out`(levelCount: Int?) async throws {
-        let source = Self.source(levelCount: levelCount, [Self.before, Self.before, Self.after])
+        let source = Self.source(levelCount: levelCount, [Self.before, Self.after])
         let capabilities = await source.capabilities()
         _ = try await source.sample(context: Fixture.first)
         let readings = try await source.sample(context: Fixture.continuous)
@@ -86,8 +94,8 @@ struct CPUSourceTests {
         let without = CPUSource.capabilities(givesLevels: false)
         let with = CPUSource.capabilities(givesLevels: true)
 
-        #expect(without.coverage.count == 11)
-        #expect(with.coverage.count == 15)
+        #expect(without.coverage.count == 9)
+        #expect(with.coverage.count == 12)
         #expect(with.coverage.values.allSatisfy { $0 == .exact })
         #expect(without.rule == .standard)
     }
@@ -114,11 +122,10 @@ struct CPUSourceTests {
                 #expect(value <= 1, "\(metric.name.text)")
             }
         }
-        // Wherever a group has figures, user, system and idle add up to 1 and usage is user plus system.
+        // Wherever a group has figures, usage is user plus system.
         let groups = [(CPUUsage.Names.machine, MetricInstance?.none)] + (0 ..< cores).map { (.core, .index($0)) }
         for (names, instance) in groups {
             guard let shares = Fixture.shares(second, names, instance) else { continue }
-            #expect(abs(shares[1] + shares[2] + shares[3] - 1) < 1e-9)
             #expect(abs(shares[0] - shares[1] - shares[2]) < 1e-9)
         }
     }

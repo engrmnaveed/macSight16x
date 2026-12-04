@@ -23,7 +23,7 @@ struct CPUUsageTests {
         #expect(readings[MetricID(CPUMetric.loadOneMinute)] == .known(2.5))
         #expect(readings[MetricID(CPUMetric.loadFiveMinutes)] == .known(3))
         #expect(readings[MetricID(CPUMetric.loadFifteenMinutes)] == .known(2.75))
-        #expect(readings.count == 4 + 4 * 2 + 3)
+        #expect(readings.count == 3 + 3 * 2 + 3)
         #expect(Self.withoutLevels.contradictions(in: readings).isEmpty)
     }
 
@@ -45,10 +45,10 @@ struct CPUUsageTests {
     @Test func `shares are the change in ticks between two reads`() {
         let readings = Fixture.readings(from: Self.before, to: Self.after)
 
-        // Core 0 moved 60 user, 20 system, 20 idle; core 1 moved 10, 10, 80. Usage, user, system, idle:
-        #expect(Fixture.close(Fixture.shares(readings, .core, .index(0)), [0.8, 0.6, 0.2, 0.2]))
-        #expect(Fixture.close(Fixture.shares(readings, .core, .index(1)), [0.2, 0.1, 0.1, 0.8]))
-        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.35, 0.15, 0.5]))
+        // Core 0 moved 60 user, 20 system, 20 idle; core 1 moved 10, 10, 80. Usage, user, system:
+        #expect(Fixture.close(Fixture.shares(readings, .core, .index(0)), [0.8, 0.6, 0.2]))
+        #expect(Fixture.close(Fixture.shares(readings, .core, .index(1)), [0.2, 0.1, 0.1]))
+        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.35, 0.15]))
         #expect(Self.withoutLevels.contradictions(in: readings).isEmpty)
     }
 
@@ -58,8 +58,8 @@ struct CPUUsageTests {
         let readings = Fixture.readings(from: before, to: after)
 
         // 40 user ticks across the wrap, 10 system, 50 idle (also across the wrap): 100 in all.
-        #expect(Fixture.close(Fixture.shares(readings, .core, .index(0)), [0.5, 0.4, 0.1, 0.5]))
-        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.4, 0.1, 0.5]))
+        #expect(Fixture.close(Fixture.shares(readings, .core, .index(0)), [0.5, 0.4, 0.1]))
+        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.4, 0.1]))
         #expect(Self.withoutLevels.contradictions(in: readings).isEmpty)
     }
 
@@ -68,7 +68,7 @@ struct CPUUsageTests {
         let readings = Fixture.readings(from: Self.before, to: after)
 
         #expect(Fixture.group(readings, .core, .index(0)) == Fixture.unknownGroup)
-        #expect(Fixture.close(Fixture.shares(readings, .core, .index(1)), [0.2, 0.1, 0.1, 0.8]))
+        #expect(Fixture.close(Fixture.shares(readings, .core, .index(1)), [0.2, 0.1, 0.1]))
         #expect(Fixture.group(readings, .machine) == Fixture.unknownGroup)
         #expect(Self.withoutLevels.contradictions(in: readings).isEmpty)
     }
@@ -78,7 +78,7 @@ struct CPUUsageTests {
         let readings = Fixture.readings(from: Self.before, to: after)
 
         #expect(Fixture.group(readings, .core, .index(0)) == Fixture.unknownGroup)
-        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.2, 0.1, 0.1, 0.8]))
+        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.2, 0.1, 0.1]))
         #expect(Self.withoutLevels.contradictions(in: readings).isEmpty)
     }
 
@@ -92,9 +92,59 @@ struct CPUUsageTests {
             #expect(Fixture.group(readings, .core, .index(core)) == Fixture.unknownGroup)
         }
         // A core the system no longer lists has no reading at all.
-        #expect(Fixture.group(readings, .core, .index(cores)) == [nil, nil, nil, nil])
+        #expect(Fixture.group(readings, .core, .index(cores)) == [nil, nil, nil])
         #expect(Fixture.group(readings, .level, .index(0)) == Fixture.unknownGroup)
         #expect(Self.withLevels.contradictions(in: readings).isEmpty)
+    }
+
+    @Test func `a core that read ahead has no figure, nor has the machine`() {
+        // Five cores each move 100 ticks; core 2's idle counter read 40 ticks ahead.
+        let before = Fixture.snapshot(Array(repeating: Fixture.ticks(1000, 1000, 1000), count: 5))
+        var cores = Array(repeating: Fixture.ticks(1050, 1010, 1040), count: 5)
+        cores[2] = Fixture.ticks(1050, 1010, 1080)
+        let readings = Fixture.readings(from: before, to: Fixture.snapshot(cores))
+
+        #expect(Fixture.group(readings, .core, .index(2)) == Fixture.unknownGroup)
+        #expect(Fixture.close(Fixture.shares(readings, .core, .index(0)), [0.6, 0.5, 0.1]))
+        #expect(Fixture.group(readings, .machine) == Fixture.unknownGroup)
+        #expect(Self.withoutLevels.contradictions(in: readings).isEmpty)
+    }
+
+    @Test func `a core within the band of the median keeps its figure`() {
+        // 100 ticks a core, with cores 1 and 3 nine ticks off: inside 8 + 1% of 100.
+        let before = Fixture.snapshot(Array(repeating: Fixture.ticks(1000, 1000, 1000), count: 5))
+        var cores = Array(repeating: Fixture.ticks(1050, 1010, 1040), count: 5)
+        cores[1] = Fixture.ticks(1050, 1010, 1049)
+        cores[3] = Fixture.ticks(1050, 1010, 1031)
+        let readings = Fixture.readings(from: before, to: Fixture.snapshot(cores))
+
+        #expect(Fixture.shares(readings, .core, .index(1)) != nil)
+        #expect(Fixture.shares(readings, .core, .index(3)) != nil)
+        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.6, 0.5, 0.1]))
+    }
+
+    @Test func `a sleep inside the interval stops every core alike, and the shares stand`() {
+        // A one-second read whose cores counted only half a second: every core moved 50 ticks.
+        let before = Fixture.snapshot(Array(repeating: Fixture.ticks(1000, 1000, 1000), count: 4))
+        let after = Fixture.snapshot(Array(repeating: Fixture.ticks(1020, 1005, 1025), count: 4))
+        let readings = Fixture.readings(from: before, to: after)
+
+        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.4, 0.1]))
+        #expect(Fixture.close(Fixture.shares(readings, .core, .index(3)), [0.5, 0.4, 0.1]))
+    }
+
+    @Test(arguments: [(TickDelta?).none, TickDelta(user: 50, system: 10, idle: 80, nice: 0)])
+    func `with two cores apart, neither has a figure`(second: TickDelta?) {
+        let first = TickDelta(user: 50, system: 10, idle: 40, nice: 0)
+        let checked = CPUUsage.withoutStrays([first, second])
+        // With the second core missing there is nothing to compare with; 100 against 140 is too far apart to tell.
+        #expect(checked == (second == nil ? [first, nil] : [nil, nil]))
+    }
+
+    @Test func `a core that did not move is neither checked nor part of the median`() {
+        let moved = TickDelta(user: 50, system: 10, idle: 40, nice: 0)
+        let checked = CPUUsage.withoutStrays([moved, .zero, moved, .zero])
+        #expect(checked == [moved, .zero, moved, .zero])
     }
 
     @Test func `nice time counts as user time`() {
@@ -102,16 +152,16 @@ struct CPUUsageTests {
         let after = Fixture.snapshot([Fixture.ticks(130, 110, 150, 110)])
         let readings = Fixture.readings(from: before, to: after)
 
-        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.4, 0.1, 0.5]))
+        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.4, 0.1]))
     }
 
     @Test func `with one level, there is one group and it is the whole machine`() {
         let layout = CoreLayout.documented(levelCount: 1, coreCount: 2)
         let readings = Fixture.readings(from: Self.before, to: Self.after, layout: layout)
 
-        #expect(Fixture.close(Fixture.shares(readings, .level, .index(0)), [0.5, 0.35, 0.15, 0.5]))
-        #expect(Fixture.group(readings, .level, .index(1)) == [nil, nil, nil, nil])
-        #expect(readings.count == 4 + 4 * 2 + 4 + 3)
+        #expect(Fixture.close(Fixture.shares(readings, .level, .index(0)), [0.5, 0.35, 0.15]))
+        #expect(Fixture.group(readings, .level, .index(1)) == [nil, nil, nil])
+        #expect(readings.count == 3 + 3 * 2 + 3 + 3)
         #expect(Self.withLevels.contradictions(in: readings).isEmpty)
     }
 
@@ -120,7 +170,7 @@ struct CPUUsageTests {
         let readings = Fixture.readings(from: nil, to: Self.after, context: Fixture.first, layout: layout)
 
         #expect(Fixture.group(readings, .level, .index(0)) == Fixture.unknownGroup)
-        #expect(Fixture.group(readings, .level, .index(1)) == [nil, nil, nil, nil])
+        #expect(Fixture.group(readings, .level, .index(1)) == [nil, nil, nil])
         #expect(Self.withLevels.contradictions(in: readings).isEmpty)
     }
 
@@ -140,9 +190,9 @@ struct CPUUsageTests {
         let fast = Fixture.shares(readings, .level, .index(0))
         let slow = Fixture.shares(readings, .level, .index(1))
         let machine = Fixture.shares(readings, .machine)
-        #expect(Fixture.close(fast, [0.9, 0.75, 0.15, 0.1]))
-        #expect(Fixture.close(slow, [0.15, 0.1, 0.05, 0.85]))
-        for state in 0 ..< 4 {
+        #expect(Fixture.close(fast, [0.9, 0.75, 0.15]))
+        #expect(Fixture.close(slow, [0.15, 0.1, 0.05]))
+        for state in 0 ..< 3 {
             let weighted = ((fast?[state] ?? .nan) * 2 + (slow?[state] ?? .nan) * 3) / 5
             #expect(abs(weighted - (machine?[state] ?? .nan)) < 1e-12)
         }
@@ -159,7 +209,7 @@ struct CPUUsageTests {
         let readings = Fixture.readings(from: before, to: after, layout: CoreLayout(levelOfCore: [1, 1, 0]))
 
         #expect(Fixture.group(readings, .level, .index(1)) == Fixture.unknownGroup)
-        #expect(Fixture.close(Fixture.shares(readings, .level, .index(0)), [0.6, 0.5, 0.1, 0.4]))
+        #expect(Fixture.close(Fixture.shares(readings, .level, .index(0)), [0.6, 0.5, 0.1]))
         #expect(Self.withLevels.contradictions(in: readings).isEmpty)
     }
 
@@ -168,7 +218,7 @@ struct CPUUsageTests {
 
         #expect(Fixture.group(readings, .level, .index(0)) == Fixture.unknownGroup)
         #expect(Fixture.group(readings, .level, .index(1)) == Fixture.unknownGroup)
-        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.35, 0.15, 0.5]))
+        #expect(Fixture.close(Fixture.shares(readings, .machine), [0.5, 0.35, 0.15]))
         #expect(Self.withLevels.contradictions(in: readings).isEmpty)
     }
 

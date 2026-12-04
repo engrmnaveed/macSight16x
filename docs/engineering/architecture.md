@@ -140,7 +140,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 
 | Metric | Source | Notes |
 |---|---|---|
-| CPU total and per core | Mach host processor info | `sysctl` performance levels give how many cores of each kind, not which core is which; no documented interface does ([vitals/cpu.md](vitals/cpu.md) §4) |
+| CPU total and per core | Mach host processor info | Core type from `sysctl` performance levels |
 | Memory | Mach VM statistics, `sysctl` | Pressure from the kernel's pressure level |
 | Per-process CPU, memory, disk I/O, energy | `libproc` resource usage | Summed per session and actor (VIT-10) |
 | Disk space and I/O | Volume resource values, IOKit block storage statistics | S.M.A.R.T. through IOKit. **Verify** |

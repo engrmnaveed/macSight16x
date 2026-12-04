@@ -6,8 +6,9 @@ struct TickDelta: Sendable, Hashable {
     ///
     /// The counters are 32 bits wide, so a step is taken modulo 2³², which makes a counter that wrapped come out
     /// right. At 100 ticks a second a counter needs about 248 days of awake time to move 2³¹ ticks, while two reads
-    /// with nothing between them are at most an hour apart (`SamplingRule.longestInterval`). A larger step can only
-    /// be a counter that was reset or went backwards.
+    /// with nothing between them are at most an hour apart (`SamplingRule.longestInterval`). A larger step is a
+    /// counter that went backwards: one that was reset, or, as a core's idle counter does now and then, one that read
+    /// a little ahead and was then corrected (docs/engineering/vitals/cpu.md §3).
     static let largestStep: UInt32 = 1 << 31
 
     /// The empty interval.
