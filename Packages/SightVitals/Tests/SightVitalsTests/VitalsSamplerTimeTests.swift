@@ -86,7 +86,7 @@ struct VitalsSamplerTimeTests {
         // As if the Mac slept from just after the start until 4.5 s.
         run.clock.advance(to: 4.5)
         #expect(await run.next(2) == [
-            .missed(VitalsSamplerTests.cpu, VitalsSamplerTests.gap(run.clock, 1, 3, .notRunning)),
+            .missed(VitalsSamplerTests.cpu, VitalsSamplerTests.gap(run.clock, 1, 4, .notRunning)),
             run.sampled("cpu", at: 4.5, value: 2),
         ])
         await run.clock.waitForSleepers(until: [5])
@@ -104,8 +104,10 @@ struct VitalsSamplerTimeTests {
 
         run.clock.advance(to: 3599.5)
         #expect(await run.sampler.latest(of: StandIn.metric) != nil)
+        #expect(await run.sampler.metrics(of: "power") == [StandIn.metric])
         run.clock.advance(to: 3600)
         #expect(await run.sampler.latest(of: StandIn.metric) == nil)
+        #expect(await run.sampler.metrics(of: "power").isEmpty)
         #expect(await run.sampler.points(of: StandIn.metric, last: 10).isEmpty)
         #expect(await run.sampler.points(of: StandIn.metric, since: .distantPast).isEmpty)
         #expect(await run.sampler.latestSample(of: "power") == nil)

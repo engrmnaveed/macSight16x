@@ -7,16 +7,18 @@ actor SlowSource: MetricSource {
     nonisolated let id: MetricSourceID
     private let clock: ManualClock
     private let takes: Duration
+    private let rule: SamplingRule
     private(set) var reads = 0
 
-    init(_ id: MetricSourceID, clock: ManualClock, takes: Duration) {
+    init(_ id: MetricSourceID, clock: ManualClock, takes: Duration, rule: SamplingRule = .standard) {
         self.id = id
         self.clock = clock
         self.takes = takes
+        self.rule = rule
     }
 
     func capabilities() -> SourceCapabilities {
-        StandIn.coverage()
+        StandIn.coverage(rule)
     }
 
     func sample(context _: SampleContext) async -> MetricReadings {
