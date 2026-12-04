@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Darwin
+import SightCore
 
 /// What kind of network port an interface is. Decides which interfaces the totals count.
 ///
@@ -24,18 +25,45 @@ public enum NetworkInterfaceKind: String, Sendable, Codable, CaseIterable {
         self != .other
     }
 
-    /// Link types (net/if_types.h) that are never a Wi-Fi, wired or cellular port: loopback, tunnels, bridges, VLANs,
-    /// bonds, and packet taps and logs. Each carries traffic that a port carries too, or none that leaves the Mac. An
-    /// interface of one of these types is `other` as soon as it appears; any other type waits for System
-    /// Configuration's answer.
-    static let neverPortLinkTypes: Set<UInt8> = Set([
+    /// Link types (net/if_types.h) taken to be `other` as soon as an interface of the type appears, so the totals do
+    /// not wait for System Configuration's answer. Most are software interfaces by their definition: loopback,
+    /// tunnels and encapsulation, interfaces built from others (bridges, VLANs, bonds), packet taps and logs.
+    /// `IFT_OTHER` is "none of the above" in the header; it is here because it is what macOS gives VPN tunnels and
+    /// IPsec, and no port has been seen with it. System Configuration is still asked about every new interface, and
+    /// its answer wins.
+    static let presumedOtherLinkTypes: Set<UInt8> = Set([
         IFT_LOOP, IFT_OTHER, IFT_GIF, IFT_STF, IFT_FAITH, IFT_ENC, IFT_BRIDGE, IFT_L2VLAN, IFT_IEEE8023ADLAG,
         IFT_PKTAP, IFT_PFLOG, IFT_PFSYNC,
     ].map { UInt8($0) })
 
-    /// Whether an interface of this link type could be a port, so that its kind has to wait for System Configuration.
+    /// Whether an interface of this link type may be a port, so that the totals wait for System Configuration's answer
+    /// about it.
     static func mayBePort(linkType: UInt8) -> Bool {
-        !neverPortLinkTypes.contains(linkType)
+        !presumedOtherLinkTypes.contains(linkType)
+    }
+
+    /// Each interface's kind: from System Configuration's answer for an interface it was asked about (`answered`,
+    /// with its kinds by name in `listed`); `other` for a new interface whose link type is presumed other; unknown
+    /// for a new interface that may be a port.
+    static func kinds(
+        of interfaces: [NetworkInterfaceCounters],
+        answered: Set<ObservedString>,
+        listed: [ObservedString: NetworkInterfaceKind]
+    ) -> [ObservedString: Observed<NetworkInterfaceKind>] {
+        var kinds: [ObservedString: Observed<NetworkInterfaceKind>] = [:]
+        for interface in interfaces {
+            if answered.contains(interface.name) {
+                kinds[interface.name] = .known(NetworkInterfaceKind(
+                    listed: listed[interface.name],
+                    linkType: interface.linkType
+                ))
+            } else if mayBePort(linkType: interface.linkType) {
+                kinds[interface.name] = .unknown(.notReported)
+            } else {
+                kinds[interface.name] = .known(.other)
+            }
+        }
+        return kinds
     }
 
     /// The kind of an interface, from System Configuration's kind for its name (`nil` when it does not list the

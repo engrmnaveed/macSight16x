@@ -16,15 +16,20 @@ struct NetworkSnapshot: Sendable, Equatable {
         self.counted = counted
     }
 
-    /// Makes a snapshot from the counters and System Configuration's kinds by name.
-    init(interfaces: [NetworkInterfaceCounters], listed: Observed<[ObservedString: NetworkInterfaceKind]>) {
+    /// Makes a snapshot from the counters and each interface's kind. The counted set is unknown while any interface's
+    /// kind is.
+    init(interfaces: [NetworkInterfaceCounters], kinds: [ObservedString: Observed<NetworkInterfaceKind>]) {
         self.interfaces = interfaces
-        counted = listed.map { listed in
-            Set(
-                interfaces
-                    .filter { NetworkInterfaceKind(listed: listed[$0.name], linkType: $0.linkType).countsTowardTotals }
-                    .map(\.name)
-            )
+        var counted: Set<ObservedString> = []
+        for interface in interfaces {
+            guard case let .known(kind) = kinds[interface.name] else {
+                self.counted = .unknown(.notReported)
+                return
+            }
+            if kind.countsTowardTotals {
+                counted.insert(interface.name)
+            }
         }
+        self.counted = .known(counted)
     }
 }

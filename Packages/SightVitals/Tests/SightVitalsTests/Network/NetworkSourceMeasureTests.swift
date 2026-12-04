@@ -33,7 +33,14 @@ struct NetworkSourceMeasureTests {
     @Test func `one read costs little`() async throws {
         let source = NetworkSource()
         let interfaces = try #require(NetworkCounterReader.read())
-        let snapshot = await NetworkSnapshot(interfaces: interfaces, listed: NetworkKindReader.read())
+        var listed: [ObservedString: NetworkInterfaceKind] = [:]
+        if case let .known(answer) = await NetworkKindReader.read() {
+            listed = answer
+        }
+        let snapshot = NetworkSnapshot(
+            interfaces: interfaces,
+            kinds: NetworkInterfaceKind.kinds(of: interfaces, answered: Set(interfaces.map(\.name)), listed: listed)
+        )
         _ = try await source.sample(context: NetworkSourceTests.first)
         await source.waitForKinds()
         print("Network source cost, \(interfaces.count) interfaces. CPU time is the whole test process's.")

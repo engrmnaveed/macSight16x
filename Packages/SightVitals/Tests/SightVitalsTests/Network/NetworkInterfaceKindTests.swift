@@ -79,13 +79,49 @@ struct NetworkInterfaceKindTests {
     @Test(arguments: [
         IFT_LOOP, IFT_OTHER, IFT_GIF, IFT_STF, IFT_BRIDGE, IFT_L2VLAN, IFT_IEEE8023ADLAG, IFT_PKTAP,
     ])
-    func `loopback, tunnels, bridges, VLANs, bonds and packet taps are never ports`(linkType: Int32) {
+    func `loopback, tunnels, bridges, VLANs, bonds and packet taps are presumed other`(linkType: Int32) {
         #expect(!NetworkInterfaceKind.mayBePort(linkType: UInt8(linkType)))
     }
 
     @Test(arguments: [IFT_ETHER, IFT_CELLULAR, IFT_IEEE1394, IFT_PPP, 0x47])
     func `an Ethernet, cellular or unnamed link type waits for System Configuration`(linkType: Int32) {
         #expect(NetworkInterfaceKind.mayBePort(linkType: UInt8(linkType)))
+    }
+
+    @Test func `each interface's kind comes from the answer, or from its link type while it is new`() {
+        let interfaces = [
+            NetworkFixtures.interface("en0", received: 0, sent: 0),
+            NetworkFixtures.interface("vmenet0", received: 0, sent: 0),
+            NetworkFixtures.interface("en7", received: 0, sent: 0),
+            NetworkFixtures.interface("utun4", linkType: IFT_OTHER, received: 0, sent: 0),
+            NetworkFixtures.interface("pdp_ip0", linkType: IFT_CELLULAR, received: 0, sent: 0),
+        ]
+        let kinds = NetworkInterfaceKind.kinds(
+            of: interfaces,
+            answered: [ObservedString("en0"), ObservedString("vmenet0")],
+            listed: [ObservedString("en0"): .wifi, ObservedString("en7"): .wired]
+        )
+        #expect(kinds == [
+            // Answered: listed, and not listed.
+            ObservedString("en0"): .known(.wifi),
+            ObservedString("vmenet0"): .known(.other),
+            // New: one that may be a port waits, even if an older answer listed its name; a tunnel does not.
+            ObservedString("en7"): .unknown(.notReported),
+            ObservedString("utun4"): .known(.other),
+            ObservedString("pdp_ip0"): .unknown(.notReported),
+        ])
+    }
+
+    @Test func `an answer that a presumed-other interface is a port wins`() {
+        let modem = [NetworkFixtures.interface("en9", linkType: IFT_OTHER, received: 0, sent: 0)]
+        #expect(NetworkInterfaceKind
+            .kinds(of: modem, answered: [], listed: [:]) == [ObservedString("en9"): .known(.other)])
+        let answered = NetworkInterfaceKind.kinds(
+            of: modem,
+            answered: [ObservedString("en9")],
+            listed: [ObservedString("en9"): .wired]
+        )
+        #expect(answered == [ObservedString("en9"): .known(.wired)])
     }
 
     @Test func `only ports count toward the totals`() {

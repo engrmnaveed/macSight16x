@@ -25,7 +25,7 @@ struct NetworkReadingsTests {
         Fixture.snapshot(Fixture.steady(received: received, sent: sent), counting: Fixture.steadyCounted)
     }
 
-    @Test func `the first read has counters but no rates`() {
+    @Test func `the first read has each interface's counters, and no totals or rates`() {
         let readings = Self.readings(Self.steady(), after: nil, elapsed: nil)
 
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceived, "en0")] == .known(100_000))
@@ -33,8 +33,9 @@ struct NetworkReadingsTests {
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceived, "lo0")] == .known(5000))
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en0")] == .unknown(.notReported))
         #expect(readings[Fixture.id(NetworkMetrics.interfaceSentRate, "utun3")] == .unknown(.notReported))
-        #expect(readings[Fixture.id(NetworkMetrics.received)] == .known(120_000))
-        #expect(readings[Fixture.id(NetworkMetrics.sent)] == .known(48000))
+        // With no previous read, every counter in the totals is new to them.
+        #expect(readings[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
+        #expect(readings[Fixture.id(NetworkMetrics.sent)] == .unknown(.notReported))
         #expect(readings[Fixture.id(NetworkMetrics.receivedRate)] == .unknown(.notReported))
         #expect(readings[Fixture.id(NetworkMetrics.sentRate)] == .unknown(.notReported))
     }
@@ -89,6 +90,9 @@ struct NetworkReadingsTests {
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en5")] == .known(1000))
         #expect(readings[Fixture.id(NetworkMetrics.receivedRate)] == .unknown(.notReported))
         #expect(readings[Fixture.id(NetworkMetrics.sentRate)] == .known(1000))
+        // The received total would fall, so it is unknown; the sent total did not go backwards.
+        #expect(readings[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
+        #expect(readings[Fixture.id(NetworkMetrics.sent)] == .known(49000))
     }
 
     @Test func `a new interface under a known name starts a new history`() {
@@ -104,6 +108,8 @@ struct NetworkReadingsTests {
         #expect(first[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en5")] == .unknown(.notReported))
         #expect(first[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en0")] == .known(1000))
         #expect(first[Fixture.id(NetworkMetrics.receivedRate)] == .unknown(.notReported))
+        #expect(first[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
+        #expect(first[Fixture.id(NetworkMetrics.sent)] == .known(49000))
 
         // The next read goes on from the new counters, with no wrap assumed.
         var grown = Fixture.steady(received: 2000)
@@ -115,6 +121,7 @@ struct NetworkReadingsTests {
         )
         #expect(next[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en5")] == .known(500))
         #expect(next[Fixture.id(NetworkMetrics.receivedRate)] == .known(1500))
+        #expect(next[Fixture.id(NetworkMetrics.received)] == .known(102_800))
     }
 
     @Test func `a counter near the top of 32 bits that drops is not treated as a wrap`() {
@@ -125,9 +132,11 @@ struct NetworkReadingsTests {
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en0")] == .unknown(.notReported))
         #expect(readings[Fixture.id(NetworkMetrics.interfaceSentRate, "en0")] == .known(0))
         #expect(readings[Fixture.id(NetworkMetrics.receivedRate)] == .unknown(.notReported))
+        #expect(readings[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
+        #expect(readings[Fixture.id(NetworkMetrics.sent)] == .known(0))
     }
 
-    @Test func `a counted interface that appears has no rate yet, and the total rate waits a read`() {
+    @Test func `a counted interface that appears has no rate yet, and the totals wait a read`() {
         let appeared = Fixture.steady(received: 1000) + [Fixture.interface("en7", received: 900, sent: 300)]
         let counted = Fixture.steadyCounted.union(["en7"])
         let first = Self.readings(
@@ -139,7 +148,7 @@ struct NetworkReadingsTests {
         #expect(first[Fixture.id(NetworkMetrics.interfaceReceived, "en7")] == .known(900))
         #expect(first[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en7")] == .unknown(.notReported))
         #expect(first[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en0")] == .known(1000))
-        #expect(first[Fixture.id(NetworkMetrics.received)] == .known(122_900))
+        #expect(first[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
         #expect(first[Fixture.id(NetworkMetrics.receivedRate)] == .unknown(.notReported))
 
         let grown = Fixture.steady(received: 2000) + [Fixture.interface("en7", received: 1400, sent: 300)]
@@ -150,9 +159,10 @@ struct NetworkReadingsTests {
         )
         #expect(second[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en7")] == .known(500))
         #expect(second[Fixture.id(NetworkMetrics.receivedRate)] == .known(2500))
+        #expect(second[Fixture.id(NetworkMetrics.received)] == .known(125_400))
     }
 
-    @Test func `an interface that is not counted can appear without touching the total rate`() {
+    @Test func `an interface that is not counted can appear without touching the totals`() {
         let appeared = Fixture.steady(received: 1000)
             + [Fixture.interface("utun4", linkType: IFT_OTHER, received: 50, sent: 50)]
         let readings = Self.readings(
@@ -163,9 +173,10 @@ struct NetworkReadingsTests {
 
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceivedRate, "utun4")] == .unknown(.notReported))
         #expect(readings[Fixture.id(NetworkMetrics.receivedRate)] == .known(2000))
+        #expect(readings[Fixture.id(NetworkMetrics.received)] == .known(122_000))
     }
 
-    @Test func `an interface that disappears has no readings, and the total rate is unknown for that read`() {
+    @Test func `an interface that disappears has no readings, and the totals are unknown for that read`() {
         let remaining = Fixture.steady(received: 1000).filter { $0.name != ObservedString("en5") }
         let readings = Self.readings(
             Fixture.snapshot(remaining, counting: ["en0"]),
@@ -175,8 +186,20 @@ struct NetworkReadingsTests {
 
         #expect(!readings.keys.contains { $0.instance == .named(ObservedString("en5")) })
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en0")] == .known(1000))
-        #expect(readings[Fixture.id(NetworkMetrics.received)] == .known(101_000))
+        // The received total would fall by en5's counter: unknown, so a chart breaks instead of dropping.
+        #expect(readings[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
         #expect(readings[Fixture.id(NetworkMetrics.receivedRate)] == .unknown(.notReported))
+
+        let next = Self.readings(
+            Fixture.snapshot(
+                Fixture.steady(received: 2000).filter { $0.name != ObservedString("en5") },
+                counting: ["en0"]
+            ),
+            after: Fixture.snapshot(remaining, counting: ["en0"]),
+            elapsed: .seconds(1)
+        )
+        #expect(next[Fixture.id(NetworkMetrics.received)] == .known(102_000))
+        #expect(next[Fixture.id(NetworkMetrics.receivedRate)] == .known(1000))
     }
 
     @Test func `the totals count ports once, and leave out loopback, tunnels, bridges and peer-to-peer`() {
@@ -201,8 +224,13 @@ struct NetworkReadingsTests {
             ObservedString("en1"): .wired,
             ObservedString("bridge0"): NetworkKindReader.kind(systemConfigurationType: "Bridge"),
         ]
-        let before = NetworkSnapshot(interfaces: interfaces(1), listed: .known(listed))
-        let after = NetworkSnapshot(interfaces: interfaces(3), listed: .known(listed))
+        func snapshot(_ step: UInt64) -> NetworkSnapshot {
+            let present = interfaces(step)
+            let kinds = NetworkInterfaceKind.kinds(of: present, answered: Set(present.map(\.name)), listed: listed)
+            return NetworkSnapshot(interfaces: present, kinds: kinds)
+        }
+        let before = snapshot(1)
+        let after = snapshot(3)
 
         #expect(after.counted == .known([ObservedString("en0"), ObservedString("en1")]))
         let readings = Self.readings(after, after: before, elapsed: .seconds(2))
@@ -217,7 +245,7 @@ struct NetworkReadingsTests {
     }
 
     @Test func `the totals are unknown when the kinds are`() {
-        let unknown = NetworkSnapshot(interfaces: Fixture.steady(received: 1000), listed: .unknown(.notReported))
+        let unknown = NetworkSnapshot(interfaces: Fixture.steady(received: 1000), counted: .unknown(.notReported))
         let readings = Self.readings(unknown, after: Self.steady(), elapsed: .seconds(1))
 
         for name in [
@@ -230,10 +258,12 @@ struct NetworkReadingsTests {
         }
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceivedRate, "en0")] == .known(1000))
 
-        // The read after the kinds come back has no total rate yet: the previous read counted nothing known.
+        // The read after the kinds come back has no totals yet: the previous read counted nothing known.
         let next = Self.readings(Self.steady(received: 2000), after: unknown, elapsed: .seconds(1))
-        #expect(next[Fixture.id(NetworkMetrics.received)] == .known(124_000))
+        #expect(next[Fixture.id(NetworkMetrics.received)] == .unknown(.notReported))
         #expect(next[Fixture.id(NetworkMetrics.receivedRate)] == .unknown(.notReported))
+        let after = Self.readings(Self.steady(received: 3000), after: Self.steady(received: 2000), elapsed: .seconds(1))
+        #expect(after[Fixture.id(NetworkMetrics.received)] == .known(126_000))
     }
 
     @Test func `a repeated name keeps the first interface`() {
@@ -241,7 +271,8 @@ struct NetworkReadingsTests {
             Fixture.interface("en0", received: 10, sent: 20),
             Fixture.interface("en0", received: 999, sent: 999),
         ]
-        let readings = Self.readings(Fixture.snapshot(interfaces, counting: ["en0"]), after: nil, elapsed: nil)
+        let snapshot = Fixture.snapshot(interfaces, counting: ["en0"])
+        let readings = Self.readings(snapshot, after: snapshot, elapsed: .seconds(1))
 
         #expect(readings[Fixture.id(NetworkMetrics.interfaceReceived, "en0")] == .known(10))
         #expect(readings[Fixture.id(NetworkMetrics.received)] == .known(10))
