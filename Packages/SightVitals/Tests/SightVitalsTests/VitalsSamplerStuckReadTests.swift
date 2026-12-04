@@ -21,7 +21,8 @@ struct VitalsSamplerStuckReadTests {
         let reader = OffPoolReader(label: "test", patience: Self.patient)
         let held = OffPoolSource("held", reader: reader, stuck: stuck)
         var run = await SamplerRun.start([CountingSource("cpu"), held], watched: ["cpu", "held"], clock: clock)
-        #expect(await run.next(3).last == run.sampled("cpu", at: 0, value: 1))
+        // The two sources answer in no fixed order, and each is read as soon as it has answered.
+        #expect(await run.next(3).contains(run.sampled("cpu", at: 0, value: 1)))
         await stuck.untilStarted()
 
         // The other source keeps its schedule while the read is stuck.
@@ -36,8 +37,8 @@ struct VitalsSamplerStuckReadTests {
         await run.stop()
         #expect(stuck.begun == 1)
         #expect(await run.next(2) == [
-            .missed("held", Self.gap(clock, 0, 0, .sourceFailed)),
-            .missed("held", Self.gap(clock, 1, 3, .fellBehind)),
+            .missed("held", Self.gap(clock, 0, 1, .sourceFailed)),
+            .missed("held", Self.gap(clock, 1, 4, .fellBehind)),
         ])
 
         // A new run reads the other source at once, and the stuck source as soon as its old read returns.
@@ -80,14 +81,14 @@ struct VitalsSamplerStuckReadTests {
             await Task.yield()
         }
         reader.expireCurrentRead()
-        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 2, 2, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 2, 4, .sourceFailed))])
 
         // At 4 s its read fails at once, without waiting.
         await clock.waitForSleepers(until: [3])
         clock.advance(to: 3)
         await clock.waitForSleepers(until: [4])
         clock.advance(to: 4)
-        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 4, 4, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 4, 6, .sourceFailed))])
         #expect(reader.waitingCallers == 0)
 
         // The stuck read returns: its sample is kept with the slots it missed, and both sources read again.
@@ -95,7 +96,7 @@ struct VitalsSamplerStuckReadTests {
         stuck.release()
         #expect(await run.next(2) == [
             .sampled(MetricSample(source: "first", time: clock.date(1), readings: [StandIn.metric: .known(2)])),
-            .missed("first", Self.gap(clock, 2, 4, .fellBehind)),
+            .missed("first", Self.gap(clock, 2, 5, .fellBehind)),
         ])
         clock.advance(to: 5)
         #expect(await run.next(1) == [run.sampled("first", at: 5, value: 3)])

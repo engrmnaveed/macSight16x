@@ -23,6 +23,15 @@ struct LatestCapabilities: Sendable {
         return reported.coverage
     }
 
+    /// Whether a read shows more than the table readings are held to: `shown`, the coverage the read's snapshot
+    /// would give, lists a metric the reported table leaves out. A key has appeared since the source reported, and
+    /// the source can give it only once it has been asked again. False when nothing available was reported: then
+    /// readings are held to the snapshot's own coverage.
+    func leavesOut(_ shown: [MetricName: Coverage]) -> Bool {
+        guard let table else { return false }
+        return shown.contains { $0.value != .unavailable && table[$0.key, default: .unavailable] == .unavailable }
+    }
+
     /// Numbers a new request.
     mutating func ask() -> Int {
         asked += 1

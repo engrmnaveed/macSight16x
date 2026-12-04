@@ -37,6 +37,8 @@ struct VitalsSamplerTests {
         let provider: any VitalsProvider = run.sampler
         #expect(await provider.capabilities(of: Self.cpu) == StandIn.coverage())
         #expect(await provider.latest(of: StandIn.metric)?.value == .known(2))
+        #expect(await provider.metrics(of: Self.cpu) == [StandIn.metric])
+        #expect(await provider.metrics(of: "disk").isEmpty)
         await run.stop()
     }
 
@@ -100,7 +102,8 @@ struct VitalsSamplerTests {
         let clock = ManualClock()
         let slow = SlowSource("slow", clock: clock, takes: .milliseconds(2500))
         var run = await SamplerRun.start([CountingSource("cpu"), slow], watched: ["cpu", "slow"], clock: clock)
-        #expect(await run.next(3).last == run.sampled("cpu", at: 0, value: 1))
+        // The two sources answer in no fixed order, and each is read as soon as it has answered.
+        #expect(await run.next(3).contains(run.sampled("cpu", at: 0, value: 1)))
         await clock.waitForSleepers(until: [1, 2.5])
 
         clock.advance(to: 1)
@@ -114,7 +117,7 @@ struct VitalsSamplerTests {
         clock.advance(to: 2.5)
         #expect(await run.next(2) == [
             run.sampled("slow", at: 0, value: 1),
-            .missed("slow", Self.gap(clock, 1, 2, .fellBehind)),
+            .missed("slow", Self.gap(clock, 1, 3, .fellBehind)),
         ])
         await clock.waitForSleepers(until: [3])
         clock.advance(to: 3)
@@ -131,13 +134,13 @@ struct VitalsSamplerTests {
         for second in [1.0, 2.0] {
             await run.clock.waitForSleepers(until: [second])
             run.clock.advance(to: second)
-            #expect(await run.next(1) == [.missed("disk", Self.gap(run.clock, second, second, .sourceFailed))])
+            #expect(await run.next(1) == [.missed("disk", Self.gap(run.clock, second, second + 1, .sourceFailed))])
         }
         await run.clock.waitForSleepers(until: [3])
         run.clock.advance(to: 3)
         #expect(await run.next(1) == [run.sampled("disk", at: 3, value: 4)])
 
-        #expect(await run.sampler.gaps(of: "disk", since: .distantPast) == [Self.gap(run.clock, 1, 2, .sourceFailed)])
+        #expect(await run.sampler.gaps(of: "disk", since: .distantPast) == [Self.gap(run.clock, 1, 3, .sourceFailed)])
         await run.stop()
     }
 
@@ -148,20 +151,21 @@ struct VitalsSamplerTests {
         #expect(await run.next(2).last == run.sampled("power", at: 0, value: 1))
         await run.clock.waitForSleepers(until: [5])
         run.clock.advance(to: 5)
-        #expect(await run.next(1) == [.missed("power", Self.gap(run.clock, 5, 5, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("power", Self.gap(run.clock, 5, 10, .sourceFailed))])
 
         await run.clock.waitForSleepers(until: [10])
         run.clock.advance(to: 7)
         await run.sampler.setAttention(.background)
         run.clock.advance(to: 10)
-        await run.clock.waitForSleepers(until: [3610])
+        // Nothing is read now. The source's last read failed, so the sampler wakes at the minute to ask it again.
+        await run.clock.waitForSleepers(until: [60])
         run.clock.advance(to: 1800)
         await run.sampler.setAttention(VitalsAttention(watched: ["power"]))
-        #expect(await run.next(1) == [.missed("power", Self.gap(run.clock, 1800, 1800, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("power", Self.gap(run.clock, 1800, 1805, .sourceFailed))])
 
         #expect(await run.sampler.gaps(of: "power", since: .distantPast) == [
-            Self.gap(run.clock, 5, 5, .sourceFailed),
-            Self.gap(run.clock, 1800, 1800, .sourceFailed),
+            Self.gap(run.clock, 5, 10, .sourceFailed),
+            Self.gap(run.clock, 1800, 1805, .sourceFailed),
         ])
         await run.stop()
     }
@@ -173,7 +177,7 @@ struct VitalsSamplerTests {
         await run.clock.waitForSleepers(until: [1])
         await source.setFailsReads(true)
         run.clock.advance(to: 1)
-        #expect(await run.next(1) == [.missed("gpu", Self.gap(run.clock, 1, 1, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("gpu", Self.gap(run.clock, 1, 2, .sourceFailed))])
 
         await run.clock.waitForSleepers(until: [2])
         run.clock.advance(to: 1.5)
@@ -182,7 +186,7 @@ struct VitalsSamplerTests {
         #expect(await run.next(1) == [.capabilitiesChanged("gpu", .unavailable(.interfaceMissing))])
         #expect(await run.sampler.latestSample(of: "gpu") == nil)
         run.clock.advance(to: 2)
-        await run.clock.waitForSleepers(until: [3602])
+        await run.clock.waitForSleepers(until: [60])
 
         run.clock.advance(to: 3.5)
         await source.setAvailable(true)
@@ -190,11 +194,11 @@ struct VitalsSamplerTests {
         #expect(await run.next(1) == [.capabilitiesChanged("gpu", StandIn.coverage())])
         await run.clock.waitForSleepers(until: [4])
         run.clock.advance(to: 4)
-        #expect(await run.next(1) == [.missed("gpu", Self.gap(run.clock, 4, 4, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("gpu", Self.gap(run.clock, 4, 5, .sourceFailed))])
 
         #expect(await run.sampler.gaps(of: "gpu", since: .distantPast) == [
-            Self.gap(run.clock, 1, 1, .sourceFailed),
-            Self.gap(run.clock, 4, 4, .sourceFailed),
+            Self.gap(run.clock, 1, 2, .sourceFailed),
+            Self.gap(run.clock, 4, 5, .sourceFailed),
         ])
         await run.stop()
     }
@@ -202,11 +206,11 @@ struct VitalsSamplerTests {
     @Test func `an unavailable source is never read, and says why`() async {
         let battery = UnavailableSource("battery", reason: .hardwareAbsent)
         var run = await SamplerRun.start([battery, CountingSource("cpu")], watched: ["battery", "cpu"])
-        #expect(await run.next(3) == [
-            .capabilitiesChanged("battery", .unavailable(.hardwareAbsent)),
-            .capabilitiesChanged(Self.cpu, StandIn.coverage()),
-            run.sampled("cpu", at: 0, value: 1),
-        ])
+        // The two sources answer in no fixed order.
+        let started = await run.next(3)
+        #expect(started.contains(.capabilitiesChanged("battery", .unavailable(.hardwareAbsent))))
+        #expect(started.contains(.capabilitiesChanged(Self.cpu, StandIn.coverage())))
+        #expect(started.contains(run.sampled("cpu", at: 0, value: 1)))
         for second in [1.0, 2.0] {
             await run.clock.waitForSleepers(until: [second])
             run.clock.advance(to: second)
@@ -222,21 +226,22 @@ struct VitalsSamplerTests {
         await run.stop()
     }
 
-    @Test func `a source that loses its interface is read no more`() async {
+    @Test func `a source that loses its interface is read no more, until it is asked again`() async {
         let disk = ScriptedSource("disk", script: [nil, .unavailable(.interfaceMissing)])
         var run = await SamplerRun.start([disk], watched: ["disk"])
         #expect(await run.next(2).last == run.sampled("disk", at: 0, value: 1))
         await run.clock.waitForSleepers(until: [1])
         run.clock.advance(to: 1)
         #expect(await run.next(2) == [
-            .missed("disk", Self.gap(run.clock, 1, 1, .sourceFailed)),
+            .missed("disk", Self.gap(run.clock, 1, 2, .sourceFailed)),
             .capabilitiesChanged("disk", .unavailable(.interfaceMissing)),
         ])
         #expect(await run.sampler.latestSample(of: "disk") == nil)
-        // The sampler wakes once more at the slot it had planned, finds nothing due, and sleeps for an hour.
+        // The sampler wakes once more at the slot it had planned, finds nothing due, and sleeps until the minute,
+        // when it asks the source again.
         await run.clock.waitForSleepers(until: [2])
         run.clock.advance(to: 2)
-        await run.clock.waitForSleepers(until: [3602])
+        await run.clock.waitForSleepers(until: [60])
         #expect(await disk.reads == 2)
         await run.stop()
     }
@@ -245,7 +250,7 @@ struct VitalsSamplerTests {
         let source = SwitchableSource("gpu", isAvailable: false)
         var run = await SamplerRun.start([source], watched: ["gpu"])
         #expect(await run.next(1) == [.capabilitiesChanged("gpu", .unavailable(.interfaceMissing))])
-        await run.clock.waitForSleepers(until: [3600])
+        await run.clock.waitForSleepers(until: [60])
 
         run.clock.advance(to: 2.5)
         await source.setAvailable(true)
@@ -260,13 +265,23 @@ struct VitalsSamplerTests {
     @Test func `an older answer about capabilities never replaces a newer one`() async {
         let clock = ManualClock()
         var run = await SamplerRun.start([SlowStartSource("gpu", clock: clock)], watched: ["gpu"], clock: clock)
-        // The answer to the sampler's first question comes at 2 s; a later question is answered at once.
-        await clock.waitForSleepers(until: [2])
+        // The answer to the sampler's first question comes at 2 s; a later question is answered at once. Until
+        // the first answer the sampler has nothing to read, and sleeps.
+        await clock.waitForSleepers(until: [2, 3600])
         await run.sampler.refreshCapabilities(of: "gpu")
-        #expect(await run.next(1) == [.capabilitiesChanged("gpu", StandIn.coverage())])
+        // The newer answer is applied, and the source is read at once: the run does not wait for the first answer.
+        #expect(await run.next(2) == [
+            .capabilitiesChanged("gpu", StandIn.coverage()),
+            run.sampled("gpu", at: 0, value: 1),
+        ])
+        await clock.waitForSleepers(until: [1, 2])
+        clock.advance(to: 1)
+        #expect(await run.next(1) == [run.sampled("gpu", at: 1, value: 1)])
+        await clock.waitForSleepers(until: [2, 2])
+
+        // The first answer, unavailable, comes at 2 s and changes nothing: the source goes on being read.
         clock.advance(to: 2)
-        let first = MetricSample(source: "gpu", time: clock.date(2), readings: [StandIn.metric: .known(1)])
-        #expect(await run.next(1) == [.sampled(first)])
+        #expect(await run.next(1) == [run.sampled("gpu", at: 2, value: 1)])
         #expect(await run.sampler.capabilities(of: "gpu") == StandIn.coverage())
         await clock.waitForSleepers(until: [3])
         await run.stop()

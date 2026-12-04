@@ -22,6 +22,8 @@ public actor BatterySource: MetricSource {
     private var hasSeenBattery = false
     /// Reads in a row that showed no battery since one was seen.
     private var readsWithoutBattery = 0
+    /// The way to the sampler for the run in progress, to say when the battery publishes a key it did not before.
+    private var requests: SourceRequests?
 
     /// Makes a source that reads this Mac's power sources.
     public init() {
@@ -33,11 +35,18 @@ public actor BatterySource: MetricSource {
         self.reads = reads
     }
 
+    /// Keeps the way to say that the battery's coverage changed.
+    public func connect(_ requests: SourceRequests) async {
+        self.requests = requests
+    }
+
     /// Reports what this Mac's battery publishes. Unavailable when it has no battery, or when the system gave no power
     /// source information at all in several attempts. A request that could not look, because it was cancelled or
     /// because a read ahead of it is stuck, learns nothing, so it reports again what the source last reported,
     /// unavailable included; only when nothing was ever reported does it report the coverage every battery gives,
-    /// and the next read decides.
+    /// and the next read decides. Once a battery was seen, a request that shows none decides nothing either, as one
+    /// such read decides nothing: the sampler asks a failing source again every minute, and one odd snapshot at that
+    /// moment must not end what the reads would still call a passing glitch.
     public func capabilities() async -> SourceCapabilities {
         let ask = latest.ask()
         switch await reads.untilAnswered() {
@@ -49,7 +58,11 @@ public actor BatterySource: MetricSource {
             latest.answer(ask, with: last)
             return last
         case let .answered(snapshot):
-            guard let battery = snapshot.battery else { return conclude(.hardwareAbsent, ask: ask) }
+            guard let battery = snapshot.battery else {
+                guard hasSeenBattery, let last = latest.reported else { return conclude(.hardwareAbsent, ask: ask) }
+                latest.answer(ask, with: last)
+                return last
+            }
             let found = SourceCapabilities(coverage: BatteryCoverage.coverage(of: battery), rule: PowerSourcesRead.rule)
             if latest.answer(ask, with: found) {
                 sawBattery()
@@ -62,7 +75,8 @@ public actor BatterySource: MetricSource {
     ///
     /// Once a read has shown a battery, a read that shows none is one failed read, not a missing battery, so a single
     /// odd snapshot does not stop the source for the run. After `readsWithoutBatteryBeforeGone` such reads in a row,
-    /// the battery is taken to be gone.
+    /// the battery is taken to be gone. A key the battery did not publish when the source reported its coverage is
+    /// left out, and the source asks to be asked again, so the key is covered from the next answer on.
     public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         guard let snapshot = await reads.once() else { throw .readFailed }
         guard let battery = snapshot.battery else {
@@ -74,8 +88,11 @@ public actor BatterySource: MetricSource {
             throw .unavailable(.hardwareAbsent)
         }
         sawBattery()
-        let table = latest.table ?? BatteryCoverage.coverage(of: battery)
-        return BatteryReadings.readings(from: snapshot, coverage: table)
+        let shown = BatteryCoverage.coverage(of: battery)
+        if latest.leavesOut(shown) {
+            requests?.capabilitiesChanged()
+        }
+        return BatteryReadings.readings(from: snapshot, coverage: latest.table ?? shown)
     }
 
     /// Keeps an answer that there is nothing to read, when it is the newest, and returns it.
