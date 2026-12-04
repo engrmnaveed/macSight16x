@@ -7,8 +7,9 @@ import SightCore
 ///
 /// Every read runs off the shared cooperative pool, one at a time (`OffPoolReader`): reading a volume can block, and
 /// the Finder figure costs several milliseconds of CPU per volume. A volume that is not local is listed but never
-/// touched, so a network server that stops answering cannot hold up the others. While a read is stuck, every other
-/// read and every request for volumes fails at once. What each figure means is on `DiskSpaceMetrics`.
+/// touched, so a network server that stops answering cannot hold up the others. A read that overlaps another waits
+/// its turn; once a read has run longer than a second, every read waiting behind it and every new one fails at once
+/// until it ends. What each figure means is on `DiskSpaceMetrics`.
 public actor DiskSpaceSource: MetricSource {
     /// Reads the volumes once, with their space or only their facts.
     typealias Reader = @Sendable (_ includingSpace: Bool) throws(SampleFailure) -> VolumeSnapshot
@@ -17,7 +18,7 @@ public actor DiskSpaceSource: MetricSource {
     public nonisolated let id = DiskSpaceMetrics.source
 
     private let read: Reader
-    private let reads = OffPoolReader(label: SightProduct.bundleIdentifierPrefix + ".vitals.disk-space")
+    private let reads: OffPoolReader
     /// Which volume holds each UUID as its instance, as of the last read.
     private var holders: DiskSpaceReadings.UUIDHolders = [:]
 
@@ -28,9 +29,10 @@ public actor DiskSpaceSource: MetricSource {
         })
     }
 
-    /// Makes a source that reads volumes through `reader`, for tests.
-    init(reader: @escaping Reader) {
+    /// Makes a source that reads volumes through `reader`, waiting up to `patience` behind a read in flight, for tests.
+    init(reader: @escaping Reader, patience: Duration = OffPoolReader.standardPatience) {
         read = reader
+        reads = OffPoolReader(label: SightProduct.bundleIdentifierPrefix + ".vitals.disk-space", patience: patience)
     }
 
     /// Every space metric, read on the space source's slower rule. Every Mac has a startup volume, so the source is
@@ -45,8 +47,9 @@ public actor DiskSpaceSource: MetricSource {
         return DiskSpaceReadings.readings(from: snapshot, instances: assignInstances(snapshot))
     }
 
-    /// The volumes mounted now, with what the system says about each. Reads no space, so it is cheap. Fails at once
-    /// with `SampleFailure.readFailed` while another read of this source is outstanding; try again later.
+    /// The volumes mounted now, with what the system says about each. Reads no space, so it is cheap. Waits behind a
+    /// read in flight; fails with `SampleFailure.readFailed` if that read has run longer than a second, so try again
+    /// later.
     public func volumes() async throws(SampleFailure) -> [DiskVolume] {
         let snapshot = try await readVolumes(includingSpace: false)
         return DiskSpaceReadings.volumes(from: snapshot, instances: assignInstances(snapshot))

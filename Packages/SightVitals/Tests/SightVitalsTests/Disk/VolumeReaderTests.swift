@@ -85,6 +85,39 @@ struct VolumeReaderTests {
         #expect(backup?.space == VolumeSnapshot.Space(total: nil, free: nil, available: nil))
     }
 
+    @Test func `a local volume at or under the path of a mount that is not local is never asked anything`() {
+        let table = [
+            Self.mount("/", isLocal: true, isBrowsable: true),
+            Self.mount("/Volumes/Share", isLocal: false, isBrowsable: true),
+            Self.mount("/Volumes/Share/disk image", isLocal: true, isBrowsable: true),
+            Self.mount("/Volumes/Share", isLocal: true, isBrowsable: true),
+            Self.mount("/Volumes/Share 2", isLocal: true, isBrowsable: true),
+            Self.mount("/net", isLocal: false, isBrowsable: false),
+            Self.mount("/net/server/image", isLocal: true, isBrowsable: true),
+        ]
+        var asked: [String] = []
+        let snapshot = VolumeReader.read(includingSpace: true, mounts: table) { url, _ in
+            asked.append(url.path(percentEncoded: false))
+            return URLResourceValues()
+        }
+        #expect(asked == ["/", "/Volumes/Share 2/"])
+        #expect(snapshot.volumes.map(\.mountPath.untrusted) == ["/", "/Volumes/Share", "/Volumes/Share 2"])
+        #expect(snapshot.volumes.map(\.isLocal) == [true, false, true])
+    }
+
+    @Test(arguments: [
+        ("/Volumes/Share", "/Volumes/Share", true),
+        ("/Volumes/Share/a/b", "/Volumes/Share", true),
+        ("/Volumes/Share 2", "/Volumes/Share", false),
+        ("/Volumes/Shared", "/Volumes/Share", false),
+        ("/Volumes", "/Volumes/Share", false),
+        ("/Volumes/Anything", "/", true),
+        ("/Volumes/Share/", "/Volumes/Share/", true),
+    ])
+    func `a path is inside another only by whole components`(path: String, other: String, inside: Bool) {
+        #expect(VolumeReader.isAtOrUnder(path, other) == inside)
+    }
+
     // MARK: - This Mac
 
     @Test func `this Mac's table of mounts lists the startup volume as local and shown`() throws {

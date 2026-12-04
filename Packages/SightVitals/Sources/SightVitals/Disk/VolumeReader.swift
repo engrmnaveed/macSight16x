@@ -54,13 +54,24 @@ enum VolumeReader {
     /// Mounts marked `MNT_DONTBROWSE` (the system's helper volumes, simulator runtimes) are left out, so the startup
     /// disk appears once. A local volume whose root is hidden is left out too, as Finder leaves it out. A volume that
     /// is not local is listed from the table alone: its name is the last part of its mount path.
+    ///
+    /// A local volume mounted at or under the path of a mount that is not local (a disk image at `/Volumes/Share/img`
+    /// while `/Volumes/Share` is a network share) is left out as well: looking its path up goes through the share, so
+    /// asking it anything could wait on the share's server. That is decided from the table alone.
     static func read(includingSpace: Bool, mounts: [Mount], values: ValueReader) -> VolumeSnapshot {
-        let volumes = mounts.filter(\.isBrowsable).compactMap { mount in
-            mount.isLocal
-                ? localVolume(at: mount.path, includingSpace: includingSpace, values: values)
-                : otherVolume(at: mount.path)
+        let shares = mounts.filter { !$0.isLocal }.map(\.path.untrusted)
+        let volumes = mounts.filter(\.isBrowsable).compactMap { mount -> VolumeSnapshot.Volume? in
+            guard mount.isLocal else { return otherVolume(at: mount.path) }
+            guard !shares.contains(where: { isAtOrUnder(mount.path.untrusted, $0) }) else { return nil }
+            return localVolume(at: mount.path, includingSpace: includingSpace, values: values)
         }
         return VolumeSnapshot(volumes: volumes)
+    }
+
+    /// Whether `path` is `other`, or a path inside it. Whole components only: `/Volumes/Share 2` is not inside
+    /// `/Volumes/Share`.
+    static func isAtOrUnder(_ path: String, _ other: String) -> Bool {
+        path == other || path.hasPrefix(other.hasSuffix("/") ? other : other + "/")
     }
 
     private static func otherVolume(at path: ObservedString) -> VolumeSnapshot.Volume {

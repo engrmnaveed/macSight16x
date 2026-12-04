@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import SightCore
 @testable import SightVitals
 import Testing
@@ -52,16 +53,31 @@ struct DiskSpaceSourceTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func `with a read stuck, a cancelled sample returns at once and other reads fail fast`() async throws {
-        let stuck = StuckRead()
+    @Test func `a sample and a request for volumes that overlap both succeed`() async throws {
         let script = Script([Result<VolumeSnapshot, SampleFailure>.success(Self.snapshot)])
         let source = DiskSpaceSource { includingSpace throws(SampleFailure) in
+            // About as long as a real read of the space on one volume.
+            usleep(7000)
+            return try script.next(includingSpace)
+        }
+        for _ in 0 ..< 10 {
+            async let readings = source.sample(context: Fixtures.context(after: nil))
+            async let volumes = source.volumes()
+            #expect(try await readings.count == DiskSpaceMetrics.all.count)
+            #expect(try await volumes.map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `with a read stuck, a cancelled sample returns at once and later reads fail once overdue`() async throws {
+        let stuck = StuckRead()
+        let script = Script([Result<VolumeSnapshot, SampleFailure>.success(Self.snapshot)])
+        let source = DiskSpaceSource(reader: { includingSpace throws(SampleFailure) in
             if stuck.begun == 0 {
                 stuck.block()
             }
             return try script.next(includingSpace)
-        }
+        }, patience: .milliseconds(10))
         let sample = Task { try await source.sample(context: Fixtures.context(after: nil)) }
         await stuck.untilStarted()
 
