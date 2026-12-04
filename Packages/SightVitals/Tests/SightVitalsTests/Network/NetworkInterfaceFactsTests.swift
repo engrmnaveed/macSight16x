@@ -15,9 +15,19 @@ struct NetworkInterfaceFactsTests {
         Fixture.interface("gif0", linkType: IFT_GIF, received: 0, sent: 0, isUp: false),
     ]
 
+    static func address(_ text: String) -> NetworkAddress {
+        NetworkAddress(text)
+    }
+
     static let addresses: [ObservedString: NetworkAddressReader.Addresses] = [
-        ObservedString("en0"): .init(ipv4: ["192.0.2.10"], ipv6: ["fe80::1", "2001:db8::10"]),
-        ObservedString("lo0"): .init(ipv4: ["127.0.0.1"], ipv6: ["::1", "fe80::1"]),
+        ObservedString("en0"): .init(
+            ipv4: [Self.address("192.0.2.10")],
+            ipv6: [Self.address("fe80::1"), Self.address("2001:db8::10")]
+        ),
+        ObservedString("lo0"): .init(
+            ipv4: [Self.address("127.0.0.1")],
+            ipv6: [Self.address("::1"), Self.address("fe80::1")]
+        ),
     ]
 
     @Test func `each interface gets its kind, state and addresses, in the order listed`() {
@@ -32,15 +42,15 @@ struct NetworkInterfaceFactsTests {
                 name: ObservedString("en0"),
                 kind: .known(.wifi),
                 isUp: true,
-                ipv4Addresses: ["192.0.2.10"],
-                ipv6Addresses: ["fe80::1", "2001:db8::10"]
+                ipv4Addresses: [NetworkAddress("192.0.2.10")],
+                ipv6Addresses: [NetworkAddress("fe80::1"), NetworkAddress("2001:db8::10")]
             ),
             NetworkInterfaceFacts(
                 name: ObservedString("lo0"),
                 kind: .known(.other),
                 isUp: true,
-                ipv4Addresses: ["127.0.0.1"],
-                ipv6Addresses: ["::1", "fe80::1"]
+                ipv4Addresses: [NetworkAddress("127.0.0.1")],
+                ipv6Addresses: [NetworkAddress("::1"), NetworkAddress("fe80::1")]
             ),
             NetworkInterfaceFacts(
                 name: ObservedString("gif0"),
@@ -71,8 +81,27 @@ struct NetworkInterfaceFactsTests {
         #expect(decoded == facts)
     }
 
-    @Test func `printing facts does not print the name`() {
-        let facts = NetworkInterfaceFacts.list(interfaces: Self.interfaces, listed: .known([:]), addresses: [:])
-        #expect(!String(describing: facts).contains("en0"))
+    @Test func `printing or dumping facts shows neither the name nor the addresses`() {
+        let facts = NetworkInterfaceFacts.list(
+            interfaces: Self.interfaces,
+            listed: .known([:]),
+            addresses: Self.addresses
+        )
+        var dumped = ""
+        dump(facts, to: &dumped)
+        for text in [String(describing: facts), String(reflecting: facts), "\(facts)", dumped] {
+            #expect(!text.contains("en0"))
+            #expect(!text.contains("192.0.2"))
+            #expect(!text.contains("2001:db8"))
+            #expect(!text.contains("fe80"))
+            #expect(!text.contains("127.0.0.1"))
+        }
+        #expect(String(describing: NetworkAddress("192.0.2.10")) == "<address>")
+    }
+
+    @Test func `an address codes as its text`() throws {
+        let data = try JSONEncoder().encode([NetworkAddress("2001:db8::10")])
+        #expect(String(bytes: data, encoding: .utf8) == #"["2001:db8::10"]"#)
+        #expect(try JSONDecoder().decode([NetworkAddress].self, from: data) == [NetworkAddress("2001:db8::10")])
     }
 }

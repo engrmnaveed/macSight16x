@@ -64,7 +64,12 @@ struct NetworkCounterReaderTests {
         #expect(NetworkCounterReader.decode([]) == nil)
         #expect(NetworkCounterReader.decode(Array(whole.dropLast())) == nil)
         #expect(NetworkCounterReader.decode(Array(whole.prefix(MemoryLayout<ifmibdata>.size / 2))) == nil)
-        #expect(NetworkCounterReader.decode(whole + [0]) == nil)
+    }
+
+    @Test func `a longer answer is read up to the structure this code knows`() {
+        let longer = Self.answer() + [UInt8](repeating: 0xEE, count: 64)
+        #expect(NetworkCounterReader.decode(longer) == NetworkCounterReader.decode(Self.answer()))
+        #expect(NetworkCounterReader.decode(longer) != nil)
     }
 
     @Test func `this Mac's table has a loopback interface that is up, and no name twice`() throws {

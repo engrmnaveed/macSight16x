@@ -5,7 +5,7 @@ import SightCore
 /// What one network interface is, read when someone asks: its name and kind, whether it is up, and its addresses.
 ///
 /// The addresses are the ones assigned to the interface on this Mac, not the public address the internet sees.
-/// They are private data: never log them in the clear.
+/// They are private data: printing or dumping facts shows a placeholder in their place.
 public struct NetworkInterfaceFacts: Sendable, Codable, Equatable {
     /// The interface's name, such as `en0`. Untrusted text.
     public let name: ObservedString
@@ -17,18 +17,18 @@ public struct NetworkInterfaceFacts: Sendable, Codable, Equatable {
     public let isUp: Bool
 
     /// Its IPv4 addresses, in dotted form, such as `192.0.2.10`.
-    public let ipv4Addresses: [String]
+    public let ipv4Addresses: [NetworkAddress]
 
     /// Its IPv6 addresses, in shortest form with no zone, such as `2001:db8::10` or `fe80::1`.
-    public let ipv6Addresses: [String]
+    public let ipv6Addresses: [NetworkAddress]
 
     /// Describes an interface.
     public init(
         name: ObservedString,
         kind: Observed<NetworkInterfaceKind>,
         isUp: Bool,
-        ipv4Addresses: [String],
-        ipv6Addresses: [String]
+        ipv4Addresses: [NetworkAddress],
+        ipv6Addresses: [NetworkAddress]
     ) {
         self.name = name
         self.kind = kind

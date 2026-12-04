@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Darwin
+import SightCore
 @testable import SightVitals
 import SystemConfiguration
 import Testing
@@ -55,6 +56,24 @@ struct NetworkInterfaceKindTests {
     ])
     func `an interface System Configuration does not list is other`(linkType: Int32) {
         #expect(NetworkInterfaceKind(listed: nil, linkType: UInt8(linkType)) == .other)
+    }
+
+    @Test func `a list with a Wi-Fi, wired or cellular port is an answer`() {
+        let kinds = NetworkKindReader.kinds(of: [
+            (name: "en0", type: kSCNetworkInterfaceTypeIEEE80211 as String),
+            (name: "en1", type: kSCNetworkInterfaceTypeEthernet as String),
+            (name: "bridge0", type: "Bridge"),
+        ])
+        #expect(kinds == .known([
+            ObservedString("en0"): .wifi,
+            ObservedString("en1"): .wired,
+            ObservedString("bridge0"): .other,
+        ]))
+    }
+
+    @Test func `a list with no Wi-Fi, wired or cellular port is no answer`() {
+        #expect(NetworkKindReader.kinds(of: []) == .unknown(.notReported))
+        #expect(NetworkKindReader.kinds(of: [(name: "bridge0", type: "Bridge")]) == .unknown(.notReported))
     }
 
     @Test func `only ports count toward the totals`() {

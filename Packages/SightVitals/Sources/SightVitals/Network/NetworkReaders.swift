@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// What the network source reads the system with. The app uses the system's own readers; tests put in their own.
+struct NetworkReaders: Sendable {
+    /// Every interface's counters, or `nil` when the interface MIB is not there.
+    var counters: @Sendable () -> [NetworkInterfaceCounters]?
+
+    /// System Configuration's kind for each port it lists, by name, or unknown when its answer is no use. Can take
+    /// milliseconds, so the source never waits for it during a read.
+    var kinds: @Sendable () async -> Observed<[ObservedString: NetworkInterfaceKind]>
+
+    /// Every interface's addresses, or `nil` when the system did not answer.
+    var addresses: @Sendable () -> [ObservedString: NetworkAddressReader.Addresses]?
+
+    /// The path monitor's latest answer, or `nil` before its first.
+    var path: @Sendable () -> NetworkPathState?
+
+    /// The system's own readers, with a path monitor that runs as long as the readers are kept.
+    static func system() -> NetworkReaders {
+        let watcher = NetworkPathWatcher()
+        return NetworkReaders(
+            counters: NetworkCounterReader.read,
+            kinds: NetworkKindReader.read,
+            addresses: NetworkAddressReader.read,
+            path: { watcher.latest }
+        )
+    }
+}

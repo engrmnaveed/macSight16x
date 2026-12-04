@@ -10,6 +10,8 @@ Measured on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, 29 network 
 
 The source id is `network`. Every metric's coverage is `exact`. An interface's instance is its name as the system reports it (`en0`), as an `ObservedString`.
 
+**The totals are the bytes crossing this Mac's own Wi-Fi, wired and cellular ports** (§3). With that definition they are exact sums of exact counters, not estimates of the Mac's traffic.
+
 | Metric | Unit | Instance | Meaning |
 |---|---|---|---|
 | `network.interface.received` | bytes (a count) | interface | Bytes the interface has received since it was attached, usually since the Mac started |
@@ -26,14 +28,14 @@ The source id is `network`. Every metric's coverage is `exact`. An interface's i
 
 **When a reading is unknown** (`.unknown(.notReported)`, never a zero):
 
-- An interface's rate, on the first read, after a hole (the context's `continuousElapsed` is `nil`, or not positive), when the previous read did not have an interface of that name, or when its counter went backwards. A counter that went backwards means the interface was reset, or a new interface took the name: that read starts a new history. No wrap at 2^32 or any other size is assumed and repaired.
+- An interface's rate, on the first read, after a hole (the context's `continuousElapsed` is `nil`, or not positive), when the previous read did not have an interface of that name, or when its counter went backwards. A counter that went backwards means the interface was reset, or a new interface took the name: that read starts a new history. No wrap at 2^32 or any other size is assumed and repaired. One reset cannot be seen: a new interface that takes an old name with a counter already above the old one's. That read's rate is the new counter minus the old one. The new counter started from zero during the interval, so the figure is lower than the traffic in that interval: an underestimate, never a spike.
 - A total rate, when any counted interface's rate is unknown, or when the set of counted interfaces changed since the previous read (one appeared or went away), since the traffic of an interface that went away between two reads is lost.
-- All four totals, when System Configuration did not say what kind each interface is (§3).
+- All four totals, until System Configuration has answered for the interfaces present, and while its last answer named no Wi-Fi, wired or cellular port (§3). A read never waits for System Configuration: it asks beside the read, so after an interface comes or goes the totals are unknown for one read, and the total rates for two.
 - The path's three readings, before the monitor's first answer. Expensive and constrained are known only while connected.
 
 Interfaces come and go: a read has readings only for the interfaces present. Interfaces are known by name only; the system reuses interface indexes as tunnels and bridges come and go.
 
-**Facts read on request**, not metrics: `NetworkSource.interfaces()` returns a `NetworkInterfaceFacts` for each interface present, with its name, its kind (Wi-Fi, wired, cellular or other; unknown if System Configuration did not answer), whether it is up (`IFF_UP`), and the IPv4 and IPv6 addresses assigned to it, as text. These are the Mac's own addresses on its networks, not the public address the internet sees. They are private data: never logged in the clear, never in fixtures or notes.
+**Facts read on request**, not metrics: `NetworkSource.interfaces()` returns a `NetworkInterfaceFacts` for each interface present, with its name, its kind (Wi-Fi, wired, cellular or other; unknown until System Configuration has answered for the interfaces present), whether it is up (`IFF_UP`), and the IPv4 and IPv6 addresses assigned to it. These are the Mac's own addresses on its networks, not the public address the internet sees. They are private data: each is a `NetworkAddress`, which prints and dumps as a placeholder; they are never logged in the clear, and never in fixtures or notes.
 
 ## 2. Where each figure comes from
 
@@ -45,7 +47,7 @@ Interfaces come and go: a read has readings only for the interfaces present. Int
 | Connectivity | `NWPathMonitor`: `status`, `isExpensive`, `isConstrained` | Network framework |
 | Addresses | `getifaddrs` | `getifaddrs(3)` |
 
-How the MIB is read, as `ifmib(4)` describes: rows 1 to the last row, one sysctl each. The table can have holes; a row that answers `ENOENT` (or fails any other way) is skipped for that read and does not fail the whole read. The buffer is one `ifmibdata` long, and an answer of any other length is skipped, so nothing is read past what the system wrote. A name must end within its field and not be empty. Each row carries its own name, so nothing can change between listing an interface and reading it. If the MIB is not there at all, or answers for no interface (every Mac has a loopback interface), the source reports `.unavailable(.interfaceMissing)`.
+How the MIB is read, as `ifmib(4)` describes: rows 1 to the last row, one sysctl each. The table can have holes; a row that answers `ENOENT` (or fails any other way) is skipped for that read and does not fail the whole read. The buffer has room for twice an `ifmibdata`. An answer shorter than one `ifmibdata` is skipped, so nothing is read past what the system wrote; a longer one is read up to the end of the structure this code knows, so a later macOS that adds fields does not make the source unavailable. A name must end within its field and not be empty. Each row carries its own name, so nothing can change between listing an interface and reading it. If the MIB is not there at all, or answers for no interface (every Mac has a loopback interface), the source reports `.unavailable(.interfaceMissing)`.
 
 The path monitor reports by callback, on a queue of its own, whenever the path changes; the source keeps its latest answer and returns it when read. It sends no traffic: while a process ran the monitor, `lsof -i` listed no internet socket for it.
 
@@ -53,7 +55,7 @@ On macOS 27.2.1 `getifaddrs` gives link-local IPv6 addresses with their scope in
 
 ## 3. Which interfaces the totals count
 
-**Rule:** an interface counts toward the totals when it is a network port of kind Wi-Fi, wired or cellular. The kind comes from System Configuration's list of the Mac's network ports (the ones a person can set up in System Settings) and its type for each: `IEEE80211` is Wi-Fi, `Ethernet` is wired, `WWAN` is cellular. An interface whose link type is `IFT_CELLULAR` is cellular whether listed or not. Everything else is "other" and is not counted. The rule is by type: names are used only to match an interface in the MIB with its entry in System Configuration.
+**Rule:** an interface counts toward the totals when it is a network port of kind Wi-Fi, wired or cellular. The kind comes from System Configuration's list of the Mac's network ports (the ones a person can set up in System Settings) and its type for each: `IEEE80211` is Wi-Fi, `Ethernet` is wired, `WWAN` is cellular. An interface whose link type is `IFT_CELLULAR` is cellular whether listed or not. Everything else is "other" and is not counted. `SCNetworkInterfaceCopyAll` reports a failure as an empty or short list, not as nothing; every Mac has at least one Wi-Fi or wired port, so a list that names none is treated as no answer, and the totals stay unknown. The rule is by type: names are used only to match an interface in the MIB with its entry in System Configuration.
 
 Counting only ports counts each byte once, on the port that carried it:
 
@@ -74,7 +76,7 @@ Why not decide by link type or by the kernel's "functional type": the link type 
 
 - With Internet Sharing on, forwarded traffic is counted twice: once on the port it came in on and once on the port it left by.
 - A VPN's own overhead is included, on the port under the tunnel.
-- The kinds are read again only when the set of interface names changes. If one adapter is unplugged and another plugged in under the same name between two reads, the old kind is kept until the names change again.
+- System Configuration is asked again when the set of interface names changes, and after every 60 seconds of sampling, counted from the sampler's elapsed time (the source keeps no clock). A port that appears in the MIB before System Configuration lists it, or an adapter replaced by another under the same name, can be left out of the totals, or kept with its old kind, for up to a minute.
 - The total counters are sums at one moment, not since-boot counts: they fall when a counted interface goes away (a USB adapter unplugged).
 
 ## 4. Platform fact: the routing table's counters are coarse
@@ -132,17 +134,17 @@ The difference is the headers: about 52 bytes for each segment of up to 16 KB on
 
 ## 6. Cost
 
-Release build; each step called thousands of times in a row and averaged. Wall time from `ContinuousClock`; CPU time is the calling thread's (`CLOCK_THREAD_CPUTIME_ID`), so the System Configuration read, which runs on a queue of its own, shows only part of its CPU time. 29 interfaces.
+Release build; each step called thousands of times in a row and averaged. Wall time from `ContinuousClock`; CPU time is the whole test process's (`CLOCK_PROCESS_CPUTIME_ID`), so it includes work the source hands to its own queues. 29 interfaces.
 
 | Step | Calls | Wall time per call | CPU time per call |
 |---|---|---|---|
-| Counter read: every row of the interface MIB | 5,000 | 22 µs | 21 µs |
-| Readings from two snapshots | 5,000 | 27 µs | 25 µs |
-| **One whole read**, kinds already known | 5,000 | **66 µs** | **51 µs** |
-| System Configuration's kinds | 50 | 1.4 to 8 ms over several runs | |
-| Facts, kinds already known | 500 | 72 µs | 67 µs |
+| Counter read: every row of the interface MIB | 5,000 | 18 µs | 18 µs |
+| Readings from two snapshots | 5,000 | 21 µs | 21 µs |
+| **One whole read**, one a second, with System Configuration asked every 60th read beside it | 5,000 | **45 µs** | **70 µs** |
+| System Configuration's kinds | 50 | 2.5 ms (1.4 to 8 ms over several runs) | 2.4 ms |
+| Facts | 500 | 58 µs | 58 µs |
 
-At one read a second, that is about 0.005% of a core. The routing table's list cost 137 µs for the same interfaces. System Configuration is asked only on the first read and when the set of interface names changes, and off the shared cooperative pool. Its 1.4 to 8 ms is wall time, with other work running on the Mac.
+At one read a second, the source uses about 70 µs of CPU a second, 0.007% of a core. About 40 µs of that is System Configuration's answer once a minute, spread over the minute; the read itself is the other 30 to 45 µs. System Configuration is asked on the first read, when the set of interface names changes and after every minute of sampling, beside the read and off the shared cooperative pool, so no read waits for it. The routing table's list, no longer used, cost 137 µs for the same interfaces.
 
 **Memory.** Each interface has four metrics, so this Mac's 29 interfaces and the seven other metrics make 123 metrics. By architecture §6.4's figure of about 84 KB per metric read every second for an hour, the rings would hold about 10 MB at most.
 
@@ -167,5 +169,5 @@ No undocumented interface was needed.
 
 ## 8. Watch
 
-- **The MIB's counters are exact for an ordinary process; the routing table's are not (§4).** That looks deliberate, so Apple may coarsen the MIB the same way in a later release. If it does, the since-boot counters become approximate: rounded down, and wrapping at 2^32. The source then still reports honestly: a counter that wraps reads as a counter that went backwards, so that read's rate for the interface, and the total rate, are unknown, never negative and never a spike; between wraps the rates are right to within the rounding per read. The live tests check only what holds either way, so they would keep passing. Run the measurement above on each new macOS release: its comparison with `netstat` shows the change at once. Architecture §6 marks this **Verify**.
+- **The MIB's counters are exact for an ordinary process; the routing table's are not (§4).** That looks deliberate, so Apple may coarsen the MIB the same way in a later release. If it does, the since-boot counters become approximate: rounded down, and wrapping at 2^32. The source then still reports honestly: a counter that wraps reads as a counter that went backwards, so that read's rate for the interface, and the total rate, are unknown, never negative and never a spike; between wraps the rates are right to within the rounding per read. The live tests check only what holds either way, so they would keep passing. Run the measurement above on each new macOS release: its comparison with `netstat` shows the change at once. The network row of architecture §6 is marked **Verify** for this reason.
 - **Memory with many interfaces.** A Mac with many tunnels and virtual machine interfaces has many rings (§6). If the memory budget (NFR-2) gets tight, readings could be limited to interfaces that are up, or that count toward the totals, plus loopback.
