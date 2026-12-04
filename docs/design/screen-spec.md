@@ -179,7 +179,7 @@ The first version of this spec put the row on one line ("Working in acme-api · 
 As A3, set at 09:40, with:
 
 - Status sentence: "One thing needs you now."
-- A **Needs you** region directly under the header, above vitals: a compact hold card. A `warn-soft` strip with the pause glyph, "Held" and the countdown "Stops by itself in 0:24"; the sentence "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize."; the host `files.drop-example.net`; the strongest signal as the one-line why ("12 seconds earlier it read your AWS credentials file."); "Keep stopped" (ink-filled) and "Allow once"; then a line "3 more to review" that opens Scopes.
+- A **Needs you** region directly under the header, above vitals: a compact hold card. A `warn-soft` strip with the pause glyph, "Held" and the countdown "Stops by itself in 0:24"; the sentence "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize."; the host `files.drop.example`; the strongest signal as the one-line why ("12 seconds earlier it read your AWS credentials file."); "Keep stopped" (ink-filled) and "Allow once"; then a line "3 more to review" that opens Scopes.
 - The agent concerned is first in Active now, its sentence "Waiting for you", with a Held chip (pause glyph, `warn`).
 - Four actor rows, which puts the popover at its 640 px limit. One more row and the middle scrolls inside the fixed header and footer.
 
@@ -231,7 +231,7 @@ Set at 09:40. Status sentence: "One thing needs you now." Second line: "Claude C
 
 ### B3 — Activity at 1× (L/D)
 
-A feed. Groups by time: "Just now", "Earlier today", "Yesterday". Each line: actor icon, sentence, time. Bursts collapse into one line with a count ("Claude Code installed 38 packages from npm."), which expands to the items. Only New and Stopped lines carry color, each with its glyph and word. Set at 10:02, so the 09:40 hold reads as resolved: "Stopped: Claude Code tried to send 1.2 MB to files.drop-example.net. You kept it stopped." Filter chips above: All, New, Held and stopped. (The first version of this spec also had an Agents chip; the frames do not draw one.) [NET-3, EXP-1]
+A feed. Groups by time: "Just now", "Earlier today", "Yesterday". Each line: actor icon, sentence, time. Bursts collapse into one line with a count ("Claude Code installed 38 packages from npm."), which expands to the items. Only New and Stopped lines carry color, each with its glyph and word. Set at 10:02, so the 09:40 hold reads as resolved: "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped." Filter chips above: All, New, Held and stopped. (The first version of this spec also had an Agents chip; the frames do not draw one.) [NET-3, EXP-1]
 
 ### B4 — Activity at 4× (L)
 
@@ -292,7 +292,7 @@ The By actor view is not drawn. [NET-2, NET-4, NET-7]
 
 ### B10 — Connection inspector at 16× (D)
 
-A 640 px pane beside the list of the session's connections ("Connections", with the actor and project, newest first). Not a sheet. Top: a path diagram, Actor → process (`curl`, PID 48213) → name (`files.drop-example.net`) → address and port (`203.0.113.77:443`), with the verdict glyph and word on the line; then a one-sentence summary.
+A 640 px pane beside the list of the session's connections ("Connections", with the actor and project, newest first). Not a sheet. Top: a path diagram, Actor → process (`curl`, PID 48213) → name (`files.drop.example`) → address and port (`203.0.113.77:443`), with the verdict glyph and word on the line; then a one-sentence summary.
 
 Sections in two columns, so Decision stays above the fold:
 
@@ -398,7 +398,7 @@ A floating panel, 440 wide, anchored under the menu bar item, on a solid surface
 - A strip on `warn-soft`: pause glyph, "Held", and on the right the countdown "Stops by itself in 0:24". The countdown appears once, here.
 - **Who**, on one line: icon with badge, "Claude Code", Agent chip, "acme-api · through `curl`".
 - The sentence, in `title`: "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize."
-- **Where**: `files.drop-example.net`, "Not recognized. No app on this Mac has contacted it before."
+- **Where**: `files.drop.example`, "Not recognized. No app on this Mac has contacted it before."
 - **Why it was held**: up to three signals as short lines, strongest first: "12 seconds earlier it read your AWS credentials file", "Upload: 1.2 MB, more than this agent usually sends to a new service", "New: no app on this Mac has contacted it before".
 - Choices, full width, each with its consequence under the label:
   - **Keep stopped** (first, ink-filled): "Nothing leaves. Claude Code keeps working."
