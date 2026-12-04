@@ -7,8 +7,9 @@ struct NetworkReaders: Sendable {
     /// Every interface's counters, or `nil` when the interface MIB is not there.
     var counters: @Sendable () -> [NetworkInterfaceCounters]?
 
-    /// System Configuration's kind for each port it lists, by name, or unknown when its answer is no use. Can take
-    /// milliseconds, so the source never waits for it during a read.
+    /// System Configuration's kind for each port it lists, by name, or unknown when its answer is no use or could
+    /// not be had. Can take milliseconds, so the source never waits for it during a read. It answers a cancelled
+    /// request at once, which is how the source gives up a request that never returns.
     var kinds: @Sendable () async -> Observed<[ObservedString: NetworkInterfaceKind]>
 
     /// Every interface's addresses, or `nil` when the system did not answer.

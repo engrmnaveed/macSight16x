@@ -5,8 +5,8 @@ import SightCore
 /// Which battery metrics a Mac can give, worked out from what its battery publishes.
 enum BatteryCoverage {
     /// The metrics every battery of Apple's gives, from the keys the header says such a battery publishes: charge,
-    /// state and the two times. Reported on their own when a request for capabilities was cancelled before it could
-    /// look, so the next read decides.
+    /// state and the two times. Reported on their own when the first request for capabilities could not look
+    /// (it was cancelled, or a read ahead of it was stuck), so the next read decides.
     static let promised: [MetricName: Coverage] = [
         BatteryMetric.charge: .exact,
         BatteryMetric.state: .exact,

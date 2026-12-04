@@ -5,7 +5,8 @@ import SightCore
 import Synchronization
 
 /// Runs blocking reads one at a time on a queue of its own, off the shared cooperative pool, so that a read that never
-/// returns costs one thread and nothing more.
+/// returns costs one thread and nothing more. Every vitals source whose read can wait on a device or on another
+/// process reads through one (docs/engineering/vitals/README.md, rule 10).
 ///
 /// - A caller waits its turn behind the read in flight, so reads that only overlap all succeed.
 /// - A read that has run longer than `patience` is overdue: every caller waiting behind it gets
@@ -16,14 +17,23 @@ import Synchronization
 /// - A read that has begun cannot be stopped: it finishes on the queue and, if its caller has gone, its result is
 ///   dropped.
 ///
+/// The caller whose own read is the stuck one is not let go by the reader: it returns when its task is cancelled, as
+/// the sampler cancels its reads when it stops. Whoever starts a read outside the sampler's schedule gives it a limit
+/// of its own by cancelling it, as the network source does.
+///
+/// Sources that ask the same service share one reader, as the battery and power sources do. A stuck call then holds
+/// one thread for all of them, and none waits behind another for longer than `patience`.
+///
 /// A read with nobody waiting behind it sets no timer, so reads that do not overlap wake the process for nothing.
 /// The reader times a read only while someone waits behind it, with one timer that it cancels as soon as the read
 /// ends or the last caller stops waiting, and checks the read's age whenever a caller joins. It keeps time with the
 /// system's uptime clock (`DispatchTime`), only to tell when a read is overdue.
 final class OffPoolReader: Sendable {
-    /// How long a read may run before callers stop waiting behind it. A read of every local volume took 6.8 ms at the
-    /// median and 33 ms at the longest under heavy load, so overlapping reads never come near it; a read still running
-    /// after a second is stuck, or waiting on hardware such as a disk spinning up (docs/engineering/vitals/disk.md §3).
+    /// How long a read may run before callers stop waiting behind it. The slowest read made through a reader, the
+    /// space on every local volume, took 6.8 ms at the median and 33 ms at the longest under heavy load; the power
+    /// sources took 0.14 ms and System Configuration's list of ports 1.4 to 8 ms. Reads that only overlap never come
+    /// near a second, so a read still running after one is stuck, or waiting on hardware such as a disk spinning up
+    /// (docs/engineering/vitals/disk.md §3).
     static let standardPatience: Duration = .seconds(1)
 
     private let queue: DispatchQueue

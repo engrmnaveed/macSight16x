@@ -112,7 +112,7 @@ struct BatterySourceTests {
 
     @Test func `a cancelled request reports the source available, and the next read decides there is no battery`(
     ) async {
-        let source = Self.source(ScriptedPowerSources(nil, BatteryFixtures.snapshot([], adapter: nil)))
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([], adapter: nil)))
         let capabilities = await inCancelledTask { await source.capabilities() }
         #expect(capabilities == SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule))
         await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
@@ -121,7 +121,7 @@ struct BatterySourceTests {
     }
 
     @Test func `a cancelled request reports the source available, and the next read finds the battery`() async throws {
-        let source = Self.source(ScriptedPowerSources(nil, BatteryFixtures.snapshot([BatteryFixtures.full])))
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([BatteryFixtures.full])))
         let capabilities = await inCancelledTask { await source.capabilities() }
         let readings = try await source.sample(context: Self.context)
         #expect(capabilities.contradictions(in: readings).isEmpty)
