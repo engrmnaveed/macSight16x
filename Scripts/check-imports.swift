@@ -75,11 +75,6 @@ enum ImportRules {
         Set(outsidePackages.values.flatMap { $0.flatMap(\.modules) })
     }
 
-    /// The third-party modules a module may import.
-    static func outsideImports(of module: String) -> Set<String> {
-        Set((outsidePackages[module] ?? []).flatMap(\.modules))
-    }
-
     /// Folders outside Packages/ with their own rule, checked once they exist.
     /// The network filter links only these packages (architecture §3).
     static let folderRules: [(path: String, sightImports: Set<String>)] = [
@@ -145,7 +140,7 @@ enum ImportCheck {
                 seenModules.insert(target.name)
             }
             for target in manifest.targets {
-                violations += checkTarget(target, packageURL: packageURL, packageName: packageName)
+                violations += checkTarget(target, in: manifest, packageURL: packageURL, packageName: packageName)
             }
         }
 
@@ -193,7 +188,13 @@ enum ImportCheck {
         return violations
     }
 
-    static func checkTarget(_ target: ManifestTarget, packageURL: URL, packageName: String) -> [Violation] {
+    /// A test target may also depend on its package's executable targets, so they are built for it to run.
+    static func checkTarget(
+        _ target: ManifestTarget,
+        in manifest: PackageManifest,
+        packageURL: URL,
+        packageName: String
+    ) -> [Violation] {
         let isTest = target.type == "test"
         let module = isTest && target.name.hasSuffix("Tests") ? String(target.name.dropLast(5)) : target.name
         let location = "Packages/\(packageName)/Package.swift"
@@ -204,12 +205,14 @@ enum ImportCheck {
             )]
         }
         let sightAllowed = isTest ? rule.union([module]) : rule
+        let executables = Set(manifest.targets.filter { $0.type == "executable" }.map(\.name))
+        let dependencyAllowed = isTest ? sightAllowed.union(executables) : sightAllowed
         let uiAllowed = ImportRules.uiImports[module] ?? []
-        let outsideAllowed = ImportRules.outsideImports(of: module)
+        let outsideAllowed = Set((ImportRules.outsidePackages[module] ?? []).flatMap(\.modules))
 
         var violations: [Violation] = []
         for dependency in target.dependencies
-            where !sightAllowed.contains(dependency) && !outsideAllowed.contains(dependency)
+            where !dependencyAllowed.contains(dependency) && !outsideAllowed.contains(dependency)
         {
             violations.append(Violation(
                 location: location,
@@ -345,41 +348,36 @@ enum ImportCheck {
 /// pinned in the committed Package.resolved at the expected address, so a build anywhere fetches the same code.
 enum OutsideDependencyCheck {
     static func check(_ manifest: PackageManifest, packageName: String, packageURL: URL) -> [Violation] {
-        let location = "Packages/\(packageName)/Package.swift"
         let allowed = ImportRules.outsidePackages[packageName] ?? []
-        var violations: [Violation] = []
+        var messages: [String] = []
         for dependency in manifest.sourceControl {
             guard let rule = allowed.first(where: { $0.identity == dependency.identity }) else {
-                let message = "depends on \(dependency.identity), outside Packages/; add it with its ticket and a rule"
-                violations.append(Violation(location: location, message: message))
+                messages
+                    .append("depends on \(dependency.identity), outside Packages/; add it with its ticket and a rule")
                 continue
             }
             if dependency.exactVersion != rule.version {
-                let message = "pins \(dependency.identity) to something other than exactly \(rule.version)"
-                violations.append(Violation(location: location, message: message))
+                messages.append("pins \(dependency.identity) to something other than exactly \(rule.version)")
             }
-            violations += checkResolved(rule, packageURL: packageURL, packageName: packageName)
+            messages += checkResolved(rule, packageURL: packageURL)
         }
         if manifest.otherDependencyCount > manifest.sourceControl.count {
-            let message = "depends on a package outside Packages/ that is not from source control"
-            violations.append(Violation(location: location, message: message))
+            messages.append("depends on a package outside Packages/ that is not from source control")
         }
-        return violations
+        return messages.map { Violation(location: "Packages/\(packageName)/Package.swift", message: $0) }
     }
 
-    static func checkResolved(_ rule: ImportRules.OutsidePackage, packageURL: URL, packageName: String) -> [Violation] {
-        let location = "Packages/\(packageName)/Package.resolved"
+    static func checkResolved(_ rule: ImportRules.OutsidePackage, packageURL: URL) -> [String] {
         guard let data = try? Data(contentsOf: packageURL.appending(path: "Package.resolved")),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let pins = json["pins"] as? [[String: Any]]
         else {
-            return [Violation(location: location, message: "missing or unreadable; commit it with the dependency")]
+            return ["has no readable Package.resolved beside it; commit it with the dependency"]
         }
         let pin = pins.first { $0["identity"] as? String == rule.identity }
         let state = pin?["state"] as? [String: Any]
         guard pin?["location"] as? String == rule.url, state?["version"] as? String == rule.version else {
-            let message = "does not pin \(rule.identity) \(rule.version) from \(rule.url)"
-            return [Violation(location: location, message: message)]
+            return ["Package.resolved does not pin \(rule.identity) \(rule.version) from \(rule.url)"]
         }
         return []
     }
