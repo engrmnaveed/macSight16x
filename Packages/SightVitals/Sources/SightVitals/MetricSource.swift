@@ -17,10 +17,22 @@ public protocol MetricSource: Sendable {
     /// Names this source. Unique among the sources one sampler reads, and the same for the source's lifetime.
     var id: MetricSourceID { get }
 
+    /// Gives the source a way to ask things of the sampler that reads it, such as to be asked for its capabilities
+    /// again. Called at the start of every run, before the source is asked what it can tell, each time with a new
+    /// value; the one from the run before no longer does anything. A source that asks for nothing ignores it, which
+    /// is the default. A source that keeps it declares its method `async`, as here: called on the source's own type,
+    /// a method that is not `async` would lose to the default, which is.
+    func connect(_ requests: SourceRequests) async
+
     /// What this source can tell on this Mac now, and how often it asks to be read.
     func capabilities() async -> SourceCapabilities
 
     /// Reads every metric the source covers, once. The context says when the read began and how it follows the
     /// previous one, so a source can turn counters into rates without a clock of its own.
     func sample(context: SampleContext) async throws(SampleFailure) -> MetricReadings
+}
+
+public extension MetricSource {
+    /// Keeps nothing: this source asks nothing of its sampler.
+    func connect(_: SourceRequests) async {}
 }

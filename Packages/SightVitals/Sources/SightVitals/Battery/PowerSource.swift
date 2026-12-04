@@ -12,6 +12,8 @@ public actor PowerSource: MetricSource {
 
     private let reads: PowerSourcesRead
     private var latest = LatestCapabilities()
+    /// The way to the sampler for the run in progress, to say when an adapter has appeared on a Mac that had none.
+    private var requests: SourceRequests?
 
     /// Makes a source that reads this Mac's power sources.
     public init() {
@@ -21,6 +23,11 @@ public actor PowerSource: MetricSource {
     /// Makes a source that reads through `reads`.
     init(reads: PowerSourcesRead) {
         self.reads = reads
+    }
+
+    /// Keeps the way to say that this Mac's coverage changed.
+    public func connect(_ requests: SourceRequests) async {
+        self.requests = requests
     }
 
     /// Reports what this Mac can tell about its power. Unavailable only when the system gave no power source
@@ -42,11 +49,15 @@ public actor PowerSource: MetricSource {
         return found
     }
 
-    /// Reads every power metric once.
+    /// Reads every power metric once. A metric the Mac did not give when the source reported its coverage is left
+    /// out, and the source asks to be asked again, so the metric is covered from the next answer on.
     public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         guard let snapshot = await reads.once() else { throw .readFailed }
-        let table = latest.table ?? PowerCoverage.coverage(of: snapshot)
-        return PowerReadings.readings(from: snapshot, coverage: table)
+        let shown = PowerCoverage.coverage(of: snapshot)
+        if latest.leavesOut(shown) {
+            requests?.capabilitiesChanged()
+        }
+        return PowerReadings.readings(from: snapshot, coverage: latest.table ?? shown)
     }
 
     /// Reads whether this Mac has a battery and what its connected adapter reports about itself. Throws

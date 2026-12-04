@@ -54,10 +54,16 @@ public extension SourceCapabilities {
     /// `notCovered` for a metric the source covers. Empty means the readings are as honest as the table.
     func contradictions(in readings: MetricReadings) -> Set<MetricName> {
         var found: Set<MetricName> = []
-        for (metric, reading) in readings where !coverage(of: metric.name).allows(reading) {
+        for (metric, reading) in readings where !allows(reading, for: metric.name) {
             found.insert(metric.name)
         }
         return found
+    }
+
+    /// Whether one reading of a metric agrees with this table: a value only for a metric the source covers, and
+    /// `notCovered` only for one it does not. The sampler leaves out a reading that does not agree.
+    func allows(_ reading: Observed<Double>, for name: MetricName) -> Bool {
+        coverage(of: name).allows(reading)
     }
 }
 
