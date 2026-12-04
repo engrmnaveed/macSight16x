@@ -150,4 +150,33 @@ struct NetworkSourceChurnTests {
         let counted = try await Self.sample(source, Self.after(1))
         #expect(Self.totals(counted) == [.known(1800), .known(530), .known(0), .known(0)])
     }
+
+    @Test func `a port that goes and comes back while a request is out is asked about again`() async throws {
+        let stand = StandInNetworkReaders(Self.interfaces)
+        let source = try await Self.answered(stand)
+
+        // A request goes out as a sampler run starts.
+        _ = try await Self.sample(source, Self.first)
+        #expect(await source.isAskingForKinds)
+        // The wired port en7 goes away, and comes back, before the answer arrives.
+        stand.set(Array(Self.interfaces.prefix(2)))
+        _ = try await Self.sample(source, Self.after(1))
+        stand.set(Self.interfaces)
+        #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
+
+        // The answer was produced while en7 was unplugged, so it leaves it out. It does not answer for the en7 that
+        // came back: en7 stays unknown, the totals stay unknown, and the source asks again.
+        stand.answer(Self.wifiOnly)
+        await source.waitForKinds()
+        #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
+        #expect(await source.isAskingForKinds)
+        #expect(try await source.interfaces().map(\.kind) == [.known(.other), .known(.wifi), .unknown(.notReported)])
+        #expect(stand.asked == 3)
+
+        stand.answer(Self.wifiAndWired)
+        await source.waitForKinds()
+        #expect(try await Self.totals(Self.sample(source, Self.after(1))) == Self.unknownTotals)
+        let counted = try await Self.sample(source, Self.after(1))
+        #expect(Self.totals(counted) == [.known(1500), .known(500), .known(0), .known(0)])
+    }
 }

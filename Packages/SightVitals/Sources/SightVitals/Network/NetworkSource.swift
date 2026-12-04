@@ -128,20 +128,21 @@ public actor NetworkSource: MetricSource {
         }
         sinceKindsRefresh = .zero
         let read = readers.kinds
+        kinds.request(names)
         // A weak reference: a request that never returns must not keep the source, or its path monitor, alive.
         kindsRefresh = Task { [weak self] in
             let answer = await read()
-            await self?.keepKinds(answer, for: names)
+            await self?.keepKinds(answer)
         }
     }
 
     /// Keeps a known answer and ends the request. An unknown answer is not kept: the last good one stays.
     ///
-    /// A port the source knew, still present when asked again, stays a port if the new answer leaves it out, through
-    /// `keptPortAnswers` such answers in a row, so a short answer cannot lower totals that read as known.
-    private func keepKinds(_ answer: Observed<[ObservedString: NetworkInterfaceKind]>, for names: Set<ObservedString>) {
+    /// The answer covers only the interfaces present since the request was made. A port the source knew stays a
+    /// port if the new answer leaves it out, through `keptPortAnswers` such answers in a row, so a short answer
+    /// cannot lower totals that read as known.
+    private func keepKinds(_ answer: Observed<[ObservedString: NetworkInterfaceKind]>) {
         kindsRefresh = nil
-        guard case let .known(listed) = answer else { return }
-        kinds = kinds.updated(with: listed, for: names, keepingPortsFor: Self.keptPortAnswers)
+        kinds.receive(answer, keepingPortsFor: Self.keptPortAnswers)
     }
 }
