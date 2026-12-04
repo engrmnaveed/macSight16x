@@ -54,6 +54,15 @@ struct PowerSourceTests {
         #expect(script.reads == 2)
     }
 
+    @Test func `a cancelled request reports the source available with what every Mac gives`() async throws {
+        let source = Self.source(ScriptedPowerSources(nil, BatteryFixtures.snapshot([BatteryFixtures.charging])))
+        let capabilities = await inCancelledTask { await source.capabilities() }
+        #expect(capabilities == SourceCapabilities(coverage: PowerCoverage.promised, rule: PowerSourcesRead.rule))
+        let readings = try await source.sample(context: Self.context)
+        #expect(capabilities.contradictions(in: readings).isEmpty)
+        #expect(readings[MetricID(PowerMetric.supply)] == .known(Double(PowerSupply.external.rawValue)))
+    }
+
     @Test func `no power source information in every attempt is a missing interface, and reads fail`() async {
         let source = Self.source(ScriptedPowerSources(nil))
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))

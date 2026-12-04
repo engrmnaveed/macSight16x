@@ -24,16 +24,23 @@ public actor PowerSource: MetricSource {
     }
 
     /// Reports what this Mac can tell about its power. Unavailable only when the system gave no power source
-    /// information at all in several attempts.
+    /// information at all in several attempts. A request cancelled before it could look reports the source available,
+    /// with the coverage it last reported or the coverage every Mac gives, and the next read decides.
     public func capabilities() async -> SourceCapabilities {
         let ask = coverage.ask()
-        guard let snapshot = await reads.untilAnswered() else {
+        switch await reads.untilAnswered() {
+        case .unanswered:
             coverage.answer(ask, with: nil)
             return .unavailable(.interfaceMissing)
+        case .cancelled:
+            let table = coverage.table ?? PowerCoverage.promised
+            coverage.answer(ask, with: table)
+            return SourceCapabilities(coverage: table, rule: PowerSourcesRead.rule)
+        case let .answered(snapshot):
+            let found = PowerCoverage.coverage(of: snapshot)
+            coverage.answer(ask, with: found)
+            return SourceCapabilities(coverage: found, rule: PowerSourcesRead.rule)
         }
-        let found = PowerCoverage.coverage(of: snapshot)
-        coverage.answer(ask, with: found)
-        return SourceCapabilities(coverage: found, rule: PowerSourcesRead.rule)
     }
 
     /// Reads every power metric once.

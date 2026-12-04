@@ -53,8 +53,10 @@ The states, as raw values:
 **When a source cannot read.**
 
 - The battery source reports `.unavailable(.hardwareAbsent)` when the list holds no source of the internal battery type, or only one marked not present.
-- Once it has reported a battery, a read that shows none is one failed read (`readFailed`), a gap, and the next read tries again. A single odd snapshot does not stop the source for the run.
+- Once a read has shown a battery, a read that shows none is one failed read (`readFailed`), a gap, and the next read tries again. A single odd snapshot does not stop the source for the run.
+- **Twelve such reads in a row** and the battery is taken to be gone: the twelfth throws `.unavailable(.hardwareAbsent)`, and the sampler stops reading the source. Twelve reads are a minute at the rate while watched and twelve minutes otherwise. A passing glitch should last seconds: the IOKit header warns that finding a built-in battery "may take many seconds" at boot, and something similar may happen around a wake (not observed here). A battery that is really gone is rare, and nothing is lost by taking a minute to say so, because until then each read is only a gap. Any read that shows the battery starts the count again; a read that fails outright neither adds to it nor resets it.
 - When the system gives no power source information at all, a source tries three times, a quarter of a second apart, before it reports `.unavailable(.interfaceMissing)`. During a run, the same answer is one failed read.
+- **A request for capabilities that is cancelled** while it waits to try again concludes nothing. It stops at once and reports the source available, with the coverage the source last reported or, if it has reported none, the coverage every Mac or every battery gives (supply, Low Power Mode and UPS charge; charge, state and the two times). The next read decides: the battery source then reports a missing battery as `hardwareAbsent` at once, since it has not seen one.
 - An entry with no `Type` is never guessed at: it is neither the battery nor a UPS.
 
 ## 2. Interfaces

@@ -7,8 +7,12 @@ import Synchronization
 final class ScriptedPowerSources: Sendable {
     private let state: Mutex<(remaining: [PowerSourcesSnapshot?], reads: Int)>
 
-    init(_ snapshots: PowerSourcesSnapshot?...) {
+    init(snapshots: [PowerSourcesSnapshot?]) {
         state = Mutex((snapshots, 0))
+    }
+
+    convenience init(_ snapshots: PowerSourcesSnapshot?...) {
+        self.init(snapshots: snapshots)
     }
 
     /// How many reads have been made.
@@ -27,4 +31,12 @@ final class ScriptedPowerSources: Sendable {
             return state.remaining.count > 1 ? state.remaining.removeFirst() : state.remaining.first.flatMap(\.self)
         }
     }
+}
+
+/// Runs `body` in a task of its own that is cancelled before `body` starts, and returns what it returned.
+func inCancelledTask<Result: Sendable>(_ body: @escaping @Sendable () async -> Result) async -> Result {
+    await Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await body()
+    }.value
 }
