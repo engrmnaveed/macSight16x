@@ -5,7 +5,7 @@ Ticket M1-06, requirement VIT-5 in [`PRD.md`](../../product/PRD.md). Two sources
 - **`BatterySource`**, id `battery`: the Mac's own battery. Unavailable on a Mac without one.
 - **`PowerSource`**, id `power`: where the Mac's power comes from, on any Mac where the power sources interface answers: the supply, the adapter's rating, Low Power Mode, and any UPS.
 
-They are split so a desktop keeps Low Power Mode, its supply and its UPS. Both read through one reader, on one queue, at the same rule.
+They are split so a desktop keeps Low Power Mode, its supply and its UPS. Both read through one reader, on one queue, at the same rule, and share one read when they are asked together (§6).
 
 Both read **documented interfaces only**: the IOKit power sources functions and the keys in `IOKit/ps/IOPSKeys.h`. Cycle count, power draw, battery voltage on Apple silicon, the health figures System Information shows, and Bluetooth device batteries need undocumented interfaces and wait on a decision ([§8](#8-left-out-and-needs-a-decision)).
 
@@ -56,8 +56,8 @@ The states, as raw values:
 - Once a read has shown a battery, a read that shows none is one failed read (`readFailed`), a gap, and the next read tries again. A single odd snapshot does not stop the source for the run.
 - **Twelve such reads in a row** and the battery is taken to be gone: the twelfth throws `.unavailable(.hardwareAbsent)`, and the sampler stops reading the source. Twelve reads are a minute at the rate while watched and twelve minutes otherwise. A passing glitch should last seconds: the IOKit header warns that finding a built-in battery "may take many seconds" at boot, and something similar may happen around a wake (not observed here). A battery that is really gone is rare, and nothing is lost by taking a minute to say so, because until then each read is only a gap. Any read that shows the battery starts the count again; a read that fails outright neither adds to it nor resets it. The trip counts as the source's newest answer, as the sampler counts it, so it replaces the coverage the source last reported. After a trip the source comes back only when its capabilities are asked again; nothing asks yet, which is the framework ticket M1-20.
 - When the system gives no power source information at all, a source tries three times, a quarter of a second apart, before it reports `.unavailable(.interfaceMissing)`. During a run, the same answer is one failed read.
-- **A request for capabilities that is cancelled** while it waits to try again learns nothing. It stops at once and reports again what the source last reported, an unavailable answer included: a Mac without a battery stays without one, a missing interface stays missing, a battery taken to be gone stays gone. Until the source is asked again, the run keeps only that last answer.
-- Only when the source has never reported anything does a cancelled request report it available, with the coverage every Mac or every battery gives (supply, Low Power Mode and UPS charge; charge, state and the two times), and the next read decides. The battery source then reports a missing battery as `hardwareAbsent` at once, since it has not seen one. The power source cannot tell a missing interface from one failed read, so if its very first request is cancelled on a Mac where the interface is missing, every read fails until it is asked again (M1-20).
+- **A request for capabilities that cannot look** learns nothing. That is a request that is cancelled, before its read or while it waits to try again, and one that finds the reader held by a read that has been stuck for more than a second (§6). It stops at once and reports again what the source last reported, an unavailable answer included: a Mac without a battery stays without one, a missing interface stays missing, a battery taken to be gone stays gone. Until the source is asked again, the run keeps only that last answer. Reads that never ran are not failed reads: they are never counted as attempts, so they cannot add up to a missing interface.
+- Only when the source has never reported anything does such a request report it available, with the coverage every Mac or every battery gives (supply, Low Power Mode and UPS charge; charge, state and the two times), and the next read decides. The battery source then reports a missing battery as `hardwareAbsent` at once, since it has not seen one. The power source cannot tell a missing interface from one failed read, so if its very first request could not look on a Mac where the interface is missing, every read fails until it is asked again (M1-20).
 - An entry with no `Type` is never guessed at: it is neither the battery nor a UPS.
 
 ## 2. Interfaces
@@ -148,10 +148,27 @@ Measured with the cost test, in a release build: 2,000 reads in a row per path, 
 | Battery source, `sample(context:)` | 0.078 ms | 0.189 ms | 0.0078% | 0.0016% | 0.00013% |
 | Power source, `sample(context:)` | 0.078 ms | 0.188 ms | 0.0078% | 0.0016% | 0.00013% |
 
-- Each source reads the power sources itself, so both together cost twice one read: about 0.003% of a core while watched and about 0.0003% otherwise, small beside the sampler's own 0.03% to 0.05% while every source is watched (architecture §6.5).
+- **The two sources share one read when they are asked together** (M1-20), as they are on every wakeup of the sampler: both follow the same rule, so both are due at the same second. Each caller notes how many reads had started when it asked. When its turn on the reader comes and a read that started after that has already finished, it takes that read's snapshot and makes no call. Nobody is handed a snapshot older than their own request. Measured against the code before it, back to back on the same day, two rounds each:
+
+  | Path | Before: CPU | After: CPU | Before: wall | After: wall |
+  |---|---|---|---|---|
+  | Both sources on one wakeup | 0.156 to 0.158 ms | 0.115 to 0.120 ms | 0.35 ms | 0.19 to 0.20 ms |
+  | Battery source alone | 0.078 to 0.079 ms | 0.081 to 0.083 ms | 0.19 ms | 0.19 ms |
+  | Power source alone | 0.076 to 0.077 ms | 0.079 to 0.080 ms | 0.18 to 0.19 ms | 0.18 ms |
+
+  Together they cost a quarter less CPU than two reads did, and the daemon is asked once, not twice: about 0.0024% of a core while watched and 0.0002% otherwise, small beside the sampler's own 0.03% to 0.05% while every source is watched (architecture §6.5). A source read on its own (the power source on a Mac without a battery, or `facts()`) costs about 3 µs more than before: the reader's hand-off, with its answer for a cancelled caller, in place of a bare queue. Twelve pairs of reads two seconds apart woke the process 12 or 13 times, and the same pauses with no read 14 times; before the change it was 12 against 14. The reads add no wakeup.
 - The daemon answers each read. Its CPU time, read from `ps` before and after an earlier run of about 4,000 reads and the build before them, rose by 0.28 s, so at most about 0.07 ms per read. Its own work in that time is included; the figure is a bound, not a measurement.
 - Reads in a row may find caches warm that a read every five seconds would not. Spike S2 §3 measured 0.48 ms per read of the same calls, reading more keys, in its probe.
-- Each read waits on another process, so it runs on a serial dispatch queue the two sources share, off the shared cooperative pool, as architecture §6.1 asks. The pause between attempts at startup suspends; it holds no thread.
+- Each read waits on another process, so it runs off the shared cooperative pool, through one `OffPoolReader` that the two sources share (the framework's helper, [disk.md](disk.md) §3), as architecture §6.1 asks. The pause between attempts at startup suspends; it holds no thread.
+
+**If the power management daemon does not answer.** A call that never returns holds one thread, for both sources together.
+
+- The other source's read waits behind it for at most a second and then fails as one failed read, a `sourceFailed` gap. While the call stays stuck, every later read of either source fails at once, and its call is not made.
+- Neither source is reported unavailable for it. A read that did not run shows no missing battery, so it does not count toward the twelve reads of §1, and it is not an attempt that found no power source information.
+- The source whose own read is the stuck one waits for it: the sampler records nothing for that source until the call returns or the sampler stops. When the sampler stops, the read ends at once and the time shows as a gap. The sampler has no deadline for a read yet (architecture §6.3).
+- When the call returns, the next read of each source works.
+
+This is tested with a read held by a gate (`PowerSourcesSharedReaderTests`), not seen on a Mac: the daemon answered every read made here.
 
 To reproduce (needs a Mac with a battery):
 

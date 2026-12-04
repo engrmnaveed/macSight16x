@@ -34,15 +34,16 @@ public actor BatterySource: MetricSource {
     }
 
     /// Reports what this Mac's battery publishes. Unavailable when it has no battery, or when the system gave no power
-    /// source information at all in several attempts. A request cancelled before it could look learns nothing, so it
-    /// reports again what the source last reported, unavailable included; only when nothing was ever reported does it
-    /// report the coverage every battery gives, and the next read decides.
+    /// source information at all in several attempts. A request that could not look, because it was cancelled or
+    /// because a read ahead of it is stuck, learns nothing, so it reports again what the source last reported,
+    /// unavailable included; only when nothing was ever reported does it report the coverage every battery gives,
+    /// and the next read decides.
     public func capabilities() async -> SourceCapabilities {
         let ask = latest.ask()
         switch await reads.untilAnswered() {
         case .unanswered:
             return conclude(.interfaceMissing, ask: ask)
-        case .cancelled:
+        case .interrupted:
             let last = latest.reported
                 ?? SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule)
             latest.answer(ask, with: last)
