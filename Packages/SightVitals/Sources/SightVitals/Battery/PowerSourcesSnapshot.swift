@@ -11,14 +11,14 @@ struct PowerSourcesSnapshot: Sendable, Equatable {
     /// Whether Low Power Mode is on.
     let isLowPowerModeEnabled: Bool
 
-    /// The Mac's own battery: the first internal battery in the list that is not marked absent, or `nil` when there
-    /// is none. A Mac with two internal batteries is not known; a second one would be left out.
+    /// The Mac's own battery: the first source of the internal battery type that is not marked absent, or `nil` when
+    /// there is none. A Mac with two internal batteries is not known; a second one would be left out.
     var battery: PowerSourceDescription? {
         sources.first { $0.kind == .internalBattery && $0.isPresent != false }
     }
 
-    /// Every other power source in the list that is not marked absent: accessories, and any UPS.
-    var accessories: [PowerSourceDescription] {
-        sources.filter { $0.kind != .internalBattery && $0.isPresent != false }
+    /// Every source of the UPS type that is not marked absent.
+    var upsSources: [PowerSourceDescription] {
+        sources.filter { $0.kind == .ups && $0.isPresent != false }
     }
 }

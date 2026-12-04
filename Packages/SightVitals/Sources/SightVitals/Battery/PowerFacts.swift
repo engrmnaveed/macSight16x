@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Facts about the Mac's power hardware that are not numbers changing over time, read on request.
-public struct BatteryFacts: Sendable, Codable, Equatable {
+public struct PowerFacts: Sendable, Codable, Equatable {
     /// Whether the Mac has a battery of its own.
     public let hasBattery: Bool
     /// The connected power adapter, or `nil` when none is connected.

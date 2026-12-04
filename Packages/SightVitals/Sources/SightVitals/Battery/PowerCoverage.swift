@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Which power metrics a Mac can give, worked out from one read of its power sources.
+enum PowerCoverage {
+    /// The coverage of each metric for a Mac whose power sources look like this.
+    ///
+    /// Every Mac reports its supply and Low Power Mode. The adapter's rating is covered on a Mac with a battery, which
+    /// runs from an adapter, or one that has an adapter connected when asked; a desktop has neither. A UPS comes and
+    /// goes, so its charge is sampled.
+    static func coverage(of snapshot: PowerSourcesSnapshot) -> [MetricName: Coverage] {
+        var coverage: [MetricName: Coverage] = [
+            PowerMetric.supply: .exact,
+            PowerMetric.lowPowerMode: .exact,
+            PowerMetric.upsCharge: .sampled,
+        ]
+        if snapshot.battery != nil || snapshot.adapter != nil {
+            coverage[PowerMetric.adapterRating] = .exact
+        }
+        return coverage
+    }
+}

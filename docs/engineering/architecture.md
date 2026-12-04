@@ -145,7 +145,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 | Per-process CPU, memory, disk I/O, energy | `libproc` resource usage | Summed per session and actor (VIT-10) |
 | Disk space and I/O | Volume resource values, IOKit block storage statistics | S.M.A.R.T. through IOKit. **Verify** |
 | Network throughput | Interface counters (64-bit route sysctl) | Per-actor data comes from flows once the filter is on. Nothing documented gives network bytes per process (spike S7 §4.2) |
-| Battery and power | IOKit power sources (documented keys) | The battery registry entry would add cycle count and power draw; it waits on decision A in spike S2 §7. Notes in `vitals/battery.md` |
+| Battery and power | IOKit power sources and battery registry entry | |
 | Temperatures, fans, power rails | SMC and HID sensor services | Undocumented. Isolated in one file per source, behind capability checks. **Verify** per chip generation in spike S2 |
 | GPU | IOKit accelerator statistics | **Verify** |
 | Wi-Fi name | CoreWLAN | Needs Location permission. Ask only if the person turns the Wi-Fi name on |

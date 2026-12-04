@@ -5,8 +5,9 @@ import IOKit.ps
 
 /// Reads the system's power sources through the documented IOKit power sources interface (`IOKit/ps/IOPowerSources.h`).
 ///
-/// Each call asks the power management daemon, so it can wait on another process: call it off the shared cooperative
-/// pool. Only documented keys are read, one at a time, so no serial number is ever copied out.
+/// Each call asks the power management daemon, so it can wait on another process: both sources call it through
+/// `PowerSourcesRead`, off the shared cooperative pool. Only documented keys are read, one at a time, so no serial
+/// number is ever copied out.
 enum PowerSourcesReader {
     /// Reads every power source, the adapter and Low Power Mode once, or returns `nil` when the system gave no power
     /// source information at all.
@@ -48,7 +49,8 @@ enum PowerSourcesReader {
     static func supply(of providing: String) -> PowerSupply? {
         switch providing {
         case kIOPMBatteryPowerKey: .battery
-        case kIOPMACPowerKey, kIOPMUPSPowerKey: .external
+        case kIOPMACPowerKey: .external
+        case kIOPMUPSPowerKey: .ups
         default: nil
         }
     }

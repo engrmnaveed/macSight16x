@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import IOKit.ps
 import SightCore
 @testable import SightVitals
 import Testing
 
 struct PowerSourceDescriptionTests {
+    /// The keys the sources may ask for: the header's constants for a power source's description and for the
+    /// adapter's details, less the serial number keys. Taken from the header itself, not retyped.
+    static let documentedKeys: Set<String> = [
+        kIOPSPowerSourceIDKey, kIOPSPowerSourceStateKey, kIOPSCurrentCapacityKey, kIOPSMaxCapacityKey,
+        kIOPSDesignCapacityKey, kIOPSNominalCapacityKey, kIOPSTimeToEmptyKey, kIOPSTimeToFullChargeKey,
+        kIOPSIsChargingKey, kIOPSInternalFailureKey, kIOPSIsPresentKey, kIOPSVoltageKey, kIOPSCurrentKey,
+        kIOPSTemperatureKey, kIOPSNameKey, kIOPSTypeKey, kIOPSTransportTypeKey, kIOPSVendorIDKey, kIOPSProductIDKey,
+        kIOPSBatteryHealthKey, kIOPSBatteryHealthConditionKey, kIOPSBatteryFailureModesKey, kIOPSMaxErrKey,
+        kIOPSIsChargedKey, kIOPSIsFinishingChargeKey,
+        kIOPSPowerAdapterIDKey, kIOPSPowerAdapterWattsKey, kIOPSPowerAdapterRevisionKey, kIOPSPowerAdapterFamilyKey,
+        kIOPSPowerAdapterCurrentKey, kIOPSPowerAdapterSourceKey,
+    ]
+
     /// Records every key a description asks for.
     final class KeyLog {
         var asked: [String] = []
@@ -22,17 +36,18 @@ struct PowerSourceDescriptionTests {
         _ = PowerSourceDescription(log.lookup(in: BatteryFixtures.everyKey))
         _ = PowerAdapterFacts(log.lookup(in: BatteryFixtures.adapter))
         #expect(!log.asked.isEmpty)
-        #expect(!log.asked.contains("Hardware Serial Number"))
-        #expect(!log.asked.contains("SerialNumber"))
+        #expect(!log.asked.contains(kIOPSHardwareSerialNumberKey))
+        #expect(!log.asked.contains(kIOPSPowerAdapterSerialNumberKey))
     }
 
-    @Test func `only documented keys are asked for`() {
+    @Test func `every key asked for is one of the header's constants`() {
         let log = KeyLog()
-        _ = PowerSourceDescription(log.lookup(in: BatteryFixtures.full))
+        _ = PowerSourceDescription(log.lookup(in: BatteryFixtures.everyKey))
         _ = PowerAdapterFacts(log.lookup(in: BatteryFixtures.adapter))
-        for undocumented in ["Battery Provides Time Remaining", "DesignCycleCount", "LPM Active", "AdapterVoltage"] {
-            #expect(!log.asked.contains(undocumented))
-        }
+        #expect(!log.asked.isEmpty)
+        #expect(Set(log.asked).subtracting(Self.documentedKeys).isEmpty)
+        #expect(!Self.documentedKeys.contains(kIOPSHardwareSerialNumberKey))
+        #expect(!Self.documentedKeys.contains(kIOPSPowerAdapterSerialNumberKey))
     }
 
     @Test func `a battery's documented keys are read in the header's units`() {
@@ -90,11 +105,15 @@ struct PowerSourceDescriptionTests {
         #expect(BatteryFixtures.battery(BatteryFixtures.full.with(["Type": type])).kind == kind)
     }
 
-    @Test func `an accessory's name is kept as observed text`() {
-        let accessory = BatteryFixtures.battery(BatteryFixtures.accessory)
-        #expect(accessory.kind == .other)
-        #expect(accessory.name == ObservedString("Example Mouse"))
-        #expect(!"\(String(describing: accessory))".contains("Example Mouse"))
+    @Test func `a UPS's name is kept as observed text`() {
+        let ups = BatteryFixtures.battery(BatteryFixtures.ups)
+        #expect(ups.kind == .ups)
+        #expect(ups.name == ObservedString("Example UPS"))
+        #expect(!"\(String(describing: ups))".contains("Example UPS"))
+    }
+
+    @Test func `a missing type is no type, never a guess`() {
+        #expect(BatteryFixtures.battery(BatteryFixtures.full.without("Type")).kind == nil)
     }
 
     @Test func `typed reads reject values of another type`() {

@@ -6,7 +6,7 @@ import Testing
 struct PowerSourcesReaderTests {
     @Test(arguments: [
         ("AC Power", PowerSupply.external),
-        ("UPS Power", .external),
+        ("UPS Power", .ups),
         ("Battery Power", .battery),
     ] as [(String, PowerSupply)])
     func `the providing power source type is read as a supply`(providing: String, supply: PowerSupply) {
@@ -25,8 +25,8 @@ struct PowerSourcesReaderTests {
             #expect(battery.kind == .internalBattery)
             #expect(battery.isPresent != false)
         }
-        for accessory in snapshot.accessories {
-            #expect(accessory.kind != .internalBattery)
+        for ups in snapshot.upsSources {
+            #expect(ups.kind == .ups)
         }
         if let adapter = snapshot.adapter, case let .known(watts) = adapter.ratedPower {
             #expect(watts > 0)

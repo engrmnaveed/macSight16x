@@ -15,7 +15,7 @@ struct PowerSourceDescription: Sendable, Equatable {
         case internalBattery
         /// An external UPS.
         case ups
-        /// Any other type, such as an accessory. The header documents only the two above.
+        /// A type the header does not document. Neither source reads it.
         case other
     }
 
@@ -29,8 +29,9 @@ struct PowerSourceDescription: Sendable, Equatable {
         case offLine
     }
 
+    /// What kind of source this is, or `nil` when it does not say. A source that does not say is never guessed at.
     let kind: Kind?
-    /// The name the system gave the source. Untrusted: an accessory's name can be anything its owner chose.
+    /// The name the system gave the source. Untrusted: a UPS reports its own name, which can be anything.
     let name: ObservedString?
     let isPresent: Bool?
     let powerState: PowerState?
@@ -69,6 +70,16 @@ struct PowerSourceDescription: Sendable, Equatable {
         let health = values.text(kIOPSBatteryHealthKey)
         self.health = condition.flatMap(Self.condition(of:)) ?? health.flatMap(Self.health(of:))
         publishesHealth = condition != nil || health != nil
+    }
+
+    /// The charge as a share from 0 to 1: the current capacity divided by the maximum, as the header suggests. Not
+    /// reported when either is missing, the maximum is not above zero, or the share would fall outside 0 to 1: a
+    /// charge above the maximum is a fault in the data. Maximum capacity is treated differently (`BatteryReadings`).
+    var charge: Observed<Double> {
+        guard let currentCapacity, let maxCapacity, maxCapacity > 0, currentCapacity >= 0,
+              currentCapacity <= maxCapacity
+        else { return .unknown(.notReported) }
+        return .known(Double(currentCapacity) / Double(maxCapacity))
     }
 
     private static func kind(of type: String) -> Kind {
