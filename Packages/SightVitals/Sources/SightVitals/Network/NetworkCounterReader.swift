@@ -21,10 +21,11 @@ enum NetworkCounterReader {
         return (1 ... rows).compactMap { row in answer(row: row).flatMap(decode) }
     }
 
-    /// The interface in one row's answer, or `nil` unless the answer is one whole `ifmibdata` whose name is
-    /// terminated, not empty, and UTF-8.
+    /// The interface in one row's answer, or `nil` unless the answer holds at least a whole `ifmibdata` whose name
+    /// is terminated, not empty, and UTF-8. A longer answer is read up to the end of the structure this code knows,
+    /// so a later macOS that adds fields at the end does not make the source unavailable.
     static func decode(_ answer: [UInt8]) -> NetworkInterfaceCounters? {
-        guard answer.count == MemoryLayout<ifmibdata>.size else { return nil }
+        guard answer.count >= MemoryLayout<ifmibdata>.size else { return nil }
         let data = answer.withUnsafeBytes { $0.loadUnaligned(as: ifmibdata.self) }
         let name = withUnsafeBytes(of: data.ifmd_name) { Array($0) }
         guard let end = name.firstIndex(of: 0), end > 0, let text = String(validating: name[..<end], as: UTF8.self)
@@ -50,10 +51,11 @@ enum NetworkCounterReader {
     }
 
     /// The bytes one row's general column answered, or `nil` when the row does not exist or could not be read. The
-    /// buffer is one `ifmibdata` long, so the system can never write past it; `decode` checks the length it wrote.
+    /// buffer has room for the structure to grow to twice its size; the system writes no more than the buffer
+    /// holds and says how much it wrote, which `decode` checks.
     private static func answer(row: Int) -> [UInt8]? {
         var name: [Int32] = [CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, Int32(row), IFDATA_GENERAL]
-        var buffer = [UInt8](repeating: 0, count: MemoryLayout<ifmibdata>.size)
+        var buffer = [UInt8](repeating: 0, count: 2 * MemoryLayout<ifmibdata>.size)
         var length = buffer.count
         let result = buffer
             .withUnsafeMutableBytes { sysctl(&name, UInt32(name.count), $0.baseAddress, &length, nil, 0) }

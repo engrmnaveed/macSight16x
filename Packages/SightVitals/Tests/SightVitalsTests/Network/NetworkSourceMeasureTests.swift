@@ -17,15 +17,16 @@ import Testing
 struct NetworkSourceMeasureTests {
     static let clock = ContinuousClock()
 
-    /// The average wall time and CPU time of one call to `work`, over `count` calls.
+    /// The average wall time and CPU time of one call to `work`, over `count` calls. The CPU time is the whole
+    /// process's: an awaited call can resume on another thread, and work the source hands to its own queues counts.
     static func cost(_ label: String, count: Int, _ work: () async throws -> Void) async rethrows {
-        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         let start = clock.now
         for _ in 0 ..< count {
             try await work()
         }
         let wall = (clock.now - start) / count
-        let cpu = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpuStart) / Double(count) / 1000
+        let cpu = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpuStart) / Double(count) / 1000
         print("| \(label) | \(count) | \(wall.formatted(.units(allowed: [.microseconds]))) | \(cpu.rounded()) µs |")
     }
 
@@ -34,19 +35,19 @@ struct NetworkSourceMeasureTests {
         let interfaces = try #require(NetworkCounterReader.read())
         let snapshot = await NetworkSnapshot(interfaces: interfaces, listed: NetworkKindReader.read())
         _ = try await source.sample(context: NetworkSourceTests.first)
-        print("Network source cost, \(interfaces.count) interfaces. CPU time is the calling thread's, so the")
-        print("System Configuration read, which runs on a queue of its own, shows only its wall time.")
+        await source.waitForKinds()
+        print("Network source cost, \(interfaces.count) interfaces. CPU time is the whole test process's.")
         print("| Step | Calls | Wall time per call | CPU time per call |")
         print("|---|---|---|---|")
         await Self.cost("Counter read (interface MIB, every row)", count: 5000) { _ = NetworkCounterReader.read() }
         await Self.cost("Readings from two snapshots", count: 5000) {
             _ = NetworkReadings.make(current: snapshot, previous: snapshot, elapsed: .seconds(1), path: nil)
         }
-        try await Self.cost("Whole read, kinds already known", count: 5000) {
+        try await Self.cost("Whole read, one a second (System Configuration every 60th, beside it)", count: 5000) {
             _ = try await source.sample(context: NetworkSourceTests.next)
         }
         await Self.cost("System Configuration kinds", count: 50) { _ = await NetworkKindReader.read() }
-        try await Self.cost("Facts, kinds already known", count: 500) { _ = try await source.interfaces() }
+        try await Self.cost("Facts", count: 500) { _ = try await source.interfaces() }
     }
 
     @Test func `the counters agree with netstat`() throws {

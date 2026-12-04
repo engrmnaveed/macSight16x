@@ -92,7 +92,7 @@ struct NetworkSourceTests {
         let loopback = try Self.loopbackName()
         let entry = try #require(facts.first { $0.name == loopback })
         #expect(entry.isUp)
-        #expect(entry.ipv4Addresses.contains("127.0.0.1"))
+        #expect(entry.ipv4Addresses.contains(NetworkAddress("127.0.0.1")))
         #expect(entry.kind.map(\.countsTowardTotals) != .known(true))
         #expect(Set(facts.map(\.name)).count == facts.count)
     }
