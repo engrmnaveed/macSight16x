@@ -27,16 +27,19 @@ public actor DiskIOSource: MetricSource {
         read = reader
     }
 
-    /// Every disk activity metric, read on the standard rule. Unavailable when the registry cannot be read, or holds
-    /// no drive with media.
+    /// Every disk activity metric, read on the standard rule. Unavailable only when a read finds no drive with media.
+    ///
+    /// A read that fails is passing (the list of drives changed while it was walked, or the registry was busy), so the
+    /// source stays available and the sampler's next read tries again: the sampler never reads an unavailable source
+    /// again by itself.
     public func capabilities() -> SourceCapabilities {
+        let available = SourceCapabilities(coverage: DiskIOMetrics.coverage)
         do {
-            let snapshot = try read()
-            return snapshot.drives.isEmpty
-                ? .unavailable(.hardwareAbsent)
-                : SourceCapabilities(coverage: DiskIOMetrics.coverage)
+            return try read().drives.isEmpty ? .unavailable(.hardwareAbsent) : available
+        } catch let .unavailable(reason) {
+            return .unavailable(reason)
         } catch {
-            return .unavailable(.interfaceMissing)
+            return available
         }
     }
 

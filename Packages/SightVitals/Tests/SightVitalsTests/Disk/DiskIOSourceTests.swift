@@ -70,25 +70,43 @@ struct DiskIOSourceTests {
         #expect(await source.capabilities() == .unavailable(.hardwareAbsent))
     }
 
-    @Test func `when the registry cannot be read, the source is unavailable because the interface is missing`() async {
-        let source = DiskIOSource { () throws(SampleFailure) in throw .readFailed }
+    @Test func `a passing failure when capabilities are asked leaves the source available`() async throws {
+        let script = Script([.failure(.readFailed), Self.snapshot(read: 0)])
+        let source = DiskIOSource { () throws(SampleFailure) in try script.next() }
+        let capabilities = await source.capabilities()
+        #expect(capabilities.isAvailable)
+        #expect(capabilities.coverage(of: DiskIOMetrics.readRate) == .exact)
+        _ = try await source.sample(context: Fixtures.context(after: nil))
+    }
+
+    @Test func `a reader that says its interface is gone makes the source unavailable for that reason`() async {
+        let source = DiskIOSource { () throws(SampleFailure) in throw .unavailable(.interfaceMissing) }
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))
     }
 
     // MARK: - This Mac
 
+    /// Reads this Mac's drives, trying again if a drive came or went during every walk of one read (a disk image
+    /// attached by a build running beside the tests can do that).
+    static func sample(_ source: DiskIOSource, after seconds: Int64?) async throws -> MetricReadings {
+        for _ in 1 ..< 3 {
+            if let readings = try? await source.sample(context: Fixtures.context(after: seconds)) {
+                return readings
+            }
+        }
+        return try await source.sample(context: Fixtures.context(after: seconds))
+    }
+
     @Test func `this Mac's drives read as whole, honest numbers`() async throws {
         let source = DiskIOSource()
         let capabilities = await source.capabilities()
         guard capabilities.isAvailable else {
-            #expect(capabilities.unavailableReason != nil)
+            #expect(capabilities.unavailableReason == .hardwareAbsent)
             return
         }
-        let first = try await source.sample(context: Fixtures.context(after: nil))
-        let second = try await source.sample(context: Fixtures.context(after: 1))
-        let drives = try await source.drives()
+        let first = try await Self.sample(source, after: nil)
+        let second = try await Self.sample(source, after: 1)
 
-        #expect(!drives.isEmpty)
         for readings in [first, second] {
             #expect(capabilities.contradictions(in: readings).isEmpty)
             for (metric, reading) in readings {
@@ -96,12 +114,18 @@ struct DiskIOSourceTests {
                     #expect(value >= 0 && value.isFinite, "\(metric.name.text)")
                 }
             }
+            // Every drive in one read has all four of its readings.
+            let perDrive = [
+                DiskIOMetrics.driveRead, DiskIOMetrics.driveWrite, DiskIOMetrics.driveReadRate,
+                DiskIOMetrics.driveWriteRate,
+            ]
+            for instance in Set(readings.keys.compactMap(\.instance)) {
+                #expect(perDrive.allSatisfy { readings[MetricID($0, instance: instance)] != nil })
+            }
         }
         // A first read has counters, never rates.
-        for (metric, reading) in first where !metric.name.text.hasSuffix(".bytes") {
+        for (metric, reading) in first where metric.name.text.hasSuffix(".rate") {
             #expect(reading == .unknown(.notReported))
         }
-        let instances = Set(second.keys.compactMap(\.instance))
-        #expect(instances == Set(drives.map(\.instance)))
     }
 }

@@ -25,14 +25,14 @@ public enum DiskIOMetrics {
     public static let driveWriteRate: MetricName = "disk.io.drive.write.rate"
 
     /// Bytes. Everything read from one drive since its driver started, as the driver counts it.
-    public static let driveBytesRead: MetricName = "disk.io.drive.read.bytes"
+    public static let driveRead: MetricName = "disk.io.drive.read"
 
     /// Bytes. Everything written to one drive since its driver started, as the driver counts it.
-    public static let driveBytesWritten: MetricName = "disk.io.drive.write.bytes"
+    public static let driveWrite: MetricName = "disk.io.drive.write"
 
     /// Every metric the disk activity source produces.
     public static let all: [MetricName] = [
-        readRate, writeRate, driveReadRate, driveWriteRate, driveBytesRead, driveBytesWritten,
+        readRate, writeRate, driveReadRate, driveWriteRate, driveRead, driveWrite,
     ]
 
     /// How well the disk activity source knows each metric.

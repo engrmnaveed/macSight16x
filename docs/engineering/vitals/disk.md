@@ -27,16 +27,20 @@ Every figure is a `Double`. Coverage is `exact` for every metric: a reading the 
 | `disk.io.write.rate` | bytes per second | none | Written to every counted drive, together | Worked out |
 | `disk.io.drive.read.rate` | bytes per second | drive | Read by one drive since the previous read | Counter change ÷ `continuousElapsed` |
 | `disk.io.drive.write.rate` | bytes per second | drive | Written to one drive since the previous read | Counter change ÷ `continuousElapsed` |
-| `disk.io.drive.read.bytes` | bytes | drive | Read by one drive since its driver started | `kIOBlockStorageDriverStatisticsBytesReadKey` |
-| `disk.io.drive.write.bytes` | bytes | drive | Written to one drive since its driver started | `kIOBlockStorageDriverStatisticsBytesWrittenKey` |
+| `disk.io.drive.read` | bytes | drive | Read by one drive since its driver started | `kIOBlockStorageDriverStatisticsBytesReadKey` |
+| `disk.io.drive.write` | bytes | drive | Written to one drive since its driver started | `kIOBlockStorageDriverStatisticsBytesWrittenKey` |
+
+Names carry no unit: a byte counter is the bare quantity, and its rate adds `.rate`.
 
 The resource keys are documented on `URLResourceKey` in Apple's Foundation documentation; the Finder figure's meaning is in Apple's article "Checking Volume Storage Capacity". The statistics keys are in the public header `IOKit/storage/IOBlockStorageDriver.h`.
 
-Facts that are not numbers changing over time are read on request: `DiskSpaceSource.volumes()` returns a `DiskVolume` for each volume (its instance, name, and whether it is the startup volume, internal, removable or on the network), and `DiskIOSource.drives()` returns a `DiskDrive` for each drive (its BSD name, its location from "Physical Interconnect Location" in `IOKit/storage/IOStorageProtocolCharacteristics.h`, and whether it is virtual).
+Facts that are not numbers changing over time are read on request: `DiskSpaceSource.volumes()` returns a `DiskVolume` for each volume (its instance, name, and whether it is the startup volume, internal, removable or local), and `DiskIOSource.drives()` returns a `DiskDrive` for each drive (its BSD name, its location from "Physical Interconnect Location" in `IOKit/storage/IOStorageProtocolCharacteristics.h`, and whether it is virtual).
 
 ## 3. Volumes
 
-**Which.** `FileManager.mountedVolumeURLs(includingResourceValuesForKeys:options:)` with `.skipHiddenVolumes`, and no keys to prefetch. The system's helper volumes (Preboot, VM, Update, Recovery, the data volume, simulator runtimes) are hidden, so the startup disk appears once, as the volume Finder shows. On the measured Mac the list was that one volume; the kernel's list of mounts had 14.
+**Which.** The kernel's table of mounts, `getfsstat(2)` with `MNT_NOWAIT`, which hands back what the kernel already holds and asks no file system anything. Mounts marked `MNT_DONTBROWSE` are left out: the system's helper volumes (Preboot, VM, Update, Recovery, the data volume) and simulator runtimes, so the startup disk appears once, as the volume Finder shows. A local volume whose root is hidden is left out too, as Finder leaves it out. On the measured Mac the table had 14 mounts and the list one volume. If the table cannot be read, the read fails (`SampleFailure.readFailed`, a gap), rather than returning no volumes.
+
+`FileManager.mountedVolumeURLs` with `.skipHiddenVolumes`, used before the review, is not used: to decide what is hidden it reads each browsable volume's root, so it reaches a network share before anything can check that the share is not local.
 
 **Instance.** A volume's file-system UUID (`volumeUUIDStringKey`, parsed and written back in its usual form), as an `ObservedString`. A volume keeps its UUID wherever and however often it is mounted, so:
 
@@ -44,9 +48,24 @@ Facts that are not numbers changing over time are read on request: `DiskSpaceSou
 - a drive unplugged and another with the same name plugged in do not share a history, as they would if the instance were the mount path;
 - a volume that comes back under another path keeps its history.
 
-A volume with no UUID, or one whose UUID another mounted volume shares (a copied disk image, for instance), is known by its mount path instead. Mount paths begin with `/` and UUIDs never do, so the two cannot collide; if two instances still came out the same, the second volume is left out rather than mixed into the first. **Verify**: that the startup volume's UUID stays the same across macOS updates, so its long-term history does not split at an update.
+A volume with no UUID is known by its mount path instead. When two mounted volumes share a UUID (a copied disk image, for instance), the one that held the UUID at the previous read keeps it and the newcomer is known by its mount path, so the history of the volume already known does not split; if both appear at once, both are known by their paths. When one of them goes, the other is the only volume with the UUID and takes it. Mount paths begin with `/` and UUIDs never do, so the two cannot collide; if two instances still came out the same, the second volume is left out rather than mixed into the first. **Verify**: that the startup volume's UUID stays the same across macOS updates, so its long-term history does not split at an update.
 
-**Network volumes are listed but their space is not read.** Whether a volume is local comes from the kernel's list of mounts, `getfsstat(2)` with `MNT_NOWAIT`, which asks no file system for anything, so a server that does not answer cannot hold it up. A volume that is not local, or that cannot be matched to the list, gets no resource-value call at all: its name is the last part of its mount path and its space is not read (`DiskVolume.isSpaceRead` is false). Reading a stale network mount can block for minutes, and its space is the server's, not this Mac's. Every read also runs on the space source's own serial queue, off the shared cooperative pool, so a local volume that stops answering holds up only the next reads of `disk.space`: the sampler records the skipped slots as `fellBehind` (§6.3), and `disk.io` keeps its schedule. **Verify**: that `mountedVolumeURLs` itself does not wait on a dead network mount. It was not tested here: that needs a network mount whose server goes away.
+**A volume that is not local is listed, and nothing else.** Whether a volume is local is the kernel's `MNT_LOCAL` flag in the same table (`DiskVolume.isLocal`). Not local usually means a network share, but not always (an automounter map, some FUSE file systems). Such a volume gets no call at all: its name is the last part of its mount path, built with no I/O, and its space is not read. Reading a stale network mount can block for minutes (a hard NFS mount, for ever), and its space is the server's, not this Mac's.
+
+**Proof that no call reaches a volume that is not local.** A throwaway program linked against the package, with a library loaded into it that interposed every path-taking file-system entry point (`getattrlist`, `getattrlistat`, `fgetattrlist`, `getattrlistbulk`, `stat`, `lstat`, `fstatat`, `statfs`, `fstatfs`, `access`, `faccessat`, `getxattr`, `fsctl`, `ffsctl`, `pathconf`, `open`, `openat`) and printed the path of each call. After a warm-up, the calls each read made:
+
+| Read | Calls that reached a mount |
+|---|---|
+| The table of mounts alone (`VolumeReader.mounts()`) | None at all |
+| Volume facts (`volumes()`) | Only `/`: three `getattrlist`, one `stat` |
+| Space (`sample`) | Only `/` and, for the Finder figure, the system's own data volume in the same container (`/System/Volumes/Data`) |
+| Before the review: `mountedVolumeURLs` with `.skipHiddenVolumes`, listing only | `getattrlist` on `/`, before any check of whether it is local |
+
+Two more calls in every run, the old listing's too, looked at the home folder and the program's own folder: Foundation's start-up, on the startup disk. The only mount on that Mac that was not local, an automounter map, was reached by none of them. No network share was mounted, so the not-local branch is shown by a test instead: `VolumeReaderTests` gives the reader a table with a browsable network share and records every volume it asks about; the share is never asked.
+
+**A read that gets stuck holds one thread, and nothing more.** Every read runs on the space source's own serial queue, off the shared cooperative pool (`OffPoolReader`). If a local volume stops answering, its read stays stuck on that queue. The sampler has no deadline for reads yet (§6.3), so while the read is stuck nothing is recorded for `disk.space`; the skipped slots become a `fellBehind` gap only if the read returns. Stopping the sampler cancels the read's caller, which returns at once with a failed read, so the sampler can stop and start again. Until the stuck read ends, every later read and every request for volumes fails at once (`SampleFailure.readFailed`: a `sourceFailed` gap) instead of queueing behind it. `disk.io` keeps its schedule throughout.
+
+**Limit.** A disk image is a local volume even when its file lives on a network share. If it is browsable, it is read like any local volume, and a dead server can leave that read stuck as above.
 
 **Used** is `total − free`, in whole bytes. It is what is taken now: on APFS that includes the other volumes in the same container (the system volume, the data volume, the VM volume) and purgeable files. So `used + free = total` always holds. It is not the same as `df`'s "Used" column, which counts one volume's own blocks (§5.1). It is unknown when either figure is, or when `free` is more than `total`.
 
@@ -57,6 +76,8 @@ A volume with no UUID, or one whose UUID another mounted volume shares (a copied
 **Per drive, not per volume.** The system counts bytes at the drive: the block storage driver of `IOKit/storage/IOBlockStorageDriver.h`. The volumes of an APFS container share one drive, so no figure here belongs to a volume. Which volumes are on which drive is not worked out yet (§8).
 
 **Which drives.** Every `IOBlockStorageDriver` in the I/O registry that presents whole-disk media (`IOMedia` with `Whole` true, `IOKit/storage/IOMedia.h`). A driver with no media, such as an empty card reader, has nothing to count and is left out. On the measured Mac there were four drivers: the internal SSD, an empty card reader, and two disk images (simulator runtimes).
+
+**A walk that changes under it.** If a drive comes or goes while the list of drivers is being walked, the registry marks the walk invalid, and it may have missed or repeated a drive. The walk is then repeated from the start, up to three times. A read that still fails is passing: the source stays available (when asked for its capabilities as well as later), and the next read tries again. The sampler never reads an unavailable source again by itself, so a disk image attached while the app starts must not leave `disk.io` dead.
 
 **Instance.** The BSD name of the drive's whole-disk media (`kIOBSDNameKey`, `IOKit/IOBSD.h`), such as `disk0`, as `iostat` and `diskutil` show it; checked to be 1 to 32 ASCII letters and digits. The system may give the name to another drive once one is gone, so the snapshot also keeps the driver's registry entry ID: when it changes under the same name, the new drive's rate starts unknown rather than as a jump.
 
@@ -113,6 +134,8 @@ CPU time of the test process (`proc_pid_rusage`), divided by the number of reads
 | Drive statistics, every driver (four here) | 3,000 | 0.067 ms | 0.064 ms | 0.075 ms | 0.440 ms |
 | Drive readings from two snapshots (no system calls) | 30,000 | 0.003 ms | 0.003 ms | 0.003 ms | 0.107 ms |
 
+These figures are from the reader before the review, which listed volumes with `mountedVolumeURLs`. The reader after it (§3) was measured twice more, on a Mac under heavy load (load average 35 to 68 on 15 cores): every row rose by the same factor of about 1.7, the drive read and the pure function too, though their code did not change (space 11.7 ms, facts 0.048 ms, drive statistics 0.115 ms, pure 0.005 ms). Measured against the rows that did not change, the new listing costs what the old one did.
+
 - **The Finder figure is nearly all of the space read.** Total and free alone cost 0.014 ms; the Finder figure 6.8 ms, about 92% of it kernel time (300 reads: 0.15 s user, 1.82 s system). The system's purgeable-space daemon gained 10 ms of CPU over those 300 reads, so the work is in the reading process.
 - **Space** at its rule: 0.069% of a core per local volume while watched (every 10 s), 0.011% otherwise (every 60 s). Each further local volume is assumed to add as much; **Verify** with an external drive attached.
 - **Drive activity** at the standard rule: 0.0067% of a core while watched, 0.0013% otherwise. A read takes well under a millisecond, so it runs where it is called, on the cooperative pool. A space read runs on the source's own queue (§3).
@@ -145,7 +168,7 @@ ATA drives have their own plug-in (`IOKit/storage/ata/ATASMARTLib.h`, which is i
 
 | What | Why |
 |---|---|
-| Space on network volumes | Reading a stale mount can block; the space is the server's (§3) |
+| Space on volumes that are not local | Reading a stale network mount can block; the space is the server's (§3) |
 | Health | Needs a module target (§7) |
 | Activity per volume | The system counts at the drive. Mapping volumes to drives (walking the registry from a volume's BSD device to its drive) is possible with documented calls; no screen needs it yet |
 | Operations per second, latency, errors | In the same statistics dictionary; VIT-3 does not ask for them. Cheap to add |

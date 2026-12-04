@@ -27,8 +27,8 @@ enum DiskIOReadings {
             let instance = MetricInstance.named(drive.name)
             readings[MetricID(DiskIOMetrics.driveReadRate, instance: instance)] = readRate
             readings[MetricID(DiskIOMetrics.driveWriteRate, instance: instance)] = writeRate
-            readings[MetricID(DiskIOMetrics.driveBytesRead, instance: instance)] = counter(drive.bytesRead)
-            readings[MetricID(DiskIOMetrics.driveBytesWritten, instance: instance)] = counter(drive.bytesWritten)
+            readings[MetricID(DiskIOMetrics.driveRead, instance: instance)] = counter(drive.bytesRead)
+            readings[MetricID(DiskIOMetrics.driveWrite, instance: instance)] = counter(drive.bytesWritten)
             if isCounted(drive) {
                 countedReads.append(readRate)
                 countedWrites.append(writeRate)
