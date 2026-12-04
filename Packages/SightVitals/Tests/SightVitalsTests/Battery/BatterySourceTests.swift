@@ -64,6 +64,97 @@ struct BatterySourceTests {
         }
     }
 
+    @Test func `a battery missing for fewer reads in a row than the limit is a passing glitch`() async throws {
+        let glitch = Array(
+            repeating: BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])]),
+            count: BatterySource.readsWithoutBatteryBeforeGone - 1
+        )
+        let present = BatteryFixtures.snapshot([BatteryFixtures.full])
+        let source = Self.source(ScriptedPowerSources(snapshots: [present] + glitch + [present] + glitch + [present]))
+        #expect(await source.capabilities().isAvailable)
+        for _ in 1 ... 2 {
+            for _ in glitch {
+                await #expect(throws: SampleFailure.readFailed) {
+                    try await source.sample(context: Self.context)
+                }
+            }
+            // The battery is back, and the count starts again.
+            #expect(try await source.sample(context: Self.context)[MetricID(BatteryMetric.charge)] == .known(1))
+        }
+    }
+
+    @Test func `a battery missing for the limit of reads in a row is gone`() async {
+        let source = Self.source(ScriptedPowerSources(
+            BatteryFixtures.snapshot([BatteryFixtures.full]),
+            BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
+        ))
+        #expect(await source.capabilities().isAvailable)
+        for _ in 1 ..< BatterySource.readsWithoutBatteryBeforeGone {
+            await #expect(throws: SampleFailure.readFailed) {
+                try await source.sample(context: Self.context)
+            }
+        }
+        await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
+            try await source.sample(context: Self.context)
+        }
+        // Gone means gone: the next read says so at once.
+        await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
+            try await source.sample(context: Self.context)
+        }
+    }
+
+    @Test func `the limit is long enough to outlast a glitch, at least a minute at the fastest rate`() {
+        let fastest = PowerSourcesRead.rule.whileWatched * BatterySource.readsWithoutBatteryBeforeGone
+        #expect(fastest >= .seconds(60))
+    }
+
+    // MARK: - Cancelled requests
+
+    @Test func `a cancelled request reports the source available, and the next read decides there is no battery`(
+    ) async {
+        let source = Self.source(ScriptedPowerSources(nil, BatteryFixtures.snapshot([], adapter: nil)))
+        let capabilities = await inCancelledTask { await source.capabilities() }
+        #expect(capabilities == SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule))
+        await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
+            try await source.sample(context: Self.context)
+        }
+    }
+
+    @Test func `a cancelled request reports the source available, and the next read finds the battery`() async throws {
+        let source = Self.source(ScriptedPowerSources(nil, BatteryFixtures.snapshot([BatteryFixtures.full])))
+        let capabilities = await inCancelledTask { await source.capabilities() }
+        let readings = try await source.sample(context: Self.context)
+        #expect(capabilities.contradictions(in: readings).isEmpty)
+        #expect(readings[MetricID(BatteryMetric.charge)] == .known(1))
+    }
+
+    @Test func `a cancelled request after an answered one keeps the answered coverage`() async {
+        let script = ScriptedPowerSources(BatteryFixtures.snapshot([BatteryFixtures.everyKey]), nil)
+        let source = Self.source(script)
+        let answered = await source.capabilities()
+        let cancelled = await inCancelledTask { await source.capabilities() }
+        #expect(cancelled == answered)
+        #expect(cancelled.coverage(of: BatteryMetric.voltage) == .exact)
+    }
+
+    @Test func `on a Mac without a battery, a cancelled request still reports none`() async {
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([], adapter: nil), nil))
+        #expect(await source.capabilities() == .unavailable(.hardwareAbsent))
+        #expect(await inCancelledTask { await source.capabilities() } == .unavailable(.hardwareAbsent))
+    }
+
+    @Test func `after the battery was taken to be gone, a cancelled request reports it gone`() async {
+        let present = BatteryFixtures.snapshot([BatteryFixtures.full])
+        let absent = BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
+        let gone = Array(repeating: absent, count: BatterySource.readsWithoutBatteryBeforeGone)
+        let source = Self.source(ScriptedPowerSources(snapshots: [present] + gone + [nil]))
+        #expect(await source.capabilities().isAvailable)
+        for _ in gone {
+            _ = try? await source.sample(context: Self.context)
+        }
+        #expect(await inCancelledTask { await source.capabilities() } == .unavailable(.hardwareAbsent))
+    }
+
     @Test func `a first read that fails is tried again before the interface is called missing`() async {
         let script = ScriptedPowerSources(nil, nil, BatteryFixtures.snapshot([BatteryFixtures.full]))
         #expect(await Self.source(script).capabilities().isAvailable)

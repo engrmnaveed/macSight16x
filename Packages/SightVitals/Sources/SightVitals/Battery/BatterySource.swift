@@ -8,10 +8,20 @@ import SightCore
 /// Reads the documented IOKit power sources interface only (docs/engineering/vitals/battery.md). A Mac without a
 /// battery of its own reports `.unavailable(.hardwareAbsent)`; where the power comes from is `PowerSource`'s.
 public actor BatterySource: MetricSource {
+    /// How many reads in a row may show no battery, after one was seen, before the battery is taken to be gone: a
+    /// minute at the rate while watched, twelve minutes otherwise. A passing glitch should last seconds: the IOKit
+    /// header says finding a built-in battery at boot may take many seconds. A battery that is really gone is rare, and
+    /// until it is called gone each read is only a gap (docs/engineering/vitals/battery.md §1).
+    static let readsWithoutBatteryBeforeGone = 12
+
     public nonisolated let id: MetricSourceID = BatteryMetric.source
 
     private let reads: PowerSourcesRead
-    private var coverage = LatestCoverage()
+    private var latest = LatestCapabilities()
+    /// Whether a read has shown a battery since the source was last told there is none.
+    private var hasSeenBattery = false
+    /// Reads in a row that showed no battery since one was seen.
+    private var readsWithoutBattery = 0
 
     /// Makes a source that reads this Mac's power sources.
     public init() {
@@ -24,32 +34,62 @@ public actor BatterySource: MetricSource {
     }
 
     /// Reports what this Mac's battery publishes. Unavailable when it has no battery, or when the system gave no power
-    /// source information at all in several attempts.
+    /// source information at all in several attempts. A request cancelled before it could look learns nothing, so it
+    /// reports again what the source last reported, unavailable included; only when nothing was ever reported does it
+    /// report the coverage every battery gives, and the next read decides.
     public func capabilities() async -> SourceCapabilities {
-        let ask = coverage.ask()
-        guard let snapshot = await reads.untilAnswered() else {
-            coverage.answer(ask, with: nil)
-            return .unavailable(.interfaceMissing)
+        let ask = latest.ask()
+        switch await reads.untilAnswered() {
+        case .unanswered:
+            return conclude(.interfaceMissing, ask: ask)
+        case .cancelled:
+            let last = latest.reported
+                ?? SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule)
+            latest.answer(ask, with: last)
+            return last
+        case let .answered(snapshot):
+            guard let battery = snapshot.battery else { return conclude(.hardwareAbsent, ask: ask) }
+            let found = SourceCapabilities(coverage: BatteryCoverage.coverage(of: battery), rule: PowerSourcesRead.rule)
+            if latest.answer(ask, with: found) {
+                sawBattery()
+            }
+            return found
         }
-        guard let battery = snapshot.battery else {
-            coverage.answer(ask, with: nil)
-            return .unavailable(.hardwareAbsent)
-        }
-        let found = BatteryCoverage.coverage(of: battery)
-        coverage.answer(ask, with: found)
-        return SourceCapabilities(coverage: found, rule: PowerSourcesRead.rule)
     }
 
     /// Reads every battery metric once.
     ///
-    /// Once the source has reported a battery, a read that shows none is one failed read, not a missing battery: a
-    /// single odd snapshot must not stop the source for the rest of the run.
+    /// Once a read has shown a battery, a read that shows none is one failed read, not a missing battery, so a single
+    /// odd snapshot does not stop the source for the run. After `readsWithoutBatteryBeforeGone` such reads in a row,
+    /// the battery is taken to be gone.
     public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         guard let snapshot = await reads.once() else { throw .readFailed }
         guard let battery = snapshot.battery else {
-            throw coverage.table == nil ? .unavailable(.hardwareAbsent) : .readFailed
+            guard hasSeenBattery else { throw .unavailable(.hardwareAbsent) }
+            readsWithoutBattery += 1
+            guard readsWithoutBattery >= Self.readsWithoutBatteryBeforeGone else { throw .readFailed }
+            // The source's own answer, numbered like a request, as the sampler numbers it.
+            conclude(.hardwareAbsent, ask: latest.ask())
+            throw .unavailable(.hardwareAbsent)
         }
-        let table = coverage.table ?? BatteryCoverage.coverage(of: battery)
+        sawBattery()
+        let table = latest.table ?? BatteryCoverage.coverage(of: battery)
         return BatteryReadings.readings(from: snapshot, coverage: table)
+    }
+
+    /// Keeps an answer that there is nothing to read, when it is the newest, and returns it.
+    @discardableResult
+    private func conclude(_ reason: SourceUnavailableReason, ask: Int) -> SourceCapabilities {
+        let capabilities = SourceCapabilities.unavailable(reason)
+        if latest.answer(ask, with: capabilities) {
+            hasSeenBattery = false
+            readsWithoutBattery = 0
+        }
+        return capabilities
+    }
+
+    private func sawBattery() {
+        hasSeenBattery = true
+        readsWithoutBattery = 0
     }
 }
