@@ -28,17 +28,22 @@ enum ProcessPassReader {
         cache: inout ProcessIdentityCache
     ) -> ProcessPass? {
         let ticks: Observed<[CPUTicks]> = system.coreTicks().map { .known($0) } ?? .unknown(.notReported)
+        let time = system.now()
         guard let every = system.processIDs() else { return nil }
-        var candidates = every
+        var asked = Set(every.filter { $0 >= 0 })
+        var notReadable = 0
+        var exited = 0
         if let user {
             guard let own = system.processIDs(ofUser: user) else { return nil }
-            candidates = own
+            let others = asked.subtracting(own)
+            asked = Set(own.filter { $0 >= 0 })
+            // A process that started after the first list is in the second, and is read. One of the person's own that
+            // ended between the two is in neither the second list nor a third: it ended, and is counted so.
+            let after = Set(system.processIDs() ?? every)
+            notReadable = others.intersection(after).count
+            exited = others.subtracting(after).count
         }
-        let asked = Set(candidates.filter { $0 >= 0 })
-        // A process that starts between the two lists can be counted as not readable for one pass.
-        var notReadable = Set(every.filter { $0 >= 0 }).subtracting(asked).count
         var processes: [ProcessCounters] = []
-        var exited = 0
         for pid in asked.sorted() {
             switch read(pid, from: system, cache: &cache) {
             case let .read(counters): processes.append(counters)
@@ -52,7 +57,8 @@ enum ProcessPassReader {
             processes: processes,
             notReadable: notReadable,
             exited: exited,
-            coreTicks: ticks
+            coreTicks: ticks,
+            time: time
         )
     }
 
@@ -119,7 +125,8 @@ enum ProcessPassReader {
             footprint: usage.footprint,
             diskRead: usage.diskRead,
             diskWritten: usage.diskWritten,
-            energy: usage.energy
+            energy: usage.energy,
+            started: usage.started
         )
     }
 

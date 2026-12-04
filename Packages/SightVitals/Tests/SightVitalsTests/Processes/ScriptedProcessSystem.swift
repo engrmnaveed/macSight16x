@@ -30,6 +30,9 @@ final class ScriptedProcessSystem: ProcessSystem {
         var scripts: [Int32: Script] = [:]
         var calls: [Int32: Calls] = [:]
         var ticks: [CPUTicks]?
+        var time = ProcessFixtures.time(0)
+        /// Lists of every pid to give, one per call, before the usual one.
+        var allLists: [[Int32]] = []
     }
 
     private let state = Mutex(State())
@@ -96,7 +99,23 @@ final class ScriptedProcessSystem: ProcessSystem {
     }
 
     func processIDs() -> [Int32]? {
-        state.withLock { state in state.own.map { $0 + state.others } }
+        state.withLock { state in
+            guard state.allLists.isEmpty else { return state.allLists.removeFirst() }
+            return state.own.map { $0 + state.others }
+        }
+    }
+
+    /// Gives these lists of every pid, one per call, before going back to the own and other processes.
+    func giveAllLists(_ lists: [[Int32]]) {
+        state.withLock { $0.allLists = lists }
+    }
+
+    func setTime(_ seconds: Double) {
+        state.withLock { $0.time = ProcessFixtures.time(seconds) }
+    }
+
+    func now() -> ProcessPassTime {
+        state.withLock { $0.time }
     }
 
     func processIDs(ofUser user: uid_t) -> [Int32]? {

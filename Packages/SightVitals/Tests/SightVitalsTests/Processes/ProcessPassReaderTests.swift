@@ -157,6 +157,37 @@ struct ProcessPassReaderTests {
         #expect(cache.count == 1)
     }
 
+    @Test func `one of the person's processes that ends between the lists is counted as exited`() throws {
+        let system = System()
+        system.add(10)
+        system.addOther(20)
+        // Process 30 is in the first list of every pid, then gone from the person's list and from the last list.
+        system.giveAllLists([[10, 20, 30], [10, 20]])
+        var cache = ProcessIdentityCache()
+        let result = try pass(system, cache: &cache)
+        #expect(result.coverage == ProcessCoverage(read: 1, notReadable: 1, exited: 1))
+    }
+
+    @Test func `a process that starts between the lists is read`() throws {
+        let system = System()
+        system.add(10)
+        system.add(11)
+        // Process 11 is not in the first list of every pid, only in the person's list taken after it.
+        system.giveAllLists([[10], [10, 11]])
+        var cache = ProcessIdentityCache()
+        let result = try pass(system, cache: &cache)
+        #expect(result.processes.map(\.key.pid) == [10, 11])
+        #expect(result.coverage == ProcessCoverage(read: 2, notReadable: 0, exited: 0))
+    }
+
+    @Test func `a pass is timed with the ticks, before the lists`() throws {
+        let system = System()
+        system.add(10)
+        system.setTime(42)
+        var cache = ProcessIdentityCache()
+        #expect(try pass(system, cache: &cache).time == ProcessFixtures.time(42))
+    }
+
     @Test func `a pid listed twice is read and counted once`() throws {
         let system = System()
         system.add(10)
