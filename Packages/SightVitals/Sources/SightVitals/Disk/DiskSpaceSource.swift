@@ -66,6 +66,11 @@ public actor DiskSpaceSource: MetricSource {
         return assigned.instances
     }
 
+    /// How many callers are waiting for their read to begin. For tests.
+    nonisolated var waitingCallers: Int {
+        reads.waitingCallers
+    }
+
     /// Returns once every read begun so far has finished. For tests.
     func drained() async {
         await reads.drained()
