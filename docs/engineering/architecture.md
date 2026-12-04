@@ -144,7 +144,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 | Memory | Mach VM statistics, `sysctl` | Pressure from the kernel's pressure level |
 | Per-process CPU, memory, disk I/O, energy | `libproc` resource usage | Summed per session and actor (VIT-10) |
 | Disk space and I/O | Volume resource values, IOKit block storage statistics | S.M.A.R.T. through IOKit. **Verify** |
-| Network throughput | Interface counters from the interface MIB sysctl (`ifmib(4)`). The route sysctl's (`NET_RT_IFLIST2`) are wrapped at 32 bits and rounded down to 1 KiB for a process without a private entitlement (`vitals/network.md`). **Verify** on each macOS release | Per-actor data comes from flows once the filter is on. Nothing documented gives network bytes per process (spike S7 §4.2) |
+| Network throughput | Interface counters (64-bit route sysctl) | Per-actor data comes from flows once the filter is on. Nothing documented gives network bytes per process (spike S7 §4.2) |
 | Battery and power | IOKit power sources and battery registry entry | |
 | Temperatures, fans, power rails | SMC and HID sensor services | Undocumented. Isolated in one file per source, behind capability checks. **Verify** per chip generation in spike S2 |
 | GPU | IOKit accelerator statistics | **Verify** |
