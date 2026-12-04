@@ -50,6 +50,8 @@ Every interface the source calls is documented:
 
 The kernel copies the counters into the reading process's memory; the reader frees them at once with `vm_deallocate`, and takes the host port once, since each call of `mach_host_self()` adds a reference to it. Each call takes microseconds (§7), so a read stays on the shared cooperative pool.
 
+`host_processor_info` is not cached the way `host_statistics` is for an ordinary process (see the memory source's notes): read every 10 ms, it gave a fresh answer 100 times out of 100, each 15 to 25 ticks further on across the 15 cores; every 100 ms, about 150; every second, about 1,500. Two reads microseconds apart can be the same, since a tick is 10 ms. The source does not call `host_statistics`, so it neither uses nor depends on that budget.
+
 ## 3. How the figures are made
 
 - **Shares are differences of counters.** Each core has four tick counters: user, system, idle and nice. A core's share of a state is that state's ticks since the previous read divided by all its ticks since then. The whole machine's shares add up every core's ticks first, so they are the cores' shares weighted by each core's ticks, which over one interval are the same for every core to within a tick or two. A level's shares do the same over its cores, so the levels, weighted by their cores, add up to the whole machine.
