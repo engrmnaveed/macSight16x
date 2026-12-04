@@ -143,7 +143,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 | CPU total and per core | Mach host processor info | Core type from `sysctl` performance levels |
 | Memory | Mach VM statistics, `sysctl` | Pressure from the kernel's pressure level |
 | Per-process CPU, memory, disk I/O, energy | `libproc` resource usage | Summed per session and actor (VIT-10) |
-| Disk space and I/O | Volume resource values, IOKit block storage statistics | S.M.A.R.T. through IOKit. **Verify** |
+| Disk space and I/O | Volume resource values, IOKit block storage statistics | S.M.A.R.T. answers through IOKit's NVMe SMART plug-in without root, but its header is not in the Swift module map: not built yet (`vitals/disk.md` §7) |
 | Network throughput | Interface counters (64-bit route sysctl) | Per-actor data comes from flows once the filter is on. Nothing documented gives network bytes per process (spike S7 §4.2) |
 | Battery and power | IOKit power sources and battery registry entry | |
 | Temperatures, fans, power rails | SMC and HID sensor services | Undocumented. Isolated in one file per source, behind capability checks. **Verify** per chip generation in spike S2 |
