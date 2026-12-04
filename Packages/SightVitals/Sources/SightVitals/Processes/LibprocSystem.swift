@@ -28,7 +28,9 @@ struct LibprocSystem: ProcessSystem {
     func identity(of pid: Int32) -> ProcessLookup<ProcessIdentity> {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return Self.failure(errno) }
+        let filled = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size)
+        let error = errno
+        guard filled == size else { return Self.failure(returned: filled, error: error) }
         let key = ProcessKey(
             pid: pid,
             startSeconds: Int64(clamping: info.pbi_start_tvsec),
@@ -78,29 +80,25 @@ struct LibprocSystem: ProcessSystem {
         CPUReader.coreTicks()
     }
 
-    /// The pids `proc_listpids` gives for a type of list. With no buffer it says how many bytes the list takes now; it
-    /// is asked again with more room when the list filled the buffer, since a full buffer may mean pids were left out.
+    func now() -> ProcessPassTime {
+        ProcessPassTime(absolute: mach_absolute_time(), continuous: clock_gettime_nsec_np(CLOCK_MONOTONIC))
+    }
+
+    /// The pids `proc_listpids` gives for a type of list.
     private static func list(type: UInt32, info: UInt32) -> [Int32]? {
-        let estimate = proc_listpids(type, info, nil, 0)
-        guard estimate > 0 else { return nil }
-        var capacity = Int(estimate) / MemoryLayout<Int32>.stride + 64
-        for _ in 0 ..< 3 {
-            var pids = [Int32](repeating: 0, count: capacity)
-            let bytes = pids.withUnsafeMutableBytes { buffer in
-                proc_listpids(type, info, buffer.baseAddress, Int32(clamping: buffer.count))
-            }
-            guard bytes >= 0 else { return nil }
-            let count = Int(bytes) / MemoryLayout<Int32>.stride
-            if count < capacity {
-                return Array(pids.prefix(count))
-            }
-            capacity *= 2
+        ProcessIDList.read { buffer in
+            proc_listpids(type, info, buffer?.baseAddress, Int32(clamping: buffer?.count ?? 0))
         }
-        return nil
     }
 
     /// `PROC_PIDPATHINFO_MAXSIZE` in `<libproc.h>`.
     private static let pathCapacity = 4 * Int(MAXPATHLEN)
+
+    /// What a `proc_pidinfo` call that did not fill its buffer says. `errno` tells why only when the call failed (it
+    /// returned zero or less); a call that returned a short answer failed in a way of its own, whatever `errno` holds.
+    static func failure<Value>(returned: Int32, error: Int32) -> ProcessLookup<Value> {
+        returned > 0 ? .failed : failure(error)
+    }
 
     /// What an error number says about the process.
     private static func failure<Value>(_ code: Int32) -> ProcessLookup<Value> {

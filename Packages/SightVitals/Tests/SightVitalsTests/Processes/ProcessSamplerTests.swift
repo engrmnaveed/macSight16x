@@ -26,7 +26,7 @@ struct ProcessSamplerTests {
 
     @Test func `the first pass has no rates and the next one, an interval later, has them`() async {
         let clock = ManualClock()
-        let reader = ScriptedProcessReader.steady()
+        let reader = ScriptedProcessReader.steady(clock: clock)
         let (sampler, task) = start(reader, clock: clock)
         await clock.waitForSleepers(until: [10])
         #expect(reader.reads == 1)
@@ -43,7 +43,7 @@ struct ProcessSamplerTests {
 
     @Test func `looking at a list reads at once and then every 2 s, and the rates carry over`() async {
         let clock = ManualClock()
-        let reader = ScriptedProcessReader.steady()
+        let reader = ScriptedProcessReader.steady(clock: clock)
         let (sampler, task) = start(reader, clock: clock)
         await clock.waitForSleepers(until: [10])
         clock.advance(to: 5)
@@ -65,7 +65,7 @@ struct ProcessSamplerTests {
 
     @Test func `a pass long after the one before, as after sleep, has no rates`() async {
         let clock = ManualClock()
-        let reader = ScriptedProcessReader.steady()
+        let reader = ScriptedProcessReader.steady(clock: clock)
         let (sampler, task) = start(reader, clock: clock)
         await clock.waitForSleepers(until: [10])
         clock.advance(to: 16)
@@ -86,7 +86,7 @@ struct ProcessSamplerTests {
             .failure(.readFailed),
             .success(pass(2)),
             .success(pass(3)),
-        ])
+        ], clock: clock)
         let (sampler, task) = start(reader, clock: clock)
         await clock.waitForSleepers(until: [10])
         clock.advance(to: 10)
@@ -104,7 +104,7 @@ struct ProcessSamplerTests {
 
     @Test func `a stream starts with the newest snapshot and then gives each new one`() async {
         let clock = ManualClock()
-        let (sampler, task) = start(ScriptedProcessReader.steady(), clock: clock)
+        let (sampler, task) = start(ScriptedProcessReader.steady(clock: clock), clock: clock)
         await clock.waitForSleepers(until: [10])
         var updates = await sampler.updates().makeAsyncIterator()
         #expect(await updates.next()?.time == clock.date(0))
@@ -116,7 +116,7 @@ struct ProcessSamplerTests {
 
     @Test func `a new run starts a new history`() async {
         let clock = ManualClock()
-        let reader = ScriptedProcessReader.steady()
+        let reader = ScriptedProcessReader.steady(clock: clock)
         let (sampler, first) = start(reader, clock: clock)
         await clock.waitForSleepers(until: [10])
         first.cancel()
@@ -132,7 +132,7 @@ struct ProcessSamplerTests {
 
     @Test func `a rule that does not read while nobody looks waits for someone to look`() async {
         let clock = ManualClock()
-        let reader = ScriptedProcessReader.steady()
+        let reader = ScriptedProcessReader.steady(clock: clock)
         let sampler = ProcessSampler(
             reader: reader,
             clock: clock,

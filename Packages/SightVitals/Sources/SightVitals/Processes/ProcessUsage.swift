@@ -23,8 +23,8 @@ public struct ProcessUsage: Sendable, Codable, Hashable {
     public let diskRead: Observed<Double>
     /// Bytes per second the process wrote to files, counted when written, before the system sends them to the drive.
     public let diskWrite: Observed<Double>
-    /// The CPU's energy per second for this process, in watts, as the kernel estimates it. GPU, display, network and
-    /// other hardware are not in it.
+    /// The CPU's energy per second for this process, in watts, as the kernel estimates it (`ri_energy_nj`). Whether
+    /// work on the GPU or other hardware is ever in it is not documented (docs/engineering/vitals/processes.md §3.3).
     public let energy: Observed<Double>
 
     /// Makes a process's figures.

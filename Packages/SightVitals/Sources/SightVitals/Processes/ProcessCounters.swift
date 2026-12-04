@@ -22,4 +22,6 @@ struct ProcessCounters: Sendable, Hashable {
     let diskWritten: UInt64
     /// The CPU's energy since the process started, in nanojoules.
     let energy: UInt64
+    /// When the process started, in Mach absolute time: the clock of `ProcessPassTime.absolute`.
+    let started: UInt64
 }

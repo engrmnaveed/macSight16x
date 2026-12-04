@@ -15,6 +15,8 @@ struct ProcessPass: Sendable {
     let exited: Int
     /// Every core's CPU ticks, read just before the processes, or unknown when the system did not give them.
     let coreTicks: Observed<[CPUTicks]>
+    /// When the pass began, taken with the ticks.
+    let time: ProcessPassTime
 
     /// The pass's counts.
     var coverage: ProcessCoverage {

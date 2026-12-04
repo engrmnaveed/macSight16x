@@ -23,7 +23,7 @@ struct ProcessSnapshotBuilderTests {
             written: 5,
             joules: 2
         )])
-        let snapshot = ProcessSnapshotBuilder.snapshot(previous: nil, current: current, context: Fixture.first)
+        let snapshot = Fixture.snapshot(previous: nil, current: current, context: Fixture.first)
         let process = try usage(snapshot, 10)
         #expect(process.memory == .known(1000))
         for rate in [process.cpu, process.diskRead, process.diskWrite, process.energy] {
@@ -42,7 +42,7 @@ struct ProcessSnapshotBuilderTests {
             written: 2000,
             joules: 10
         )])
-        let snapshot = ProcessSnapshotBuilder.snapshot(previous: previous, current: current, context: Fixture.after(2))
+        let snapshot = Fixture.snapshot(previous: previous, current: current, context: Fixture.after(2))
         let process = try usage(snapshot, 10)
         #expect(process.cpu == .known(2)) // 4 s of CPU in 2 s: two cores
         #expect(process.diskRead == .known(1000))
@@ -56,7 +56,7 @@ struct ProcessSnapshotBuilderTests {
         let previous = Fixture.pass([Fixture.counters(10, start: Fixture.start, cpuSeconds: 50, joules: 50)])
         // The same pid, given to a process that started later, with smaller counters.
         let current = Fixture.pass([Fixture.counters(10, start: Fixture.start + 5_000_000, cpuSeconds: 1, joules: 1)])
-        let snapshot = ProcessSnapshotBuilder.snapshot(previous: previous, current: current, context: Fixture.after(2))
+        let snapshot = Fixture.snapshot(previous: previous, current: current, context: Fixture.after(2))
         let process = try usage(snapshot, 10)
         #expect(process.key.startMicroseconds == Fixture.start + 5_000_000)
         #expect(process.cpu == .unknown(.notReported))
@@ -67,12 +67,12 @@ struct ProcessSnapshotBuilderTests {
         let first = Fixture.pass([Fixture.counters(10, cpuSeconds: 10, read: 5000, joules: 4)])
         let second = Fixture.pass([Fixture.counters(10, cpuSeconds: 12, read: 100, joules: 6)])
         let third = Fixture.pass([Fixture.counters(10, cpuSeconds: 13, read: 300, joules: 7)])
-        let middle = ProcessSnapshotBuilder.snapshot(previous: first, current: second, context: Fixture.after(2))
+        let middle = Fixture.snapshot(previous: first, current: second, context: Fixture.after(2))
         let process = try usage(middle, 10)
         #expect(process.diskRead == .unknown(.notReported))
         #expect(process.cpu == .known(1))
         #expect(process.energy == .known(1))
-        let last = ProcessSnapshotBuilder.snapshot(previous: second, current: third, context: Fixture.after(2))
+        let last = Fixture.snapshot(previous: second, current: third, context: Fixture.after(2))
         #expect(try usage(last, 10).diskRead == .known(100))
     }
 
@@ -85,7 +85,7 @@ struct ProcessSnapshotBuilderTests {
             [Fixture.counters(10, cpuSeconds: 2)],
             ticks: Fixture.ticks(cores: 2, busy: 100, idle: 100)
         )
-        let snapshot = ProcessSnapshotBuilder.snapshot(
+        let snapshot = Fixture.snapshot(
             previous: previous,
             current: current,
             context: Fixture.afterHole(2)
@@ -101,9 +101,10 @@ struct ProcessSnapshotBuilderTests {
             processes: [Fixture.counters(10), Fixture.counters(11)],
             notReadable: 7,
             exited: 1,
-            coreTicks: .unknown(.notReported)
+            coreTicks: .unknown(.notReported),
+            time: Fixture.time(0)
         )
-        let snapshot = ProcessSnapshotBuilder.snapshot(previous: nil, current: current, context: Fixture.first)
+        let snapshot = Fixture.snapshot(previous: nil, current: current, context: Fixture.first)
         #expect(snapshot.scope == .sameUser)
         #expect(snapshot.coverage == ProcessCoverage(read: 2, notReadable: 7, exited: 1))
         #expect(snapshot.coverage.listed == 10)
@@ -117,7 +118,7 @@ struct ProcessSnapshotBuilderTests {
             Fixture.counters(10),
             Fixture.counters(20),
         ])
-        let snapshot = ProcessSnapshotBuilder.snapshot(previous: nil, current: current, context: Fixture.first)
+        let snapshot = Fixture.snapshot(previous: nil, current: current, context: Fixture.first)
         #expect(snapshot.processes.map(\.key) == [
             Fixture.key(10),
             Fixture.key(10, start: Fixture.start + 1),
@@ -126,5 +127,53 @@ struct ProcessSnapshotBuilderTests {
         ])
         #expect(snapshot.process(Fixture.key(20))?.key == Fixture.key(20))
         #expect(snapshot.process(Fixture.key(99)) == nil)
+    }
+}
+
+/// A process that started between two passes did all its counting in the interval, so it has rates on the first
+/// pass that sees it. One that started earlier and is seen for the first time does not.
+struct ProcessFirstPassTests {
+    typealias Fixture = ProcessFixtures
+
+    @Test func `a process that starts between two passes has rates on the first pass that sees it`() throws {
+        let previous = Fixture.pass([Fixture.counters(10)])
+        let current = Fixture.pass([
+            Fixture.counters(10),
+            Fixture.counters(11, cpuSeconds: 1, read: 100, joules: 2, startedAt: 1),
+        ])
+        let snapshot = Fixture.snapshot(previous: previous, current: current, context: Fixture.after(2))
+        let process = try #require(snapshot.process(Fixture.key(11)))
+        #expect(process.cpu == .known(0.5))
+        #expect(process.diskRead == .known(50))
+        #expect(process.energy == .known(1))
+    }
+
+    @Test func `a process seen for the first time that started before the previous pass has no rates`() throws {
+        let previous = Fixture.pass([Fixture.counters(10)])
+        let current = Fixture.pass([Fixture.counters(10), Fixture.counters(11, cpuSeconds: 1, startedAt: -5)])
+        let snapshot = Fixture.snapshot(previous: previous, current: current, context: Fixture.after(2))
+        #expect(try #require(snapshot.process(Fixture.key(11))).cpu == .unknown(.notReported))
+    }
+
+    @Test func `after a hole a new process has no rates either`() throws {
+        let previous = Fixture.pass([Fixture.counters(10)])
+        let current = Fixture.pass([Fixture.counters(11, cpuSeconds: 1, startedAt: 1)])
+        let snapshot = Fixture.snapshot(previous: previous, current: current, context: Fixture.afterHole(2))
+        #expect(try #require(snapshot.process(Fixture.key(11))).cpu == .unknown(.notReported))
+    }
+
+    @Test func `rates divide by the time between the two passes as they took it`() throws {
+        // The sampler's context says 5 s, but the passes began 2 s apart: the second ran late.
+        let previous = Fixture.pass([Fixture.counters(10, cpuSeconds: 1)], at: 10)
+        let current = Fixture.pass([Fixture.counters(10, cpuSeconds: 2)], at: 12)
+        let snapshot = ProcessSnapshotBuilder.snapshot(previous: previous, current: current, context: Fixture.after(5))
+        #expect(try #require(snapshot.process(Fixture.key(10))).cpu == .known(0.5))
+    }
+
+    @Test func `passes whose clock did not move forward have no rates`() throws {
+        let previous = Fixture.pass([Fixture.counters(10, cpuSeconds: 1)], at: 12)
+        let current = Fixture.pass([Fixture.counters(10, cpuSeconds: 2)], at: 12)
+        let snapshot = ProcessSnapshotBuilder.snapshot(previous: previous, current: current, context: Fixture.after(2))
+        #expect(try #require(snapshot.process(Fixture.key(10))).cpu == .unknown(.notReported))
     }
 }

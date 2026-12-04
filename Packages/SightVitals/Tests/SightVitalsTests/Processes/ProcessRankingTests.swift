@@ -14,7 +14,7 @@ struct ProcessRankingTests {
         let current = Fixture
             .pass(cpu.map { Fixture.counters($0.pid, cpuSeconds: $0.seconds, footprint: UInt64($0.pid)) }
                 + new.map { Fixture.counters($0, cpuSeconds: 9) })
-        return ProcessSnapshotBuilder.snapshot(previous: previous, current: current, context: Fixture.after(1))
+        return Fixture.snapshot(previous: previous, current: current, context: Fixture.after(1))
     }
 
     @Test func `the largest figures come first, as many as asked for`() {
@@ -59,7 +59,7 @@ struct ProcessRankingTests {
             Fixture.counters(2, read: 300),
             Fixture.counters(3, start: Fixture.start + 1, read: 900),
         ])
-        let snapshot = ProcessSnapshotBuilder.snapshot(previous: previous, current: current, context: Fixture.after(1))
+        let snapshot = Fixture.snapshot(previous: previous, current: current, context: Fixture.after(1))
         let ranking = snapshot.topProcesses(5, by: .disk)
         #expect(ranking.entries.map(\.key.pid) == [2, 1])
         #expect(ranking.entries.map { $0.value(of: .disk) } == [.known(300), .known(200)])
@@ -73,7 +73,7 @@ struct ProcessRankingTests {
             Fixture.counters(2, cpuSeconds: 1),
             Fixture.counters(3, cpuSeconds: 2),
         ])
-        let snapshot = ProcessSnapshotBuilder.snapshot(previous: previous, current: current, context: Fixture.after(1))
+        let snapshot = Fixture.snapshot(previous: previous, current: current, context: Fixture.after(1))
         let ranking = snapshot.topGroups(3, by: .cpu)
         #expect(ranking.entries.map(\.id) == [
             .process(Fixture.key(3)),

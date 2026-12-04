@@ -45,7 +45,8 @@ enum ProcessFixtures {
         footprint: UInt64 = 0,
         read: UInt64 = 0,
         written: UInt64 = 0,
-        joules: Double = 0
+        joules: Double = 0,
+        startedAt: Double = -1000
     ) -> ProcessCounters {
         let observed = path.map(ObservedString.init)
         return ProcessCounters(
@@ -57,18 +58,57 @@ enum ProcessFixtures {
             footprint: footprint,
             diskRead: read,
             diskWritten: written,
-            energy: UInt64(joules * 1e9)
+            energy: UInt64(joules * 1e9),
+            started: time(startedAt).absolute
         )
     }
 
-    /// A pass of the person's own processes.
+    /// A pass of the person's own processes, begun `at` seconds into the test.
     static func pass(
         _ processes: [ProcessCounters],
         notReadable: Int = 0,
         exited: Int = 0,
-        ticks: Observed<[CPUTicks]> = .unknown(.notReported)
+        ticks: Observed<[CPUTicks]> = .unknown(.notReported),
+        at seconds: Double = 0
     ) -> ProcessPass {
-        ProcessPass(scope: .sameUser, processes: processes, notReadable: notReadable, exited: exited, coreTicks: ticks)
+        ProcessPass(
+            scope: .sameUser,
+            processes: processes,
+            notReadable: notReadable,
+            exited: exited,
+            coreTicks: ticks,
+            time: time(seconds)
+        )
+    }
+
+    /// A snapshot from two passes stamped as the context says: the previous one at 0 s and the current one when the
+    /// context puts it.
+    static func snapshot(previous: ProcessPass?, current: ProcessPass, context: SampleContext) -> ProcessSnapshot {
+        let seconds = context.sincePrevious.map { $0 / .seconds(1) } ?? 0
+        return ProcessSnapshotBuilder.snapshot(
+            previous: previous.map { stamped($0, at: 0) },
+            current: stamped(current, at: seconds),
+            context: context
+        )
+    }
+
+    /// The same pass, begun `seconds` into the test.
+    static func stamped(_ pass: ProcessPass, at seconds: Double) -> ProcessPass {
+        ProcessPass(
+            scope: pass.scope,
+            processes: pass.processes,
+            notReadable: pass.notReadable,
+            exited: pass.exited,
+            coreTicks: pass.coreTicks,
+            time: time(seconds)
+        )
+    }
+
+    /// The time `seconds` into the test, on both of a pass's clocks. Mach absolute time is counted in nanoseconds
+    /// here and starts an hour before the test, so a start time before the test is still a positive number.
+    static func time(_ seconds: Double) -> ProcessPassTime {
+        let nanoseconds = UInt64((3600 + seconds) * 1e9)
+        return ProcessPassTime(absolute: nanoseconds, continuous: nanoseconds)
     }
 
     /// Every core's ticks, each core with the same busy and idle counts.

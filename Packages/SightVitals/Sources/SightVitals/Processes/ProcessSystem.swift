@@ -18,6 +18,8 @@ protocol ProcessSystem: Sendable {
     func executablePath(of pid: Int32) -> ProcessLookup<String>
     /// Every core's CPU ticks, or `nil` when the system did not give them.
     func coreTicks() -> [CPUTicks]?
+    /// The time now, on the clocks a pass needs.
+    func now() -> ProcessPassTime
 }
 
 /// What asking the system about one process gave.
