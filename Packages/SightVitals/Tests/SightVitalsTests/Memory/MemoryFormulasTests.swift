@@ -132,19 +132,26 @@ struct MemoryFormulasTests {
         #expect(reading(MemoryMetric.usedShare, in: readings) == .unknown(.notReported))
     }
 
-    @Test func `speculative pages leave used once, as free and file-backed pages`() {
-        let few = readings(Fixture.typical)
-        let many = readings(Fixture.with { $0.speculativeCount = 15000 })
-        // 14,000 more speculative pages are 14,000 fewer free pages: used grows by them, as they are counted in
-        // file-backed pages too, and cached does not change.
-        guard case let .known(usedFew) = reading(MemoryMetric.used, in: few),
-              case let .known(usedMany) = reading(MemoryMetric.used, in: many)
-        else {
-            Issue.record("Used was not known.")
-            return
+    @Test func `pages read ahead move from free memory to cached files, and used does not change`() {
+        // Reading ahead turns free pages into speculative ones. The kernel still counts them in `free_count`, and
+        // counts them in `external_page_count` as well, so both counts of speculative and file-backed pages rise by
+        // the same number while `free_count` stays the same.
+        let before = readings(Fixture.typical)
+        let after = readings(Fixture.with {
+            $0.speculativeCount += 14000
+            $0.externalPageCount += 14000
+        })
+        let moved = Double(14000 * Fixture.pageSize)
+        func change(_ name: MetricName) -> Double? {
+            guard case let .known(old) = reading(name, in: before), case let .known(new) = reading(name, in: after)
+            else { return nil }
+            return new - old
         }
-        #expect(usedMany - usedFew == Double(14000 * Fixture.pageSize))
-        #expect(reading(MemoryMetric.cached, in: many) == reading(MemoryMetric.cached, in: few))
+        #expect(change(MemoryMetric.used) == 0)
+        #expect(change(MemoryMetric.usedShare) == 0)
+        #expect(change(MemoryMetric.cached) == moved)
+        #expect(change(MemoryMetric.free) == -moved)
+        #expect(change(MemoryMetric.app) == 0)
     }
 
     @Test func `free and file-backed pages beyond physical memory leave used and its share unknown`() {
