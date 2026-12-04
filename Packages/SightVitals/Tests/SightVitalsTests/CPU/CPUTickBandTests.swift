@@ -37,8 +37,8 @@ struct CPUTickBandTests {
 
         print("Tick rate \(rate) a second, \(Self.seconds) s")
         print("| Interval | Core intervals | Off elapsed × rate: least, most | Off the median core: least, most |"
-            + " Outside the band | Steps back |")
-        print("|---|---|---|---|---|---|")
+            + " Gaps of 4, 6, 8 ticks or more | Outside the band | Steps back |")
+        print("|---|---|---|---|---|---|---|")
         for recorder in [watched, background] {
             let intervals = await recorder.intervals
             print(Self.row(recorder.label, intervals: intervals, rate: Double(rate)))
@@ -85,6 +85,7 @@ struct CPUTickBandTests {
         var offMedian: [Double] = []
         var outside = 0
         var stepsBack = 0
+        var wide = [0, 0, 0]
         for interval in intervals {
             let sorted = interval.sums.sorted()
             let median = Double(sorted[sorted.count / 2])
@@ -92,18 +93,24 @@ struct CPUTickBandTests {
             for sum in interval.sums {
                 offElapsed.append(Double(sum) - expected)
                 offMedian.append(Double(sum) - median)
+                for (index, gap) in [4.0, 6.0, 8.0].enumerated() where abs(Double(sum) - median) >= gap {
+                    wide[index] += 1
+                }
             }
             outside += interval.outside
             stepsBack += interval.stepsBack
         }
         return String(
-            format: "| %@ | %d | %.1f, %.1f | %.0f, %.0f | %d | %d |",
+            format: "| %@ | %d | %.1f, %.1f | %.0f, %.0f | %d, %d, %d | %d | %d |",
             label,
             offElapsed.count,
             offElapsed.min() ?? .nan,
             offElapsed.max() ?? .nan,
             offMedian.min() ?? .nan,
             offMedian.max() ?? .nan,
+            wide[0],
+            wide[1],
+            wide[2],
             outside,
             stepsBack
         )
