@@ -211,7 +211,7 @@ At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a 
 
 - Sizes in decimal units as macOS does: KB, MB, GB. One decimal under 10, none above ("2.1 MB", "61 MB").
 - A size that rounds to 1,000 moves to the next unit ("1.0 MB", never "1000 KB"). Under 1 KB, count bytes: "1 byte", "512 bytes". Past GB the units go on as TB, PB and EB.
-- Memory in binary units with the same labels, as macOS shows memory: 1 GB is 1,073,741,824 bytes, so a 24 GB Mac reads "24 GB" and an 8 GB Mac "8.0 GB". Storage and network sizes stay decimal.
+- Memory in binary units with the same labels, as macOS shows memory: 1 GB is 1,073,741,824 bytes, so a 24 GB Mac reads "24 GB". The Mac's installed memory is always shown as a whole number of gigabytes: an 8 GB Mac reads "8 GB", not "8.0 GB" (`../decisions.md` #32). Storage and network sizes stay decimal.
 - Rates with "/s". Durations as "50 min", "2 h 5 min", "19 days".
 - Whole hours drop the minutes ("1 h"). One day is "1 day". Under a minute, count seconds ("1 second", "12 seconds").
 - Countdowns as a clock: "0:24", and "1:00:00" from an hour up. At zero, "0:00".
