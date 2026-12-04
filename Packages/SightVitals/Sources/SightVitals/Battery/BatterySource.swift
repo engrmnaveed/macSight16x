@@ -17,7 +17,7 @@ public actor BatterySource: MetricSource {
     public nonisolated let id: MetricSourceID = BatteryMetric.source
 
     private let reads: PowerSourcesRead
-    private var coverage = LatestCoverage()
+    private var latest = LatestCapabilities()
     /// Whether a read has shown a battery since the source was last told there is none.
     private var hasSeenBattery = false
     /// Reads in a row that showed no battery since one was seen.
@@ -34,24 +34,26 @@ public actor BatterySource: MetricSource {
     }
 
     /// Reports what this Mac's battery publishes. Unavailable when it has no battery, or when the system gave no power
-    /// source information at all in several attempts. A request cancelled before it could look reports the source
-    /// available, with the coverage it last reported or the coverage every battery gives, and the next read decides.
+    /// source information at all in several attempts. A request cancelled before it could look learns nothing, so it
+    /// reports again what the source last reported, unavailable included; only when nothing was ever reported does it
+    /// report the coverage every battery gives, and the next read decides.
     public func capabilities() async -> SourceCapabilities {
-        let ask = coverage.ask()
+        let ask = latest.ask()
         switch await reads.untilAnswered() {
         case .unanswered:
-            return unavailable(ask, because: .interfaceMissing)
+            return conclude(.interfaceMissing, ask: ask)
         case .cancelled:
-            let table = coverage.table ?? BatteryCoverage.promised
-            coverage.answer(ask, with: table)
-            return SourceCapabilities(coverage: table, rule: PowerSourcesRead.rule)
+            let last = latest.reported
+                ?? SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule)
+            latest.answer(ask, with: last)
+            return last
         case let .answered(snapshot):
-            guard let battery = snapshot.battery else { return unavailable(ask, because: .hardwareAbsent) }
-            let found = BatteryCoverage.coverage(of: battery)
-            if coverage.answer(ask, with: found) {
+            guard let battery = snapshot.battery else { return conclude(.hardwareAbsent, ask: ask) }
+            let found = SourceCapabilities(coverage: BatteryCoverage.coverage(of: battery), rule: PowerSourcesRead.rule)
+            if latest.answer(ask, with: found) {
                 sawBattery()
             }
-            return SourceCapabilities(coverage: found, rule: PowerSourcesRead.rule)
+            return found
         }
     }
 
@@ -66,22 +68,24 @@ public actor BatterySource: MetricSource {
             guard hasSeenBattery else { throw .unavailable(.hardwareAbsent) }
             readsWithoutBattery += 1
             guard readsWithoutBattery >= Self.readsWithoutBatteryBeforeGone else { throw .readFailed }
-            hasSeenBattery = false
-            readsWithoutBattery = 0
+            // The source's own answer, numbered like a request, as the sampler numbers it.
+            conclude(.hardwareAbsent, ask: latest.ask())
             throw .unavailable(.hardwareAbsent)
         }
         sawBattery()
-        let table = coverage.table ?? BatteryCoverage.coverage(of: battery)
+        let table = latest.table ?? BatteryCoverage.coverage(of: battery)
         return BatteryReadings.readings(from: snapshot, coverage: table)
     }
 
-    /// Keeps a request's answer that there is nothing to read, when it is the newest, and reports it.
-    private func unavailable(_ ask: Int, because reason: SourceUnavailableReason) -> SourceCapabilities {
-        if coverage.answer(ask, with: nil) {
+    /// Keeps an answer that there is nothing to read, when it is the newest, and returns it.
+    @discardableResult
+    private func conclude(_ reason: SourceUnavailableReason, ask: Int) -> SourceCapabilities {
+        let capabilities = SourceCapabilities.unavailable(reason)
+        if latest.answer(ask, with: capabilities) {
             hasSeenBattery = false
             readsWithoutBattery = 0
         }
-        return .unavailable(reason)
+        return capabilities
     }
 
     private func sawBattery() {

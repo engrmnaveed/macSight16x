@@ -11,7 +11,7 @@ public actor PowerSource: MetricSource {
     public nonisolated let id: MetricSourceID = PowerMetric.source
 
     private let reads: PowerSourcesRead
-    private var coverage = LatestCoverage()
+    private var latest = LatestCapabilities()
 
     /// Makes a source that reads this Mac's power sources.
     public init() {
@@ -24,29 +24,27 @@ public actor PowerSource: MetricSource {
     }
 
     /// Reports what this Mac can tell about its power. Unavailable only when the system gave no power source
-    /// information at all in several attempts. A request cancelled before it could look reports the source available,
-    /// with the coverage it last reported or the coverage every Mac gives, and the next read decides.
+    /// information at all in several attempts. A request cancelled before it could look learns nothing, so it reports
+    /// again what the source last reported, unavailable included; only when nothing was ever reported does it report
+    /// the coverage every Mac gives, and the next read decides.
     public func capabilities() async -> SourceCapabilities {
-        let ask = coverage.ask()
-        switch await reads.untilAnswered() {
+        let ask = latest.ask()
+        let found: SourceCapabilities = switch await reads.untilAnswered() {
         case .unanswered:
-            coverage.answer(ask, with: nil)
-            return .unavailable(.interfaceMissing)
+            .unavailable(.interfaceMissing)
         case .cancelled:
-            let table = coverage.table ?? PowerCoverage.promised
-            coverage.answer(ask, with: table)
-            return SourceCapabilities(coverage: table, rule: PowerSourcesRead.rule)
+            latest.reported ?? SourceCapabilities(coverage: PowerCoverage.promised, rule: PowerSourcesRead.rule)
         case let .answered(snapshot):
-            let found = PowerCoverage.coverage(of: snapshot)
-            coverage.answer(ask, with: found)
-            return SourceCapabilities(coverage: found, rule: PowerSourcesRead.rule)
+            SourceCapabilities(coverage: PowerCoverage.coverage(of: snapshot), rule: PowerSourcesRead.rule)
         }
+        latest.answer(ask, with: found)
+        return found
     }
 
     /// Reads every power metric once.
     public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         guard let snapshot = await reads.once() else { throw .readFailed }
-        let table = coverage.table ?? PowerCoverage.coverage(of: snapshot)
+        let table = latest.table ?? PowerCoverage.coverage(of: snapshot)
         return PowerReadings.readings(from: snapshot, coverage: table)
     }
 

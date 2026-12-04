@@ -137,6 +137,24 @@ struct BatterySourceTests {
         #expect(cancelled.coverage(of: BatteryMetric.voltage) == .exact)
     }
 
+    @Test func `on a Mac without a battery, a cancelled request still reports none`() async {
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([], adapter: nil), nil))
+        #expect(await source.capabilities() == .unavailable(.hardwareAbsent))
+        #expect(await inCancelledTask { await source.capabilities() } == .unavailable(.hardwareAbsent))
+    }
+
+    @Test func `after the battery was taken to be gone, a cancelled request reports it gone`() async {
+        let present = BatteryFixtures.snapshot([BatteryFixtures.full])
+        let absent = BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
+        let gone = Array(repeating: absent, count: BatterySource.readsWithoutBatteryBeforeGone)
+        let source = Self.source(ScriptedPowerSources(snapshots: [present] + gone + [nil]))
+        #expect(await source.capabilities().isAvailable)
+        for _ in gone {
+            _ = try? await source.sample(context: Self.context)
+        }
+        #expect(await inCancelledTask { await source.capabilities() } == .unavailable(.hardwareAbsent))
+    }
+
     @Test func `a first read that fails is tried again before the interface is called missing`() async {
         let script = ScriptedPowerSources(nil, nil, BatteryFixtures.snapshot([BatteryFixtures.full]))
         #expect(await Self.source(script).capabilities().isAvailable)
