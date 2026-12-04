@@ -63,6 +63,12 @@ struct PowerSourceTests {
         #expect(readings[MetricID(PowerMetric.supply)] == .known(Double(PowerSupply.external.rawValue)))
     }
 
+    @Test func `with the interface missing, a cancelled request still reports it missing`() async {
+        let source = Self.source(ScriptedPowerSources(nil))
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+        #expect(await inCancelledTask { await source.capabilities() } == .unavailable(.interfaceMissing))
+    }
+
     @Test func `no power source information in every attempt is a missing interface, and reads fail`() async {
         let source = Self.source(ScriptedPowerSources(nil))
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))
