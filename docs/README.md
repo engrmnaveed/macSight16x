@@ -62,6 +62,7 @@ In `docs/`:
 | [policy-engine.md](engineering/policy-engine.md) | Scopes, risk signals, verdicts, holds, pause |
 | [security-privacy.md](engineering/security-privacy.md) | Threat model, data held, engineering rules, being open source, what a determined program can still do |
 | `engineering/spikes/` | Reports from the M0 spikes, added as each one is done |
+| [engineering/vitals/](engineering/vitals/README.md) | The vitals sources: the rules each follows, what is left out and why, and one notes file per source with its interfaces, comparisons and costs |
 | **planning/** | |
 | [roadmap.md](planning/roadmap.md) | Milestones M0 to M6, spikes, human gates, risks |
 | [backlog.md](planning/backlog.md) | Tickets for M0 to M2, outlines for M3 to M6 |
