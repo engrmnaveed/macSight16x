@@ -13,9 +13,10 @@ enum ProcessCPUBalance {
     /// went, or a core's counter went backwards.
     ///
     /// The ticks are not exact: they are whole hundredths of a second, and on the measured Mac they fell short of the
-    /// wall clock in every interval, more under load (docs/engineering/vitals/processes.md §4.3). A remainder below
-    /// zero by no more than `tolerance` is that error and reads as zero; any further below, the figures disagree and
-    /// the remainder is unknown.
+    /// wall clock in every interval, more under load (docs/engineering/vitals/processes.md §4.3). Busy cores are a
+    /// share of all ticks, so the shortfall lowers them only if the missing time was busy, and rounding goes either
+    /// way. A remainder below zero by no more than `tolerance` is taken for that error and reads as zero; any further
+    /// below, the figures disagree and the remainder is unknown. No remainder below zero was seen when measured.
     static func unattributed(
         from old: Observed<[CPUTicks]>?,
         to new: Observed<[CPUTicks]>,
@@ -57,7 +58,9 @@ enum ProcessCPUBalance {
     }
 
     /// How far the ticks were seen to fall short of the wall clock, in cores for each core: at most 0.017 under a load
-    /// that switched often, 0.006 on a quiet Mac (docs/engineering/vitals/processes.md §4.3).
+    /// that switched often, 0.006 on a quiet Mac (docs/engineering/vitals/processes.md §4.3). As a bound on the error
+    /// of the busy cores it assumes all the missing time was busy: plausible, since the shortfall grows with load, but
+    /// not shown.
     static let shortfallPerCore = 0.02
 
     /// How far below zero a remainder may be and still read as zero, in cores, over an interval of `totalTicks` ticks
