@@ -5,8 +5,8 @@ import SightCore
 /// Finds the app bundle a program lives in, from its path alone.
 ///
 /// The bundle is the outermost path component whose name ends in `.app`, in any letter case, with a name
-/// before it and something inside it. The path must be absolute and have no `.` or `..` components. What
-/// this finds is a location, never an identity: see `AttributedActor.app(bundlePath:)`.
+/// before it and something inside it. The path must be absolute and have no empty, `.` or `..` components.
+/// What this finds is a location, never an identity: see `AttributedActor.app(bundlePath:)`.
 enum AppBundle {
     /// The path of the outermost app bundle that holds the program, or `nil` if there is none.
     static func enclosing(_ path: Observed<ObservedString>) -> ObservedString? {
@@ -21,14 +21,14 @@ enum AppBundle {
         while true {
             let end = utf8[start...].firstIndex(of: slash) ?? utf8.endIndex
             let component = utf8[start ..< end]
-            if isDotOrDotDot(component) {
+            if isEmptyOrDots(component) {
                 return nil
             }
             if bundleEnd == nil {
                 if isAppName(component) {
                     bundleEnd = end
                 }
-            } else if !component.isEmpty {
+            } else {
                 holdsSomething = true
             }
             guard end != utf8.endIndex else { break }
@@ -41,9 +41,9 @@ enum AppBundle {
     private static let slash = UInt8(ascii: "/")
     private static let dot = UInt8(ascii: ".")
 
-    /// Whether a component is `.` or `..`, which would make the location ambiguous.
-    private static func isDotOrDotDot(_ component: Substring.UTF8View) -> Bool {
-        component.count <= 2 && !component.isEmpty && component.allSatisfy { $0 == dot }
+    /// Whether a component is empty, `.` or `..`, any of which makes the location ambiguous.
+    private static func isEmptyOrDots(_ component: Substring.UTF8View) -> Bool {
+        component.count <= 2 && component.allSatisfy { $0 == dot }
     }
 
     /// Whether a component ends in `.app`, in any letter case, after at least one other byte.

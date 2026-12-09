@@ -27,7 +27,16 @@ public extension ProcessTable {
     ///
     /// A session can outlive its root: tell a session whose root has exited by asking this about the root.
     func isRunning(_ key: ProcessKey) -> Bool {
-        guard let record = process(key) else { return false }
+        guard let record = record(key) else { return false }
         return record.exit == nil
+    }
+}
+
+extension ProcessTable {
+    /// The record for this process, only if the table returns the record of that very process: the same pid
+    /// and the same start time. Anything else counts as not found.
+    func record(_ key: ProcessKey) -> ObservedProcess? {
+        guard let record = process(key), record.key == key else { return nil }
+        return record
     }
 }
