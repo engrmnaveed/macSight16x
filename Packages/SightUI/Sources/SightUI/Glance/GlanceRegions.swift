@@ -25,10 +25,12 @@ public struct GlanceHeader<Accessory: View>: View {
                 Text(verbatim: status.sentence)
                     .sightType(.heading)
                     .foregroundStyle(SightColor.ink)
+                    .frameProbe("header.sentence")
                 if let detail = status.detail {
                     Text(verbatim: detail)
                         .sightType(.caption)
                         .foregroundStyle(SightColor.ink2)
+                        .frameProbe("header.detail")
                 }
             }
             .lineLimit(1)

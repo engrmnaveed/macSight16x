@@ -46,7 +46,7 @@ The previews' sample data (`GlanceSamples`) and the previews are compiled into d
 - A tile becomes a button only when it has somewhere to go (the dropdowns, M1-12), so no tile is a button that does nothing. The mode control and "Pause agents" (M3) are slots only: nothing that does nothing is visible in the M1 popover.
 - The Glance header reads as one heading: the sentence and its second line. The meter beside it is hidden from VoiceOver, because the sentence says what it shows.
 - The first-run block is a named region, "Network visibility", with its title as a heading.
-- Increase Contrast: colors follow the asset catalog, unlit meter cells included (40 percent); quiet buttons gain an outline and sparklines take `stroke-sparkline-contrast`.
+- Increase Contrast: colors follow the asset catalog, unlit meter cells included (40 percent); quiet buttons gain an outline and sparklines take `stroke-sparkline-contrast`. How each is tested: the outline and the stroke width through Sight's own switch (`sightIncreasedContrast`), which a test can set, by the fill tests (§5.1); the colors by `ColorSetTests`, which checks each color set's high-contrast variants against `tokens.json`, because the compiled catalog gives them only to an app running with the setting on.
 
 ## 4. Sizes that are not tokens
 
@@ -71,7 +71,13 @@ The frames are HTML and are never ported, so the check compares the native view 
 
 Parts of a view report where they were laid out with `frameProbe(_:)`, which does nothing unless a test turns on `frameProbesEnabled`. A test renders the preview with `ImageRenderer`, collects the rectangles, and compares them with the frame's numbers (`GlanceGeometryTests`): the content width, each region's height, the tiles in equal columns (four, and three with no empty column), each tile's insets, label, value and sparkline, and that nothing runs into a tile's bottom padding. Sizes the frame fixes are checked to half a point; sizes that text sets, to a point.
 
-The same render is sampled where a probed part has a solid fill (`GlanceFillTests`): the surfaces of each region, the dividers, a lit and an unlit meter cell (the unlit one composited over `surface-0`), and a sparkline's stroke at a point where it covers whole pixels. Each must be its token's color within 2 of 255 on every channel, in light and dark. No text is sampled, so neither check depends on how a Mac draws type; both run in CI.
+The same render is sampled where a probed part has a solid fill (`GlanceFillTests`): the surfaces of each region, the dividers, a lit and an unlit meter cell (the unlit one composited over `surface-0`), and a sparkline's stroke. Each must be its token's color within 2 of 255 on every channel, in light and dark. Because the pixel layer (§5.2) is skipped on a release other than the references', these checks also cover what it would otherwise be the only guard for:
+
+- **Stroke width.** A flat line is placed so its center falls a quarter pixel into a row at 2×. One pixel row out from the middle is then half covered by a 1.25 pt stroke and wholly by a 1.75 pt one, so a change of width changes that pixel.
+- **The dash.** Along the middle of the second (sent) line, every 5 pt holds one stretch nearer the surface than the ink, ten in 50 pt; along the first line, none.
+- **Text color.** In each probed run of text (the status lines, a tile's label and value, a button's title), the pixel farthest from the background is compared with the text's token. At 2× each of these glyphs has a stem that covers whole pixels, and a whole pixel is the token's color whatever the rasterizer does at the edges, so this does not depend on the release. It passes on macOS 27.2; CI's runner shows it on whichever 27.x it lands on. If a release ever draws one of these strings with no whole pixel, the check moves to the pixel layer and this note says so.
+
+Each of these was checked to fail when the view changes: no dash, a 3 on 3 off dash, the standard width under Increase Contrast, no outline, a label in `ink-2`, a second line in `ink-3`.
 
 To add a screen: give its regions and key parts a probe name, write the numbers from the frame into a test, say in the test's comment where each comes from, and sample its fills.
 
