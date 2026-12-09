@@ -96,6 +96,7 @@ A calm screen has no status color on it at all. "Everything is fine" is shown by
 | `title` | View titles |
 | `heading` | Card and section headings |
 | `body`, `body-strong` | Everything else; actor names are `body-strong` |
+| `control` | Button labels: the size of `body` at weight 500 |
 | `caption` | Timestamps, units, secondary lines in rows |
 | `micro` | Menu bar tags, chart axes |
 | `stat-xl`, `stat` | Hero numbers on metric tiles and details |
@@ -172,6 +173,7 @@ Full rules and sample strings are in `../copy-guide.md`. In short:
 | `spacing.tokens` | `SightSpacing.space4` | `CGFloat` in points. A pixel in the design is a point on screen |
 | `radius.tokens` | `SightRadius.radiusMd` | As above |
 | `size.tokens` | `SightSize.sizeRow2` | As above |
+| `stroke.tokens` | `SightStroke.strokeSparkline` | Line widths and dash lengths, as above |
 
 Each kind also has an `all` list in the order of `tokens.json`.
 
@@ -186,12 +188,12 @@ Each kind also has an `all` list in the order of `tokens.json`.
 | `radius-md` | `radiusMd` |
 | `size-row-2` | `sizeRow2` |
 
-A color set in the asset catalog has the token's name unchanged (`surface-0`). Token names are lowercase letters and digits joined by `-`, starting with a letter, at most 32 characters long. A `.` may stand only between two digits, and only in spacing, radius and size names: never in a color or a type style name. The generator stops with an error if a name breaks this, is a Swift keyword or `all`, or gives the same Swift name as another token of its kind.
+A color set in the asset catalog has the token's name unchanged (`surface-0`). Token names are lowercase letters and digits joined by `-`, starting with a letter, at most 32 characters long. A `.` may stand only between two digits, and only in spacing, radius, size and stroke names: never in a color or a type style name. The generator stops with an error if a name breaks this, is a Swift keyword or `all`, or gives the same Swift name as another token of its kind.
 
 **Text.** Every text from `tokens.json` that reaches a generated file is checked first. A `usage` text is one line of printable characters: no line breaks, tabs, or other control or format characters. A type group name (`Interface`) is words of ASCII letters and digits joined by single spaces or `-`, starting with a letter. The generator stops with an error that names the token or group, and its messages show any unprintable character escaped.
 
-**Aliases.** A value written `{name}` takes the value of another token, whole or per theme, and an alias may point at another alias. Colors refer to colors. Spacing, radius and size, and the sizes in type styles, refer to any spacing, radius or size token. An alias to a token that does not exist, or a chain that comes back to itself, stops the generator with an error that names the token, and for a color the theme.
+**Aliases.** A value written `{name}` takes the value of another token, whole or per theme, and an alias may point at another alias. Colors refer to colors. Spacing, radius, size and stroke, and the sizes in type styles, refer to any spacing, radius, size or stroke token. An alias to a token that does not exist, or a chain that comes back to itself, stops the generator with an error that names the token, and for a color the theme.
 
-**Increase Contrast.** Each `increaseContrast` entry gives the token high-contrast variants for both themes, in its color set and in its `increaseContrast` values. An alias in an entry names the other token's standard value. An entry that leaves out a theme still gives both variants: the one for the missing theme is a copy of the standard value. A token without an entry keeps its standard value. Its color set then has no high-contrast variant, and macOS uses the standard one. The `rules` are prose for the people building views, not values, and are not generated.
+**Increase Contrast.** Each `increaseContrast` entry gives the token high-contrast variants for both themes, in its color set and in its `increaseContrast` values. An alias in an entry names the other token's standard value; an entry may also give a color of its own, as `cell-off` does (its ink at 40% opacity). An entry that leaves out a theme still gives both variants: the one for the missing theme is a copy of the standard value. A token without an entry keeps its standard value. Its color set then has no high-contrast variant, and macOS uses the standard one. The `rules` are prose for the people building views, not values, and are not generated.
 
 **Not generated:** the `shadow` tokens, the CSS font stacks in `type.families`, and the `usage` texts, which appear only as doc comments.

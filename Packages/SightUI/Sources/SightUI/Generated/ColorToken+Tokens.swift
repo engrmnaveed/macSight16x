@@ -191,7 +191,9 @@ public extension ColorToken {
     static let cellOff = ColorToken(
         name: "cell-off",
         light: SRGBColor(rgb: 0x141A1A, alpha: 0x38),
-        dark: SRGBColor(rgb: 0xEEF2F1, alpha: 0x38)
+        dark: SRGBColor(rgb: 0xEEF2F1, alpha: 0x38),
+        increaseContrastLight: SRGBColor(rgb: 0x141A1A, alpha: 0x66),
+        increaseContrastDark: SRGBColor(rgb: 0xEEF2F1, alpha: 0x66)
     )
 
     /// Every color token, in the order of tokens.json.
