@@ -5,40 +5,44 @@ import SightActorsCore
 import SightCore
 import Testing
 
-struct `The walk and its bounds` {
-    /// An agent with a chain of shells under it, each the child of the one before. Returns the agent and the
-    /// chain, nearest the agent first.
-    static func chain(of length: Int) -> (tree: Tree, agent: ProcessKey, chain: [ProcessKey]) {
-        var tree = Tree()
-        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
-        var chain: [ProcessKey] = []
+/// An agent under launchd with a chain of shells under it, each the child of the one before.
+struct AgentChain {
+    var tree = Tree()
+    var agent: ProcessKey
+    /// The shells, nearest the agent first.
+    var chain: [ProcessKey] = []
+
+    init(length: Int) {
+        agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
         var parent = agent
         for step in 0 ..< length {
-            parent = tree.add(Int32(1000 + step), at: Int64(30 + step), parent: parent, .sh)
+            parent = tree.add(Int32(1000 + step), at: Int64(30 + step), parent: parent, .posixShell)
             chain.append(parent)
         }
-        return (tree, agent, chain)
     }
+}
 
+@Suite("The walk and its bounds")
+struct WalkBoundsTests {
     @Test func `an agent 32 links up is found`() throws {
-        let (tree, agent, chain) = Self.chain(of: 32)
-        let leaf = try #require(chain.last)
+        let fixture = AgentChain(length: 32)
+        let leaf = try #require(fixture.chain.last)
 
-        let result = Fixture.resolve(leaf, in: tree)
+        let result = Fixture.resolve(leaf, in: fixture.tree)
 
         #expect(LineageResolver<FixtureRecognizer>.depthLimit == 32)
-        #expect(result.actor == Fixture.session(agent))
+        #expect(result.actor == Fixture.session(fixture.agent))
         #expect(result.link == .ancestor(depth: 32))
     }
 
     @Test func `an agent 33 links up is past the limit, and the answer says the walk was cut short`() throws {
-        let (tree, agent, chain) = Self.chain(of: 33)
-        let leaf = try #require(chain.last)
+        let fixture = AgentChain(length: 33)
+        let leaf = try #require(fixture.chain.last)
 
-        let result = Fixture.resolve(leaf, in: tree)
+        let result = Fixture.resolve(leaf, in: fixture.tree)
 
-        #expect(result.actor != Fixture.session(agent))
-        #expect(result.actor == Fixture.program(.sh))
+        #expect(result.actor != Fixture.session(fixture.agent))
+        #expect(result.actor == Fixture.program(.posixShell))
         #expect(result.walkEnd == .depthLimit)
         #expect(result.strength == .incomplete)
     }
@@ -48,18 +52,18 @@ struct `The walk and its bounds` {
         let first = Tree.key(810, at: 40)
         let second = Tree.key(811, at: 40)
         tree.add(810, at: 40, parent: second, .agent)
-        tree.add(811, at: 40, parent: first, .sh)
+        tree.add(811, at: 40, parent: first, .posixShell)
 
         let result = Fixture.resolve(second, in: tree)
 
         #expect(result.walkEnd == .parentNotOlder)
-        #expect(result.actor == Fixture.program(.sh))
+        #expect(result.actor == Fixture.program(.posixShell))
     }
 
     @Test func `a record that names itself as its parent ends the walk`() {
         var tree = Tree()
         let key = Tree.key(820, at: 40)
-        tree.add(820, at: 40, parent: key, .sh)
+        tree.add(820, at: 40, parent: key, .posixShell)
 
         #expect(Fixture.resolve(key, in: tree).walkEnd == .parentNotOlder)
     }
@@ -89,12 +93,13 @@ struct `The walk and its bounds` {
     }
 }
 
-struct `Replacing the program` {
+@Suite("Replacing the program")
+struct ReplacingTheProgramTests {
     @Test func `a member that runs a tool in its place stays in the session`() {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
         let agent = tree.add(700, at: 20, parent: shell, .agent)
-        let child = tree.add(701, at: 21, parent: agent, .sh)
+        let child = tree.add(701, at: 21, parent: agent, .posixShell)
         var memory = AttributionMemory()
         _ = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
 
@@ -109,7 +114,7 @@ struct `Replacing the program` {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
         let agent = tree.add(700, at: 20, parent: shell, .agent)
-        let child = tree.add(701, at: 21, parent: agent, .sh)
+        let child = tree.add(701, at: 21, parent: agent, .posixShell)
         var memory = AttributionMemory()
         _ = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
 
@@ -158,14 +163,15 @@ struct `Replacing the program` {
     @Test func `a shell outside any session that replaces itself with an agent becomes a root`() {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
-        let sh = tree.add(600, at: 30, parent: shell, .sh)
+        let subshell = tree.add(600, at: 30, parent: shell, .posixShell)
         var memory = AttributionMemory()
-        #expect(Fixture.resolver.resolve(sh, in: tree.snapshot, memory: &memory).actor != Fixture.session(sh))
+        #expect(Fixture.resolver.resolve(subshell, in: tree.snapshot, memory: &memory).actor != Fixture
+            .session(subshell))
 
-        tree.exec(sh, .agent)
-        let result = Fixture.resolver.resolve(sh, in: tree.snapshot, memory: &memory)
+        tree.exec(subshell, .agent)
+        let result = Fixture.resolver.resolve(subshell, in: tree.snapshot, memory: &memory)
 
-        #expect(result.actor == Fixture.session(sh))
+        #expect(result.actor == Fixture.session(subshell))
         #expect(result.link == .itself)
     }
 
@@ -173,7 +179,7 @@ struct `Replacing the program` {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
         let agent = tree.add(700, at: 20, parent: shell, .agent)
-        let middle = tree.add(701, at: 21, parent: agent, .sh)
+        let middle = tree.add(701, at: 21, parent: agent, .posixShell)
         let leaf = tree.add(702, at: 22, parent: middle, .curl)
         var memory = AttributionMemory()
         _ = Fixture.resolver.resolve(leaf, in: tree.snapshot, memory: &memory)
@@ -186,13 +192,14 @@ struct `Replacing the program` {
     }
 }
 
-struct `Agents inside agents` {
+@Suite("Agents inside agents")
+struct AgentsInsideAgentsTests {
     @Test func `an agent run inside its own agent's session joins that session`() {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
         let outer = tree.add(700, at: 20, parent: shell, .agent)
-        let sh = tree.add(701, at: 21, parent: outer, .zsh)
-        let inner = tree.add(702, at: 22, parent: sh, .agent)
+        let subshell = tree.add(701, at: 21, parent: outer, .zsh)
+        let inner = tree.add(702, at: 22, parent: subshell, .agent)
         let curl = tree.add(703, at: 23, parent: inner, .curl)
 
         #expect(Fixture.resolve(inner, in: tree).actor == Fixture.session(outer))
@@ -204,8 +211,8 @@ struct `Agents inside agents` {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
         let outer = tree.add(700, at: 20, parent: shell, .agent)
-        let sh = tree.add(701, at: 21, parent: outer, .zsh)
-        let inner = tree.add(702, at: 22, parent: sh, .otherAgent)
+        let subshell = tree.add(701, at: 21, parent: outer, .zsh)
+        let inner = tree.add(702, at: 22, parent: subshell, .otherAgent)
         let curl = tree.add(703, at: 23, parent: inner, .curl)
 
         #expect(Fixture.resolve(inner, in: tree).actor == Fixture.session(inner, FixtureRecognizer.otherAgent))
@@ -214,7 +221,8 @@ struct `Agents inside agents` {
     }
 }
 
-struct `Helpers started by launchd or XPC` {
+@Suite("Helpers started by launchd or XPC")
+struct HelpersStartedByLaunchdOrXPCTests {
     static let assistantBundle = "/Applications/Example Assistant.app"
 
     @Test func `with no responsible process, an agent app's helper is its bundle and joins no session`() {
@@ -274,7 +282,8 @@ struct `Helpers started by launchd or XPC` {
     }
 }
 
-struct `Fallbacks and not knowing` {
+@Suite("Fallbacks and not knowing")
+struct FallbacksAndNotKnowingTests {
     @Test func `a daemon of macOS that launchd started is macOS`() {
         var tree = Tree()
         let daemon = tree.add(300, at: 1, parent: Tree.launchd, .systemDaemon)
@@ -318,7 +327,8 @@ struct `Fallbacks and not knowing` {
     }
 }
 
-struct `Recognizing an agent` {
+@Suite("Recognizing an agent")
+struct RecognizingAnAgentTests {
     @Test func `a program with an agent's name and path but another signature starts no session`() {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
@@ -339,7 +349,7 @@ struct `Recognizing an agent` {
         let result = resolver.resolve(lookAlike, in: tree.snapshot, memory: &memory)
 
         #expect(result.actor == Fixture.app("/Applications/Example Terminal.app"))
-        #expect(memory.count == 0)
+        #expect(memory.isEmpty)
     }
 
     @Test func `a match on the signature it claims is accepted from the same recognizer`() {
@@ -359,65 +369,5 @@ struct `Recognizing an agent` {
         // The registry (M2-05) adds kinds; the resolver does not lead it.
         #expect(MatchRule.allCases == [.codeSignature, .executablePath])
         #expect(MatchRule.codeSignature > MatchRule.executablePath)
-    }
-}
-
-struct `Same input, same answer` {
-    /// Every case in one table: agents, apps, macOS, a cut chain and a loop.
-    static func everything() -> Tree {
-        var tree = Tree()
-        let shell = Fixture.terminalShell(in: &tree)
-        let agent = tree.add(700, at: 20, parent: shell, .agent)
-        let sh = tree.add(701, at: 21, parent: agent, .sh)
-        tree.add(702, at: 22, parent: sh, .git)
-        tree.add(703, at: 23, parent: agent, .agent)
-        let other = tree.add(704, at: 24, parent: sh, .otherAgent)
-        tree.add(705, at: 25, parent: other, .curl)
-        let editor = tree.add(450, at: 8, parent: Tree.launchd, .editor)
-        tree.add(451, at: 9, parent: editor, .editorAgent)
-        tree.add(452, at: 10, parent: editor, .git)
-        tree.add(300, at: 1, parent: Tree.launchd, .systemDaemon)
-        tree.add(310, at: 40, parent: Tree.key(309, at: 39), .curl)
-        tree.add(810, at: 40, parent: Tree.key(811, at: 40), .sh)
-        tree.add(811, at: 40, parent: Tree.key(810, at: 40), .sh)
-        tree.add(320, at: 41, parent: Tree.launchd, .unreadable)
-        return tree
-    }
-
-    @Test func `resolving in any order gives the same answers and the same memory`() {
-        let tree = Self.everything()
-        let keys = tree.processes.map(\.key)
-        var forwardMemory = AttributionMemory()
-        var backwardMemory = AttributionMemory()
-
-        let forward = keys.map { Fixture.resolver.resolve($0, in: tree.snapshot, memory: &forwardMemory) }
-        let backward = keys.reversed().map {
-            Fixture.resolver.resolve($0, in: tree.snapshot, memory: &backwardMemory)
-        }
-
-        #expect(forward == Array(backward.reversed()))
-        #expect(forwardMemory.entries == backwardMemory.entries)
-    }
-
-    @Test func `resolving again with the same table gives the same answer`() {
-        let tree = Self.everything()
-        var memory = AttributionMemory()
-        for key in tree.processes.map(\.key) {
-            let first = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &memory)
-            let second = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &memory)
-            #expect(first == second)
-        }
-    }
-
-    @Test func `only sessions are remembered`() {
-        let tree = Self.everything()
-        var memory = AttributionMemory()
-        for key in tree.processes.map(\.key) {
-            _ = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &memory)
-        }
-
-        // The terminal shell, the editor, its git, the daemon, the cut curl, the loop and the unreadable
-        // process have no session; the agent, its four descendants and the editor's agent do.
-        #expect(memory.count == 7)
     }
 }

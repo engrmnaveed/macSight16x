@@ -133,7 +133,7 @@ struct ProcessSnapshotTests {
 
     @Test func `the later of two records for one process wins`() {
         var tree = Tree()
-        let key = tree.add(800, at: 30, parent: Tree.launchd, .sh)
+        let key = tree.add(800, at: 30, parent: Tree.launchd, .posixShell)
         tree.add(800, at: 30, parent: Tree.launchd, .curl)
 
         let snapshot = tree.snapshot
@@ -143,7 +143,7 @@ struct ProcessSnapshotTests {
     }
 
     @Test func `a snapshot survives coding unchanged, in key order`() throws {
-        let tree = `Same input, same answer`.everything()
+        let tree = SameInputSameAnswerTests.everything()
         let snapshot = tree.snapshot
 
         let decoded = try Coding.throughJSON(snapshot)

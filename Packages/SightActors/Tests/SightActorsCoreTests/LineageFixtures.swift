@@ -71,7 +71,7 @@ struct Program {
 
     // Platform tools.
     static let zsh = platform("/bin/zsh", id: "com.example.zsh")
-    static let sh = platform("/bin/sh", id: "com.example.sh")
+    static let posixShell = platform("/bin/sh", id: "com.example.sh")
     static let login = platform("/usr/bin/login", id: "com.example.login")
     static let curl = platform("/usr/bin/curl", id: "com.example.curl")
     static let git = platform("/usr/bin/git", id: "com.example.git")
@@ -80,7 +80,8 @@ struct Program {
     static let nohup = platform("/usr/bin/nohup", id: "com.example.nohup")
     static let systemDaemon = platform("/usr/libexec/example-daemon", id: "com.example.daemon")
     static let webNetworking = platform(
-        "/System/Library/Frameworks/ExampleWeb.framework/XPCServices/ExampleWebNetworking.xpc/Contents/MacOS/ExampleWebNetworking",
+        "/System/Library/Frameworks/ExampleWeb.framework/XPCServices/ExampleWebNetworking.xpc"
+            + "/Contents/MacOS/ExampleWebNetworking",
         id: "com.example.web.networking"
     )
 
@@ -101,7 +102,8 @@ struct Program {
         team: "EXAMPLETM5"
     )
     static let editorHelper = team(
-        "/Applications/Example Editor.app/Contents/Frameworks/Example Editor Helper.app/Contents/MacOS/Example Editor Helper",
+        "/Applications/Example Editor.app/Contents/Frameworks/Example Editor Helper.app"
+            + "/Contents/MacOS/Example Editor Helper",
         id: "com.example.editor.helper",
         team: "EXAMPLETM5"
     )
@@ -116,7 +118,8 @@ struct Program {
         team: "EXAMPLETM6"
     )
     static let browserHelper = team(
-        "/Applications/Example Browser.app/Contents/Frameworks/Example Browser Helper.app/Contents/MacOS/Example Browser Helper",
+        "/Applications/Example Browser.app/Contents/Frameworks/Example Browser Helper.app"
+            + "/Contents/MacOS/Example Browser Helper",
         id: "com.example.browser.helper",
         team: "EXAMPLETM6"
     )
@@ -254,6 +257,13 @@ struct Tree {
     mutating func reparent(_ key: ProcessKey, to parent: ProcessKey) {
         for index in processes.indices where processes[index].key == key {
             processes[index].parent = .known(parent)
+        }
+    }
+
+    /// Keeps a process's record but marks it exited, as a provider that holds on to records for a while does.
+    mutating func markExited(_ key: ProcessKey, at second: Int64) {
+        for index in processes.indices where processes[index].key == key {
+            processes[index].exit = ProcessExit(time: Self.key(key.pid, at: second).startDate, isExact: false)
         }
     }
 

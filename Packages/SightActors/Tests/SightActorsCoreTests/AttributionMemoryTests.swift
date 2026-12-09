@@ -4,61 +4,66 @@ import SightActorsCore
 import SightCore
 import Testing
 
-struct AttributionMemoryTests {
-    /// An agent with `children` children, each resolved in turn into a memory of `capacity`.
-    static func filled(capacity: Int, children: Int) -> (Tree, ProcessKey, [ProcessKey], AttributionMemory) {
-        var tree = Tree()
-        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
-        var memory = AttributionMemory(capacity: capacity)
-        var keys: [ProcessKey] = []
+/// An agent under launchd with children, each resolved in turn into one memory.
+struct FilledMemory {
+    var tree = Tree()
+    var agent: ProcessKey
+    var keys: [ProcessKey] = []
+    var memory: AttributionMemory
+
+    init(capacity: Int, children: Int) {
+        agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        memory = AttributionMemory(capacity: capacity)
         for index in 0 ..< children {
             let key = tree.add(Int32(800 + index), at: Int64(30 + index), parent: agent, .curl)
             keys.append(key)
             _ = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &memory)
         }
-        return (tree, agent, keys, memory)
     }
 
+    /// Resolves a process in the table as it stands now.
+    mutating func resolve(_ key: ProcessKey) -> Attribution {
+        Fixture.resolver.resolve(key, in: tree.snapshot, memory: &memory)
+    }
+}
+
+struct AttributionMemoryTests {
     @Test func `a new memory is empty and holds the default number of processes`() {
         let memory = AttributionMemory()
         #expect(AttributionMemory.defaultCapacity == 2048)
         #expect(memory.capacity == AttributionMemory.defaultCapacity)
-        #expect(memory.count == 0)
+        #expect(memory.isEmpty)
         #expect(memory.evictions == 0)
     }
 
     @Test func `it never holds more than its capacity, and counts what it had to drop`() {
-        let (_, _, _, memory) = Self.filled(capacity: 4, children: 6)
+        let memory = FilledMemory(capacity: 4, children: 6).memory
 
         #expect(memory.count == 4)
         #expect(memory.evictions == 3)
     }
 
     @Test func `the process used least recently is the one dropped`() {
-        let (tree, agent, keys, filled) = Self.filled(capacity: 3, children: 2)
-        var memory = filled
+        var filled = FilledMemory(capacity: 3, children: 2)
         // Holds the agent and both children. Use the first child again, then add a third.
-        _ = Fixture.resolver.resolve(keys[0], in: tree.snapshot, memory: &memory)
-        var grown = tree
-        let third = grown.add(900, at: 60, parent: Tree.launchd, .agent)
-        _ = Fixture.resolver.resolve(third, in: grown.snapshot, memory: &memory)
+        _ = filled.resolve(filled.keys[0])
+        let third = filled.tree.add(900, at: 60, parent: Tree.launchd, .agent)
+        _ = filled.resolve(third)
 
-        #expect(memory.session(of: keys[1]) == nil)
-        #expect(memory.session(of: keys[0]) != nil)
-        #expect(memory.session(of: agent) != nil)
-        #expect(memory.evictions == 1)
+        #expect(filled.memory.session(of: filled.keys[1]) == nil)
+        #expect(filled.memory.session(of: filled.keys[0]) != nil)
+        #expect(filled.memory.session(of: filled.agent) != nil)
+        #expect(filled.memory.evictions == 1)
     }
 
     @Test func `a dropped process that has lost its parent says its lineage is incomplete`() {
-        let (filledTree, agent, keys, filled) = Self.filled(capacity: 2, children: 2)
-        var tree = filledTree
-        var memory = filled
-        #expect(memory.session(of: keys[0]) == nil)
+        var filled = FilledMemory(capacity: 2, children: 2)
+        #expect(filled.memory.session(of: filled.keys[0]) == nil)
 
-        // The agent exits: gone from the table, and forgotten as the scanner does on an exit.
-        tree.remove(agent)
-        memory.forget(agent)
-        let result = Fixture.resolver.resolve(keys[0], in: tree.snapshot, memory: &memory)
+        // The agent exits: gone from the table, and forgotten, as the memory's owner may do on an exit.
+        filled.tree.remove(filled.agent)
+        filled.memory.forget(filled.agent)
+        let result = filled.resolve(filled.keys[0])
 
         #expect(result.actor == Fixture.program(.curl))
         #expect(result.walkEnd == .parentGone)
@@ -66,24 +71,22 @@ struct AttributionMemoryTests {
     }
 
     @Test func `forgetting a process that exited frees its place without counting an eviction`() {
-        let (_, _, keys, filled) = Self.filled(capacity: 8, children: 3)
-        var memory = filled
-        let before = memory.count
+        var filled = FilledMemory(capacity: 8, children: 3)
+        let before = filled.memory.count
 
-        memory.forget(keys[1])
+        filled.memory.forget(filled.keys[1])
 
-        #expect(memory.count == before - 1)
-        #expect(memory.session(of: keys[1]) == nil)
-        #expect(memory.evictions == 0)
+        #expect(filled.memory.count == before - 1)
+        #expect(filled.memory.session(of: filled.keys[1]) == nil)
+        #expect(filled.memory.evictions == 0)
     }
 
     @Test func `removing everything leaves an empty memory of the same capacity`() {
-        let (_, _, _, filled) = Self.filled(capacity: 8, children: 3)
-        var memory = filled
+        var memory = FilledMemory(capacity: 8, children: 3).memory
 
         memory.removeAll()
 
-        #expect(memory.count == 0)
+        #expect(memory.isEmpty)
         #expect(memory.capacity == 8)
         #expect(memory.entries.isEmpty)
     }
@@ -91,5 +94,43 @@ struct AttributionMemoryTests {
     @Test func `a capacity below one is raised to one`() {
         #expect(AttributionMemory(capacity: 0).capacity == 1)
         #expect(AttributionMemory(capacity: -5).capacity == 1)
+    }
+}
+
+@Suite("The order of use after forgetting")
+struct ForgettingOrderTests {
+    @Test func `forgetting one process keeps the order of use for the others`() {
+        var filled = FilledMemory(capacity: 4, children: 3)
+        // Least recently used first: the first child, the second, the agent, the third.
+        filled.memory.forget(filled.keys[0])
+
+        let first = filled.tree.add(900, at: 60, parent: Tree.launchd, .agent)
+        _ = filled.resolve(first)
+        #expect(filled.memory.evictions == 0)
+        let second = filled.tree.add(901, at: 61, parent: Tree.launchd, .agent)
+        _ = filled.resolve(second)
+
+        #expect(filled.memory.evictions == 1)
+        #expect(filled.memory.session(of: filled.keys[1]) == nil)
+        #expect(filled.memory.session(of: filled.keys[2]) != nil)
+        #expect(filled.memory.session(of: filled.agent) != nil)
+        #expect(filled.memory.session(of: first) != nil)
+        #expect(filled.memory.session(of: second) != nil)
+    }
+
+    @Test func `forgetting every process one by one leaves room for as many again`() {
+        var filled = FilledMemory(capacity: 4, children: 3)
+        for key in filled.keys.reversed() + [filled.agent] {
+            filled.memory.forget(key)
+        }
+        #expect(filled.memory.isEmpty)
+
+        for pid in Int32(900) ..< 904 {
+            let key = filled.tree.add(pid, at: Int64(pid - 840), parent: Tree.launchd, .agent)
+            _ = filled.resolve(key)
+        }
+
+        #expect(filled.memory.count == 4)
+        #expect(filled.memory.evictions == 0)
     }
 }
