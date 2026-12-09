@@ -57,12 +57,12 @@ struct PowerSourceTests {
         await source.connect(SourceRequests(of: PowerMetric.source, on: line))
         #expect(await source.capabilities().coverage(of: PowerMetric.adapterRating) == .unavailable)
         #expect(try await source.sample(context: Self.context)[MetricID(PowerMetric.adapterRating)] == nil)
-        #expect(line.takeCapabilitiesChanged() == [PowerMetric.source])
+        #expect(line.take().capabilitiesChanged == [PowerMetric.source])
 
         let second = await source.capabilities()
         #expect(second.coverage(of: PowerMetric.adapterRating) == .exact)
         #expect(try await source.sample(context: Self.context)[MetricID(PowerMetric.adapterRating)] == .known(65))
-        #expect(line.takeCapabilitiesChanged().isEmpty)
+        #expect(line.take().capabilitiesChanged.isEmpty)
     }
 
     @Test func `a first read that fails is tried again before the interface is called missing`() async {

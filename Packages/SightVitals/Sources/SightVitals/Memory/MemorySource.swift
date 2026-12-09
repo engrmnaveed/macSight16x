@@ -21,6 +21,10 @@ public final class MemorySource: MetricSource {
     private let read: @Sendable () throws(MemoryReadFailure) -> MemorySnapshot
     private let physicalMemory: @Sendable () throws(MemoryReadFailure) -> UInt64
     private let pressure: @Sendable () -> Observed<MemoryPressure>
+    /// Where a change of pressure asks for a read.
+    private let pressureRequests: WatcherRequests
+    /// The watcher this source follows pressure with, which lives as long as the source; `nil` in tests.
+    let pressureWatcher: MemoryPressureWatcher?
 
     /// Makes a source that reads this Mac, and starts following memory pressure for as long as the source lives.
     public convenience init() {
@@ -29,19 +33,42 @@ public final class MemorySource: MetricSource {
         self.init(
             read: { () throws(MemoryReadFailure) in try reader.snapshot() },
             physicalMemory: { () throws(MemoryReadFailure) in try reader.constants().physicalMemory },
-            pressure: { watcher.current }
+            pressure: { watcher.current },
+            watcher: watcher
         )
     }
 
-    /// Makes a source that takes its snapshots, physical memory and pressure level from elsewhere, for tests.
+    /// Makes a source that takes its snapshots, physical memory and pressure level from elsewhere, for tests. A
+    /// change of pressure asks for a read through `pressureRequests`.
     init(
         read: @escaping @Sendable () throws(MemoryReadFailure) -> MemorySnapshot,
         physicalMemory: @escaping @Sendable () throws(MemoryReadFailure) -> UInt64,
-        pressure: @escaping @Sendable () -> Observed<MemoryPressure>
+        pressure: @escaping @Sendable () -> Observed<MemoryPressure>,
+        pressureRequests: WatcherRequests = WatcherRequests()
     ) {
         self.read = read
         self.physicalMemory = physicalMemory
         self.pressure = pressure
+        self.pressureRequests = pressureRequests
+        pressureWatcher = nil
+    }
+
+    private init(
+        read: @escaping @Sendable () throws(MemoryReadFailure) -> MemorySnapshot,
+        physicalMemory: @escaping @Sendable () throws(MemoryReadFailure) -> UInt64,
+        pressure: @escaping @Sendable () -> Observed<MemoryPressure>,
+        watcher: MemoryPressureWatcher
+    ) {
+        self.read = read
+        self.physicalMemory = physicalMemory
+        self.pressure = pressure
+        pressureRequests = watcher.requests
+        pressureWatcher = watcher
+    }
+
+    /// Lets a change of memory pressure ask the run that is starting for a read.
+    public func connect(_ requests: SourceRequests) async {
+        pressureRequests.connect(requests)
     }
 
     /// Covers every metric in `MemoryMetric`, or nothing when this Mac's kernel does not give the page counts the

@@ -56,11 +56,11 @@ struct BatterySourceTests {
         await source.connect(SourceRequests(of: BatteryMetric.source, on: line))
         let first = await source.capabilities()
         #expect(first.coverage(of: BatteryMetric.voltage) == .unavailable)
-        #expect(line.takeCapabilitiesChanged().isEmpty)
+        #expect(line.take().capabilitiesChanged.isEmpty)
 
         // The read shows a voltage the reported coverage leaves out: it is not given yet, and the source says so.
         #expect(try await source.sample(context: Self.context)[MetricID(BatteryMetric.voltage)] == nil)
-        #expect(line.takeCapabilitiesChanged() == [BatteryMetric.source])
+        #expect(line.take().capabilitiesChanged == [BatteryMetric.source])
 
         // Asked again, the source covers it, gives it, and has nothing more to say.
         let second = await source.capabilities()
@@ -68,7 +68,7 @@ struct BatterySourceTests {
         let readings = try await source.sample(context: Self.context)
         #expect(readings[MetricID(BatteryMetric.voltage)] != nil)
         #expect(second.contradictions(in: readings).isEmpty)
-        #expect(line.takeCapabilitiesChanged().isEmpty)
+        #expect(line.take().capabilitiesChanged.isEmpty)
     }
 
     @Test func `a key that goes missing later is unknown, and the source asks for nothing`() async throws {
@@ -81,7 +81,7 @@ struct BatterySourceTests {
         #expect(await source.capabilities().coverage(of: BatteryMetric.voltage) == .exact)
         let readings = try await source.sample(context: Self.context)
         #expect(readings[MetricID(BatteryMetric.voltage)] == .unknown(.notReported))
-        #expect(line.takeCapabilitiesChanged().isEmpty)
+        #expect(line.take().capabilitiesChanged.isEmpty)
     }
 
     // MARK: - Failures

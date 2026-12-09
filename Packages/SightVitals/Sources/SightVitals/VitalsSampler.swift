@@ -65,6 +65,15 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     var requestLine: SourceRequestLine?
     /// The sources that have been handed this run's `SourceRequests`.
     var connected: Set<MetricSourceID> = []
+    /// The whole second at which the run loop takes the sources' notes itself, set while notes keep coming: the
+    /// line stays quiet meanwhile, so a storm of calls wakes the sampler at most once a second.
+    var requestCheck: Int64?
+    /// The whole second in which the sampler last took the sources' notes.
+    var requestsTakenIn: Int64?
+    /// How many arrivals on the line the sampler has served, and how many times it has taken the notes, for tests
+    /// that count its wakeups.
+    var arrivalsServed = 0
+    var requestTakes = 0
     /// Callers of the refresh calls, each waiting for the requests it noted: by source, the number of the request.
     var answerWaiters: [Int: (wanted: [MetricSourceID: Int], continuation: CheckedContinuation<Void, Never>)] = [:]
     var nextAnswerWaiter = 0
@@ -117,24 +126,16 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             group.addTask { await self.serveRequests(on: line) }
             while !Task.isCancelled {
                 let now = start.duration(to: clock.now)
+                takeRequestsIfDue(at: now)
                 startAsks(at: now, in: &group)
                 for step in schedule.steps(at: now) {
                     switch step {
                     case let .read(id, slot):
-                        guard let source = sources[id] else { continue }
                         // The slot ends where the next one starts, at the interval in force now. A source that is
                         // read always has an interval; the grid's one second stands in, so no gap can be empty.
-                        let slotEnd = slot + (schedule.interval(of: id) ?? 1)
-                        let continuity = schedule.continuity(of: id)
-                        let context = SampleContext(
-                            time: clock.date(at: clock.now),
-                            sincePrevious: continuity?.sincePrevious,
-                            isContinuous: continuity?.isContinuous ?? false
-                        )
-                        group.addTask {
-                            let result = await Self.read(source, context)
-                            await self.finish(id, slot: slot ..< slotEnd, startedAt: context.time, with: result)
-                        }
+                        startRead(of: id, standingFor: slot ..< slot + (schedule.interval(of: id) ?? 1), in: &group)
+                    case let .extraRead(id, from, until):
+                        startRead(of: id, standingFor: from ..< until, in: &group)
                     case let .missed(id, from, until, reason):
                         missed(id, from: from, until: until, reason: reason)
                     }
@@ -166,12 +167,33 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     }
 
     /// The next time anything is due, in whole seconds since the run started: a read, a request waiting for its
-    /// second, or a slow request to a source that is unavailable or failing. `nil` when nothing is.
+    /// second, a slow request to a source that is unavailable or failing, or notes to take. `nil` when nothing is.
     func nextWake() -> Int64? {
-        [schedule.nextWake(), capabilityAsks.nextStart(), capabilityAsks.nextRecheck()].compactMap(\.self).min()
+        [schedule.nextWake(), capabilityAsks.nextStart(), capabilityAsks.nextRecheck(), requestCheck]
+            .compactMap(\.self).min()
     }
 
     // MARK: - Steps
+
+    /// Starts a read of a source in its own task of the run. `slots` is what a failure stands for, in seconds since
+    /// the run started.
+    private func startRead(
+        of id: MetricSourceID,
+        standingFor slots: Range<Int64>,
+        in group: inout DiscardingTaskGroup
+    ) {
+        guard let source = sources[id] else { return }
+        let continuity = schedule.continuity(of: id)
+        let context = SampleContext(
+            time: clock.date(at: clock.now),
+            sincePrevious: continuity?.sincePrevious,
+            isContinuous: continuity?.isContinuous ?? false
+        )
+        group.addTask {
+            let result = await Self.read(source, context)
+            await self.finish(id, slot: slots, startedAt: context.time, with: result)
+        }
+    }
 
     private static func read(
         _ source: any MetricSource,
@@ -192,9 +214,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         startedAt time: Date,
         with result: Result<MetricReadings, SampleFailure>
     ) {
+        let now = elapsed()
         switch result {
         case let .success(readings):
-            schedule.finishedReading(id, succeeded: true)
+            schedule.finishedReading(id, succeeded: true, at: now)
             if let allowed = allowed(readings, of: id) {
                 // Only a sample that is kept shows the source is well. One that came back after the source became
                 // unavailable changes nothing: the source is still asked again at the minute.
@@ -205,17 +228,19 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                 publish(.sampled(sample))
             }
         case .failure(.readFailed):
-            schedule.finishedReading(id, succeeded: false)
+            schedule.finishedReading(id, succeeded: false, at: now)
             capabilityAsks.setStruggling(id, true)
             recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
         case let .failure(.unavailable(reason)):
-            schedule.finishedReading(id, succeeded: false)
+            schedule.finishedReading(id, succeeded: false, at: now)
             recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
             apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
         }
         if let skipped = pendingMisses.removeValue(forKey: id) {
             recordGap(of: id, from: skipped.from, until: skipped.until, reason: .fellBehind)
         }
+        // An extra read asked for while this one ran is now due.
+        wakeIfSooner()
     }
 
     /// The readings of a source that the capabilities applied now allow, so that nothing recorded or published

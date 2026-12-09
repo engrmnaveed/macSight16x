@@ -9,11 +9,18 @@ import SightCore
 /// number of a source's intervals. Every read is on a slot, every slot is read at most once, and a source's next slot
 /// after a change of interval is the first slot of the new interval after its last read and not before the change
 /// (docs/engineering/architecture.md §6.3).
+///
+/// A source can also ask for one read outside its slots, when something it watches has changed: an extra read, at a
+/// whole second, never in a second in which the source was already read and never while a read of it is running.
+/// Its own slots stay where they were.
 struct SamplingSchedule: Sendable {
     /// What to do for one source at one wakeup.
     enum Step: Sendable, Equatable {
         /// Read the source for this slot.
         case read(MetricSourceID, slot: Int64)
+        /// Read the source once outside its slots, as it asked. If the read fails, the gap runs from `from`, the
+        /// whole second of the read, to `until`, the source's next slot.
+        case extraRead(MetricSourceID, from: Int64, until: Int64)
         /// The source's slots from `from` on passed without a read, and why. They end at `until`: the start of the
         /// slot after the last of them, at the interval in force. So one missed slot is one interval long.
         case missed(MetricSourceID, from: Int64, until: Int64, reason: GapReason)
@@ -43,10 +50,22 @@ struct SamplingSchedule: Sendable {
         var breaksAtReadStart = 0
         /// When the last successful read began, and the count of breaks then.
         var previousRead: (start: Duration, breaks: Int)?
+        /// The whole second at which an extra read is due, or `nil` when none was asked for.
+        var extra: Int64?
+        /// The whole second in which the last read began, on a slot or extra.
+        var lastReadSecond: Int64?
 
         /// The interval in force, in whole seconds, or `nil` when the source is not read now.
         var interval: Int64? {
             isActive ? rule.intervalSeconds(isWatched: isWatched) : nil
+        }
+
+        /// Notes that a read began. It looks after every extra read asked for until now, so none is still due.
+        mutating func began(at now: Duration) {
+            readStart = now
+            breaksAtReadStart = breaks
+            lastReadSecond = now.components.seconds
+            extra = nil
         }
 
         func firstDue(every interval: Int64) -> Int64 {
@@ -86,6 +105,9 @@ struct SamplingSchedule: Sendable {
         if stopped {
             entry.breaks += 1
         }
+        if entry.interval == nil {
+            entry.extra = nil
+        }
         entries[source] = entry
         return stopped
     }
@@ -114,15 +136,32 @@ struct SamplingSchedule: Sendable {
         entries[source]?.interval
     }
 
-    /// The next slot at which anything is due, or `nil` when no source is read now.
+    /// The next whole second at which anything is due, a slot or an extra read, or `nil` when no source is read now.
     func nextWake() -> Int64? {
         var earliest: Int64?
         for entry in entries.values {
             guard let interval = entry.interval else { continue }
-            let due = entry.firstDue(every: interval)
+            var due = entry.firstDue(every: interval)
+            if let extra = entry.extra, entry.readStart == nil {
+                due = min(due, extra)
+            }
             earliest = min(earliest ?? due, due)
         }
         return earliest
+    }
+
+    /// Asks for one read of a source outside its slots, at the whole second `second`, or at the first whole second
+    /// after the one in which it was last read if that is later: a source is read at most once in any second. Asked
+    /// for again before it is made, the earlier second stands. A read that begins on a slot, at or after the second
+    /// the extra read was asked for, counts as the extra read too. Returns `false`, and nothing is asked, when the
+    /// source is not read now.
+    @discardableResult
+    mutating func readSoon(_ source: MetricSourceID, from second: Int64) -> Bool {
+        guard var entry = entries[source], entry.interval != nil else { return false }
+        let due = max(second, (entry.lastReadSecond ?? -1) + 1)
+        entry.extra = min(entry.extra ?? due, due)
+        entries[source] = entry
+        return true
     }
 
     /// What to do now, in the order the sources were added. Each read must be followed by `finishedReading`.
@@ -131,7 +170,14 @@ struct SamplingSchedule: Sendable {
         for source in order {
             guard var entry = entries[source], let interval = entry.interval else { continue }
             let due = entry.firstDue(every: interval)
-            guard Duration.seconds(due) <= now else { continue }
+            guard Duration.seconds(due) <= now else {
+                if let extra = entry.extra, Duration.seconds(extra) <= now, entry.readStart == nil {
+                    steps.append(.extraRead(source, from: now.components.seconds, until: due))
+                    entry.began(at: now)
+                    entries[source] = entry
+                }
+                continue
+            }
             let current = Self.slot(atOrBefore: now, every: interval)
             if entry.readStart != nil {
                 steps.append(.missed(source, from: due, until: current + interval, reason: .fellBehind))
@@ -142,8 +188,7 @@ struct SamplingSchedule: Sendable {
                     entry.breaks += 1
                 }
                 steps.append(.read(source, slot: current))
-                entry.readStart = now
-                entry.breaksAtReadStart = entry.breaks
+                entry.began(at: now)
             }
             entry.lastSlot = current
             entries[source] = entry
@@ -160,8 +205,10 @@ struct SamplingSchedule: Sendable {
         return Continuity(sincePrevious: start - previous.start, isContinuous: previous.breaks == entry.breaks)
     }
 
-    /// Records that a source's read has ended, and whether it returned readings, so it can be read again.
-    mutating func finishedReading(_ source: MetricSourceID, succeeded: Bool) {
+    /// Records that a source's read has ended, at `now`, and whether it returned readings, so it can be read again.
+    /// An extra read asked for while it ran may have been asked for after it looked, so it is made at the first
+    /// whole second after the read ended.
+    mutating func finishedReading(_ source: MetricSourceID, succeeded: Bool, at now: Duration? = nil) {
         guard var entry = entries[source], let start = entry.readStart else { return }
         if succeeded {
             entry.previousRead = (start, entry.breaksAtReadStart)
@@ -169,6 +216,9 @@ struct SamplingSchedule: Sendable {
             entry.breaks += 1
         }
         entry.readStart = nil
+        if let extra = entry.extra, let now, extra <= now.components.seconds {
+            entry.extra = now.components.seconds + 1
+        }
         entries[source] = entry
     }
 

@@ -90,7 +90,7 @@ The documented route is the dispatch memory-pressure source. It reports **change
 
 **No coverage word of its own** (settled with M1-20). `memory.pressure` stays `exact` with a reading that is unknown until the first change: a new `Coverage` word for "exact only after its first change" would add to the vocabulary every provider and screen shares (`../architecture.md` §16.4) for one metric that already tells the truth without it. Reopen this only if a second metric needs the same word; if the level becomes readable at any moment (§6), the question goes away.
 
-- The watcher lives as long as the `MemorySource`. Its handler runs on a shared utility queue and only stores the level under a lock; a read takes the latest level.
+- The watcher lives as long as the `MemorySource`, and its deinit cancels the dispatch source. Its handler runs on a shared utility queue, stores the level under a lock, and asks the sampler for a read at the next whole second (`readSoon()`, M1-20): a change of pressure reaches subscribers within a second even when nobody watches memory, and a storm of changes is read at most once a second. A read takes the latest level.
 - A source joins every event since its handler last ran into one mask. A mask with more than one level means the level changed more than once and the order is lost: the level is unknown until the next event. Never the worse of the two, never the last bit.
 
 ## 4. Compared with the system

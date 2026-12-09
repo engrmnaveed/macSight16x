@@ -11,6 +11,8 @@ public actor PowerSource: MetricSource {
     public nonisolated let id: MetricSourceID = PowerMetric.source
 
     private let reads: PowerSourcesRead
+    /// Passes the documented power source notifications on to the sampler, for as long as the source lives.
+    private let watcher: PowerSourcesWatcher
     private var latest = LatestCapabilities()
     /// The way to the sampler for the run in progress, to say when an adapter has appeared on a Mac that had none.
     private var requests: SourceRequests?
@@ -20,19 +22,23 @@ public actor PowerSource: MetricSource {
     /// minute. A request that could not look does not count, though it may report the source available.
     private var answeredAvailableThisRun = false
 
-    /// Makes a source that reads this Mac's power sources.
+    /// Makes a source that reads this Mac's power sources, and asks for a read when the system says they changed.
     public init() {
-        self.init(reads: .live)
+        self.init(reads: .live, notifications: .system)
     }
 
-    /// Makes a source that reads through `reads`.
-    init(reads: PowerSourcesRead) {
+    /// Makes a source that reads through `reads` and watches `notifications`, which by default registers nothing.
+    init(reads: PowerSourcesRead, notifications: NotifyCenter = .silent) {
         self.reads = reads
+        watcher = PowerSourcesWatcher(center: notifications)
     }
 
-    /// Keeps the way to say that this Mac's coverage changed. A new run has had no answer yet.
+    /// Keeps the way to say that this Mac's coverage changed, and to ask for a read when the system says the power
+    /// sources changed.
+    /// The source starts watching the first time it is connected. A new run has had no answer yet.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
+        watcher.connect(requests)
         answeredAvailableThisRun = false
     }
 
