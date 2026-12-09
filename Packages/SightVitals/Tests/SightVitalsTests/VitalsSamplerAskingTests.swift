@@ -126,7 +126,7 @@ struct VitalsSamplerAskingTests {
         await run.stop()
     }
 
-    @Test func `a source that never answers holds up neither another source nor the sampler's stop`() async {
+    @Test func `a source that does not answer holds up no other source, and stopping cancels its request`() async {
         let clock = ManualClock()
         let gpu = TableSource("gpu", clock: clock)
         await gpu.setAsks(from: 1, take: .seconds(1_000_000))
@@ -139,6 +139,27 @@ struct VitalsSamplerAskingTests {
         }
         #expect(await gpu.reads == 0)
         // The request is cancelled with the run.
+        await run.stop()
+    }
+
+    @Test func `a source that asks from inside every request is asked once a second, and the sampler sleeps between`(
+    ) async {
+        let clock = ManualClock()
+        let gpu = TableSource("gpu", clock: clock)
+        await gpu.setSaysChangedWhenAsked(true)
+        var run = await SamplerRun.start([gpu], watched: ["gpu"], clock: clock)
+        #expect(await run.next(2).last == run.sampled("gpu", at: 0, value: 1))
+        for second in 1 ... 5 {
+            // Each request asks for another, which waits for the next second: the clock stands still, and so do the
+            // requests.
+            await clock.waitForSleepers(until: [Double(second)])
+            #expect(await gpu.asks == second)
+            clock.advance(to: Double(second))
+            #expect(await run.next(1) == [run.sampled("gpu", at: Double(second), value: 1)])
+            await Self.until(gpu, askedTimes: second + 1)
+        }
+        await clock.waitForSleepers(until: [6])
+        #expect(await gpu.asks == 6)
         await run.stop()
     }
 
@@ -182,37 +203,41 @@ struct VitalsSamplerAskingTests {
         for _ in 0 ..< 1000 {
             requests.capabilitiesChanged()
         }
+        // The source was asked in this second already, so the request waits for the next, and the sampler sleeps.
+        await clock.waitForSleepers(until: [1])
+        #expect(await battery.asks == 1)
+        clock.advance(to: 1)
         await Self.until(battery, askedTimes: 2)
-        // However those calls fell around the start of the request, a thousand more while it is under way leave
-        // one more request remembered, and only one.
+        #expect(await run.next(1) == [run.sampled("battery", at: 1, value: 1)])
+        // A thousand more while it is under way leave one more request remembered, and only one.
         for _ in 0 ..< 1000 {
             requests.capabilitiesChanged()
         }
         await Self.untilRemembered("battery", by: run.sampler)
-        for second in stride(from: 1.0, through: 9.0, by: 1.0) {
-            await clock.waitForSleepers(until: [second, 10])
+        for second in stride(from: 2.0, through: 10.0, by: 1.0) {
+            await clock.waitForSleepers(until: [second, 11])
             clock.advance(to: second)
             #expect(await run.next(1) == [run.sampled("battery", at: second, value: 1)])
         }
         #expect(await battery.asks == 2)
 
-        // The request ends at ten seconds, and the one that was remembered follows it.
-        await clock.waitForSleepers(until: [10, 10])
-        clock.advance(to: 10)
+        // The request ends at eleven seconds, and the one that was remembered follows it.
+        await clock.waitForSleepers(until: [11, 11])
+        clock.advance(to: 11)
         await Self.until(battery, askedTimes: 3)
-        #expect(await run.next(1) == [run.sampled("battery", at: 10, value: 1)])
-        await clock.waitForSleepers(until: [11, 20])
+        #expect(await run.next(1) == [run.sampled("battery", at: 11, value: 1)])
+        await clock.waitForSleepers(until: [12, 21])
         // Nothing was called during that one, so nothing follows it.
         #expect(await run.sampler.capabilityAsks.isRemembered("battery") == false)
-        for second in stride(from: 11.0, through: 19.0, by: 1.0) {
-            await clock.waitForSleepers(until: [second, 20])
+        for second in stride(from: 12.0, through: 20.0, by: 1.0) {
+            await clock.waitForSleepers(until: [second, 21])
             clock.advance(to: second)
             #expect(await run.next(1) == [run.sampled("battery", at: second, value: 1)])
         }
-        await clock.waitForSleepers(until: [20, 20])
-        clock.advance(to: 20)
-        #expect(await run.next(1) == [run.sampled("battery", at: 20, value: 1)])
-        await clock.waitForSleepers(until: [21])
+        await clock.waitForSleepers(until: [21, 21])
+        clock.advance(to: 21)
+        #expect(await run.next(1) == [run.sampled("battery", at: 21, value: 1)])
+        await clock.waitForSleepers(until: [22])
         #expect(await battery.asks == 3)
         await run.stop()
     }

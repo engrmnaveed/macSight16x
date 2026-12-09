@@ -34,7 +34,7 @@ extension VitalsSampler {
     }
 
     func endRunning() {
-        endAsking()
+        stopAsking()
         isRunning = false
         origin = nil
         nap = nil
@@ -71,14 +71,12 @@ extension VitalsSampler {
         nap = nil
     }
 
-    /// Ends the run loop's sleep when something is due before it would end: a source waits to be asked, or a read
-    /// or a slow request comes sooner than the sleep was set for.
+    /// Ends the run loop's sleep when something is due before it would end: a read, a request whose second has
+    /// come, or a slow request, sooner than the sleep was set for.
     func wakeIfSooner() {
-        guard let origin, let nap else { return }
-        if capabilityAsks.hasDue {
-            nap.task.cancel()
-        } else if let next = nextWake(), origin.advanced(by: .seconds(next)) < nap.until {
-            nap.task.cancel()
+        guard let origin, let nap, let next = nextWake(), origin.advanced(by: .seconds(next)) < nap.until else {
+            return
         }
+        nap.task.cancel()
     }
 }

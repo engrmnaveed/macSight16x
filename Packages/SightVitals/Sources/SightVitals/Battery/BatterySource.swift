@@ -24,6 +24,10 @@ public actor BatterySource: MetricSource {
     private var readsWithoutBattery = 0
     /// The way to the sampler for the run in progress, to say when the battery publishes a key it did not before.
     private var requests: SourceRequests?
+    /// Whether this run has had an available answer from the source. From then on, a request that finds no power
+    /// source information in any attempt is, like one failed read, no proof that the interface is missing
+    /// (docs/decisions.md #30 d): the last answer stands, and the sampler asks again at the minute.
+    private var answeredAvailableThisRun = false
 
     /// Makes a source that reads this Mac's power sources.
     public init() {
@@ -35,23 +39,38 @@ public actor BatterySource: MetricSource {
         self.reads = reads
     }
 
-    /// Keeps the way to say that the battery's coverage changed.
+    /// Keeps the way to say that the battery's coverage changed. A new run has had no answer yet.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
+        answeredAvailableThisRun = false
     }
 
     /// Reports what this Mac's battery publishes. Unavailable when it has no battery, or when the system gave no power
-    /// source information at all in several attempts. A request that could not look, because it was cancelled or
+    /// source information at all in several attempts before this run has had the source available: after that, the
+    /// last answer stands. A request that could not look, because it was cancelled or
     /// because a read ahead of it is stuck, learns nothing, so it reports again what the source last reported,
     /// unavailable included; only when nothing was ever reported does it report the coverage every battery gives,
     /// and the next read decides. Once a battery was seen, a request that shows none decides nothing either, as one
     /// such read decides nothing: the sampler asks a failing source again every minute, and one odd snapshot at that
     /// moment must not end what the reads would still call a passing glitch.
     public func capabilities() async -> SourceCapabilities {
+        let answer = await look()
+        if answer.isAvailable {
+            answeredAvailableThisRun = true
+        }
+        return answer
+    }
+
+    /// Looks at the power sources for `capabilities()`.
+    private func look() async -> SourceCapabilities {
         let ask = latest.ask()
         switch await reads.untilAnswered() {
         case .unanswered:
-            return conclude(.interfaceMissing, ask: ask)
+            guard answeredAvailableThisRun, let last = latest.reported else {
+                return conclude(.interfaceMissing, ask: ask)
+            }
+            latest.answer(ask, with: last)
+            return last
         case .interrupted:
             let last = latest.reported
                 ?? SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule)

@@ -120,19 +120,19 @@ struct BatterySamplerTests {
         var run = await SamplerRun.start([BatterySource(reads: script.read)], watched: [Self.battery])
         #expect(await run.next(1) == [.capabilitiesChanged(Self.battery, Self.capabilities(BatteryFixtures.full))])
 
-        // The first read shows a voltage the reported coverage leaves out. The reading is held back, the source
-        // says its coverage changed, and the sampler asks again.
-        let after = await run.next(2)
-        let covered = Self.capabilities(BatteryFixtures.everyKey)
-        #expect(after.contains(.capabilitiesChanged(Self.battery, covered)))
-        let first = after.compactMap { update -> MetricSample? in
-            guard case let .sampled(sample) = update else { return nil }
-            return sample
-        }
-        #expect(first.count == 1)
-        #expect(first.first?.time == run.clock.date(0))
+        // The first read shows a voltage the reported coverage leaves out. The reading is held back, and the source
+        // says its coverage changed.
+        let first = await Self.samples(run.next(1))
+        #expect(first.map(\.time) == [run.clock.date(0)])
         #expect(first.first?.readings[Self.voltage] == nil)
         #expect(first.first?.readings[MetricID(BatteryMetric.charge)] == .known(0.72))
+
+        // The sampler asks again at the next second, since a source is asked at most once a second, and publishes
+        // the wider table.
+        let covered = Self.capabilities(BatteryFixtures.everyKey)
+        await run.clock.waitForSleepers(until: [1])
+        run.clock.advance(to: 1)
+        #expect(await run.next(1) == [.capabilitiesChanged(Self.battery, covered)])
 
         // From the next read on the voltage is published, under a table that covers it.
         await run.clock.waitForSleepers(until: [5])
