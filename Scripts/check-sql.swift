@@ -4,19 +4,22 @@
 //
 //     swift Scripts/check-sql.swift
 //
-// In Packages/SightStore/Sources, all SQL is fixed text in `StoreSQL`, in files named StoreSQL*.swift, and values
-// travel only as bound arguments. It reports:
+// It allows only what is known to be safe, and reports everything else. In Packages/SightStore/Sources:
 //
-// - sql-not-from-storesql: an `sql:` argument that is not a member of `StoreSQL`.
+// - sql-not-from-storesql: every `sql` argument must be one `StoreSQL` constant and nothing more, followed by `,` or
+//   `)`: `sql: StoreSQL.seriesIDs,`. Spaces and line breaks around it do not matter.
 // - sql-builder-api: GRDB's ways of building SQL from Swift values (`literal:`, `SQL(`, `SQLRequest`, `SQLLiteral`,
-//   `SQLInterpolation`). They bind values safely, but the rule is simpler to review with one way of writing SQL.
+//   `SQLInterpolation`). They bind values safely, but one way of writing SQL is simpler to review.
+// - sqlite-direct: any `sqlite3_` call. SQLite is used only through GRDB.
 // - storesql-elsewhere: `StoreSQL` declared or extended outside a StoreSQL*.swift file.
-// - storesql-built: in a StoreSQL*.swift file, an interpolation, a `+` outside a string, or a function or computed
-//   property, any of which could put a value into SQL text.
+// - storesql-built: in a StoreSQL*.swift file, any line that is not a comment, a blank line, `enum StoreSQL {`,
+//   `extension StoreSQL {`, `}`, a `static let name = "text"` with no interpolation, or a `static let name = """`
+//   block with no interpolation whose closing `"""` stands alone on its line.
 //
-// Comment lines are skipped. First it runs on the two fixture files below, files of deliberate mistakes that are
-// never built. Each line there that must be reported ends with `// expect: <rule>`. The check fails unless it reports
-// exactly those lines, so a rule that stops catching its example fails the check.
+// Outside the StoreSQL files, comments and the text of string literals are blanked before checking, so a word in a
+// comment or a message is not code. First it runs on two fixture files of deliberate mistakes that are never built.
+// Each line there that must be reported ends with `// expect: <rule>`; the check fails unless it reports exactly
+// those lines, so a rule that stops catching its example fails the check.
 //
 // Prints one line per violation and exits with status 1 if there is any.
 
@@ -25,15 +28,17 @@ import Foundation
 enum Rule: String, CaseIterable {
     case notFromStoreSQL = "sql-not-from-storesql"
     case builderAPI = "sql-builder-api"
+    case sqliteDirect = "sqlite-direct"
     case storeSQLElsewhere = "storesql-elsewhere"
     case storeSQLBuilt = "storesql-built"
 
     var message: String {
         switch self {
-        case .notFromStoreSQL: "passes SQL that is not a member of StoreSQL; put the statement in StoreSQL"
+        case .notFromStoreSQL: "passes SQL that is not exactly one StoreSQL constant; put the statement in StoreSQL"
         case .builderAPI: "builds SQL from Swift values; write fixed SQL in StoreSQL and bind the values"
+        case .sqliteDirect: "calls SQLite directly; go through GRDB with SQL from StoreSQL"
         case .storeSQLElsewhere: "declares or extends StoreSQL outside a StoreSQL*.swift file"
-        case .storeSQLBuilt: "builds SQL text in StoreSQL; keep only fixed string literals there"
+        case .storeSQLBuilt: "is not a fixed string constant; StoreSQL holds only fixed text"
         }
     }
 }
@@ -47,81 +52,189 @@ struct Finding: Hashable, Comparable {
     }
 }
 
+/// Source text with comments and the contents of string literals replaced by spaces. Quotes and newlines stay, so a
+/// literal still reads as a literal and line numbers do not change.
+struct Blanking {
+    private let text: [Unicode.Scalar]
+    private var index = 0
+    private var out = String.UnicodeScalarView()
+
+    static func code(_ source: String) -> String {
+        var scanner = Blanking(text: Array(source.unicodeScalars))
+        scanner.run()
+        return String(scanner.out)
+    }
+
+    private func at(_ offset: Int) -> Unicode.Scalar? {
+        index + offset < text.count ? text[index + offset] : nil
+    }
+
+    private mutating func keep(_ count: Int = 1) {
+        for _ in 0 ..< count where index < text.count {
+            out.append(text[index])
+            index += 1
+        }
+    }
+
+    private mutating func blank(_ count: Int = 1) {
+        for _ in 0 ..< count where index < text.count {
+            out.append(text[index] == "\n" ? "\n" : " ")
+            index += 1
+        }
+    }
+
+    private mutating func run() {
+        while index < text.count {
+            if at(0) == "/", at(1) == "/" {
+                while index < text.count, text[index] != "\n" {
+                    blank()
+                }
+            } else if at(0) == "/", at(1) == "*" {
+                blockComment()
+            } else if at(0) == "\"" || (at(0) == "#" && (at(1) == "\"" || at(1) == "#")) {
+                stringLiteral()
+            } else {
+                keep()
+            }
+        }
+    }
+
+    private mutating func blockComment() {
+        var depth = 0
+        repeat {
+            if at(0) == "/", at(1) == "*" {
+                depth += 1
+                blank(2)
+            } else if at(0) == "*", at(1) == "/" {
+                depth -= 1
+                blank(2)
+            } else {
+                blank()
+            }
+        } while depth > 0 && index < text.count
+    }
+
+    private mutating func stringLiteral() {
+        var hashes = 0
+        while at(0) == "#" {
+            hashes += 1
+            keep()
+        }
+        let multiline = at(0) == "\"" && at(1) == "\"" && at(2) == "\""
+        let quotes = multiline ? 3 : 1
+        keep(quotes)
+        while index < text.count {
+            if hashes == 0, at(0) == "\\" {
+                blank(2)
+            } else if closes(multiline: multiline, hashes: hashes) {
+                keep(quotes + hashes)
+                return
+            } else if !multiline, at(0) == "\n" {
+                return
+            } else {
+                blank()
+            }
+        }
+    }
+
+    private func closes(multiline: Bool, hashes: Int) -> Bool {
+        let quotes = multiline ? 3 : 1
+        return (0 ..< quotes).allSatisfy { at($0) == "\"" } && (0 ..< hashes).allSatisfy { at(quotes + $0) == "#" }
+    }
+}
+
 enum SQLCheck {
     static let sources = "Packages/SightStore/Sources"
     static let fixtures = ["Scripts/fixtures/sql-violations.swift", "Scripts/fixtures/StoreSQL-violations.swift"]
 
     static func pattern(_ text: String) -> NSRegularExpression? {
-        try? NSRegularExpression(pattern: text)
+        try? NSRegularExpression(pattern: text, options: [.anchorsMatchLines])
     }
 
-    static let sqlArgument = pattern(#"\bsql:(?!\s*StoreSQL\.)"#)
-    static let builderAPI = pattern(#"\bliteral:|\bSQL\(|\bSQLRequest\b|\bSQLLiteral\b|\bSQLInterpolation\b"#)
-    static let declaresStoreSQL = pattern(#"\b(?:extension|enum|struct|class)\s+StoreSQL\b"#)
-    static let interpolation = pattern(##"\\#*\("##)
-    static let builtInCode = pattern(#"\+|\bfunc\b|\bvar\b"#)
+    static let sqlLabel = pattern(#"\bsql\s*:"#)
+    static let allowedArgument = pattern(#"\A\s*StoreSQL\.[A-Za-z_][A-Za-z0-9_]*\s*[,)]"#)
+    static let builderAPI = pattern(#"\bliteral\s*:|\bSQL\s*\(|\bSQLRequest\b|\bSQLLiteral\b|\bSQLInterpolation\b"#)
+    static let sqliteDirect = pattern(#"\bsqlite3_"#)
+    static let declaresStoreSQL = pattern(#"\b(?:extension|enum|struct|class|actor)\s+StoreSQL\b"#)
 
-    static func matches(_ pattern: NSRegularExpression?, _ text: String) -> Bool {
-        pattern?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    /// The lines a StoreSQL file may have, outside a multi-line string.
+    static let storeSQLLines = [
+        #"^\s*$"#,
+        #"^\s*//.*$"#,
+        #"^\s*(?:enum|extension)\s+StoreSQL\s*\{\s*$"#,
+        #"^\s*\}\s*$"#,
+        #"^\s*static\s+let\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*"(?:[^"\\]|\\[^(#])*"\s*$"#,
+    ].compactMap { pattern($0) }
+    static let blockOpening = pattern(#"^\s*static\s+let\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*"""\s*$"#)
+    static let blockClosing = pattern(#"^\s*"""\s*$"#)
+    static let interpolation = pattern(##"\\#*\("##)
+
+    static func matches(_ pattern: NSRegularExpression?, _ text: some StringProtocol) -> Bool {
+        let text = String(text)
+        return pattern?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     static func isStoreSQLFile(_ path: String) -> Bool {
         URL(filePath: path).lastPathComponent.hasPrefix("StoreSQL")
     }
 
-    /// The rules' findings in one file. Text inside a triple-quoted string is SQL, not code.
-    static func findings(in source: String, isStoreSQL: Bool) -> Set<Finding> {
+    static func lineNumber(of offset: Int, in text: NSString) -> Int {
+        text.substring(to: offset).count(where: { $0 == "\n" }) + 1
+    }
+
+    /// The rules' findings in a file of the store other than StoreSQL.
+    static func storeFindings(in source: String) -> Set<Finding> {
+        let code = Blanking.code(source)
+        let text = code as NSString
         var found: Set<Finding> = []
-        var inString = false
-        for (offset, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let text = String(line)
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
-            let quotes = text.components(separatedBy: "\"\"\"").count - 1
-            let wasInString = inString
-            if quotes % 2 == 1 {
-                inString.toggle()
+        for match in sqlLabel?.matches(in: code, range: NSRange(location: 0, length: text.length)) ?? [] {
+            let rest = text.substring(from: match.range.location + match.range.length)
+            if !matches(allowedArgument, rest) {
+                found.insert(Finding(line: lineNumber(of: match.range.location, in: text), rule: .notFromStoreSQL))
             }
-            if trimmed.hasPrefix("//") {
-                continue
-            }
-            let number = offset + 1
-            if isStoreSQL {
-                if matches(interpolation, text) || (!wasInString && quotes == 0 && matches(builtInCode, code(text))) {
-                    found.insert(Finding(line: number, rule: .storeSQLBuilt))
-                }
-                continue
-            }
-            if matches(sqlArgument, text) {
-                found.insert(Finding(line: number, rule: .notFromStoreSQL))
-            }
-            if matches(builderAPI, text) {
-                found.insert(Finding(line: number, rule: .builderAPI))
-            }
-            if matches(declaresStoreSQL, text) {
-                found.insert(Finding(line: number, rule: .storeSQLElsewhere))
+        }
+        let rules = [
+            (Rule.builderAPI, builderAPI),
+            (.sqliteDirect, sqliteDirect),
+            (.storeSQLElsewhere, declaresStoreSQL),
+        ]
+        for (rule, pattern) in rules {
+            for match in pattern?.matches(in: code, range: NSRange(location: 0, length: text.length)) ?? [] {
+                found.insert(Finding(line: lineNumber(of: match.range.location, in: text), rule: rule))
             }
         }
         return found
     }
 
-    /// A line without its single-line string literals and trailing comment, so a `+` in either is not code.
-    static func code(_ line: String) -> String {
-        var result = ""
-        var inString = false
-        var previous: Character = " "
-        for character in line {
-            if !inString, character == "/", previous == "/" {
-                result.removeLast()
-                break
+    /// The findings in a StoreSQL file: every line must be one the file may have.
+    static func storeSQLFindings(in source: String) -> Set<Finding> {
+        var found: Set<Finding> = []
+        var inBlock = false
+        for (offset, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let number = offset + 1
+            let allowed: Bool
+            if inBlock {
+                if line.contains("\"\"\"") {
+                    inBlock = false
+                    allowed = matches(blockClosing, line)
+                } else {
+                    allowed = !matches(interpolation, line)
+                }
+            } else if matches(blockOpening, line) {
+                inBlock = true
+                allowed = true
+            } else {
+                allowed = storeSQLLines.contains { matches($0, line) }
             }
-            if character == "\"", previous != "\\" {
-                inString.toggle()
-            } else if !inString {
-                result.append(character)
+            if !allowed {
+                found.insert(Finding(line: number, rule: .storeSQLBuilt))
             }
-            previous = character
         }
-        return result
+        return found
+    }
+
+    static func findings(in source: String, path: String) -> Set<Finding> {
+        isStoreSQLFile(path) ? storeSQLFindings(in: source) : storeFindings(in: source)
     }
 
     static func expectations(in source: String) -> Set<Finding> {
@@ -144,7 +257,7 @@ enum SQLCheck {
                 continue
             }
             let expected = expectations(in: source)
-            let found = findings(in: source, isStoreSQL: isStoreSQLFile(fixture))
+            let found = findings(in: source, path: fixture)
             seen.formUnion(expected.map(\.rule))
             for missed in expected.subtracting(found).sorted() {
                 problems
@@ -177,7 +290,7 @@ enum SQLCheck {
                 problems.append("\(path): error: could not read the file")
                 continue
             }
-            for finding in findings(in: source, isStoreSQL: isStoreSQLFile(path)).sorted() {
+            for finding in findings(in: source, path: path).sorted() {
                 problems.append("\(path):\(finding.line): error: \(finding.rule.message)")
             }
         }

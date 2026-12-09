@@ -75,11 +75,15 @@ enum ImportRules {
         Set(outsidePackages.values.flatMap { $0.flatMap(\.modules) })
     }
 
-    /// Folders outside Packages/ with their own rule, checked once they exist.
-    /// The network filter links only these packages (architecture §3).
-    static let folderRules: [(path: String, sightImports: Set<String>)] = [
-        ("Extensions/NetworkFilter", ["SightCore", "SightIPC", "SightActorsCore", "SightNet", "SightPolicy"]),
+    /// Folders outside Packages/ with their own rule, checked once they exist. None may import a third-party module:
+    /// GRDB stays inside SightStore, and root code is our code only (hard rule 9).
+    static let folderRules: [(path: String, allowed: ImportCheck.Allowed)] = [
+        ("Extensions/NetworkFilter", .init(sight: filterImports, interface: [], outside: [])),
+        ("App", .init(sight: Set(sightImports.keys), interface: uiFrameworks, outside: [])),
+        ("Helper", .init(sight: Set(sightImports.keys), interface: uiFrameworks, outside: [])),
     ]
+    /// The Sight modules the network filter may link (architecture §3).
+    static let filterImports: Set<String> = ["SightCore", "SightIPC", "SightActorsCore", "SightNet", "SightPolicy"]
 }
 
 /// What the check needs from a package manifest.
@@ -155,8 +159,7 @@ enum ImportCheck {
             let folder = root.appending(path: rule.path)
             guard FileManager.default.fileExists(atPath: folder.path) else { continue }
             for file in swiftFiles(in: folder) {
-                let allowed = Allowed(sight: rule.sightImports, interface: [], outside: [])
-                violations += checkImports(in: file, root: root, owner: rule.path, allowed: allowed)
+                violations += checkImports(in: file, root: root, owner: rule.path, allowed: rule.allowed)
             }
         }
         return violations.sorted()
