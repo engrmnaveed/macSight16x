@@ -6,8 +6,8 @@ import SightCore
 import Synchronization
 import Testing
 
-/// The battery source in a sampler, on the test's clock: what the sampler's second pass (M1-20) gives a source that
-/// reported its coverage once. Power source snapshots are the fixtures'; nothing reads this Mac.
+/// The battery and power sources in a sampler, on the test's clock: what the sampler's second pass (M1-20) gives a
+/// source that reported its coverage once. Power source snapshots are the fixtures'; nothing reads this Mac.
 @Suite(.timeLimit(.minutes(1)))
 struct BatterySamplerTests {
     static let battery = BatteryMetric.source
@@ -18,6 +18,98 @@ struct BatterySamplerTests {
             coverage: BatteryCoverage.coverage(of: BatteryFixtures.battery(fixture)),
             rule: PowerSourcesRead.rule
         )
+    }
+
+    /// What every Mac gives, which a source reports when its first request could not look.
+    static func promised(_ id: MetricSourceID) -> SourceCapabilities {
+        SourceCapabilities(
+            coverage: id == battery ? BatteryCoverage.promised : PowerCoverage.promised,
+            rule: PowerSourcesRead.rule
+        )
+    }
+
+    /// A metric the fixture's snapshot gives that `promised` leaves out.
+    static func beyondPromised(_ id: MetricSourceID) -> MetricID {
+        MetricID(id == battery ? BatteryMetric.current : PowerMetric.adapterRating)
+    }
+
+    /// What a source reports when its request can look at `snapshot`.
+    static func answer(of id: MetricSourceID, to snapshot: PowerSourcesSnapshot) async -> SourceCapabilities {
+        let reads = PowerSourcesRead(read: { snapshot }, pause: .zero)
+        return id == battery ? await BatterySource(reads: reads).capabilities() : await PowerSource(reads: reads)
+            .capabilities()
+    }
+
+    static func samples(_ updates: [VitalsUpdate]) -> [MetricSample] {
+        updates.compactMap { update in
+            guard case let .sampled(sample) = update else { return nil }
+            return sample
+        }
+    }
+
+    @Test func `a request refused behind a slow first read is put right by the next read, without a restart`(
+    ) async {
+        // The two sources share one reader, as in the app. The first read of the power sources is slow but works:
+        // it holds the reader until the test lets it go.
+        let stuck = StuckRead()
+        let snapshot = BatteryFixtures.snapshot([BatteryFixtures.charging])
+        let reads = PowerSourcesRead(read: {
+            if stuck.begun == 0 {
+                stuck.block()
+            }
+            return snapshot
+        }, pause: .zero, reader: OffPoolReader(label: "test", patience: .seconds(3600)))
+        var run = await SamplerRun.start(
+            [BatterySource(reads: reads), PowerSource(reads: reads)],
+            watched: [Self.battery, PowerMetric.source]
+        )
+
+        // Both sources are asked at once. Whichever asked first holds the reader with the slow read. The other's
+        // request waits behind it, and is refused once the read ahead is overdue, as after the reader's second of
+        // patience. It learns nothing, so it reports what every Mac gives, and its first read fails.
+        await stuck.untilStarted()
+        while !Task.isCancelled, reads.reader.waitingCallers == 0 {
+            await Task.yield()
+        }
+        reads.reader.expireCurrentRead()
+        let refusal = await run.next(2)
+        guard case let .capabilitiesChanged(refused, _)? = refusal.first else {
+            Issue.record("No source reported its capabilities once its request was refused")
+            stuck.release()
+            await run.stop()
+            return
+        }
+        let held: MetricSourceID = refused == Self.battery ? PowerMetric.source : Self.battery
+        #expect(refusal == [
+            .capabilitiesChanged(refused, Self.promised(refused)),
+            .missed(refused, VitalsSamplerTests.gap(run.clock, 0, 5, .sourceFailed)),
+        ])
+
+        // The slow read returns, and the source that made it reports all that the snapshot shows.
+        stuck.release()
+        let answered = await run.next(2)
+        #expect(await answered.first == .capabilitiesChanged(held, Self.answer(of: held, to: snapshot)))
+        #expect(Self.samples(answered).map(\.source) == [held])
+
+        // Nothing asks the refused source again before the minute, so it keeps what every Mac gives until its next
+        // read. That read shows more: the source says its coverage changed, the sampler asks again, and the full
+        // table is published.
+        #expect(await run.sampler.capabilities(of: refused) == Self.promised(refused))
+        await run.clock.waitForSleepers(until: [5])
+        run.clock.advance(to: 5)
+        let full = await Self.answer(of: refused, to: snapshot)
+        let atFive = await run.next(3)
+        #expect(atFive.contains(.capabilitiesChanged(refused, full)))
+        let first = Self.samples(atFive).first { $0.source == refused }
+        #expect(first != nil && first?.readings[Self.beyondPromised(refused)] == nil)
+
+        // From the next read on, its readings are those of the full table.
+        await run.clock.waitForSleepers(until: [10])
+        run.clock.advance(to: 10)
+        let next = await Self.samples(run.next(2)).first { $0.source == refused }
+        #expect(next?.readings[Self.beyondPromised(refused)] != nil)
+        #expect(next.map { full.contradictions(in: $0.readings).isEmpty } == true)
+        await run.stop()
     }
 
     @Test func `a key the battery publishes later is covered and read without a restart`() async {

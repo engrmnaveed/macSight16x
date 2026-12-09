@@ -111,9 +111,13 @@ public actor NetworkSource: MetricSource {
         kindsRefresh != nil
     }
 
-    /// Waits until a request to System Configuration that is under way has been answered. For tests.
+    /// Waits until a request to System Configuration that is under way has ended, or until the caller is cancelled,
+    /// as when a test's time limit is reached: a request that never ends then fails the test instead of keeping the
+    /// test process from ever ending. For tests.
     func waitForKinds() async {
-        await kindsRefresh?.value
+        while kindsRefresh != nil, !Task.isCancelled {
+            await Task.yield()
+        }
     }
 
     /// Each present interface's kind, after forgetting interfaces that went away, so that a name that comes back is

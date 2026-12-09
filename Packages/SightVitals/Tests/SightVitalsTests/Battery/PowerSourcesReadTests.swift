@@ -58,7 +58,7 @@ struct PowerSourcesReadTests {
 
         // A caller in line when the read becomes overdue is let go; one that comes after is refused at once.
         let waiting = Task { await read.untilAnswered() }
-        while read.reader.waitingCallers == 0 {
+        while !Task.isCancelled, read.reader.waitingCallers == 0 {
             await Task.yield()
         }
         read.reader.expireCurrentRead()
@@ -90,7 +90,7 @@ struct PowerSourcesReadTests {
         behind ahead: Int
     ) async -> Task<PowerSourcesRead.Attempt, Never> {
         let task = Task { await read.attempt() }
-        while read.reader.waitingCallers == ahead {
+        while !Task.isCancelled, read.reader.waitingCallers == ahead {
             await Task.yield()
         }
         return task
