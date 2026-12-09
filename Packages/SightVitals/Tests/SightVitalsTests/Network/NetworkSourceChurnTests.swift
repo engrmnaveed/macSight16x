@@ -6,6 +6,7 @@ import SightCore
 import Testing
 
 /// The network source as interfaces come and go, and as System Configuration's answers change.
+@Suite(.timeLimit(.minutes(1)))
 struct NetworkSourceChurnTests {
     typealias Fixture = NetworkFixtures
     typealias Readers = NetworkSourceReadersTests

@@ -9,6 +9,7 @@ Each source in `Packages/SightVitals` reads one part of the Mac through the samp
 | `network` | M1-04 | Bytes and rates per interface and in total; connectivity | [network.md](network.md) |
 | `disk.space`, `disk.io` | M1-05 | Space per volume; read and write rates per drive and in total | [disk.md](disk.md) |
 | `battery`, `power` | M1-06 | The internal battery; power supply, the adapter's rating, Low Power Mode, a UPS | [battery.md](battery.md) |
+| — (`ProcessSampler`) | M1-08 | CPU, memory, disk and energy of each of the person's own processes, grouped by app; not a source (decision #28) | [processes.md](processes.md) |
 
 Temperatures, fans, power rails and the GPU (M1-07) are not built yet.
 
@@ -41,6 +42,11 @@ These were settled when the first five sources were reviewed together (`../../de
 12. Names the system reports (a volume, an interface, a UPS) are observed data: they are carried as observed strings and print redacted. Addresses are facts kept apart from metrics, and print redacted too.
 13. Nothing that identifies the Mac a figure was measured on goes into fixtures, notes or commit messages: no serial numbers, UUIDs, addresses, or host, user, volume or network names. Figures are given as shares where an absolute figure would say more than it needs to.
 
+**Coverage that changes while running**
+
+14. A source reports its coverage when it is asked, and holds its readings to the table it last reported: a key that appears later is left out until the source has been asked again. A source whose coverage can change keeps the `SourceRequests` the sampler hands it in `connect(_:)` and calls `capabilitiesChanged()` when a read shows more than its table (`../architecture.md` §6.1). It declares `connect(_:)` as `async`. The sampler drops any reading the applied table does not allow, but a source does not lean on that: its own tests still run its readings through `contradictions(in:)`.
+15. What a single look cannot settle is left to the reads. The sampler asks a source whose last read failed for its capabilities every minute, so `capabilities()` must not conclude from one odd look what `sample(context:)` would count as one failed read: no battery in one snapshot once a battery was seen, or no power source information at all once a request in this run has looked and found the source available ([battery.md](battery.md) §1). A run begins for a source when the sampler connects it.
+
 ## Left out until a decision
 
 The project has not yet decided whether Sight may read undocumented, read-only interfaces (spike S2, report §7). Until it does, these are not read, and the screens that would show them show nothing:
@@ -63,3 +69,12 @@ Measured while building the sources, on macOS 27.2 and Apple silicon. Each is a 
 - **A CPU idle tick counter can step backwards without a reset.** It is rare (seen only in back-to-back reads, never at one read a second), and a step can be as large as a hundred ticks. ([cpu.md](cpu.md))
 - **Listing volumes with `mountedVolumeURLs` and `.skipHiddenVolumes` reads each browseable volume's root,** so it can wait on a dead network share. The kernel's mount table (`getfsstat` with `MNT_NOWAIT`) does not. ([disk.md](disk.md))
 - **System tools need care as a yardstick.** `top` takes over a second for its first sample, so a comparison follows the tool's own lines, not a clock; `iostat`'s "MB" is 1,048,576 bytes. ([cpu.md](cpu.md), [disk.md](disk.md))
+- **An ordinary process may measure only its own account's processes.** For root's and the system accounts', `proc_pid_rusage` and `proc_pidinfo` (task and full process info) refuse with `EPERM`; the short process info and `proc_pidpath` still answer. On a quiet Mac those processes held about half of the CPU in use, including `kernel_task`, `WindowServer` and `fseventsd`. ([processes.md](processes.md))
+- **`proc_pid_rusage` gives CPU times in Mach time units**, 125/3 ns each on Apple silicon; the header gives no unit. Its disk write counter counts a write when the process makes it, its read counter only reads that reach storage. ([processes.md](processes.md))
+- **`top`'s second sample covers less time than it reports**: a busy loop read 85.8% there and 99.6% from the third sample on. A comparison with `top` uses its third sample. ([processes.md](processes.md))
+- **The CPU tick counters fall short of the wall clock.** Summed over every core, `host_processor_info`'s ticks were fewer than 100 a second a core in every 2-second interval measured: by up to 0.006 of a core a core on a quiet Mac and 0.017 under a load that switched every 10 ms. Why is not known. A figure that compares ticks with an exact time reads low by that much. ([processes.md](processes.md) §4.3)
+
+## To verify on the test Mac
+
+- **Waking from sleep is seen as a late wakeup** (M1-20). After a wakeup that comes more than five seconds late, the sampler asks every source again what it can tell (`../architecture.md` §6.2). The reasoning is that the app's clock, `ContinuousClock`, keeps counting while the Mac sleeps, so the wakeup that fell due during the sleep arrives late by about the length of the sleep. This is tested on a manual clock only: the Mac the sampler was built on is never put to sleep. **Verify** by letting the test Mac sleep for a minute while Sight runs: the vitals log should carry one line saying how late the wakeup came and that every source is asked, each source should have a `notRunning` gap over the sleep, and a source whose answer is different after the sleep should publish new capabilities without a restart. Keep a source other than battery and power being read, so the sampler's planned wakeup is seconds away rather than a minute (`../architecture.md` §6.2 says why). A sleep shorter than five seconds should log nothing.
+- **App Nap** (M1-20). Sight is a menu bar app, and nothing in it turns App Nap off, so the system may defer its timers while it has no window on screen. A wakeup deferred by more than five seconds looks to the sampler like a sleep, and each one makes it ask every source again: a cost the measurements in `../architecture.md` §6.5 cannot show, since they ran in a test process, not in the app. **Verify** on a real Mac with the app built: leave it in the menu bar with no window open for ten minutes and count the lines in the vitals log that say a wakeup came late. If there are any, the project decides whether the app should keep App Nap off while it samples, or the rule should change. No code changes before then.

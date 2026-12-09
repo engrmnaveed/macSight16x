@@ -88,6 +88,8 @@ Activity Monitor does not show free memory, so free follows `vm_stat`, whose "Pa
 
 The documented route is the dispatch memory-pressure source. It reports **changes** only: the header says the condition "has returned to normal", "has changed to warning", "has changed to critical". No public header or Apple document gives the level at the moment the source starts, so `memory.pressure` is `.unknown(.notReported)` until the level first changes after the source is made. On a Mac that stays at normal, that can be for as long as the app runs (§6, §7).
 
+**No coverage word of its own** (settled with M1-20). `memory.pressure` stays `exact` with a reading that is unknown until the first change: a new `Coverage` word for "exact only after its first change" would add to the vocabulary every provider and screen shares (`../architecture.md` §16.4) for one metric that already tells the truth without it. Reopen this only if a second metric needs the same word; if the level becomes readable at any moment (§6), the question goes away.
+
 - The watcher lives as long as the `MemorySource`. Its handler runs on a shared utility queue and only stores the level under a lock; a read takes the latest level.
 - A source joins every event since its handler last ran into one mask. A mask with more than one level means the level changed more than once and the order is lost: the level is unknown until the next event. Never the worse of the two, never the last bit.
 

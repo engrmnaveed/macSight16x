@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Asking the sources what they can tell: when a run starts, and again whenever the answer may have changed
+/// (docs/engineering/architecture.md §6.2).
+///
+/// Every request is made by the run, in a task of its own, and is counted in `capabilityAsks`: whatever asks for it,
+/// at most one request to a source is under way and one more remembered, and a source is asked at most once in any
+/// whole second of the run. A request has no deadline of its own yet (M1-17).
+extension VitalsSampler {
+    // MARK: - While a run lasts
+
+    /// Opens a run's line for the sources' requests, and notes every source to be asked.
+    func beginAsking() -> SourceRequestLine {
+        let line = SourceRequestLine()
+        requestLine = line
+        connected = []
+        capabilityAsks = CapabilityAsks()
+        askEverySource()
+        return line
+    }
+
+    /// Stops asking, as soon as the run is cancelled: whatever a source still asks through the run's line does
+    /// nothing, an answer still to come is not applied, and every caller waiting for an answer returns.
+    func stopAsking() {
+        requestLine?.close()
+        requestLine = nil
+        let waiting = answerWaiters.values.map(\.continuation)
+        answerWaiters = [:]
+        for continuation in waiting {
+            continuation.resume()
+        }
+    }
+
+    /// Notes every source to be asked again at the run loop's next pass.
+    func askEverySource() {
+        for id in order {
+            capabilityAsks.want(id)
+        }
+    }
+
+    /// Starts a request to each source that is waiting to be asked and may be asked now, each in its own task of the
+    /// run, so a source that never answers holds only itself. A source's first request of a run is preceded by
+    /// `connect(_:)`.
+    func startAsks(at now: Duration, in group: inout DiscardingTaskGroup) {
+        capabilityAsks.recheck(at: now)
+        guard let requestLine else { return }
+        for id in capabilityAsks.start(at: now) {
+            guard let source = sources[id] else {
+                capabilityAsks.finished(id)
+                continue
+            }
+            let ask = nextAsk()
+            let isFirst = connected.insert(id).inserted
+            let requests = SourceRequests(of: id, on: requestLine)
+            group.addTask {
+                if isFirst {
+                    await source.connect(requests)
+                }
+                let capabilities = await source.capabilities()
+                await self.answered(id, ask: ask, with: capabilities, isFirst: isFirst, on: requestLine)
+            }
+        }
+    }
+
+    private func answered(
+        _ id: MetricSourceID,
+        ask: Int,
+        with capabilities: SourceCapabilities,
+        isFirst: Bool,
+        on line: SourceRequestLine
+    ) {
+        capabilityAsks.finished(id)
+        // An answer that comes once the run has been stopped is not applied: nothing more is published for a run
+        // that is ending.
+        guard !Task.isCancelled, requestLine === line else { return }
+        // A run's first answer counts from the start, so the source's first read is at once, however long it took
+        // to answer. A later answer takes effect from now.
+        apply(capabilities, to: id, ask: ask, at: isFirst ? .zero : elapsed())
+        resumeAnswered()
+        wakeIfSooner()
+    }
+
+    /// Acts on the sources' requests as they arrive, until the run is cancelled or its line is closed.
+    func serveRequests(on line: SourceRequestLine) async {
+        for await _ in line.arrivals {
+            let changed = line.takeCapabilitiesChanged()
+            for id in order where changed.contains(id) {
+                capabilityAsks.want(id)
+            }
+            wakeIfSooner()
+        }
+    }
+
+    // MARK: - At any time
+
+    /// Asks a source again what it can tell, and reads it or stops reading it to match. Returns once a request made
+    /// after this call has been answered and its answer applied, or once the run has stopped, or once the caller is
+    /// cancelled.
+    ///
+    /// The request is one of the run's, so it counts toward the limit of one under way and one more remembered: if
+    /// a request to the source is under way, the answer comes from the one that follows it. Outside a run nothing is
+    /// asked and the call returns at once: requests are tasks of a run, and a run asks every source when it starts.
+    public func refreshCapabilities(of id: MetricSourceID) async {
+        guard sources[id] != nil else { return }
+        await askAndWait([id])
+    }
+
+    /// Asks every source again what it can tell, as `refreshCapabilities(of:)` does for one. Each answer is applied
+    /// as it arrives; the call returns once every source has answered, or once the run has stopped, or once the
+    /// caller is cancelled, so a source that never answers holds back no other source's answer. The sampler asks on
+    /// its own when a run starts, after a late wakeup, when a source says its capabilities changed, and at a slow
+    /// rate while a source is unavailable or failing; this is for a caller that knows of a change the sampler cannot
+    /// see.
+    public func refreshCapabilities() async {
+        await askAndWait(order)
+    }
+
+    /// Notes a request to each source, and waits as the refresh calls say.
+    private func askAndWait(_ ids: [MetricSourceID]) async {
+        guard requestLine != nil else { return }
+        var wanted: [MetricSourceID: Int] = [:]
+        for id in ids {
+            wanted[id] = capabilityAsks.want(id)
+        }
+        wakeIfSooner()
+        let key = nextAnswerWaiter
+        nextAnswerWaiter += 1
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                if Task.isCancelled || requestLine == nil || hasEnded(wanted) {
+                    continuation.resume()
+                } else {
+                    answerWaiters[key] = (wanted, continuation)
+                }
+            }
+        } onCancel: {
+            Task { await self.stopWaitingForAnswers(key) }
+        }
+    }
+
+    private func hasEnded(_ wanted: [MetricSourceID: Int]) -> Bool {
+        wanted.allSatisfy { capabilityAsks.hasEnded($0.value, to: $0.key) }
+    }
+
+    /// Lets every caller whose requests have all been answered go on.
+    private func resumeAnswered() {
+        let done = answerWaiters.filter { hasEnded($0.value.wanted) }
+        for key in done.keys {
+            answerWaiters.removeValue(forKey: key)?.continuation.resume()
+        }
+    }
+
+    private func stopWaitingForAnswers(_ key: Int) {
+        answerWaiters.removeValue(forKey: key)?.continuation.resume()
+    }
+}

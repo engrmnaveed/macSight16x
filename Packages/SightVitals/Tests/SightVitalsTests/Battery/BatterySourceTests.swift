@@ -46,6 +46,44 @@ struct BatterySourceTests {
         #expect(readings[MetricID(BatteryMetric.voltage)] == nil)
     }
 
+    @Test func `a key that appears later makes the source ask to be asked again, and is given once it has been`(
+    ) async throws {
+        let source = Self.source(ScriptedPowerSources(
+            BatteryFixtures.snapshot([BatteryFixtures.full]),
+            BatteryFixtures.snapshot([BatteryFixtures.everyKey])
+        ))
+        let line = SourceRequestLine()
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: line))
+        let first = await source.capabilities()
+        #expect(first.coverage(of: BatteryMetric.voltage) == .unavailable)
+        #expect(line.takeCapabilitiesChanged().isEmpty)
+
+        // The read shows a voltage the reported coverage leaves out: it is not given yet, and the source says so.
+        #expect(try await source.sample(context: Self.context)[MetricID(BatteryMetric.voltage)] == nil)
+        #expect(line.takeCapabilitiesChanged() == [BatteryMetric.source])
+
+        // Asked again, the source covers it, gives it, and has nothing more to say.
+        let second = await source.capabilities()
+        #expect(second.coverage(of: BatteryMetric.voltage) == .exact)
+        let readings = try await source.sample(context: Self.context)
+        #expect(readings[MetricID(BatteryMetric.voltage)] != nil)
+        #expect(second.contradictions(in: readings).isEmpty)
+        #expect(line.takeCapabilitiesChanged().isEmpty)
+    }
+
+    @Test func `a key that goes missing later is unknown, and the source asks for nothing`() async throws {
+        let source = Self.source(ScriptedPowerSources(
+            BatteryFixtures.snapshot([BatteryFixtures.everyKey]),
+            BatteryFixtures.snapshot([BatteryFixtures.full])
+        ))
+        let line = SourceRequestLine()
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: line))
+        #expect(await source.capabilities().coverage(of: BatteryMetric.voltage) == .exact)
+        let readings = try await source.sample(context: Self.context)
+        #expect(readings[MetricID(BatteryMetric.voltage)] == .unknown(.notReported))
+        #expect(line.takeCapabilitiesChanged().isEmpty)
+    }
+
     // MARK: - Failures
 
     @Test func `once a battery was reported, a read without one is a failed read, not a missing battery`() async {
@@ -101,6 +139,56 @@ struct BatterySourceTests {
         await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
             try await source.sample(context: Self.context)
         }
+    }
+
+    @Test func `once a battery was seen, a request that shows none decides nothing: the reads count`() async {
+        let source = Self.source(ScriptedPowerSources(
+            BatteryFixtures.snapshot([BatteryFixtures.full]),
+            BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
+        ))
+        let reported = await source.capabilities()
+        #expect(reported.isAvailable)
+        // Asked again in the middle of a glitch, as the sampler asks a failing source every minute.
+        await #expect(throws: SampleFailure.readFailed) {
+            try await source.sample(context: Self.context)
+        }
+        #expect(await source.capabilities() == reported)
+        // The request neither adds to the count of reads without a battery nor starts it again.
+        for _ in 2 ..< BatterySource.readsWithoutBatteryBeforeGone {
+            await #expect(throws: SampleFailure.readFailed) {
+                try await source.sample(context: Self.context)
+            }
+        }
+        await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
+            try await source.sample(context: Self.context)
+        }
+        // Once the reads have called the battery gone, a request says so.
+        #expect(await source.capabilities() == .unavailable(.hardwareAbsent))
+    }
+
+    @Test func `once this run has had the battery, a request that finds no power sources keeps the last answer`(
+    ) async {
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([BatteryFixtures.full]), nil))
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: SourceRequestLine()))
+        let reported = await source.capabilities()
+        #expect(reported.isAvailable)
+        // From now on no attempt finds any power source information: like one failed read, that proves nothing.
+        #expect(await source.capabilities() == reported)
+        // A new run has had no answer yet, so there the same request says the interface is missing.
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: SourceRequestLine()))
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    }
+
+    @Test func `a first request that could not look does not count, so the missing interface is still reported`(
+    ) async {
+        // No power source information at all, and the run's first request is cancelled before it can look, as one
+        // refused behind a stuck read would be.
+        let source = Self.source(ScriptedPowerSources(nil))
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: SourceRequestLine()))
+        let promised = SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule)
+        #expect(await inCancelledTask { await source.capabilities() } == promised)
+        // That table was not seen, so the next request that finds nothing says the interface is missing.
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
     }
 
     @Test func `the limit is long enough to outlast a glitch, at least a minute at the fastest rate`() {

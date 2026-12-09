@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightVitals
+
+/// Reports the capabilities and returns the readings the test sets, counts the requests for its capabilities, and
+/// keeps every `SourceRequests` it is handed. Its answers can take time on the test's clock.
+actor TableSource: MetricSource {
+    nonisolated let id: MetricSourceID
+    private let clock: ManualClock?
+    private var table: SourceCapabilities
+    private var readings: MetricReadings
+    /// How long each request for capabilities takes on the test's clock, from the given request on.
+    private var slowAsks: (from: Int, takes: Duration)?
+    private var failsReads = false
+    /// Why every read says the source cannot be read, or `nil` when reads work.
+    private var unavailableReads: SourceUnavailableReason?
+    /// Whether the source says its capabilities changed each time it is asked for them.
+    private var saysChangedWhenAsked = false
+    /// From which request on requests are held until the test lets them go, whether or not they are cancelled.
+    private var heldFrom: Int?
+    private var held: [CheckedContinuation<Void, Never>] = []
+    /// How long each read takes on the test's clock.
+    private var slowReads: Duration?
+
+    /// How many times the source has been asked what it can tell.
+    private(set) var asks = 0
+    private(set) var reads = 0
+    /// How many requests for capabilities are under way now, and the most there have been at once.
+    private(set) var asksUnderWay = 0
+    private(set) var mostAsksUnderWay = 0
+    /// Every value handed over by `connect(_:)`, oldest first.
+    private(set) var received: [SourceRequests] = []
+    /// For each run that asked this source: whether `connect(_:)` came before the run's first request.
+    private(set) var connectedBeforeAsked: [Bool] = []
+    private var asksAtLastConnect = 0
+
+    init(
+        _ id: MetricSourceID,
+        table: SourceCapabilities = StandIn.coverage(),
+        readings: MetricReadings = [StandIn.metric: .known(1)],
+        clock: ManualClock? = nil
+    ) {
+        self.id = id
+        self.table = table
+        self.readings = readings
+        self.clock = clock
+    }
+
+    func set(table: SourceCapabilities) {
+        self.table = table
+    }
+
+    func set(readings: MetricReadings) {
+        self.readings = readings
+    }
+
+    func setFailsReads(_ fails: Bool) {
+        failsReads = fails
+    }
+
+    /// Makes every read throw `unavailable` for `reason`, or work again when `reason` is `nil`.
+    func setReadsUnavailable(_ reason: SourceUnavailableReason?) {
+        unavailableReads = reason
+    }
+
+    /// Makes the source say its capabilities changed from inside every request for them, as a source whose
+    /// watcher fires on every look would.
+    func setSaysChangedWhenAsked(_ says: Bool) {
+        saysChangedWhenAsked = says
+    }
+
+    /// Makes every request for capabilities from the `first`-th on take `duration` on the test's clock. A cancelled
+    /// request answers at once.
+    func setAsks(from first: Int, take duration: Duration) {
+        slowAsks = (first, duration)
+    }
+
+    /// Holds every request for capabilities from the `first`-th on until `releaseAsks()`, cancelled or not, as a
+    /// call that never returns would hold it.
+    func setAsksHeld(from first: Int) {
+        heldFrom = first
+    }
+
+    /// Lets every held request answer, and holds no more.
+    func releaseAsks() {
+        heldFrom = nil
+        let waiting = held
+        held = []
+        for continuation in waiting {
+            continuation.resume()
+        }
+    }
+
+    /// Makes every read take `duration` on the test's clock. A cancelled read answers at once.
+    func setReads(take duration: Duration) {
+        slowReads = duration
+    }
+
+    func connect(_ requests: SourceRequests) async {
+        received.append(requests)
+        connectedBeforeAsked.append(false)
+        asksAtLastConnect = asks
+    }
+
+    func capabilities() async -> SourceCapabilities {
+        if asks == asksAtLastConnect, !connectedBeforeAsked.isEmpty {
+            // The first request since the source was last connected.
+            connectedBeforeAsked[connectedBeforeAsked.count - 1] = true
+        }
+        asks += 1
+        asksUnderWay += 1
+        mostAsksUnderWay = max(mostAsksUnderWay, asksUnderWay)
+        defer { asksUnderWay -= 1 }
+        if saysChangedWhenAsked {
+            received.last?.capabilitiesChanged()
+        }
+        // The answer is what the source could tell when it was asked, however long it takes to say so.
+        let answer = table
+        if let heldFrom, asks >= heldFrom {
+            await withCheckedContinuation { held.append($0) }
+        }
+        if let clock, let slowAsks, asks >= slowAsks.from {
+            try? await clock.sleep(until: clock.now.advanced(by: slowAsks.takes), tolerance: nil)
+        }
+        return answer
+    }
+
+    func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
+        reads += 1
+        if let unavailableReads {
+            throw .unavailable(unavailableReads)
+        }
+        guard !failsReads else { throw .readFailed }
+        let answer = readings
+        if let clock, let slowReads {
+            try? await clock.sleep(until: clock.now.advanced(by: slowReads), tolerance: nil)
+        }
+        return answer
+    }
+}

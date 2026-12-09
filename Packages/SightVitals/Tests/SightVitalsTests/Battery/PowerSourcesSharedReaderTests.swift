@@ -42,7 +42,7 @@ struct PowerSourcesSharedReaderTests {
         on reader: OffPoolReader
     ) async -> Task<MetricReadings, any Error> {
         let task = Task { try await battery.sample(context: Self.context) }
-        while reader.waitingCallers == 0 {
+        while !Task.isCancelled, reader.waitingCallers == 0 {
             await Task.yield()
         }
         return task
@@ -77,11 +77,11 @@ struct PowerSourcesSharedReaderTests {
         let held = Task { try await power.facts() }
         await stuck.untilStarted()
         let first = Task { try await battery.sample(context: Self.context) }
-        while reads.reader.waitingCallers == 0 {
+        while !Task.isCancelled, reads.reader.waitingCallers == 0 {
             await Task.yield()
         }
         let second = Task { try await power.sample(context: Self.context) }
-        while reads.reader.waitingCallers == 1 {
+        while !Task.isCancelled, reads.reader.waitingCallers == 1 {
             await Task.yield()
         }
         stuck.release()
@@ -162,7 +162,7 @@ struct PowerSourcesSharedReaderTests {
         let held = Task { try await power.sample(context: Self.context) }
         await stuck.untilStarted()
         let waiting = Task { await battery.capabilities() }
-        while reads.reader.waitingCallers == 0 {
+        while !Task.isCancelled, reads.reader.waitingCallers == 0 {
             await Task.yield()
         }
         reads.reader.expireCurrentRead()

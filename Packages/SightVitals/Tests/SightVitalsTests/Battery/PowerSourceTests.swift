@@ -48,6 +48,23 @@ struct PowerSourceTests {
         #expect(readings[MetricID(PowerMetric.adapterRating)] == nil)
     }
 
+    @Test func `an adapter that appears later makes the source ask to be asked again`() async throws {
+        let source = Self.source(ScriptedPowerSources(
+            BatteryFixtures.snapshot([], adapter: nil),
+            BatteryFixtures.snapshot([])
+        ))
+        let line = SourceRequestLine()
+        await source.connect(SourceRequests(of: PowerMetric.source, on: line))
+        #expect(await source.capabilities().coverage(of: PowerMetric.adapterRating) == .unavailable)
+        #expect(try await source.sample(context: Self.context)[MetricID(PowerMetric.adapterRating)] == nil)
+        #expect(line.takeCapabilitiesChanged() == [PowerMetric.source])
+
+        let second = await source.capabilities()
+        #expect(second.coverage(of: PowerMetric.adapterRating) == .exact)
+        #expect(try await source.sample(context: Self.context)[MetricID(PowerMetric.adapterRating)] == .known(65))
+        #expect(line.takeCapabilitiesChanged().isEmpty)
+    }
+
     @Test func `a first read that fails is tried again before the interface is called missing`() async {
         let script = ScriptedPowerSources(nil, BatteryFixtures.snapshot([]))
         #expect(await Self.source(script).capabilities().isAvailable)
@@ -67,6 +84,31 @@ struct PowerSourceTests {
         let source = Self.source(ScriptedPowerSources(nil))
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))
         #expect(await inCancelledTask { await source.capabilities() } == .unavailable(.interfaceMissing))
+    }
+
+    @Test func `once this run has had the source, a request that finds no power sources keeps the last answer`(
+    ) async {
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([BatteryFixtures.charging]), nil))
+        await source.connect(SourceRequests(of: PowerMetric.source, on: SourceRequestLine()))
+        let reported = await source.capabilities()
+        #expect(reported.isAvailable)
+        // From now on no attempt finds any power source information: like one failed read, that proves nothing.
+        #expect(await source.capabilities() == reported)
+        // A new run has had no answer yet, so there the same request says the interface is missing.
+        await source.connect(SourceRequests(of: PowerMetric.source, on: SourceRequestLine()))
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    }
+
+    @Test func `a first request that could not look does not count, so the missing interface is still reported`(
+    ) async {
+        // No power source information at all, and the run's first request is cancelled before it can look, as one
+        // refused behind a stuck read would be.
+        let source = Self.source(ScriptedPowerSources(nil))
+        await source.connect(SourceRequests(of: PowerMetric.source, on: SourceRequestLine()))
+        let promised = SourceCapabilities(coverage: PowerCoverage.promised, rule: PowerSourcesRead.rule)
+        #expect(await inCancelledTask { await source.capabilities() } == promised)
+        // That table was not seen, so the next request that finds nothing says the interface is missing.
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
     }
 
     @Test func `no power source information in every attempt is a missing interface, and reads fail`() async {
