@@ -7,7 +7,7 @@ import Testing
 
 @Suite("Same input, same answer")
 struct SameInputSameAnswerTests {
-    /// Every case in one table: agents, apps, macOS, a cut chain and a loop.
+    /// Every case in one table: agents, apps, macOS, a helper with a responsible process, a cut chain and a loop.
     static func everything() -> Tree {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
@@ -25,6 +25,9 @@ struct SameInputSameAnswerTests {
         tree.add(810, at: 40, parent: Tree.key(811, at: 40), .posixShell)
         tree.add(811, at: 40, parent: Tree.key(810, at: 40), .posixShell)
         tree.add(320, at: 41, parent: Tree.launchd, .unreadable)
+        let assistant = tree.add(470, at: 2, parent: Tree.launchd, .assistant)
+        let fetcher = tree.add(471, at: 3, parent: Tree.launchd, .assistantFetcher, responsible: assistant)
+        tree.add(472, at: 4, parent: fetcher, .curl)
         return tree
     }
 
@@ -60,9 +63,11 @@ struct SameInputSameAnswerTests {
             _ = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &memory)
         }
 
-        // The terminal shell, the editor, its git, the daemon, the cut curl, the loop and the unreadable
-        // process have no session; the agent, its four descendants and the editor's agent do.
-        #expect(memory.count == 7)
+        // The agent, its four descendants, the editor's agent and the assistant are in sessions. The terminal
+        // shell, the editor, its git, the daemon, the cut curl, the loop and the unreadable process are not.
+        // Nor is the fetcher's session remembered, since it came through its responsible process, so the
+        // fetcher's own child is in no session.
+        #expect(memory.count == 8)
     }
 }
 

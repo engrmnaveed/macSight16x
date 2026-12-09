@@ -45,8 +45,9 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
             let hop = self.walk(from: responsible.record, linkLimit: responsible.linkLimit, in: table, memory: &memory)
             if let found = settle(hop, memory: &memory) {
                 // Not remembered for this process: what the system holds responsible is not a parent link.
-                let link: AttributionLink = found
-                    .link == .remembered ? .remembered : .responsibleProcess(responsible.key)
+                let link = found.link == .remembered
+                    ? AttributionLink.remembered
+                    : .responsibleProcess(responsible.key)
                 return Attribution(process: key, actor: .session(found.root), link: link, walkEnd: walk.end)
             }
         }
@@ -217,15 +218,14 @@ extension LineageResolver {
         return match
     }
 
-    /// The process the system holds responsible for this one, if it may be followed: known, not the process
-    /// itself, started before it, in the table, and with a link of the budget left for the hop.
+    /// The process the system holds responsible for this one, if it may be followed: known, started before
+    /// it (so never the process itself), in the table, and with a link of the budget left for the hop.
     func responsibleProcess(
         of record: ObservedProcess,
         after walk: Walk,
         in table: some ProcessTable
     ) -> ResponsibleProcess? {
         guard case let .known(key) = record.responsible,
-              key != record.key,
               table.started(key, before: record.key),
               let responsible = table.process(key)
         else { return nil }
