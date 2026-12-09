@@ -42,11 +42,13 @@ extension MetricsStore: VitalsHistoryProvider {
         }
     }
 
-    /// The time up to which history has been recorded, or `nil` when nothing has been.
+    /// The time up to which history has been recorded, on the wall clock and on a whole minute, or `nil` when nothing
+    /// has been.
     public nonisolated func recordedThrough() async throws(HistoryReadError) -> Date? {
         try await read { connection in
             let reached = try HistoryReader.reached(in: connection)
-            return reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + reached.skew) }
+            let shift = HistoryReader.shift(reached.skew, for: .minute)
+            return reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + shift) }
         }
     }
 

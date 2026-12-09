@@ -40,6 +40,9 @@ struct SkewedReadTests {
         #expect(new.buckets.map(\.start) == old.buckets.map { $0.start.addingTimeInterval(shift) })
         #expect(new.buckets.map(\.content) == old.buckets.map(\.content), "the same values, a whole bucket on")
         #expect(old.buckets.allSatisfy { $0.summary != nil })
+        let recorded = try #require(try await fixture.store.recordedThrough())
+        #expect(new.recordedThrough == recorded, "the same as recordedThrough() at every resolution")
+        #expect(recorded.timeIntervalSince1970.truncatingRemainder(dividingBy: 60) == 0, "on a whole minute")
     }
 
     /// At a jump, the readings since the last pull carry the old time and are dropped. That stretch reads as unknown
