@@ -138,6 +138,28 @@ struct SourceFactsTests {
         }
     }
 
+    /// Whether values of a type can be encoded.
+    static func isEncodable(_ type: Any.Type) -> Bool {
+        type is any Encodable.Type
+    }
+
+    @Test func `facts decode, as demo mode loads them, and need not encode: the sampler's lists do not`() throws {
+        // The stand-in conforms to nothing but `VitalsFacts`, so it is encodable only if the protocol asks for it.
+        let decodeOnly: [any VitalsFacts.Type] = [
+            StandInFacts.self,
+            DiskSpaceFacts.self,
+            DiskIOFacts.self,
+            NetworkFacts.self,
+        ]
+        for type in decodeOnly {
+            #expect(!Self.isEncodable(type), "\(type)")
+        }
+        let decoded = try Coding.decode(StandInFacts.self, fromJSON: #"""
+        {"count":3,"label":{"text":"Made-up Label","truncated":false}}
+        """#)
+        #expect(decoded == StandInFacts(count: 3))
+    }
+
     @Test func `facts print no names and no addresses`() async throws {
         let volume = DiskFixtures.volume("Holiday Photos", at: "/Volumes/Holiday Photos", uuid: DiskFixtures.backupUUID)
         let space = DiskSpaceSource(reader: { _ throws(SampleFailure) in VolumeSnapshot(volumes: [volume]) })
