@@ -148,7 +148,8 @@ extension VitalsSampler {
 
     /// Reads a source's facts again. Returns once a read made after this call has ended, or once the run has stopped,
     /// or once the caller is cancelled. The read is one of the run's, under the same limit as every other; outside a
-    /// run nothing is read and the call returns at once. For a caller that knows of a change the sampler cannot see.
+    /// run nothing is read and the call returns at once, and a source that is unavailable is not read: the call
+    /// returns once its turn has come. For a caller that knows of a change the sampler cannot see.
     public func refreshFacts(of id: MetricSourceID) async {
         guard sources[id] != nil else { return }
         await askAndWait([id], for: .facts)
