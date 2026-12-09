@@ -175,7 +175,6 @@ extension LineageResolver {
     /// at its top. Such a walk reads the memory but writes nothing, so a wrong answer from it cannot stick.
     func settle(_ walk: Walk, memory: inout AttributionMemory) -> FoundSession? {
         let writes = walk.end != .depthLimit
-        let reachedLaunchd = walk.end == .launchd
         var above = walk.seed
             .map { FoundSession(root: $0, link: .remembered, chain: memory.chain(of: $0) ?? .notKnown) }
         var index = walk.count - 1
@@ -185,7 +184,7 @@ extension LineageResolver {
             let here = Self.decide(
                 Place(key: key, match: walk.matches[index], kept: kept),
                 above: above,
-                reachedLaunchd: reachedLaunchd,
+                walkEnd: walk.end,
                 memory: memory
             )
             if writes, let here {
@@ -205,17 +204,23 @@ extension LineageResolver {
     /// memory may have lost sessions, a chain built afresh lists what is left and says it may be incomplete.
     /// Any other process keeps what was remembered for it, or joins its parent's session. So only a process's
     /// own `exec` into another agent moves it into a new session, and that session still carries the one it
-    /// left.
+    /// left. In a cut walk that is not anchored, a session taken from what was remembered for a process reaches
+    /// it through the memory, since only the memory saw past the cut.
     static func decide(
         _ place: Place,
         above: FoundSession?,
-        reachedLaunchd: Bool,
+        walkEnd: WalkEnd,
         memory: AttributionMemory
     ) -> FoundSession? {
         let key = place.key
         let kept = place.kept
+        let reachedLaunchd = walkEnd == .launchd
         func keeping(_ kept: SessionRoot, _ link: AttributionLink) -> FoundSession {
-            FoundSession(root: kept, link: link, chain: memory.chain(of: kept) ?? .notKnown)
+            FoundSession(
+                root: kept,
+                link: walkEnd == .depthLimit ? .remembered : link,
+                chain: memory.chain(of: kept) ?? .notKnown
+            )
         }
 
         if let match = place.match {

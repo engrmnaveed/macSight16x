@@ -80,6 +80,25 @@ struct CutWalkTests {
         #expect(memory.session(of: table.leaf) == result.session)
     }
 
+    @Test func `a cut walk that is not anchored still reads what was remembered inside it, and writes nothing`() {
+        let table = DeepTable(middleRuns: .otherAgent)
+        var memory = AttributionMemory()
+        for record in table.tree.processes {
+            _ = Fixture.resolver.resolve(record.key, in: table.tree.snapshot, memory: &memory)
+        }
+        // The leaf's walk reaches depth 13. Forget that process, so the walk is not anchored, but keep the rest.
+        memory.forget(Tree.key(1013, at: 43))
+        let before = memory.entries
+
+        let result = Fixture.resolver.resolve(table.leaf, in: table.tree.snapshot, memory: &memory)
+
+        #expect(result.walkEnd == .depthLimit)
+        #expect(result.session == Fixture.root(table.middle, FixtureRecognizer.otherAgent))
+        #expect(result.strength == .remembered)
+        #expect(result.enclosing == Fixture.inside(Fixture.root(table.agent)))
+        #expect(memory.entries == before)
+    }
+
     @Test func `the agent's own program again past the cut is no second root once its ancestors are known`() {
         var tree = Tree()
         let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
