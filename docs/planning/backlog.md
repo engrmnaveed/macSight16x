@@ -93,9 +93,11 @@ Settled (`../decisions.md` #34, #35): the store reads the sampler's hour once a 
 **M1-10 Menu bar meter.** Status item controller drawing the meter from live state per the S5 result, with optional value text. Redraw only on quantized change.
 Refs: BAR-1, BAR-5, A1. Done when: all vitals-related states render as designed; snapshot tests cover them; cost is inside NFR-1.
 The ticket that first starts the sampler in the app also opens the metrics store (M1-09) in the app's Application Support folder, off the main actor. A control that erases history must also clear the sampler's hour in memory, or say that the last hour stays until the app quits.
+From the Glance popover (M1-11, `../decisions.md` #37, `../engineering/views.md` §1): the app does not show the popover yet, so this ticket hosts it. The header takes its status sentence and its second line as text, so they are composed outside `SightUI` and passed in. "Now" comes from the same clock that stamps the points, and every series is passed with the interval its source is read at, or the line cannot tell a current value from an old one. The glass rim, its radius and shadow belong to the popover's window.
 
 **M1-11 Glance popover, vitals.** Header with status sentence, vitals strip with sparklines, footer. First-run card in place of actors.
 Refs: BAR-3, A3 (vitals regions), A5. Done when: matches the frames in light and dark; VoiceOver reads each tile as label, value, trend.
+State (`../decisions.md` #37): done, as views in `SightUI` that the app does not show yet (M1-10). Where the build departs from the frames is listed in `../engineering/views.md` §6. Carried on: a String Catalog (M1-22), the sentences a tile reads out (M2-10), and whether the disk tile has a line, which waits for the owner's eye.
 
 **M1-12 Metric dropdowns and separate items.** A7a to A7f content, reachable from the strip and from optional separate status items.
 Refs: BAR-2, A2, A7. Done when: each dropdown matches its frame; separate items can be turned on and off live.
@@ -115,7 +117,7 @@ Refs: E1, E2, BAR-4.
 **M1-16 Onboarding, first part.** D1, D2, D6.
 
 **M1-17 Alpha hardening.** Measure NFR-1 and NFR-2. Accessibility pass on everything built so far. Fix what fails.
-Carried here by the reviews of M1-09 and M1-20 (`../decisions.md` #34, #35): a deadline for a single read and for a single capabilities request; the bytes the store writes in a day, measured on a laptop in ordinary use, and whether a longer checkpoint interval or sealing less often is worth it; whether the store's quiet fifteen minutes after each start should be shorter, and a write at a clean quit; the **Verify** items for a late wakeup, App Nap and the monotonic clock. From the last parts of M1-20 (#36): what the reads of facts cost, since each answer that a source is available adds one; and, as **Verify** items on a real Mac, a plug and an unplug of the adapter read at the next whole second, and a refused notification registration.
+Carried here by the reviews of M1-09 and M1-20 (`../decisions.md` #34, #35): a deadline for a single read and for a single capabilities request; the bytes the store writes in a day, measured on a laptop in ordinary use, and whether a longer checkpoint interval or sealing less often is worth it; whether the store's quiet fifteen minutes after each start should be shorter, and a write at a clean quit; the **Verify** items for a late wakeup, App Nap and the monotonic clock. From the last parts of M1-20 (#36): what the reads of facts cost, since each answer that a source is available adds one; and, as **Verify** items on a real Mac, a plug and an unplug of the adapter read at the next whole second, and a refused notification registration. From M1-21 (#38): the **Verify** items V1 to V7 in `../engineering/vitals/README.md` ("To verify"), run with `SIGHT_MEASURE=events-check`: a change of network, a mount, a rename and an eject each read within a second, and ten idle minutes in the app with the same wakeups as before the watchers.
 Done when: figures are recorded in `docs/engineering/measurements.md`.
 Also from the review of M1-01: measure memory (NFR-2) with every source running, and cap the metrics one source may add if needed; give a read that never returns a deadline, so a hung source shows as a gap instead of nothing.
 From the sources: on a Mac with 29 interfaces the network source makes about 120 metrics, and the CPU source makes three per core; if memory is tight, read only interfaces that are up or counted in the totals.
@@ -133,7 +135,12 @@ Refs: architecture §6, decisions #28 and #30, `../engineering/vitals/README.md`
 State (`../decisions.md` #35, #36): done. (a) to (d) are merged. (c) covers the battery, power and memory sources, and M1-21 adds the network and disk sources; (d) covers the facts of every source that has any. (e) is not taken up: no new coverage word.
 
 **M1-21 Reads on system events for network and disk.** The `network` source asks for a read when the network path changes (`NWPathMonitor`), and `disk.space` when a volume appears or disappears (DiskArbitration), through the request added in M1-20 (c). Each has a watcher of its own and a measurement of what it costs.
-Refs: M1-20, architecture §6. Done when: an interface that comes or goes and a volume that is mounted or ejected are read at the next whole second; an idle watcher costs nothing that can be measured; each watcher is cancelled with its source.
+Refs: M1-20, architecture §6. Done when: a change of the network path and a volume that is mounted or ejected are read at the next whole second; an idle watcher costs nothing that can be measured; each watcher is cancelled with its source.
+State (`../decisions.md` #38): done. An interface that comes or goes outside the network path is found at the next timed read, which is why the check above names the path. The real events are **Verify** items for the test Mac (M1-17).
+
+**M1-22 String Catalog for `SightUI`.** Give the package a default localization and a String Catalog that holds every fixed label in the views' text enums, so the interface can be translated.
+Refs: `../engineering/views.md`, the copy guide. Done when: every fixed label in `SightUI` is in the catalog, and a check fails when a new one is not.
+From M1-11: `swift build` with Xcode 27.2 compiles a catalog but does not add new keys to it, so say how the catalog is kept complete.
 
 ---
 
@@ -174,6 +181,7 @@ Refs: NET-2. Done when: every destination in the sample data resolves as specifi
 
 **M2-10 Sentences.** Burst grouping and templates for every pattern in `copy-guide.md` §3, with vocabulary by depth.
 Refs: NET-3, EXP-1, EXP-2. Done when: a golden-file test reproduces the copy guide's timeline from fixture events, character for character.
+From the Glance popover (M1-11, `../decisions.md` #37): the popover takes its status sentence and second line as text, composed here from the copy guide's §4 patterns. The sentences a vitals tile reads out (a value, a trend, no reading) are composed in `SightUI` for now and move here.
 
 **M2-11 Activity.** B3, B4 and the B5 table (no capture yet). Depth dial with ⌘+ and ⌘−. Filter chips.
 Refs: EXP-3.
