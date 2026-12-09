@@ -9,6 +9,7 @@ Each source in `Packages/SightVitals` reads one part of the Mac through the samp
 | `network` | M1-04 | Bytes and rates per interface and in total; connectivity | [network.md](network.md) |
 | `disk.space`, `disk.io` | M1-05 | Space per volume; read and write rates per drive and in total | [disk.md](disk.md) |
 | `battery`, `power` | M1-06 | The internal battery; power supply, the adapter's rating, Low Power Mode, a UPS | [battery.md](battery.md) |
+| — (`ProcessSampler`) | M1-08 | CPU, memory, disk and energy of each of the person's own processes, grouped by app; not a source (decision #28) | [processes.md](processes.md) |
 
 Temperatures, fans, power rails and the GPU (M1-07) are not built yet.
 
@@ -68,6 +69,10 @@ Measured while building the sources, on macOS 27.2 and Apple silicon. Each is a 
 - **A CPU idle tick counter can step backwards without a reset.** It is rare (seen only in back-to-back reads, never at one read a second), and a step can be as large as a hundred ticks. ([cpu.md](cpu.md))
 - **Listing volumes with `mountedVolumeURLs` and `.skipHiddenVolumes` reads each browseable volume's root,** so it can wait on a dead network share. The kernel's mount table (`getfsstat` with `MNT_NOWAIT`) does not. ([disk.md](disk.md))
 - **System tools need care as a yardstick.** `top` takes over a second for its first sample, so a comparison follows the tool's own lines, not a clock; `iostat`'s "MB" is 1,048,576 bytes. ([cpu.md](cpu.md), [disk.md](disk.md))
+- **An ordinary process may measure only its own account's processes.** For root's and the system accounts', `proc_pid_rusage` and `proc_pidinfo` (task and full process info) refuse with `EPERM`; the short process info and `proc_pidpath` still answer. On a quiet Mac those processes held about half of the CPU in use, including `kernel_task`, `WindowServer` and `fseventsd`. ([processes.md](processes.md))
+- **`proc_pid_rusage` gives CPU times in Mach time units**, 125/3 ns each on Apple silicon; the header gives no unit. Its disk write counter counts a write when the process makes it, its read counter only reads that reach storage. ([processes.md](processes.md))
+- **`top`'s second sample covers less time than it reports**: a busy loop read 85.8% there and 99.6% from the third sample on. A comparison with `top` uses its third sample. ([processes.md](processes.md))
+- **The CPU tick counters fall short of the wall clock.** Summed over every core, `host_processor_info`'s ticks were fewer than 100 a second a core in every 2-second interval measured: by up to 0.006 of a core a core on a quiet Mac and 0.017 under a load that switched every 10 ms. Why is not known. A figure that compares ticks with an exact time reads low by that much. ([processes.md](processes.md) §4.3)
 
 ## To verify on the test Mac
 
