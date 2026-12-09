@@ -24,7 +24,7 @@ public actor DiskSpaceSource: MetricSource {
     private let watcher: VolumeWatcher
     /// Which volume holds each UUID as its instance, as of the last read.
     private var holders: DiskSpaceReadings.UUIDHolders = [:]
-    /// The volumes the last read listed, as facts, to say when they change.
+    /// The volumes the last read or facts read listed, as facts, to say when they change.
     private var factsSeen: DiskSpaceFacts?
     private var requests: SourceRequests?
 
@@ -59,7 +59,7 @@ public actor DiskSpaceSource: MetricSource {
     /// Keeps the way to say that the source's facts changed, and hands it to the volume watcher, which starts watching
     /// the first time. What the reads saw is kept from one run to the next, not cleared here: the source's first read
     /// notes what it saw, and every read after it, in this run or a later one, says the facts changed when they differ
-    /// from what the read before it saw.
+    /// from what the read or facts read before it saw.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
         watcher.connect(requests)
@@ -79,9 +79,12 @@ public actor DiskSpaceSource: MetricSource {
     }
 
     /// The volumes, as facts for the sampler to keep. Listing them can block, so it goes through the source's
-    /// off-pool reader, as a read does.
+    /// off-pool reader, as a read does. What it lists is noted as seen, as a read's list is, so the read after it
+    /// says the facts changed only if it lists something else.
     public func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
-        try await DiskSpaceFacts(volumes: volumes())
+        let facts = try await DiskSpaceFacts(volumes: volumes())
+        factsSeen = facts
+        return facts
     }
 
     /// The volumes mounted now, with what the system says about each. Reads no space, so it is cheap. Waits behind a
