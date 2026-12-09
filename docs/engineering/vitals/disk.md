@@ -228,5 +228,7 @@ ATA drives have their own plug-in (`IOKit/storage/ata/ATASMARTLib.h`, which is i
 
 **A platform fact the header does not say.** The header's ready-made sets for watching a volume's path and its name, `kDADiskDescriptionWatchVolumePath` and `kDADiskDescriptionWatchVolumeName`, are empty (a null pointer) until the process has created its first session; after it, each holds the one key above. On macOS 27.2.1, from a throwaway program that created one session and read them. The source builds the same list from the two keys, which `DADisk.h` declares as constants, so it depends on neither the order of creation nor two mutable globals, which Swift 6 does not let code read safely.
 
-**Verify** on the test Mac (`README.md`, "To verify"): which of the three callbacks a disk image, a USB volume and a network share give when mounted, ejected and renamed; that thirty disk images mounted at once cost a read and a wakeup a second at most; and how many callbacks a session gives when it starts, for the disks already there, which the header does not say.
+**A new session calls back for the disks already there**, which the header does not say: 30 callbacks within four milliseconds of opening, and none in the minute after (`../architecture.md` §6.5). The burst costs at most one read and one facts read more than the run's first.
+
+**Verify** on the test Mac ([README.md](README.md), "To verify", V4 to V7): that a disk image, a USB volume and a network share mounted, renamed and ejected are read within a second, and which of them gives no callback at all; and that thirty disk images mounted at once cost a read and a wakeup a second at most.
 
