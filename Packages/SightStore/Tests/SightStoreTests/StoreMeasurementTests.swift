@@ -11,7 +11,8 @@ import Testing
 /// Size on disk and read times.
 ///
 /// Every run checks a year's history at a tenth of the budget's scale: 25 series, and the budget scaled to them. The
-/// WAL's cap does not grow with the number of series, so it is counted whole and only the rest is scaled. The full
+/// WAL's cap does not grow with the number of series, so it is counted whole and only the rest is scaled. Every run
+/// also records the read times, held only to a loose second; the ticket's 50 ms is asserted in the full run. The full
 /// year, 250 series through the real pipeline, takes about ten minutes and runs only when asked for:
 ///
 ///     SIGHT_MEASURE=store swift test -c release -Xswiftc -enable-testing \
@@ -50,9 +51,13 @@ struct StoreMeasurementTests {
         #expect(Double(size) <= budget, "\(size) bytes for \(series) series")
 
         let times = try await Self.readTimes(fixture, metric: provider.metrics[0], warmRuns: 5)
+        // The times are recorded, not held to the ticket's 50 ms: a shared CI runner can be many times slower than a
+        // laptop and runs other tests beside this one. The full run asserts 50 ms (`SIGHT_MEASURE=store`). The
+        // one-second guard here only catches a read gone wrong by orders of magnitude, such as a lost index.
         for (range, time) in times {
-            #expect(time.cold < .milliseconds(50), "\(range): cold \(time.cold)")
-            #expect(time.warmMaximum < .milliseconds(50), "\(range): warm at most \(time.warmMaximum)")
+            Self.report("\(range): cold \(time.cold), warm median \(time.warmMedian), warm max \(time.warmMaximum)")
+            #expect(time.cold < .seconds(1), "\(range): cold \(time.cold)")
+            #expect(time.warmMaximum < .seconds(1), "\(range): warm at most \(time.warmMaximum)")
         }
     }
 
@@ -77,7 +82,8 @@ struct StoreMeasurementTests {
 
         for (range, time) in try await Self.readTimes(fixture, metric: provider.metrics[0], warmRuns: 20) {
             Self.report("\(range): cold \(time.cold), warm median \(time.warmMedian), warm max \(time.warmMaximum)")
-            #expect(time.cold < .milliseconds(50) && time.warmMaximum < .milliseconds(50), "\(range)")
+            #expect(time.cold < .milliseconds(50), "\(range): cold \(time.cold)")
+            #expect(time.warmMaximum < .milliseconds(50), "\(range): warm at most \(time.warmMaximum)")
         }
     }
 
@@ -201,8 +207,8 @@ struct StoreMeasurementTests {
         let warmMaximum: Duration
     }
 
-    /// The four chart ranges, ending now, for one metric. Cold is the first read on a store just opened, the fastest
-    /// of three such stores, since other tests run beside it; warm is repeated reads on one store.
+    /// The four chart ranges, ending now, for one metric. Cold is the first read on a store just opened; warm is
+    /// repeated reads on one store.
     static func readTimes(
         _ fixture: StoreFixture,
         metric: MetricID,
@@ -219,18 +225,14 @@ struct StoreMeasurementTests {
         for chart in ranges {
             let (name, length, resolution) = (chart.name, chart.length, chart.resolution)
             let range = DateInterval(start: now.addingTimeInterval(-length), end: now)
+            let cold = try await fixture.reopened()
             let clock = ContinuousClock()
-            var coldTimes: [Duration] = []
-            for _ in 0 ..< 3 {
-                let cold = try await fixture.reopened()
-                var history: [MetricID: RecordedHistory] = [:]
-                try await coldTimes.append(clock.measure {
-                    history = try await cold.history(of: [metric], in: range, resolution: resolution)
-                })
-                #expect(history[metric]?.buckets.contains { $0.summary != nil } == true, "\(name)")
-                await cold.close()
+            var history: [MetricID: RecordedHistory] = [:]
+            let coldTime = try await clock.measure {
+                history = try await cold.history(of: [metric], in: range, resolution: resolution)
             }
-            let coldTime = coldTimes.min() ?? .zero
+            #expect(history[metric]?.buckets.contains { $0.summary != nil } == true, "\(name)")
+            await cold.close()
             var warm: [Duration] = []
             for _ in 0 ..< warmRuns {
                 try await warm.append(clock.measure {
