@@ -84,8 +84,7 @@ public actor MetricsStore {
     public func pull(from provider: any VitalsProvider) async throws(StoreError) {
         let now = clock.now()
         let stored = try await loadedProgress()
-        let clear = try await wallIsClear(ClockGuard.backwardCandidate(stored.clock, now: now), stored)
-        let step = ClockGuard.step(stored.clock, now: now, wallIsClear: clear)
+        let step = try await stepClock(stored, now: now)
         if step.settling {
             try await settle(stored, clock: step.state)
             return
@@ -124,6 +123,12 @@ public actor MetricsStore {
     /// Whether store time may move back to a wall-clock time: the store holds no row in the 48 hours after it, and it
     /// is not so far back that the fifteen-minute tier's retention would delete what is recorded there. `nil` asks
     /// nothing.
+    /// Steps the clocks, first asking whether the history is clear where store time would move back to.
+    func stepClock(_ stored: StoreProgress, now: ClockReading) async throws(StoreError) -> ClockGuard.Step {
+        let clear = try await wallIsClear(ClockGuard.backwardCandidate(stored.clock, now: now), stored)
+        return ClockGuard.step(stored.clock, now: now, wallIsClear: clear)
+    }
+
     private func wallIsClear(_ candidate: Double?, _ stored: StoreProgress) async throws(StoreError) -> Bool {
         guard let candidate else { return false }
         let start = Int64(candidate.rounded(.down))
@@ -141,7 +146,7 @@ public actor MetricsStore {
         }
     }
 
-    /// Records only the clocks, in the first minutes after a restart, while store time may still follow a correction
+    /// Records only the clocks, in the first minutes after a start, while store time may still follow a correction
     /// of the wall clock. The next pull after them reads the sampler's hour afresh.
     private func settle(_ stored: StoreProgress, clock state: ClockState) async throws(StoreError) {
         var next = stored

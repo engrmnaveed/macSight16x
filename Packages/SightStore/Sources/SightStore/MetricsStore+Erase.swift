@@ -15,8 +15,8 @@ extension MetricsStore {
     @discardableResult
     public func eraseAll() async throws(StoreError) -> EraseResult {
         guard !database.isClosed else { throw .closed }
-        var next = try await loadedProgress()
-        let step = ClockGuard.step(next.clock, now: clock.now())
+        let step = try await stepClock(loadedProgress(), now: clock.now())
+        var next = StoreProgress()
         next.clock = step.state
         next.pulledThrough = minuteStart(Date(timeIntervalSince1970: step.storeTime))
         let saved = next
@@ -34,7 +34,7 @@ extension MetricsStore {
             Self.log.error("Erasing vitals history failed (code \(SightDatabase.resultCode(error), privacy: .public))")
             throw .writeFailed
         }
-        progress = nil
+        progress = saved
         memory = IntakeMemory()
         previousReading = nil
         seriesIDs = [:]
@@ -44,6 +44,8 @@ extension MetricsStore {
     /// Copies the WAL into the database and empties it, with no read of this store in progress. Another process
     /// holding the file open can still keep it from completing; it is tried twice. Returns whether it completed.
     private static func truncateWAL(_ connection: Database) throws -> Bool {
+        try connection.execute(sql: StoreSQL.shortBusyWait)
+        defer { try? connection.execute(sql: StoreSQL.usualBusyWait) }
         for _ in 0 ..< 2 {
             let row = try Row.fetchOne(connection, sql: StoreSQL.checkpointTruncate)
             let busy: Int = row?[0] ?? 1

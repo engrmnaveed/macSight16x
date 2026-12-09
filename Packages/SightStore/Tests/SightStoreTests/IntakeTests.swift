@@ -163,6 +163,9 @@ struct IntakeTests {
         let relaunched = try await fixture.reopened()
         fixture.clock.advance(by: 80)
         try await relaunched.pull(from: fixture.provider)
+        // Each start waits a quarter hour before it writes (store.md §7); the sampler still holds those minutes.
+        fixture.clock.advance(by: 900)
+        try await relaunched.pull(from: fixture.provider)
 
         let range = DateInterval(start: StoreFixture.midnight, end: StoreFixture.at(780))
         let history = try #require(try await relaunched

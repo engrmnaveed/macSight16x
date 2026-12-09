@@ -40,4 +40,23 @@ struct EraseTests {
         }
         #expect(oldest == Int64(StoreFixture.at(2 * 86400).timeIntervalSince1970), "nothing from before came back")
     }
+
+    /// Another connection that holds a read open keeps the WAL from being emptied. Erasing still deletes every row,
+    /// and says that old pages may remain.
+    @Test func `erasing while a reader holds a snapshot says old pages may remain`() async throws {
+        let fixture = try await StoreFixture()
+        let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(5), interval: 10)
+        try await fixture.simulate(provider, for: 3600)
+        let reader = try DatabasePool(path: fixture.databaseURL.path(percentEncoded: false))
+        var snapshot: DatabaseSnapshot? = try reader.makeSnapshot()
+        _ = try await snapshot?.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM metric_1m_recent") }
+
+        let result = try await fixture.store.eraseAll()
+        #expect(result == .oldPagesMayRemain)
+        for table in ["metric_series", "metric_1m_recent", "metric_1m", "metric_15m", "metric_1h", "metric_gap"] {
+            #expect(try await fixture.count(table) == 0, "\(table)")
+        }
+        snapshot = nil
+        try reader.close()
+    }
 }

@@ -4,8 +4,8 @@ import Foundation
 import SightStore
 import Synchronization
 
-/// Simulated time. The monotonic clock stays a fixed distance behind the wall clock, so every run of the writer looks
-/// like the same boot and the store's clock guard trusts the time.
+/// Simulated time, which each run of the writer starts from what the database has recorded, so the store's start rule
+/// takes it. The monotonic clock moves with it.
 final class WriterClock: StoreClock {
     /// 2026-12-04 00:00:00 UTC.
     static let start = Date(timeIntervalSince1970: 1_796_342_400)

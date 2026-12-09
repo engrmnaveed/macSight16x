@@ -32,7 +32,15 @@ enum HistoryReader {
     }
 
     /// The buckets, in store time, of a range asked for in wall-clock time.
-    static func grid(for range: DateInterval, resolution: HistoryResolution, skew: TimeInterval) -> Grid {
+    /// The wall clock's difference from store time, rounded to whole buckets of a resolution, so buckets read back
+    /// on whole UTC minutes, quarters and hours. While the two clocks disagree, values can sit up to half a bucket
+    /// from their true time.
+    static func shift(_ skew: TimeInterval, for resolution: HistoryResolution) -> TimeInterval {
+        (skew / resolution.interval).rounded() * resolution.interval
+    }
+
+    static func grid(for range: DateInterval, resolution: HistoryResolution, skew rawSkew: TimeInterval) -> Grid {
+        let skew = shift(rawSkew, for: resolution)
         let shifted = DateInterval(
             start: range.start.addingTimeInterval(-skew),
             end: range.end.addingTimeInterval(-skew)
@@ -54,7 +62,7 @@ enum HistoryReader {
         reached: Reached,
         in connection: Database
     ) throws -> RecordedHistory {
-        let skew = reached.skew
+        let skew = shift(reached.skew, for: grid.resolution)
         let recorded = reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + skew) }
         let key = SeriesKey(metric)
         var contents: [Int64: HistoryBucket.Content] = [:]

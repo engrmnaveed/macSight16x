@@ -8,10 +8,13 @@
 //
 // - sql-not-from-storesql: every `sql` argument must be one `StoreSQL` constant and nothing more, followed by `,` or
 //   `)`: `sql: StoreSQL.seriesIDs,`. Spaces and line breaks around it do not matter.
-// - sql-builder-api: GRDB's ways of building SQL from Swift values (`literal:`, `SQL(`, `SQLRequest`, `SQLLiteral`,
-//   `SQLInterpolation`). They bind values safely, but one way of writing SQL is simpler to review.
+// - sql-builder-api: GRDB's ways of building SQL from Swift values: SQL interpolation (`literal:`, `SQL(`,
+//   `SQLRequest`, `SQLLiteral`, `SQLInterpolation`), the query builder (`Table(`, `Column(`, `QueryInterfaceRequest`,
+//   `SQLExpression`) and the record protocols. They bind values safely, but the store uses only fixed SQL, which is
+//   simpler to review.
 // - sqlite-direct: any `sqlite3_` call. SQLite is used only through GRDB.
-// - storesql-elsewhere: `StoreSQL` declared or extended outside a StoreSQL*.swift file.
+// - storesql-elsewhere: outside a StoreSQL*.swift file, `StoreSQL` anywhere but before a `.`: a declaration, an
+//   extension, or a local name, parameter or closure argument that would stand in for the real one.
 // - storesql-built: in a StoreSQL*.swift file, any line that is not a comment, a blank line, `enum StoreSQL {`,
 //   `extension StoreSQL {`, `}`, a `static let name = "text"` with no interpolation, or a `static let name = """`
 //   block with no interpolation whose closing `"""` stands alone on its line.
@@ -37,7 +40,7 @@ enum Rule: String, CaseIterable {
         case .notFromStoreSQL: "passes SQL that is not exactly one StoreSQL constant; put the statement in StoreSQL"
         case .builderAPI: "builds SQL from Swift values; write fixed SQL in StoreSQL and bind the values"
         case .sqliteDirect: "calls SQLite directly; go through GRDB with SQL from StoreSQL"
-        case .storeSQLElsewhere: "declares or extends StoreSQL outside a StoreSQL*.swift file"
+        case .storeSQLElsewhere: "names StoreSQL other than to use its members; only StoreSQL*.swift may declare it"
         case .storeSQLBuilt: "is not a fixed string constant; StoreSQL holds only fixed text"
         }
     }
@@ -153,9 +156,13 @@ enum SQLCheck {
 
     static let sqlLabel = pattern(#"\bsql\s*:"#)
     static let allowedArgument = pattern(#"\A\s*StoreSQL\.[A-Za-z_][A-Za-z0-9_]*\s*[,)]"#)
-    static let builderAPI = pattern(#"\bliteral\s*:|\bSQL\s*\(|\bSQLRequest\b|\bSQLLiteral\b|\bSQLInterpolation\b"#)
+    static let builderAPI = pattern(
+        #"\bliteral\s*:|\bSQL\s*\(|\bSQLRequest\b|\bSQLLiteral\b|\bSQLInterpolation\b"#
+            + #"|\bTable\s*[(<]|\bColumn\s*\(|\bQueryInterfaceRequest\b|\bSQLExpression\b"#
+            + #"|\b(?:Fetchable|Persistable|MutablePersistable|Encodable|Table)Record\b"#
+    )
     static let sqliteDirect = pattern(#"\bsqlite3_"#)
-    static let declaresStoreSQL = pattern(#"\b(?:extension|enum|struct|class|actor)\s+StoreSQL\b"#)
+    static let declaresStoreSQL = pattern(#"\bStoreSQL\b(?!\s*\.)"#)
 
     /// The lines a StoreSQL file may have, outside a multi-line string.
     static let storeSQLLines = [

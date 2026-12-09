@@ -186,15 +186,19 @@ struct JobTests {
         #expect(reference == Double(start + 367 * 86400))
     }
 
-    /// After store time moved back, a day is downsampled again. Its buckets that already exist keep what they held:
-    /// they are never recomputed from readings taken afterwards.
-    @Test func `a coarse row that exists is never recomputed`() async throws {
+    /// A day is downsampled again over newer readings: the buckets computed from the minutes now stored replace the
+    /// ones that were there, and a bucket whose minutes are gone keeps its row.
+    @Test func `buckets computed from newer readings replace the old ones`() async throws {
         let fixture = try await StoreFixture()
         let day = Int64(StoreFixture.midnight.timeIntervalSince1970)
         try await fixture.store.database.pool.write { connection in
             try connection.execute(sql: Self.insertSeries)
             try connection.execute(sql: "INSERT INTO metric_15m VALUES (1, ?, 5, 5, 5, 5, 15, 0, 0)", arguments: [day])
             try connection.execute(sql: "INSERT INTO metric_1h VALUES (1, ?, 5, 5, 5, 5, 60, 0, 0)", arguments: [day])
+            try connection.execute(
+                sql: "INSERT INTO metric_15m VALUES (1, ?, 5, 5, 5, 5, 15, 0, 0)",
+                arguments: [day + 7200]
+            )
             for minute in stride(from: day, to: day + 3600, by: 60) {
                 try connection.execute(
                     sql: "INSERT INTO metric_1m VALUES (1, ?, 9, 9, 9, 9, 1, 0)",
@@ -210,10 +214,10 @@ struct JobTests {
             try (
                 Double.fetchOne(connection, sql: "SELECT mean FROM metric_15m WHERE start = ?", arguments: [day]),
                 Double.fetchOne(connection, sql: "SELECT mean FROM metric_1h WHERE start = ?", arguments: [day]),
-                Double.fetchOne(connection, sql: "SELECT mean FROM metric_15m WHERE start = ?", arguments: [day + 900])
+                Double.fetchOne(connection, sql: "SELECT mean FROM metric_15m WHERE start = ?", arguments: [day + 7200])
             )
         }
-        #expect(kept.0 == 5 && kept.1 == 5, "the buckets that existed are as they were")
-        #expect(kept.2 == 9, "a bucket that did not exist is written")
+        #expect(kept.0 == 9 && kept.1 == 9, "the newer readings replaced the buckets")
+        #expect(kept.2 == 5, "a bucket whose minutes are gone keeps its row")
     }
 }

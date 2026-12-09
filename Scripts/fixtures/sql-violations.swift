@@ -49,3 +49,27 @@ enum FixtureQueries {
 extension StoreSQL { // expect: storesql-elsewhere
     static let other = "SELECT 1"
 }
+
+// Names that would stand in for the real StoreSQL, so `sql: StoreSQL.seriesIDs` below would not be fixed text.
+// swiftlint:disable identifier_name
+enum FixtureStandIns {
+    static func shadowed(_ conn: Database, name: String) throws {
+        let StoreSQL = (seriesIDs: "SELECT \(name)", count: 1) // expect: storesql-elsewhere
+        _ = try Row.fetchAll(conn, sql: StoreSQL.seriesIDs)
+    }
+
+    static func param(_ conn: Database, StoreSQL: (seriesIDs: String, n: Int)) throws { // expect: storesql-elsewhere
+        _ = try Row.fetchAll(conn, sql: StoreSQL.seriesIDs)
+    }
+
+    static func queryBuilder(_ conn: Database) throws {
+        _ = try Table("metric_series").fetchCount(conn) // expect: sql-builder-api
+        _ = Column("name") // expect: sql-builder-api
+    }
+}
+
+// swiftlint:enable identifier_name
+
+struct FixtureRecord: FetchableRecord { // expect: sql-builder-api
+    init(row _: Row) {}
+}
