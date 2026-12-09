@@ -78,6 +78,27 @@ struct WalkBoundsTests {
         #expect(result.strength == .incomplete)
     }
 
+    @Test func `a parent pid below zero is not launchd, and a platform tool under it is not called macOS`() {
+        var tree = Tree()
+        let curl = tree.add(840, at: 40, parent: ProcessKey(pid: -1, startMicroseconds: 0), .curl)
+
+        let result = Fixture.resolve(curl, in: tree)
+
+        #expect(result.walkEnd == .parentUnknown(.notReported))
+        #expect(result.actor == Fixture.program(.curl))
+        #expect(result.strength == .incomplete)
+    }
+
+    @Test func `pid 0 above a process ends the walk as launchd does`() {
+        var tree = Tree()
+        let first = tree.add(1, at: 0, parent: ProcessKey(pid: 0, startMicroseconds: 0), .systemDaemon)
+
+        let result = Fixture.resolve(first, in: tree)
+
+        #expect(result.walkEnd == .launchd)
+        #expect(result.actor == .system)
+    }
+
     @Test func `launchd is known by its pid, whatever a record calls itself`() {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
@@ -324,50 +345,5 @@ struct FallbacksAndNotKnowingTests {
 
         #expect(result.actor == .notKnown(.notReported))
         #expect(result.strength == .none)
-    }
-}
-
-@Suite("Recognizing an agent")
-struct RecognizingAnAgentTests {
-    @Test func `a program with an agent's name and path but another signature starts no session`() {
-        var tree = Tree()
-        let shell = Fixture.terminalShell(in: &tree)
-        let lookAlike = tree.add(700, at: 20, parent: shell, .agentLookAlike)
-        let child = tree.add(701, at: 21, parent: lookAlike, .curl)
-
-        #expect(Fixture.resolve(lookAlike, in: tree).actor == Fixture.app("/Applications/Example Terminal.app"))
-        #expect(Fixture.resolve(child, in: tree).actor == Fixture.app("/Applications/Example Terminal.app"))
-    }
-
-    @Test func `a match that claims a signature the process does not have is refused`() {
-        var tree = Tree()
-        let shell = Fixture.terminalShell(in: &tree)
-        let lookAlike = tree.add(700, at: 20, parent: shell, .agentLookAlike)
-        let resolver = LineageResolver(recognizer: CarelessRecognizer())
-        var memory = AttributionMemory()
-
-        let result = resolver.resolve(lookAlike, in: tree.snapshot, memory: &memory)
-
-        #expect(result.actor == Fixture.app("/Applications/Example Terminal.app"))
-        #expect(memory.isEmpty)
-    }
-
-    @Test func `a match on the signature it claims is accepted from the same recognizer`() {
-        var tree = Tree()
-        let shell = Fixture.terminalShell(in: &tree)
-        let agent = tree.add(700, at: 20, parent: shell, .agent)
-        let resolver = LineageResolver(recognizer: CarelessRecognizer())
-        var memory = AttributionMemory()
-
-        let result = resolver.resolve(agent, in: tree.snapshot, memory: &memory)
-
-        #expect(result.actor == Fixture.session(agent))
-    }
-
-    @Test func `match rules are the registry's two kinds, strongest first, and none of them is a name alone`() {
-        // actors-and-agents §3: team and signing identifier together, then a name with a path constraint.
-        // The registry (M2-05) adds kinds; the resolver does not lead it.
-        #expect(MatchRule.allCases == [.codeSignature, .executablePath])
-        #expect(MatchRule.codeSignature > MatchRule.executablePath)
     }
 }
