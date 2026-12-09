@@ -24,6 +24,11 @@ struct CrashTests {
     static let rounds = 4
     static let secondsPerPull = 600
 
+    /// The most a pull in progress can add: its own stretch, and after a start of the writer also the quarter hour in
+    /// which the store writes no readings, which the first pull after it covers (store.md §7).
+    static let longestPull = Int64(secondsPerPull)
+        * (1 + Int64((ClockGuard.followWindow / Double(secondsPerPull)).rounded(.up)))
+
     /// The writer is built into the products folder, which holds the test bundle: look up from its resources.
     static func writer() throws -> URL {
         var folder = Bundle.module.bundleURL
@@ -79,7 +84,7 @@ struct CrashTests {
             if let committed {
                 let kept = try #require(recorded, "\(context)")
                 #expect(kept >= committed, "a committed pull was lost; \(context)")
-                #expect(kept <= committed + Int64(Self.secondsPerPull), "more than the pull in progress; \(context)")
+                #expect(kept <= committed + Self.longestPull, "more than the pull in progress; \(context)")
             }
             if state.quarterRows > 0 {
                 killedDuringJobs += 1
