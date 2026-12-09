@@ -53,9 +53,10 @@ extension VitalsSampler {
     }
 
     /// Keeps what a facts read returned, and says so when it changed. Dropped once the run has been stopped, for a
-    /// source that is not available now, for a read that began before the source was last unavailable, and when a
-    /// newer read was applied already. A read that failed leaves the facts the run has: one failed read is no reason
-    /// to forget them, but the source is owed a read that works, at the minute.
+    /// read that began before the source was last unavailable, and when a newer read was applied already. That drops
+    /// every read that ends while its source is unavailable: no read starts then, and losing the source marks every
+    /// read begun until then as applied (`forgetFacts(ofUnavailable:)`). A read that failed leaves the facts the run
+    /// has: one failed read is no reason to forget them, but the source is owed a read that works, at the minute.
     private func factsAnswered(
         _ id: MetricSourceID,
         ask: Int,
@@ -67,9 +68,7 @@ extension VitalsSampler {
             resumeAnswered()
             wakeIfSooner()
         }
-        guard !Task.isCancelled, requestLine === line, sourceCapabilities[id]?.isAvailable == true,
-              ask > appliedFactAsk[id] ?? 0
-        else { return }
+        guard !Task.isCancelled, requestLine === line, ask > appliedFactAsk[id] ?? 0 else { return }
         if keep(result, of: id, ask: ask) {
             factsReadFailed.remove(id)
         } else {
