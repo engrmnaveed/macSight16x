@@ -6,8 +6,9 @@ import SightCore
 import Testing
 
 /// What a change of the network path does: through the path watcher's handler, which the test calls as the path
-/// monitor would. No path monitor runs here, and nothing on the Mac's network changes. Interface names and addresses
-/// are made up, the addresses from the blocks kept for documentation.
+/// monitor would. Nothing on the Mac's network changes. The system's path monitor runs only where a test makes the
+/// system's path watcher, to check how it is wired; its answers are not looked at. Interface names and addresses are
+/// made up, the addresses from the blocks kept for documentation.
 @Suite(.timeLimit(.minutes(1)))
 struct NetworkPathWatcherTests {
     typealias Fixture = NetworkFixtures
@@ -83,6 +84,18 @@ struct NetworkPathWatcherTests {
         stand.pathChanged()
         #expect(first.take().isEmpty)
         #expect(second.take() == .init(readSoon: [Self.source], factsChanged: [Self.source]))
+    }
+
+    @Test func `the system's readers hand every run's requests to their path watcher`() {
+        // The system's path monitor runs in the watcher: it observes the system's view of the path and changes
+        // nothing. If it gives its first answer after the requests are handed over, it asks for the same.
+        let watcher = NetworkPathWatcher()
+        let readers = NetworkReaders.system(watching: watcher)
+        let line = SourceRequestLine()
+        readers.connectEvents(SourceRequests(of: Self.source, on: line))
+        // A change of path, through the requests the monitor's handler asks through.
+        NetworkPathWatcher.handle(nil, latest: NetworkPathWatcher.Latest(), requests: watcher.requests)
+        #expect(line.take() == .init(readSoon: [Self.source], factsChanged: [Self.source]))
     }
 
     @Test(arguments: [true, false])

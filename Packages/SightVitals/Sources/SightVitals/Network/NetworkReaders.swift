@@ -24,8 +24,13 @@ struct NetworkReaders: Sendable {
 
     /// The system's own readers, with a path monitor that runs as long as the readers are kept.
     static func system() -> NetworkReaders {
-        let watcher = NetworkPathWatcher()
-        return NetworkReaders(
+        system(watching: NetworkPathWatcher())
+    }
+
+    /// The system's own readers, which give the path from `watcher` and hand it every run's requests: what
+    /// `system()` makes, with a watcher a test can reach.
+    static func system(watching watcher: NetworkPathWatcher) -> NetworkReaders {
+        NetworkReaders(
             counters: NetworkCounterReader.read,
             kinds: NetworkKindReader.read,
             addresses: NetworkAddressReader.read,

@@ -106,6 +106,12 @@ public actor DiskSpaceSource: MetricSource {
         return assigned.instances
     }
 
+    /// The disk and volume events the source watches once it is connected. For tests, which check it without
+    /// connecting the source, so no session with the system is opened.
+    nonisolated var events: VolumeEvents {
+        watcher.events
+    }
+
     /// How many callers are waiting for their read to begin. For tests.
     nonisolated var waitingCallers: Int {
         reads.waitingCallers

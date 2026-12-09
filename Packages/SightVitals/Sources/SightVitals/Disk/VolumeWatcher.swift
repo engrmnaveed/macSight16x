@@ -18,7 +18,8 @@ final class VolumeWatcher: Sendable {
         var stop: (@Sendable () -> Void)?
     }
 
-    private let events: VolumeEvents
+    /// What the watcher watches once it starts.
+    let events: VolumeEvents
     private let requests = WatcherRequests()
     private let watch = Mutex(Watch())
 

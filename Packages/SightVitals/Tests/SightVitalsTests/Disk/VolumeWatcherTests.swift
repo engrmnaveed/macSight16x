@@ -68,6 +68,13 @@ struct VolumeWatcherTests {
         #expect(line.take().isEmpty)
     }
 
+    @Test func `a source made with no arguments watches DiskArbitration, and one made for tests nothing`() throws {
+        // Neither source is connected, so neither starts a watch, and no session is opened.
+        let system = try #require(VolumeEvents.system.sessionQueue)
+        #expect(DiskSpaceSource().events.sessionQueue === system)
+        #expect(DiskSpaceSource(reader: Volumes([Self.startup]).reader).events.sessionQueue == nil)
+    }
+
     @Test func `a source starts watching the first time it is connected, and only then`() async {
         let fake = FakeVolumeEvents()
         let space = DiskSpaceSource(reader: Volumes([Self.startup]).reader, events: fake.events)
