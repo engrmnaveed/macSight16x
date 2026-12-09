@@ -47,6 +47,8 @@ final class ManualClock: VitalsClock {
     private struct State {
         var now = Instant(offset: .zero)
         var nextID = 0
+        /// How many times anything has slept on this clock.
+        var sleeps = 0
         var sleepers: [Int: Sleeper] = [:]
         /// Sleepers and waiters whose task was cancelled before they were registered.
         var cancelledBeforeSleeping: Set<Int> = []
@@ -75,8 +77,14 @@ final class ManualClock: VitalsClock {
         .zero
     }
 
+    /// How many times anything has slept on this clock: for a sampler alone, once for every pass of its loop.
+    var sleeps: Int {
+        state.withLock { $0.sleeps }
+    }
+
     func sleep(until deadline: Instant, tolerance _: Duration?) async throws {
         let id = state.withLock { state in
+            state.sleeps += 1
             state.nextID += 1
             return state.nextID
         }

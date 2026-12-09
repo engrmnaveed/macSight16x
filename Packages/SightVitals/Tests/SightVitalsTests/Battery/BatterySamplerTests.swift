@@ -103,7 +103,10 @@ struct BatterySamplerTests {
         let first = Self.samples(atFive).first { $0.source == refused }
         #expect(first != nil && first?.readings[Self.beyondPromised(refused)] == nil)
 
-        // From the next read on, its readings are those of the full table.
+        // From the next read on, its readings are those of the full table. The sampler looks once more for notes at
+        // the second after the source's, finds none, and sleeps until the read.
+        await run.clock.waitForSleepers(until: [6])
+        run.clock.advance(to: 6)
         await run.clock.waitForSleepers(until: [10])
         run.clock.advance(to: 10)
         let next = await Self.samples(run.next(2)).first { $0.source == refused }

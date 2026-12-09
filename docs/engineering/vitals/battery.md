@@ -74,6 +74,15 @@ All from IOKit's power sources API, documented in the macOS SDK headers `IOKit/p
 | `IOPSCopyExternalPowerAdapterDetails` | `power.adapter.rating` and `PowerAdapterFacts` |
 | `ProcessInfo.processInfo.isLowPowerModeEnabled` | `power.lowpowermode` |
 
+**Notifications** (M1-20), from `IOKit/ps/IOPowerSources.h`, registered with notify(3) (`notify.h`: `notify_register_dispatch`, `notify_cancel`):
+
+| Name | Header's meaning | What the source does |
+|---|---|---|
+| `kIOPSNotifyPowerSource` | The active power source changed, as when an adapter is connected or disconnected, or a UPS goes to battery | Asks for a read at the next whole second (`readSoon()`) |
+| `kIOPSNotifyAttach` | A power source was attached or detached; the header recommends it for a battery found late at boot | Asks for its capabilities again, and for a read |
+
+No other name is watched. `kIOPSNotifyTimeRemaining` and `kIOPSNotifyAnyPowerSource` come with every change of the estimate or of any key, which the sources' own reads cover. Each source registers both names the first time it is connected, on a serial utility queue of its own, and the registrations end when the source goes. The proposal had one registration shared by both sources; one each keeps the rule that a registration ends with its source, for two more registrations that cost nothing while quiet. A handler only calls the run's requests. A storm of notifications is read at most once a second, and wakes the sampler at most once a second (architecture §6.3). Tests fire the handlers through a seam (`NotifyCenter`) and never post a notification on the Mac running them.
+
 `IOPSGetTimeRemainingEstimate` is **not used**. It is the whole system's estimate across every limited source (the battery and any UPS), and it says only "unlimited" on the adapter; the battery's own `Time to Empty` is what `pmset -g batt` shows, and it carries the same "still estimating" value.
 
 **How the dictionaries are read.** Each dictionary comes from another process, the power management daemon, so it is untrusted. It is bridged to `NSDictionary` without copying and asked for one documented key at a time; a value is used only if it has the type the header gives (a boolean is not a number, a fraction is not an integer). A test records every key asked for and checks that each is one of the header's own constants, and that the serial number keys are not among them. Undocumented keys such as `LPM Active`, `DesignCycleCount` and `Battery Provides Time Remaining` are never asked for. A UPS's name is kept only as `ObservedString`.
@@ -136,7 +145,7 @@ Against `system_profiler SPPowerDataType`:
 **Every five seconds while watched, every minute otherwise**, for both sources (`PowerSourcesRead.rule`).
 
 - The figures move slowly. Charge comes in whole percent and times in whole minutes; even fast charging moves the charge by about two percent a minute. Read every second, nearly every read would repeat the last.
-- Five seconds while watched shows a plug or unplug within five seconds, which a person looking at the battery tile will notice is not instant. Reading every second would cost little (§6), but would wake the power management daemon five times as often for that one event. A read when the system posts its power source notification (`kIOPSNotifyPowerSource`) would show it at once; the framework has no way yet for a source to ask for a read on an event, and that is a framework ticket.
+- A plug or unplug does not wait for the rule: both sources ask for a read when the system posts its power source notification (§2), so it shows at the next whole second, watched or not. Reading every second instead would cost little (§6), but would wake the power management daemon five times as often to see the same event later.
 - Once a minute otherwise matches the one-minute tier of the metrics store (architecture §6), so stored history loses nothing.
 
 ## 6. Cost of one read
@@ -209,3 +218,4 @@ VIT-5 asks for Bluetooth device batteries at P1. **The documented interface does
 - The header's promise that Apple's batteries publish `Voltage`, `Temperature` and `BatteryHealthCondition` does not hold on this Mac, as spike S2 §9 found for the first two.
 - **Do Bluetooth accessories appear in the documented power source list? No**: on this Mac an accessory that `pmset -g accps` lists is not in it (§7).
 - **Verify** on the test Mac: the sign of `battery.current` while discharging and charging; every battery state against `pmset -g batt` with the comparison test.
+- **Verify** on a Mac with a battery, by a person: the two notifications fire as the header says (M1-20). A worker cannot plug or unplug an adapter. Run `SIGHT_MEASURE=power-events swift test --package-path Packages/SightVitals --filter PowerEventsCheckTests`, which runs the battery and power sources in a sampler for two minutes with nobody watching, so their own reads are a minute apart, and prints each sample's second and supply. While it runs, unplug the adapter, wait ten seconds, plug it back in, and do it once more. Watch for a `power` line within about a second of each plug and unplug, with the supply going from 1 (external) to 0 (battery) and back, between the reads a minute apart. A line for each event means `kIOPSNotifyPowerSource` fires as documented; no line until the next minute means it does not, and the project should hear of it before any other name is tried. `kIOPSNotifyAttach` cannot be checked this way on a laptop; a UPS connected and disconnected would show it.

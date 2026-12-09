@@ -11,26 +11,6 @@ struct SamplingScheduleTests {
     static let cpu = MetricSourceID("cpu")
     static let power = MetricSourceID("power")
 
-    /// A schedule with one source, as the sampler sets it up when it starts.
-    static func schedule(
-        _ source: MetricSourceID = cpu,
-        rule: SamplingRule = .standard,
-        isWatched: Bool
-    ) -> SamplingSchedule {
-        var schedule = SamplingSchedule()
-        schedule.set(source, rule: rule, isActive: true, isWatched: isWatched, at: .zero)
-        return schedule
-    }
-
-    /// Reads that finish at once, as most do.
-    static func steps(_ schedule: inout SamplingSchedule, at seconds: Double) -> [Step] {
-        let steps = schedule.steps(at: .milliseconds(Int64(seconds * 1000)))
-        for case let .read(source, _) in steps {
-            schedule.finishedReading(source, succeeded: true)
-        }
-        return steps
-    }
-
     // MARK: - Rates
 
     @Test func `nobody watching: a read at the start, then every five seconds`() {
@@ -315,5 +295,33 @@ struct SeededRandom {
     mutating func next(upTo bound: UInt64) -> UInt64 {
         state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
         return (state >> 33) % bound
+    }
+}
+
+extension SamplingScheduleTests {
+    /// A schedule with one source, as the sampler sets it up when it starts.
+    static func schedule(
+        _ source: MetricSourceID = cpu,
+        rule: SamplingRule = .standard,
+        isWatched: Bool
+    ) -> SamplingSchedule {
+        var schedule = SamplingSchedule()
+        schedule.set(source, rule: rule, isActive: true, isWatched: isWatched, at: .zero)
+        return schedule
+    }
+
+    /// Reads that finish at once, as most do, on a slot or extra.
+    static func steps(_ schedule: inout SamplingSchedule, at seconds: Double) -> [Step] {
+        let now = Duration.milliseconds(Int64(seconds * 1000))
+        let steps = schedule.steps(at: now)
+        for step in steps {
+            switch step {
+            case let .read(source, _), let .extraRead(source, _, _):
+                schedule.finishedReading(source, succeeded: true, at: now)
+            case .missed:
+                break
+            }
+        }
+        return steps
     }
 }

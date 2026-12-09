@@ -209,15 +209,18 @@ struct VitalsSamplerAskingTests {
         clock.advance(to: 1)
         await Self.until(battery, askedTimes: 2)
         #expect(await run.next(1) == [run.sampled("battery", at: 1, value: 1)])
-        // A thousand more while it is under way leave one more request remembered, and only one.
+        // A thousand more while it is under way leave one more request remembered, and only one. They come while
+        // the sampler keeps the line quiet, so it takes them at the next second.
         for _ in 0 ..< 1000 {
             requests.capabilitiesChanged()
         }
-        await Self.untilRemembered("battery", by: run.sampler)
         for second in stride(from: 2.0, through: 10.0, by: 1.0) {
             await clock.waitForSleepers(until: [second, 11])
             clock.advance(to: second)
             #expect(await run.next(1) == [run.sampled("battery", at: second, value: 1)])
+            if second == 2 {
+                await Self.untilRemembered("battery", by: run.sampler)
+            }
         }
         #expect(await battery.asks == 2)
 
