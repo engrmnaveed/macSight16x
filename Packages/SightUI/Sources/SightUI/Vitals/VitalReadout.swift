@@ -13,9 +13,10 @@ public struct VitalReadout: Sendable, Hashable {
         case text(String)
         /// A value whose number and unit are set apart: "4.2" and "MB/s".
         case quantity(SightFormatter.Quantity)
-        /// A short word in place of a value, drawn quieter than a value: "Not available", "No reading", or the
-        /// formatter's "—" for a value that cannot be right.
+        /// A short word in place of a value, drawn quieter than a value: "Not available", "No reading".
         case word(String)
+        /// The formatter's "—", in the value's place: a value that cannot be right (copy guide §7).
+        case invalid
         /// A block at the value's size: nothing has been read yet.
         case placeholderBlock
     }
@@ -47,7 +48,7 @@ public struct VitalReadout: Sendable, Hashable {
             self.init(shown: .word(VitalsText.noReadingShown), spoken: VitalsText.noReadingSpoken, trend: nil)
         case let .value(value):
             guard let (shown, spoken) = Self.written(value, unit: metric.unit, formatter: formatter) else {
-                self.init(shown: .word(SightFormatter.placeholder), spoken: VitalsText.invalidSpoken, trend: nil)
+                self.init(shown: .invalid, spoken: VitalsText.invalidSpoken, trend: nil)
                 return
             }
             let trend = VitalTrend(series: metric.series, in: window, scale: scale)

@@ -47,7 +47,7 @@ enum VitalsText {
         comment: "VoiceOver: a vital that has not been read since the app started."
     )
     static let unavailableShown = String(
-        localized: "Not available",
+        localized: "Unavailable",
         bundle: .module,
         comment: "Shown in place of a vital this Mac cannot report."
     )
