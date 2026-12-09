@@ -131,7 +131,9 @@ extension VitalsSampler {
     // MARK: - At any time
 
     /// A source's facts as last read. Never touches the system. `notCovered` when there is no such source here, when
-    /// it is unavailable, or when it said it has none; `notReported` when they have not been read yet.
+    /// it is unavailable, or when it said it has none; `notReported` when they have not been read yet. When a run
+    /// starts, the facts the previous run read are given until the new run has read them, or until an answer says the
+    /// source is unavailable.
     public func facts<Facts: VitalsFacts>(_: Facts.Type) -> Observed<Facts> {
         let id = Facts.source
         guard sources[id] != nil else { return .unknown(.notCovered) }

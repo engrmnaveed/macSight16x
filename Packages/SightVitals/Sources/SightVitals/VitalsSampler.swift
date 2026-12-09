@@ -123,8 +123,8 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     ///
     /// A run does not wait for every source's answer before it reads the first: a source that never answers holds
     /// only itself. One run at a time: a run started while another is still running waits for it to end, so stopping
-    /// and starting again at once works. After a cancel, a run returns when the reads and requests in progress have
-    /// returned.
+    /// and starting again at once works. After a cancel, a run returns when the reads, the requests for capabilities
+    /// and the facts reads in progress have returned.
     public func run() async {
         guard await takeOverRunning() else { return }
         defer { endRunning() }
