@@ -12,6 +12,10 @@ struct VitalsSamplerFactsOwedTests {
     typealias Facts = VitalsSamplerFactsTests
     typealias Loss = VitalsSamplerFactsLossTests
 
+    /// The stand-in's table on a rule that reads it every five seconds while watched and not at all otherwise: when
+    /// nobody watches it, nothing but what it is owed wakes the sampler.
+    static let onlyWhileWatched = StandIn.coverage(SamplingRule(whileWatched: .seconds(5), otherwise: nil))
+
     /// Lets the next whole minute pass while a facts read that works is held, then lets the read end and one more
     /// minute pass. Nothing is owed: no read is remembered to follow the held one at the minute, and none starts
     /// after it.
@@ -29,6 +33,45 @@ struct VitalsSamplerFactsOwedTests {
         clock.advance(to: minute + 60)
         await clock.waitForSleepers(until: [minute + 120])
         #expect(await sampler.factAskCount == asks)
+    }
+
+    @Test func `a source owed its facts wakes the sampler at the minute, when nothing else is due then`() async {
+        let clock = ManualClock()
+        let source = TableSource("facts", table: Self.onlyWhileWatched, clock: clock)
+        await source.set(facts: Facts.one)
+        await source.setFailsFacts(true)
+        let run = await SamplerRun.start([source], clock: clock)
+        await Facts.until(source, factReads: 1)
+        await Facts.untilAnswered(run.sampler)
+
+        // The source is not read and no request is due: the sampler wakes at the minute for its facts alone.
+        await source.setFailsFacts(false)
+        await clock.waitForSleepers(until: [60])
+        clock.advance(to: 60)
+        await Facts.until(run.sampler, gives: .known(Facts.one))
+        #expect(await source.factReads == 2)
+        #expect(await source.reads == 0)
+        await run.stop()
+    }
+
+    @Test func `a new run owes no facts for a read that failed in the run before`() async {
+        let clock = ManualClock()
+        let source = TableSource("facts", table: Loss.minutely, clock: clock)
+        await source.set(facts: Facts.one)
+        await source.setFailsFacts(true)
+        var run = await SamplerRun.start([source], clock: clock)
+        await Facts.until(source, factReads: 1)
+        await Facts.untilAnswered(run.sampler)
+        await run.stop()
+
+        // The next run's first facts read works, and is held past the minute: none is owed meanwhile.
+        await source.setFailsFacts(false)
+        await source.setFactsHeld(true)
+        run.start()
+        await Facts.until(source, factReads: 2)
+        await Self.expectNothingOwed(in: run, from: source, atMinute: 60)
+        #expect(await source.factReads == 2)
+        await run.stop()
     }
 
     @Test func `a source lost after a failed facts read owes none once it is back, while its first read runs`(
