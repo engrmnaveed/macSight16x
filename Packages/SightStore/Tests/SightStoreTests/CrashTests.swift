@@ -24,10 +24,10 @@ struct CrashTests {
     static let rounds = 4
     static let secondsPerPull = 600
 
-    /// The most a pull in progress can add: its own stretch, and after a start of the writer also the quarter hour in
-    /// which the store writes no readings, which the first pull after it covers (store.md §7).
-    static let longestPull = Int64(secondsPerPull)
-        * (1 + Int64((ClockGuard.followWindow / Double(secondsPerPull)).rounded(.up)))
+    /// `WriterClock.start` in the writer, 2026-12-04 00:00:00 UTC, and how far the writer must have committed before
+    /// the last kill for the first day to be downsampled: an hour after the day ends, and a day for margin.
+    static let writerStart: Int64 = 1_796_342_400
+    static let pastFirstJobs = writerStart + 2 * 86400
 
     /// The writer is built into the products folder, which holds the test bundle: look up from its resources.
     static func writer() throws -> URL {
@@ -43,25 +43,8 @@ struct CrashTests {
         throw CancellationError()
     }
 
-    /// Runs the writer, kills it with SIGKILL after a delay, and returns the last time it said was committed.
-    static func runAndKill(_ writer: URL, database: URL, after delay: Duration) async throws -> Int64? {
-        let process = Process()
-        process.executableURL = writer
-        process.arguments = [database.path(percentEncoded: false), "20", String(secondsPerPull)]
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        try output.fileHandleForWriting.close()
-        try await Task.sleep(for: delay)
-        kill(process.processIdentifier, SIGKILL)
-        process.waitUntilExit()
-        let text = String(bytes: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        let lines = text.split(separator: "\n").filter { $0.hasPrefix("committed ") }
-        return lines.last.flatMap { Int64($0.dropFirst("committed ".count)) }
-    }
-
-    @Test func `a writer killed at random moments keeps everything it committed and nothing half-written`(
+    @Test(.timeLimit(.minutes(10)))
+    func `a writer killed at random moments keeps everything it committed and nothing half-written`(
     ) async throws {
         let seed = ProcessInfo.processInfo.environment["SIGHT_CRASH_SEED"].flatMap(UInt64.init) ?? UInt64
             .random(in: 1 ... .max)
@@ -69,10 +52,11 @@ struct CrashTests {
         let writer = try Self.writer()
         let folder = try TemporaryFolder()
         let database = folder.file("Sight.sqlite")
-        var killedDuringJobs = 0
+        var killedAfterJobs = 0
         for round in 0 ..< Self.rounds {
-            let delay = Duration.milliseconds(Int.random(in: 300 ... 1500, using: &random))
-            let committed = try await Self.runAndKill(writer, database: database, after: delay)
+            let delay = Duration.milliseconds(Int.random(in: 0 ... 1000, using: &random))
+            let progress = round == Self.rounds - 1 ? Self.pastFirstJobs : Int64.min
+            let said = try await Self.runAndKill(writer, database: database, past: progress, after: delay)
             let store = try await MetricsStore.open(at: database)
             let recorded = try await store.recordedThrough().map { Int64($0.timeIntervalSince1970) }
             let state = try await store.database.pool.read { connection in try CrashState(connection) }
@@ -81,16 +65,17 @@ struct CrashTests {
             #expect(state.integrity == ["ok"], "\(context)")
             #expect(state.foreignKeyProblems == 0, "\(context)")
             #expect(state.minutesInBothTables == 0, "\(context)")
-            if let committed {
-                let kept = try #require(recorded, "\(context)")
+            let kept = try #require(recorded, "\(context)")
+            if let committed = said.committed {
                 #expect(kept >= committed, "a committed pull was lost; \(context)")
-                #expect(kept <= committed + Self.longestPull, "more than the pull in progress; \(context)")
             }
+            let announced = try #require(said.announced, "\(context)")
+            #expect(kept <= announced, "more than the writer announced; \(context)")
             if state.quarterRows > 0 {
-                killedDuringJobs += 1
+                killedAfterJobs += 1
             }
         }
-        #expect(killedDuringJobs > 0, "the writer got far enough to seal and downsample; seed \(seed)")
+        #expect(killedAfterJobs > 0, "the last round ran past the first downsampling; seed \(seed)")
     }
 
     /// Copies a database and its WAL as they are now, with the WAL cut to `length` bytes.
@@ -288,5 +273,56 @@ struct CrashState {
         sealedRows = try Int.fetchOne(connection, sql: "SELECT count(*) FROM metric_1m") ?? 0
         recentRows = try Int.fetchOne(connection, sql: "SELECT count(*) FROM metric_1m_recent") ?? 0
         quarterRows = try Int.fetchOne(connection, sql: "SELECT count(*) FROM metric_15m") ?? 0
+    }
+}
+
+/// Running the writer.
+extension CrashTests {
+    /// What the writer said in one run: the newest time it announced a pull would run at, and the newest time it
+    /// reported committed.
+    struct Said {
+        var announced: Int64?
+        var committed: Int64?
+    }
+
+    /// Runs the writer until it reports a commit at or past `progress`, lets it run `delay` more, kills it with
+    /// SIGKILL,
+    /// and returns what it said. Nothing is assumed about how fast it runs or where the kill lands.
+    static func runAndKill(
+        _ writer: URL,
+        database: URL,
+        past progress: Int64,
+        after delay: Duration
+    ) async throws -> Said {
+        let process = Process()
+        process.executableURL = writer
+        process.arguments = [database.path(percentEncoded: false), "20", String(secondsPerPull)]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        try output.fileHandleForWriting.close()
+        let identifier = process.processIdentifier
+        var said = Said()
+        var killer: Task<Void, Never>?
+        for try await line in output.fileHandleForReading.bytes.lines {
+            let parts = line.split(separator: " ")
+            guard parts.count == 2, let value = Int64(parts[1]) else { continue }
+            if parts[0] == "intends" {
+                said.announced = value
+            } else if parts[0] == "committed" {
+                said.committed = value
+                if killer == nil, value >= progress {
+                    killer = Task {
+                        try? await Task.sleep(for: delay)
+                        kill(identifier, SIGKILL)
+                    }
+                }
+            }
+        }
+        process.waitUntilExit()
+        await killer?.value
+        #expect(killer != nil, "the writer stopped before it reached \(progress)")
+        return said
     }
 }

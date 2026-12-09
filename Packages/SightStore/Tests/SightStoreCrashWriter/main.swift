@@ -5,7 +5,10 @@
 //
 //     SightStoreCrashWriter <database path> <metrics> <simulated seconds per pull>
 //
-// After each pull returns it prints `committed <Unix seconds>`: the database has recorded everything before then.
+// Before each pull it prints `intends <Unix seconds>`, the wall clock the pull runs at: it can record nothing past
+// then. After each pull returns it prints `committed <Unix seconds>`: the database has recorded everything before
+// then. Each line is written straight to the pipe, before the step it describes, so where a kill lands needs no
+// assumption.
 // Simulated time carries on from what the database has recorded, so a run after a kill continues the same history.
 
 import Foundation
@@ -25,6 +28,8 @@ do {
     let provider = FormulaProvider(clock: clock, metricCount: metricCount)
     while true {
         clock.advance(by: step)
+        let intends = Int64(clock.now().wall.timeIntervalSince1970)
+        FileHandle.standardOutput.write(Data("intends \(intends)\n".utf8))
         try await store.pull(from: provider)
         if let through = try await store.recordedThrough() {
             FileHandle.standardOutput.write(Data("committed \(Int64(through.timeIntervalSince1970))\n".utf8))
