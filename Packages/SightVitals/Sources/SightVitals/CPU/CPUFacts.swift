@@ -3,8 +3,8 @@
 import Foundation
 import SightCore
 
-/// Facts about this Mac's processor that do not change from one second to the next. Read on request with
-/// `CPUSource.facts()`.
+/// Facts about this Mac's processor that do not change from one second to the next. Read with `CPUSource.facts()`,
+/// and kept by the sampler, which screens read them from (`VitalsProvider.facts(_:)`).
 ///
 /// Uptime is not a metric: it grows by exactly a second each second, so a history of it holds nothing the boot time
 /// does not. A screen shows the time from `bootTime` to the moment it draws.

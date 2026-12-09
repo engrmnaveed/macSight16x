@@ -6,7 +6,8 @@ import SightCore
 ///
 /// It reads counters the system already keeps and asks the system's path monitor about connectivity. It makes no
 /// network call of its own. What each figure means is in `NetworkMetrics`; how it is read and checked is in
-/// docs/engineering/vitals/network.md. The facts about each interface are read on request, with `interfaces()`.
+/// docs/engineering/vitals/network.md. The facts about each interface are read with `interfaces()`; the sampler reads
+/// them through `readFacts()` when they may have changed, and keeps them (docs/engineering/architecture.md §6.4).
 public actor NetworkSource: MetricSource {
     /// Names this source.
     public nonisolated let id = NetworkMetrics.source
