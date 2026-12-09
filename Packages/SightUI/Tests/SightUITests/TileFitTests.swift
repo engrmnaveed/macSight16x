@@ -23,9 +23,9 @@ struct TileFitTests {
         VitalReadout(shown: shown, spoken: "")
     }
 
-    @Test(arguments: ["100%", "999%"])
-    func `the widest share fits`(text: String) {
-        #expect(width(VitalStatValue(readout: readout(.text(text)))) <= Self.room, "\(text)")
+    /// A share is never above 100% (`VitalReadoutTests`), so "100%" is the widest.
+    @Test func `the widest share fits`() {
+        #expect(width(VitalStatValue(readout: readout(.text("100%")))) <= Self.room)
     }
 
     @Test func `words and the dash fit`() {

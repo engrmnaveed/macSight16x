@@ -13,6 +13,20 @@ public enum VitalUnit: String, Sendable, Codable, Hashable, CaseIterable {
     case bytes
 }
 
+public extension VitalUnit {
+    /// How far above 1 a share may be and still read as 100 percent: what arithmetic on doubles can add when a share
+    /// is computed, never a real reading.
+    static let fractionRoundingError = 1e-9
+
+    /// The value a reading stands for in this unit, or `nil` when it cannot be right: not finite, below zero, or,
+    /// for a share, above 1 by more than `fractionRoundingError`. A share within rounding error above 1 is 1.
+    func value(of reading: Double) -> Double? {
+        guard reading.isFinite, reading >= 0 else { return nil }
+        guard self == .fraction, reading > 1 else { return reading }
+        return reading <= 1 + Self.fractionRoundingError ? 1 : nil
+    }
+}
+
 /// Why a metric cannot be read, when the source says. Views say only the cause they are given.
 public enum VitalUnavailableReason: String, Sendable, Codable, Hashable, CaseIterable {
     /// This Mac does not have the hardware: no battery on a desktop, no fans.
@@ -41,7 +55,8 @@ public enum VitalReadingState: Sendable, Hashable {
     case unavailable(VitalUnavailableReason?)
     /// The series is inside a gap (with the gap's reason), or the newest read gave no value (`nil`).
     case noReading(GapReason?)
-    /// The newest reading. It may still be a value that cannot be right; the formatter shows that as "—".
+    /// The newest reading, as read. It may still be a value that cannot be right (`VitalUnit.value(of:)`); a view
+    /// shows that as "—".
     case value(Double)
 }
 

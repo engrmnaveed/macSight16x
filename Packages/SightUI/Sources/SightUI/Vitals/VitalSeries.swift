@@ -67,9 +67,9 @@ public struct VitalSeries: Sendable, Hashable {
     }
 
     /// The stretches a line may join: runs of known, valid readings with no unknown point and no gap start
-    /// between neighbors. A reading that cannot be right (negative or not finite) breaks the line as an unknown
-    /// one does; it is never drawn as zero.
-    public var runs: [[Reading]] {
+    /// between neighbors. A reading that cannot be right in the unit (`VitalUnit.value(of:)`: negative, not finite,
+    /// or a share above 100 percent) breaks the line as an unknown one does; it is never drawn as zero or clamped.
+    public func runs(as unit: VitalUnit) -> [[Reading]] {
         var runs: [[Reading]] = []
         var current: [Reading] = []
         var previousTime: Date?
@@ -86,7 +86,7 @@ public struct VitalSeries: Sendable, Hashable {
                 }
             }
             previousTime = point.time
-            guard case let .known(value) = point.reading, value.isFinite, value >= 0 else {
+            guard case let .known(reading) = point.reading, let value = unit.value(of: reading) else {
                 if !current.isEmpty {
                     runs.append(current)
                     current = []
@@ -102,8 +102,8 @@ public struct VitalSeries: Sendable, Hashable {
     }
 
     /// The known, valid readings whose time falls inside an interval, ends included.
-    func readings(in interval: DateInterval) -> [Reading] {
-        runs.joined().filter { interval.contains($0.time) }
+    func readings(in interval: DateInterval, as unit: VitalUnit) -> [Reading] {
+        runs(as: unit).joined().filter { interval.contains($0.time) }
     }
 }
 

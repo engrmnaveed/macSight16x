@@ -70,7 +70,8 @@ struct GlanceFillTests {
             VitalPoint(time: GlanceSamples.now, reading: .known(0.5)),
         ])
         let window = GlanceSamples.firstRun.window
-        let view = Sparkline([flat], window: window, scale: .fraction)
+        let metric = VitalMetric(unit: .fraction, availability: .available, series: flat)
+        let view = Sparkline([metric], window: window, scale: .fraction)
             .frame(width: 70, height: 16)
             .background(SightColor.surface1)
         let pixels = try #require(Pixels(ReferenceImages.render(view, scheme: scheme)))

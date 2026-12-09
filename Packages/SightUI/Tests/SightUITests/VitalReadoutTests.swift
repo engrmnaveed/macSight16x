@@ -10,7 +10,7 @@ struct VitalReadoutTests {
     typealias Fix = VitalsFixture
 
     private func readout(_ metric: VitalMetric) -> VitalReadout {
-        let scale = SparklineScale.shared(by: [metric.series], unit: metric.unit, in: Fix.window)
+        let scale = SparklineScale.shared(by: [metric], in: Fix.window)
         return VitalReadout(metric: metric, window: Fix.window, scale: scale, formatter: Fix.formatter)
     }
 
@@ -92,14 +92,36 @@ struct VitalReadoutTests {
     }
 
     @Test(arguments: [
-        (VitalUnit.fraction, -0.1), (.fraction, .nan), (.bytesPerSecond, -1), (.bytesPerSecond, .infinity),
-        (.bytes, -5), (.bytes, 1e30),
+        (VitalUnit.fraction, -0.1), (.fraction, .nan), (.fraction, 1.5), (.fraction, 10), (.fraction, 1.000001),
+        (.bytesPerSecond, -1), (.bytesPerSecond, .infinity), (.bytes, -5), (.bytes, 1e30),
     ] as [(VitalUnit, Double)])
     func `a value that cannot be right shows the dash and is read as no valid reading`(unit: VitalUnit, value: Double) {
         let result = readout(Fix.metric(unit, VitalSeries(points: [Fix.point(59, value)])))
         #expect(result.shown == .invalid)
         #expect(result.spoken == "no valid reading")
         #expect(result.trend == nil)
+    }
+
+    /// A share above 1 by no more than what arithmetic adds is 100 percent, not a value that cannot be right.
+    @Test(arguments: [1, 1 + 1e-12, 1 + VitalUnit.fractionRoundingError] as [Double])
+    func `a share within rounding error of 100 percent reads 100%`(value: Double) {
+        let result = readout(Fix.metric(.fraction, VitalSeries(points: [Fix.point(59, value)])))
+        #expect(result.shown == .text("100%"))
+        #expect(result.spoken == "100%")
+    }
+
+    /// Every share a tile can show is between 0% and 100%, so the widest-text test covers it with "100%".
+    @Test func `no share a tile shows is wider than 100%`() {
+        let shares = (0 ... 1100).map { Double($0) / 1000 } + [0.9951, 0.99999, 1 + 1e-10, 1.0049, 99.4]
+        let written = Set(shares.map { readout(Fix.metric(.fraction, VitalSeries(points: [Fix.point(59, $0)]))) }
+            .compactMap { readout -> String? in
+                if case let .text(text) = readout.shown {
+                    return text
+                }
+                #expect(readout.shown == .invalid)
+                return nil
+            })
+        #expect(written == Set((0 ... 100).map { "\($0)%" }))
     }
 
     @Test func `too few readings for a trend is said`() {

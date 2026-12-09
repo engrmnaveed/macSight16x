@@ -90,7 +90,7 @@ struct GlanceVitalsTileView: View {
         let readouts = tile.readouts(in: window, formatter: formatter)
         let scale = tile.scale(in: window)
         // Nothing to draw for a source that has not answered or cannot read; the line's room stays.
-        let drawn = tile.drawsLine ? tile.content.drawnMetrics.map(\.series) : []
+        let drawn = tile.drawsLine ? tile.content.drawnMetrics : []
         return VStack(alignment: .leading, spacing: SightSpacing.space0_5) {
             Text(verbatim: tile.kind.label)
                 .sightType(.micro)
