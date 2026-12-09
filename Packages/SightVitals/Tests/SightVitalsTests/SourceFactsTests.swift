@@ -73,6 +73,29 @@ struct SourceFactsTests {
         #expect(line.take().factsChanged == [DiskIOMetrics.source, DiskSpaceMetrics.source])
     }
 
+    @Test func `the disk sources note no change of facts when the same drives or volumes come in another order`(
+    ) async throws {
+        let listed = [DiskFixtures.drive("disk0"), DiskFixtures.drive("disk4", id: 4)]
+        let drives = Mutex(listed)
+        let diskIO = DiskIOSource { () throws(SampleFailure) in DriveSnapshot(drives: drives.withLock { $0 }) }
+        let mounted = DiskSpaceSourceTests.snapshot.volumes + [
+            DiskFixtures.volume("Archive", at: "/Volumes/Archive", uuid: DiskFixtures.backupUUID),
+        ]
+        let volumes = Mutex(VolumeSnapshot(volumes: mounted))
+        let space = DiskSpaceSource(reader: { _ throws(SampleFailure) in volumes.withLock { $0 } })
+        let line = SourceRequestLine()
+        await diskIO.connect(SourceRequests(of: DiskIOMetrics.source, on: line))
+        await space.connect(SourceRequests(of: DiskSpaceMetrics.source, on: line))
+        _ = try await diskIO.sample(context: DiskFixtures.context(after: nil))
+        _ = try await space.sample(context: DiskFixtures.context(after: nil))
+
+        drives.withLock { $0 = listed.reversed() }
+        volumes.withLock { $0 = VolumeSnapshot(volumes: mounted.reversed()) }
+        _ = try await diskIO.sample(context: DiskFixtures.context(after: 1))
+        _ = try await space.sample(context: DiskFixtures.context(after: 1))
+        #expect(line.take().factsChanged.isEmpty)
+    }
+
     @Test func `the network source notes a change of facts when an interface goes, or the kinds are answered`(
     ) async throws {
         let readers = StandInNetworkReaders(Readers.interfaces)

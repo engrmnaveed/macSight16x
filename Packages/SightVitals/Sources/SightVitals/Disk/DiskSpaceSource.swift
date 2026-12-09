@@ -21,8 +21,8 @@ public actor DiskSpaceSource: MetricSource {
     private let reads: OffPoolReader
     /// Which volume holds each UUID as its instance, as of the last read.
     private var holders: DiskSpaceReadings.UUIDHolders = [:]
-    /// The volumes the last read listed, to say when they change.
-    private var volumesSeen: [DiskVolume]?
+    /// The volumes the last read listed, as facts, to say when they change.
+    private var factsSeen: DiskSpaceFacts?
     private var requests: SourceRequests?
 
     /// Makes a source that reads this Mac's volumes.
@@ -53,12 +53,12 @@ public actor DiskSpaceSource: MetricSource {
     public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         let snapshot = try await readVolumes(includingSpace: true)
         let instances = assignInstances(snapshot)
-        // A volume mounted, unmounted or renamed changes the facts.
-        let volumes = DiskSpaceReadings.volumes(from: snapshot, instances: instances)
-        if let seen = volumesSeen, seen != volumes {
+        // A volume mounted, unmounted or renamed changes the facts. The order of the list does not.
+        let facts = DiskSpaceFacts(volumes: DiskSpaceReadings.volumes(from: snapshot, instances: instances))
+        if let seen = factsSeen, seen != facts {
             requests?.factsChanged()
         }
-        volumesSeen = volumes
+        factsSeen = facts
         return DiskSpaceReadings.readings(from: snapshot, instances: instances)
     }
 

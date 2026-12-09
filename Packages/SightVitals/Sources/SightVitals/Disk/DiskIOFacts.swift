@@ -7,11 +7,22 @@ public struct DiskIOFacts: VitalsFacts, Sendable, Codable, Equatable {
         DiskIOMetrics.source
     }
 
-    /// Every drive with I/O statistics, in the order the system lists them.
+    /// Every drive with I/O statistics, in the order of their BSD names' text, so `disk10` comes before `disk2`. The
+    /// order the system listed them in is not kept, so the same drives listed in another order are the same facts.
     public let drives: [DiskDrive]
 
-    /// Makes the facts.
+    /// Makes the facts, with the drives in order.
     public init(drives: [DiskDrive]) {
-        self.drives = drives
+        self.drives = drives.sorted { $0.name.sortsBefore($1.name) }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case drives
+    }
+
+    /// Decodes the facts, with the drives in order.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(drives: container.decode([DiskDrive].self, forKey: .drives))
     }
 }
