@@ -27,7 +27,9 @@ public protocol VitalsProvider: Sendable {
     /// A metric's newest points in the last hour, at most `limit` of them, oldest first.
     func points(of metric: MetricID, last limit: Int) async -> [MetricPoint]
 
-    /// A source's gaps that end at or after a date and in the last hour, oldest first.
+    /// A source's gaps that end at or after a date and in the last hour, oldest first. A gap ends where the next read
+    /// was due when it was recorded; a point that comes sooner ends it there, so treat the first point inside a gap
+    /// as its end. A gap already published is not rewritten.
     func gaps(of source: MetricSourceID, since date: Date) async -> [ObservationGap]
 
     /// A new stream of everything recorded from now on: samples, gaps and capability changes.

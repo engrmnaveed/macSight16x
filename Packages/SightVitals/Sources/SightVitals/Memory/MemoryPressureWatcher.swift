@@ -12,7 +12,8 @@ final class MemoryPressureWatcher: Sendable {
     private let level: MemoryPressureLevel
     /// The run's requests, which every change asks for a read through.
     let requests = WatcherRequests()
-    /// The dispatch source, cancelled when the watcher goes.
+    /// The dispatch source, cancelled when the watcher goes. Internal rather than private only so that a test can
+    /// see that it was cancelled.
     let pressureSource: any DispatchSourceMemoryPressure
 
     /// Starts watching. Events are handled on a shared utility queue; each handler only stores the level and asks

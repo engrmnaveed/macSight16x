@@ -22,8 +22,10 @@ public actor BatterySource: MetricSource {
     private var latest = LatestCapabilities()
     /// Whether a read has shown a battery since the source was last told there is none.
     private var hasSeenBattery = false
-    /// Reads in a row that showed no battery since one was seen.
+    /// Reads in a row that showed no battery since one was seen, counted at most once in the watched interval.
     private var readsWithoutBattery = 0
+    /// The sampling time since the last successful read at which a read without a battery was last counted.
+    private var lastCountedWithoutBattery: Duration?
     /// The way to the sampler for the run in progress, to say when the battery publishes a key it did not before.
     private var requests: SourceRequests?
     /// Whether a request in this run has looked at the power sources and found the source available. From then on, a
@@ -40,7 +42,7 @@ public actor BatterySource: MetricSource {
     /// Makes a source that reads through `reads` and watches `notifications`, which by default registers nothing.
     init(reads: PowerSourcesRead, notifications: NotifyCenter = .silent) {
         self.reads = reads
-        watcher = PowerSourcesWatcher(center: notifications)
+        watcher = PowerSourcesWatcher(center: notifications, logsRefusals: notifications.isLogged)
     }
 
     /// Keeps the way to say that the battery's coverage changed, and to ask for a read when the system says the power
@@ -104,10 +106,19 @@ public actor BatterySource: MetricSource {
     /// odd snapshot does not stop the source for the run. After `readsWithoutBatteryBeforeGone` such reads in a row,
     /// the battery is taken to be gone. A key the battery did not publish when the source reported its coverage is
     /// left out, and the source asks to be asked again, so the key is covered from the next answer on.
-    public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
+    public func sample(context: SampleContext) async throws(SampleFailure) -> MetricReadings {
         guard let snapshot = await reads.once() else { throw .readFailed }
         guard let battery = snapshot.battery else {
             guard hasSeenBattery else { throw .unavailable(.hardwareAbsent) }
+            // A read counts toward the limit only if it comes at least the watched interval after the last one that
+            // counted: reads asked for by notifications can come once a second, and must not turn the limit's
+            // minute into twelve seconds. A read with no time since a successful one counts, as before.
+            if let since = context.sincePrevious, let last = lastCountedWithoutBattery,
+               since - last < PowerSourcesRead.rule.whileWatched
+            {
+                throw .readFailed
+            }
+            lastCountedWithoutBattery = context.sincePrevious
             readsWithoutBattery += 1
             guard readsWithoutBattery >= Self.readsWithoutBatteryBeforeGone else { throw .readFailed }
             // The source's own answer, numbered like a request, as the sampler numbers it.
@@ -129,6 +140,7 @@ public actor BatterySource: MetricSource {
         if latest.answer(ask, with: capabilities) {
             hasSeenBattery = false
             readsWithoutBattery = 0
+            lastCountedWithoutBattery = nil
         }
         return capabilities
     }
@@ -136,5 +148,6 @@ public actor BatterySource: MetricSource {
     private func sawBattery() {
         hasSeenBattery = true
         readsWithoutBattery = 0
+        lastCountedWithoutBattery = nil
     }
 }

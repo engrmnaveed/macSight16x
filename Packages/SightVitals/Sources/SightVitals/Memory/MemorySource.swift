@@ -23,7 +23,8 @@ public final class MemorySource: MetricSource {
     private let pressure: @Sendable () -> Observed<MemoryPressure>
     /// Where a change of pressure asks for a read.
     private let pressureRequests: WatcherRequests
-    /// The watcher this source follows pressure with, which lives as long as the source; `nil` in tests.
+    /// The watcher this source follows pressure with, which lives as long as the source; `nil` in tests. Internal,
+    /// and kept only so that a test can see the watcher goes with its source.
     let pressureWatcher: MemoryPressureWatcher?
 
     /// Makes a source that reads this Mac, and starts following memory pressure for as long as the source lives.

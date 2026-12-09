@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import IOKit.ps
+import SightCore
 import Synchronization
 
 /// Watches the two documented power source notifications for one source, and passes each on to the sampler.
@@ -19,13 +20,18 @@ final class PowerSourcesWatcher: Sendable {
     /// A power source was attached or detached.
     static let attached: String = kIOPSNotifyAttach
 
+    private static let log = SightLog(.vitals)
+
     private let center: NotifyCenter
+    /// Whether a refused registration should be logged: not for `NotifyCenter.silent`, which refuses by design.
+    private let logsRefusals: Bool
     private let requests = WatcherRequests()
     /// The tokens of the registrations, or `nil` before the first connection.
     private let tokens = Mutex<[Int32]?>(nil)
 
-    init(center: NotifyCenter) {
+    init(center: NotifyCenter, logsRefusals: Bool = true) {
         self.center = center
+        self.logsRefusals = logsRefusals
     }
 
     deinit {
@@ -44,7 +50,7 @@ final class PowerSourcesWatcher: Sendable {
         }
         guard isFirst else { return }
         // Weak: a registration must not keep its watcher alive, or the watcher would never cancel it.
-        let registered = [
+        let registrations = [
             center.register(Self.sourceChanged) { [weak self] in
                 self?.requests.readSoon()
             },
@@ -52,7 +58,19 @@ final class PowerSourcesWatcher: Sendable {
                 self?.requests.capabilitiesChanged()
                 self?.requests.readSoon()
             },
-        ].compactMap(\.self)
+        ]
+        var registered: [Int32] = []
+        var refusal: UInt32?
+        for registration in registrations {
+            switch registration {
+            case let .registered(token): registered.append(token)
+            case let .failed(status): refusal = refusal ?? status
+            }
+        }
         tokens.withLock { $0 = registered }
+        if let refusal, logsRefusals {
+            // Once, for the source's life: it still reads on its own slots, only no sooner on an event.
+            Self.log.error("Power source notifications refused: notify status \(refusal, privacy: .public)")
+        }
     }
 }

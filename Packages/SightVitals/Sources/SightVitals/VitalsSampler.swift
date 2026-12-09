@@ -70,8 +70,8 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     var requestCheck: Int64?
     /// The whole second in which the sampler last took the sources' notes.
     var requestsTakenIn: Int64?
-    /// How many arrivals on the line the sampler has served, and how many times it has taken the notes, for tests
-    /// that count its wakeups.
+    /// How many arrivals on the line the sampler has served, and how many times it has taken the notes. Internal,
+    /// and kept only for the tests and measurements that count the sampler's wakeups.
     var arrivalsServed = 0
     var requestTakes = 0
     /// Callers of the refresh calls, each waiting for the requests it noted: by source, the number of the request.
@@ -206,8 +206,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         }
     }
 
-    /// Records what a read returned. A read that failed is a gap as long as its slot, `slot`, in seconds since the
-    /// run started: a gap covers the slots it stands for, so it is never of zero length.
+    /// Records what a read returned. A read that failed is a gap over what it stood for, `slot`, in seconds since the
+    /// run started: its slot, or for an extra read the rest of the slot it fell in. So a gap is never of zero
+    /// length, and it ends where the next read was due when it was recorded. A read that comes sooner, one a source
+    /// asked for or one after a change of rate, ends the gap there; the gap already published is not rewritten.
     private func finish(
         _ id: MetricSourceID,
         slot: Range<Int64>,
@@ -297,6 +299,8 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             latestSamples[id] = nil
         }
         if let now {
+            let wasKnown = schedule.isKnown(id)
+            let wasRead = schedule.isScheduled(id)
             let stopped = schedule.set(
                 id,
                 rule: capabilities.rule,
@@ -306,6 +310,13 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             )
             if stopped {
                 history.closeGap(of: id)
+            }
+            // A source the answer takes from not read to read, within the run, is read at the next whole second
+            // rather than at its next slot, which can be a minute away: a battery found late, or a source back at the
+            // minute's request. It is an extra read, under the same bound. A run's first answer needs none: the
+            // source is read at once.
+            if wasKnown, !wasRead, schedule.isScheduled(id) {
+                schedule.readSoon(id, from: now.components.seconds + 1)
             }
         }
         if changed {

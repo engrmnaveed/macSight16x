@@ -10,7 +10,8 @@ public struct ObservationGap: Sendable, Hashable {
     /// When the provider stopped observing.
     public let from: Date
 
-    /// When it was observing again.
+    /// When it was observing again, or was expected to be when the gap was recorded. A provider that observes
+    /// again sooner does not rewrite the gap: its first observation after `from` is where the gap ended.
     public let to: Date
 
     /// Why it could not observe.

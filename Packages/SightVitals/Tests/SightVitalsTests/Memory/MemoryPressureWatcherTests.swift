@@ -45,7 +45,7 @@ struct MemoryPressureWatcherTests {
         var run = await SamplerRun.start([memory], clock: clock)
         _ = await run.next(2)
         await clock.waitForSleepers(until: [5])
-        let sleepsBefore = clock.sleeps
+        let before = await StormCounts.now(run)
         for second in 1 ... 10 {
             await withTaskGroup(of: Void.self) { group in
                 for thread in 0 ..< 4 {
@@ -66,7 +66,10 @@ struct MemoryPressureWatcherTests {
             }
             #expect(sample.time == clock.date(Double(second)))
         }
-        #expect(clock.sleeps - sleepsBefore <= 12)
+        let counts = await StormCounts.now(run).since(before)
+        #expect(counts.takes == StormCounts.takes(seconds: 10))
+        #expect(counts.arrivals <= StormCounts.arrivalBound)
+        #expect(counts.passes <= counts.passBound(seconds: 10))
         await run.stop()
     }
 

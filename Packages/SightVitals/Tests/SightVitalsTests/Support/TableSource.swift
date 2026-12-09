@@ -91,8 +91,9 @@ actor TableSource: MetricSource {
         }
     }
 
-    /// Makes every read take `duration` on the test's clock. A cancelled read answers at once.
-    func setReads(take duration: Duration) {
+    /// Makes every read take `duration` on the test's clock, or answer at once when it is `nil`. A cancelled read
+    /// answers at once.
+    func setReads(take duration: Duration?) {
         slowReads = duration
     }
 
