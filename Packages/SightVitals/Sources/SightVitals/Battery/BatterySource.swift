@@ -14,6 +14,14 @@ public actor BatterySource: MetricSource {
     /// until it is called gone each read is only a gap (docs/engineering/vitals/battery.md §1).
     static let readsWithoutBatteryBeforeGone = 12
 
+    /// The least sampling time from the first of those reads to the one that calls the battery gone: what the
+    /// limit's reads take at the watched rate (the intervals between them), less a second, so that wakeups a little
+    /// late cannot hold the last one back. Reads asked for by notifications, which can come once a second, then
+    /// cannot call the battery gone in much less than a minute. Unwatched, the reads alone take longer.
+    static var goneFloor: Duration {
+        PowerSourcesRead.rule.whileWatched * (readsWithoutBatteryBeforeGone - 1) - .seconds(1)
+    }
+
     public nonisolated let id: MetricSourceID = BatteryMetric.source
 
     private let reads: PowerSourcesRead
@@ -22,10 +30,11 @@ public actor BatterySource: MetricSource {
     private var latest = LatestCapabilities()
     /// Whether a read has shown a battery since the source was last told there is none.
     private var hasSeenBattery = false
-    /// Reads in a row that showed no battery since one was seen, counted at most once in the watched interval.
+    /// Reads in a row that showed no battery since one was seen.
     private var readsWithoutBattery = 0
-    /// The sampling time since the last successful read at which a read without a battery was last counted.
-    private var lastCountedWithoutBattery: Duration?
+    /// The sampling time, since the last successful read, at which the first of those reads came, or `nil` when it
+    /// is not known.
+    private var firstWithoutBattery: Duration?
     /// The way to the sampler for the run in progress, to say when the battery publishes a key it did not before.
     private var requests: SourceRequests?
     /// Whether a request in this run has looked at the power sources and found the source available. From then on, a
@@ -104,23 +113,22 @@ public actor BatterySource: MetricSource {
     ///
     /// Once a read has shown a battery, a read that shows none is one failed read, not a missing battery, so a single
     /// odd snapshot does not stop the source for the run. After `readsWithoutBatteryBeforeGone` such reads in a row,
-    /// the battery is taken to be gone. A key the battery did not publish when the source reported its coverage is
+    /// and no sooner than `goneFloor` of sampling after the first of them when that time is known, the battery is
+    /// taken to be gone. A key the battery did not publish when the source reported its coverage is
     /// left out, and the source asks to be asked again, so the key is covered from the next answer on.
     public func sample(context: SampleContext) async throws(SampleFailure) -> MetricReadings {
         guard let snapshot = await reads.once() else { throw .readFailed }
         guard let battery = snapshot.battery else {
             guard hasSeenBattery else { throw .unavailable(.hardwareAbsent) }
-            // A read counts toward the limit only if it comes at least the watched interval after the last one that
-            // counted: reads asked for by notifications can come once a second, and must not turn the limit's
-            // minute into twelve seconds. A read with no time since a successful one counts, as before.
-            if let since = context.sincePrevious, let last = lastCountedWithoutBattery,
-               since - last < PowerSourcesRead.rule.whileWatched
-            {
+            readsWithoutBattery += 1
+            if readsWithoutBattery == 1 {
+                firstWithoutBattery = context.sincePrevious
+            }
+            guard readsWithoutBattery >= Self.readsWithoutBatteryBeforeGone else { throw .readFailed }
+            // Not before the floor after the first of them, when both times are known; otherwise the count decides.
+            if let first = firstWithoutBattery, let since = context.sincePrevious, since - first < Self.goneFloor {
                 throw .readFailed
             }
-            lastCountedWithoutBattery = context.sincePrevious
-            readsWithoutBattery += 1
-            guard readsWithoutBattery >= Self.readsWithoutBatteryBeforeGone else { throw .readFailed }
             // The source's own answer, numbered like a request, as the sampler numbers it.
             conclude(.hardwareAbsent, ask: latest.ask())
             throw .unavailable(.hardwareAbsent)
@@ -140,7 +148,7 @@ public actor BatterySource: MetricSource {
         if latest.answer(ask, with: capabilities) {
             hasSeenBattery = false
             readsWithoutBattery = 0
-            lastCountedWithoutBattery = nil
+            firstWithoutBattery = nil
         }
         return capabilities
     }
@@ -148,6 +156,6 @@ public actor BatterySource: MetricSource {
     private func sawBattery() {
         hasSeenBattery = true
         readsWithoutBattery = 0
-        lastCountedWithoutBattery = nil
+        firstWithoutBattery = nil
     }
 }
