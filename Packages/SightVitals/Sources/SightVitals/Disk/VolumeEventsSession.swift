@@ -160,11 +160,12 @@ final class VolumeEventsSession: Sendable {
         }
     }
 
-    /// The description keys whose change means a volume was mounted, unmounted or renamed: its path and its name,
-    /// from `DiskArbitration/DADisk.h`. The header's ready-made sets for watching them,
-    /// `kDADiskDescriptionWatchVolumePath` and `kDADiskDescriptionWatchVolumeName`, hold one key each, these two;
-    /// they are not used because they are mutable globals, which Swift 6 does not let code read safely, and they are
-    /// empty until the process has made its first session (docs/engineering/vitals/disk.md §9).
+    /// The description keys whose change is watched, by this code's choice: the volume's path, which changes when it
+    /// is mounted or unmounted, and its name, which changes when it is renamed, two constants of
+    /// `DiskArbitration/DADisk.h`. The header's ready-made sets `kDADiskDescriptionWatchVolumePath` and
+    /// `kDADiskDescriptionWatchVolumeName` are not used: they are mutable globals, which Swift 6 does not let code
+    /// read safely, and the header does not say what they hold. What was seen of them on one release is in
+    /// docs/engineering/vitals/disk.md §9.
     private static func watchedKeys() -> CFArray {
         [kDADiskDescriptionVolumePathKey, kDADiskDescriptionVolumeNameKey] as CFArray
     }
