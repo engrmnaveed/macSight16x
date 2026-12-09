@@ -16,8 +16,8 @@ public actor DiskIOSource: MetricSource {
 
     private let read: Reader
     private var previous: DriveSnapshot?
-    /// The drives the last read listed, to say when they change.
-    private var drivesSeen: [DiskDrive]?
+    /// The drives the last read listed, as facts, to say when they change.
+    private var factsSeen: DiskIOFacts?
     private var requests: SourceRequests?
 
     /// Makes a source that reads this Mac's drives.
@@ -55,12 +55,12 @@ public actor DiskIOSource: MetricSource {
     public func sample(context: SampleContext) throws(SampleFailure) -> MetricReadings {
         let current = try read()
         defer { previous = current }
-        // A drive attached or detached changes the facts.
-        let drives = DiskIOReadings.drives(in: current)
-        if let seen = drivesSeen, seen != drives {
+        // A drive attached or detached changes the facts. The order of the list does not.
+        let facts = DiskIOFacts(drives: DiskIOReadings.drives(in: current))
+        if let seen = factsSeen, seen != facts {
             requests?.factsChanged()
         }
-        drivesSeen = drives
+        factsSeen = facts
         return DiskIOReadings.readings(previous: previous, current: current, elapsed: context.continuousElapsed)
     }
 

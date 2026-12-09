@@ -29,11 +29,23 @@ struct VitalsSamplerFactsTests {
         }
     }
 
-    /// Returns once the facts read of the stand-in that is under way has been answered, or when the test is cancelled.
-    static func untilAnswered(_ sampler: VitalsSampler<ManualClock>) async {
-        while !Task.isCancelled, await sampler.factAsks.isUnderWay("facts") {
+    /// Returns once the facts read of a source that is under way has been answered, or when the test is cancelled.
+    static func untilAnswered(_ sampler: VitalsSampler<ManualClock>, of source: MetricSourceID = "facts") async {
+        while !Task.isCancelled, await sampler.factAsks.isUnderWay(source) {
             await Task.yield()
         }
+    }
+
+    /// The updates until the one given, which is included, in the order they came.
+    static func updates(_ run: inout SamplerRun, through last: VitalsUpdate) async -> [VitalsUpdate] {
+        var published: [VitalsUpdate] = []
+        while !Task.isCancelled, let update = await run.next(1, includingFacts: true).first {
+            published.append(update)
+            if update == last {
+                break
+            }
+        }
+        return published
     }
 
     /// A watched source with facts, its first answer and read done, and its facts read once, with every update of the
@@ -83,15 +95,35 @@ struct VitalsSamplerFactsTests {
         // A change of capabilities after both marks the end of what was published.
         await source.set(table: Self.wider)
         await run.sampler.refreshCapabilities(of: "facts")
-        var published: [VitalsUpdate] = []
-        while !Task.isCancelled, let update = await run.next(1, includingFacts: true).first {
-            published.append(update)
-            if update == .capabilitiesChanged("facts", Self.wider) {
-                break
-            }
-        }
+        let published = await Self.updates(&run, through: .capabilitiesChanged("facts", Self.wider))
         #expect(published.count(where: { $0 == .factsChanged("facts") }) == 1)
         #expect(await source.factReads == 3)
+        await run.stop()
+    }
+
+    @Test func `the same list of facts in another order is no change, and nothing is published for it`(
+    ) async throws {
+        let clock = ManualClock()
+        let drives = ["disk0", "disk4", "disk2"].map(FactsOrderTests.drive)
+        let source = TableSource(DiskIOMetrics.source, clock: clock)
+        await source.set(facts: DiskIOFacts(drives: drives))
+        var run = await SamplerRun.start([source], watched: [DiskIOMetrics.source], clock: clock)
+        await Self.until(source, factReads: 1)
+        await Self.untilAnswered(run.sampler, of: DiskIOMetrics.source)
+        #expect(await run.sampler.facts(DiskIOFacts.self) == .known(DiskIOFacts(drives: drives)))
+
+        // Read again, in another order.
+        await clock.waitForSleepers(until: [1])
+        await source.set(facts: DiskIOFacts(drives: drives.reversed()))
+        try #require(await source.received.first).factsChanged()
+        clock.advance(to: 1)
+        await Self.until(source, factReads: 2)
+        await Self.untilAnswered(run.sampler, of: DiskIOMetrics.source)
+        // A change of capabilities marks the end of what was published: one change of facts, for the first read.
+        await source.set(table: Self.wider)
+        await run.sampler.refreshCapabilities(of: DiskIOMetrics.source)
+        let published = await Self.updates(&run, through: .capabilitiesChanged(DiskIOMetrics.source, Self.wider))
+        #expect(published.count(where: { $0 == .factsChanged(DiskIOMetrics.source) }) == 1)
         await run.stop()
     }
 
