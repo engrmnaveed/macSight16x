@@ -101,6 +101,27 @@ struct VitalsSamplerFactsTests {
         await run.stop()
     }
 
+    @Test func `a first read that finds no facts is published, and the reads after it that find none are not`(
+    ) async throws {
+        let clock = ManualClock()
+        let source = TableSource("facts", clock: clock)
+        var run = await SamplerRun.start([source], watched: ["facts"], clock: clock)
+        await Self.until(source, factReads: 1)
+        await Self.untilAnswered(run.sampler)
+        #expect(await run.sampler.facts(StandInFacts.self) == .unknown(.notCovered))
+        await clock.waitForSleepers(until: [1])
+        try #require(await source.received.first).factsChanged()
+        clock.advance(to: 1)
+        await Self.until(source, factReads: 2)
+        await Self.untilAnswered(run.sampler)
+        // A change of capabilities marks the end of what was published: one change of facts, for the first answer.
+        await source.set(table: Self.wider)
+        await run.sampler.refreshCapabilities(of: "facts")
+        let published = await Self.updates(&run, through: .capabilitiesChanged("facts", Self.wider))
+        #expect(published.count(where: { $0 == .factsChanged("facts") }) == 1)
+        await run.stop()
+    }
+
     @Test func `the same list of facts in another order is no change, and nothing is published for it`(
     ) async throws {
         let clock = ManualClock()
