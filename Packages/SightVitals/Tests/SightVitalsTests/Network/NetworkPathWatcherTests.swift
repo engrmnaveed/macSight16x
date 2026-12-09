@@ -7,8 +7,8 @@ import Testing
 
 /// What a change of the network path does: through the path watcher's handler, which the test calls as the path
 /// monitor would. Nothing on the Mac's network changes. The system's path monitor runs only where a test makes a real
-/// path watcher, to check how it is wired and that it is let go; its answers are not looked at. Interface names and addresses are
-/// made up, the addresses from the blocks kept for documentation.
+/// path watcher, to check how it is wired and that it is let go; its answers are not looked at. Interface names and
+/// addresses are made up, the addresses from the blocks kept for documentation.
 @Suite(.timeLimit(.minutes(1)))
 struct NetworkPathWatcherTests {
     typealias Fixture = NetworkFixtures
