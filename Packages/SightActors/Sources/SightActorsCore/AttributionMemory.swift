@@ -10,6 +10,10 @@ import SightCore
 /// owner forgets a process once nothing will ask about it again, and empties the memory when the registry
 /// changes.
 ///
+/// It also keeps one chain of enclosing sessions for each session, for as long as any remembered process is
+/// in that session. So one session always has one chain, and dropping the root's own entry does not lose
+/// the chain while a member still holds it.
+///
 /// The capacity is the owner's choice. A process still running can be dropped, and then read `incomplete`
 /// or lose its session, unless the capacity is at least the system's limit on processes and the owner
 /// forgets processes that have exited. Otherwise software that starts many processes can push a chosen one
@@ -25,8 +29,19 @@ public struct AttributionMemory: Sendable {
     /// were dropped may have lost their session or read `incomplete`.
     public private(set) var evictions = 0
 
+    /// Whether it was ever emptied with `removeAll()`.
+    public private(set) var wasEmptied = false
+
+    /// Whether a session it once held may be gone: it has dropped a process or been emptied. A session that
+    /// rested only on the memory, for a process handed to `launchd` or one that replaced its program, is then
+    /// lost without a trace, so nothing it misses can be taken to mean "no session".
+    public var mayHaveLostSessions: Bool {
+        evictions > 0 || wasEmptied
+    }
+
     private var slots: [Slot] = []
     private var slotOf: [ProcessKey: Int]
+    private var chainOf: [SessionRoot: HeldChain]
     private var oldest = Self.none
     private var newest = Self.none
 
@@ -40,10 +55,17 @@ public struct AttributionMemory: Sendable {
         var newer: Int
     }
 
+    /// A session's chain and how many remembered processes are in that session.
+    private struct HeldChain {
+        var chain: SessionChain
+        var holders: Int
+    }
+
     /// Makes an empty memory. A capacity below one is raised to one.
     public init(capacity: Int = Self.defaultCapacity) {
         self.capacity = max(1, capacity)
         slotOf = Dictionary(minimumCapacity: self.capacity)
+        chainOf = Dictionary(minimumCapacity: self.capacity)
         slots.reserveCapacity(self.capacity)
     }
 
@@ -67,9 +89,20 @@ public struct AttributionMemory: Sendable {
         slotOf.mapValues { slots[$0].root }
     }
 
+    /// The chain of enclosing sessions kept for a session, while some remembered process is in it.
+    public func chain(of session: SessionRoot) -> SessionChain? {
+        chainOf[session]?.chain
+    }
+
+    /// Every session some remembered process is in, and its chain.
+    public var chains: [SessionRoot: SessionChain] {
+        chainOf.mapValues(\.chain)
+    }
+
     /// Forgets a process, freeing its place. This is not counted as an eviction.
     public mutating func forget(_ key: ProcessKey) {
         guard let slot = slotOf.removeValue(forKey: key) else { return }
+        release(slots[slot].root)
         unlink(slot)
         // Move the last slot into the freed place, so the used slots stay at the front.
         let last = slots.count - 1
@@ -85,6 +118,8 @@ public struct AttributionMemory: Sendable {
     public mutating func removeAll() {
         slots.removeAll(keepingCapacity: true)
         slotOf.removeAll(keepingCapacity: true)
+        chainOf.removeAll(keepingCapacity: true)
+        wasEmptied = true
         oldest = Self.none
         newest = Self.none
     }
@@ -97,9 +132,16 @@ public struct AttributionMemory: Sendable {
     }
 
     /// Remembers a process's session, dropping the process used least recently if the memory is full.
-    mutating func remember(_ root: SessionRoot, for key: ProcessKey) {
+    ///
+    /// `chain` is kept for the session only if no remembered process is in it yet: a session keeps the chain
+    /// it was first remembered with.
+    mutating func remember(_ root: SessionRoot, chain: SessionChain, for key: ProcessKey) {
         if let slot = slotOf[key] {
-            slots[slot].root = root
+            if slots[slot].root != root {
+                release(slots[slot].root)
+                hold(root, chain: chain)
+                slots[slot].root = root
+            }
             touch(slot)
             return
         }
@@ -111,11 +153,32 @@ public struct AttributionMemory: Sendable {
             slot = oldest
             unlink(slot)
             slotOf[slots[slot].key] = nil
+            release(slots[slot].root)
             slots[slot] = Slot(key: key, root: root, older: Self.none, newer: Self.none)
             evictions += 1
         }
+        hold(root, chain: chain)
         slotOf[key] = slot
         append(slot)
+    }
+
+    /// Counts one more remembered process in a session, keeping the chain it already has.
+    private mutating func hold(_ root: SessionRoot, chain: SessionChain) {
+        if chainOf[root] != nil {
+            chainOf[root]?.holders += 1
+        } else {
+            chainOf[root] = HeldChain(chain: chain, holders: 1)
+        }
+    }
+
+    /// Counts one fewer remembered process in a session, and drops its chain when none is left.
+    private mutating func release(_ root: SessionRoot) {
+        guard let held = chainOf[root] else { return }
+        if held.holders > 1 {
+            chainOf[root]?.holders -= 1
+        } else {
+            chainOf[root] = nil
+        }
     }
 
     private mutating func touch(_ slot: Int) {

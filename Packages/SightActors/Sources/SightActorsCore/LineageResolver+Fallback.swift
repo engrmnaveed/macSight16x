@@ -15,6 +15,7 @@ extension LineageResolver {
             Attribution(
                 process: record.key,
                 actor: actor,
+                enclosing: nil,
                 link: link,
                 walkEnd: walk.end,
                 responsibility: Responsibility(of: record)

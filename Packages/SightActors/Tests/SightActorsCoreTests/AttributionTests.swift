@@ -16,6 +16,7 @@ struct AttributionTests {
         Attribution(
             process: Tree.key(701, at: 21),
             actor: .session(root),
+            enclosing: SessionChain.none,
             link: .ancestor(depth: 1),
             walkEnd: .launchd,
             responsibility: .notReported(.notCovered)
@@ -23,6 +24,7 @@ struct AttributionTests {
         Attribution(
             process: Tree.key(701, at: 21),
             actor: .session(root),
+            enclosing: SessionChain.none,
             link: .remembered,
             walkEnd: .notInTable,
             responsibility: .notReported(.notReported)
@@ -30,6 +32,7 @@ struct AttributionTests {
         Attribution(
             process: Tree.key(471, at: 9),
             actor: .session(root),
+            enclosing: SessionChain.none,
             link: .responsibleProcess(Tree.key(700, at: 20)),
             walkEnd: .launchd,
             responsibility: .another(Tree.key(700, at: 20))
@@ -37,6 +40,7 @@ struct AttributionTests {
         Attribution(
             process: Tree.key(452, at: 10),
             actor: .app(bundlePath: ObservedString("/Applications/Example Editor.app")),
+            enclosing: nil,
             link: .ancestor(depth: 1),
             walkEnd: .launchd,
             responsibility: .notReported(.notCovered)
@@ -44,6 +48,7 @@ struct AttributionTests {
         Attribution(
             process: Tree.key(300, at: 1),
             actor: .system,
+            enclosing: nil,
             link: .itself,
             walkEnd: .launchd,
             responsibility: .itself
@@ -51,6 +56,7 @@ struct AttributionTests {
         Attribution(
             process: Tree.key(310, at: 40),
             actor: .program(path: ObservedString("/usr/bin/curl")),
+            enclosing: nil,
             link: .itself,
             walkEnd: .parentUnknown(.notReported),
             responsibility: .notReported(.notCovered)
@@ -58,6 +64,7 @@ struct AttributionTests {
         Attribution(
             process: Tree.key(320, at: 41),
             actor: .notKnown(.notReported),
+            enclosing: nil,
             link: .itself,
             walkEnd: .depthLimit,
             responsibility: .notReported(.notCovered)
@@ -78,11 +85,13 @@ struct AttributionTests {
         (.parentNotOlder, .incomplete),
         (.parentUnknown(.notCovered), .incomplete),
         (.depthLimit, .incomplete),
+        (.depthLimitAnchored, .incomplete),
     ])
     func `a fallback is only as strong as the walk that led to it`(end: WalkEnd, strength: AttributionStrength) {
         let attribution = Attribution(
             process: Tree.key(310, at: 40),
             actor: .program(path: ObservedString("/usr/bin/curl")),
+            enclosing: nil,
             link: .itself,
             walkEnd: end,
             responsibility: .notReported(.notCovered)
@@ -104,6 +113,7 @@ struct AttributionTests {
         let attribution = Attribution(
             process: Tree.key(300, at: 1),
             actor: .system,
+            enclosing: nil,
             link: .itself,
             walkEnd: .launchd,
             responsibility: responsibility
@@ -113,10 +123,48 @@ struct AttributionTests {
         #expect(attribution.whyIncomplete == reason)
     }
 
+    @Test func `macOS from a walk that stopped before launchd says so`() {
+        let attribution = Attribution(
+            process: Tree.key(300, at: 1),
+            actor: .system,
+            enclosing: nil,
+            link: .itself,
+            walkEnd: .parentGone,
+            responsibility: .itself
+        )
+
+        #expect(attribution.whyIncomplete == .walkStopped(.parentGone))
+    }
+
+    @Test(arguments: [
+        (WalkEnd.depthLimit, AttributionLink.itself, AttributionStrength.incomplete),
+        (.depthLimit, .ancestor(depth: 3), .incomplete),
+        (.depthLimit, .remembered, .remembered),
+        (.depthLimitAnchored, .itself, .observed),
+        (.depthLimitAnchored, .remembered, .remembered),
+    ])
+    func `a session from a cut walk is incomplete unless it is anchored or rests on memory`(
+        end: WalkEnd,
+        link: AttributionLink,
+        strength: AttributionStrength
+    ) {
+        let attribution = Attribution(
+            process: Tree.key(701, at: 21),
+            actor: .session(Self.root),
+            enclosing: SessionChain.notKnown,
+            link: link,
+            walkEnd: end,
+            responsibility: .notReported(.notCovered)
+        )
+
+        #expect(attribution.strength == strength)
+    }
+
     @Test func `an app or program reached by a whole chain is observed whatever its responsibility`() {
         let program = Attribution(
             process: Tree.key(310, at: 40),
             actor: .program(path: ObservedString("/usr/bin/curl")),
+            enclosing: nil,
             link: .itself,
             walkEnd: .launchd,
             responsibility: .notReported(.notCovered)
@@ -124,6 +172,7 @@ struct AttributionTests {
         let cut = Attribution(
             process: Tree.key(310, at: 40),
             actor: .program(path: ObservedString("/usr/bin/curl")),
+            enclosing: nil,
             link: .itself,
             walkEnd: .parentGone,
             responsibility: .itself
@@ -138,6 +187,7 @@ struct AttributionTests {
         let read = Attribution(
             process: Tree.key(701, at: 21),
             actor: .session(Self.root),
+            enclosing: SessionChain.none,
             link: .ancestor(depth: 1),
             walkEnd: .parentGone,
             responsibility: .notReported(.notCovered)
@@ -145,6 +195,7 @@ struct AttributionTests {
         let kept = Attribution(
             process: Tree.key(701, at: 21),
             actor: .session(Self.root),
+            enclosing: SessionChain.none,
             link: .remembered,
             walkEnd: .launchd,
             responsibility: .notReported(.notCovered)
@@ -158,6 +209,7 @@ struct AttributionTests {
         let unknown = Attribution(
             process: Tree.key(320, at: 41),
             actor: .notKnown(.notReported),
+            enclosing: nil,
             link: .itself,
             walkEnd: .launchd,
             responsibility: .notReported(.notCovered)

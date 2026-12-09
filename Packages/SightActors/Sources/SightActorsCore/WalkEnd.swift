@@ -17,8 +17,13 @@ public enum WalkEnd: Sendable, Codable, Hashable {
     /// set back can each cause it.
     case parentNotOlder
 
-    /// The walk used every link it may (`LineageResolver.depthLimit`) and was cut short.
+    /// The walk used every link it may (`LineageResolver.depthLimit`) and was cut short, at a process with no
+    /// remembered session. Nothing was remembered from it, and a session it found is `incomplete`.
     case depthLimit
+
+    /// The walk used every link it may and was cut short, at a process with a remembered session, which
+    /// anchors what lies below it.
+    case depthLimitAnchored
 
     /// The process asked about is not in the table.
     case notInTable

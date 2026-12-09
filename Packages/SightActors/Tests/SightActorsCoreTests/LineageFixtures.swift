@@ -301,19 +301,23 @@ enum Fixture {
     static func session(
         _ root: ProcessKey,
         _ agent: AgentKey = FixtureRecognizer.exampleAgent,
-        rule: MatchRule = .codeSignature,
-        inside enclosing: [EnclosingSession] = []
+        rule: MatchRule = .codeSignature
     ) -> AttributedActor {
-        .session(SessionRoot(process: root, agent: agent, rule: rule, enclosing: enclosing))
+        .session(Self.root(root, agent, rule: rule))
     }
 
-    /// A session another was started inside.
-    static func outer(
-        _ root: ProcessKey,
+    /// A session, by its root process, agent and kind of rule.
+    static func root(
+        _ process: ProcessKey,
         _ agent: AgentKey = FixtureRecognizer.exampleAgent,
         rule: MatchRule = .codeSignature
-    ) -> EnclosingSession {
-        EnclosingSession(process: root, agent: agent, rule: rule)
+    ) -> SessionRoot {
+        SessionRoot(process: process, agent: agent, rule: rule)
+    }
+
+    /// A complete chain of enclosing sessions, outermost first.
+    static func inside(_ sessions: SessionRoot..., leftOut: Int = 0) -> SessionChain {
+        SessionChain(sessions: sessions, leftOut: leftOut, isComplete: true)
     }
 
     static func app(_ bundlePath: String) -> AttributedActor {
