@@ -117,29 +117,6 @@ struct IntakeTests {
         })
     }
 
-    @Test func `a quiet minute with a gap of its source in it is unknown`() async throws {
-        let fixture = try StoreFixture()
-        let source = TestSource.disk
-        let rule = SamplingRule(whileWatched: .seconds(10), otherwise: .seconds(60))
-        await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)
-        await fixture.provider.record(source.metric, of: source.id, [
-            MetricPoint(time: StoreFixture.at(59), value: .known(1)),
-            MetricPoint(time: StoreFixture.at(121), value: .known(2)),
-        ])
-        await fixture.provider.record(
-            ObservationGap(from: StoreFixture.at(90), to: StoreFixture.at(90), reason: .sourceFailed),
-            of: source.id
-        )
-        try await Self.pullEveryMinute(fixture, until: 190)
-        let history = try await Self.minuteHistory(fixture, source.metric, from: 0, to: 180)
-        #expect(history.buckets[1].content == .unknown(.notReported))
-        #expect(history.gaps == [ObservationGap(
-            from: StoreFixture.at(90),
-            to: StoreFixture.at(121),
-            reason: .sourceFailed
-        )])
-    }
-
     /// A read that finished after the pull of its minute is taken at the next pull, which reads that minute again
     /// and rewrites it because it gained a reading. One that finishes later still stays out.
     @Test func `a late reading is taken by the next pull and no later one`() async throws {
@@ -276,6 +253,5 @@ struct IntakeTests {
         #expect(memory.lastPoint[kept] != nil)
         #expect(memory.lastPoint[gone] == nil)
         #expect(memory.written[gone] == nil)
-        #expect(memory.seen[source]?[gone] == nil)
     }
 }

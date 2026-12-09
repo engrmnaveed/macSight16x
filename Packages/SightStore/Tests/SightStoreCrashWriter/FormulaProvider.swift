@@ -25,6 +25,10 @@ struct FormulaProvider: VitalsProvider {
         return MetricSample(source: source, time: Date(timeIntervalSince1970: time), readings: readings)
     }
 
+    func metrics(of source: MetricSourceID) async -> Set<MetricID> {
+        source == Self.source && !times(since: .distantPast).isEmpty ? Set(metrics) : []
+    }
+
     func latest(of metric: MetricID) async -> MetricPoint? {
         await points(of: metric, since: .distantPast).last
     }

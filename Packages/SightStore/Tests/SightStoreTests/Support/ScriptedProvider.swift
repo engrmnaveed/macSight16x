@@ -51,16 +51,21 @@ actor ScriptedProvider: VitalsProvider {
         sourceCapabilities
     }
 
+    /// The newest sample holds only the metrics read at its time, as the sampler's does.
     func latestSample(of source: MetricSourceID) -> MetricSample? {
+        let owned = sourceOf.filter { $0.value == source }.keys
+        guard let newest = owned.compactMap({ visible($0).last?.time }).max() else { return nil }
         var readings: MetricReadings = [:]
-        var newest: Date?
-        for (metric, owner) in sourceOf where owner == source {
-            if let point = visible(metric).last {
+        for metric in owned {
+            if let point = visible(metric).last, point.time == newest {
                 readings[metric] = point.value
-                newest = max(newest ?? point.time, point.time)
             }
         }
-        return newest.map { MetricSample(source: source, time: $0, readings: readings) }
+        return MetricSample(source: source, time: newest, readings: readings)
+    }
+
+    func metrics(of source: MetricSourceID) -> Set<MetricID> {
+        Set(sourceOf.filter { $0.value == source && !visible($0.key).isEmpty }.keys)
     }
 
     func latest(of metric: MetricID) -> MetricPoint? {

@@ -96,7 +96,7 @@ public actor MetricsStore {
         var memory = step.movedBack ? IntakeMemory() : memory
 
         let window = intakeWindow(stored: stored.pulledThrough, closedThrough: closedThrough, movedBack: step.movedBack)
-        let fetches = await fetch(from: provider, since: window.start, now: now.wall, memory: memory)
+        let fetches = await fetch(from: provider, since: window.start, now: now.wall)
         var batch = IntakeCollector.collect(fetches, window: window, memory: &memory, now: now.wall)
         batch.gaps += storeGaps(stored: stored.pulledThrough, window: window, fetches: fetches, now: now.wall)
         next.pulledThrough = step.movedBack ? closedThrough : max(stored.pulledThrough ?? closedThrough, closedThrough)
@@ -156,22 +156,13 @@ public actor MetricsStore {
     }
 
     /// Reads each source's points and gaps from the sampler.
-    private func fetch(
-        from provider: any VitalsProvider,
-        since start: Int64,
-        now: Date,
-        memory: IntakeMemory
-    ) async -> [SourceFetch] {
+    private func fetch(from provider: any VitalsProvider, since start: Int64, now: Date) async -> [SourceFetch] {
         let since = Date(timeIntervalSince1970: TimeInterval(start))
         var fetches: [SourceFetch] = []
         for (source, capabilities) in await provider.capabilities().sorted(by: { $0.key.text < $1.key.text }) {
             let rule = capabilities.rule
             let slowest = (rule.otherwise ?? rule.whileWatched).timeInterval
-            let metrics = await ProviderSeam.metrics(
-                of: source,
-                in: provider,
-                alsoSeen: memory.seen[source]?.keys.map(\.self) ?? []
-            )
+            let metrics = await provider.metrics(of: source)
             var points: [MetricID: [MetricPoint]] = [:]
             for metric in metrics {
                 let found = await provider.points(of: metric, since: since)

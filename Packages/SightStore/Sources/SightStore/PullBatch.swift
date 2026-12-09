@@ -53,8 +53,6 @@ struct IntakeMemory: Sendable, Equatable {
     var lastPoint: [MetricID: Date] = [:]
     /// How many readings were written for each metric's last closed minute, to rewrite it only if more arrive.
     var written: [MetricID: [Int64: Int]] = [:]
-    /// The metrics seen from each source in the last hour, with when each was last seen.
-    var seen: [MetricSourceID: [MetricID: Date]] = [:]
 }
 
 /// The start of the minute a date falls in, in Unix seconds.
