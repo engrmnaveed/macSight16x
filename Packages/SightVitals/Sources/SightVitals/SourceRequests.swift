@@ -25,7 +25,8 @@ public struct SourceRequests: Sendable {
     }
 
     /// Says that the source's facts have changed, so the sampler reads them again: a volume, a drive or an interface
-    /// came or went, or an adapter was connected or disconnected. Does nothing while the source is not read.
+    /// came or went, an interface went up or down, or an adapter was connected or disconnected. Does nothing while
+    /// the source is not read.
     public func factsChanged() {
         line.note(.factsChanged, of: source)
     }

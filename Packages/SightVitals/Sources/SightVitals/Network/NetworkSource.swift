@@ -35,8 +35,8 @@ public actor NetworkSource: MetricSource {
     private let readers: NetworkReaders
     private var previous: NetworkSnapshot?
     private var kinds = NetworkKindsAnswer()
-    /// The interfaces the last read listed, to say when they change.
-    private var interfacesSeen: Set<ObservedString>?
+    /// The interfaces the last read listed, and whether each was up, to say when they change.
+    private var interfacesSeen: [ObservedString: Bool]?
     private var requests: SourceRequests?
     private var kindsRefresh: Task<Void, Never>?
     private var sinceKindsRefresh: Duration = .zero
@@ -80,12 +80,12 @@ public actor NetworkSource: MetricSource {
             Self.log.error("The interface MIB answered for no network interface")
             throw .unavailable(.interfaceMissing)
         }
-        // An interface that came or went changes the facts.
-        let names = Set(interfaces.map(\.name))
-        if let seen = interfacesSeen, seen != names {
+        // An interface that came or went, or went up or down, changes the facts. The order of the list does not.
+        let present = Self.upOrDown(interfaces)
+        if let seen = interfacesSeen, seen != present {
             requests?.factsChanged()
         }
-        interfacesSeen = names
+        interfacesSeen = present
         if let since = context.sincePrevious {
             sinceKindsRefresh += since
             sinceKindsRequest += since
@@ -124,6 +124,11 @@ public actor NetworkSource: MetricSource {
             kinds: kinds(of: interfaces),
             addresses: addresses
         )
+    }
+
+    /// Whether each interface present is up, by name. A name listed twice is up if either entry is, whatever the order.
+    private static func upOrDown(_ interfaces: [NetworkInterfaceCounters]) -> [ObservedString: Bool] {
+        Dictionary(interfaces.map { ($0.name, $0.isUp) }, uniquingKeysWith: { $0 || $1 })
     }
 
     /// Whether a request to System Configuration is under way. For tests.

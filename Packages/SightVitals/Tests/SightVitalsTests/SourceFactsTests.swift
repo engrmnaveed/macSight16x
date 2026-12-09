@@ -12,6 +12,7 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 struct SourceFactsTests {
     typealias Readers = NetworkSourceReadersTests
+    typealias Fixture = NetworkFixtures
 
     static let charging = BatteryFixtures.snapshot([BatteryFixtures.charging])
 
@@ -90,6 +91,28 @@ struct SourceFactsTests {
         readers.set(Array(Readers.interfaces.dropLast()))
         _ = try await Readers.sample(network, Readers.after(1))
         #expect(line.take().factsChanged == [NetworkMetrics.source])
+    }
+
+    @Test func `the network source notes a change of facts when an interface goes down or comes up`() async throws {
+        let readers = StandInNetworkReaders(Readers.interfaces)
+        let network = NetworkSource(readers: readers.readers)
+        let line = SourceRequestLine()
+        await network.connect(SourceRequests(of: NetworkMetrics.source, on: line))
+        _ = try await Readers.sample(network, Readers.first)
+        readers.answer(Readers.wifiAndWired)
+        await network.waitForKinds()
+        _ = line.take()
+
+        let down = [
+            Fixture.interface("lo0", linkType: IFT_LOOP, received: 7000, sent: 7000),
+            Fixture.interface("en0", received: 1000, sent: 400),
+            Fixture.interface("en7", received: 500, sent: 100, isUp: false),
+        ]
+        for (interfaces, changed) in [(down, true), (down, false), (Readers.interfaces, true)] {
+            readers.set(interfaces)
+            _ = try await Readers.sample(network, Readers.after(1))
+            #expect(line.take().factsChanged == (changed ? [NetworkMetrics.source] : []))
+        }
     }
 
     @Test func `facts print no names and no addresses`() async throws {
