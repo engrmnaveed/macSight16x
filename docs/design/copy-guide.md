@@ -165,12 +165,14 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 
 | State | Shown | VoiceOver |
 |---|---|---|
-| A value | "23%", "↓ 4.2 MB/s" | "23%, steady"; the network tile reads "Received, 4.2 megabytes per second, rising. Sent, 310 kilobytes per second, steady." |
-| Trend | — | "rising", "falling", "steady", or "no trend yet" when the minute has too few readings |
+| A value | "23%", "↓ 4.2 MB/s", "↓ <1 KB/s" (section 7) | "23%, steady"; the network tile reads "Received, 4.2 megabytes per second, rising. Sent, 310 kilobytes per second, steady." Rates are read exactly, even where the tile shows the compact form |
+| Trend | — | "rising", "falling", "steady", or "no trend yet" when the minute has too few readings. It describes only the minute the sparkline draws |
 | Not read yet | A placeholder block at the value's size | "not read yet" |
-| Unavailable | "Unavailable" | "not available on this Mac" |
+| Unavailable | "Unavailable" | Only the cause the source gives: "not available on this Mac" (no such hardware), "not available without more access", "not available on this version of macOS"; with no cause, "not available". The help tag says the same as a sentence: "Not available on this Mac." |
 | Inside a gap, or the last read gave nothing | "No reading" | "no reading right now" |
 | A value that cannot be right | "—" (section 7) | "no valid reading" |
+
+A name read from the system (a volume, an interface, later a process) is shown without control or direction characters. If nothing is left to show, it reads "No readable name", never an empty space.
 
 **State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6).
 
@@ -224,6 +226,7 @@ At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a 
 - A size that rounds to 1,000 moves to the next unit ("1.0 MB", never "1000 KB"). Under 1 KB, count bytes: "1 byte", "512 bytes". Past GB the units go on as TB, PB and EB.
 - Memory in binary units with the same labels, as macOS shows memory: 1 GB is 1,073,741,824 bytes, so a 24 GB Mac reads "24 GB". The Mac's installed memory is always shown as a whole number of gigabytes: an 8 GB Mac reads "8 GB", not "8.0 GB" (`../decisions.md` #32). Storage and network sizes stay decimal.
 - Rates with "/s". Durations as "50 min", "2 h 5 min", "19 days".
+- **Compact rates, in vitals tiles only** (A3, and every tile after it): exactly zero reads "0 KB/s", 1 to 999 bytes a second reads "<1 KB/s", and from 1 KB/s up a rate reads as above. A tile has no room for "512 bytes/s". VoiceOver reads the exact rate in every case. Everywhere else, rates under 1 KB/s count bytes.
 - Whole hours drop the minutes ("1 h"). One day is "1 day". Under a minute, count seconds ("1 second", "12 seconds").
 - Countdowns as a clock: "0:24", and "1:00:00" from an hour up. At zero, "0:00".
 - Percentages without decimals. Temperatures in the system's unit.
