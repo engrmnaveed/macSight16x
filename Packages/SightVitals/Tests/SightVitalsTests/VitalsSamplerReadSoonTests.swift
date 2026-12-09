@@ -144,6 +144,28 @@ struct VitalsSamplerReadSoonTests {
         await run.stop()
     }
 
+    @Test func `a source found at the minute's request is read at the next whole second, not at its slot`() async {
+        let clock = ManualClock()
+        // On a seven-second rule, so the minute is not one of its slots: its next slot after 60 s is 63 s.
+        let available = StandIn.coverage(SamplingRule(whileWatched: .seconds(7), otherwise: .seconds(7)))
+        let disk = TableSource("disk", table: .unavailable(.interfaceMissing), clock: clock)
+        let gpu = TableSource("gpu", table: .unavailable(.interfaceMissing), clock: clock)
+        var run = await SamplerRun.start([disk, gpu], clock: clock)
+        _ = await run.next(2)
+        await clock.waitForSleepers(until: [60])
+
+        // The disk answers available at the minute's request; the gpu still does not.
+        await disk.set(table: available)
+        clock.advance(to: 60)
+        #expect(await run.next(1) == [.capabilitiesChanged("disk", available)])
+        await clock.waitForSleepers(until: [61])
+        clock.advance(to: 61)
+        #expect(await run.next(1) == [run.sampled("disk", at: 61, value: 1)])
+        #expect(await gpu.asks == 2)
+        #expect(await gpu.reads == 0)
+        await run.stop()
+    }
+
     @Test func `an extra read that fails is a gap to the source's next slot`() async throws {
         let clock = ManualClock()
         let disk = TableSource("disk", clock: clock)

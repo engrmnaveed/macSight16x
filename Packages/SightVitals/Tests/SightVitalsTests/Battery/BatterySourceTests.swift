@@ -302,23 +302,78 @@ struct BatterySourceTests {
 }
 
 extension BatterySourceTests {
-    @Test func `reads closer than the watched interval count once toward the limit, so it stays a minute`() async {
-        let source = Self.source(ScriptedPowerSources(
-            BatteryFixtures.snapshot([BatteryFixtures.full]),
-            BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
-        ))
-        _ = try? await source.sample(context: Self.context)
-        // Reads a second apart, as reads asked for by notifications can be, each without a battery. One in every
-        // five seconds counts: the twelfth that counts comes 55 seconds after the first.
-        for second in 1 ... 55 {
-            let context = SampleContext(time: Self.context.time, sincePrevious: .seconds(second), isContinuous: false)
-            await #expect(throws: SampleFailure.readFailed) {
-                try await source.sample(context: context)
-            }
+    static let present = BatteryFixtures.snapshot([BatteryFixtures.full])
+    static let absent = BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
+
+    /// A context for a read that began `since` after the last successful one, or with no time known.
+    static func context(since: Duration?) -> SampleContext {
+        SampleContext(time: context.time, sincePrevious: since, isContinuous: false)
+    }
+
+    /// Reads once, and says how the read ended: `nil` when it returned readings.
+    static func failure(of source: BatterySource, since: Duration?) async -> SampleFailure? {
+        do {
+            _ = try await source.sample(context: context(since: since))
+            return nil
+        } catch {
+            return error
         }
-        let twelfth = SampleContext(time: Self.context.time, sincePrevious: .seconds(56), isContinuous: false)
-        await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
-            try await source.sample(context: twelfth)
+    }
+
+    @Test func `twelve watched reads end at the twelfth, however late each comes`() async {
+        let source = Self.source(ScriptedPowerSources(Self.present, Self.absent))
+        #expect(await Self.failure(of: source, since: nil) == nil)
+        // Every other wakeup 80 ms late, as wakeups can be: the reads are not quite five seconds apart.
+        for read in 1 ... BatterySource.readsWithoutBatteryBeforeGone {
+            let since = Duration.seconds(5 * read) + (read.isMultiple(of: 2) ? .zero : .milliseconds(80))
+            let expected: SampleFailure = read == BatterySource.readsWithoutBatteryBeforeGone
+                ? .unavailable(.hardwareAbsent) : .readFailed
+            #expect(await Self.failure(of: source, since: since) == expected, "read \(read)")
         }
+    }
+
+    @Test func `reads a second apart end no sooner than the floor, and at the first read at or after it`() async {
+        let source = Self.source(ScriptedPowerSources(Self.present, Self.absent))
+        #expect(await Self.failure(of: source, since: nil) == nil)
+        // The first read without a battery comes at one second; the floor ends 54 seconds later.
+        let first = 1
+        let last = first + Int(BatterySource.goneFloor.components.seconds)
+        for second in first ..< last {
+            #expect(await Self.failure(of: source, since: .seconds(second)) == .readFailed, "at \(second) s")
+        }
+        #expect(await Self.failure(of: source, since: .seconds(last)) == .unavailable(.hardwareAbsent))
+    }
+
+    @Test func `a read that shows the battery starts the count and the floor again`() async {
+        let glitch = Array(repeating: Optional(Self.absent), count: 11)
+        let source = Self.source(ScriptedPowerSources(snapshots: [Self.present] + glitch + [Self.present, Self.absent]))
+        #expect(await Self.failure(of: source, since: nil) == nil)
+        // Eleven reads without it, from one second on.
+        for second in 1 ... 11 {
+            #expect(await Self.failure(of: source, since: .seconds(second)) == .readFailed)
+        }
+        // The battery is back, and then gone again: the next read comes a minute after that successful read.
+        #expect(await Self.failure(of: source, since: .seconds(12)) == nil)
+        // Neither the eleven reads nor the time since the first of them count any more.
+        let restart = 60
+        let last = restart + Int(BatterySource.goneFloor.components.seconds)
+        for second in restart ..< last {
+            #expect(await Self.failure(of: source, since: .seconds(second)) == .readFailed, "at \(second) s")
+        }
+        #expect(await Self.failure(of: source, since: .seconds(last)) == .unavailable(.hardwareAbsent))
+    }
+
+    @Test func `with no time known, the count alone decides`() async {
+        let source = Self.source(ScriptedPowerSources(Self.present, Self.absent))
+        #expect(await Self.failure(of: source, since: nil) == nil)
+        for read in 1 ... BatterySource.readsWithoutBatteryBeforeGone {
+            let expected: SampleFailure = read == BatterySource.readsWithoutBatteryBeforeGone
+                ? .unavailable(.hardwareAbsent) : .readFailed
+            #expect(await Self.failure(of: source, since: nil) == expected, "read \(read)")
+        }
+    }
+
+    @Test func `the floor is the watched intervals between the limit's reads, less a second`() {
+        #expect(BatterySource.goneFloor == .seconds(54))
     }
 }
