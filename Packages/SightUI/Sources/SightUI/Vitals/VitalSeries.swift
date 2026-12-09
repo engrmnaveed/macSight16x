@@ -21,11 +21,15 @@ public struct VitalPoint: Sendable, Codable, Hashable {
     }
 }
 
-/// A metric's readings over a stretch of time, with the gaps in which nothing was read.
+/// A metric's readings over a stretch of time, with the gaps in which nothing was read, and how often its source is
+/// read.
 ///
 /// The gaps follow `architecture.md` §6.3: a gap runs from the first slot without a reading, and the first point
 /// at or after its start ends it there, whatever end it was published with. So a line breaks between two points
 /// when a gap starts strictly between them, and never because of a gap that a point has already ended.
+///
+/// "Now" is given, never read from a clock. A point dated after now (the Mac's clock was set back) is ignored: it is
+/// neither drawn nor taken as the current reading.
 public struct VitalSeries: Sendable, Hashable {
     /// A known reading: a time and a value.
     public struct Reading: Sendable, Hashable {
@@ -36,6 +40,11 @@ public struct VitalSeries: Sendable, Hashable {
         public let value: Double
     }
 
+    /// How much older than one read interval the newest reading may be and still be held to now, in seconds. A
+    /// point is dated when its read began and arrives when the read ends, and the sampler wakes on a one-second grid:
+    /// one second for the wakeup, one for the read.
+    public static let holdSlack: TimeInterval = 2
+
     /// The points, oldest first. They may start before the window a view shows, so that a metric read rarely
     /// still has a line from the window's left edge.
     public let points: [VitalPoint]
@@ -43,27 +52,34 @@ public struct VitalSeries: Sendable, Hashable {
     /// The stretches in which the source could not read, oldest first.
     public let gaps: [ObservationGap]
 
-    /// Makes a series. Points and gaps are put in time order; points with the same time keep the order given.
-    public init(points: [VitalPoint], gaps: [ObservationGap] = []) {
+    /// How often the source is read now, in seconds, as the sampler's rule for it says; `nil` when the series has
+    /// no regular interval. It sets how long the newest value is held (`lines(in:as:)`).
+    public let readInterval: TimeInterval?
+
+    /// Makes a series. Points and gaps are put in time order; points with the same time keep the order given. An
+    /// interval that is not positive and finite is no interval.
+    public init(readInterval: TimeInterval?, points: [VitalPoint], gaps: [ObservationGap] = []) {
+        self.readInterval = readInterval.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.points = points.enumerated()
             .sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }
             .map(\.element)
         self.gaps = gaps.sorted { $0.from < $1.from }
     }
 
-    /// A series with no points and no gaps.
-    public static let empty = VitalSeries(points: [])
+    /// A series with no points, no gaps and no interval.
+    public static let empty = VitalSeries(readInterval: nil, points: [])
 
-    /// The newest point, known or not.
-    public var newest: VitalPoint? {
-        points.last
+    /// The newest point at or before now, known or not.
+    public func current(at now: Date) -> VitalPoint? {
+        points.last { $0.time <= now }
     }
 
-    /// The newest gap that started after the newest point, if any: the series is inside it now, because no point
-    /// has ended it. With no points at all, the newest gap.
-    public var openGap: ObservationGap? {
-        guard let newest else { return gaps.last }
-        return gaps.last { $0.from > newest.time }
+    /// The newest gap that started after the current point and by now, if any: the series is inside it now, because
+    /// no point has ended it. With no current point, the newest gap that started by now.
+    public func openGap(at now: Date) -> ObservationGap? {
+        let started = gaps.filter { $0.from <= now }
+        guard let current = current(at: now) else { return started.last }
+        return started.last { $0.from > current.time }
     }
 
     /// The stretches a line may join: runs of known, valid readings with no unknown point and no gap start
@@ -101,30 +117,77 @@ public struct VitalSeries: Sendable, Hashable {
         return runs
     }
 
-    /// The known, valid readings whose time falls inside an interval, ends included.
-    func readings(in interval: DateInterval, as unit: VitalUnit) -> [Reading] {
-        runs(as: unit).joined().filter { interval.contains($0.time) }
+    /// The lines a sparkline draws in a window that ends now, oldest first, each a run cut to the window.
+    ///
+    /// - Points after now are ignored.
+    /// - A run that crosses the window's left edge starts there, at the value it passes through.
+    /// - The newest value is held flat to now while its reading is no older than one read interval plus
+    ///   `holdSlack`, so a source read every 30 seconds does not stop partway. Never across a gap, an unknown reading
+    ///   or a value that cannot be right, and never without an interval.
+    public func lines(in window: DateInterval, as unit: VitalUnit) -> [[Reading]] {
+        let now = window.end
+        var runs = runs(as: unit).map { run in run.filter { $0.time <= now } }.filter { !$0.isEmpty }
+        if let held = held(at: now, as: unit), !runs.isEmpty {
+            runs[runs.count - 1].append(held)
+        }
+        return runs.compactMap { run in
+            let kept = Self.clip(run, from: window.start)
+            return kept.isEmpty ? nil : kept
+        }
+    }
+
+    /// The newest value at now, when it is held: a valid reading, the current point, no older than one read
+    /// interval plus `holdSlack`, with no gap started since. Its run is the last one, and it ends at this point.
+    func held(at now: Date, as unit: VitalUnit) -> Reading? {
+        guard let readInterval,
+              let current = current(at: now), current.time < now,
+              now.timeIntervalSince(current.time) <= readInterval + Self.holdSlack,
+              openGap(at: now) == nil,
+              case let .known(reading) = current.reading, let value = unit.value(of: reading)
+        else { return nil }
+        return Reading(time: now, value: value)
+    }
+
+    /// The part of a run from a start, with a reading added where a segment crosses it.
+    static func clip(_ run: [Reading], from start: Date) -> [Reading] {
+        guard let first = run.firstIndex(where: { $0.time >= start }) else { return [] }
+        var kept = Array(run[first...])
+        if first > 0, run[first].time > start {
+            kept.insert(interpolate(run[first - 1], run[first], at: start), at: 0)
+        }
+        return kept
+    }
+
+    /// The reading a straight line between two readings passes through at a time between them.
+    private static func interpolate(_ earlier: Reading, _ later: Reading, at time: Date) -> Reading {
+        let span = later.time.timeIntervalSince(earlier.time)
+        let share = span > 0 ? time.timeIntervalSince(earlier.time) / span : 0
+        return Reading(time: time, value: earlier.value + (later.value - earlier.value) * share)
     }
 }
 
 extension VitalSeries: Codable {
     private enum CodingKeys: String, CodingKey {
+        case readInterval
         case points
         case gaps
     }
 
-    /// Decodes a series and puts its points and gaps in time order.
+    /// Decodes a series and keeps the initializer's rules: points and gaps in time order, only a positive, finite
+    /// interval.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
+            readInterval: container.decodeIfPresent(TimeInterval.self, forKey: .readInterval),
             points: container.decode([VitalPoint].self, forKey: .points),
             gaps: container.decode([ObservationGap].self, forKey: .gaps)
         )
     }
 
-    /// Encodes the points and gaps.
+    /// Encodes the interval, if any, the points and the gaps.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(readInterval, forKey: .readInterval)
         try container.encode(points, forKey: .points)
         try container.encode(gaps, forKey: .gaps)
     }

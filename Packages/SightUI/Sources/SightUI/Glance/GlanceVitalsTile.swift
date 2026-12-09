@@ -102,11 +102,6 @@ public struct GlanceVitalsTile: Sendable, Codable, Hashable, Identifiable {
         }
     }
 
-    /// Whether the sparkline has anything to draw: some drawn metric's source can read.
-    var drawsLine: Bool {
-        content.drawnMetrics.contains { $0.availability == .available }
-    }
-
     /// The tile's help tag: why there is no value, when a metric gives a cause.
     public func help(in window: DateInterval, formatter: SightFormatter) -> String? {
         let helps = readouts(in: window, formatter: formatter).compactMap(\.help)

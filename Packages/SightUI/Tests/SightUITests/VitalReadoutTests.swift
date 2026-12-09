@@ -84,7 +84,11 @@ struct VitalReadoutTests {
     }
 
     @Test func `inside a gap there is no reading, and no trend`() {
-        let series = VitalSeries(points: (0 ... 40).map { Fix.point(TimeInterval($0), 0.23) }, gaps: [Fix.gap(45, 60)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: (0 ... 40).map { Fix.point(TimeInterval($0), 0.23) },
+            gaps: [Fix.gap(45, 60)]
+        )
         let result = readout(Fix.metric(.fraction, series))
         #expect(result.shown == .word("No reading"))
         #expect(result.spoken == "no reading right now")
@@ -96,7 +100,7 @@ struct VitalReadoutTests {
         (.bytesPerSecond, -1), (.bytesPerSecond, .infinity), (.bytes, -5), (.bytes, 1e30),
     ] as [(VitalUnit, Double)])
     func `a value that cannot be right shows the dash and is read as no valid reading`(unit: VitalUnit, value: Double) {
-        let result = readout(Fix.metric(unit, VitalSeries(points: [Fix.point(59, value)])))
+        let result = readout(Fix.metric(unit, VitalSeries(readInterval: nil, points: [Fix.point(59, value)])))
         #expect(result.shown == .invalid)
         #expect(result.spoken == "no valid reading")
         #expect(result.trend == nil)
@@ -105,7 +109,7 @@ struct VitalReadoutTests {
     /// A share above 1 by no more than what arithmetic adds is 100 percent, not a value that cannot be right.
     @Test(arguments: [1, 1 + 1e-12, 1 + VitalUnit.fractionRoundingError] as [Double])
     func `a share within rounding error of 100 percent reads 100%`(value: Double) {
-        let result = readout(Fix.metric(.fraction, VitalSeries(points: [Fix.point(59, value)])))
+        let result = readout(Fix.metric(.fraction, VitalSeries(readInterval: nil, points: [Fix.point(59, value)])))
         #expect(result.shown == .text("100%"))
         #expect(result.spoken == "100%")
     }
@@ -113,19 +117,22 @@ struct VitalReadoutTests {
     /// Every share a tile can show is between 0% and 100%, so the widest-text test covers it with "100%".
     @Test func `no share a tile shows is wider than 100%`() {
         let shares = (0 ... 1100).map { Double($0) / 1000 } + [0.9951, 0.99999, 1 + 1e-10, 1.0049, 99.4]
-        let written = Set(shares.map { readout(Fix.metric(.fraction, VitalSeries(points: [Fix.point(59, $0)]))) }
-            .compactMap { readout -> String? in
-                if case let .text(text) = readout.shown {
-                    return text
-                }
-                #expect(readout.shown == .invalid)
-                return nil
-            })
+        let written = Set(shares.map { readout(Fix.metric(
+            .fraction,
+            VitalSeries(readInterval: nil, points: [Fix.point(59, $0)])
+        )) }
+        .compactMap { readout -> String? in
+            if case let .text(text) = readout.shown {
+                return text
+            }
+            #expect(readout.shown == .invalid)
+            return nil
+        })
         #expect(written == Set((0 ... 100).map { "\($0)%" }))
     }
 
     @Test func `too few readings for a trend is said`() {
-        let result = readout(Fix.metric(.fraction, VitalSeries(points: [Fix.point(59, 0.23)])))
+        let result = readout(Fix.metric(.fraction, VitalSeries(readInterval: nil, points: [Fix.point(59, 0.23)])))
         #expect(result.spokenWithTrend == "23%, no trend yet")
     }
 
@@ -163,7 +170,10 @@ struct VitalReadoutTests {
     @Test func `the network tile names each rate when only one is missing`() {
         let tile = GlanceVitalsTile(kind: .network, content: .receivedAndSent(
             received: Fix.metric(.bytesPerSecond, Fix.flat(4_200_000)),
-            sent: Fix.metric(.bytesPerSecond, VitalSeries(points: [Fix.point(58, 310_000), Fix.unknown(59)]))
+            sent: Fix.metric(
+                .bytesPerSecond,
+                VitalSeries(readInterval: nil, points: [Fix.point(58, 310_000), Fix.unknown(59)])
+            )
         ))
         #expect(accessibility(tile).value == """
         Received, 4.2 megabytes per second, steady. Sent, no reading right now.
@@ -214,7 +224,10 @@ struct TileRateTests {
     }
 
     @Test func `the disk tile shows free space, and its trend is its line's`() {
-        let falling = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 0.6 - 0.3 * Double($0) / 60) })
+        let falling = VitalSeries(
+            readInterval: nil,
+            points: (0 ... 60).map { Fix.point(TimeInterval($0), 0.6 - 0.3 * Double($0) / 60) }
+        )
         let tile = GlanceVitalsTile(kind: .disk, content: .valueWithLine(
             value: Fix.metric(.bytes, Fix.flat(412_000_000_000)),
             line: Fix.metric(.fraction, falling)
