@@ -28,12 +28,13 @@ final class VolumeEventsSession: Sendable {
             self.handler = Mutex(handler)
         }
 
-        /// Lets go of the handler: every later call does nothing.
+        /// Lets go of the handler: every call that looks for it from now on does nothing.
         func empty() {
             handler.withLock { $0 = nil }
         }
 
-        /// Calls the handler, if it is still there. The lock is not held during the call.
+        /// Calls the handler, if it is still there. The lock is not held during the call, so a call that took the
+        /// handler just before `empty()` may still be running, or may still start it, after `empty()` has returned.
         func call() {
             handler.withLock { $0 }?()
         }
@@ -77,8 +78,9 @@ final class VolumeEventsSession: Sendable {
         queue.async { self.open() }
     }
 
-    /// Empties the context at once, so no call to the handler starts after this returns, then closes the session on
-    /// its queue.
+    /// Empties the context at once, then closes the session on its queue. From the moment the context is empty, a
+    /// callback that looks for the handler finds none. A callback that took the handler just before may still call
+    /// it once, after this has returned: the handler only leaves a note for a run, so nothing depends on more.
     func stop() {
         context.empty()
         queue.async { self.close() }

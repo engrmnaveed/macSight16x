@@ -7,7 +7,8 @@ import SightCore
 /// seam: DiskArbitration's in the app, one the tests fire by hand.
 struct VolumeEvents: Sendable {
     /// Starts calling `handler` on every event of every disk, and returns the call that stops it. Neither call waits
-    /// on the system. The handler may be called on any thread, and no call starts once the stop has returned.
+    /// on the system. The handler may be called on any thread. Once the stop has returned no new event reaches it,
+    /// but a call that was already on its way may still come.
     let watch: @Sendable (_ handler: @escaping @Sendable () -> Void) -> @Sendable () -> Void
 
     /// The system's: one DiskArbitration session for each watch (`DiskArbitration/DASession.h`,
