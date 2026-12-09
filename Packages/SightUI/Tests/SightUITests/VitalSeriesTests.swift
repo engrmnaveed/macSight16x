@@ -72,6 +72,17 @@ struct VitalSeriesTests {
         #expect(runTimes(series) == [[5, 10]])
     }
 
+    /// Boundary: a gap that starts at a reading's time is ended by that reading (`<=` in `runs(as:)`), so it breaks
+    /// nothing after it.
+    @Test func `a gap that starts at a reading's time is ended by it, and the line goes on`() {
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(5, 0.1), Fix.point(10, 0.2), Fix.point(15, 0.3)],
+            gaps: [Fix.gap(10, 15)]
+        )
+        #expect(runTimes(series) == [[5, 10, 15]])
+    }
+
     @Test func `an unknown reading inside a gap also ends it`() {
         let series = VitalSeries(
             readInterval: nil,
@@ -134,6 +145,20 @@ struct VitalSeriesTests {
         let nothingRead = VitalSeries(readInterval: nil, points: [], gaps: [Fix.gap(0, 5, .notRunning)])
         #expect(nothingRead.openGap(at: Fix.now) == Fix.gap(0, 5, .notRunning))
         #expect(VitalSeries.empty.openGap(at: Fix.now) == nil)
+    }
+
+    /// Boundary: a gap that starts at the newest reading's time was ended by it, so the series is not inside it.
+    @Test func `a gap that starts at the newest reading is not open`() {
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 0.1), Fix.point(5, 0.2)],
+            gaps: [Fix.gap(5, 10)]
+        )
+        #expect(series.openGap(at: Fix.now) == nil)
+        let metric = Fix.metric(.fraction, series)
+        #expect(metric.state(at: Fix.now) == .value(0.2))
+        let justAfter = VitalSeries(readInterval: nil, points: [Fix.point(5, 0.2)], gaps: [Fix.gap(5.001, 10)])
+        #expect(justAfter.openGap(at: Fix.now) == Fix.gap(5.001, 10))
     }
 
     /// The Mac's clock can be set back: what is dated after now is ignored, not taken as current.
