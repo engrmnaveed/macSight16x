@@ -2,7 +2,7 @@
 
 How 16x Sight will decide who is behind a process, a connection or a file read. Everything else (sentences, scopes, the ledger) depends on it. Requirements: ACT-1 to ACT-9.
 
-This is the planned design. None of it is built yet.
+The lineage resolver in §2 is built (M2-04, in `SightActorsCore`). The providers that feed it, the registry and sessions are planned.
 
 ## 1. Model
 
@@ -18,29 +18,64 @@ Actor ──< Session ──< Process ──< Flow
 
 ## 2. Attribution algorithm
 
-Given a process key:
+The resolver (`LineageResolver`) answers one question: given a process key, a process table, a recognizer and a memory, who is behind the process. It reads nothing else: no `libproc`, no clock, no files, and it logs nothing. A provider fills the table (M2-00 for sampling; where the resolver runs in the filter is M2-01's decision). The registry's matcher is the recognizer (M2-05). Sessions use the answers (M2-06). The same table, recognizer and memory always give the same answer.
 
-1. **Cache.** If the process is already attributed, return it. Attribution is sticky: once a process belongs to a session it stays there even if its parent exits and it is re-parented to `launchd`.
-2. **Walk up.** Read the parent from `libproc`. For each ancestor, check whether it is already attributed (then inherit) or whether it matches the registry (then it is a session root). Stop at a match, at `launchd`, or after 32 steps.
-3. **No agent ancestor.** Attribute to the enclosing app bundle if there is one (helpers inside `Foo.app` belong to Foo), else to the responsible process if a provider reports one, else to the executable itself, kind `app`. Apple-signed platform binaries with no bundle are `system`.
+1. **Look up.** A record is found by pid and start time together (`ProcessKey`), never by pid alone. A process that is not in the table is not known, unless the memory holds a session for it: a child that has exited keeps the session it was given while it was alive.
+2. **Walk up** the parent links in the table. The walk stops:
+   - at `launchd`, known by pid 1 (or pid 0 above it), never by a name;
+   - where a parent is not known, with the reason, or has a pid below zero;
+   - where a parent did not start strictly before its child (`ProcessTable.started(_:before:)`). This one rule turns away reused pids and loops in bad records without a list of visited processes;
+   - after 32 links. The hop to a responsible process (step 4) uses the same 32;
+   - where a parent is gone from the table. If a session was remembered for it, the walk takes that session.
+3. **Decide each process's session, from the top of the walk down.** A process the recognizer matches keeps a remembered session of that agent, or joins its parent's session of that agent, or else starts its own session as its root. Any other process keeps the session remembered for it, or joins its parent's. So a session is sticky: a process stays in it after its parent exits or it is handed to `launchd`, and only its own `exec` into a different agent moves it. Every process on the walk is remembered with its session. A walk cut short at 32 links neither reads nor writes the memory, so its answer does not depend on what was resolved before.
+4. **Responsible process.** If the process is in no session and a provider reports a responsible process that started before it, the resolver walks up from that one with the links left. A session found there is the answer, but it is not remembered for this process.
    The responsible process is an optional input. Without the content filter or Endpoint Security, the system reports it only through an undocumented call, and only for the person's own processes. That call is not used (decision #15). In spike S7 (§4.9), 116 of 709 same-user processes were linked to their app by nothing else. Almost all were helpers that are part of macOS, and none held a connection to another machine when measured. The known case where it matters is an app that shows web content through the system's web engine: **Verify** in the traffic lab (M2-17). The content filter and Endpoint Security report the link through documented fields.
-4. **Record** path, name, signing ID, team ID, parent and start time on first sight.
+5. **No session.** In this order: the app bundle that holds the process's own program; the responsible process's app, or else its program; the nearest app on the walked chain (a tool that a terminal or an editor ran is that app); macOS, when the walk reached `launchd` and every process on it runs a platform program with a valid signature; the program itself; not known.
+6. **Record** path, name, signing ID, team ID, parent and start time on first sight. This is the provider's work (M2-00).
 
-The walk is synchronous and bounded. It runs in the network filter at flow start and in the app's process scanner.
+**Recognizing an agent.** The recognizer says which agent a process runs and by which kind of rule (§3). The resolver refuses a claim the record cannot carry: a signature rule needs a valid signature with a team that is not ad hoc, and a path rule needs a known path. A match on a name alone cannot be expressed.
+
+**How strong an answer is.** Each answer says how it reaches the process (the process itself, an ancestor at some depth, the memory, or the responsible process) and why the walk stopped. A session is `observed` when every link was read from the table and `remembered` when one rests on the memory. What lies above its root does not weaken it. Any other answer is `observed` only when the walk reached `launchd`, and otherwise `incomplete`, since a missing ancestor might have been an agent. Not known is `none`. `observed` describes the table, not history: a process re-parented before anyone saw it looks like one that `launchd` started.
+
+**An app's bundle is a location, not an identity.** The bundle is the outermost path component whose name ends in `.app`, in any letter case, with a name before the suffix and something inside it. The path must be absolute, with no `.` or `..` components. Anyone can name a folder `Something.app`, and macOS may run a downloaded app from a randomized temporary folder. The app's identity comes from its signature (M2-05). Nothing may show or trust a product name taken from the bundle path alone.
+
+**The wall clock.** Start times come from the wall clock. If it is set back, a child can read as older than its parent. The walk stops there and the answer is `incomplete`, never a wrong session. The order check is the second guard against a reused pid; the first is that a record is found only by pid and start time together. One gap remains. A provider that reads a parent's pid, and then the start time of whatever runs on that pid, could pick up a reused pid if the parent exits in between. Then only the order check stands, and a clock set back in that window would let it through. M2-00 should read the parent's key in one step, or order processes without the wall clock: the comparison is one function that a table can replace.
+
+**Memory.** It holds 2,048 processes by default. When it is full, the process used least recently is dropped, and drops are counted. Only sessions are remembered; fallback answers and answers through a responsible process are not. Its owner forgets a process once nothing will ask about it again. When the registry changes, its owner empties it: until then, a session found under the old registry stays.
+
+**Cost.** Measured in a release build on an Apple silicon development Mac, over a table of 600 processes: about 1 µs per answer with 7 links walked, 3.4 µs at the 32-link limit, and 0.6 µs for an answer that falls back to an app. Heap blocks in use did not grow over a million answers. The walk keeps its chain in fixed storage, and the memory sets its storage aside when it is made.
 
 ### What makes lineage hard
 
-| Case | What happens | Handling |
-|---|---|---|
-| Short-lived children (`curl`, `git`) | Gone before a periodic scan sees them. A scan every second saw 1 of 40 connections that were held for 20 ms, and 15 of 40 held for 300 ms (spike S7 §4.4) | The scanner watches each known session root with kqueue and looks at every child the moment it is forked. That caught 40 of 40 in the same test. It works for the person's own processes that descend from a watched one. Many children at once and deep process trees: **Verify** in the traffic lab (M2-17). With the filter on, attribution happens at flow start, when the process is necessarily alive. From M5, Endpoint Security reports every exec |
-| Re-parenting (`nohup`, daemonized children) | Parent becomes `launchd` | Sticky attribution from first sight. If first sight is after re-parenting, lineage is lost; Endpoint Security fixes this in M5 |
-| Terminal multiplexers | The ancestor is the `tmux` server, not the terminal app | Fine for session attribution (we stop at the agent). "Host app" falls back to "tmux" |
-| Agent sandbox with a network proxy | Child traffic leaves through the agent's proxy | Flow belongs to the session, tool unknown. Say "Claude Code" and not "a tool Claude Code ran" |
-| Containers and VMs | Traffic appears as the runtime's networking process | Actor is the runtime ("Docker"). State that Sight has no view inside |
-| IDE agents | The IDE is one app with agent and human activity mixed | Actor kind `agent` for the IDE's agent helper processes where the registry can tell them apart; otherwise the IDE is an `app` with an "has an agent mode" note. **Verify** per product |
-| Agentic browsers and extensions | Same process serves human and agent browsing | Treated as `app` in 1.0, with a note in the registry. No per-tab attribution |
-| Remote agents over SSH | Run on another machine | Not visible. Only the SSH connection is |
-| PID reuse | A new process gets an old PID | The key includes the start time. Where a provider has the audit token, its `pidversion` is compared as a check |
+Each row has fixtures in `Packages/SightActors/Tests/SightActorsCoreTests`, named in the last column.
+
+| Case | What happens | Handling | Fixtures |
+|---|---|---|---|
+| Short-lived children (`curl`, `git`) | Gone before a periodic scan sees them. A scan every second saw 1 of 40 connections that were held for 20 ms, and 15 of 40 held for 300 ms (spike S7 §4.4) | The scanner watches each known session root with kqueue and looks at every child the moment it is forked. That caught 40 of 40 in the same test. It works for the person's own processes that descend from a watched one. Many children at once and deep process trees: **Verify** in the traffic lab (M2-17). With the filter on, attribution happens at flow start, when the process is necessarily alive. From M5, Endpoint Security reports every exec. A child that exits keeps the session it was given while it was alive. One never seen alive is not known | `ShortLivedChildrenTests` |
+| Re-parenting (`nohup`, daemonized children) | Parent becomes `launchd` | Sticky attribution from first sight. A process first resolved after its parent exited takes the parent's remembered session. If first sight is after re-parenting, lineage is lost: the answer is what `launchd` started, and a double fork whose middle process was never seen is `incomplete`. Endpoint Security fixes this in M5 | `ReParentingTests` |
+| Terminal multiplexers | The ancestor is the `tmux` server, not the terminal app | An agent started inside one is a session root. Commands in a multiplexer that an agent started stay in its session through the remembered server. A person's command there is that program, not macOS. "Host app" falls back to "tmux" | `TerminalMultiplexersTests` |
+| Agent sandbox with a network proxy | Child traffic leaves through the agent's proxy | The proxy is the agent's child, so the flow belongs to the session, tool unknown. Say "Claude Code" and not "a tool Claude Code ran" | `AgentSandboxTests` |
+| Containers and VMs | Traffic appears as the runtime's networking process | Actor is the runtime's app ("Docker"), even when an agent asked for the container. State that Sight has no view inside | `ContainersAndVMsTests` |
+| IDE agents | The IDE is one app with agent and human activity mixed | An agent helper the registry can tell apart starts a session, and the tools it runs join it. The IDE's other helpers, and tools the IDE runs itself, are the IDE, an `app` with an "has an agent mode" note. **Verify** per product | `IDEAgentsTests` |
+| Agentic browsers and extensions | Same process serves human and agent browsing | Treated as `app` in 1.0, with a note in the registry. No per-tab attribution. A browser an agent runs as its own child is in the agent's session | `AgenticBrowsersAndExtensionsTests` |
+| Remote agents over SSH | Run on another machine | Not visible. Only the SSH connection is, in the session of the local agent that ran it, or else the terminal app's | `RemoteAgentsOverSSHTests` |
+| PID reuse | A new process gets an old PID | The key includes the start time, and a parent must have started before its child. Where a provider has the audit token, its `pidversion` is compared as a check | `PIDReuseTests`, `WallClockSetBackTests` |
+| A process that outlives its session (multiplexer server, build daemon, language server) | The session's root exits while processes it started keep running and start others | They stay in the session on remembered evidence: strength `remembered`, and `ProcessTable.isRunning(_:)` says the root is not running. A process handed to `launchd` before it was ever resolved joins no ended session. No interface text may say the agent did something on this evidence alone. How an ended session shows them is M2-06's | `ProcessOutlivingItsSessionTests` |
+| An app run from a randomized location | macOS runs a downloaded app that it has not yet let stay in place from a temporary folder | The bundle path is that folder: where it ran, not what it is. The same app from two places is two locations. An agent app there is still recognized by its signature. **Verify** the path form on the test Mac | `AppAtRandomizedLocationTests` |
+
+### Verify
+
+Each of these is assumed by the resolver or its fixtures, and is checked with the probe (M2-03) or in the traffic lab (M2-17).
+
+- A parent's start time, in microseconds, is always strictly earlier than its child's.
+- `exec` keeps the start time, so a process keeps its key when it replaces its program.
+- When a parent exits, its children's parent becomes pid 1 at once.
+- A child seen between `fork` and `exec` still carries its parent's program and signature, so it is a member and not a second root. Whether a provider sees this state, and which signature it reports.
+- 32 links is enough: the deepest chain in the traffic lab.
+- 2,048 remembered processes is enough: the drops in the soak test.
+- The recognizer needs the signature of each process on the walk. Whether the filter can afford that at flow start (M2-01).
+- `proc_pid_rusage` reports a start time on a clock that is not set back (`ri_proc_start_abstime`) for the person's own processes, which M2-00 could use to order processes.
+- The path a quarantined app runs from.
 
 ## 3. Registry
 
@@ -76,14 +111,14 @@ The walk is synchronous and bounded. It runs in the network filter at flow start
 
 Every `VERIFY` must be filled from a real installation, never guessed. Ticket M2-03 builds `Scripts/probe`, a small command-line tool that prints the path, signing ID, team ID, arguments and parent chain of running processes, for exactly this purpose.
 
-Match rules, strongest first: code signature (team ID plus signing ID), then bundle ID, then executable name with a path constraint, then an argument pattern (for agents that run under `node` or `python`). A match on name alone is never enough to mark something an agent.
+Match rules, strongest first: code signature (team ID plus signing ID), then bundle ID, then executable name with a path constraint, then an argument pattern (for agents that run under `node` or `python`). A match on name alone is never enough to mark something an agent. The resolver (M2-04) knows only the two kinds in the example above (`MatchRule`); a bundle-ID or argument kind would be added with the registry (M2-05).
 
 Candidate list for launch, to confirm each is current and to fingerprint: Claude Code, the Claude desktop app, Codex CLI, the Codex and ChatGPT desktop apps, Cursor, Windsurf, VS Code with Copilot agent mode, Gemini CLI, Aider, OpenCode, Cline, Goose, pi, OpenClaw, and the local model runtimes Ollama and LM Studio (kind `app`, flagged as model hosts).
 
 ## 4. Sessions
 
 - **Start:** a process matching a `sessionRoot` entry appears.
-- **End:** the root exits and no attributed descendant has been alive for 30 seconds.
+- **End:** the root exits and no attributed descendant has been alive for 30 seconds. A descendant can outlive the root by much longer (§2, a process that outlives its session); the resolver still puts it in the session, on remembered evidence.
 - **Project:** the root's working directory at first sight; the name is the enclosing Git repository's folder name if there is one, else the last path component.
 - **Host app:** the nearest GUI app ancestor (Terminal, iTerm, an IDE), for display only.
 - **Concurrent sessions** of one actor are separate and are told apart by project.
@@ -117,10 +152,10 @@ Remote tools that the model provider calls from its side never touch this Mac an
 - Everything read from a process (name, path, arguments, working directory) is untrusted text. Length-limit it, strip control characters before display, never interpolate it into a shell command, a query or a prompt.
 - Never store full argument lists by default: they often contain tokens. Store the executable, a redacted summary for burst detection (`git push`, `npm install`), and a hash.
 - Reading another process's arguments works for the same user. Do not require root for attribution.
-- The resolver must be deterministic and pure given a process-table snapshot, so it can be tested with fixtures.
+- The resolver is deterministic and pure given a process table, a recognizer and a memory. Resolving the same processes in any order gives the same answers and the same memory (`SameInputSameAnswerTests`).
 
 ## 9. Testing
 
-- **Fixtures:** recorded process-table snapshots (JSON) for each edge case in §2, with the expected attribution.
+- **Fixtures:** process tables built in Swift for each edge case in §2, with the expected attribution (`LineageFixtures.swift`). Every program, team and signing identifier in them is made up. Each rule of the resolver was taken out in turn, and fixtures failed each time (the M2-04 pull request lists which). `ProcessSnapshot` is `Codable`, so tables recorded with the probe (M2-03) can be added as JSON.
 - **Traffic lab** (`Scripts/traffic-lab`): starts a fake agent (a signed test binary registered in a test registry) that spawns shells, `curl`, a Node script and a long-lived child, against a local server. Integration tests assert that every flow lands in the right session.
 - **Soak:** one hour of the traffic lab at 50 process starts per second; attribution cache stays bounded and no flow is unattributed.
