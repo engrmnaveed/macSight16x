@@ -15,11 +15,11 @@ struct MemoryUseTests {
 
     @Test func `reading a process's entry counts as a use`() {
         var memory = AttributionMemory(capacity: 2)
-        memory.remember(Self.root(1), for: Tree.key(10, at: 30))
-        memory.remember(Self.root(1), for: Tree.key(11, at: 31))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(10, at: 30))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(11, at: 31))
 
         _ = memory.recall(Tree.key(10, at: 30))
-        memory.remember(Self.root(1), for: Tree.key(12, at: 32))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(12, at: 32))
 
         #expect(memory.session(of: Tree.key(10, at: 30)) != nil)
         #expect(memory.session(of: Tree.key(11, at: 31)) == nil)
@@ -27,11 +27,11 @@ struct MemoryUseTests {
 
     @Test func `writing a process's entry again counts as a use`() {
         var memory = AttributionMemory(capacity: 2)
-        memory.remember(Self.root(1), for: Tree.key(10, at: 30))
-        memory.remember(Self.root(1), for: Tree.key(11, at: 31))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(10, at: 30))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(11, at: 31))
 
-        memory.remember(Self.root(2), for: Tree.key(10, at: 30))
-        memory.remember(Self.root(1), for: Tree.key(12, at: 32))
+        memory.remember(Self.root(2), chain: .none, for: Tree.key(10, at: 30))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(12, at: 32))
 
         #expect(memory.session(of: Tree.key(10, at: 30)) == Self.root(2))
         #expect(memory.session(of: Tree.key(11, at: 31)) == nil)
@@ -39,11 +39,11 @@ struct MemoryUseTests {
 
     @Test func `looking at an entry from outside is not a use`() {
         var memory = AttributionMemory(capacity: 2)
-        memory.remember(Self.root(1), for: Tree.key(10, at: 30))
-        memory.remember(Self.root(1), for: Tree.key(11, at: 31))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(10, at: 30))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(11, at: 31))
 
         _ = memory.session(of: Tree.key(10, at: 30))
-        memory.remember(Self.root(1), for: Tree.key(12, at: 32))
+        memory.remember(Self.root(1), chain: .none, for: Tree.key(12, at: 32))
 
         #expect(memory.session(of: Tree.key(10, at: 30)) == nil)
     }

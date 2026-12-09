@@ -153,13 +153,13 @@ struct ReplacingTheProgramTests {
         tree.exec(child, .otherAgent)
         let result = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
 
-        #expect(result.actor == Fixture.session(child, FixtureRecognizer.otherAgent, inside: [Fixture.outer(agent)]))
+        #expect(result.actor == Fixture.session(child, FixtureRecognizer.otherAgent))
+        #expect(result.enclosing == Fixture.inside(Fixture.root(agent)))
         #expect(result.link == .itself)
         #expect(memory.session(of: child) == SessionRoot(
             process: child,
             agent: FixtureRecognizer.otherAgent,
-            rule: .codeSignature,
-            enclosing: [Fixture.outer(agent)]
+            rule: .codeSignature
         ))
     }
 
@@ -248,9 +248,10 @@ struct AgentsInsideAgentsTests {
         let inner = tree.add(702, at: 22, parent: subshell, .otherAgent)
         let curl = tree.add(703, at: 23, parent: inner, .curl)
 
-        let innerSession = Fixture.session(inner, FixtureRecognizer.otherAgent, inside: [Fixture.outer(outer)])
+        let innerSession = Fixture.session(inner, FixtureRecognizer.otherAgent)
         #expect(Fixture.resolve(inner, in: tree).actor == innerSession)
         #expect(Fixture.resolve(curl, in: tree).actor == innerSession)
+        #expect(Fixture.resolve(curl, in: tree).enclosing == Fixture.inside(Fixture.root(outer)))
         #expect(Fixture.resolve(curl, in: tree).link == .ancestor(depth: 1))
     }
 }

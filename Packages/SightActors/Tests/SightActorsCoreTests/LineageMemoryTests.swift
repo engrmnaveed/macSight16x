@@ -184,7 +184,8 @@ struct MemoryAgainstTableTests {
         tree.exec(child, .otherAgent)
         let result = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
 
-        #expect(result.actor == Fixture.session(child, FixtureRecognizer.otherAgent, inside: [Fixture.outer(agent)]))
+        #expect(result.actor == Fixture.session(child, FixtureRecognizer.otherAgent))
+        #expect(result.enclosing == Fixture.inside(Fixture.root(agent)))
         #expect(result.link == .itself)
         #expect(memory.session(of: child)?.agent == FixtureRecognizer.otherAgent)
     }
@@ -241,8 +242,10 @@ struct MemoryAgainstTableTests {
         let root = refreshed.resolve(agent, in: tree.snapshot, memory: &memory)
         let member = refreshed.resolve(child, in: tree.snapshot, memory: &memory)
 
-        // Matched under its new name, it starts a session that carries the one remembered for it.
-        #expect(root.actor == Fixture.session(agent, RenamingRecognizer.renamed, inside: [Fixture.outer(agent)]))
+        // Matched under its new name, it starts a new session. One process is never inside itself, so the new
+        // session carries what the old one was inside: nothing.
+        #expect(root.actor == Fixture.session(agent, RenamingRecognizer.renamed))
+        #expect(root.enclosing == SessionChain.none)
         // The member still holds the session it was found in until the memory is emptied.
         #expect(member.actor == Fixture.session(agent))
         #expect(member.link == .remembered)
@@ -262,7 +265,7 @@ struct LinkBudgetTests {
 
             #expect(result.actor == Fixture.session(agent), "depth \(depth)")
             if depth > 32 {
-                #expect(result.walkEnd == .depthLimit, "depth \(depth)")
+                #expect(result.walkEnd == .depthLimitAnchored, "depth \(depth)")
                 #expect(result.strength == .remembered, "depth \(depth)")
             } else {
                 #expect(result.link == .ancestor(depth: depth), "depth \(depth)")
@@ -286,7 +289,7 @@ struct LinkBudgetTests {
         #expect(unprimed.walkEnd == .depthLimit)
         #expect(unprimed.strength == .incomplete)
         #expect(afterNearer.actor == Fixture.session(fixture.agent))
-        #expect(afterNearer.walkEnd == .depthLimit)
+        #expect(afterNearer.walkEnd == .depthLimitAnchored)
         #expect(afterNearer.strength == .remembered)
         #expect(primed.session(of: leaf) == afterNearer.session)
     }
