@@ -44,7 +44,7 @@ struct VitalsSamplerStuckReadTests {
         // A new run reads the other source at once, and the stuck source as soon as its old read returns.
         run.start()
         #expect(await run.next(1) == [run.sampled("cpu", at: 3, value: 5)])
-        while reader.waitingCallers == 0 {
+        while !Task.isCancelled, reader.waitingCallers == 0 {
             await Task.yield()
         }
         stuck.release()
@@ -77,7 +77,7 @@ struct VitalsSamplerStuckReadTests {
         // At 2 s the second source's read waits behind the stuck one. Once that is overdue, the read is let go: a gap.
         await clock.waitForSleepers(until: [2])
         clock.advance(to: 2)
-        while reader.waitingCallers == 0 {
+        while !Task.isCancelled, reader.waitingCallers == 0 {
             await Task.yield()
         }
         reader.expireCurrentRead()

@@ -29,7 +29,7 @@ struct OffPoolReaderTests {
             runs?.add()
             return value
         } }
-        while reader.waitingCallers == before {
+        while !Task.isCancelled, reader.waitingCallers == before {
             await Task.yield()
         }
         return task
