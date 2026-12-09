@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import AppKit
 import Foundation
 @testable import SightUI
 import SwiftUI

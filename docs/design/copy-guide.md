@@ -161,6 +161,17 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 - Protection off, in Glance: "Connections, agents and scopes are not being watched." (A6)
 - Protection failed, in the window: "Network protection isn't running", then "Network protection quit and hasn't come back by itself. Until it's running again, Sight can't see connections or hold agents to their scopes." and, where agents are listed, "Connections aren't being watched right now." (C6)
 
+**A vital without a value.** Each state has its own look and words, so an unknown value is never shown or read as zero (A3 tiles, and every vitals view after them). The trend is what the sparkline shows over its minute; it is read only after a value.
+
+| State | Shown | VoiceOver |
+|---|---|---|
+| A value | "23%", "↓ 4.2 MB/s" | "23%, steady"; the network tile reads "Received, 4.2 megabytes per second, rising. Sent, 310 kilobytes per second, steady." |
+| Trend | — | "rising", "falling", "steady", or "no trend yet" when the minute has too few readings |
+| Not read yet | A placeholder block at the value's size | "not read yet" |
+| Unavailable | "Unavailable" | "not available on this Mac" |
+| Inside a gap, or the last read gave nothing | "No reading" | "no reading right now" |
+| A value that cannot be right | "—" (section 7) | "no valid reading" |
+
 **State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6).
 
 | View | State | Wording |
