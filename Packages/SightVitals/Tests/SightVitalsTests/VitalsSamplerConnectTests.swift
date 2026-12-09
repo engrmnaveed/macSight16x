@@ -17,9 +17,17 @@ struct VitalsSamplerConnectTests {
         #expect(await battery.received.count == 1)
         #expect(await battery.connectedBeforeAsked == [true])
         await run.clock.waitForSleepers(until: [1])
-        // Later requests in the same run do not connect again.
-        await run.sampler.refreshCapabilities()
+        // Later requests in the same run do not connect again: one the app asks for and one the source asks for,
+        // each at the next second, since a source is asked at most once a second.
+        let sampler = run.sampler
+        let refreshed = BackgroundCall { await sampler.refreshCapabilities() }
+        run.clock.advance(to: 1)
+        await refreshed.wait()
+        #expect(refreshed.hasReturned)
+        #expect(await battery.asks == 2)
         try #require(await battery.received.first).capabilitiesChanged()
+        await run.clock.waitForSleepers(until: [2])
+        run.clock.advance(to: 2)
         await Asking.until(battery, askedTimes: 3)
         #expect(await battery.received.count == 1)
         await run.stop()

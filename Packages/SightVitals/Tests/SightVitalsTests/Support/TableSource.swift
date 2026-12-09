@@ -12,12 +12,22 @@ actor TableSource: MetricSource {
     /// How long each request for capabilities takes on the test's clock, from the given request on.
     private var slowAsks: (from: Int, takes: Duration)?
     private var failsReads = false
+    /// Why every read says the source cannot be read, or `nil` when reads work.
+    private var unavailableReads: SourceUnavailableReason?
+    /// Whether the source says its capabilities changed each time it is asked for them.
+    private var saysChangedWhenAsked = false
+    /// From which request on requests are held until the test lets them go, whether or not they are cancelled.
+    private var heldFrom: Int?
+    private var held: [CheckedContinuation<Void, Never>] = []
     /// How long each read takes on the test's clock.
     private var slowReads: Duration?
 
     /// How many times the source has been asked what it can tell.
     private(set) var asks = 0
     private(set) var reads = 0
+    /// How many requests for capabilities are under way now, and the most there have been at once.
+    private(set) var asksUnderWay = 0
+    private(set) var mostAsksUnderWay = 0
     /// Every value handed over by `connect(_:)`, oldest first.
     private(set) var received: [SourceRequests] = []
     /// For each run that asked this source: whether `connect(_:)` came before the run's first request.
@@ -48,10 +58,37 @@ actor TableSource: MetricSource {
         failsReads = fails
     }
 
+    /// Makes every read throw `unavailable` for `reason`, or work again when `reason` is `nil`.
+    func setReadsUnavailable(_ reason: SourceUnavailableReason?) {
+        unavailableReads = reason
+    }
+
+    /// Makes the source say its capabilities changed from inside every request for them, as a source whose
+    /// watcher fires on every look would.
+    func setSaysChangedWhenAsked(_ says: Bool) {
+        saysChangedWhenAsked = says
+    }
+
     /// Makes every request for capabilities from the `first`-th on take `duration` on the test's clock. A cancelled
     /// request answers at once.
     func setAsks(from first: Int, take duration: Duration) {
         slowAsks = (first, duration)
+    }
+
+    /// Holds every request for capabilities from the `first`-th on until `releaseAsks()`, cancelled or not, as a
+    /// call that never returns would hold it.
+    func setAsksHeld(from first: Int) {
+        heldFrom = first
+    }
+
+    /// Lets every held request answer, and holds no more.
+    func releaseAsks() {
+        heldFrom = nil
+        let waiting = held
+        held = []
+        for continuation in waiting {
+            continuation.resume()
+        }
     }
 
     /// Makes every read take `duration` on the test's clock. A cancelled read answers at once.
@@ -71,8 +108,17 @@ actor TableSource: MetricSource {
             connectedBeforeAsked[connectedBeforeAsked.count - 1] = true
         }
         asks += 1
+        asksUnderWay += 1
+        mostAsksUnderWay = max(mostAsksUnderWay, asksUnderWay)
+        defer { asksUnderWay -= 1 }
+        if saysChangedWhenAsked {
+            received.last?.capabilitiesChanged()
+        }
         // The answer is what the source could tell when it was asked, however long it takes to say so.
         let answer = table
+        if let heldFrom, asks >= heldFrom {
+            await withCheckedContinuation { held.append($0) }
+        }
         if let clock, let slowAsks, asks >= slowAsks.from {
             try? await clock.sleep(until: clock.now.advanced(by: slowAsks.takes), tolerance: nil)
         }
@@ -81,6 +127,9 @@ actor TableSource: MetricSource {
 
     func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         reads += 1
+        if let unavailableReads {
+            throw .unavailable(unavailableReads)
+        }
         guard !failsReads else { throw .readFailed }
         let answer = readings
         if let clock, let slowReads {

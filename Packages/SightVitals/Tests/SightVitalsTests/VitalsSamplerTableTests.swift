@@ -28,14 +28,14 @@ struct VitalsSamplerTableTests {
         #expect(await run.sampler.points(of: Self.other, since: .distantPast).isEmpty)
         #expect(await run.sampler.metrics(of: "disk") == [StandIn.metric])
 
-        // The source is out of step with its table, so it is asked again: once, however many reads drop a reading
-        // within the minute.
-        await VitalsSamplerAskingTests.until(disk, askedTimes: 2)
+        // The source is out of step with its table, so it is asked again, at the next second: once, however many
+        // reads drop a reading within the minute.
         for second in [1.0, 2.0, 3.0] {
             await run.clock.waitForSleepers(until: [second])
             run.clock.advance(to: second)
             #expect(await run.next(1) == [Self.sampled(run, at: second, [StandIn.metric: .known(1)])])
         }
+        await VitalsSamplerAskingTests.until(disk, askedTimes: 2)
         await run.clock.waitForSleepers(until: [4])
         #expect(await disk.asks == 2)
         #expect(await run.sampler.latest(of: Self.other) == nil)
@@ -80,27 +80,33 @@ struct VitalsSamplerTableTests {
     @Test func `a sample that returns after its source became unavailable is dropped whole`() async throws {
         let clock = ManualClock()
         let gpu = TableSource("gpu", clock: clock)
-        await gpu.setReads(take: .milliseconds(500))
         var run = await SamplerRun.start([gpu], watched: ["gpu"], clock: clock)
-        #expect(await run.next(1) == [.capabilitiesChanged("gpu", StandIn.coverage())])
-        // The first read is under way until half a second in.
-        await clock.waitForSleepers(until: [0.5, 1])
+        #expect(await run.next(2) == [
+            .capabilitiesChanged("gpu", StandIn.coverage()),
+            run.sampled("gpu", at: 0, value: 1),
+        ])
+        // The read at one second is under way until a second and a half.
+        await gpu.setReads(take: .milliseconds(500))
+        await clock.waitForSleepers(until: [1])
+        clock.advance(to: 1)
+        await clock.waitForSleepers(until: [1.5, 2])
 
         await gpu.set(table: .unavailable(.interfaceMissing))
         await run.sampler.refreshCapabilities(of: "gpu")
         #expect(await run.next(1) == [.capabilitiesChanged("gpu", .unavailable(.interfaceMissing))])
-        clock.advance(to: 0.5)
+        clock.advance(to: 1.5)
         // Until the sampler has taken the read's result, its schedule counts the read as in progress.
         while !Task.isCancelled, await run.sampler.schedule.continuity(of: "gpu") != nil {
             await Task.yield()
         }
         #expect(await run.sampler.latestSample(of: "gpu") == nil)
-        #expect(await run.sampler.latest(of: StandIn.metric) == nil)
+        // Only the read at zero, made while the source could be read, was recorded.
+        #expect(await run.sampler.latest(of: StandIn.metric)?.time == run.clock.date(0))
 
         // The read that came too late does not make the source look well: it is still unavailable, so it is still
         // asked at the minute. The next thing a subscriber hears of it is its table, not the late reading.
         try #require(await run.sampler.nextWake() == 60)
-        clock.advance(to: 1)
+        clock.advance(to: 2)
         await clock.waitForSleepers(until: [60])
         await gpu.set(table: StandIn.coverage())
         clock.advance(to: 60)
