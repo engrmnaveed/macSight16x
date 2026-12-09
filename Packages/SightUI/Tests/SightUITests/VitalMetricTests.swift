@@ -10,7 +10,7 @@ struct VitalMetricTests {
     typealias Fix = VitalsFixture
 
     private func state(_ availability: VitalAvailability, _ series: VitalSeries) -> VitalReadingState {
-        VitalMetric(unit: .fraction, availability: availability, series: series).state
+        VitalMetric(unit: .fraction, availability: availability, series: series).state(at: Fix.now)
     }
 
     @Test func `a source that has not answered has read nothing, whatever the series holds`() {
@@ -28,32 +28,43 @@ struct VitalMetricTests {
     }
 
     @Test func `the newest reading is the value now`() {
-        let series = VitalSeries(points: [Fix.point(0, 0.5), Fix.point(59, 0.23)])
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(0, 0.5), Fix.point(59, 0.23)])
         #expect(state(.available, series) == .value(0.23))
     }
 
     @Test func `inside a gap there is no reading, with the gap's reason`() {
-        let series = VitalSeries(points: [Fix.point(50, 0.23)], gaps: [Fix.gap(55, 60, .fellBehind)])
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(50, 0.23)], gaps: [Fix.gap(55, 60, .fellBehind)])
         #expect(state(.available, series) == .noReading(.fellBehind))
     }
 
     @Test func `a first read that failed is no reading, not "not read yet"`() {
-        let series = VitalSeries(points: [], gaps: [Fix.gap(0, 1, .sourceFailed)])
+        let series = VitalSeries(readInterval: nil, points: [], gaps: [Fix.gap(0, 1, .sourceFailed)])
         #expect(state(.available, series) == .noReading(.sourceFailed))
     }
 
     @Test func `a newest reading the source did not get is no reading`() {
-        let series = VitalSeries(points: [Fix.point(58, 0.23), Fix.unknown(59)])
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(58, 0.23), Fix.unknown(59)])
         #expect(state(.available, series) == .noReading(nil))
     }
 
     @Test func `a newest reading the source cannot cover is unavailable`() {
-        let series = VitalSeries(points: [Fix.unknown(59, .notCovered)])
+        let series = VitalSeries(readInterval: nil, points: [Fix.unknown(59, .notCovered)])
         #expect(state(.available, series) == .unavailable(nil), "no cause is given")
     }
 
+    @Test func `a point dated after now is not the value now`() {
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(58, 0.23), Fix.point(65, 0.9)])
+        #expect(state(.available, series) == .value(0.23))
+        let onlyLater = VitalSeries(readInterval: nil, points: [Fix.point(65, 0.9)])
+        #expect(state(.available, onlyLater) == .notReadYet)
+    }
+
     @Test func `a reading after a gap ends it`() {
-        let series = VitalSeries(points: [Fix.point(50, 0.4), Fix.point(58, 0.23)], gaps: [Fix.gap(52, 60)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(50, 0.4), Fix.point(58, 0.23)],
+            gaps: [Fix.gap(52, 60)]
+        )
         #expect(state(.available, series) == .value(0.23))
     }
 }
@@ -73,9 +84,19 @@ struct VitalModelCodingTests {
         let json = #"{"cpu": 9, "memory": -1, "network": 2, "agents": 4}"#
         let picture = try JSONDecoder().decode(MeterPicture.self, from: Data(json.utf8))
         #expect(picture.rows == [4, 0, 2, 4])
-        let series = VitalSeries(points: [Fix.point(5, 1), Fix.point(1, 2)], gaps: [Fix.gap(9, 10), Fix.gap(2, 3)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(5, 1), Fix.point(1, 2)],
+            gaps: [Fix.gap(9, 10), Fix.gap(2, 3)]
+        )
         let decoded = try JSONDecoder().decode(VitalSeries.self, from: JSONEncoder().encode(series))
         #expect(decoded.points.map(\.time) == [Fix.at(1), Fix.at(5)])
         #expect(decoded.gaps.map(\.from) == [Fix.at(2), Fix.at(9)])
+        let negative = #"{"readInterval": -5, "points": [], "gaps": []}"#
+        #expect(try JSONDecoder().decode(VitalSeries.self, from: Data(negative.utf8)).readInterval == nil)
+        let missing = #"{"points": [], "gaps": []}"#
+        #expect(try JSONDecoder().decode(VitalSeries.self, from: Data(missing.utf8)).readInterval == nil)
+        let slow = VitalSeries(readInterval: 30, points: [])
+        #expect(try JSONDecoder().decode(VitalSeries.self, from: JSONEncoder().encode(slow)) == slow)
     }
 }

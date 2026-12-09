@@ -40,7 +40,7 @@ enum GlanceSamples {
             let down = start.1 + (end.1 - start.1) * share
             return VitalPoint(time: now.addingTimeInterval(Double(second - 60)), reading: .known(value(down)))
         }
-        return VitalSeries(points: points)
+        return VitalSeries(readInterval: 1, points: points)
     }
 
     // MARK: Metrics
@@ -73,14 +73,17 @@ enum GlanceSamples {
     static let diskFree = VitalMetric(
         unit: .bytes,
         availability: .available,
-        series: VitalSeries(points: [VitalPoint(time: now.addingTimeInterval(-30), reading: .known(412_000_000_000))])
+        series: VitalSeries(
+            readInterval: 30,
+            points: [VitalPoint(time: now.addingTimeInterval(-30), reading: .known(412_000_000_000))]
+        )
     )
 
-    /// Free space as a share of the disk, 412 GB of 994 GB, read every 30 seconds.
+    /// Free space as a share of the disk, 412 GB of 994 GB, read every 30 seconds: the line is held to now.
     static let diskFreeShare = VitalMetric(
         unit: .fraction,
         availability: .available,
-        series: VitalSeries(points: [-90.0, -60, -30].map {
+        series: VitalSeries(readInterval: 30, points: [-90.0, -60, -30].map {
             VitalPoint(time: now.addingTimeInterval($0), reading: .known(412.0 / 994))
         })
     )
@@ -129,6 +132,7 @@ enum GlanceSamples {
         )
         let cut = { (series: VitalSeries) in
             VitalSeries(
+                readInterval: series.readInterval,
                 points: series.points.filter { !(midGap.from ... midGap.to.addingTimeInterval(-1)).contains($0.time) },
                 gaps: [midGap]
             )
@@ -144,7 +148,7 @@ enum GlanceSamples {
                     VitalMetric(
                         unit: .fraction,
                         availability: .available,
-                        series: VitalSeries(points: memoryPoints, gaps: [gapInMemory])
+                        series: VitalSeries(readInterval: 1, points: memoryPoints, gaps: [gapInMemory])
                     )
                 )),
                 GlanceVitalsTile(kind: .network, content: .receivedAndSent(

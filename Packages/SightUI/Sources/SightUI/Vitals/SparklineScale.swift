@@ -20,15 +20,15 @@ public struct SparklineScale: Sendable, Hashable {
         self.top = top.isFinite && top > 0 ? top : 1
     }
 
-    /// The scale that metrics of one unit share in a window: fixed for a fraction; from zero to the largest
-    /// reading in the window, and at least `rateFloor`, for rates and sizes. Metrics drawn together share one scale
-    /// so their lines compare, as received and sent do in the network tile. The unit is the first metric's.
+    /// The scale that metrics of one unit share in a window: fixed for a fraction; from zero to the highest point of
+    /// their lines in the window, and at least `rateFloor`, for rates and sizes. Metrics drawn together share one
+    /// scale so their lines compare, as received and sent do in the network tile. The unit is the first metric's.
     public static func shared(by metrics: [VitalMetric], in window: DateInterval) -> SparklineScale {
         switch metrics.first?.unit ?? .fraction {
         case .fraction:
             return .fraction
         case .bytesPerSecond, .bytes:
-            let peak = metrics.flatMap { $0.series.readings(in: window, as: $0.unit) }.map(\.value).max() ?? 0
+            let peak = metrics.flatMap { $0.lines(in: window).joined() }.map(\.value).max() ?? 0
             return SparklineScale(top: max(peak, rateFloor))
         }
     }
@@ -41,9 +41,11 @@ public struct SparklineScale: Sendable, Hashable {
 
 /// Which way a metric moved over a sparkline's window, as the sparkline shows it.
 ///
-/// One rule, so VoiceOver says what the line shows: the mean height of the line's last third against its first
-/// third, on the sparkline's own scale. A change of `threshold` (a tenth of the height) or more is rising or
-/// falling; less is steady. With no reading in either third there is no trend yet.
+/// One rule, so VoiceOver says what the line shows: the mean height of the line's points in its last third against
+/// those in its first third, on the sparkline's own scale. The line's points are its readings in the window, where
+/// it crosses the left edge, and the newest value held at now (`VitalSeries.lines(in:as:)`), so a source read
+/// every 30 seconds has a trend. A change of `threshold` (a tenth of the height) or more is rising or falling; less
+/// is steady. With no point in either third there is no trend yet.
 public enum VitalTrend: Sendable, Hashable, CaseIterable {
     /// Up by a tenth of the sparkline's height or more.
     case rising
@@ -60,7 +62,7 @@ public enum VitalTrend: Sendable, Hashable, CaseIterable {
     /// The trend of a metric's line in a window, on a scale.
     public init(metric: VitalMetric, in window: DateInterval, scale: SparklineScale) {
         let third = window.duration / 3
-        let readings = metric.series.readings(in: window, as: metric.unit)
+        let readings = Array(metric.lines(in: window).joined())
         let first = readings.filter { $0.time < window.start.addingTimeInterval(third) }
         let last = readings.filter { $0.time >= window.end.addingTimeInterval(-third) }
         guard third > 0, !first.isEmpty, !last.isEmpty else {

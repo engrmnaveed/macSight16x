@@ -20,15 +20,28 @@ struct SparklineTests {
         #expect(scale.position(of: -0.2) == 0)
     }
 
-    @Test func `rates share one scale up to the larger peak in the window`() {
-        let received = VitalSeries(points: [Fix.point(10, 4_200_000), Fix.point(-5, 9_000_000)])
-        let sent = VitalSeries(points: [Fix.point(10, 310_000)])
+    @Test func `rates share one scale up to the higher of their lines in the window`() {
+        let received = VitalSeries(readInterval: nil, points: [Fix.point(10, 4_200_000), Fix.point(20, 2_000_000)])
+        let sent = VitalSeries(readInterval: nil, points: [Fix.point(10, 310_000)])
         let scale = SparklineScale.shared(
             by: [Fix.metric(.bytesPerSecond, received), Fix.metric(.bytesPerSecond, sent)],
             in: Fix.window
         )
-        #expect(scale.top == 4_200_000) // the reading before the window does not count
+        #expect(scale.top == 4_200_000)
         #expect(scale.position(of: 310_000) == 310_000.0 / 4_200_000)
+    }
+
+    /// The line is cut where it crosses the window's left edge, so its height there counts and the reading before
+    /// the window does not: the line is never drawn past the top.
+    @Test func `a line that enters the window from above sets the top where it crosses the edge`() {
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(-5, 9_000_000), Fix.point(10, 4_200_000)])
+        let scale = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, series)], in: Fix.window)
+        #expect(scale.top == 7_400_000) // 9.0 MB/s at -5 s to 4.2 MB/s at 10 s passes 7.4 MB/s at 0 s
+    }
+
+    @Test func `points after now do not set the top`() {
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(30, 200_000), Fix.point(65, 9_000_000)])
+        #expect(SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, series)], in: Fix.window).top == 200_000)
     }
 
     @Test func `a quiet rate or size keeps 100 KB/s as its top`() {
@@ -70,30 +83,48 @@ struct SparklineTests {
     /// is at least `SparklineScale.rateFloor` (100 KB/s), the least span a rate's sparkline has.
     @Test func `a flat series with noise is steady`() {
         let wobble = { (second: Int) in Double((second * 7919) % 11) / 10 - 0.5 } // -0.5 to 0.5, no drift
-        let cpu = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 0.23 + 0.06 * wobble($0)) })
+        let cpu = VitalSeries(
+            readInterval: nil,
+            points: (0 ... 60).map { Fix.point(TimeInterval($0), 0.23 + 0.06 * wobble($0)) }
+        )
         #expect(trend(cpu) == .steady)
-        let idle = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 2000 + 3000 * wobble($0)) })
+        let idle = VitalSeries(
+            readInterval: nil,
+            points: (0 ... 60).map { Fix.point(TimeInterval($0), 2000 + 3000 * wobble($0)) }
+        )
         let idleScale = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, idle)], in: Fix.window)
         #expect(idleScale.top == 100_000)
         #expect(trend(idle, idleScale) == .steady)
-        let busy = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 4_200_000 + 400_000 * wobble($0)) })
+        let busy = VitalSeries(
+            readInterval: nil,
+            points: (0 ... 60).map { Fix.point(TimeInterval($0), 4_200_000 + 400_000 * wobble($0)) }
+        )
         let busyScale = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, busy)], in: Fix.window)
         #expect(trend(busy, busyScale) == .steady)
     }
 
     @Test func `with no reading in the first or last third there is no trend yet`() {
-        let lateStart = VitalSeries(points: [Fix.point(30, 0.1), Fix.point(59, 0.9)])
+        let lateStart = VitalSeries(readInterval: nil, points: [Fix.point(30, 0.1), Fix.point(59, 0.9)])
         #expect(trend(lateStart) == .notEnoughReadings)
-        let stopped = VitalSeries(points: [Fix.point(0, 0.1), Fix.point(30, 0.9)])
+        let stopped = VitalSeries(readInterval: nil, points: [Fix.point(0, 0.1), Fix.point(30, 0.9)])
         #expect(trend(stopped) == .notEnoughReadings)
         #expect(trend(.empty) == .notEnoughReadings)
     }
 
-    @Test func `readings outside the window and unknown readings do not count`() {
-        let series = VitalSeries(points: [
+    /// The line's points count: a reading before the window only through the height where the line crosses the
+    /// left edge, unknown readings and points after now not at all.
+    @Test func `the trend counts the line's points, not the readings around them`() {
+        let series = VitalSeries(readInterval: nil, points: [
             Fix.point(-30, 0.9), Fix.point(5, 0.2), Fix.unknown(10), Fix.point(50, 0.21), Fix.point(90, 0.9),
         ])
+        // First third: 0.3 at the edge (0.9 at -30 s to 0.2 at 5 s) and 0.2; last third: 0.21. Steady.
         #expect(trend(series) == .steady)
+        let edgeOnly = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(-30, 0.9), Fix.point(30, 0.3), Fix.point(50, 0.3)]
+        )
+        // First third: 0.6 at the edge only; last third: 0.3. Falling, although no reading is in the first third.
+        #expect(trend(edgeOnly) == .falling)
     }
 
     // MARK: Geometry
@@ -105,12 +136,16 @@ struct SparklineTests {
     }
 
     @Test func `time runs left to right and the value bottom to top`() {
-        let lines = geometry(VitalSeries(points: [Fix.point(0, 0), Fix.point(30, 0.5), Fix.point(60, 1)]))
+        let lines = geometry(VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 0), Fix.point(30, 0.5), Fix.point(60, 1)]
+        ))
         #expect(lines == [[CGPoint(x: 0, y: 16), CGPoint(x: 30, y: 8), CGPoint(x: 60, y: 0)]])
     }
 
     @Test func `a gap makes two lines and draws nothing between them`() {
         let series = VitalSeries(
+            readInterval: nil,
             points: [Fix.point(0, 0.5), Fix.point(10, 0.5), Fix.point(40, 0.5), Fix.point(50, 0.5)],
             gaps: [Fix.gap(15, 40)]
         )
@@ -121,30 +156,85 @@ struct SparklineTests {
     }
 
     @Test func `a line that crosses the left edge starts at the edge, at the value it passes through there`() {
-        let series = VitalSeries(points: [Fix.point(-10, 0), Fix.point(10, 1)])
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(-10, 0), Fix.point(10, 1)])
         #expect(geometry(series) == [[CGPoint(x: 0, y: 8), CGPoint(x: 10, y: 0)]])
     }
 
-    @Test func `a line that crosses the right edge ends at the edge`() {
-        let series = VitalSeries(points: [Fix.point(50, 0), Fix.point(70, 1)])
-        #expect(geometry(series) == [[CGPoint(x: 50, y: 16), CGPoint(x: 60, y: 8)]])
+    /// The window ends now. A point dated after it (the Mac's clock was set back) is ignored, not taken as current.
+    @Test func `a point dated after now is ignored`() {
+        let series = VitalSeries(readInterval: 30, points: [Fix.point(50, 0), Fix.point(70, 1)])
+        #expect(geometry(series) == [[CGPoint(x: 50, y: 16), CGPoint(x: 60, y: 16)]], "held from 50 s, not drawn to 1")
+        let unheld = VitalSeries(readInterval: nil, points: [Fix.point(50, 0), Fix.point(70, 1)])
+        #expect(geometry(unheld) == [[CGPoint(x: 50, y: 16)]])
     }
 
-    @Test func `a line that spans the whole window is cut at both edges`() throws {
-        let series = VitalSeries(points: [Fix.point(-60, 0), Fix.point(120, 1)])
-        let lines = geometry(series)
-        let line = try #require(lines.first)
-        #expect(lines.count == 1)
-        #expect(line.map(\.x) == [0, 60])
+    // MARK: Holding the newest value to now
+
+    /// The disk is read every 30 seconds. Its line runs to now while the newest reading is at most one interval
+    /// plus `VitalSeries.holdSlack` old.
+    @Test(arguments: [(25, true), (30, true), (32, true), (32.5, false), (60, false)] as [(TimeInterval, Bool)])
+    func `a slow source's line is held flat to now while its newest reading is recent`(age: TimeInterval, held: Bool) {
+        let newest = 60 - age
+        let series = VitalSeries(readInterval: 30, points: [Fix.point(newest - 30, 0.25), Fix.point(newest, 0.5)])
+        let ends = geometry(series).last?.last
+        #expect(ends == (held ? CGPoint(x: 60, y: 8) : CGPoint(x: newest, y: 8)))
+        #expect(VitalSeries.holdSlack == 2)
+    }
+
+    @Test func `a held line that starts before the window runs flat across it`() {
+        let series = VitalSeries(readInterval: 3600, points: [Fix.point(-30, 0.5)])
+        #expect(geometry(series) == [[CGPoint(x: 0, y: 8), CGPoint(x: 60, y: 8)]])
+    }
+
+    @Test func `nothing is held across a gap, an unknown reading or a value that cannot be right`() {
+        let open = VitalSeries(readInterval: 30, points: [Fix.point(40, 0.5)], gaps: [Fix.gap(45, 75)])
+        #expect(geometry(open) == [[CGPoint(x: 40, y: 8)]])
+        let unknown = VitalSeries(readInterval: 30, points: [Fix.point(30, 0.5), Fix.unknown(40)])
+        #expect(geometry(unknown) == [[CGPoint(x: 30, y: 8)]])
+        let invalid = VitalSeries(readInterval: 30, points: [Fix.point(30, 0.5), Fix.point(40, 1.5)])
+        #expect(geometry(invalid) == [[CGPoint(x: 30, y: 8)]])
+        let noInterval = VitalSeries(readInterval: nil, points: [Fix.point(59, 0.5)])
+        #expect(geometry(noInterval) == [[CGPoint(x: 59, y: 8)]])
+    }
+
+    /// A point at a gap's start ends the gap (architecture §6.3), so the value it read is held.
+    @Test func `a gap that starts at the newest reading does not stop the hold`() {
+        let series = VitalSeries(readInterval: 30, points: [Fix.point(40, 0.5)], gaps: [Fix.gap(40, 70)])
+        #expect(geometry(series) == [[CGPoint(x: 40, y: 8), CGPoint(x: 60, y: 8)]])
+    }
+
+    @Test func `a source that cannot read draws nothing, so nothing is held`() {
+        let series = VitalSeries(readInterval: 30, points: [Fix.point(50, 0.5)])
+        for availability in [VitalAvailability.unavailable(nil), .notAnsweredYet] {
+            let metric = VitalMetric(unit: .fraction, availability: availability, series: series)
+            #expect(SparklineGeometry(metric: metric, window: Fix.window, scale: .fraction, size: size).lines.isEmpty)
+        }
+    }
+
+    /// Read every 30 seconds, the minute's first third may hold no reading and its last third none either. The line
+    /// still crosses the left edge and is held to now, so the trend is the line's, not "no trend yet".
+    @Test func `a healthy slow source has a trend`() {
+        let steady = VitalSeries(readInterval: 30, points: [-25, 5, 35].map { Fix.point($0, 0.41) })
+        #expect(trend(steady) == .steady)
+        let filling = VitalSeries(
+            readInterval: 30,
+            points: [Fix.point(-25, 0.2), Fix.point(5, 0.3), Fix.point(35, 0.6)]
+        )
+        #expect(trend(filling) == .rising)
+        let stale = VitalSeries(readInterval: 30, points: [-25, 5].map { Fix.point($0, 0.41) })
+        #expect(trend(stale) == .notEnoughReadings, "55 s old: not held, so the last third is empty")
     }
 
     @Test func `a lone reading is a line of one point`() {
-        let series = VitalSeries(points: [Fix.point(0, 0.5), Fix.unknown(20), Fix.point(30, 0.5), Fix.unknown(40)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 0.5), Fix.unknown(20), Fix.point(30, 0.5), Fix.unknown(40)]
+        )
         #expect(geometry(series) == [[CGPoint(x: 0, y: 8)], [CGPoint(x: 30, y: 8)]])
     }
 
     @Test func `readings before the window that do not reach it draw nothing`() {
-        let series = VitalSeries(points: [
+        let series = VitalSeries(readInterval: nil, points: [
             Fix.point(-30, 0.5),
             Fix.point(-20, 0.5),
             Fix.unknown(-10),

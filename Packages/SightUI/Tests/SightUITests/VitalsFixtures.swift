@@ -41,12 +41,15 @@ enum VitalsFixture {
 
     /// One reading a second across the whole window, all of the same value.
     static func flat(_ value: Double) -> VitalSeries {
-        VitalSeries(points: (0 ... 60).map { point(TimeInterval($0), value) })
+        VitalSeries(readInterval: 1, points: (0 ... 60).map { point(TimeInterval($0), value) })
     }
 
     /// One reading a second, moving in a straight line from `start` to `end` across the window.
     static func ramp(from start: Double, to end: Double) -> VitalSeries {
-        VitalSeries(points: (0 ... 60).map { point(TimeInterval($0), start + (end - start) * Double($0) / 60) })
+        VitalSeries(
+            readInterval: 1,
+            points: (0 ... 60).map { point(TimeInterval($0), start + (end - start) * Double($0) / 60) }
+        )
     }
 
     /// A metric that can be read, with a series.

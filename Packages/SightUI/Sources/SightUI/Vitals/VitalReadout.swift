@@ -43,7 +43,7 @@ public struct VitalReadout: Sendable, Hashable {
     ///
     /// - Parameters:
     ///   - metric: The metric whose value is shown.
-    ///   - window: The window the sparkline covers; the trend never looks past it.
+    ///   - window: The window the sparkline covers, which ends now; the trend never looks past it.
     ///   - scale: The scale the sparkline is drawn on, which the trend is measured on.
     ///   - formatter: Writes the value.
     ///   - compactRates: Writes a rate in the compact form for vitals tiles ("<1 KB/s"); VoiceOver still reads
@@ -58,7 +58,7 @@ public struct VitalReadout: Sendable, Hashable {
         compactRates: Bool = false,
         line: VitalMetric? = nil
     ) {
-        switch metric.state {
+        switch metric.state(at: window.end) {
         case .notReadYet:
             self.init(shown: .placeholderBlock, spoken: VitalsText.notReadYetSpoken)
         case let .unavailable(reason):

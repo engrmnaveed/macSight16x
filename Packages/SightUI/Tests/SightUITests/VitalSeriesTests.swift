@@ -14,22 +14,29 @@ struct VitalSeriesTests {
     }
 
     @Test func `points are kept oldest first, and readings at the same time keep their order`() {
-        let series = VitalSeries(points: [Fix.point(10, 3), Fix.point(0, 1), Fix.point(10, 4), Fix.point(5, 2)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(10, 3), Fix.point(0, 1), Fix.point(10, 4), Fix.point(5, 2)]
+        )
         #expect(series.points.map(\.reading) == [.known(1), .known(2), .known(3), .known(4)])
     }
 
     @Test func `readings with nothing between them make one run`() {
-        let series = VitalSeries(points: [Fix.point(0, 0.1), Fix.point(1, 0.2), Fix.point(2, 0.3)])
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(0, 0.1), Fix.point(1, 0.2), Fix.point(2, 0.3)])
         #expect(runTimes(series) == [[0, 1, 2]])
     }
 
     @Test func `an unknown reading breaks the line and is not drawn`() {
-        let series = VitalSeries(points: [Fix.point(0, 0.1), Fix.unknown(1), Fix.point(2, 0.3), Fix.point(3, 0.4)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 0.1), Fix.unknown(1), Fix.point(2, 0.3), Fix.point(3, 0.4)]
+        )
         #expect(runTimes(series) == [[0], [2, 3]])
     }
 
     @Test func `a gap that starts between two readings breaks the line`() {
         let series = VitalSeries(
+            readInterval: nil,
             points: [Fix.point(0, 0.1), Fix.point(5, 0.2), Fix.point(15, 0.3)],
             gaps: [Fix.gap(10, 15)]
         )
@@ -37,7 +44,11 @@ struct VitalSeriesTests {
     }
 
     @Test func `a gap that ended before the next reading still breaks the line`() {
-        let series = VitalSeries(points: [Fix.point(0, 0.1), Fix.point(20, 0.2)], gaps: [Fix.gap(5, 10)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 0.1), Fix.point(20, 0.2)],
+            gaps: [Fix.gap(5, 10)]
+        )
         #expect(runTimes(series) == [[0], [20]])
     }
 
@@ -45,6 +56,7 @@ struct VitalSeriesTests {
     @Test func `the first reading inside a gap ends it, so the line goes on after it`() {
         // Published as 7 to 20; the reading at 10 ends it at 10.
         let series = VitalSeries(
+            readInterval: nil,
             points: [Fix.point(0, 0.1), Fix.point(5, 0.2), Fix.point(10, 0.3), Fix.point(15, 0.4)],
             gaps: [Fix.gap(7, 20)]
         )
@@ -52,12 +64,17 @@ struct VitalSeriesTests {
     }
 
     @Test func `a gap that starts at a reading's time leaves nothing missing before it`() {
-        let series = VitalSeries(points: [Fix.point(5, 0.1), Fix.point(10, 0.2)], gaps: [Fix.gap(10, 15)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(5, 0.1), Fix.point(10, 0.2)],
+            gaps: [Fix.gap(10, 15)]
+        )
         #expect(runTimes(series) == [[5, 10]])
     }
 
     @Test func `an unknown reading inside a gap also ends it`() {
         let series = VitalSeries(
+            readInterval: nil,
             points: [Fix.point(0, 0.1), Fix.unknown(10), Fix.point(11, 0.2), Fix.point(12, 0.3)],
             gaps: [Fix.gap(5, 30)]
         )
@@ -66,14 +83,17 @@ struct VitalSeriesTests {
 
     @Test(arguments: [-1, -0.01, .nan, .infinity, -.infinity, 1.5, 10, 1.000001] as [Double])
     func `a reading that cannot be right breaks the line and is never drawn as zero or clamped`(value: Double) {
-        let series = VitalSeries(points: [Fix.point(0, 0.1), Fix.point(1, value), Fix.point(2, 0.3)])
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(0, 0.1), Fix.point(1, value), Fix.point(2, 0.3)])
         #expect(runTimes(series) == [[0], [2]])
     }
 
     @Test func `a share within rounding error above 1 is drawn at 1, and only a share has a ceiling`() {
-        let series = VitalSeries(points: [Fix.point(0, 0.9), Fix.point(1, 1 + 1e-12), Fix.point(2, 0.95)])
+        let series = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 0.9), Fix.point(1, 1 + 1e-12), Fix.point(2, 0.95)]
+        )
         #expect(series.runs(as: .fraction).first?.map(\.value) == [0.9, 1, 0.95])
-        let rate = VitalSeries(points: [Fix.point(0, 0.9), Fix.point(1, 1.5), Fix.point(2, 10)])
+        let rate = VitalSeries(readInterval: nil, points: [Fix.point(0, 0.9), Fix.point(1, 1.5), Fix.point(2, 10)])
         #expect(rate.runs(as: .bytesPerSecond).first?.map(\.value) == [0.9, 1.5, 10])
     }
 
@@ -91,6 +111,7 @@ struct VitalSeriesTests {
 
     @Test func `gaps given out of order are put in order`() {
         let series = VitalSeries(
+            readInterval: nil,
             points: [Fix.point(0, 1), Fix.point(10, 1), Fix.point(20, 1)],
             gaps: [Fix.gap(15, 18), Fix.gap(5, 8)]
         )
@@ -98,12 +119,41 @@ struct VitalSeriesTests {
     }
 
     @Test func `the open gap is one that started after the newest reading`() {
-        let open = VitalSeries(points: [Fix.point(0, 1), Fix.point(5, 1)], gaps: [Fix.gap(2, 3), Fix.gap(10, 15)])
-        #expect(open.openGap == Fix.gap(10, 15))
-        let closed = VitalSeries(points: [Fix.point(0, 1), Fix.point(12, 1)], gaps: [Fix.gap(10, 15)])
-        #expect(closed.openGap == nil)
-        let nothingRead = VitalSeries(points: [], gaps: [Fix.gap(0, 5, .notRunning)])
-        #expect(nothingRead.openGap == Fix.gap(0, 5, .notRunning))
-        #expect(VitalSeries.empty.openGap == nil)
+        let open = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 1), Fix.point(5, 1)],
+            gaps: [Fix.gap(2, 3), Fix.gap(10, 15)]
+        )
+        #expect(open.openGap(at: Fix.now) == Fix.gap(10, 15))
+        let closed = VitalSeries(
+            readInterval: nil,
+            points: [Fix.point(0, 1), Fix.point(12, 1)],
+            gaps: [Fix.gap(10, 15)]
+        )
+        #expect(closed.openGap(at: Fix.now) == nil)
+        let nothingRead = VitalSeries(readInterval: nil, points: [], gaps: [Fix.gap(0, 5, .notRunning)])
+        #expect(nothingRead.openGap(at: Fix.now) == Fix.gap(0, 5, .notRunning))
+        #expect(VitalSeries.empty.openGap(at: Fix.now) == nil)
+    }
+
+    /// The Mac's clock can be set back: what is dated after now is ignored, not taken as current.
+    @Test func `points and gaps dated after now are not current`() {
+        let series = VitalSeries(
+            readInterval: 1,
+            points: [Fix.point(50, 0.2), Fix.point(65, 0.9)],
+            gaps: [Fix.gap(70, 75)]
+        )
+        #expect(series.current(at: Fix.now) == Fix.point(50, 0.2))
+        #expect(series.openGap(at: Fix.now) == nil)
+        #expect(series.current(at: Fix.at(65)) == Fix.point(65, 0.9))
+        #expect(series.openGap(at: Fix.at(70)) == Fix.gap(70, 75), "a gap that starts at now has started")
+        #expect(series.current(at: Fix.at(49)) == nil)
+    }
+
+    @Test func `an interval that is not positive and finite is no interval`() {
+        for interval in [0, -1, .nan, .infinity] as [TimeInterval] {
+            #expect(VitalSeries(readInterval: interval, points: []).readInterval == nil)
+        }
+        #expect(VitalSeries(readInterval: 30, points: []).readInterval == 30)
     }
 }

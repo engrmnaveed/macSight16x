@@ -65,7 +65,7 @@ struct GlanceFillTests {
     @Test(arguments: [ColorScheme.light, .dark])
     func `a sparkline is stroked in ink-3`(scheme: ColorScheme) throws {
         // A flat line at half height: at 2×, its 2.5 px stroke covers the two pixel rows around 16 completely.
-        let flat = VitalSeries(points: [
+        let flat = VitalSeries(readInterval: nil, points: [
             VitalPoint(time: GlanceSamples.now.addingTimeInterval(-60), reading: .known(0.5)),
             VitalPoint(time: GlanceSamples.now, reading: .known(0.5)),
         ])
