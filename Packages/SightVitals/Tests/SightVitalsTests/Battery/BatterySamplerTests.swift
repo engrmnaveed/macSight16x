@@ -175,9 +175,9 @@ struct BatterySamplerTests {
         #expect(lost.contains(.missed(Self.battery, VitalsSamplerTests.gap(run.clock, 60, 65, .sourceFailed))))
         #expect(lost.contains(.capabilitiesChanged(Self.battery, .unavailable(.hardwareAbsent))))
 
-        // Nothing is read now: the wakeup that was set for the next read finds none to make. The battery comes
-        // back; the sampler finds out at the next minute and reads it.
-        await run.clock.waitForSleepers(until: [65])
+        // Nothing is read now. The sampler sleeps until the minute: at once, or after the wakeup it had set for the
+        // next read, whichever order the tasks of the pass at 60 s ran in, so the clock moves past that wakeup
+        // without waiting for it. The battery comes back; the sampler finds out at the next minute and reads it.
         run.clock.advance(to: 65)
         await run.clock.waitForSleepers(until: [120])
         isPresent.withLock { $0 = true }

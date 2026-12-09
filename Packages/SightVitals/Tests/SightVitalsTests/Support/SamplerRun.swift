@@ -21,10 +21,14 @@ struct SamplerRun {
         return SamplerRun(clock: clock, sampler: sampler, task: task, updates: updates)
     }
 
-    /// The next updates, in the order they came.
-    mutating func next(_ count: Int) async -> [VitalsUpdate] {
+    /// The next updates, in the order they came. Changes of facts are passed over unless asked for: sources with
+    /// facts publish one when their facts are first read, which tests about other updates do not care about.
+    mutating func next(_ count: Int, includingFacts: Bool = false) async -> [VitalsUpdate] {
         var taken: [VitalsUpdate] = []
         while taken.count < count, let update = await updates.next() {
+            if case .factsChanged = update, !includingFacts {
+                continue
+            }
             taken.append(update)
         }
         return taken

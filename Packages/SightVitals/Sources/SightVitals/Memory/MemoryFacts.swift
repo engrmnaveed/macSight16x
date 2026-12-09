@@ -11,3 +11,10 @@ public struct MemoryFacts: Sendable, Codable, Equatable {
         self.physicalMemory = physicalMemory
     }
 }
+
+extension MemoryFacts: VitalsFacts {
+    /// The memory source.
+    public static var source: MetricSourceID {
+        "memory"
+    }
+}

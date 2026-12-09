@@ -30,9 +30,21 @@ public protocol MetricSource: Sendable {
     /// Reads every metric the source covers, once. The context says when the read began and how it follows the
     /// previous one, so a source can turn counters into rates without a clock of its own.
     func sample(context: SampleContext) async throws(SampleFailure) -> MetricReadings
+
+    /// The source's facts, read now, or `nil` when it has none, which is the default. The sampler reads them after
+    /// each answer that says the source is available, and when the source says they changed; it keeps them, so a
+    /// screen never reads the system for them (docs/engineering/architecture.md §6.4). A read that can block goes
+    /// through `OffPoolReader`. A source that has facts declares this exact signature: one that returns its own
+    /// type instead does not meet the requirement, and the default is used.
+    func readFacts() async throws(SampleFailure) -> (any VitalsFacts)?
 }
 
 public extension MetricSource {
     /// Keeps nothing: this source asks nothing of its sampler.
     func connect(_: SourceRequests) async {}
+
+    /// Has none.
+    func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        nil
+    }
 }

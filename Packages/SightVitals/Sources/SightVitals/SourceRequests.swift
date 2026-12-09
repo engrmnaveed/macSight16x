@@ -24,6 +24,12 @@ public struct SourceRequests: Sendable {
         line.note(.capabilitiesChanged, of: source)
     }
 
+    /// Says that the source's facts have changed, so the sampler reads them again: a volume, a drive or an interface
+    /// came or went, or an adapter was connected or disconnected. Does nothing while the source is not read.
+    public func factsChanged() {
+        line.note(.factsChanged, of: source)
+    }
+
     /// Asks for one read outside the source's own schedule, because something it watches has changed: the read is
     /// made at the next whole second of the run, or as soon after as the source has not been read in that second.
     /// Does nothing while the source is not read, because it is unavailable or nobody watches a source whose rule
@@ -44,15 +50,17 @@ final class SourceRequestLine: Sendable {
     enum Request: Sendable {
         case capabilitiesChanged
         case readSoon
+        case factsChanged
     }
 
     /// What the sources have asked for since the sampler last took the notes.
     struct Notes: Sendable, Equatable {
         var capabilitiesChanged: Set<MetricSourceID> = []
         var readSoon: Set<MetricSourceID> = []
+        var factsChanged: Set<MetricSourceID> = []
 
         var isEmpty: Bool {
-            capabilitiesChanged.isEmpty && readSoon.isEmpty
+            capabilitiesChanged.isEmpty && readSoon.isEmpty && factsChanged.isEmpty
         }
     }
 
@@ -79,6 +87,7 @@ final class SourceRequestLine: Sendable {
             switch request {
             case .capabilitiesChanged: state.notes.capabilitiesChanged.insert(source)
             case .readSoon: state.notes.readSoon.insert(source)
+            case .factsChanged: state.notes.factsChanged.insert(source)
             }
             guard state.isArmed else { return false }
             state.isArmed = false

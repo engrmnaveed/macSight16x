@@ -48,7 +48,7 @@ The states, as raw values:
 
 **A figure that does not apply now is `.unknown(.notReported)`**, not left out: the time to empty while charging, the time to full while discharging, the adapter's rating with no adapter. A chart then shows a break rather than a line drawn across the time it did not apply, and `battery.state` or `power.supply` says why. "Still estimating" reads the same way.
 
-**Facts** that are not numbers changing over time are on `PowerFacts`, read on request with `PowerSource.facts()`: whether the Mac has a battery, and what the connected adapter reports about itself (`PowerAdapterFacts`: rated power, rated current, adapter ID, family code, revision, source), from the documented adapter keys. Serial numbers are never read.
+**Facts** that are not numbers changing over time are on `PowerFacts`, read on request with `PowerSource.facts()`: whether the Mac has a battery, and what the connected adapter reports about itself (`PowerAdapterFacts`: rated power, rated current, adapter ID, family code, revision, source), from the documented adapter keys. Serial numbers are never read. Since M1-20 the sampler keeps them (`VitalsProvider.facts(PowerFacts.self)`): the power source says they changed when a read shows the adapter or the battery come or go, which a plug or unplug's notification makes happen within a second. The battery source has no facts of its own.
 
 **When a source cannot read.**
 

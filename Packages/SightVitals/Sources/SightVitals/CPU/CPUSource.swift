@@ -54,6 +54,11 @@ public actor CPUSource: MetricSource {
         CPUReader.facts()
     }
 
+    /// The processor's facts, for the sampler to keep. They do not change while the Mac runs.
+    public nonisolated func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        facts()
+    }
+
     /// The coverage of a source that can read: every name exact, the level names only where it gives levels.
     static func capabilities(givesLevels: Bool) -> SourceCapabilities {
         var names = CPUUsage.Names.machine.all + CPUUsage.Names.core.all + CPUUsage.loadNames

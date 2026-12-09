@@ -13,6 +13,8 @@ public actor PowerSource: MetricSource {
     private let reads: PowerSourcesRead
     /// Passes the documented power source notifications on to the sampler, for as long as the source lives.
     private let watcher: PowerSourcesWatcher
+    /// The facts the last read showed, to say when they change.
+    private var factsSeen: PowerFacts?
     private var latest = LatestCapabilities()
     /// The way to the sampler for the run in progress, to say when an adapter has appeared on a Mac that had none.
     private var requests: SourceRequests?
@@ -77,7 +79,18 @@ public actor PowerSource: MetricSource {
         if latest.leavesOut(shown) {
             requests?.capabilitiesChanged()
         }
+        // An adapter connected or disconnected, or a battery come or gone, changes the facts.
+        let facts = PowerFacts(snapshot)
+        if let seen = factsSeen, seen != facts {
+            requests?.factsChanged()
+        }
+        factsSeen = facts
         return PowerReadings.readings(from: snapshot, coverage: latest.table ?? shown)
+    }
+
+    /// The power facts, for the sampler to keep, read through the shared reader off the shared pool.
+    public func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        try await facts()
     }
 
     /// Reads whether this Mac has a battery and what its connected adapter reports about itself. Throws

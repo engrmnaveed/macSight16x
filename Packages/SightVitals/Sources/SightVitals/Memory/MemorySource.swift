@@ -101,6 +101,13 @@ public final class MemorySource: MetricSource {
         return MemoryFormulas.readings(from: snapshot, pressure: pressure())
     }
 
+    /// The memory's facts, for the sampler to keep. They do not change while the Mac runs. A failed read leaves the
+    /// sampler with what it had.
+    public func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        guard case let .known(facts) = facts() else { throw .readFailed }
+        return facts
+    }
+
     /// The machine's physical memory, or unknown when the system did not give it.
     public func facts() -> Observed<MemoryFacts> {
         guard let bytes = try? physicalMemory(), let physicalMemory = Int64(exactly: bytes) else {

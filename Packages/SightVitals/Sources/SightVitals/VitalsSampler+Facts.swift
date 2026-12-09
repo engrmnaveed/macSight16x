@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// What the sources can tell that is not a number changing over time: read when it may have changed, kept, and given
+/// to screens without touching the system (docs/engineering/architecture.md §6.4).
+///
+/// Facts are read under the same rules as capabilities: every read is a task of the run, counted in `factAsks`, so
+/// at most one read of a source's facts is under way and one more remembered, a source's facts are read at most once
+/// in any whole second, and an older answer never replaces a newer one.
+extension VitalsSampler {
+    private static var factsLog: SightLog {
+        SightLog(.vitals)
+    }
+
+    // MARK: - While a run lasts
+
+    /// Starts a facts read for each source waiting for one that may be read now, each in its own task of the run, so
+    /// a read that never returns holds only its own source's facts.
+    func startFactReads(at now: Duration, in group: inout DiscardingTaskGroup) {
+        guard let requestLine else { return }
+        for id in factAsks.start(at: now) {
+            guard let source = sources[id] else {
+                factAsks.finished(id)
+                continue
+            }
+            factAskCount += 1
+            let ask = factAskCount
+            group.addTask {
+                let result = await Self.readFacts(of: source)
+                await self.factsAnswered(id, ask: ask, with: result, on: requestLine)
+            }
+        }
+    }
+
+    private static func readFacts(of source: any MetricSource) async -> Result<(any VitalsFacts)?, SampleFailure> {
+        do {
+            return try await .success(source.readFacts())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// Keeps what a facts read returned, and says so when it changed. Dropped once the run has been stopped, for a
+    /// source that is not available now, and when a newer read was applied already. A read that failed leaves the
+    /// facts the run has: one failed read is no reason to forget them.
+    private func factsAnswered(
+        _ id: MetricSourceID,
+        ask: Int,
+        with result: Result<(any VitalsFacts)?, SampleFailure>,
+        on line: SourceRequestLine
+    ) {
+        factAsks.finished(id)
+        defer {
+            resumeAnswered()
+            wakeIfSooner()
+        }
+        guard !Task.isCancelled, requestLine === line, sourceCapabilities[id]?.isAvailable == true,
+              ask > appliedFactAsk[id] ?? 0,
+              case let .success(facts) = result
+        else { return }
+        guard let facts else {
+            appliedFactAsk[id] = ask
+            sourcesWithoutFacts.insert(id)
+            dropFacts(of: id)
+            return
+        }
+        guard type(of: facts).source == id else {
+            Self.factsLog.error("Dropped facts of another source, read from \(id.text)")
+            return
+        }
+        appliedFactAsk[id] = ask
+        sourcesWithoutFacts.remove(id)
+        if let kept = factValues[id], kept.isSame(as: facts) {
+            return
+        }
+        factValues[id] = facts
+        publish(.factsChanged(id))
+    }
+
+    /// Forgets a source's facts, as when it is no longer available, and says so if it had any.
+    func dropFacts(of id: MetricSourceID) {
+        if factValues.removeValue(forKey: id) != nil {
+            publish(.factsChanged(id))
+        }
+    }
+
+    // MARK: - At any time
+
+    /// A source's facts as last read. Never touches the system. `notCovered` when there is no such source here, when
+    /// it is unavailable, or when it said it has none; `notReported` when they have not been read yet.
+    public func facts<Facts: VitalsFacts>(_: Facts.Type) -> Observed<Facts> {
+        let id = Facts.source
+        guard sources[id] != nil else { return .unknown(.notCovered) }
+        guard let capabilities = sourceCapabilities[id] else { return .unknown(.notReported) }
+        guard capabilities.isAvailable else { return .unknown(.notCovered) }
+        if let facts = factValues[id] {
+            guard let facts = facts as? Facts else { return .unknown(.notCovered) }
+            return .known(facts)
+        }
+        return sourcesWithoutFacts.contains(id) ? .unknown(.notCovered) : .unknown(.notReported)
+    }
+
+    /// Reads a source's facts again. Returns once a read made after this call has ended, or once the run has stopped,
+    /// or once the caller is cancelled. The read is one of the run's, under the same limit as every other; outside a
+    /// run nothing is read and the call returns at once. For a caller that knows of a change the sampler cannot see.
+    public func refreshFacts(of id: MetricSourceID) async {
+        guard sources[id] != nil else { return }
+        await askAndWait([id], for: .facts)
+    }
+
+    /// Reads every source's facts again, as `refreshFacts(of:)` does for one, applying each as it arrives.
+    public func refreshFacts() async {
+        await askAndWait(order, for: .facts)
+    }
+}
+
+extension VitalsFacts {
+    /// Whether another source's facts are these, of the same type and equal.
+    func isSame(as other: any VitalsFacts) -> Bool {
+        (other as? Self) == self
+    }
+}

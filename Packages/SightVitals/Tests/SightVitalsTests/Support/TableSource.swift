@@ -16,6 +16,11 @@ actor TableSource: MetricSource {
     private var unavailableReads: SourceUnavailableReason?
     /// Whether the source says its capabilities changed each time it is asked for them.
     private var saysChangedWhenAsked = false
+    /// The facts it gives, whether reading them fails, and whether reads of them are held until the test lets them go.
+    private var factsValue: (any VitalsFacts)?
+    private var failsFacts = false
+    private var holdsFacts = false
+    private var heldFacts: [CheckedContinuation<Void, Never>] = []
     /// From which request on requests are held until the test lets them go, whether or not they are cancelled.
     private var heldFrom: Int?
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -28,6 +33,10 @@ actor TableSource: MetricSource {
     /// How many requests for capabilities are under way now, and the most there have been at once.
     private(set) var asksUnderWay = 0
     private(set) var mostAsksUnderWay = 0
+    /// How many times its facts were read, how many reads of them are under way, and the most at once.
+    private(set) var factReads = 0
+    private(set) var factReadsUnderWay = 0
+    private(set) var mostFactReadsUnderWay = 0
     /// Every value handed over by `connect(_:)`, oldest first.
     private(set) var received: [SourceRequests] = []
     /// For each run that asked this source: whether `connect(_:)` came before the run's first request.
@@ -95,6 +104,43 @@ actor TableSource: MetricSource {
     /// answers at once.
     func setReads(take duration: Duration?) {
         slowReads = duration
+    }
+
+    func set(facts: (any VitalsFacts)?) {
+        factsValue = facts
+    }
+
+    func setFailsFacts(_ fails: Bool) {
+        failsFacts = fails
+    }
+
+    /// Holds every facts read from now on until `releaseFacts()`, cancelled or not.
+    func setFactsHeld(_ holds: Bool) {
+        holdsFacts = holds
+    }
+
+    /// Lets every held facts read answer.
+    func releaseFacts() {
+        let waiting = heldFacts
+        heldFacts = []
+        for continuation in waiting {
+            continuation.resume()
+        }
+    }
+
+    func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        factReads += 1
+        factReadsUnderWay += 1
+        mostFactReadsUnderWay = max(mostFactReadsUnderWay, factReadsUnderWay)
+        defer { factReadsUnderWay -= 1 }
+        // The answer is what the source could tell when it was asked, however long it takes to say so.
+        let answer = factsValue
+        let fails = failsFacts
+        if holdsFacts {
+            await withCheckedContinuation { heldFacts.append($0) }
+        }
+        guard !fails else { throw .readFailed }
+        return answer
     }
 
     func connect(_ requests: SourceRequests) async {

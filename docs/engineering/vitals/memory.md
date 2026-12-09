@@ -21,7 +21,7 @@ Every metric has one value per Mac, so none has a `MetricInstance`. Coverage is 
 | `memory.swap.total` | bytes | Swap space set up now; 0 while there is none | `sysctl vm.swapusage`, "total" |
 | `memory.pressure` | state | 0 normal, 1 warning, 2 critical (`MemoryPressure`) | Activity Monitor's pressure graph: green, yellow, red |
 
-The machine's physical memory is a fact, not a metric: `MemorySource.facts()` returns a `MemoryFacts` with `physicalMemory` in bytes, read on request. Activity Monitor's "GB" are binary (1 GB is 1,073,741,824 bytes), as `SightFormatter.memorySize(_:)` counts them.
+The machine's physical memory is a fact, not a metric: `MemorySource.facts()` returns a `MemoryFacts` with `physicalMemory` in bytes, read on request. Activity Monitor's "GB" are binary (1 GB is 1,073,741,824 bytes), as `SightFormatter.memorySize(_:)` counts them. The sampler keeps it (`VitalsProvider.facts(MemoryFacts.self)`, M1-20); it does not change while the Mac runs, so the source never says it changed.
 
 ## 2. Where each figure comes from
 

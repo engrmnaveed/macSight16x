@@ -32,7 +32,12 @@ public protocol VitalsProvider: Sendable {
     /// as its end. A gap already published is not rewritten.
     func gaps(of source: MetricSourceID, since date: Date) async -> [ObservationGap]
 
-    /// A new stream of everything recorded from now on: samples, gaps and capability changes.
+    /// A source's facts as last read: what it can tell that is not a number changing over time. Never touches the
+    /// system. `notCovered` when there is no such source, it is unavailable, or it has no such facts; `notReported`
+    /// when they have not been read yet. A screen reads them again when `factsChanged` comes for their source.
+    func facts<Facts: VitalsFacts>(_ type: Facts.Type) async -> Observed<Facts>
+
+    /// A new stream of everything recorded from now on: samples, gaps, capability changes and changes of facts.
     func updates() async -> AsyncStream<VitalsUpdate>
 
     /// Says which sources someone is looking at, so they are read more often.

@@ -16,6 +16,9 @@ public actor DiskIOSource: MetricSource {
 
     private let read: Reader
     private var previous: DriveSnapshot?
+    /// The drives the last read listed, to say when they change.
+    private var drivesSeen: [DiskDrive]?
+    private var requests: SourceRequests?
 
     /// Makes a source that reads this Mac's drives.
     public init() {
@@ -44,10 +47,26 @@ public actor DiskIOSource: MetricSource {
     }
 
     /// Reads every drive's counters, and the rates since the previous read when nothing came between.
+    /// Keeps the way to say that the source's facts changed. The first read of a run notes what it saw.
+    public func connect(_ requests: SourceRequests) async {
+        self.requests = requests
+    }
+
     public func sample(context: SampleContext) throws(SampleFailure) -> MetricReadings {
         let current = try read()
         defer { previous = current }
+        // A drive attached or detached changes the facts.
+        let drives = DiskIOReadings.drives(in: current)
+        if let seen = drivesSeen, seen != drives {
+            requests?.factsChanged()
+        }
+        drivesSeen = drives
         return DiskIOReadings.readings(previous: previous, current: current, elapsed: context.continuousElapsed)
+    }
+
+    /// The drives, as facts for the sampler to keep.
+    public func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        try DiskIOFacts(drives: drives())
     }
 
     /// The drives on this Mac now, with what their drivers say about each.
