@@ -6,8 +6,8 @@ import SightCore
 /// (docs/engineering/actors-and-agents.md §2).
 ///
 /// The answer depends only on the process, the table, the recognizer and the memory. The resolver reads nothing
-/// from the system, no clock and no files, logs nothing, and does not allocate on the walk. It walks at most
-/// `depthLimit` parent links, and a walk cut short by that limit neither reads nor writes the memory.
+/// from the system, no clock and no files, and logs nothing. It walks at most `depthLimit` parent links and
+/// keeps the chain in fixed storage. A walk cut short by that limit neither reads nor writes the memory.
 public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
     /// The most parent links one answer may walk, the hop to a responsible process included.
     public static var depthLimit: Int {
