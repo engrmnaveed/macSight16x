@@ -63,7 +63,9 @@ public actor NetworkSource: MetricSource {
         return Self.available
     }
 
-    /// Keeps the way to say that the source's facts changed. The first read of a run notes what it saw.
+    /// Keeps the way to say that the source's facts changed. What the reads saw is kept from one run to the next,
+    /// not cleared here: the source's first read notes what it saw, and every read after it, in this run or a later
+    /// one, says the facts changed when they differ from what the read before it saw.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
     }

@@ -44,12 +44,14 @@ public actor DiskSpaceSource: MetricSource {
         SourceCapabilities(coverage: DiskSpaceMetrics.coverage, rule: DiskSpaceMetrics.rule)
     }
 
-    /// Reads the space on every local volume.
-    /// Keeps the way to say that the source's facts changed. The first read of a run notes what it saw.
+    /// Keeps the way to say that the source's facts changed. What the reads saw is kept from one run to the next,
+    /// not cleared here: the source's first read notes what it saw, and every read after it, in this run or a later
+    /// one, says the facts changed when they differ from what the read before it saw.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
     }
 
+    /// Reads the space on every local volume.
     public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         let snapshot = try await readVolumes(includingSpace: true)
         let instances = assignInstances(snapshot)
