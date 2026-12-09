@@ -19,6 +19,7 @@ extension VitalsSampler {
         requestsTakenIn = nil
         connected = []
         capabilityAsks = CapabilityAsks()
+        factAsks = CapabilityAsks()
         askEverySource()
         return line
     }
@@ -81,8 +82,53 @@ extension VitalsSampler {
         // A run's first answer counts from the start, so the source's first read is at once, however long it took
         // to answer. A later answer takes effect from now.
         apply(capabilities, to: id, ask: ask, at: isFirst ? .zero : elapsed())
+        // What a source that can be read can tell may have changed with it: its facts are read again.
+        if capabilities.isAvailable {
+            factAsks.want(id)
+        }
         resumeAnswered()
         wakeIfSooner()
+    }
+
+    /// Takes a source's capabilities, unless a newer request has already been answered, and reads it or stops reading
+    /// it to match. The table is published before any read it allows can be made.
+    func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) {
+        guard ask > appliedAsk[id] ?? 0 else { return }
+        appliedAsk[id] = ask
+        let changed = sourceCapabilities[id] != capabilities
+        sourceCapabilities[id] = capabilities
+        capabilityAsks.setStruggling(id, !capabilities.isAvailable)
+        if !capabilities.isAvailable {
+            latestSamples[id] = nil
+        }
+        if let now {
+            let wasKnown = schedule.isKnown(id)
+            let wasRead = schedule.isScheduled(id)
+            let stopped = schedule.set(
+                id,
+                rule: capabilities.rule,
+                isActive: capabilities.isAvailable,
+                isWatched: attention.isWatched(id),
+                at: now
+            )
+            if stopped {
+                history.closeGap(of: id)
+            }
+            // A source the answer takes from not read to read, within the run, is read at the next whole second
+            // rather than at its next slot, which can be a minute away: a battery found late, or a source back at the
+            // minute's request. It is an extra read, under the same bound. A run's first answer needs none: the
+            // source is read at once.
+            if wasKnown, !wasRead, schedule.isScheduled(id) {
+                schedule.readSoon(id, from: now.components.seconds + 1)
+            }
+        }
+        if changed {
+            publish(.capabilitiesChanged(id, capabilities))
+        }
+        // A source that cannot be read has no facts: they are forgotten, after the table that says why.
+        if !capabilities.isAvailable {
+            dropFacts(of: id)
+        }
     }
 
     /// Acts on the sources' requests as they arrive, until the run is cancelled or its line is closed. A read asked
@@ -125,6 +171,9 @@ extension VitalsSampler {
         for id in order where notes.capabilitiesChanged.contains(id) {
             capabilityAsks.want(id)
         }
+        for id in order where notes.factsChanged.contains(id) {
+            factAsks.want(id)
+        }
         for id in order where notes.readSoon.contains(id) {
             schedule.readSoon(id, from: second)
         }
@@ -142,7 +191,7 @@ extension VitalsSampler {
     /// asked and the call returns at once: requests are tasks of a run, and a run asks every source when it starts.
     public func refreshCapabilities(of id: MetricSourceID) async {
         guard sources[id] != nil else { return }
-        await askAndWait([id])
+        await askAndWait([id], for: .capabilities)
     }
 
     /// Asks every source again what it can tell, as `refreshCapabilities(of:)` does for one. Each answer is applied
@@ -152,25 +201,28 @@ extension VitalsSampler {
     /// rate while a source is unavailable or failing; this is for a caller that knows of a change the sampler cannot
     /// see.
     public func refreshCapabilities() async {
-        await askAndWait(order)
+        await askAndWait(order, for: .capabilities)
     }
 
-    /// Notes a request to each source, and waits as the refresh calls say.
-    private func askAndWait(_ ids: [MetricSourceID]) async {
+    /// Notes a request of a kind to each source, and waits as the refresh calls say.
+    func askAndWait(_ ids: [MetricSourceID], for kind: SourceAskKind) async {
         guard requestLine != nil else { return }
         var wanted: [MetricSourceID: Int] = [:]
         for id in ids {
-            wanted[id] = capabilityAsks.want(id)
+            switch kind {
+            case .capabilities: wanted[id] = capabilityAsks.want(id)
+            case .facts: wanted[id] = factAsks.want(id)
+            }
         }
         wakeIfSooner()
         let key = nextAnswerWaiter
         nextAnswerWaiter += 1
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                if Task.isCancelled || requestLine == nil || hasEnded(wanted) {
+                if Task.isCancelled || requestLine == nil || hasEnded(wanted, for: kind) {
                     continuation.resume()
                 } else {
-                    answerWaiters[key] = (wanted, continuation)
+                    answerWaiters[key] = AnswerWaiter(kind: kind, wanted: wanted, continuation: continuation)
                 }
             }
         } onCancel: {
@@ -178,13 +230,14 @@ extension VitalsSampler {
         }
     }
 
-    private func hasEnded(_ wanted: [MetricSourceID: Int]) -> Bool {
-        wanted.allSatisfy { capabilityAsks.hasEnded($0.value, to: $0.key) }
+    private func hasEnded(_ wanted: [MetricSourceID: Int], for kind: SourceAskKind) -> Bool {
+        let asks = kind == .capabilities ? capabilityAsks : factAsks
+        return wanted.allSatisfy { asks.hasEnded($0.value, to: $0.key) }
     }
 
     /// Lets every caller whose requests have all been answered go on.
-    private func resumeAnswered() {
-        let done = answerWaiters.filter { hasEnded($0.value.wanted) }
+    func resumeAnswered() {
+        let done = answerWaiters.filter { hasEnded($0.value.wanted, for: $0.value.kind) }
         for key in done.keys {
             answerWaiters.removeValue(forKey: key)?.continuation.resume()
         }

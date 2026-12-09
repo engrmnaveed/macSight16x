@@ -32,3 +32,10 @@ public struct CPUFacts: Sendable, Codable, Hashable {
         self.bootTime = bootTime
     }
 }
+
+extension CPUFacts: VitalsFacts {
+    /// The CPU source.
+    public static var source: MetricSourceID {
+        "cpu"
+    }
+}

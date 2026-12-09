@@ -10,4 +10,7 @@ public enum VitalsUpdate: Sendable, Equatable {
     case missed(MetricSourceID, ObservationGap)
     /// What a source can tell changed, or was learned when the sampler started.
     case capabilitiesChanged(MetricSourceID, SourceCapabilities)
+    /// A source's facts changed, were first read, or were forgotten because it became unavailable. Read them with
+    /// `VitalsProvider.facts(_:)`.
+    case factsChanged(MetricSourceID)
 }

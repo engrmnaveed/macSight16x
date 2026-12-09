@@ -34,6 +34,9 @@ public actor NetworkSource: MetricSource {
     private let readers: NetworkReaders
     private var previous: NetworkSnapshot?
     private var kinds = NetworkKindsAnswer()
+    /// The interfaces the last read listed, to say when they change.
+    private var interfacesSeen: Set<ObservedString>?
+    private var requests: SourceRequests?
     private var kindsRefresh: Task<Void, Never>?
     private var sinceKindsRefresh: Duration = .zero
     /// The sampler's time since the request under way was made.
@@ -59,6 +62,11 @@ public actor NetworkSource: MetricSource {
         return Self.available
     }
 
+    /// Keeps the way to say that the source's facts changed. The first read of a run notes what it saw.
+    public func connect(_ requests: SourceRequests) async {
+        self.requests = requests
+    }
+
     /// Reads every interface's counters and the path's state, and works out rates since the previous read.
     ///
     /// It never waits for System Configuration. It asks beside the read about every interface it has no answer for,
@@ -71,6 +79,12 @@ public actor NetworkSource: MetricSource {
             Self.log.error("The interface MIB answered for no network interface")
             throw .unavailable(.interfaceMissing)
         }
+        // An interface that came or went changes the facts.
+        let names = Set(interfaces.map(\.name))
+        if let seen = interfacesSeen, seen != names {
+            requests?.factsChanged()
+        }
+        interfacesSeen = names
         if let since = context.sincePrevious {
             sinceKindsRefresh += since
             sinceKindsRequest += since
@@ -87,6 +101,11 @@ public actor NetworkSource: MetricSource {
             elapsed: context.continuousElapsed,
             path: readers.path()
         )
+    }
+
+    /// The interfaces present, as facts for the sampler to keep.
+    public func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        try NetworkFacts(interfaces: interfaces())
     }
 
     /// Reads what each interface present is: its kind, whether it is up, and its addresses. A new interface whose
@@ -168,5 +187,9 @@ public actor NetworkSource: MetricSource {
     private func keepKinds(_ answer: Observed<[ObservedString: NetworkInterfaceKind]>) {
         kindsRefresh = nil
         kinds.receive(answer, keepingPortsFor: Self.keptPortAnswers)
+        // An answer about the interfaces' kinds can change the facts; the sampler publishes only a change.
+        if case .known = answer {
+            requests?.factsChanged()
+        }
     }
 }

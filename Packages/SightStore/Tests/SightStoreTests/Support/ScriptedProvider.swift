@@ -85,6 +85,11 @@ actor ScriptedProvider: VitalsProvider {
         return (recordedGaps[source] ?? []).filter { $0.to >= date && $0.to > cutoff && $0.from <= now }
     }
 
+    /// Has no facts: it stands in for the sampler's readings only.
+    func facts<Facts: VitalsFacts>(_: Facts.Type) async -> Observed<Facts> {
+        .unknown(.notCovered)
+    }
+
     func updates() -> AsyncStream<VitalsUpdate> {
         AsyncStream { $0.finish() }
     }

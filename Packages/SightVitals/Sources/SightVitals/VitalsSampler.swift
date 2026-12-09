@@ -9,11 +9,11 @@ import SightCore
 /// before, during or after a run; the refresh calls ask only while a run is in progress. How it schedules is in
 /// docs/engineering/architecture.md §6.3.
 ///
-/// The type is spread over four files. This one holds its state, the run loop and what a read's result does.
-/// `VitalsSampler+Asking.swift` asks the sources what they can tell, `VitalsSampler+Running.swift` keeps runs one at
-/// a time and tells the time, and `VitalsSampler+Reading.swift` is the read side of `VitalsProvider`. Swift has no
-/// access level for "this type's own files", so what those files share is internal rather than private. Nothing
-/// outside the four files touches it.
+/// The type is spread over five files. This one holds its state, the run loop and what a read's result does.
+/// `VitalsSampler+Asking.swift` asks the sources what they can tell, `VitalsSampler+Facts.swift` reads and keeps
+/// their facts, `VitalsSampler+Running.swift` keeps runs one at a time and tells the time, and
+/// `VitalsSampler+Reading.swift` is the read side of `VitalsProvider`. Swift has no access level for "this type's
+/// own files", so what those files share is internal rather than private. Nothing outside the five files touches it.
 public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// How many updates a subscriber can fall behind before it loses the oldest of them.
     public static var updateBufferLimit: Int {
@@ -58,7 +58,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
 
     /// Each request for capabilities is numbered, so an older answer never replaces a newer one.
     var askCount = 0
-    private var appliedAsk: [MetricSourceID: Int] = [:]
+    var appliedAsk: [MetricSourceID: Int] = [:]
     /// Which sources are to be asked again, and which are being asked.
     var capabilityAsks = CapabilityAsks()
     /// Where the sources of the run in progress leave their requests, or `nil` when no run is in progress.
@@ -74,11 +74,22 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// and kept only for the tests and measurements that count the sampler's wakeups.
     var arrivalsServed = 0
     var requestTakes = 0
-    /// Callers of the refresh calls, each waiting for the requests it noted: by source, the number of the request.
-    var answerWaiters: [Int: (wanted: [MetricSourceID: Int], continuation: CheckedContinuation<Void, Never>)] = [:]
+    /// Callers of the refresh calls, each waiting for the requests it noted: of which kind, and by source, the number
+    /// of the request.
+    var answerWaiters: [Int: AnswerWaiter] = [:]
     var nextAnswerWaiter = 0
 
-    private var attention = VitalsAttention.background
+    /// Which sources' facts are to be read, and which are being read: under the same rules as requests for
+    /// capabilities.
+    var factAsks = CapabilityAsks()
+    /// Each facts read is numbered, so an older answer never replaces a newer one.
+    var factAskCount = 0
+    var appliedFactAsk: [MetricSourceID: Int] = [:]
+    /// Each source's facts as last read, and the sources that said they have none.
+    var factValues: [MetricSourceID: any VitalsFacts] = [:]
+    var sourcesWithoutFacts: Set<MetricSourceID> = []
+
+    var attention = VitalsAttention.background
     var schedule = SamplingSchedule()
     /// The slots each source skipped while its read ran: from the start of the first to the end of the last.
     private var pendingMisses: [MetricSourceID: (from: Int64, until: Int64)] = [:]
@@ -128,6 +139,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                 let now = start.duration(to: clock.now)
                 takeRequestsIfDue(at: now)
                 startAsks(at: now, in: &group)
+                startFactReads(at: now, in: &group)
                 for step in schedule.steps(at: now) {
                     switch step {
                     case let .read(id, slot):
@@ -169,8 +181,14 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// The next time anything is due, in whole seconds since the run started: a read, a request waiting for its
     /// second, a slow request to a source that is unavailable or failing, or notes to take. `nil` when nothing is.
     func nextWake() -> Int64? {
-        [schedule.nextWake(), capabilityAsks.nextStart(), capabilityAsks.nextRecheck(), requestCheck]
-            .compactMap(\.self).min()
+        [
+            schedule.nextWake(),
+            capabilityAsks.nextStart(),
+            capabilityAsks.nextRecheck(),
+            factAsks.nextStart(),
+            requestCheck,
+        ]
+        .compactMap(\.self).min()
     }
 
     // MARK: - Steps
@@ -287,43 +305,6 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         record(ObservationGap(from: fromDate, to: toDate, reason: reason), of: id)
     }
 
-    /// Takes a source's capabilities, unless a newer request has already been answered, and reads it or stops reading
-    /// it to match. The table is published before any read it allows can be made.
-    func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) {
-        guard ask > appliedAsk[id] ?? 0 else { return }
-        appliedAsk[id] = ask
-        let changed = sourceCapabilities[id] != capabilities
-        sourceCapabilities[id] = capabilities
-        capabilityAsks.setStruggling(id, !capabilities.isAvailable)
-        if !capabilities.isAvailable {
-            latestSamples[id] = nil
-        }
-        if let now {
-            let wasKnown = schedule.isKnown(id)
-            let wasRead = schedule.isScheduled(id)
-            let stopped = schedule.set(
-                id,
-                rule: capabilities.rule,
-                isActive: capabilities.isAvailable,
-                isWatched: attention.isWatched(id),
-                at: now
-            )
-            if stopped {
-                history.closeGap(of: id)
-            }
-            // A source the answer takes from not read to read, within the run, is read at the next whole second
-            // rather than at its next slot, which can be a minute away: a battery found late, or a source back at the
-            // minute's request. It is an extra read, under the same bound. A run's first answer needs none: the
-            // source is read at once.
-            if wasKnown, !wasRead, schedule.isScheduled(id) {
-                schedule.readSoon(id, from: now.components.seconds + 1)
-            }
-        }
-        if changed {
-            publish(.capabilitiesChanged(id, capabilities))
-        }
-    }
-
     /// Records that the sampler was not running between each source's last sample and now, for the sources it was
     /// reading when the previous run stopped.
     private func recordRestart(at restart: Date) {
@@ -338,7 +319,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         publish(.missed(id, gap))
     }
 
-    private func publish(_ update: VitalsUpdate) {
+    func publish(_ update: VitalsUpdate) {
         for continuation in subscribers.values {
             continuation.yield(update)
         }

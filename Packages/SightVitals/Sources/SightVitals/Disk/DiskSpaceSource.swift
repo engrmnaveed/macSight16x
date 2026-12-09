@@ -21,6 +21,9 @@ public actor DiskSpaceSource: MetricSource {
     private let reads: OffPoolReader
     /// Which volume holds each UUID as its instance, as of the last read.
     private var holders: DiskSpaceReadings.UUIDHolders = [:]
+    /// The volumes the last read listed, to say when they change.
+    private var volumesSeen: [DiskVolume]?
+    private var requests: SourceRequests?
 
     /// Makes a source that reads this Mac's volumes.
     public init() {
@@ -42,9 +45,27 @@ public actor DiskSpaceSource: MetricSource {
     }
 
     /// Reads the space on every local volume.
+    /// Keeps the way to say that the source's facts changed. The first read of a run notes what it saw.
+    public func connect(_ requests: SourceRequests) async {
+        self.requests = requests
+    }
+
     public func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
         let snapshot = try await readVolumes(includingSpace: true)
-        return DiskSpaceReadings.readings(from: snapshot, instances: assignInstances(snapshot))
+        let instances = assignInstances(snapshot)
+        // A volume mounted, unmounted or renamed changes the facts.
+        let volumes = DiskSpaceReadings.volumes(from: snapshot, instances: instances)
+        if let seen = volumesSeen, seen != volumes {
+            requests?.factsChanged()
+        }
+        volumesSeen = volumes
+        return DiskSpaceReadings.readings(from: snapshot, instances: instances)
+    }
+
+    /// The volumes, as facts for the sampler to keep. Listing them can block, so it goes through the source's
+    /// off-pool reader, as a read does.
+    public func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
+        try await DiskSpaceFacts(volumes: volumes())
     }
 
     /// The volumes mounted now, with what the system says about each. Reads no space, so it is cheap. Waits behind a

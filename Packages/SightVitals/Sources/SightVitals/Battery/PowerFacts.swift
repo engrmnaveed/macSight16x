@@ -18,3 +18,10 @@ public struct PowerFacts: Sendable, Codable, Equatable {
         self.init(hasBattery: snapshot.battery != nil, adapter: snapshot.adapter)
     }
 }
+
+extension PowerFacts: VitalsFacts {
+    /// The power source.
+    public static var source: MetricSourceID {
+        PowerMetric.source
+    }
+}

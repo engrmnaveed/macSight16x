@@ -24,7 +24,7 @@ Usage is user plus system for every group. **Idle is not a metric**: it is 1 min
 - for a core whose counters went backwards, or whose ticks over the interval stray from the median core's by more than 8 ticks plus 2% (§3), and for every group that holds it: the whole machine, its level;
 - for a core whose counters did not move at all. It adds no time to its groups, so their figures stand.
 
-Facts that do not change from one second to the next are on `CPUFacts`, read on request with `CPUSource.facts()`:
+Facts that do not change from one second to the next are on `CPUFacts`, read with `CPUSource.facts()` and, since M1-20, kept by the sampler, which screens read them from (`VitalsProvider.facts(_:)`):
 
 | Fact | Interface |
 |---|---|
@@ -32,7 +32,7 @@ Facts that do not change from one second to the next are on `CPUFacts`, read on 
 | Each kind of core (a `CoreLevel`): its level, and its physical and logical cores | `hw.nperflevels`, `hw.perflevelN.physicalcpu`, `hw.perflevelN.logicalcpu`. `notCovered` where the system reports no levels |
 | When the Mac last started | `kern.boottime` |
 
-A screen reads `facts()` each time it opens rather than keeping a copy: the kernel moves the boot time when the Mac's clock is set, and only a new read follows it.
+The kernel moves the boot time when the Mac's clock is set, and only a new read follows it. The sampler reads the facts again at the start of each run and after a late wakeup; a screen that shows the uptime after the clock may have been set asks first with `refreshFacts(of:)`.
 
 **Size.** On this Mac the source gives 51 metrics: 3 for the whole machine, 3 for each of 15 cores, and 3 load averages. At one point a second for an hour that is about 4.3 MB of points, by the figure in architecture §6.4, and on a Mac with 32 cores about 8.6 MB.
 

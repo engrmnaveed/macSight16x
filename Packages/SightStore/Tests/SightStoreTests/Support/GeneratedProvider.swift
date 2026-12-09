@@ -90,6 +90,11 @@ struct GeneratedProvider: VitalsProvider {
         []
     }
 
+    /// Has no facts: it stands in for the sampler's readings only.
+    func facts<Facts: VitalsFacts>(_: Facts.Type) async -> Observed<Facts> {
+        .unknown(.notCovered)
+    }
+
     func updates() async -> AsyncStream<VitalsUpdate> {
         AsyncStream { $0.finish() }
     }
