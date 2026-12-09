@@ -100,8 +100,8 @@ A quiet minute reads back as `.noReadDue`, and a coarse bucket whose every minut
 Each job is one transaction, safe to run again after a crash, and runs in the store's actor after a pull, by store time.
 
 - **Seal**, every six hours: moves the minutes before then from `metric_1m_recent` into `metric_1m`, in series order.
-- **Downsample**, once per finished UTC day, an hour after the day ends, so minutes judged quiet late still count: writes the day's fifteen-minute and hourly rows from its minutes, at most seven days per pull when catching up. `INSERT OR REPLACE`, so a rerun gives the same rows.
-- **Retention**, once per UTC day: deletes minutes older than 48 hours but never past the last downsampled day, fifteen-minute rows older than 31 days, hourly rows and gaps older than a year, and series with no rows left. Age is measured from a reference that never goes back and moves at most two days a run.
+- **Downsample**, once per finished UTC day, an hour after the day ends, so minutes judged quiet late still count: writes the day's fifteen-minute and hourly rows from its minutes, at most seven days per pull when catching up. A bucket is written once; one that already exists is never recomputed, so a rerun after a crash, or after store time moved back (§7), leaves it as it was.
+- **Retention**, once per UTC day: deletes minutes older than 48 hours but never past the last downsampled day, fifteen-minute rows older than 31 days, hourly rows and gaps older than a year, and series with no rows left. The coarse tiers and gaps are measured from a reference that never goes back and moves at most two days a run. Minutes are measured from store time itself, so the minute table stays bounded whatever the clock does; what they lose is detail the coarse tiers already hold.
 - **Erase** (`eraseAll()`, for Settings, security-privacy §4): deletes every vitals row and where each job had reached, and sets the intake's cursor to the current minute, so the next pull does not bring back the sampler's hour. Then, with no read of the store in progress, it rebuilds the file (`VACUUM`) and empties the WAL. It returns `.erased`, or `.oldPagesMayRemain` when another process kept the WAL from being emptied, so pages that held deleted rows may still be in it until the next checkpoint. What it cannot promise: an SSD may keep old blocks until it reuses them, and no program can reach those. The disk's own encryption (FileVault) is what protects them.
 
 The **single writer** is the `MetricsStore` actor; its writes go through GRDB's asynchronous write on GRDB's own queue, so nothing blocks Swift's shared pool. **Readers** use GRDB's `DatabasePool` (WAL): each read takes its own snapshot and never waits for the writer. A read sees a consistent pair of progress and tiers, because both come from the same snapshot.
@@ -118,17 +118,32 @@ No row recorded before a change of the wall clock is deleted because of it, in e
 - the sampler's points and gaps are shifted from the wall clock to store time, so the time while the clock was wrong is recorded at its true time;
 - reads are asked in wall-clock time, so their range is shifted the same way, and so are the times they give back.
 
-**After a restart** the monotonic clock starts again, and the wall clock is the only source left. Store time is taken from it then, never below where store time was. For the next fifteen minutes a correction of the wall clock is followed, which is when a network time correction usually comes, and the store writes nothing and runs no job; the sampler keeps an hour, so nothing is lost by waiting. The first launch ever has no history to protect and does not wait.
+**After a restart** the monotonic clock starts again, and the wall clock is the only source left:
 
-**What cannot be avoided.** A clock that is already wrong when the Mac starts, and is not corrected within those fifteen minutes, cannot be told from time the Mac was off. If it is ahead, store time is ahead for the rest of that boot: minutes are stamped ahead, and since retention moves at most two days a run, it takes about one extra day of the oldest history a day until the next restart. The other choice, never taking time from the wall clock at a restart, would lose nothing, but retention would fall behind by every stretch the Mac was off: on a Mac shut down every night, rows would outlive their stated retention and the fifteen-minute tier would grow without bound.
+- If the wall clock is at or past the last store time, store time takes it.
+- If it is behind, store time takes it only where that puts store time on no history: the store holds no row in the 48 hours after the wall-clock time, and that time is not so far back that the fifteen-minute tier's retention would delete what is recorded there. Otherwise store time carries on from where it was for that boot, and reads use the difference, as within a boot. The next restart decides again.
+- For fifteen minutes after a restart a correction of the wall clock is followed, under the same rule when it would move store time back; this is when a network time correction usually comes. During those minutes the store writes nothing and runs no job. The sampler keeps an hour, so nothing is lost by waiting. The first launch ever has no history to protect and does not wait.
+- When store time moves back, every job starts again from there: the intake writes from that minute, sealing and downsampling resume, and retention runs at once. Retention's reference never goes back, and a coarse bucket that already exists is never recomputed.
+- After a boot that ran ahead, the rows stamped ahead are far from the wall-clock time, so the next restart takes the wall clock again and earlier history reads at its right times.
+
+**What a clock that was already wrong when the Mac started can cost**, and only when it is still wrong after those fifteen minutes. Each is bounded by how long the Mac runs that way:
+
+1. **Ahead.** That boot's readings are stamped ahead. Retention moves its reference at most two days a run, so each run can take up to two days of the oldest fifteen-minute and hourly history; the minute detail of the last 48 hours before the restart goes too, but the coarse tiers hold it.
+2. **Behind, landing in a stretch the store has no history for.** After 48 hours of running, store time can reach stored rows. From then a stored minute is replaced by the newer reading of the same minute.
+3. **Either way.** Readings taken under that clock keep their wrong stamps. They are never re-stamped by guesswork.
+
+The store promises nothing beyond this.
 
 | Test (`ClockJumpTests`) | Checks |
 |---|---|
-| A year ahead for 25 hours, then set right | Every fifteen-minute and hourly row from before is still there and unchanged; minutes are gone only where ordinary retention deletes them; nothing is stamped ahead; the 25 hours are recorded at their true time; a week later downsampling and retention have caught up and the size fits the budget |
-| A year behind for 25 hours, then set right | The same |
+| A year ahead for 25 hours, then set right (one boot) | Every fifteen-minute and hourly row from before is still there and unchanged; minutes are gone only where ordinary retention deletes them; nothing is stamped ahead; the 25 hours are recorded at their true time; a week later downsampling and retention have caught up and the size fits the budget |
+| A year behind for 25 hours, then set right (one boot) | The same |
 | Set back three hours, not set right | The same, read through the shifted range |
-| A restart with the wall clock behind | Store time carries on from where it was; no minute is overwritten |
+| A restart a month behind, inside the history, for three hours, then a restart with the right clock | Store time carries on from where it was; nothing is overwritten; nothing stalls; the time is right afterwards |
+| A restart a year ahead for 25 hours, then a restart with the right clock | Only the first cost above; earlier history reads at its right times; the jobs run; the size fits the budget |
+| A restart with the wall clock two hours behind | Store time carries on from where it was; no minute is overwritten |
 | A restart a year ahead, set right after five minutes | The correction is followed; nothing was written while the clock was wrong |
+| An app relaunch within one boot, the wall clock a year ahead | Nothing is taken from the wall clock |
 
 ## 8. Durability and what a crash loses
 
@@ -221,7 +236,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 ## 14. Limits and assumptions
 
 - History is written once a minute, so a crash of the app loses up to two minutes, and a power loss up to the last checkpoint (§8). A reading whose read finishes more than about 70 seconds after its minute ends stays in the sampler's hour only (§5).
-- A clock already wrong when the Mac starts, and not corrected within fifteen minutes, sets store time wrong until the next restart (§7).
+- A clock already wrong when the Mac starts, and not corrected within fifteen minutes, has the three costs in §7, until the next restart.
 - A sleep longer than the sampler's hour is stored as `fellBehind`, the word the sampler uses for skipped slots. No `GapReason` says the Mac was asleep; that question is in the backlog.
 - Opening checks the whole file: 1.27 s at full size (§11).
 - Erasing cannot reach blocks an SSD keeps after they are freed (§6).

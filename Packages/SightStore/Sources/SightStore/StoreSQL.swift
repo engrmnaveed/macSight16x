@@ -117,16 +117,28 @@ enum StoreSQL {
 
     // MARK: - Coarse tiers
 
-    static let quarterReplace = """
-    INSERT OR REPLACE INTO metric_15m
+    /// A coarse bucket is written once. One that already exists is never recomputed, even when its day is
+    /// downsampled again after store time moved back (store.md §7).
+    static let quarterInsert = """
+    INSERT INTO metric_15m
       (series, start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (series, start) DO NOTHING
     """
 
-    static let hourReplace = """
-    INSERT OR REPLACE INTO metric_1h
+    static let hourInsert = """
+    INSERT INTO metric_1h
       (series, start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (series, start) DO NOTHING
+    """
+
+    /// Whether the store holds any row in a stretch of time, in any tier.
+    static let anyRowBetween = """
+    SELECT EXISTS (SELECT 1 FROM metric_1m_recent WHERE start >= ?1 AND start < ?2)
+        OR EXISTS (SELECT 1 FROM metric_1m WHERE start >= ?1 AND start < ?2)
+        OR EXISTS (SELECT 1 FROM metric_15m WHERE start >= ?1 AND start < ?2)
+        OR EXISTS (SELECT 1 FROM metric_1h WHERE start >= ?1 AND start < ?2)
     """
 
     static let quarters = """
@@ -162,14 +174,14 @@ enum StoreSQL {
 
     static let progressRead = """
     SELECT pulled_through, moved_through, downsampled_through, retained_on, retention_reference,
-           clock_anchor, clock_last_monotonic, clock_last_store_time, clock_boot_started, clock_boot_floor, clock_skew
+           clock_anchor, clock_last_monotonic, clock_last_store_time, clock_boot_started, clock_skew
     FROM metric_progress WHERE id = 1
     """
 
     static let progressWrite = """
     UPDATE metric_progress SET pulled_through = ?, moved_through = ?, downsampled_through = ?, retained_on = ?,
       retention_reference = ?, clock_anchor = ?, clock_last_monotonic = ?, clock_last_store_time = ?,
-      clock_boot_started = ?, clock_boot_floor = ?, clock_skew = ?
+      clock_boot_started = ?, clock_skew = ?
     WHERE id = 1
     """
 

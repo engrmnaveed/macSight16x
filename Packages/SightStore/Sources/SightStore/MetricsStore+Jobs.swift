@@ -76,8 +76,8 @@ extension MetricsStore {
     /// Writes one day's fifteen-minute and hourly rows from its minutes. A quiet minute that a gap of its source
     /// overlaps counts as missing, as it reads at minute resolution.
     static func downsample(day: Int64, in connection: Database) throws {
-        let quarter = try connection.cachedStatement(sql: StoreSQL.quarterReplace)
-        let hour = try connection.cachedStatement(sql: StoreSQL.hourReplace)
+        let quarter = try connection.cachedStatement(sql: StoreSQL.quarterInsert)
+        let hour = try connection.cachedStatement(sql: StoreSQL.hourInsert)
         var gapsBySource: [String: [ObservationGap]] = [:]
         for row in try Row.fetchAll(connection, sql: StoreSQL.seriesWithSource) {
             let series: Int64 = row[0]
@@ -97,9 +97,11 @@ extension MetricsStore {
         }
     }
 
-    /// Once a UTC day of store time, deletes what is past its retention. Age is measured from a reference that never
-    /// goes back and moves at most two days a run, so even a store time taken from a wrong clock at a restart cannot
-    /// erase much at once. Minutes are never deleted before their day has been downsampled.
+    /// Once a UTC day of store time, deletes what is past its retention. The coarse tiers and gaps are measured from a
+    /// reference that never goes back and moves at most two days a run, so even a store time taken from a wrong clock
+    /// at a restart cannot erase much at once. Minutes are measured from store time itself, so the minute table stays
+    /// bounded whatever the clock does, and are never deleted before their day has been downsampled: what goes is
+    /// detail the coarse tiers already hold.
     func retainIfDue(at time: Int64) async throws(StoreError) {
         guard var next = progress else { return }
         let today = floorDivide(time, 86400) * 86400
@@ -112,7 +114,7 @@ extension MetricsStore {
         let retention = retention
         try await transaction("retention") { connection in
             if let downsampled = saved.downsampledThrough {
-                let cut = min(reference - retention.minuteSeconds, downsampled)
+                let cut = min(time - retention.minuteSeconds, downsampled)
                 try connection.execute(sql: StoreSQL.sealedDeleteBefore, arguments: [cut])
                 try connection.execute(sql: StoreSQL.recentDeleteBefore, arguments: [cut])
             }
@@ -148,7 +150,7 @@ extension MetricsStore {
 }
 
 extension CoarseRow {
-    /// The arguments of `StoreSQL.quarterReplace` and `StoreSQL.hourReplace`.
+    /// The arguments of `StoreSQL.quarterInsert` and `StoreSQL.hourInsert`.
     func arguments(series: Int64) -> StatementArguments {
         [series, start, mean, lowest, highest, latest, minutes, unknownMinutes, quietMinutes]
     }

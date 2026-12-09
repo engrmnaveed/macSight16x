@@ -56,33 +56,38 @@ struct ClockGuardTests {
         #expect(!after.jumped, "the wall clock has not moved again")
     }
 
-    @Test func `a correction in the first quarter hour after a restart is followed, never below the last store time`() {
+    @Test func `a correction in the first quarter hour after a restart is followed onto clear history only`() {
         let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
         let lastTime = before.storeTime
-        // The Mac restarts a day later with its clock a year ahead.
+        // The Mac restarts a day later with its clock a year ahead: ahead of the last store time, so it is taken.
         let restarted = ClockGuard.step(before.state, now: Self.reading(lastTime + 86400 + Self.year, 30))
         #expect(restarted.storeTime == lastTime + 86400 + Self.year)
-        #expect(restarted.jumped)
-        // Five minutes later the clock is set right.
-        let corrected = ClockGuard.step(restarted.state, now: Self.reading(lastTime + 86400 + 300, 330))
+        #expect(restarted.jumped && restarted.settling)
+        // Five minutes later the clock is set right. Moving back needs the history after it to be clear.
+        let right = Self.reading(lastTime + 86400 + 300, 330)
+        #expect(ClockGuard.backwardCandidate(restarted.state, now: right) == lastTime + 86400 + 300)
+        let corrected = ClockGuard.step(restarted.state, now: right, wallIsClear: true)
         #expect(corrected.storeTime == lastTime + 86400 + 300)
-        // A wrong setting further back is followed only as far as the last store time before the restart.
-        let tooFar = ClockGuard.step(corrected.state, now: Self.reading(lastTime - Self.year, 400))
-        #expect(tooFar.storeTime == lastTime)
+        let refused = ClockGuard.step(restarted.state, now: right, wallIsClear: false)
+        #expect(refused.storeTime == lastTime + 86400 + Self.year + 300)
+        // After the quarter hour nothing is asked or followed.
+        let later = Self.reading(lastTime - Self.year, 30 + 1200)
+        #expect(ClockGuard.backwardCandidate(corrected.state, now: later) == nil)
+        #expect(ClockGuard.step(corrected.state, now: later).storeTime == lastTime + 86400 + 300 + 900)
     }
 
-    @Test func `after the first quarter hour a restart's store time is kept, whatever the wall clock does`() {
+    @Test func `at a restart a wall clock behind the last store time is taken only onto clear history`() {
         let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
-        let restarted = ClockGuard.step(before.state, now: Self.reading(before.storeTime + 3600, 30))
-        let later = ClockGuard.step(restarted.state, now: Self.reading(before.storeTime + 3600 - Self.year, 30 + 1200))
-        #expect(later.storeTime == before.storeTime + 3600 + 1200)
-    }
-
-    @Test func `at a restart store time never goes back`() {
-        let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
-        let restarted = ClockGuard.step(before.state, now: Self.reading(before.storeTime - 7200, 30))
-        #expect(restarted.storeTime == before.storeTime)
-        #expect(restarted.state.skew == -7200)
+        let behind = Self.reading(before.storeTime - 30 * 86400, 30)
+        #expect(ClockGuard.backwardCandidate(before.state, now: behind) == before.storeTime - 30 * 86400)
+        let kept = ClockGuard.step(before.state, now: behind, wallIsClear: false)
+        #expect(kept.storeTime == before.storeTime)
+        #expect(kept.state.skew == -30 * 86400)
+        let taken = ClockGuard.step(before.state, now: behind, wallIsClear: true)
+        #expect(taken.storeTime == before.storeTime - 30 * 86400)
+        let ahead = Self.reading(before.storeTime + 3600, 30)
+        #expect(ClockGuard.backwardCandidate(before.state, now: ahead) == nil)
+        #expect(ClockGuard.step(before.state, now: ahead).storeTime == before.storeTime + 3600)
     }
 
     @Test func `a relaunch in the same boot carries store time on by the monotonic clock`() {

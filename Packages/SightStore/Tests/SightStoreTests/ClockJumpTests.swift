@@ -24,7 +24,22 @@ struct ClockJumpTests {
     struct Kept: Hashable {
         let series: Int64
         let start: Int64
+        /// How many minutes the row's bucket holds: 1, 15 or 60.
+        let minutes: Int64
         let values: String
+    }
+
+    /// The rows ordinary retention still keeps at a time: a row it may have deleted is not a loss.
+    static func stillDue(_ rows: Set<Kept>, at time: Date) -> Set<Kept> {
+        let now = Int64(time.timeIntervalSince1970)
+        return rows.filter { row in
+            let kept: Int64 = switch row.minutes {
+            case 1: 2 * 86400
+            case 15: 31 * 86400
+            default: 365 * 86400
+            }
+            return row.start >= now - kept + 86400
+        }
     }
 
     /// The rows of every tier. A minute reads the same whichever minute table holds it.
@@ -36,14 +51,14 @@ struct ClockJumpTests {
         try await store.database.pool.read { connection in
             func kept(_ sql: String) throws -> Set<Kept> {
                 try Set(Row.fetchAll(connection, sql: sql).map { row in
-                    Kept(series: row[0], start: row[1], values: row.description)
+                    Kept(series: row[0], start: row[1], minutes: row[8], values: row.description)
                 })
             }
             let columns = "series, start, mean, lowest, highest, latest"
-            let minutes = try kept("SELECT " + columns + ", readings, unknown FROM metric_1m")
-                .union(kept("SELECT " + columns + ", readings, unknown FROM metric_1m_recent"))
-            let coarse = try kept("SELECT " + columns + ", minutes, 15 FROM metric_15m")
-                .union(kept("SELECT " + columns + ", minutes, 60 FROM metric_1h"))
+            let minutes = try kept("SELECT " + columns + ", readings, unknown, 1 FROM metric_1m")
+                .union(kept("SELECT " + columns + ", readings, unknown, 1 FROM metric_1m_recent"))
+            let coarse = try kept("SELECT " + columns + ", minutes, unknown_minutes, 15 FROM metric_15m")
+                .union(kept("SELECT " + columns + ", minutes, unknown_minutes, 60 FROM metric_1h"))
             return (minutes, coarse)
         }
     }
@@ -167,5 +182,121 @@ struct ClockJumpTests {
         #expect(ahead == 0, "nothing was written while the clock was wrong")
         let recorded = try await store.recordedThrough()
         #expect(recorded.map { abs($0.timeIntervalSince(fixture.clock.wall)) < 120 } == true)
+    }
+
+    /// Restarts the Mac at a wall-clock time and runs a new sampler for a while, pulling every ten minutes.
+    static func restart(
+        _ fixture: StoreFixture,
+        at wall: Date,
+        for duration: TimeInterval,
+        metrics: [MetricID]
+    ) async throws -> MetricsStore {
+        fixture.clock.restartMonotonic()
+        fixture.clock.setWall(wall)
+        let store = try await fixture.reopened()
+        let sampler = GeneratedProvider(clock: fixture.clock, metrics: metrics, interval: 30)
+        let end = fixture.clock.now().monotonic + duration
+        while fixture.clock.now().monotonic < end {
+            fixture.clock.advance(by: 600)
+            try await store.pull(from: sampler)
+        }
+        return store
+    }
+
+    static func jobsRan(_ store: MetricsStore, today: Date) async throws -> Bool {
+        let reached = try await store.database.pool.read { connection in
+            let row = try Row.fetchOne(connection, sql: "SELECT downsampled_through, retained_on FROM metric_progress")
+            let downsampled: Int64? = row?[0]
+            let retained: Int64? = row?[1]
+            return (downsampled, retained)
+        }
+        let day = Int64(today.timeIntervalSince1970) / 86400 * 86400
+        return reached.0.map { $0 >= day - 86400 } == true && reached.1 == day
+    }
+
+    /// A Mac starts with its clock a month behind, where the store holds history, runs three hours, and starts again
+    /// with the right clock. Store time never lands on that history: nothing is overwritten, nothing stalls, and the
+    /// time is right afterwards.
+    @Test func `a restart a month behind, inside the history, then with the right clock`() async throws {
+        let (fixture, provider) = try await Self.settled()
+        try await StoreMeasurementTests.writePastYear(fixture, before: StoreFixture.midnight)
+        let before = try await Self.rows(fixture)
+        let lastTime = fixture.clock.wall
+        await fixture.store.close()
+
+        let wrong = try await Self.restart(
+            fixture,
+            at: lastTime.addingTimeInterval(-30 * Self.day),
+            for: 3 * 3600,
+            metrics: provider.metrics
+        )
+        let during = try await Self.rows(wrong)
+        #expect(before.minutes.isSubset(of: during.minutes) && before.coarse.isSubset(of: during.coarse))
+        let added = during.minutes.subtracting(before.minutes)
+        #expect(!added.isEmpty, "it carried on recording")
+        #expect(added.allSatisfy { $0.start >= Int64(lastTime.timeIntervalSince1970) - 60 }, "on from where it was")
+        await wrong.close()
+
+        let right = lastTime.addingTimeInterval(3 * 3600 + 600)
+        let store = try await Self.restart(fixture, at: right, for: Self.day, metrics: provider.metrics)
+        let after = try await Self.rows(store)
+        let due = Self.stillDue(before.coarse, at: fixture.clock.wall)
+        #expect(due.isSubset(of: after.coarse), "no coarse row was deleted or recomputed")
+        #expect(try await Self.jobsRan(store, today: fixture.clock.wall))
+        let recorded = try await store.recordedThrough()
+        #expect(recorded.map { abs($0.timeIntervalSince(fixture.clock.wall)) < 700 } == true, "the time is right")
+    }
+
+    /// A Mac starts with its clock a year ahead and runs 25 hours past the quarter hour, then starts again with the
+    /// right clock. The only cost is the stated one: that boot's readings are stamped ahead, and retention moved its
+    /// reference at most two days a run. Earlier history reads at its right times, and the jobs run.
+    @Test func `a restart a year ahead for 25 hours, then with the right clock`() async throws {
+        let (fixture, provider) = try await Self.settled()
+        let before = try await Self.rows(fixture)
+        let lastTime = fixture.clock.wall
+        await fixture.store.close()
+
+        let ahead = try await Self.restart(
+            fixture,
+            at: lastTime.addingTimeInterval(Self.year),
+            for: 25 * 3600,
+            metrics: provider.metrics
+        )
+        await ahead.close()
+        let right = lastTime.addingTimeInterval(25 * 3600 + 600)
+        let store = try await Self.restart(fixture, at: right, for: Self.day, metrics: provider.metrics)
+
+        let after = try await Self.rows(store)
+        let due = Self.stillDue(before.coarse, at: fixture.clock.wall)
+        #expect(due.isSubset(of: after.coarse), "no coarse row was deleted or recomputed")
+        let firstDay = DateInterval(start: StoreFixture.at(Self.day), duration: Self.day)
+        let earlier = try await store.history(of: provider.metrics, in: firstDay, resolution: .quarterHour)
+        #expect(earlier.values.allSatisfy { $0.buckets.allSatisfy { $0.summary != nil } }, "at its right times")
+        #expect(try await Self.jobsRan(store, today: fixture.clock.wall))
+        let recorded = try await store.recordedThrough()
+        #expect(recorded.map { abs($0.timeIntervalSince(fixture.clock.wall)) < 700 } == true, "the time is right")
+        #expect(try Double(StoreMeasurementTests.size(fixture.databaseURL)) <= StoreMeasurementTests.budget(series: 2))
+    }
+
+    /// The app quits and starts again in the same boot, with the wall clock now a year ahead: store time carries on
+    /// by the monotonic clock and takes nothing from the wall clock.
+    @Test func `an app relaunch within one boot takes nothing from the wall clock`() async throws {
+        let (fixture, provider) = try await Self.settled()
+        let trueTime = fixture.clock.wall
+        await fixture.store.close()
+        fixture.clock.setWall(trueTime.addingTimeInterval(Self.year))
+        let store = try await fixture.reopened()
+        let sampler = GeneratedProvider(clock: fixture.clock, metrics: provider.metrics, interval: 30)
+        for _ in 0 ..< 6 {
+            fixture.clock.advance(by: 600)
+            try await store.pull(from: sampler)
+        }
+        let newest = try await store.database.pool.read { connection in
+            try Int64.fetchOne(connection, sql: "SELECT max(start) FROM metric_1m_recent")
+        }
+        let now = trueTime.addingTimeInterval(3600).timeIntervalSince1970
+        #expect(newest.map { abs(Double($0) - now) < 180 } == true, "stamped by store time")
+        let recorded = try await store.recordedThrough()
+        #expect(recorded.map { abs($0.timeIntervalSince(fixture.clock.wall)) < 120 } == true, "read in wall time")
     }
 }

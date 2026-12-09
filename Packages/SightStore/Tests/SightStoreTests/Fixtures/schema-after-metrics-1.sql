@@ -59,7 +59,6 @@ CREATE TABLE metric_progress (
   clock_last_monotonic REAL,
   clock_last_store_time REAL,
   clock_boot_started REAL,
-  clock_boot_floor REAL,
   clock_skew REAL NOT NULL DEFAULT 0
 );
 

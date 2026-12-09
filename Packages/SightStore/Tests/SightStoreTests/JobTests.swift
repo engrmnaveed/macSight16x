@@ -185,4 +185,35 @@ struct JobTests {
         }
         #expect(reference == Double(start + 367 * 86400))
     }
+
+    /// After store time moved back, a day is downsampled again. Its buckets that already exist keep what they held:
+    /// they are never recomputed from readings taken afterwards.
+    @Test func `a coarse row that exists is never recomputed`() async throws {
+        let fixture = try await StoreFixture()
+        let day = Int64(StoreFixture.midnight.timeIntervalSince1970)
+        try await fixture.store.database.pool.write { connection in
+            try connection.execute(sql: Self.insertSeries)
+            try connection.execute(sql: "INSERT INTO metric_15m VALUES (1, ?, 5, 5, 5, 5, 15, 0, 0)", arguments: [day])
+            try connection.execute(sql: "INSERT INTO metric_1h VALUES (1, ?, 5, 5, 5, 5, 60, 0, 0)", arguments: [day])
+            for minute in stride(from: day, to: day + 3600, by: 60) {
+                try connection.execute(
+                    sql: "INSERT INTO metric_1m VALUES (1, ?, 9, 9, 9, 9, 1, 0)",
+                    arguments: [minute]
+                )
+            }
+            try connection.execute(sql: "UPDATE metric_progress SET downsampled_through = ?", arguments: [day])
+        }
+        let store = try await fixture.reopened()
+        _ = try await store.loadedProgress()
+        try await store.downsampleIfDue(at: day + 25 * 3600)
+        let kept = try await store.database.pool.read { connection in
+            try (
+                Double.fetchOne(connection, sql: "SELECT mean FROM metric_15m WHERE start = ?", arguments: [day]),
+                Double.fetchOne(connection, sql: "SELECT mean FROM metric_1h WHERE start = ?", arguments: [day]),
+                Double.fetchOne(connection, sql: "SELECT mean FROM metric_15m WHERE start = ?", arguments: [day + 900])
+            )
+        }
+        #expect(kept.0 == 5 && kept.1 == 5, "the buckets that existed are as they were")
+        #expect(kept.2 == 9, "a bucket that did not exist is written")
+    }
 }
