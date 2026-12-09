@@ -118,6 +118,24 @@ struct PowerSourcesSharedReaderTests {
         #expect(stuck.begun == 1)
     }
 
+    @Test func `the power facts the sampler reads go through the shared reader, off the shared pool`() async throws {
+        let stuck = StuckRead()
+        let pair = Self.sources(stuck)
+        let power: any MetricSource = pair.power
+        let held = Task { try await pair.battery.sample(context: Self.context) }
+        await stuck.untilStarted()
+
+        // With the read ahead overdue, a facts read made beside the reader would read the power sources; through
+        // it, it fails at once.
+        pair.reader.expireCurrentRead()
+        await #expect(throws: SampleFailure.readFailed) { try await power.readFacts() }
+        stuck.release()
+        #expect(try await held.value[MetricID(BatteryMetric.charge)] == .known(0.41))
+        let facts = try #require(try await power.readFacts() as? PowerFacts)
+        #expect(facts.hasBattery)
+        #expect(stuck.begun == 1)
+    }
+
     @Test func `with the reader held, a request for capabilities concludes nothing about the Mac`() async throws {
         let stuck = StuckRead()
         let pair = Self.sources(stuck)

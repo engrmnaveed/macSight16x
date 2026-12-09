@@ -114,6 +114,29 @@ struct DiskSpaceSourceTests {
         #expect(try await source.volumes().map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func `the facts the sampler reads go through the source's reader, off the shared pool`() async throws {
+        let stuck = StuckRead()
+        let script = Script([Result<VolumeSnapshot, SampleFailure>.success(Self.snapshot)])
+        // No patience: while the first read is stuck, every caller behind it on the reader is refused at once.
+        let source: any MetricSource = DiskSpaceSource(reader: { includingSpace throws(SampleFailure) in
+            if stuck.begun == 0 {
+                stuck.block()
+            }
+            return try script.next(includingSpace)
+        }, patience: .zero)
+        let sample = Task { try await source.sample(context: Fixtures.context(after: nil)) }
+        await stuck.untilStarted()
+
+        // A facts read made beside the reader, on the shared pool, would list the volumes; through it, it fails.
+        await #expect(throws: SampleFailure.readFailed) { try await source.readFacts() }
+        stuck.release()
+        #expect(try await sample.value.count == DiskSpaceMetrics.all.count)
+        let facts = try #require(try await source.readFacts() as? DiskSpaceFacts)
+        #expect(facts.volumes.map(\.instance) == [Fixtures.named(Fixtures.startupUUID)])
+        #expect(script.arguments == [true, false])
+    }
+
     @Test func `the source remembers which volume holds a UUID from one read to the next`() async throws {
         let original = Fixtures.volume("Copy", at: "/Volumes/Copy", uuid: Fixtures.backupUUID)
         let newcomer = Fixtures.volume("Copy", at: "/Volumes/Copy 1", uuid: Fixtures.backupUUID)
