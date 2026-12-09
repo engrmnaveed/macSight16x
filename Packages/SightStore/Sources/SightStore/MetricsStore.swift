@@ -84,29 +84,25 @@ public actor MetricsStore {
     public func pull(from provider: any VitalsProvider) async throws(StoreError) {
         let now = clock.now()
         let stored = try await loadedProgress()
-        let step = ClockGuard.step(
-            stored.clock,
-            now: now,
-            previous: previousReading,
-            pulledThrough: stored.pulledThrough
-        )
-        let closedThrough = minuteStart(now.wall)
+        let step = ClockGuard.step(stored.clock, now: now)
+        if step.settling {
+            try await settle(stored, clock: step.state)
+            return
+        }
+        let time = Date(timeIntervalSince1970: step.storeTime)
+        let closedThrough = minuteStart(time)
         var next = stored
         next.clock = step.state
-        var memory = step.movedBack ? IntakeMemory() : memory
+        let fresh = previousReading == nil || step.jumped
+        var memory = fresh ? IntakeMemory() : memory
 
-        let window = intakeWindow(stored: stored.pulledThrough, closedThrough: closedThrough, movedBack: step.movedBack)
-        let fetches = await fetch(from: provider, since: window.start, now: now.wall)
-        var batch = IntakeCollector.collect(fetches, window: window, memory: &memory, now: now.wall)
-        batch.gaps += storeGaps(stored: stored.pulledThrough, window: window, fetches: fetches, now: now.wall)
-        next.pulledThrough = step.movedBack ? closedThrough : max(stored.pulledThrough ?? closedThrough, closedThrough)
+        let window = intakeWindow(stored: stored.pulledThrough, closedThrough: closedThrough, fresh: fresh)
+        let fetches = await fetch(from: provider, since: window.start, time: time, skew: step.state.skew)
+        var batch = IntakeCollector.collect(fetches, window: window, memory: &memory, now: time)
+        batch.gaps += storeGaps(stored: stored.pulledThrough, window: window, fetches: fetches, now: time)
+        next.pulledThrough = max(stored.pulledThrough ?? closedThrough, closedThrough)
 
-        let written = try await write(
-            batch,
-            progress: next,
-            checkpoints: step.checkpointsChanged,
-            deleteRecentFrom: step.movedBack ? closedThrough : nil
-        )
+        let written = try await write(batch, progress: next)
         progress = next
         self.memory = memory
         previousReading = now
@@ -117,7 +113,19 @@ public actor MetricsStore {
             let limit = Self.seriesLimit
             Self.log.notice("\(refused, privacy: .public) metrics refused: at most \(limit, privacy: .public) series")
         }
-        try await runJobs(wall: now.wall)
+        try await runJobs(at: time)
+    }
+
+    /// Records only the clocks, in the first minutes after a restart, while store time may still follow a correction
+    /// of the wall clock. The next pull after them reads the sampler's hour afresh.
+    private func settle(_ stored: StoreProgress, clock state: ClockState) async throws(StoreError) {
+        var next = stored
+        next.clock = state
+        let saved = next
+        try await transaction("clock") { connection in try saved.save(connection) }
+        progress = next
+        previousReading = nil
+        memory = IntakeMemory()
     }
 
     /// Closes the database. Everything after this fails.
@@ -141,36 +149,50 @@ public actor MetricsStore {
         }
     }
 
-    /// The minutes to take: from the last pull's, less a minute to catch late readings, to the minute in progress.
-    private func intakeWindow(stored: Int64?, closedThrough: Int64, movedBack: Bool) -> IntakeWindow {
+    /// The minutes to take, in store time: from the last pull's, less a minute to catch late readings, to the minute in
+    /// progress. Nothing before the newest minute already written is ever written again except that one minute, so a
+    /// row is only replaced by a newer reading of the same minute. After a launch or a jump of the wall clock nothing
+    /// is read again, since points from before it may not line up.
+    private func intakeWindow(stored: Int64?, closedThrough: Int64, fresh: Bool) -> IntakeWindow {
         let ringStart = closedThrough - Self.ringReach
-        guard let stored, !movedBack else {
-            let start = movedBack ? closedThrough : ringStart
-            return IntakeWindow(start: start, lookBackEnd: start, end: closedThrough)
+        guard let stored else {
+            return IntakeWindow(start: ringStart, lookBackEnd: ringStart, end: closedThrough)
         }
-        if previousReading == nil || stored < ringStart {
+        if fresh || stored < ringStart {
             let start = max(stored, ringStart)
             return IntakeWindow(start: start, lookBackEnd: start, end: closedThrough)
         }
         return IntakeWindow(start: stored - 60, lookBackEnd: stored, end: closedThrough)
     }
 
-    /// Reads each source's points and gaps from the sampler.
-    private func fetch(from provider: any VitalsProvider, since start: Int64, now: Date) async -> [SourceFetch] {
-        let since = Date(timeIntervalSince1970: TimeInterval(start))
+    /// Reads each source's points and gaps from the sampler, moved from the wall clock to store time by `skew`.
+    private func fetch(
+        from provider: any VitalsProvider,
+        since start: Int64,
+        time: Date,
+        skew: TimeInterval
+    ) async -> [SourceFetch] {
+        let since = Date(timeIntervalSince1970: TimeInterval(start) + skew)
         var fetches: [SourceFetch] = []
         for (source, capabilities) in await provider.capabilities().sorted(by: { $0.key.text < $1.key.text }) {
             let rule = capabilities.rule
             let slowest = (rule.otherwise ?? rule.whileWatched).timeInterval
-            let metrics = await provider.metrics(of: source)
             var points: [MetricID: [MetricPoint]] = [:]
-            for metric in metrics {
+            for metric in await provider.metrics(of: source) {
                 let found = await provider.points(of: metric, since: since)
                 if !found.isEmpty {
-                    points[metric] = found
+                    points[metric] = skew == 0 ? found : found.map {
+                        MetricPoint(time: $0.time.addingTimeInterval(-skew), value: $0.value)
+                    }
                 }
             }
-            let gaps = await provider.gaps(of: source, since: now.addingTimeInterval(-3600))
+            let gaps = await provider.gaps(of: source, since: time.addingTimeInterval(skew - 3600)).map {
+                skew == 0 ? $0 : ObservationGap(
+                    from: $0.from.addingTimeInterval(-skew),
+                    to: $0.to.addingTimeInterval(-skew),
+                    reason: $0.reason
+                )
+            }
             fetches.append(SourceFetch(source: source, slowestInterval: slowest, points: points, gaps: gaps))
         }
         return fetches

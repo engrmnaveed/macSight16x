@@ -13,8 +13,9 @@ struct GeneratedProvider: VitalsProvider {
     let source: MetricSourceID
     let metrics: [MetricID]
     let interval: TimeInterval
-    /// When the simulated sampler started: it has no points before then.
-    let start: Date
+    /// The monotonic clock when the simulated sampler started: it has no points from before then, wherever the wall
+    /// clock has been set since.
+    let startedMonotonic: TimeInterval
     let value: @Sendable (Int, TimeInterval) -> Observed<Double>
 
     init(
@@ -28,7 +29,7 @@ struct GeneratedProvider: VitalsProvider {
         self.source = source
         self.metrics = metrics
         self.interval = interval
-        start = clock.wall
+        startedMonotonic = clock.now().monotonic
         self.value = value
     }
 
@@ -97,8 +98,10 @@ struct GeneratedProvider: VitalsProvider {
 
     /// The read times in the last hour, at or after a date.
     private func times(since date: Date) -> [TimeInterval] {
-        let now = clock.wall.timeIntervalSince1970
-        let first = max(date.timeIntervalSince1970, now - 3600 + 0.5, start.timeIntervalSince1970)
+        let reading = clock.now()
+        let now = reading.wall.timeIntervalSince1970
+        let running = reading.monotonic - startedMonotonic
+        let first = max(date.timeIntervalSince1970, now - 3600 + 0.5, now - running)
         var time = (first / interval).rounded(.up) * interval
         var times: [TimeInterval] = []
         while time <= now {

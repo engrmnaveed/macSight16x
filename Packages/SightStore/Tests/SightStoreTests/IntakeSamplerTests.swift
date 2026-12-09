@@ -28,25 +28,42 @@ struct IntakeSamplerTests {
         #expect(history.gaps == [gap], "the store keeps the gap as the sampler gave it")
     }
 
-    /// A failed read on a 60-second rule: its gap runs from its slot to the next, where the next read begins. The
-    /// minute the failed read stood for is unknown; the minute after the next read, which no read was due in, is not.
-    @Test func `a gap that ends where the next read begins leaves the following minutes quiet`() async throws {
+    /// A failed read on a 60-second rule: its gap runs from its slot to the start of the next, where the next read
+    /// begins. The minute the failed read stood for is unknown, and so is the quiet minute after the next read: a gap
+    /// that only touches a read still breaks a quiet run.
+    @Test func `a gap that only touches a read still breaks a quiet run`() async throws {
         let fixture = try StoreFixture()
         let source = TestSource.disk
         let rule = SamplingRule(whileWatched: .seconds(10), otherwise: .seconds(60))
         await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)
-        await fixture.provider.record(source.metric, of: source.id, [59.95, 179.95, 240.03, 299.96].map {
+        await fixture.provider.record(source.metric, of: source.id, [59.95, 179.95, 240.03, 299.96, 360.02].map {
             MetricPoint(time: StoreFixture.at($0), value: .known($0))
         })
         let gap = ObservationGap(from: StoreFixture.at(119.95), to: StoreFixture.at(179.95), reason: .sourceFailed)
         await fixture.provider.record(gap, of: source.id)
-        try await IntakeTests.pullEveryMinute(fixture, until: 370)
-        let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 300)
+        try await IntakeTests.pullEveryMinute(fixture, until: 430)
+        let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 360)
         let contents = history.buckets.map(\.content)
         #expect(contents[1] == .unknown(.notReported), "the minute of the failed read")
         #expect(contents[2].isSummary(coverage: 1))
-        #expect(contents[3] == .noReadDue, "no read was due between 179.95 and 240.03")
+        #expect(contents[3] == .unknown(.notReported), "the gap touches the read at 179.95")
         #expect(contents[4].isSummary(coverage: 1))
+        #expect(contents[5] == .noReadDue, "no gap near 299.96 and 360.02")
+    }
+
+    /// The store keeps a gap exactly as the sampler gives it, however many pulls read it again.
+    @Test func `a failed read's gap still ends where the sampler says after thirty minutes of pulls`() async throws {
+        let fixture = try StoreFixture()
+        let source = TestSource.cpu
+        await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
+        let points = StoreFixture.points(from: 0, to: 1900, every: 5).filter { $0.time != StoreFixture.at(65) }
+        await fixture.provider.record(source.metric, of: source.id, points)
+        let gap = ObservationGap(from: StoreFixture.at(65), to: StoreFixture.at(70), reason: .sourceFailed)
+        await fixture.provider.record(gap, of: source.id)
+        try await IntakeTests.pullEveryMinute(fixture, until: 1860)
+        let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 1800)
+        #expect(history.gaps == [gap])
+        #expect(try await fixture.dump("metric_gap").count == 1)
     }
 
     /// A metric that had points only between two pulls is not in the source's newest sample at the second pull,

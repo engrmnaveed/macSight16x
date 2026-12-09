@@ -7,8 +7,11 @@ import SightVitals
 
 /// The queries behind the history reads. Each reads one series by its primary key, so it touches only that series'
 /// rows; the recent-minutes table is the one range by time.
+///
+/// Rows are kept in store time (store.md §7). A read is asked in wall-clock time, so its range is shifted by the wall
+/// clock's difference from store time, and the times it gives back are shifted the other way. Normally there is none.
 enum HistoryReader {
-    /// A range of buckets, in Unix seconds.
+    /// A range of buckets in store time, in Unix seconds.
     struct Grid: Sendable {
         let starts: [Date]
         let resolution: HistoryResolution
@@ -16,53 +19,73 @@ enum HistoryReader {
         let end: Int64
     }
 
-    /// Where the jobs had reached when the read's snapshot was taken.
+    /// Where the jobs had reached when the read's snapshot was taken, and the wall clock minus store time then.
     struct Reached: Sendable {
         let pulledThrough: Int64?
         let downsampledThrough: Int64?
+        let skew: TimeInterval
     }
 
     static func reached(in connection: Database) throws -> Reached {
         let row = try Row.fetchOne(connection, sql: StoreSQL.progressForReads)
-        return Reached(pulledThrough: row?[0], downsampledThrough: row?[1])
+        return Reached(pulledThrough: row?[0], downsampledThrough: row?[1], skew: row?[2] ?? 0)
     }
 
-    /// One metric's history over a grid.
+    /// The buckets, in store time, of a range asked for in wall-clock time.
+    static func grid(for range: DateInterval, resolution: HistoryResolution, skew: TimeInterval) -> Grid {
+        let shifted = DateInterval(
+            start: range.start.addingTimeInterval(-skew),
+            end: range.end.addingTimeInterval(-skew)
+        )
+        let starts = resolution.bucketStarts(covering: shifted)
+        let first = starts.first.map { Int64($0.timeIntervalSince1970) } ?? 0
+        return Grid(
+            starts: starts,
+            resolution: resolution,
+            start: first,
+            end: first + Int64(starts.count) * resolution.seconds
+        )
+    }
+
+    /// One metric's history over a grid, with its times given back in wall-clock time.
     static func history(
         of metric: MetricID,
         grid: Grid,
         reached: Reached,
         in connection: Database
     ) throws -> RecordedHistory {
-        let recorded = reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        let skew = reached.skew
+        let recorded = reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + skew) }
         let key = SeriesKey(metric)
-        guard let row = try Row.fetchOne(connection, sql: StoreSQL.seriesLookup, arguments: key.lookupArguments) else {
-            let buckets = grid.starts.map { HistoryBucket(start: $0, content: .unknown(.notReported)) }
-            return RecordedHistory(
-                metric: metric,
-                resolution: grid.resolution,
-                buckets: buckets,
-                gaps: [],
-                recordedThrough: recorded
-            )
-        }
-        let series: Int64 = row[0]
-        let source: String = row[1]
-        let gaps = try gaps(of: source, from: grid.start, to: grid.end, in: connection)
-        let contents: [Int64: HistoryBucket.Content] = switch grid.resolution {
-        case .minute:
-            try minuteContents(of: series, grid: grid, gaps: gaps, in: connection)
-        case .quarterHour, .hour:
-            try coarseContents(of: series, grid: grid, reached: reached, in: connection)
-        }
-        let buckets = grid.starts.map { start in
-            HistoryBucket(start: start, content: contents[Int64(start.timeIntervalSince1970)] ?? .unknown(.notReported))
+        var contents: [Int64: HistoryBucket.Content] = [:]
+        var gaps: [ObservationGap] = []
+        if let row = try Row.fetchOne(connection, sql: StoreSQL.seriesLookup, arguments: key.lookupArguments) {
+            let series: Int64 = row[0]
+            let source: String = row[1]
+            gaps = try self.gaps(of: source, from: grid.start, to: grid.end, in: connection)
+            switch grid.resolution {
+            case .minute:
+                contents = try minuteContents(of: series, grid: grid, gaps: gaps, in: connection)
+            case .quarterHour, .hour:
+                contents = try coarseContents(of: series, grid: grid, reached: reached, gaps: gaps, in: connection)
+            }
         }
         return RecordedHistory(
             metric: metric,
             resolution: grid.resolution,
-            buckets: buckets,
-            gaps: gaps,
+            buckets: grid.starts.map { start in
+                HistoryBucket(
+                    start: start.addingTimeInterval(skew),
+                    content: contents[Int64(start.timeIntervalSince1970)] ?? .unknown(.notReported)
+                )
+            },
+            gaps: gaps.map {
+                ObservationGap(
+                    from: $0.from.addingTimeInterval(skew),
+                    to: $0.to.addingTimeInterval(skew),
+                    reason: $0.reason
+                )
+            },
             recordedThrough: recorded
         )
     }
@@ -75,19 +98,19 @@ enum HistoryReader {
     ) throws -> [Int64: HistoryBucket.Content] {
         var contents: [Int64: HistoryBucket.Content] = [:]
         for row in try minutes(of: series, from: grid.start, to: grid.end, in: connection) {
-            let from = Date(timeIntervalSince1970: TimeInterval(row.start))
-            let overlaps = row.isQuiet && gaps.contains { $0.from < from.addingTimeInterval(60) && $0.to >= from }
-            contents[row.start] = row.content(overlapsGap: overlaps)
+            contents[row.start] = row.content(overlapsGap: row.isQuiet && row.overlaps(gaps))
         }
         return contents
     }
 
     /// Downsampled buckets before `downsampledThrough`, and buckets grouped from minutes from then on, so the newest
-    /// days are there before they are downsampled. The boundary is a whole day, so no bucket is counted twice.
+    /// days are there before they are downsampled. The boundary is a whole day, so no bucket is counted twice. Grouped
+    /// here or when downsampling, a quiet minute under a gap counts as missing, as it reads at minute resolution.
     private static func coarseContents(
         of series: Int64,
         grid: Grid,
         reached: Reached,
+        gaps: [ObservationGap],
         in connection: Database
     ) throws -> [Int64: HistoryBucket.Content] {
         let cut = reached.downsampledThrough.map { min(max($0, grid.start), grid.end) } ?? grid.start
@@ -97,7 +120,10 @@ enum HistoryReader {
             : Row.fetchAll(connection, sql: StoreSQL.quarters, arguments: arguments)).map(coarseRow)
         if cut < grid.end {
             let minutes = try minutes(of: series, from: cut, to: grid.end, in: connection)
-            rows += CoarseRow.combine(minutes, every: grid.resolution.seconds)
+            rows += CoarseRow.combine(
+                MinuteRow.droppingQuietUnderGaps(minutes, gaps: gaps),
+                every: grid.resolution.seconds
+            )
         }
         var contents: [Int64: HistoryBucket.Content] = [:]
         for row in rows {

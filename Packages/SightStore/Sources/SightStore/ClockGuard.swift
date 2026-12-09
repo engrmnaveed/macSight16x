@@ -2,109 +2,90 @@
 
 import Foundation
 
-/// What the store keeps about its two clocks, between pulls and between launches.
+/// What the store keeps about time, between pulls and between launches.
 struct ClockState: Sendable, Equatable {
-    /// A wall-clock time seen while running, and how long the store had run by then.
-    struct Checkpoint: Sendable, Equatable {
-        /// Seconds the store had run, summed over launches.
-        let running: Double
-        /// The wall clock then, in Unix seconds.
-        let wall: Double
-    }
+    /// Store time minus the monotonic clock. Within one boot, store time is the monotonic clock plus this.
+    var anchor: Double?
 
-    /// Wall clock minus monotonic clock at the last pull. It stays put unless the wall clock is set or the Mac
-    /// restarts.
-    var offset: Double?
+    /// The monotonic clock at the last pull. It only counts forward within a boot, so a smaller value means the Mac
+    /// restarted.
+    var lastMonotonic: Double?
 
-    /// The monotonic second from which the two clocks have agreed without a break.
-    var agreeSince: Double?
+    /// Store time at the last pull, in Unix seconds.
+    var lastStoreTime: Double?
 
-    /// Seconds the store has run, summed over launches. Time the app was not running does not count.
-    var runningTotal: Double = 0
+    /// The monotonic clock when store time was last taken from the wall clock at a restart, or `nil` before the first
+    /// restart: the first launch has no history to protect.
+    var bootStarted: Double?
 
-    /// The wall-clock time that retention and downsampling measure from, in Unix seconds. It never goes back, and it
-    /// only moves to a time the clocks have vouched for.
-    var reference: Double?
+    /// Store time when the Mac last restarted: store time never goes below it in that boot.
+    var bootFloor: Double?
 
-    /// Times seen while running, oldest first: one at each launch and one an hour while running.
-    var checkpoints: [Checkpoint] = []
+    /// Wall clock minus store time at the last pull. Zero unless the wall clock jumped and store time did not follow.
+    var skew: Double = 0
 }
 
-/// Keeps a wrong wall clock from erasing history (condition 1 of the M1-09 review, docs/engineering/store.md §7).
+/// Keeps a wrong wall clock from erasing or scrambling history (condition 1 of the M1-09 review; store.md §7).
 ///
-/// Retention and downsampling measure age from `ClockState.reference`, never from the wall clock directly. The
-/// reference follows the wall clock only once the wall clock has been vouched for, in one of two ways:
-/// - the wall and monotonic clocks have agreed for a day without a break, in this boot; or
-/// - a wall-clock time was seen, and the store has since run for a day (summed over launches) without the wall clock
-///   going back past it.
+/// The store keeps its own time. Within a boot it advances only with the monotonic clock, which keeps counting
+/// while the Mac sleeps and cannot be set. The wall clock is followed only where it agrees with store time to within
+/// a minute, so ordinary drift is absorbed and a jump of any size, in either direction and however long it lasts,
+/// moves nothing: rows are stamped, sealed, downsampled and retained by store time, and the sampler's points are
+/// shifted by the difference.
 ///
-/// A jump in either direction resets the first. A jump back also drops the times seen after the new time, so a
-/// wrong time set forward and corrected within a day is never vouched for. A restart of the Mac resets the first too,
-/// because the monotonic clock starts again; the second carries on.
+/// After a restart the monotonic clock starts again, and the wall clock is the only source left. Store time is taken
+/// from it then, never below where it was, and a correction in the first fifteen minutes is followed, which is when a
+/// network time correction usually comes. During those minutes the store writes nothing and runs no job: the sampler
+/// keeps an hour, so nothing is lost by waiting. A clock that is still wrong after them cannot be told from time the
+/// Mac was off.
 enum ClockGuard {
-    /// How far the two clocks may drift apart between pulls before it counts as a jump.
+    /// How far the two clocks may differ before it counts as a jump.
     static let tolerance: Double = 60
 
-    /// How long a time has to stand before retention trusts it.
-    static let trustAfter: Double = 86400
-
-    /// How often a time is put aside while running.
-    static let checkpointEvery: Double = 3600
+    /// How long after a restart a jump of the wall clock is still followed, as a correction of a wrong start.
+    static let followWindow: Double = 15 * 60
 
     /// The result of one step.
     struct Step: Sendable, Equatable {
         var state: ClockState
-        /// Whether the wall clock went back past what was already written.
-        var movedBack: Bool
-        /// Whether the checkpoints changed and need writing.
-        var checkpointsChanged: Bool
+        /// Store time now, in Unix seconds.
+        var storeTime: Double
+        /// Whether the relation between the wall clock and store time changed since the last pull, or the Mac
+        /// restarted: points read before and after it may not line up, so nothing is read again across it.
+        var jumped: Bool
+        /// Whether store time may still follow a correction after a restart, so nothing may be written yet.
+        var settling = false
     }
 
-    /// Takes the clocks at a pull. `previous` is the last pull of this launch, or `nil` for the first;
-    /// `pulledThrough` is the end of the newest minute written, by any launch.
-    static func step(
-        _ state: ClockState,
-        now: ClockReading,
-        previous: ClockReading?,
-        pulledThrough: Int64?
-    ) -> Step {
+    /// Takes the clocks at a pull.
+    static func step(_ state: ClockState, now: ClockReading) -> Step {
         var state = state
         let wall = now.wall.timeIntervalSince1970
-        let offset = wall - now.monotonic
-        state.runningTotal += previous.map { max(0, now.monotonic - $0.monotonic) } ?? 0
-        if !(state.offset.map { abs(offset - $0) <= tolerance } ?? false) {
-            state.agreeSince = now.monotonic
-        }
-        state.offset = offset
-
-        var changed = false
-        let movedBack = pulledThrough.map { wall + tolerance < Double($0) } ?? false
-        if movedBack {
-            state.checkpoints.removeAll { $0.wall > wall }
-            changed = true
-        }
-        if previous == nil || state.checkpoints.last
-            .map({ state.runningTotal - $0.running >= checkpointEvery }) ?? true
-        {
-            state.checkpoints.removeAll { $0.running == state.runningTotal }
-            state.checkpoints.append(ClockState.Checkpoint(running: state.runningTotal, wall: wall))
-            changed = true
-        }
-
-        var vouched: [Double] = []
-        if let since = state.agreeSince, now.monotonic - since >= trustAfter {
-            vouched.append(wall)
-        }
-        if let index = state.checkpoints.lastIndex(where: { state.runningTotal - $0.running >= trustAfter }) {
-            vouched.append(state.checkpoints[index].wall)
-            if index > 0 {
-                state.checkpoints.removeFirst(index)
-                changed = true
+        let monotonic = now.monotonic
+        let time: Double
+        var jumped: Bool
+        if let anchor = state.anchor, let last = state.lastMonotonic, monotonic + 1 >= last {
+            let kept = monotonic + anchor
+            if abs(wall - kept) <= tolerance {
+                time = wall
+            } else if let started = state.bootStarted, monotonic - started <= followWindow {
+                time = max(wall, state.bootFloor ?? wall)
+            } else {
+                time = kept
             }
+            jumped = abs((wall - time) - state.skew) > tolerance
+        } else {
+            // The first launch, or the Mac restarted: the wall clock is all there is.
+            state.bootFloor = state.lastStoreTime
+            time = max(wall, state.lastStoreTime ?? wall)
+            state.bootStarted = state.anchor == nil ? nil : monotonic
+            jumped = state.anchor != nil
         }
-        if let newest = vouched.max() {
-            state.reference = max(state.reference ?? newest, newest)
-        }
-        return Step(state: state, movedBack: movedBack, checkpointsChanged: changed)
+        state.anchor = time - monotonic
+        state.lastMonotonic = monotonic
+        state.lastStoreTime = time
+        state.skew = wall - time
+        let settling = state.bootStarted.map { monotonic - $0 < followWindow } ?? false
+        return Step(state: state, storeTime: time, jumped: jumped, settling: settling)
     }
 }

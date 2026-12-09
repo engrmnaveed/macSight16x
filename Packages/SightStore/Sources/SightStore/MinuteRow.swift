@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightCore
 import SightVitals
 
@@ -81,6 +82,20 @@ struct MinuteRow: Sendable, Equatable {
             readings: readings,
             unknown: unknown
         )
+    }
+
+    /// Whether a gap overlaps the minute.
+    func overlaps(_ gaps: [ObservationGap]) -> Bool {
+        let from = Date(timeIntervalSince1970: TimeInterval(start))
+        let end = from.addingTimeInterval(60)
+        return gaps.contains { $0.from < end && $0.to > from }
+    }
+
+    /// Minutes as their coarse buckets count them: a quiet minute that a gap of its source overlaps is left out, as
+    /// missing, just as it reads as unknown at minute resolution.
+    static func droppingQuietUnderGaps(_ rows: [MinuteRow], gaps: [ObservationGap]) -> [MinuteRow] {
+        guard !gaps.isEmpty else { return rows }
+        return rows.filter { !($0.isQuiet && $0.overlaps(gaps)) }
     }
 
     /// What a chart shows for the minute. A quiet minute that a gap of its source overlaps is unknown: the gap arrived

@@ -10,19 +10,23 @@ extension MetricsStore {
     /// How many days one pull downsamples at most, so catching up never makes one long pause.
     static let daysPerPull = 7
 
-    /// Runs whichever jobs are due.
-    func runJobs(wall: Date) async throws(StoreError) {
-        try await sealIfDue(wall: wall)
-        try await downsampleIfDue()
-        try await retainIfDue()
+    /// The furthest one retention run moves its reference past the previous one.
+    static let retentionStep: Int64 = 2 * 86400
+
+    /// Runs whichever jobs are due, by store time.
+    func runJobs(at time: Date) async throws(StoreError) {
+        let seconds = Int64(time.timeIntervalSince1970.rounded(.down))
+        try await sealIfDue(at: seconds)
+        try await downsampleIfDue(at: seconds)
+        try await retainIfDue(at: seconds)
     }
 
-    /// Every six hours of UTC time, moves the minutes before then from the time-ordered table into the series-ordered
-    /// one. If the clock went back, the boundary goes back with it.
-    func sealIfDue(wall: Date) async throws(StoreError) {
+    /// Every six hours of store time, moves the minutes before then from the time-ordered table into the
+    /// series-ordered one.
+    func sealIfDue(at time: Int64) async throws(StoreError) {
         guard var next = progress else { return }
-        let boundary = floorDivide(Int64(wall.timeIntervalSince1970.rounded(.down)), 21600) * 21600
-        guard boundary != next.movedThrough else { return }
+        let boundary = floorDivide(time, 21600) * 21600
+        guard boundary > next.movedThrough ?? Int64.min else { return }
         next.movedThrough = boundary
         let saved = next
         try await transaction("seal") { connection in
@@ -33,13 +37,12 @@ extension MetricsStore {
         progress = next
     }
 
-    /// Adds each finished UTC day to the fifteen-minute and hourly tiers, an hour after the day ends by the trusted
-    /// reference, so minutes judged quiet late still count.
-    func downsampleIfDue() async throws(StoreError) {
-        guard var next = progress, let reference = next.clock.reference.map({ Int64($0) }),
-              var day = try await firstDayToDownsample(next) else { return }
+    /// Adds each finished UTC day to the fifteen-minute and hourly tiers, an hour after the day ends by store time, so
+    /// minutes judged quiet late still count.
+    func downsampleIfDue(at time: Int64) async throws(StoreError) {
+        guard var next = progress, var day = try await firstDayToDownsample(next) else { return }
         var days = 0
-        while day + 86400 + 3600 <= reference, days < Self.daysPerPull {
+        while day + 86400 + 3600 <= time, days < Self.daysPerPull {
             let start = day
             next.downsampledThrough = day + 86400
             let saved = next
@@ -70,28 +73,41 @@ extension MetricsStore {
         return earliest.map { floorDivide($0, 86400) * 86400 }
     }
 
+    /// Writes one day's fifteen-minute and hourly rows from its minutes. A quiet minute that a gap of its source
+    /// overlaps counts as missing, as it reads at minute resolution.
     static func downsample(day: Int64, in connection: Database) throws {
         let quarter = try connection.cachedStatement(sql: StoreSQL.quarterReplace)
         let hour = try connection.cachedStatement(sql: StoreSQL.hourReplace)
-        for series in try Int64.fetchAll(connection, sql: StoreSQL.seriesIDs) {
+        var gapsBySource: [String: [ObservationGap]] = [:]
+        for row in try Row.fetchAll(connection, sql: StoreSQL.seriesWithSource) {
+            let series: Int64 = row[0]
+            let source: String = row[1]
             let minutes = try HistoryReader.minutes(of: series, from: day, to: day + 86400, in: connection)
             guard !minutes.isEmpty else { continue }
-            for row in CoarseRow.combine(minutes, every: 900) {
+            if gapsBySource[source] == nil {
+                gapsBySource[source] = try HistoryReader.gaps(of: source, from: day, to: day + 86400, in: connection)
+            }
+            let counted = MinuteRow.droppingQuietUnderGaps(minutes, gaps: gapsBySource[source] ?? [])
+            for row in CoarseRow.combine(counted, every: 900) {
                 try quarter.execute(arguments: row.arguments(series: series))
             }
-            for row in CoarseRow.combine(minutes, every: 3600) {
+            for row in CoarseRow.combine(counted, every: 3600) {
                 try hour.execute(arguments: row.arguments(series: series))
             }
         }
     }
 
-    /// Once a UTC day by the trusted reference, deletes what is past its retention. Minutes are never deleted before
-    /// their day has been downsampled.
-    func retainIfDue() async throws(StoreError) {
-        guard var next = progress, let reference = next.clock.reference.map({ Int64($0) }) else { return }
-        let today = floorDivide(reference, 86400) * 86400
+    /// Once a UTC day of store time, deletes what is past its retention. Age is measured from a reference that never
+    /// goes back and moves at most two days a run, so even a store time taken from a wrong clock at a restart cannot
+    /// erase much at once. Minutes are never deleted before their day has been downsampled.
+    func retainIfDue(at time: Int64) async throws(StoreError) {
+        guard var next = progress else { return }
+        let today = floorDivide(time, 86400) * 86400
         guard today > next.retainedOn ?? Int64.min else { return }
+        let previous = next.retentionReference.map { Int64($0) }
+        let reference = max(previous ?? time, min(time, (previous ?? time) + Self.retentionStep))
         next.retainedOn = today
+        next.retentionReference = Double(reference)
         let saved = next
         let retention = retention
         try await transaction("retention") { connection in
@@ -116,27 +132,7 @@ extension MetricsStore {
         seriesIDs = [:]
     }
 
-    /// Deletes every vitals row and where each job had reached, then rebuilds the file so nothing deleted is left in
-    /// it (security-privacy §4).
-    public func eraseAll() async throws(StoreError) {
-        guard !database.isClosed else { throw .closed }
-        do {
-            try await database.pool.write { connection in try connection.execute(sql: StoreSQL.eraseVitals) }
-            try await database.pool.writeWithoutTransaction { connection in
-                try connection.execute(sql: StoreSQL.vacuum)
-                try connection.execute(sql: StoreSQL.checkpointTruncate)
-            }
-        } catch {
-            Self.log.error("Erasing vitals history failed (code \(SightDatabase.resultCode(error), privacy: .public))")
-            throw .writeFailed
-        }
-        progress = nil
-        memory = IntakeMemory()
-        previousReading = nil
-        seriesIDs = [:]
-    }
-
-    private func transaction(
+    func transaction(
         _ job: StaticString,
         _ work: @escaping @Sendable (Database) throws -> Void
     ) async throws(StoreError) {
