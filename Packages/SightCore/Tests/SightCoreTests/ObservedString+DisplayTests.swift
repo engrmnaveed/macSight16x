@@ -53,6 +53,46 @@ struct ObservedStringDisplayTests {
         #expect(ObservedString(ideograph).displayText == ideograph)
     }
 
+    /// A joiner that joins nothing would make two names that look alike differ.
+    @Test(arguments: [
+        ("Claude\u{200D} Code", "Claude Code"), ("Claude\u{200C} Code", "Claude Code"),
+        ("Claude\u{200D}Code", "ClaudeCode"), ("\u{200D}Sight", "Sight"), ("Sight\u{200C}", "Sight"),
+        ("\u{1F468}\u{200D}\u{200D}\u{1F469}", "\u{1F468}\u{1F469}"), (
+            "\u{0645}\u{200C} \u{0645}",
+            "\u{0645} \u{0645}"
+        ),
+        ("\u{1F468}\u{200B}\u{200D}\u{1F469}", "\u{1F468}\u{200D}\u{1F469}"),
+    ] as [(String, String)])
+    func `a joiner is kept only between two non-ASCII scalars that are not white space`(name: String, shown: String) {
+        #expect(ObservedString(name).displayText == shown)
+    }
+
+    @Test func `a joiner after a variation selector still joins`() {
+        let heartOnFire = "\u{2764}\u{FE0F}\u{200D}\u{1F525}"
+        #expect(ObservedString(heartOnFire).displayText == heartOnFire)
+    }
+
+    @Test(arguments: [
+        ("a \u{FE0F}b", "a b"), ("\u{FE0F}Sight", "Sight"), ("a\u{200D}\u{FE0F}", "a"), (
+            "\u{2764}\u{FE0F}\u{FE0F}",
+            "\u{2764}\u{FE0F}"
+        ),
+        ("#\u{FE0F}\u{20E3}", "#\u{FE0F}\u{20E3}"),
+    ] as [(String, String)])
+    func `a variation selector is kept only after a scalar it can vary`(name: String, shown: String) {
+        #expect(ObservedString(name).displayText == shown)
+    }
+
+    /// Accepted cost of taking out tag characters (lead's ruling on M1-11).
+    @Test func `a flag built from tag characters shows as a plain black flag`() {
+        let england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"
+        #expect(ObservedString("Team \(england)").displayText == "Team \u{1F3F4}")
+    }
+
+    @Test func `the blank Braille pattern inside a readable name is kept`() {
+        #expect(ObservedString("a\u{2800}b").displayText == "a\u{2800}b")
+    }
+
     /// Default-ignorable code points draw nothing, so they could make two names look alike.
     @Test(arguments: [0x200B, 0x00AD, 0x034F, 0x2060, 0xFEFF, 0x3164, 0xFFA0, 0x115F, 0xE0041, 0xE007F, 0x180E])
     func `each invisible character inside a name is taken out`(value: UInt32) throws {
@@ -69,7 +109,9 @@ struct ObservedStringDisplayTests {
     @Test(arguments: [
         "", " ", "\u{202E}", "\u{0}\u{7}", "\n\t\r", "\u{2066}\u{2069} \u{200E}",
         "\u{200B}\u{200B}", "\u{00A0}", "\u{00A0}\u{202F}\u{2007}\u{3000}", "\u{FEFF}", "\u{3164}\u{3164}",
-        "\u{E0041}\u{E0042}\u{E007F}", "\u{200B} \u{00A0}\u{FEFF}",
+        "\u{E0041}\u{E0042}\u{E007F}", "\u{200B} \u{00A0}\u{FEFF}", "\u{200D}", "\u{200C}", "\u{FE0F}", "\u{E0100}",
+        "\u{2800}", "\u{2800} \u{2800}", "\u{200D}\u{FE0F}\u{00A0}", " \u{200C} ", "\u{2800}\u{200D}\u{2800}",
+        "\u{2800}\u{FE0F}",
     ])
     func `a name with nothing readable left is nil, never empty or blank`(name: String) {
         #expect(ObservedString(name).displayText == nil)
