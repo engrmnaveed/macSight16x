@@ -3,7 +3,8 @@
 import SightCore
 import Testing
 
-/// Observed text as it is shown: no control or direction characters, never empty (from the review of M1-08).
+/// Observed text as it is shown: no control, direction or other invisible characters, never empty or blank (from the
+/// reviews of M1-08 and M1-11).
 struct ObservedStringDisplayTests {
     @Test(arguments: ["Macintosh HD", "Studio-5G", "Données", "a  b", " padded ", "e\u{301}", "数据"])
     func `other text is shown unchanged`(name: String) {
@@ -43,9 +44,34 @@ struct ObservedStringDisplayTests {
         #expect(ObservedString("Backup \(family)").displayText == "Backup \(family)")
     }
 
-    @Test(arguments: ["", " ", "\u{202E}", "\u{0}\u{7}", "\n\t\r", "\u{2066}\u{2069} \u{200E}"])
-    func `a name with nothing left to show reads as the placeholder, never as empty`(name: String) {
-        #expect(ObservedString(name).displayText == ObservedString.displayPlaceholder)
-        #expect(ObservedString.displayPlaceholder == "No readable name")
+    @Test func `scripts and emoji keep the joiners and variation selectors they need`() {
+        let persian = "\u{0645}\u{06CC}\u{200C}\u{062E}\u{0648}\u{0627}\u{0647}\u{0645}" // with a zero-width non-joiner
+        #expect(ObservedString(persian).displayText == persian)
+        let heart = "Notes \u{2764}\u{FE0F}" // a variation selector asks for the emoji form
+        #expect(ObservedString(heart).displayText == heart)
+        let ideograph = "\u{8FBB}\u{E0100}" // an ideographic variation selector
+        #expect(ObservedString(ideograph).displayText == ideograph)
+    }
+
+    /// Default-ignorable code points draw nothing, so they could make two names look alike.
+    @Test(arguments: [0x200B, 0x00AD, 0x034F, 0x2060, 0xFEFF, 0x3164, 0xFFA0, 0x115F, 0xE0041, 0xE007F, 0x180E])
+    func `each invisible character inside a name is taken out`(value: UInt32) throws {
+        let scalar = try #require(Unicode.Scalar(value))
+        #expect(scalar.properties.isDefaultIgnorableCodePoint)
+        #expect(ObservedString("Back\(Character(scalar))up").displayText == "Backup")
+    }
+
+    @Test func `a zero-width space inside a name is taken out, so two names that look alike are alike`() {
+        #expect(ObservedString("Macintosh\u{200B} HD").displayText == ObservedString("Macintosh HD").displayText)
+    }
+
+    /// Nothing readable is a value, not words: the caller shows its own ("No readable name" in `SightUI`).
+    @Test(arguments: [
+        "", " ", "\u{202E}", "\u{0}\u{7}", "\n\t\r", "\u{2066}\u{2069} \u{200E}",
+        "\u{200B}\u{200B}", "\u{00A0}", "\u{00A0}\u{202F}\u{2007}\u{3000}", "\u{FEFF}", "\u{3164}\u{3164}",
+        "\u{E0041}\u{E0042}\u{E007F}", "\u{200B} \u{00A0}\u{FEFF}",
+    ])
+    func `a name with nothing readable left is nil, never empty or blank`(name: String) {
+        #expect(ObservedString(name).displayText == nil)
     }
 }
