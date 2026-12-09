@@ -300,3 +300,25 @@ struct BatterySourceTests {
         }
     }
 }
+
+extension BatterySourceTests {
+    @Test func `reads closer than the watched interval count once toward the limit, so it stays a minute`() async {
+        let source = Self.source(ScriptedPowerSources(
+            BatteryFixtures.snapshot([BatteryFixtures.full]),
+            BatteryFixtures.snapshot([BatteryFixtures.full.with(["Is Present": false])])
+        ))
+        _ = try? await source.sample(context: Self.context)
+        // Reads a second apart, as reads asked for by notifications can be, each without a battery. One in every
+        // five seconds counts: the twelfth that counts comes 55 seconds after the first.
+        for second in 1 ... 55 {
+            let context = SampleContext(time: Self.context.time, sincePrevious: .seconds(second), isContinuous: false)
+            await #expect(throws: SampleFailure.readFailed) {
+                try await source.sample(context: context)
+            }
+        }
+        let twelfth = SampleContext(time: Self.context.time, sincePrevious: .seconds(56), isContinuous: false)
+        await #expect(throws: SampleFailure.unavailable(.hardwareAbsent)) {
+            try await source.sample(context: twelfth)
+        }
+    }
+}

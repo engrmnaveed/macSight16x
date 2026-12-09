@@ -51,9 +51,7 @@ struct VitalsSamplerReadSoonTests {
         #expect(await run.next(2).last == run.sampled("disk", at: 0, value: 1))
         await clock.waitForSleepers(until: [5])
         let requests = try #require(await disk.received.first)
-        let sleepsBefore = clock.sleeps
-        let arrivalsBefore = await run.sampler.arrivalsServed
-        let takesBefore = await run.sampler.requestTakes
+        let before = await StormCounts.now(run)
 
         // Ten thousand calls in every second for twenty seconds. The sampler sleeps until the next whole second
         // each time, and reads once then: on the source's own slots too, which are one read each, not two.
@@ -64,12 +62,10 @@ struct VitalsSamplerReadSoonTests {
             #expect(await run.next(1) == [run.sampled("disk", at: Double(second), value: 1)])
         }
         #expect(await disk.reads == 21)
-        // The first call woke the sampler at once. From then on it took the notes at each whole second's pass and
-        // slept in between, and at most one more arrival came, if the first took a whole burst: at most one wakeup
-        // a second, and one or two to begin with.
-        #expect(await run.sampler.arrivalsServed - arrivalsBefore <= 2)
-        #expect(await run.sampler.requestTakes - takesBefore <= 21)
-        #expect(clock.sleeps - sleepsBefore <= 22)
+        let counts = await StormCounts.now(run).since(before)
+        #expect(counts.takes == StormCounts.takes(seconds: 20))
+        #expect(counts.arrivals <= StormCounts.arrivalBound)
+        #expect(counts.passes <= counts.passBound(seconds: 20))
         await run.stop()
     }
 
@@ -113,7 +109,7 @@ struct VitalsSamplerReadSoonTests {
         #expect(await run.next(2).last == run.sampled("cpu", at: 0, value: 1))
         await clock.waitForSleepers(until: [1])
         let requests = try #require(await cpu.received.first)
-        let sleepsBefore = clock.sleeps
+        let before = await StormCounts.now(run)
         for second in 1 ... 10 {
             await Self.storm(requests, calls: 10000)
             await clock.waitForSleepers(until: [Double(second)])
@@ -121,7 +117,9 @@ struct VitalsSamplerReadSoonTests {
             #expect(await run.next(1) == [run.sampled("cpu", at: Double(second), value: 1)])
         }
         #expect(await cpu.reads == 11)
-        #expect(clock.sleeps - sleepsBefore <= 11)
+        let counts = await StormCounts.now(run).since(before)
+        #expect(counts.takes == StormCounts.takes(seconds: 10))
+        #expect(counts.passes <= counts.passBound(seconds: 10))
         await run.stop()
     }
 

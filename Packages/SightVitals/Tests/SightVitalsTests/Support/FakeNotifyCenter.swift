@@ -17,17 +17,26 @@ final class FakeNotifyCenter: Sendable {
     }
 
     private let state = Mutex(State())
+    /// The status every registration is refused with, or `nil` when registrations succeed.
+    private let refusal: UInt32?
+
+    init(refusing status: UInt32? = nil) {
+        refusal = status
+    }
 
     /// The seam the sources take.
     var center: NotifyCenter {
         NotifyCenter(
             register: { name, handler in
-                self.state.withLock { state in
+                if let status = self.refusal {
+                    return .failed(status: status)
+                }
+                return self.state.withLock { state in
                     let token = state.nextToken
                     state.nextToken += 1
                     state.active[token] = Registration(name: name, handler: handler)
                     state.registered += 1
-                    return token
+                    return .registered(token: token)
                 }
             },
             cancel: { token in

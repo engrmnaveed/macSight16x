@@ -30,7 +30,7 @@ public actor PowerSource: MetricSource {
     /// Makes a source that reads through `reads` and watches `notifications`, which by default registers nothing.
     init(reads: PowerSourcesRead, notifications: NotifyCenter = .silent) {
         self.reads = reads
-        watcher = PowerSourcesWatcher(center: notifications)
+        watcher = PowerSourcesWatcher(center: notifications, logsRefusals: notifications.isLogged)
     }
 
     /// Keeps the way to say that this Mac's coverage changed, and to ask for a read when the system says the power

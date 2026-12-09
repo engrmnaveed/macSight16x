@@ -126,6 +126,11 @@ struct SamplingSchedule: Sendable {
         return stopped
     }
 
+    /// Whether the source has been set in this schedule, read now or not.
+    func isKnown(_ source: MetricSourceID) -> Bool {
+        entries[source] != nil
+    }
+
     /// Whether a source is read on some interval now.
     func isScheduled(_ source: MetricSourceID) -> Bool {
         entries[source]?.interval != nil
