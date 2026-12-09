@@ -60,15 +60,42 @@ final class VolumeEventsSession: Sendable {
         Context.call(from: context)
     }
 
-    private let context: Context
+    /// Opens a session with the system's disk arbitration daemon, or gives `nil` when it refuses one.
+    typealias Opener = @Sendable () -> DASession?
+
+    /// The system's way to open a session (`DiskArbitration/DASession.h`).
+    static let openWithSystem: Opener = {
+        DASessionCreate(kCFAllocatorDefault)
+    }
+
+    /// What a session does when the system refuses it: one line in the log, in fixed words. The source still reads
+    /// on its own slots.
+    static let logRefusal: @Sendable () -> Void = {
+        log.error("DiskArbitration refused a session: volumes are read on their own slots only")
+    }
+
+    /// What every callback reaches. Internal so a test can call it as a callback would.
+    let context: Context
     private let queue: DispatchQueue
+    private let openSession: Opener
+    private let refused: @Sendable () -> Void
     /// The open session, or `nil` before it is opened, after it is closed, or when the system refused it. Touched
     /// only on `queue`.
     private let session = Mutex<DASession?>(nil)
 
-    init(handler: @escaping @Sendable () -> Void, queue: DispatchQueue) {
+    /// Makes a session that calls `handler`, opened on `queue` by `openSession` and closed there, which calls
+    /// `refused` once if the opening gives none. The system's opener and the log by default; a test passes others,
+    /// so that no session with the system is ever opened in it.
+    init(
+        handler: @escaping @Sendable () -> Void,
+        queue: DispatchQueue,
+        opening openSession: @escaping Opener = openWithSystem,
+        onRefusal refused: @escaping @Sendable () -> Void = logRefusal
+    ) {
         context = Context(handler)
         self.queue = queue
+        self.openSession = openSession
+        self.refused = refused
         // Retained once and never released, so that no callback can reach a context that is gone (above).
         _ = Unmanaged.passRetained(context)
     }
@@ -95,8 +122,9 @@ final class VolumeEventsSession: Sendable {
     private func open() {
         let context = context
         let queue = queue
+        let openSession = openSession
         let isOpen = session.withLock { session in
-            guard let opened = DASessionCreate(kCFAllocatorDefault) else { return false }
+            guard let opened = openSession() else { return false }
             let pointer = Unmanaged.passUnretained(context).toOpaque()
             // Every disk, so that a share or an image that arrives mounted, and a volume yanked, are seen as well as a
             // mount, an unmount or a rename.
@@ -108,8 +136,8 @@ final class VolumeEventsSession: Sendable {
             return true
         }
         if !isOpen {
-            // Once for the source's life, static text only: the source still reads on its own slots.
-            Self.log.error("DiskArbitration refused a session: volumes are read on their own slots only")
+            // Once for the source's life: a session is opened once, and nothing is registered, so no callback comes.
+            refused()
         }
     }
 

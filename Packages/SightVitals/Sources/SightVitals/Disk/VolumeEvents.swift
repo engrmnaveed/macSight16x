@@ -14,14 +14,24 @@ struct VolumeEvents: Sendable {
     /// The system's: one DiskArbitration session for each watch (`DiskArbitration/DASession.h`,
     /// `DiskArbitration/DiskArbitration.h`). Every session is opened, closed and called back on one utility queue,
     /// which every watch shares, so a call to DiskArbitration never runs on the caller's thread.
-    static let system: VolumeEvents = {
-        let queue = DispatchQueue(label: SightProduct.bundleIdentifierPrefix + ".vitals.volume-events", qos: .utility)
-        return VolumeEvents(watch: { handler in
-            let session = VolumeEventsSession(handler: handler, queue: queue)
+    static let system = sessions(
+        on: DispatchQueue(label: SightProduct.bundleIdentifierPrefix + ".vitals.volume-events", qos: .utility)
+    )
+
+    /// One `VolumeEventsSession` for each watch, on `queue`, opened by `openSession`, which calls `refused` if the
+    /// opening gives none: the system's with the defaults, and for tests a refusal, so that no session with the
+    /// system is opened.
+    static func sessions(
+        on queue: DispatchQueue,
+        opening openSession: @escaping VolumeEventsSession.Opener = VolumeEventsSession.openWithSystem,
+        onRefusal refused: @escaping @Sendable () -> Void = VolumeEventsSession.logRefusal
+    ) -> VolumeEvents {
+        VolumeEvents(watch: { handler in
+            let session = VolumeEventsSession(handler: handler, queue: queue, opening: openSession, onRefusal: refused)
             session.start()
             return { session.stop() }
         })
-    }()
+    }
 
     /// Watches nothing: for sources made in tests, so that a disk mounted on the Mac running them cannot change
     /// what they see.

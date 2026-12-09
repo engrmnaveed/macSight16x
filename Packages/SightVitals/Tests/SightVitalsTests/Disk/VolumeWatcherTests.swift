@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Dispatch
 import SightCore
 @testable import SightVitals
 import Synchronization
@@ -34,11 +35,12 @@ struct VolumeWatcherTests {
         }
     }
 
-    /// A run on the test's clock with a space source that watches `fake` and is not watched itself, so its own reads
-    /// are a minute apart, once its first read and facts read are done and the sampler sleeps until its next slot.
-    static func started(_ volumes: Volumes, _ fake: FakeVolumeEvents) async -> SamplerRun {
+    /// A run on the test's clock with a space source that watches `events` and is not watched itself, so its own
+    /// reads are a minute apart, once its first read and facts read are done and the sampler sleeps until its next
+    /// slot.
+    static func started(_ volumes: Volumes, _ events: VolumeEvents) async -> SamplerRun {
         let clock = ManualClock()
-        let space = DiskSpaceSource(reader: volumes.reader, events: fake.events)
+        let space = DiskSpaceSource(reader: volumes.reader, events: events)
         var run = await SamplerRun.start([space], clock: clock)
         _ = await run.next(2)
         await clock.waitForSleepers(until: [60])
@@ -88,7 +90,7 @@ struct VolumeWatcherTests {
     func `a volume mounted or ejected is in the facts at once and read at the next whole second`(mounted: Bool) async {
         let fake = FakeVolumeEvents()
         let volumes = Volumes(mounted ? [Self.startup] : [Self.startup, Self.archive])
-        var run = await Self.started(volumes, fake)
+        var run = await Self.started(volumes, fake.events)
         let clock = run.clock
         let before = await run.sampler.factAskCount
 
@@ -127,10 +129,30 @@ struct VolumeWatcherTests {
         }
     }
 
-    @Test func `a watch that never calls, quiet or refused, adds no read and no wakeup`() async {
+    /// A watch that never calls: DiskArbitration's stand-in left alone, or a session the system refuses.
+    enum QuietWatch: String, CaseIterable, CustomTestStringConvertible {
+        case quiet
+        case refused
+
+        var testDescription: String {
+            rawValue
+        }
+    }
+
+    @Test(arguments: QuietWatch.allCases)
+    func `a watch that never calls, quiet or refused, adds no read and no wakeup`(watch: QuietWatch) async {
         let fake = FakeVolumeEvents()
-        var run = await Self.started(Volumes([Self.startup]), fake)
+        let queue = DispatchQueue(label: "test.volume-events")
+        let counts = VolumeEventsSessionTests.Counts()
+        let events = switch watch {
+        case .quiet: fake.events
+        case .refused: counts.refusedSessions(on: queue)
+        }
+        var run = await Self.started(Volumes([Self.startup]), events)
         let clock = run.clock
+        // A refused session was opened, and refused, on its queue once the source was first connected.
+        await VolumeEventsSessionTests.drain(queue)
+        #expect(counts.all == (watch == .refused ? [0, 1, 1] : [0, 0, 0]))
         let before = await StormCounts.now(run)
         clock.advance(to: 60)
         guard case let .sampled(sample)? = await run.next(1).first else {
@@ -142,13 +164,14 @@ struct VolumeWatcherTests {
         await clock.waitForSleepers(until: [120])
         // One pass, at the source's own slot, from one minute to the next.
         #expect(await StormCounts.now(run).since(before).passes == 1)
-        #expect(fake.active == 1)
+        #expect(fake.active == (watch == .quiet ? 1 : 0))
+        #expect(counts.all == (watch == .refused ? [0, 1, 1] : [0, 0, 0]))
         await run.stop()
     }
 
     @Test func `a storm of events is read once a second, and wakes the sampler at most once a second`() async {
         let fake = FakeVolumeEvents()
-        var run = await Self.started(Volumes([Self.startup]), fake)
+        var run = await Self.started(Volumes([Self.startup]), fake.events)
         let clock = run.clock
         let before = await StormCounts.now(run)
         let factsBefore = await run.sampler.factAskCount
