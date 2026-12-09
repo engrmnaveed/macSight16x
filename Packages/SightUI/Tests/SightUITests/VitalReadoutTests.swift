@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightUI
+import Testing
+
+/// What a vital shows and says in each state, and what VoiceOver reads for a tile: label, value, trend.
+struct VitalReadoutTests {
+    typealias Fix = VitalsFixture
+
+    private func readout(_ metric: VitalMetric) -> VitalReadout {
+        let scale = SparklineScale.shared(by: [metric.series], unit: metric.unit, in: Fix.window)
+        return VitalReadout(metric: metric, window: Fix.window, scale: scale, formatter: Fix.formatter)
+    }
+
+    // MARK: Values (copy guide §8)
+
+    @Test(arguments: [(0.23, "23%"), (0.61, "61%"), (0.78, "78%")] as [(Double, String)])
+    func `a share is written whole and read as written`(value: Double, expected: String) {
+        let result = readout(Fix.metric(.fraction, Fix.flat(value)))
+        #expect(result.shown == .text(expected))
+        #expect(result.spoken == expected)
+        #expect(result.trend == .steady)
+        #expect(result.spokenWithTrend == "\(expected), steady")
+    }
+
+    @Test func `a rate keeps its number and unit apart and reads the unit in words`() throws {
+        let result = readout(Fix.metric(.bytesPerSecond, Fix.ramp(from: 1_000_000, to: 4_200_000)))
+        let quantity = try #require(Fix.formatter.byteRateQuantity(bytesPerSecond: 4_200_000))
+        #expect(result.shown == .quantity(quantity))
+        #expect(result.spoken == "4.2 megabytes per second")
+        #expect(result.spokenWithTrend == "4.2 megabytes per second, rising")
+    }
+
+    @Test func `a storage size keeps its number and unit apart`() throws {
+        let result = readout(Fix.metric(.bytes, Fix.flat(412_000_000_000)))
+        let quantity = try #require(Fix.formatter.byteSizeQuantity(412_000_000_000))
+        #expect(result.shown == .quantity(quantity))
+        #expect(result.spoken == "412 gigabytes")
+    }
+
+    // MARK: States without a value
+
+    @Test func `not read yet is a block at the value's size, never a zero`() {
+        let result = readout(VitalMetric(unit: .fraction, availability: .notAnsweredYet, series: .empty))
+        #expect(result.shown == .placeholderBlock)
+        #expect(result.spoken == "not read yet")
+        #expect(result.trend == nil)
+        #expect(result.spokenWithTrend == "not read yet")
+    }
+
+    @Test func `unavailable is said in words`() {
+        let result = readout(VitalMetric(unit: .fraction, availability: .unavailable, series: .empty))
+        #expect(result.shown == .word("Not available"))
+        #expect(result.spoken == "not available on this Mac")
+        #expect(result.trend == nil)
+    }
+
+    @Test func `inside a gap there is no reading, and no trend`() {
+        let series = VitalSeries(points: (0 ... 40).map { Fix.point(TimeInterval($0), 0.23) }, gaps: [Fix.gap(45, 60)])
+        let result = readout(Fix.metric(.fraction, series))
+        #expect(result.shown == .word("No reading"))
+        #expect(result.spoken == "no reading right now")
+        #expect(result.trend == nil)
+    }
+
+    @Test(arguments: [
+        (VitalUnit.fraction, -0.1), (.fraction, .nan), (.bytesPerSecond, -1), (.bytesPerSecond, .infinity),
+        (.bytes, -5), (.bytes, 1e30),
+    ] as [(VitalUnit, Double)])
+    func `a value that cannot be right shows the dash and is read as no valid reading`(unit: VitalUnit, value: Double) {
+        let result = readout(Fix.metric(unit, VitalSeries(points: [Fix.point(59, value)])))
+        #expect(result.shown == .word(SightFormatter.placeholder))
+        #expect(result.spoken == "no valid reading")
+        #expect(result.trend == nil)
+    }
+
+    @Test func `too few readings for a trend is said`() {
+        let result = readout(Fix.metric(.fraction, VitalSeries(points: [Fix.point(59, 0.23)])))
+        #expect(result.spokenWithTrend == "23%, no trend yet")
+    }
+
+    // MARK: Tiles
+
+    private func accessibility(_ tile: GlanceVitalsTile) -> (label: String, value: String) {
+        tile.accessibility(in: Fix.window, formatter: Fix.formatter)
+    }
+
+    @Test func `a tile reads as label, then value and trend`() {
+        let cpu = GlanceVitalsTile(kind: .cpu, content: .single(Fix.metric(.fraction, Fix.ramp(from: 0.4, to: 0.23))))
+        let result = accessibility(cpu)
+        #expect(result.label == "CPU")
+        #expect(result.value == "23%, falling")
+    }
+
+    @Test func `the network tile reads received, then sent, each with its trend`() {
+        let tile = GlanceVitalsTile(kind: .network, content: .receivedAndSent(
+            received: Fix.metric(.bytesPerSecond, Fix.ramp(from: 1_000_000, to: 4_200_000)),
+            sent: Fix.metric(.bytesPerSecond, Fix.flat(310_000))
+        ))
+        let result = accessibility(tile)
+        #expect(result.label == "Network")
+        #expect(result.value == """
+        Received, 4.2 megabytes per second, rising. Sent, 310 kilobytes per second, steady.
+        """)
+    }
+
+    @Test func `the network tile says a shared state once`() {
+        let waiting = VitalMetric(unit: .bytesPerSecond, availability: .notAnsweredYet, series: .empty)
+        let tile = GlanceVitalsTile(kind: .network, content: .receivedAndSent(received: waiting, sent: waiting))
+        #expect(accessibility(tile).value == "not read yet")
+    }
+
+    @Test func `the network tile names each rate when only one is missing`() {
+        let tile = GlanceVitalsTile(kind: .network, content: .receivedAndSent(
+            received: Fix.metric(.bytesPerSecond, Fix.flat(4_200_000)),
+            sent: Fix.metric(.bytesPerSecond, VitalSeries(points: [Fix.point(58, 310_000), Fix.unknown(59)]))
+        ))
+        #expect(accessibility(tile).value == """
+        Received, 4.2 megabytes per second, steady. Sent, no reading right now.
+        """)
+    }
+
+    @Test func `received and sent share one scale, the larger peak's`() {
+        let tile = GlanceVitalsTile(kind: .network, content: .receivedAndSent(
+            received: Fix.metric(.bytesPerSecond, Fix.flat(4_200_000)),
+            sent: Fix.metric(.bytesPerSecond, Fix.flat(310_000))
+        ))
+        #expect(tile.scale(in: Fix.window).top == 4_200_000)
+    }
+
+    @Test(arguments: [
+        (GlanceVitalsTile.Kind.cpu, "CPU"), (.memory, "Memory"), (.network, "Network"), (.battery, "Battery"),
+        (.disk, "Disk"),
+    ] as [(GlanceVitalsTile.Kind, String)])
+    func `each tile has the label of the frame`(kind: GlanceVitalsTile.Kind, label: String) {
+        #expect(kind.label == label)
+    }
+}
