@@ -3,7 +3,8 @@
 import SightCore
 import SwiftUI
 
-/// The vitals strip of Glance (A3 §2): four equal tiles on `surface-1`, a hairline between them.
+/// The vitals strip of Glance (A3 §2): up to four tiles in equal columns on `surface-1`, a hairline between them.
+/// Fewer tiles share the width: there is no empty column.
 ///
 /// A tile is a button only when there is somewhere for it to go: the metric dropdowns arrive with M1-12. Until then
 /// a tile is one VoiceOver element that reads its label, then its value and trend.
@@ -25,8 +26,9 @@ public struct GlanceVitalsStrip: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            ForEach(0 ..< GlanceVitalsModel.maximumTiles, id: \.self) { index in
-                column(index)
+            ForEach(tiles.indices, id: \.self) { index in
+                let tile = tiles[index]
+                GlanceVitalsTileView(tile: tile, index: index, window: window, action: action(for: tile.kind))
                     .frame(maxWidth: .infinity)
                     .frame(height: GlanceLayout.stripHeight, alignment: .top)
                     .padding(.leading, index == 0 ? 0 : HairlineDivider.width)
@@ -40,17 +42,6 @@ public struct GlanceVitalsStrip: View {
         }
         .frame(height: GlanceLayout.stripHeight)
         .background(SightColor.surface1)
-    }
-
-    /// The tile in a column, or nothing when there are fewer tiles than columns: the columns stay equal.
-    @ViewBuilder
-    private func column(_ index: Int) -> some View {
-        if index < tiles.count {
-            let tile = tiles[index]
-            GlanceVitalsTileView(tile: tile, index: index, window: window, action: action(for: tile.kind))
-        } else {
-            Color.clear
-        }
     }
 
     private func action(for kind: GlanceVitalsTile.Kind) -> (@MainActor () -> Void)? {

@@ -8,8 +8,9 @@ import Testing
 /// Glance's vitals regions laid out against the numbers of the frames A3 and A5 (`docs/design/handoff`).
 ///
 /// From the spec and frames: the popover is 360 wide with a 6 pt rim, so the content is 348; the header is 56, the
-/// strip 76, the footer 44, with 1 pt lines between them; a tile is a quarter of the strip with a 1 pt line on its
-/// left (not the first). Inside a tile, from the tokens: 8 around (`space-2`; the frame's CSS had 10 across, off
+/// strip 76, the footer 44, with 1 pt lines between them; a tile is an equal share of the strip (a quarter, with four)
+/// with a 1 pt line on its left (not the first). Inside a tile, from the tokens: 8 around (`space-2`; the frame's CSS
+/// had 10 across, off
 /// the scale), a 12 pt label, 2, a 26 pt value, 2, a 16 pt sparkline. The network tile has its two 16 pt rates as
 /// one block, then 2 and a 12 pt sparkline, which fills the strip exactly. Sizes the frame fixes are checked to half
 /// a point; sizes text sets, to a point. Font rendering does not move these, so they hold on any Mac and in CI.
@@ -23,13 +24,14 @@ struct GlanceGeometryTests {
         expectRect(rects, "header.meter", left: 12, top: 12, width: 32, height: 32)
         expectRect(rects, "header.status", left: 56, width: 280)
         expectRect(rects, "strip", left: 0, top: 57, width: 348, height: 76)
-        // The first-run block keeps the frame's 124 pt: 16 + 18 + 2 + 28 + 16 + 28 + 16.
-        expectRect(rects, "middle", left: 0, top: 134, width: 348, height: 124, tolerance: 1)
-        expectRect(rects, "card.turnOn", left: 12, top: 214, height: 28, tolerance: 1)
-        expectRect(rects, "footer", left: 0, top: 259, width: 348, height: 44, tolerance: 1)
-        expectRect(rects, "footer.openApp", top: 267, height: 28, right: 340, tolerance: 1)
+        // The first-run block: 16 + 18 + 4 + 28 + 12 + 28 + 16 = 122, the frame's off-scale 6 pt gaps taken to the
+        // scale steps beside them (the frame's block is 124).
+        expectRect(rects, "middle", left: 0, top: 134, width: 348, height: 122, tolerance: 1)
+        expectRect(rects, "card.turnOn", left: 12, top: 212, height: 28, tolerance: 1)
+        expectRect(rects, "footer", left: 0, top: 257, width: 348, height: 44, tolerance: 1)
+        expectRect(rects, "footer.openApp", top: 265, height: 28, right: 340, tolerance: 1)
         #expect(rects["footer.pauseAgents"] == nil, "M1 shows no Pause agents")
-        #expect(FrameCheck.size(of: GlancePreviewContent.firstRun(), scheme: scheme) == CGSize(width: 348, height: 303))
+        #expect(FrameCheck.size(of: GlancePreviewContent.firstRun(), scheme: scheme) == CGSize(width: 348, height: 301))
     }
 
     @Test func `the strip has four equal tiles, and nothing runs past a tile`() {
@@ -66,14 +68,37 @@ struct GlanceGeometryTests {
         #expect(rects["footer.pauseAgents"] == nil)
     }
 
+    /// The actors are M2's: without a middle region, header, strip and footer meet, with one line between each.
+    @Test func `with nothing in the middle, the strip meets the footer`() {
+        let rects = FrameCheck.rects(of: GlancePreviewContent.calm())
+        #expect(rects["middle"] == nil)
+        expectRect(rects, "footer", left: 0, top: 134, width: 348, height: 44)
+        #expect(FrameCheck.size(of: GlancePreviewContent.calm()) == CGSize(width: 348, height: 178))
+    }
+
+    /// Three tiles share the strip in three equal columns, each with its 1 pt line inside: no empty fourth column.
+    @Test func `fewer tiles share the strip equally`() {
+        let model = GlanceVitalsModel(
+            status: GlanceSamples.firstRunStatus,
+            meter: GlanceSamples.firstRunMeter,
+            tiles: Array(GlanceSamples.tiles.prefix(3)),
+            now: GlanceSamples.now
+        )
+        let rects = FrameCheck.rects(of: GlanceVitalsView(model: model, onOpenApp: {}, accessory: { EmptyView() }))
+        for index in 0 ..< 3 {
+            expectRect(rects, "tile.\(index)", left: 116 * CGFloat(index), top: 57, width: 116, height: 76)
+        }
+        #expect(rects["tile.3"] == nil)
+        expectRect(rects, "tile.2.sparkline", left: 241, width: 99, height: 12)
+    }
+
     /// The mode control and "Pause agents" are M3's; the view only has their places (A3).
     @Test func `the control slots take A3's places when they are filled`() {
         let view = GlanceVitalsView(
             model: GlanceSamples.calm,
             onPauseAgents: {},
             onOpenApp: {},
-            accessory: { Color.clear.frame(width: 64, height: 28).frameProbe("test.accessory") },
-            middle: { EmptyView() }
+            accessory: { Color.clear.frame(width: 64, height: 28).frameProbe("test.accessory") }
         )
         let rects = FrameCheck.rects(of: view)
         expectRect(rects, "test.accessory", top: 14, width: 64, height: 28, right: 336)
