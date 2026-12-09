@@ -59,6 +59,21 @@ struct SparklineTests {
         #expect(trend(Fix.ramp(from: 300_000, to: 600_000), scale) == .steady) // small beside the peak
     }
 
+    /// Idle noise is not a trend: a fraction on its fixed 0 to 100 percent scale, and a rate on a scale whose top
+    /// is at least `SparklineScale.rateFloor` (100 KB/s), the least span a rate's sparkline has.
+    @Test func `a flat series with noise is steady`() {
+        let wobble = { (second: Int) in Double((second * 7919) % 11) / 10 - 0.5 } // -0.5 to 0.5, no drift
+        let cpu = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 0.23 + 0.06 * wobble($0)) })
+        #expect(trend(cpu) == .steady)
+        let idle = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 2000 + 3000 * wobble($0)) })
+        let idleScale = SparklineScale.shared(by: [idle], unit: .bytesPerSecond, in: Fix.window)
+        #expect(idleScale.top == SparklineScale.rateFloor)
+        #expect(trend(idle, idleScale) == .steady)
+        let busy = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 4_200_000 + 400_000 * wobble($0)) })
+        let busyScale = SparklineScale.shared(by: [busy], unit: .bytesPerSecond, in: Fix.window)
+        #expect(trend(busy, busyScale) == .steady)
+    }
+
     @Test func `with no reading in the first or last third there is no trend yet`() {
         let lateStart = VitalSeries(points: [Fix.point(30, 0.1), Fix.point(59, 0.9)])
         #expect(trend(lateStart) == .notEnoughReadings)

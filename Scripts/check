@@ -121,6 +121,8 @@ for package in Packages/*/; do
     swift test --package-path "$package" >"$test_log" 2>&1
     status=$?
     grep -E 'Test run with' "$test_log" | sed "s/^/$name: /" || echo "$name: no test summary"
+    # A test skipped on purpose says why, such as a frame check on another macOS release.
+    grep -E '^.{0,4}Test .* skipped: ' "$test_log" | sed "s/^/$name: /"
     if [ "$status" -ne 0 ]; then
         grep -E '(^|: )error: |✘' "$test_log" || tail -n 40 "$test_log"
         fail "tests: $name (full log: $test_log)"

@@ -50,13 +50,13 @@ private struct SightButtonBody: View {
 
     @State private var isHovered = false
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.sightIncreasedContrast) private var contrastOverride
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SightRadius.radiusMd, style: .continuous)
         configuration.label
-            .sightType(.body)
-            .fontWeight(.medium)
+            .sightType(.control)
             .lineLimit(1)
             .foregroundStyle(kind == .prominent ? SightColor.surface1 : SightColor.ink)
             .padding(.horizontal, SightSpacing.space3)
@@ -84,7 +84,7 @@ private struct SightButtonBody: View {
         case .prominent: isLit ? SightColor.ink2 : SightColor.ink
         case .plain: SightColor.lineStrong
         // Increase Contrast gives quiet buttons an outline (tokens.json `increaseContrast.rules`).
-        case .quiet: contrast == .increased ? SightColor.lineStrong : .clear
+        case .quiet: increasedContrast(contrastOverride, system: contrast) ? SightColor.lineStrong : .clear
         }
     }
 }

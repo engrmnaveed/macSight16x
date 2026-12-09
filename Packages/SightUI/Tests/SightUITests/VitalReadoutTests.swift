@@ -50,10 +50,36 @@ struct VitalReadoutTests {
         #expect(result.spokenWithTrend == "not read yet")
     }
 
-    @Test func `unavailable is said in words`() {
-        let result = readout(VitalMetric(unit: .fraction, availability: .unavailable, series: .empty))
+    /// An unavailable vital says only the cause the source gave (lead's ruling on M1-11).
+    struct UnavailableCase: Sendable, CustomTestStringConvertible {
+        let reason: VitalUnavailableReason?
+        let spoken: String
+        let help: String?
+
+        var testDescription: String {
+            spoken
+        }
+    }
+
+    @Test(arguments: [
+        UnavailableCase(reason: nil, spoken: "not available", help: nil),
+        UnavailableCase(reason: .notOnThisMac, spoken: "not available on this Mac", help: "Not available on this Mac."),
+        UnavailableCase(
+            reason: .needsMoreAccess,
+            spoken: "not available without more access",
+            help: "Not available without more access."
+        ),
+        UnavailableCase(
+            reason: .notSupportedBySystem,
+            spoken: "not available on this version of macOS",
+            help: "Not available on this version of macOS."
+        ),
+    ])
+    func `unavailable is one word on screen, and its cause only where the source gave one`(case: UnavailableCase) {
+        let result = readout(VitalMetric(unit: .fraction, availability: .unavailable(`case`.reason), series: .empty))
         #expect(result.shown == .word("Unavailable"))
-        #expect(result.spoken == "not available on this Mac")
+        #expect(result.spoken == `case`.spoken)
+        #expect(result.help == `case`.help)
         #expect(result.trend == nil)
     }
 
@@ -132,9 +158,59 @@ struct VitalReadoutTests {
 
     @Test(arguments: [
         (GlanceVitalsTile.Kind.cpu, "CPU"), (.memory, "Memory"), (.network, "Network"), (.battery, "Battery"),
-        (.disk, "Disk"),
+        (.disk, "Disk free"),
     ] as [(GlanceVitalsTile.Kind, String)])
     func `each tile has the label of the frame`(kind: GlanceVitalsTile.Kind, label: String) {
         #expect(kind.label == label)
+    }
+}
+
+/// Tiles write rates in the compact form; VoiceOver reads the exact rate (copy guide §7).
+struct TileRateTests {
+    typealias Fix = VitalsFixture
+
+    private func network(_ received: Double, _ sent: Double) -> GlanceVitalsTile {
+        GlanceVitalsTile(kind: .network, content: .receivedAndSent(
+            received: Fix.metric(.bytesPerSecond, Fix.flat(received)),
+            sent: Fix.metric(.bytesPerSecond, Fix.flat(sent))
+        ))
+    }
+
+    @Test func `under 1 KB/s a tile shows <1 KB/s and zero shows 0 KB/s, while VoiceOver reads the bytes`() {
+        let tile = network(512, 0)
+        let readouts = tile.readouts(in: Fix.window, formatter: Fix.formatter)
+        guard case let .quantity(received) = readouts.first?.shown, case let .quantity(sent) = readouts.last?.shown
+        else {
+            Issue.record("both rates should be quantities")
+            return
+        }
+        #expect(received.text == "<1 KB/s")
+        #expect(sent.text == "0 KB/s")
+        #expect(tile.accessibility(in: Fix.window, formatter: Fix.formatter).value == """
+        Received, 512 bytes per second, steady. Sent, 0 bytes per second, steady.
+        """)
+    }
+
+    @Test func `the disk tile shows free space, and its trend is its line's`() {
+        let falling = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 0.6 - 0.3 * Double($0) / 60) })
+        let tile = GlanceVitalsTile(kind: .disk, content: .valueWithLine(
+            value: Fix.metric(.bytes, Fix.flat(412_000_000_000)),
+            line: Fix.metric(.fraction, falling)
+        ))
+        let accessibility = tile.accessibility(in: Fix.window, formatter: Fix.formatter)
+        #expect(accessibility.label == "Disk free")
+        #expect(accessibility.value == "412 gigabytes, falling")
+        #expect(tile.scale(in: Fix.window) == .fraction)
+    }
+
+    @Test func `a tile's help tag gives the cause only when there is one`() {
+        let unavailable = { (reason: VitalUnavailableReason?) in
+            GlanceVitalsTile(kind: .battery, content: .single(
+                VitalMetric(unit: .fraction, availability: .unavailable(reason), series: .empty)
+            ))
+        }
+        #expect(unavailable(.notOnThisMac)
+            .help(in: Fix.window, formatter: Fix.formatter) == "Not available on this Mac.")
+        #expect(unavailable(nil).help(in: Fix.window, formatter: Fix.formatter) == nil)
     }
 }

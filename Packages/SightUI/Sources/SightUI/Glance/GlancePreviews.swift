@@ -12,22 +12,7 @@ struct GlancePreviewFrame<Content: View>: View {
             .frame(width: GlanceLayout.contentWidth)
             .fixedSize(horizontal: false, vertical: true)
             .coordinateSpace(.named(FrameProbe.space))
-            .environment(\.colorScheme, scheme)
-            .environment(\.sightFormatter, GlanceSamples.formatter)
-    }
-}
-
-/// The mode pill as A3 draws it, standing in for the real control (M3).
-struct GlanceModePillStandIn: View {
-    var body: some View {
-        Button {} label: {
-            HStack(spacing: SightSpacing.space1) {
-                Text(verbatim: "Guard")
-                Image(systemName: "chevron.down")
-                    .imageScale(.small)
-            }
-        }
-        .buttonStyle(.sightPlain)
+            .modifier(FixedRendering(scheme: scheme))
     }
 }
 
@@ -38,13 +23,13 @@ enum GlancePreviewContent {
         GlanceVitalsView(firstRun: GlanceSamples.firstRun, onTurnOn: {}, onOpenApp: {})
     }
 
-    /// A3's vitals regions: the actors' place is left empty (M2).
+    /// A3's vitals regions. The actors' place (M2) is left empty, and the mode control and "Pause agents" (M3) are
+    /// not drawn: nothing in the M1 popover may look like a control that does nothing.
     static func calm() -> some View {
         GlanceVitalsView(
             model: GlanceSamples.calm,
-            onPauseAgents: {},
             onOpenApp: {},
-            accessory: { GlanceModePillStandIn() },
+            accessory: { EmptyView() },
             middle: { Color.clear.frame(height: SightSize.sizeRow2) }
         )
     }

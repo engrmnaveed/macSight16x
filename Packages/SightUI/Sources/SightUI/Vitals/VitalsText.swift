@@ -23,10 +23,10 @@ enum VitalsText {
         bundle: .module,
         comment: "Label of the battery tile in the vitals strip."
     )
-    static let disk = String(
-        localized: "Disk",
+    static let diskFree = String(
+        localized: "Disk free",
         bundle: .module,
-        comment: "Label of the disk tile in the vitals strip, shown on a Mac without a battery."
+        comment: "Label of the tile that shows free disk space, in place of the battery on a Mac without one."
     )
     static let received = String(
         localized: "Received",
@@ -51,11 +51,56 @@ enum VitalsText {
         bundle: .module,
         comment: "Shown in place of a vital this Mac cannot report."
     )
-    static let unavailableSpoken = String(
-        localized: "not available on this Mac",
-        bundle: .module,
-        comment: "VoiceOver: a vital this Mac cannot report."
-    )
+    /// What VoiceOver says for an unavailable vital: only the cause the source gave, or none.
+    static func unavailableSpoken(_ reason: VitalUnavailableReason?) -> String {
+        switch reason {
+        case nil:
+            String(localized: "not available", bundle: .module, comment: "VoiceOver: a vital that cannot be read.")
+        case .notOnThisMac:
+            String(
+                localized: "not available on this Mac",
+                bundle: .module,
+                comment: "VoiceOver: a vital this Mac has no hardware for, such as a battery on a desktop."
+            )
+        case .needsMoreAccess:
+            String(
+                localized: "not available without more access",
+                bundle: .module,
+                comment: "VoiceOver: a vital Sight needs more access to read."
+            )
+        case .notSupportedBySystem:
+            String(
+                localized: "not available on this version of macOS",
+                bundle: .module,
+                comment: "VoiceOver: a vital this version of macOS does not offer."
+            )
+        }
+    }
+
+    /// The help tag of an unavailable vital, when the source gave a cause.
+    static func unavailableHelp(_ reason: VitalUnavailableReason) -> String {
+        switch reason {
+        case .notOnThisMac:
+            String(
+                localized: "Not available on this Mac.",
+                bundle: .module,
+                comment: "Help tag: a vital this Mac has no hardware for."
+            )
+        case .needsMoreAccess:
+            String(
+                localized: "Not available without more access.",
+                bundle: .module,
+                comment: "Help tag: a vital Sight needs more access to read."
+            )
+        case .notSupportedBySystem:
+            String(
+                localized: "Not available on this version of macOS.",
+                bundle: .module,
+                comment: "Help tag: a vital this version of macOS does not offer."
+            )
+        }
+    }
+
     static let noReadingShown = String(
         localized: "No reading",
         bundle: .module,

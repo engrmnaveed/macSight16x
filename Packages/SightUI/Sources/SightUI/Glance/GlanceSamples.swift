@@ -76,6 +76,15 @@ enum GlanceSamples {
         series: VitalSeries(points: [VitalPoint(time: now.addingTimeInterval(-30), reading: .known(412_000_000_000))])
     )
 
+    /// Free space as a share of the disk, 412 GB of 994 GB, read every 30 seconds.
+    static let diskFreeShare = VitalMetric(
+        unit: .fraction,
+        availability: .available,
+        series: VitalSeries(points: [-90.0, -60, -30].map {
+            VitalPoint(time: now.addingTimeInterval($0), reading: .known(412.0 / 994))
+        })
+    )
+
     // MARK: Tiles and models
 
     static let tiles: [GlanceVitalsTile] = [
@@ -147,7 +156,7 @@ enum GlanceSamples {
                     sent: VitalMetric(unit: .bytesPerSecond, availability: .available, series: cut(sent.series))
                 )),
                 GlanceVitalsTile(kind: .battery, content: .single(
-                    VitalMetric(unit: .fraction, availability: .unavailable, series: .empty)
+                    VitalMetric(unit: .fraction, availability: .unavailable(nil), series: .empty)
                 )),
             ],
             now: now
@@ -158,14 +167,12 @@ enum GlanceSamples {
     static let desktop = GlanceVitalsModel(
         status: GlanceStatus(.firstRun),
         meter: firstRunMeter,
-        tiles: Array(tiles.prefix(3)) + [GlanceVitalsTile(kind: .disk, content: .single(diskFree))],
+        tiles: Array(tiles.prefix(3)) + [
+            GlanceVitalsTile(kind: .disk, content: .valueWithLine(value: diskFree, line: diskFreeShare)),
+        ],
         now: now
     )
 
     /// A US English formatter in a fixed time zone, so previews and tests read the same everywhere.
-    static let formatter = SightFormatter(
-        locale: Locale(identifier: "en_US"),
-        calendar: Calendar(identifier: .gregorian),
-        timeZone: TimeZone(identifier: "UTC") ?? .gmt
-    )
+    static let formatter = FixedRendering.formatter
 }
