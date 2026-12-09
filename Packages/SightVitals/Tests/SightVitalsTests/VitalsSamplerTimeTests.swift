@@ -202,7 +202,12 @@ struct VitalsSamplerTimeTests {
         run.clock.advance(to: 5)
         let expected = run.sampled("cpu", at: 5, value: 2)
         #expect(await run.next(1) == [expected])
-        #expect(await second.next() == expected)
+        // The source's first facts read, which finds none, may be published after the second subscriber came.
+        var update = await second.next()
+        while case .factsChanged = update {
+            update = await second.next()
+        }
+        #expect(update == expected)
         await run.stop()
     }
 }

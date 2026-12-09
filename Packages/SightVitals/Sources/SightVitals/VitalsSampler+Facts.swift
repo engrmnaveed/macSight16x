@@ -83,9 +83,14 @@ extension VitalsSampler {
     private func keep(_ result: Result<(any VitalsFacts)?, SampleFailure>, of id: MetricSourceID, ask: Int) -> Bool {
         guard case let .success(facts) = result else { return false }
         guard let facts else {
+            // The source has none, which is news unless it said so before: facts it had are forgotten, and a first
+            // answer takes `facts(_:)` from `notReported` to `notCovered`, so a screen waiting for one has it. A source
+            // with facts is never among those without.
             appliedFactAsk[id] = ask
-            sourcesWithoutFacts.insert(id)
-            dropFacts(of: id)
+            factValues[id] = nil
+            if sourcesWithoutFacts.insert(id).inserted {
+                publish(.factsChanged(id))
+            }
             return true
         }
         guard type(of: facts).source == id else {
@@ -118,11 +123,6 @@ extension VitalsSampler {
     /// back: the source's facts are read again once it is.
     func forgetFacts(ofUnavailable id: MetricSourceID) {
         appliedFactAsk[id] = factAskCount
-        dropFacts(of: id)
-    }
-
-    /// Forgets a source's facts, and says so if it had any.
-    private func dropFacts(of id: MetricSourceID) {
         if factValues.removeValue(forKey: id) != nil {
             publish(.factsChanged(id))
         }
