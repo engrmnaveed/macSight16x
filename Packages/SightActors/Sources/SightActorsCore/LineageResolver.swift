@@ -7,7 +7,8 @@ import SightCore
 ///
 /// The answer depends only on the process, the table, the recognizer and the memory. The resolver reads nothing
 /// from the system, no clock and no files, and logs nothing. It walks at most `depthLimit` parent links and
-/// keeps the chain in fixed storage. A walk cut short by that limit neither reads nor writes the memory.
+/// keeps the chain in fixed storage. Beyond that limit the answer rests on the processes the walk reached
+/// having been resolved before, so processes are best resolved as they appear.
 public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
     /// The most parent links one answer may walk, the hop to a responsible process included.
     public static var depthLimit: Int {
@@ -28,16 +29,36 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
         in table: some ProcessTable,
         memory: inout AttributionMemory
     ) -> Attribution {
-        guard let record = table.process(key) else {
+        guard let record = table.record(key) else {
+            let unread = Responsibility.notReported(.notReported)
             if let kept = memory.recall(key) {
-                return Attribution(process: key, actor: .session(kept), link: .remembered, walkEnd: .notInTable)
+                return Attribution(
+                    process: key,
+                    actor: .session(kept),
+                    link: .remembered,
+                    walkEnd: .notInTable,
+                    responsibility: unread
+                )
             }
-            return Attribution(process: key, actor: .notKnown(.notReported), link: .itself, walkEnd: .notInTable)
+            return Attribution(
+                process: key,
+                actor: .notKnown(.notReported),
+                link: .itself,
+                walkEnd: .notInTable,
+                responsibility: unread
+            )
         }
+        let responsibility = Responsibility(of: record)
 
         let walk = walk(from: record, linkLimit: Self.depthLimit, in: table, memory: &memory)
         if let found = settle(walk, memory: &memory) {
-            return Attribution(process: key, actor: .session(found.root), link: found.link, walkEnd: walk.end)
+            return Attribution(
+                process: key,
+                actor: .session(found.root),
+                link: found.link,
+                walkEnd: walk.end,
+                responsibility: responsibility
+            )
         }
 
         let responsible = responsibleProcess(of: record, after: walk, in: table)
@@ -48,7 +69,13 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
                 let link = found.link == .remembered
                     ? AttributionLink.remembered
                     : .responsibleProcess(responsible.key)
-                return Attribution(process: key, actor: .session(found.root), link: link, walkEnd: walk.end)
+                return Attribution(
+                    process: key,
+                    actor: .session(found.root),
+                    link: link,
+                    walkEnd: walk.end,
+                    responsibility: responsibility
+                )
             }
         }
 
@@ -64,14 +91,17 @@ struct FoundSession {
 
 /// The processes a walk passed through, nearest first, held in fixed storage so the walk does not allocate.
 struct Walk {
-    /// The most parent links a walk follows.
-    static let linkLimit = 32
+    /// Fixed storage for one entry per process on a walk. Its size sets `linkLimit`.
+    typealias Storage<Element> = InlineArray<33, Element>
 
-    /// The processes on the walk, the one it started from first. Holds `linkLimit + 1` keys.
-    var keys: InlineArray<33, ProcessKey>
+    /// The most parent links a walk follows: one fewer than the processes its storage holds.
+    static let linkLimit = Storage<ProcessKey>.count - 1
+
+    /// The processes on the walk, the one it started from first.
+    var keys: Storage<ProcessKey>
 
     /// The accepted agent match for each process on the walk.
-    var matches: InlineArray<33, AgentMatch?>
+    var matches: Storage<AgentMatch?>
 
     /// How many processes the walk passed through.
     var count = 0
@@ -94,13 +124,15 @@ struct Walk {
 }
 
 extension LineageResolver {
-    /// Follows parent links up from a process until a rule ends the walk.
+    /// Follows parent links up from a process until a rule ends the walk, and never past what the walk's
+    /// storage holds.
     func walk(
         from record: ObservedProcess,
         linkLimit: Int,
         in table: some ProcessTable,
         memory: inout AttributionMemory
     ) -> Walk {
+        let linkLimit = min(linkLimit, Walk.linkLimit)
         var walk = Walk(first: record.key)
         var current = record
         while true {
@@ -112,9 +144,11 @@ extension LineageResolver {
                 walk.end = .parentUnknown(current.parent.unknownReason ?? .notReported)
                 return walk
             }
-            // launchd is known by its pid, never by a name. A pid below zero is not a process.
+            // launchd is known by its pid, never by a name. Only launchd itself has pid 0 above it; any other
+            // parent below 2 is not one the walk can follow.
             guard parent.pid > 1 else {
-                walk.end = parent.pid < 0 ? .parentUnknown(.notReported) : .launchd
+                let reachedLaunchd = parent.pid == 1 || (parent.pid == 0 && current.key.pid == 1)
+                walk.end = reachedLaunchd ? .launchd : .parentUnknown(.notReported)
                 return walk
             }
             guard table.started(parent, before: current.key) else {
@@ -125,7 +159,7 @@ extension LineageResolver {
                 walk.end = .depthLimit
                 return walk
             }
-            if let next = table.process(parent) {
+            if let next = table.record(parent) {
                 current = next
                 continue
             }
@@ -141,16 +175,17 @@ extension LineageResolver {
 
     /// Decides each process's session from the top of the walk down, remembering each one, and returns the
     /// session of the process the walk started from.
+    ///
+    /// A walk cut short at the limit uses the memory as any walk does: the topmost process it reached takes
+    /// the session remembered for it, and those below take theirs or their parent's.
     func settle(_ walk: Walk, memory: inout AttributionMemory) -> FoundSession? {
-        // A walk cut short does not use the memory, so its answer does not depend on what was resolved before.
-        let usesMemory = walk.end != .depthLimit
-        var above = usesMemory ? walk.seed.map { FoundSession(root: $0, link: .remembered) } : nil
+        var above = walk.seed.map { FoundSession(root: $0, link: .remembered) }
         var index = walk.count - 1
         while index >= 0 {
             let key = walk.keys[index]
-            let kept = usesMemory ? memory.recall(key) : nil
+            let kept = memory.recall(key)
             let here = Self.decide(key: key, match: walk.matches[index], kept: kept, above: above)
-            if usesMemory, let here {
+            if let here {
                 memory.remember(here.root, for: key)
             }
             above = here
@@ -162,8 +197,10 @@ extension LineageResolver {
     /// One process's session, from its own match, what was remembered for it, and its parent's session.
     ///
     /// A process that runs an agent keeps a remembered session of that agent, joins its parent's session of
-    /// that agent, or else starts its own. Any other process keeps what was remembered for it, or joins its
-    /// parent's session. So only a process's own `exec` into another agent moves it out of a session.
+    /// that agent, or else starts its own, carrying the session it was in or its parent's as the session it
+    /// was started inside. Any other process keeps what was remembered for it, or joins its parent's session.
+    /// So only a process's own `exec` into another agent moves it into a new session, and that session still
+    /// carries the one it left.
     static func decide(
         key: ProcessKey,
         match: AgentMatch?,
@@ -177,7 +214,8 @@ extension LineageResolver {
             if let above, above.root.agent == match.agent {
                 return FoundSession(root: above.root, link: above.link.oneFurther)
             }
-            return FoundSession(root: SessionRoot(process: key, agent: match.agent, rule: match.rule), link: .itself)
+            let root = SessionRoot.started(by: key, agent: match.agent, rule: match.rule, inside: kept ?? above?.root)
+            return FoundSession(root: root, link: .itself)
         }
         if let kept {
             return FoundSession(root: kept, link: link(to: kept, under: above))
@@ -227,7 +265,7 @@ extension LineageResolver {
     ) -> ResponsibleProcess? {
         guard case let .known(key) = record.responsible,
               table.started(key, before: record.key),
-              let responsible = table.process(key)
+              let responsible = table.record(key)
         else { return nil }
         let linkLimit = Self.depthLimit - walk.links - 1
         guard linkLimit >= 0 else { return nil }

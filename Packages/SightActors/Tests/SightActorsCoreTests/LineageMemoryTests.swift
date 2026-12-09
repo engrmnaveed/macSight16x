@@ -71,6 +71,68 @@ struct SameInputSameAnswerTests {
     }
 }
 
+@Suite("When order matters")
+struct OrderLimitsTests {
+    @Test func `with a memory of one, the order of resolving changes what is remembered`() {
+        var tree = Tree()
+        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let curl = tree.add(701, at: 21, parent: agent, .curl)
+        var childFirst = AttributionMemory(capacity: 1)
+        var agentFirst = AttributionMemory(capacity: 1)
+
+        for key in [curl, agent] {
+            _ = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &childFirst)
+        }
+        for key in [agent, curl] {
+            _ = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &agentFirst)
+        }
+
+        #expect(childFirst.entries.keys.first == agent)
+        #expect(agentFirst.entries.keys.first == curl)
+
+        // Once curl exits, only the memory that still holds it can say where it was.
+        tree.remove(curl)
+        #expect(Fixture.resolver.resolve(curl, in: tree.snapshot, memory: &childFirst).session == nil)
+        #expect(Fixture.resolver.resolve(curl, in: tree.snapshot, memory: &agentFirst).session != nil)
+    }
+
+    @Test func `a matching process keeps the session remembered for it over its parent's`() {
+        // A copy of the agent forked by one root, then reported under another root of the same agent.
+        var tree = Tree()
+        let first = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let second = tree.add(710, at: 21, parent: Tree.launchd, .agent)
+        let copy = tree.add(701, at: 22, parent: first, .agent)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(copy, in: tree.snapshot, memory: &memory)
+
+        tree.reparent(copy, to: second)
+        let result = Fixture.resolver.resolve(copy, in: tree.snapshot, memory: &memory)
+
+        #expect(result.actor == Fixture.session(first))
+        #expect(result.link == .remembered)
+    }
+
+    @Test func `a session that reaches a process through its responsible process on memory reads remembered`() {
+        // The worker stays in the agent's session on memory after its shell exits; a helper names it responsible.
+        var tree = Tree()
+        let shell = Fixture.terminalShell(in: &tree)
+        let agent = tree.add(700, at: 20, parent: shell, .agent)
+        let subshell = tree.add(701, at: 21, parent: agent, .posixShell)
+        let worker = tree.add(702, at: 22, parent: subshell, .worker)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(worker, in: tree.snapshot, memory: &memory)
+        tree.remove(subshell)
+        tree.reparent(worker, to: Tree.launchd)
+        let helper = tree.add(703, at: 23, parent: Tree.launchd, .curl, responsible: worker)
+
+        let result = Fixture.resolver.resolve(helper, in: tree.snapshot, memory: &memory)
+
+        #expect(result.actor == Fixture.session(agent))
+        #expect(result.link == .remembered)
+        #expect(result.strength == .remembered)
+    }
+}
+
 /// A recognizer that knows no agent: the registry after a refresh that dropped them all.
 struct NoAgentRecognizer: SessionRootRecognizer {
     func sessionRoot(_: ObservedProcess) -> AgentMatch? {
@@ -122,7 +184,7 @@ struct MemoryAgainstTableTests {
         tree.exec(child, .otherAgent)
         let result = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
 
-        #expect(result.actor == Fixture.session(child, FixtureRecognizer.otherAgent))
+        #expect(result.actor == Fixture.session(child, FixtureRecognizer.otherAgent, inside: [Fixture.outer(agent)]))
         #expect(result.link == .itself)
         #expect(memory.session(of: child)?.agent == FixtureRecognizer.otherAgent)
     }
@@ -179,7 +241,8 @@ struct MemoryAgainstTableTests {
         let root = refreshed.resolve(agent, in: tree.snapshot, memory: &memory)
         let member = refreshed.resolve(child, in: tree.snapshot, memory: &memory)
 
-        #expect(root.actor == Fixture.session(agent, RenamingRecognizer.renamed))
+        // Matched under its new name, it starts a session that carries the one remembered for it.
+        #expect(root.actor == Fixture.session(agent, RenamingRecognizer.renamed, inside: [Fixture.outer(agent)]))
         // The member still holds the session it was found in until the memory is emptied.
         #expect(member.actor == Fixture.session(agent))
         #expect(member.link == .remembered)
@@ -188,29 +251,44 @@ struct MemoryAgainstTableTests {
 
 @Suite("The budget of links")
 struct LinkBudgetTests {
-    @Test func `a walk cut short gives the same answer whatever was remembered, and remembers nothing`() throws {
+    @Test func `shells nested past the limit, each resolved as it starts, stay in the agent's session`() {
+        var tree = Tree()
+        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        var memory = AttributionMemory()
+        var parent = agent
+        for depth in 1 ... 40 {
+            let shell = tree.add(Int32(1000 + depth), at: Int64(30 + depth), parent: parent, .posixShell)
+            let result = Fixture.resolver.resolve(shell, in: tree.snapshot, memory: &memory)
+
+            #expect(result.actor == Fixture.session(agent), "depth \(depth)")
+            if depth > 32 {
+                #expect(result.walkEnd == .depthLimit, "depth \(depth)")
+                #expect(result.strength == .remembered, "depth \(depth)")
+            } else {
+                #expect(result.link == .ancestor(depth: depth), "depth \(depth)")
+            }
+            parent = shell
+        }
+    }
+
+    @Test func `beyond the limit, the answer rests on the ancestors having been resolved before`() throws {
         let fixture = AgentChain(length: 33)
-        let tree = fixture.tree
         let leaf = try #require(fixture.chain.last)
         let nearer = fixture.chain[fixture.chain.count - 2]
-        var leafFirst = AttributionMemory()
-        var nearerFirst = AttributionMemory()
+        var fresh = AttributionMemory()
+        var primed = AttributionMemory()
 
-        let cutFirst = Fixture.resolver.resolve(leaf, in: tree.snapshot, memory: &leafFirst)
-        _ = Fixture.resolver.resolve(nearer, in: tree.snapshot, memory: &leafFirst)
-        _ = Fixture.resolver.resolve(nearer, in: tree.snapshot, memory: &nearerFirst)
-        let cutSecond = Fixture.resolver.resolve(leaf, in: tree.snapshot, memory: &nearerFirst)
+        let unprimed = Fixture.resolver.resolve(leaf, in: fixture.tree.snapshot, memory: &fresh)
+        _ = Fixture.resolver.resolve(nearer, in: fixture.tree.snapshot, memory: &primed)
+        let afterNearer = Fixture.resolver.resolve(leaf, in: fixture.tree.snapshot, memory: &primed)
 
-        #expect(cutFirst == cutSecond)
-        #expect(cutSecond.walkEnd == .depthLimit)
-        #expect(cutSecond.session == nil)
-        #expect(nearerFirst.session(of: nearer) == SessionRoot(
-            process: fixture.agent,
-            agent: FixtureRecognizer.exampleAgent,
-            rule: .codeSignature
-        ))
-        #expect(nearerFirst.session(of: leaf) == nil)
-        #expect(leafFirst.entries == nearerFirst.entries)
+        #expect(unprimed.session == nil)
+        #expect(unprimed.walkEnd == .depthLimit)
+        #expect(unprimed.strength == .incomplete)
+        #expect(afterNearer.actor == Fixture.session(fixture.agent))
+        #expect(afterNearer.walkEnd == .depthLimit)
+        #expect(afterNearer.strength == .remembered)
+        #expect(primed.session(of: leaf) == afterNearer.session)
     }
 
     /// A helper below a chain of `links` shells under launchd, held responsible to an agent app launchd started.

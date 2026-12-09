@@ -16,18 +16,28 @@ public struct Attribution: Sendable, Codable, Hashable {
     /// Why the walk up from the process stopped.
     public let walkEnd: WalkEnd
 
+    /// What the provider reported about the process responsible for this one.
+    public let responsibility: Responsibility
+
     /// Makes an attribution.
-    public init(process: ProcessKey, actor: AttributedActor, link: AttributionLink, walkEnd: WalkEnd) {
+    public init(
+        process: ProcessKey,
+        actor: AttributedActor,
+        link: AttributionLink,
+        walkEnd: WalkEnd,
+        responsibility: Responsibility
+    ) {
         self.process = process
         self.actor = actor
         self.link = link
         self.walkEnd = walkEnd
+        self.responsibility = responsibility
     }
 
     /// How much the answer rests on.
     ///
     /// A session is as strong as its link: what lies above its root does not weaken it. Any other answer is
-    /// only observed when the walk reached `launchd`, since a missing ancestor might have been an agent.
+    /// `incomplete` when `whyIncomplete` gives a reason, and `observed` otherwise.
     public var strength: AttributionStrength {
         switch actor {
         case .notKnown:
@@ -35,7 +45,29 @@ public struct Attribution: Sendable, Codable, Hashable {
         case .session:
             link == .remembered ? .remembered : .observed
         case .app, .system, .program:
-            walkEnd == .launchd ? .observed : .incomplete
+            whyIncomplete == nil ? .observed : .incomplete
+        }
+    }
+
+    /// Why an answer other than a session is `incomplete`, or `nil` if it is not.
+    ///
+    /// An app or a program is incomplete when the walk stopped before `launchd`, since a missing ancestor
+    /// might have been an agent. macOS is also incomplete unless the provider reports that the process is
+    /// responsible for itself: a tool an agent detached would otherwise read as macOS.
+    public var whyIncomplete: Incompleteness? {
+        switch actor {
+        case .notKnown, .session:
+            nil
+        case .app, .program:
+            walkEnd == .launchd ? nil : .walkStopped(walkEnd)
+        case .system:
+            if walkEnd != .launchd {
+                .walkStopped(walkEnd)
+            } else if responsibility != .itself {
+                .mayHaveBeenDetached(responsibility)
+            } else {
+                nil
+            }
         }
     }
 

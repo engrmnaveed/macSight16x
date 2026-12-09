@@ -23,7 +23,6 @@ struct AppBundleTests {
             "/Applications/Example Editor.app"
         ),
         ("/Applications/Example.app/Wrapper/Example.app/Example", "/Applications/Example.app"),
-        ("/Applications//Example Tool.app//Contents/MacOS/Example Tool", "/Applications//Example Tool.app"),
         ("/Users/Shared/Ëxample Tööl.app/Contents/MacOS/Example", "/Users/Shared/Ëxample Tööl.app"),
     ])
     func `a program inside bundles is the outermost one, in whatever letter case`(path: String, bundle: String) {
@@ -43,7 +42,9 @@ struct AppBundleTests {
         "/opt/example/Toolapp/bin/tool",
         // Not an absolute path.
         "Example Tool.app/Contents/MacOS/Example Tool",
-        // A path that climbs or stays put is not a location to name.
+        // A path that climbs, stays put or has an empty component is not a location to name.
+        "/Applications//Example Tool.app/Contents/MacOS/Example Tool",
+        "/Applications/Example Tool.app//Contents/MacOS/Example Tool",
         "/Applications/Example Tool.app/../../opt/example/bin/tool",
         "/Applications/./Example Tool.app/Contents/MacOS/Example Tool",
     ])

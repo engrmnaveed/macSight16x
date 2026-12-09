@@ -11,47 +11,49 @@ extension LineageResolver {
         responsible: ResponsibleProcess?,
         in table: some ProcessTable
     ) -> Attribution {
-        let key = record.key
-        let end = walk.end
+        func answer(_ actor: AttributedActor, _ link: AttributionLink) -> Attribution {
+            Attribution(
+                process: record.key,
+                actor: actor,
+                link: link,
+                walkEnd: walk.end,
+                responsibility: Responsibility(of: record)
+            )
+        }
 
         if let bundle = AppBundle.enclosing(record.executablePath) {
-            return Attribution(process: key, actor: .app(bundlePath: bundle), link: .itself, walkEnd: end)
+            return answer(.app(bundlePath: bundle), .itself)
         }
 
         if let responsible {
             let link = AttributionLink.responsibleProcess(responsible.key)
             if let bundle = AppBundle.enclosing(responsible.record.executablePath) {
-                return Attribution(process: key, actor: .app(bundlePath: bundle), link: link, walkEnd: end)
+                return answer(.app(bundlePath: bundle), link)
             }
             if case let .known(path) = responsible.record.executablePath {
-                return Attribution(process: key, actor: .program(path: path), link: link, walkEnd: end)
+                return answer(.program(path: path), link)
             }
         }
 
         var depth = 1
         while depth < walk.count {
-            if let ancestor = table.process(walk.keys[depth]),
+            if let ancestor = table.record(walk.keys[depth]),
                let bundle = AppBundle.enclosing(ancestor.executablePath)
             {
-                return Attribution(
-                    process: key,
-                    actor: .app(bundlePath: bundle),
-                    link: .ancestor(depth: depth),
-                    walkEnd: end
-                )
+                return answer(.app(bundlePath: bundle), .ancestor(depth: depth))
             }
             depth += 1
         }
 
-        if end == .launchd, isPlatformChain(walk, in: table) {
-            return Attribution(process: key, actor: .system, link: .itself, walkEnd: end)
+        if walk.end == .launchd, isPlatformChain(walk, in: table) {
+            return answer(.system, .itself)
         }
 
         switch record.executablePath {
         case let .known(path):
-            return Attribution(process: key, actor: .program(path: path), link: .itself, walkEnd: end)
+            return answer(.program(path: path), .itself)
         case let .unknown(reason):
-            return Attribution(process: key, actor: .notKnown(reason), link: .itself, walkEnd: end)
+            return answer(.notKnown(reason), .itself)
         }
     }
 
@@ -59,7 +61,7 @@ extension LineageResolver {
     private func isPlatformChain(_ walk: Walk, in table: some ProcessTable) -> Bool {
         var index = 0
         while index < walk.count {
-            guard let record = table.process(walk.keys[index]),
+            guard let record = table.record(walk.keys[index]),
                   case let .known(signing) = record.signing,
                   signing.isPlatformBinary,
                   signing.isValid

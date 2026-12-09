@@ -151,3 +151,44 @@ struct ForgettingOrderTests {
         #expect(filled.memory.evictions == 0)
     }
 }
+
+@Suite("How large the memory must be")
+struct MemoryCapacityTests {
+    @Test func `a memory as large as the live processes, with exited ones forgotten, drops none of them`() {
+        var filled = FilledMemory(capacity: 8, children: 7)
+        // Three children exit and are forgotten; three new ones start.
+        for key in filled.keys.prefix(3) {
+            filled.tree.remove(key)
+            filled.memory.forget(key)
+        }
+        for index in 0 ..< 3 {
+            let key = filled.tree.add(Int32(900 + index), at: Int64(60 + index), parent: filled.agent, .curl)
+            _ = filled.resolve(key)
+        }
+
+        #expect(filled.memory.evictions == 0)
+        #expect(filled.memory.count == 8)
+    }
+
+    @Test func `starting more processes than the capacity can push a chosen one out, and the count says so`() {
+        // A worker the agent left under launchd rests on the memory alone.
+        var tree = Tree()
+        let shell = Fixture.terminalShell(in: &tree)
+        let agent = tree.add(700, at: 20, parent: shell, .agent)
+        let subshell = tree.add(701, at: 21, parent: agent, .posixShell)
+        let worker = tree.add(702, at: 22, parent: subshell, .worker)
+        var memory = AttributionMemory(capacity: 4)
+        _ = Fixture.resolver.resolve(worker, in: tree.snapshot, memory: &memory)
+        tree.remove(subshell)
+        tree.reparent(worker, to: Tree.launchd)
+
+        for index in 0 ..< 4 {
+            let child = tree.add(Int32(800 + index), at: Int64(30 + index), parent: agent, .curl)
+            _ = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
+        }
+        let result = Fixture.resolver.resolve(worker, in: tree.snapshot, memory: &memory)
+
+        #expect(result.session == nil)
+        #expect(memory.evictions > 0)
+    }
+}

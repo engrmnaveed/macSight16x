@@ -25,6 +25,46 @@ struct OrderedTable: ProcessTable {
     }
 }
 
+/// A table with a bug: it finds a record by pid alone, whatever start time is asked.
+struct PidOnlyTable: ProcessTable {
+    var snapshot: ProcessSnapshot
+
+    func process(_ key: ProcessKey) -> ObservedProcess? {
+        snapshot.processes.first { $0.key.pid == key.pid }
+    }
+}
+
+@Suite("A table that answers for another process")
+struct WrongRecordTests {
+    @Test func `a record for another start time on the same pid counts as not found`() {
+        var tree = Tree()
+        let shell = Fixture.terminalShell(in: &tree)
+        tree.add(800, at: 30, parent: shell, .curl)
+        let table = PidOnlyTable(snapshot: tree.snapshot)
+        var memory = AttributionMemory()
+
+        let result = Fixture.resolver.resolve(Tree.key(800, at: 31), in: table, memory: &memory)
+
+        #expect(result.actor == .notKnown(.notReported))
+        #expect(result.walkEnd == .notInTable)
+        #expect(!table.isRunning(Tree.key(800, at: 31)))
+    }
+
+    @Test func `a parent the table answers with a newer process on its pid is gone, not that process`() {
+        // The parent (pid 700, started at 5 s) exited; pid 700 now runs an agent.
+        var tree = Tree()
+        let shell = Fixture.terminalShell(in: &tree)
+        tree.add(700, at: 20, parent: shell, .agent)
+        let child = tree.add(800, at: 30, parent: Tree.key(700, at: 5), .curl)
+        var memory = AttributionMemory()
+
+        let result = Fixture.resolver.resolve(child, in: PidOnlyTable(snapshot: tree.snapshot), memory: &memory)
+
+        #expect(result.session == nil)
+        #expect(result.walkEnd == .parentGone)
+    }
+}
+
 @Suite("A wall clock set back")
 struct WallClockSetBackTests {
     /// An agent runs a shell; then the clock is set back a minute and the shell runs curl. Curl's start time

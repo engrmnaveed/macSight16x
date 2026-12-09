@@ -9,6 +9,11 @@ import SightCore
 /// dropped and counted in `evictions`. Its storage is set aside when it is made and does not grow. Its
 /// owner forgets a process once nothing will ask about it again, and empties the memory when the registry
 /// changes.
+///
+/// The capacity is the owner's choice. A process still running can be dropped, and then read `incomplete`
+/// or lose its session, unless the capacity is at least the system's limit on processes and the owner
+/// forgets processes that have exited. Otherwise software that starts many processes can push a chosen one
+/// out.
 public struct AttributionMemory: Sendable {
     /// How many processes a memory holds unless told otherwise.
     public static let defaultCapacity = 2048
@@ -16,7 +21,8 @@ public struct AttributionMemory: Sendable {
     /// The most processes it holds.
     public let capacity: Int
 
-    /// How many processes it dropped to make room since it was made.
+    /// How many processes it dropped to make room since it was made. Above zero, answers for processes that
+    /// were dropped may have lost their session or read `incomplete`.
     public private(set) var evictions = 0
 
     private var slots: [Slot] = []

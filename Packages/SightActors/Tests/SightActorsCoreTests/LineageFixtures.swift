@@ -66,6 +66,9 @@ struct Program {
     static let otherAgent = team("/opt/example/bin/other-agent", id: "com.example.other-agent", team: "EXAMPLETM2")
     static let agentProxy = team("/opt/example/lib/example-agent-proxy", id: "com.example.agent.proxy")
 
+    /// An ad hoc program at the path the path-recognized agent's rule names.
+    static let pathAgent = adHoc(FixtureRecognizer.pathAgentPath, id: "example-path-agent")
+
     /// Carries the agent's name and path but another signature: what a look-alike would be.
     static let agentLookAlike = adHoc("/opt/example/bin/example-agent", id: "example-agent")
 
@@ -159,6 +162,10 @@ struct FixtureRecognizer: SessionRootRecognizer {
     static let otherAgent = AgentKey(rawValue: "other-agent")
     static let editorAgent = AgentKey(rawValue: "example-editor-agent")
     static let assistant = AgentKey(rawValue: "example-assistant")
+    static let pathAgent = AgentKey(rawValue: "example-path-agent")
+
+    /// Where the agent recognized by its path alone lives: a folder the person can write to.
+    static let pathAgentPath = "/Users/Shared/example/bin/example-path-agent"
 
     private static let known: [String: AgentKey] = [
         "EXAMPLETM1 com.example.agent": exampleAgent,
@@ -168,6 +175,10 @@ struct FixtureRecognizer: SessionRootRecognizer {
     ]
 
     func sessionRoot(_ process: ObservedProcess) -> AgentMatch? {
+        // The weaker kind: a name with a path constraint, which anything at that path satisfies.
+        if case let .known(path) = process.executablePath, path.untrusted == Self.pathAgentPath {
+            return AgentMatch(agent: Self.pathAgent, rule: .executablePath)
+        }
         guard case let .known(signing) = process.signing,
               let team = signing.teamIdentifier,
               signing.isValid,
@@ -287,8 +298,22 @@ enum Fixture {
         return resolver.resolve(key, in: tree.snapshot, memory: &memory)
     }
 
-    static func session(_ root: ProcessKey, _ agent: AgentKey = FixtureRecognizer.exampleAgent) -> AttributedActor {
-        .session(SessionRoot(process: root, agent: agent, rule: .codeSignature))
+    static func session(
+        _ root: ProcessKey,
+        _ agent: AgentKey = FixtureRecognizer.exampleAgent,
+        rule: MatchRule = .codeSignature,
+        inside enclosing: [EnclosingSession] = []
+    ) -> AttributedActor {
+        .session(SessionRoot(process: root, agent: agent, rule: rule, enclosing: enclosing))
+    }
+
+    /// A session another was started inside.
+    static func outer(
+        _ root: ProcessKey,
+        _ agent: AgentKey = FixtureRecognizer.exampleAgent,
+        rule: MatchRule = .codeSignature
+    ) -> EnclosingSession {
+        EnclosingSession(process: root, agent: agent, rule: rule)
     }
 
     static func app(_ bundlePath: String) -> AttributedActor {
