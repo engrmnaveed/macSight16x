@@ -119,8 +119,8 @@ enum GlanceSamples {
         now: now
     )
 
-    /// The strip's states: CPU not read yet, memory inside a gap, network with a gap in the middle of its minute,
-    /// battery unavailable.
+    /// The strip's states, offline: CPU not read yet, memory inside a gap, network with a gap in the middle of its
+    /// minute and nothing moving since (F1, offline: "↓ 0 KB/s", "↑ 0 KB/s"), battery unavailable.
     static let states: GlanceVitalsModel = {
         let window = DateInterval(start: now.addingTimeInterval(-60), end: now)
         let memoryPoints = memory.series.points.filter { $0.time < now.addingTimeInterval(-12) }
@@ -130,10 +130,19 @@ enum GlanceSamples {
             to: window.start.addingTimeInterval(35),
             reason: .notRunning
         )
+        // Live rates until the gap, nothing moving after it.
         let cut = { (series: VitalSeries) in
             VitalSeries(
                 readInterval: series.readInterval,
-                points: series.points.filter { !(midGap.from ... midGap.to.addingTimeInterval(-1)).contains($0.time) },
+                points: series.points.compactMap { point in
+                    if point.time < midGap.from {
+                        return point
+                    }
+                    if point.time < midGap.to {
+                        return nil
+                    }
+                    return VitalPoint(time: point.time, reading: .known(0))
+                },
                 gaps: [midGap]
             )
         }

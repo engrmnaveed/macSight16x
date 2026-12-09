@@ -38,6 +38,18 @@ struct GlanceModelTests {
         """)
     }
 
+    /// F1, offline: the network tile shows nothing moving, not live rates. Being offline is its own flag; the rates
+    /// are the sample's readings.
+    @Test func `the states sample is offline as F1 draws it, with no rates moving`() throws {
+        let model = GlanceSamples.states
+        #expect(model.status.isOffline)
+        let network = try #require(model.tiles.first { $0.kind == .network })
+        let shown = network.readouts(in: model.window, formatter: GlanceSamples.formatter).map(\.shown)
+        let zero = try #require(GlanceSamples.formatter.compactByteRateQuantity(bytesPerSecond: 0))
+        #expect(shown == [.quantity(zero), .quantity(zero)])
+        #expect(zero.text == "0 KB/s")
+    }
+
     @Test func `the calm meter of every mock-up lights one, two, two and three cells`() {
         let picture = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3)
         let lit = (0 ..< 4).map { row in (0 ..< 4).filter { picture.isLit(row: row, column: $0) } }
