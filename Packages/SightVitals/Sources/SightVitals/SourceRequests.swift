@@ -5,9 +5,10 @@ import Synchronization
 /// What one source may ask of the sampler that reads it, between reads.
 ///
 /// The sampler hands a source one of these at the start of every run, through `MetricSource.connect(_:)`. Any thread
-/// may call it, and a call returns at once: it only leaves a note for the sampler. Calls made before the sampler has
-/// acted count as one. Once the run has ended a call does nothing, and the next run hands the source a new value.
-/// Keeping one does not keep the sampler alive.
+/// may call it, a notification handler included, and a call returns at once: it only leaves a note for the sampler,
+/// under a lock, and allocates nothing that grows. Calls made before the sampler has acted count as one, and however
+/// many come, they wake the sampler at most once a second. Once the run has ended a call does nothing, and the next
+/// run hands the source a new value. Keeping one does not keep the sampler alive.
 public struct SourceRequests: Sendable {
     private let source: MetricSourceID
     private let line: SourceRequestLine
@@ -20,50 +21,93 @@ public struct SourceRequests: Sendable {
     /// Says that what this source can tell has changed, so the sampler asks for its capabilities again: a key that
     /// was missing has appeared, or the hardware it reads has come or gone.
     public func capabilitiesChanged() {
-        line.noteCapabilitiesChanged(of: source)
+        line.note(.capabilitiesChanged, of: source)
+    }
+
+    /// Asks for one read outside the source's own schedule, because something it watches has changed: the read is
+    /// made at the next whole second of the run, or as soon after as the source has not been read in that second.
+    /// Does nothing while the source is not read, because it is unavailable or nobody watches a source whose rule
+    /// reads it only then.
+    public func readSoon() {
+        line.note(.readSoon, of: source)
     }
 }
 
-/// The requests the sources of one run have made and the sampler has not acted on yet.
+/// The requests the sources of one run have made and the sampler has not taken yet.
 ///
 /// It holds no reference to the sampler. The sampler reads `arrivals` while it runs and closes the line when the
-/// run ends, after which every call does nothing.
+/// run ends, after which every call does nothing. The line is armed while nothing waits: the first note then yields
+/// an arrival and disarms it. It stays quiet until the sampler arms it again, which the sampler does only once it
+/// has found the line empty, so a storm of notes yields one arrival and is then taken once a second.
 final class SourceRequestLine: Sendable {
+    /// What a source can ask for.
+    enum Request: Sendable {
+        case capabilitiesChanged
+        case readSoon
+    }
+
+    /// What the sources have asked for since the sampler last took the notes.
+    struct Notes: Sendable, Equatable {
+        var capabilitiesChanged: Set<MetricSourceID> = []
+        var readSoon: Set<MetricSourceID> = []
+
+        var isEmpty: Bool {
+            capabilitiesChanged.isEmpty && readSoon.isEmpty
+        }
+    }
+
     private struct State {
         var isOpen = true
-        var capabilitiesChanged: Set<MetricSourceID> = []
+        var isArmed = true
+        var notes = Notes()
     }
 
     private let state = Mutex(State())
     private let arrival: AsyncStream<Void>.Continuation
 
-    /// Yields when a request arrives while none is waiting. However many requests come before the sampler acts,
-    /// at most one arrival waits.
+    /// Yields when a note arrives while the line is armed. However many notes come, at most one arrival waits.
     let arrivals: AsyncStream<Void>
 
     init() {
         (arrivals, arrival) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     }
 
-    /// Notes that a source's capabilities changed. A note already waiting for that source is not doubled.
-    func noteCapabilitiesChanged(of source: MetricSourceID) {
-        let isFirst = state.withLock { state in
+    /// Notes a source's request. A note already waiting for that source is not doubled.
+    func note(_ request: Request, of source: MetricSourceID) {
+        let signals = state.withLock { state in
             guard state.isOpen else { return false }
-            let wasEmpty = state.capabilitiesChanged.isEmpty
-            state.capabilitiesChanged.insert(source)
-            return wasEmpty
+            switch request {
+            case .capabilitiesChanged: state.notes.capabilitiesChanged.insert(source)
+            case .readSoon: state.notes.readSoon.insert(source)
+            }
+            guard state.isArmed else { return false }
+            state.isArmed = false
+            return true
         }
-        if isFirst {
+        if signals {
             arrival.yield()
         }
     }
 
-    /// Takes the sources whose capabilities changed since the last call.
-    func takeCapabilitiesChanged() -> Set<MetricSourceID> {
+    /// Takes the notes made since the last call.
+    func take() -> Notes {
         state.withLock { state in
-            let taken = state.capabilitiesChanged
-            state.capabilitiesChanged = []
+            let taken = state.notes
+            state.notes = Notes()
             return taken
+        }
+    }
+
+    /// Lets the next note yield an arrival. If notes came since the last take, it yields one at once instead.
+    func arm() {
+        let signals = state.withLock { state in
+            guard state.isOpen else { return false }
+            guard state.notes.isEmpty else { return true }
+            state.isArmed = true
+            return false
+        }
+        if signals {
+            arrival.yield()
         }
     }
 
@@ -71,7 +115,7 @@ final class SourceRequestLine: Sendable {
     func close() {
         state.withLock { state in
             state.isOpen = false
-            state.capabilitiesChanged = []
+            state.notes = Notes()
         }
         arrival.finish()
     }

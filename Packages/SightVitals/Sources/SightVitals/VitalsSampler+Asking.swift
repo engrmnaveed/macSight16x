@@ -15,6 +15,8 @@ extension VitalsSampler {
     func beginAsking() -> SourceRequestLine {
         let line = SourceRequestLine()
         requestLine = line
+        requestCheck = nil
+        requestsTakenIn = nil
         connected = []
         capabilityAsks = CapabilityAsks()
         askEverySource()
@@ -26,6 +28,7 @@ extension VitalsSampler {
     func stopAsking() {
         requestLine?.close()
         requestLine = nil
+        requestCheck = nil
         let waiting = answerWaiters.values.map(\.continuation)
         answerWaiters = [:]
         for continuation in waiting {
@@ -82,15 +85,50 @@ extension VitalsSampler {
         wakeIfSooner()
     }
 
-    /// Acts on the sources' requests as they arrive, until the run is cancelled or its line is closed.
+    /// Acts on the sources' requests as they arrive, until the run is cancelled or its line is closed. A read asked
+    /// for now is made at the next whole second. If the notes were already taken once in this second, they are left
+    /// for the pass at the next second, and the line stays quiet: notes are taken at most once a second.
     func serveRequests(on line: SourceRequestLine) async {
         for await _ in line.arrivals {
-            let changed = line.takeCapabilitiesChanged()
-            for id in order where changed.contains(id) {
-                capabilityAsks.want(id)
+            guard let now = elapsed() else { continue }
+            arrivalsServed += 1
+            let second = now.components.seconds
+            if requestsTakenIn == second {
+                requestCheck = second + 1
+            } else {
+                takeRequests(at: now, readFrom: second + 1)
             }
             wakeIfSooner()
         }
+    }
+
+    /// At a pass of the run loop: takes the notes the line has kept quiet about, once their second has come. A read
+    /// asked for in them is made in this pass, at the whole second the pass is for.
+    func takeRequestsIfDue(at now: Duration) {
+        guard let check = requestCheck, check <= now.components.seconds else { return }
+        takeRequests(at: now, readFrom: now.components.seconds)
+    }
+
+    /// Takes the sources' notes and acts on them. While notes keep coming, the line stays quiet and the run loop
+    /// takes them at the next whole second; once a take finds none, the line is armed again, so the next note wakes
+    /// the sampler. Either way the sampler wakes for them at most once a second.
+    private func takeRequests(at now: Duration, readFrom second: Int64) {
+        guard let line = requestLine else { return }
+        requestsTakenIn = now.components.seconds
+        requestTakes += 1
+        let notes = line.take()
+        guard !notes.isEmpty else {
+            requestCheck = nil
+            line.arm()
+            return
+        }
+        for id in order where notes.capabilitiesChanged.contains(id) {
+            capabilityAsks.want(id)
+        }
+        for id in order where notes.readSoon.contains(id) {
+            schedule.readSoon(id, from: second)
+        }
+        requestCheck = now.components.seconds + 1
     }
 
     // MARK: - At any time

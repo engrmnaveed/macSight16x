@@ -20,15 +20,46 @@ struct SourceRequestsTests {
 
         var arrivals = line.arrivals.makeAsyncIterator()
         #expect(await arrivals.next() != nil)
-        #expect(line.takeCapabilitiesChanged() == [Self.battery, Self.power])
-        #expect(line.takeCapabilitiesChanged().isEmpty)
+        #expect(line.take().capabilitiesChanged == [Self.battery, Self.power])
+        #expect(line.take().capabilitiesChanged.isEmpty)
 
-        // A later call is a new arrival; the thousand before it left only the one.
+        // Once the sampler has found the line empty and armed it, a later call is a new arrival; the thousand
+        // before it left only the one.
+        line.arm()
         battery.capabilitiesChanged()
         #expect(await arrivals.next() != nil)
-        #expect(line.takeCapabilitiesChanged() == [Self.battery])
+        #expect(line.take().capabilitiesChanged == [Self.battery])
         line.close()
         #expect(await arrivals.next() == nil)
+    }
+
+    @Test func `while notes keep coming the line stays quiet, and arming it with notes waiting signals`() async {
+        let line = SourceRequestLine()
+        let battery = SourceRequests(of: Self.battery, on: line)
+        let power = SourceRequests(of: Self.power, on: line)
+        var arrivals = line.arrivals.makeAsyncIterator()
+        battery.readSoon()
+        #expect(await arrivals.next() != nil)
+        #expect(line.take() == .init(readSoon: [Self.battery]))
+
+        // Not armed again: notes are kept, and no arrival waits for them.
+        for _ in 0 ..< 1000 {
+            battery.readSoon()
+            power.capabilitiesChanged()
+        }
+        line.close()
+        #expect(await arrivals.next() == nil)
+
+        let quiet = SourceRequestLine()
+        var quietArrivals = quiet.arrivals.makeAsyncIterator()
+        SourceRequests(of: Self.power, on: quiet).readSoon()
+        #expect(await quietArrivals.next() != nil)
+        SourceRequests(of: Self.power, on: quiet).capabilitiesChanged()
+        // Arming the line while a note waits yields an arrival at once, so the note is not left behind.
+        quiet.arm()
+        #expect(await quietArrivals.next() != nil)
+        #expect(quiet.take() == .init(capabilitiesChanged: [Self.power], readSoon: [Self.power]))
+        quiet.close()
     }
 
     @Test func `calls from many threads at once lose nothing`() async {
@@ -43,7 +74,7 @@ struct SourceRequestsTests {
                 }
             }
         }
-        #expect(line.takeCapabilitiesChanged() == [Self.battery, Self.power])
+        #expect(line.take().capabilitiesChanged == [Self.battery, Self.power])
     }
 
     @Test func `once the line is closed a call does nothing`() async {
@@ -52,9 +83,9 @@ struct SourceRequestsTests {
         requests.capabilitiesChanged()
         line.close()
         // What was waiting is gone with the run, and nothing more is taken.
-        #expect(line.takeCapabilitiesChanged().isEmpty)
+        #expect(line.take().capabilitiesChanged.isEmpty)
         requests.capabilitiesChanged()
-        #expect(line.takeCapabilitiesChanged().isEmpty)
+        #expect(line.take().capabilitiesChanged.isEmpty)
         var arrivals = line.arrivals.makeAsyncIterator()
         // The arrival that came before the close may still be read; after it the line has ended.
         while await arrivals.next() != nil {}
