@@ -127,7 +127,7 @@ extension VitalsSampler {
         }
         // A source that cannot be read has no facts: they are forgotten, after the table that says why.
         if !capabilities.isAvailable {
-            dropFacts(of: id)
+            forgetFacts(ofUnavailable: id)
         }
     }
 
