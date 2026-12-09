@@ -34,7 +34,7 @@ Names carry no unit: a byte counter is the bare quantity, and its rate adds `.ra
 
 The resource keys are documented on `URLResourceKey` in Apple's Foundation documentation; the Finder figure's meaning is in Apple's article "Checking Volume Storage Capacity". The statistics keys are in the public header `IOKit/storage/IOBlockStorageDriver.h`.
 
-Facts that are not numbers changing over time are read on request: `DiskSpaceSource.volumes()` returns a `DiskVolume` for each volume (its instance, name, and whether it is the startup volume, internal, removable or local), and `DiskIOSource.drives()` returns a `DiskDrive` for each drive (its BSD name, its location from "Physical Interconnect Location" in `IOKit/storage/IOStorageProtocolCharacteristics.h`, and whether it is virtual). Since M1-20 the sampler keeps them as `DiskSpaceFacts` and `DiskIOFacts` (`VitalsProvider.facts(_:)`), with the volumes in the order of their instances' text (the UUID, or where the volume is mounted) and the drives in the order of their BSD names' text, whatever order the system listed them in. Each source says they changed when its read lists a different set of volumes or drives, or a volume renamed, but not the same ones in another order; until the follow-up that watches mounts and drives as they happen, that is at the source's next read. Listing volumes for facts goes through the same off-pool reader as a read.
+Facts that are not numbers changing over time are read on request: `DiskSpaceSource.volumes()` returns a `DiskVolume` for each volume (its instance, name, and whether it is the startup volume, internal, removable or local), and `DiskIOSource.drives()` returns a `DiskDrive` for each drive (its BSD name, its location from "Physical Interconnect Location" in `IOKit/storage/IOStorageProtocolCharacteristics.h`, and whether it is virtual). Since M1-20 the sampler keeps them as `DiskSpaceFacts` and `DiskIOFacts` (`VitalsProvider.facts(_:)`), with the volumes in the order of their instances' text (the UUID, or where the volume is mounted) and the drives in the order of their BSD names' text, whatever order the system listed them in. Each source says they changed when its read lists a different set of volumes or drives, or a volume renamed, but not the same ones in another order. For `disk.space` that is also within a second of a disk or volume event, since M1-21 (§9); `disk.io` notices at its next read. Listing volumes for facts goes through the same off-pool reader as a read.
 
 ## 3. Volumes
 
@@ -200,3 +200,33 @@ ATA drives have their own plug-in (`IOKit/storage/ata/ATASMARTLib.h`, which is i
 | Operations per second, latency, errors | In the same statistics dictionary; VIT-3 does not ask for them. Cheap to add |
 | A machine total of the byte counters | Drops when a drive is detached (§4) |
 | Top consumers by I/O | Per-process figures belong to the per-process sampler (M1-08) |
+
+## 9. Volumes that come and go (M1-21)
+
+`disk.space` asks for a read at the next whole second (`readSoon()`), and for its facts (`factsChanged()`), whenever DiskArbitration says a disk appeared or disappeared, or a volume was mounted, unmounted or renamed. Without it a new volume would wait for the source's next slot: up to ten seconds while watched, a minute otherwise (§1). The facts are read within the second, at once when they were not read earlier in that second, and the read at the next whole second publishes the volume's space.
+
+| Call | Header | Used for |
+|---|---|---|
+| `DASessionCreate`, `DASessionSetDispatchQueue` | `DiskArbitration/DASession.h` | One session for each source, scheduled on a serial utility queue that every session shares; passing no queue unschedules it |
+| `DARegisterDiskAppearedCallback`, `DARegisterDiskDisappearedCallback` | `DiskArbitration/DiskArbitration.h` | Every disk (no match dictionary): a share or an image that arrives already mounted, a volume yanked |
+| `DARegisterDiskDescriptionChangedCallback` | same | Every disk, watching `kDADiskDescriptionVolumePathKey` (mounted, unmounted) and `kDADiskDescriptionVolumeNameKey` (renamed), from `DiskArbitration/DADisk.h` |
+| `DAUnregisterCallback` | same | Each of the three, when the source goes |
+
+**A callback looks at nothing.** It is handed the disk, and for a change the keys that changed; it reads neither, so no description, name, path or identifier of a disk is copied, kept or logged. It calls the run's requests and returns (`VolumeWatcher`, rule 16 in [README.md](README.md)). The source reads the volumes itself, as at any read (§3).
+
+**Start and stop.** The source starts watching the first time the sampler connects it, as battery and power do. Creating the session and registering its callbacks talk to the system's disk arbitration daemon, so they are queued on the session's queue and `connect` never waits for them; every later call to DiskArbitration is made on that queue too, and the callbacks come on it, one at a time. When the source goes, the watch is stopped: the callbacks' context is emptied at once, then the three callbacks are unregistered, the session is unscheduled and released, on its queue.
+
+**The callbacks' context is kept for the life of the process.** DiskArbitration takes it as a bare pointer, and its headers promise nothing about a callback after a session is unregistered or unscheduled. So it is never freed: when the watch stops it is emptied, and a callback that comes late finds nothing and does nothing. What stays is one small object for each session ever made, a lock and an empty slot, a few dozen bytes; the app makes one session, with its one `disk.space` source.
+
+**A storm**, such as thirty disk images mounted at once, is read at most once a second, with the facts read at most once a second, and wakes the sampler at most once a second (`../architecture.md` §6.3). At 6.9 ms of CPU per local volume (§6), a read a second for every second of a storm is the most it can cost.
+
+**A refusal.** `DASessionCreate` returning no session is the only refusal the interface reports; the `DARegister` calls return nothing. It is logged once, in fixed words with nothing observed in them, and the source reads on its own slots, as before M1-21.
+
+**`disk.io` gets no watcher.** It reads every five seconds, or every second while watched, and sees drives come and go itself (§4).
+
+**Tests** use a stand-in for DiskArbitration that they fire by hand (`VolumeWatcherTests`): no session is opened, and nothing is mounted or ejected on the Mac running them. A real session is opened only by the measurement in `../architecture.md` §6.5.
+
+**A platform fact the header does not say.** The header's ready-made sets for watching a volume's path and its name, `kDADiskDescriptionWatchVolumePath` and `kDADiskDescriptionWatchVolumeName`, are empty (a null pointer) until the process has created its first session; after it, each holds the one key above. On macOS 27.2.1, from a throwaway program that created one session and read them. The source builds the same list from the two keys, which `DADisk.h` declares as constants, so it depends on neither the order of creation nor two mutable globals, which Swift 6 does not let code read safely.
+
+**Verify** on the test Mac (`README.md`, "To verify"): which of the three callbacks a disk image, a USB volume and a network share give when mounted, ejected and renamed; that thirty disk images mounted at once cost a read and a wakeup a second at most; and how many callbacks a session gives when it starts, for the disks already there, which the header does not say.
+
