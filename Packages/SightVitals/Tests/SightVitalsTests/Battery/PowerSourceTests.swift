@@ -99,6 +99,18 @@ struct PowerSourceTests {
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))
     }
 
+    @Test func `a first request that could not look does not count, so the missing interface is still reported`(
+    ) async {
+        // No power source information at all, and the run's first request is cancelled before it can look, as one
+        // refused behind a stuck read would be.
+        let source = Self.source(ScriptedPowerSources(nil))
+        await source.connect(SourceRequests(of: PowerMetric.source, on: SourceRequestLine()))
+        let promised = SourceCapabilities(coverage: PowerCoverage.promised, rule: PowerSourcesRead.rule)
+        #expect(await inCancelledTask { await source.capabilities() } == promised)
+        // That table was not seen, so the next request that finds nothing says the interface is missing.
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    }
+
     @Test func `no power source information in every attempt is a missing interface, and reads fail`() async {
         let source = Self.source(ScriptedPowerSources(nil))
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))

@@ -45,7 +45,7 @@ These were settled when the first five sources were reviewed together (`../../de
 **Coverage that changes while running**
 
 14. A source reports its coverage when it is asked, and holds its readings to the table it last reported: a key that appears later is left out until the source has been asked again. A source whose coverage can change keeps the `SourceRequests` the sampler hands it in `connect(_:)` and calls `capabilitiesChanged()` when a read shows more than its table (`../architecture.md` §6.1). It declares `connect(_:)` as `async`. The sampler drops any reading the applied table does not allow, but a source does not lean on that: its own tests still run its readings through `contradictions(in:)`.
-15. What a single look cannot settle is left to the reads. The sampler asks a source whose last read failed for its capabilities every minute, so `capabilities()` must not conclude from one odd look what `sample(context:)` would count as one failed read: no battery in one snapshot once a battery was seen, or no power source information at all once the run has had the source available ([battery.md](battery.md) §1). A run begins for a source when the sampler connects it.
+15. What a single look cannot settle is left to the reads. The sampler asks a source whose last read failed for its capabilities every minute, so `capabilities()` must not conclude from one odd look what `sample(context:)` would count as one failed read: no battery in one snapshot once a battery was seen, or no power source information at all once a request in this run has looked and found the source available ([battery.md](battery.md) §1). A run begins for a source when the sampler connects it.
 
 ## Left out until a decision
 

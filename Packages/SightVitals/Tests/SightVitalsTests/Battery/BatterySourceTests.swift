@@ -179,6 +179,18 @@ struct BatterySourceTests {
         #expect(await source.capabilities() == .unavailable(.interfaceMissing))
     }
 
+    @Test func `a first request that could not look does not count, so the missing interface is still reported`(
+    ) async {
+        // No power source information at all, and the run's first request is cancelled before it can look, as one
+        // refused behind a stuck read would be.
+        let source = Self.source(ScriptedPowerSources(nil))
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: SourceRequestLine()))
+        let promised = SourceCapabilities(coverage: BatteryCoverage.promised, rule: PowerSourcesRead.rule)
+        #expect(await inCancelledTask { await source.capabilities() } == promised)
+        // That table was not seen, so the next request that finds nothing says the interface is missing.
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    }
+
     @Test func `the limit is long enough to outlast a glitch, at least a minute at the fastest rate`() {
         let fastest = PowerSourcesRead.rule.whileWatched * BatterySource.readsWithoutBatteryBeforeGone
         #expect(fastest >= .seconds(60))

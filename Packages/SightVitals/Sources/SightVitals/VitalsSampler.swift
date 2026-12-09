@@ -220,9 +220,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
 
     /// The readings of a source that the capabilities applied now allow, so that nothing recorded or published
     /// contradicts that table, which was published before it: a value for a metric the table says the source cannot
-    /// know is left out,
-    /// and so is `notCovered` for a metric it covers. `nil` when the source is unavailable by now, and nothing of the
-    /// sample is kept. A reading left out is a reason to ask the source again: it is out of step with its table.
+    /// know is left out, and so is `notCovered` for a metric it covers. `nil` when the source is unavailable by now,
+    /// and nothing of the sample is kept. A reading left out is a reason to ask the source again: it is out of step
+    /// with its table.
     private func allowed(_ readings: MetricReadings, of id: MetricSourceID) -> MetricReadings? {
         guard let table = sourceCapabilities[id], table.isAvailable else {
             Self.log.notice("Dropped \(readings.count, privacy: .public) readings: \(id.text) is unavailable")
