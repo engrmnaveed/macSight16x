@@ -58,12 +58,11 @@ final class NetworkPathWatcher: Sendable {
         latestPath.current
     }
 
-    /// What the handler does with each answer of the monitor: it stores the path's state, asks for a read at the
-    /// next whole second, and says the facts may have changed, and nothing more. Of the path it keeps only the status
-    /// and two flags; its interfaces and gateways are never read.
+    /// What the handler does with each answer of the monitor: it stores the path's state, then asks for a read at the
+    /// next whole second and says the facts may have changed, in one note, and nothing more. Of the path it keeps
+    /// only the status and two flags; its interfaces and gateways are never read.
     static func handle(_ state: NetworkPathState?, latest: Latest, requests: WatcherRequests) {
         latest.record(state)
-        requests.readSoon()
-        requests.factsChanged()
+        requests.readSoonWithFacts()
     }
 }

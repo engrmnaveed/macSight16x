@@ -7,8 +7,8 @@ import Synchronization
 /// A source keeps one beside each watcher it owns, hands it every run's requests in `connect(_:)`, and lets the
 /// watcher's handler call it. A call takes the requests under a lock and makes one call on them: it reads nothing,
 /// logs nothing and allocates nothing that grows. Before the first run, and once a run has ended, it does nothing.
-/// A handler may make more than one call for an event, such as a read and a facts read; each is under the bounds of
-/// `SourceRequests`.
+/// A handler makes one call for each event: one whose event may change both a read and the facts asks for both in
+/// one call, which leaves one note, so the sampler never takes the read without the facts.
 final class WatcherRequests: Sendable {
     private let current = Mutex<SourceRequests?>(nil)
 
@@ -27,9 +27,9 @@ final class WatcherRequests: Sendable {
         current.withLock { $0 }?.capabilitiesChanged()
     }
 
-    /// Says that the source's facts may have changed, so the sampler reads them again: for an event that changes
-    /// what a read cannot see, such as an address, or that the next read would see only later.
-    func factsChanged() {
-        current.withLock { $0 }?.factsChanged()
+    /// Asks for a read at the next whole second and says the facts may have changed, in one note that the sampler
+    /// takes whole: for an event that may change what a read sees and what only the facts see, such as an address.
+    func readSoonWithFacts() {
+        current.withLock { $0 }?.readSoonWithFacts()
     }
 }

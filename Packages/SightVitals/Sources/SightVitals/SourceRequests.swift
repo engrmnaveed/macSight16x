@@ -38,6 +38,13 @@ public struct SourceRequests: Sendable {
     public func readSoon() {
         line.note(.readSoon, of: source)
     }
+
+    /// Asks for one read at the next whole second and says that the source's facts may have changed, as one note:
+    /// the sampler takes both in the same pass, never one without the other. For a watcher whose event may change
+    /// what a read sees and the facts both.
+    func readSoonWithFacts() {
+        line.note([.readSoon, .factsChanged], of: source)
+    }
 }
 
 /// The requests the sources of one run have made and the sampler has not taken yet.
@@ -47,11 +54,13 @@ public struct SourceRequests: Sendable {
 /// an arrival and disarms it. It stays quiet until the sampler arms it again, which the sampler does only once it
 /// has found the line empty, so a storm of notes yields one arrival and is then taken once a second.
 final class SourceRequestLine: Sendable {
-    /// What a source can ask for.
-    enum Request: Sendable {
-        case capabilitiesChanged
-        case readSoon
-        case factsChanged
+    /// What a source can ask for: one request, or several noted together.
+    struct Requests: OptionSet, Sendable {
+        let rawValue: UInt8
+
+        static let capabilitiesChanged = Requests(rawValue: 1 << 0)
+        static let readSoon = Requests(rawValue: 1 << 1)
+        static let factsChanged = Requests(rawValue: 1 << 2)
     }
 
     /// What the sources have asked for since the sampler last took the notes.
@@ -81,14 +90,19 @@ final class SourceRequestLine: Sendable {
         (arrivals, arrival) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     }
 
-    /// Notes a source's request. A note already waiting for that source is not doubled.
-    func note(_ request: Request, of source: MetricSourceID) {
+    /// Notes a source's requests, all under one lock, so that a take finds all of them or none. A note already
+    /// waiting for that source is not doubled.
+    func note(_ requests: Requests, of source: MetricSourceID) {
         let signals = state.withLock { state in
-            guard state.isOpen else { return false }
-            switch request {
-            case .capabilitiesChanged: state.notes.capabilitiesChanged.insert(source)
-            case .readSoon: state.notes.readSoon.insert(source)
-            case .factsChanged: state.notes.factsChanged.insert(source)
+            guard state.isOpen, !requests.isEmpty else { return false }
+            if requests.contains(.capabilitiesChanged) {
+                state.notes.capabilitiesChanged.insert(source)
+            }
+            if requests.contains(.readSoon) {
+                state.notes.readSoon.insert(source)
+            }
+            if requests.contains(.factsChanged) {
+                state.notes.factsChanged.insert(source)
             }
             guard state.isArmed else { return false }
             state.isArmed = false
