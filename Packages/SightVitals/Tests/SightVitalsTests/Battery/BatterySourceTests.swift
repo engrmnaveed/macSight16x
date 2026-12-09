@@ -166,6 +166,19 @@ struct BatterySourceTests {
         #expect(await source.capabilities() == .unavailable(.hardwareAbsent))
     }
 
+    @Test func `once this run has had the battery, a request that finds no power sources keeps the last answer`(
+    ) async {
+        let source = Self.source(ScriptedPowerSources(BatteryFixtures.snapshot([BatteryFixtures.full]), nil))
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: SourceRequestLine()))
+        let reported = await source.capabilities()
+        #expect(reported.isAvailable)
+        // From now on no attempt finds any power source information: like one failed read, that proves nothing.
+        #expect(await source.capabilities() == reported)
+        // A new run has had no answer yet, so there the same request says the interface is missing.
+        await source.connect(SourceRequests(of: BatteryMetric.source, on: SourceRequestLine()))
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    }
+
     @Test func `the limit is long enough to outlast a glitch, at least a minute at the fastest rate`() {
         let fastest = PowerSourcesRead.rule.whileWatched * BatterySource.readsWithoutBatteryBeforeGone
         #expect(fastest >= .seconds(60))

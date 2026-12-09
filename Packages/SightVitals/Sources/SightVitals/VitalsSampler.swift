@@ -6,7 +6,8 @@ import SightCore
 /// Reads every vitals source on its schedule and keeps the last hour of what they return.
 ///
 /// Start it with `run()` in a task and stop it by cancelling the task. Everything else can be called at any time,
-/// before, during or after a run. How it schedules is in docs/engineering/architecture.md §6.3.
+/// before, during or after a run; the refresh calls ask only while a run is in progress. How it schedules is in
+/// docs/engineering/architecture.md §6.3.
 ///
 /// The type is spread over four files. This one holds its state, the run loop and what a read's result does.
 /// `VitalsSampler+Asking.swift` asks the sources what they can tell, `VitalsSampler+Running.swift` keeps runs one at
@@ -64,6 +65,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     var requestLine: SourceRequestLine?
     /// The sources that have been handed this run's `SourceRequests`.
     var connected: Set<MetricSourceID> = []
+    /// Callers of the refresh calls, each waiting for the requests it noted: by source, the number of the request.
+    var answerWaiters: [Int: (wanted: [MetricSourceID: Int], continuation: CheckedContinuation<Void, Never>)] = [:]
+    var nextAnswerWaiter = 0
 
     private var attention = VitalsAttention.background
     var schedule = SamplingSchedule()
@@ -145,6 +149,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                     askEverySource()
                 }
             }
+            // Cancelled: nothing more is asked or applied, and callers waiting for answers go on, while the reads and
+            // requests in progress are let to return.
+            stopAsking()
         }
     }
 
@@ -158,14 +165,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         wakeIfSooner()
     }
 
-    /// The next time anything is due, in whole seconds since the run started: a read, or a slow request to a source
-    /// that is unavailable or failing. `nil` when nothing is.
+    /// The next time anything is due, in whole seconds since the run started: a read, a request waiting for its
+    /// second, or a slow request to a source that is unavailable or failing. `nil` when nothing is.
     func nextWake() -> Int64? {
-        switch (schedule.nextWake(), capabilityAsks.nextRecheck()) {
-        case let (read?, ask?): min(read, ask)
-        case let (read?, nil): read
-        case let (nil, ask): ask
-        }
+        [schedule.nextWake(), capabilityAsks.nextStart(), capabilityAsks.nextRecheck()].compactMap(\.self).min()
     }
 
     // MARK: - Steps
@@ -215,8 +218,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         }
     }
 
-    /// The readings of a source that the capabilities applied now allow, so that nothing recorded or published can
-    /// contradict the table subscribers have: a value for a metric the table says the source cannot know is left out,
+    /// The readings of a source that the capabilities applied now allow, so that nothing recorded or published
+    /// contradicts that table, which was published before it: a value for a metric the table says the source cannot
+    /// know is left out,
     /// and so is `notCovered` for a metric it covers. `nil` when the source is unavailable by now, and nothing of the
     /// sample is kept. A reading left out is a reason to ask the source again: it is out of step with its table.
     private func allowed(_ readings: MetricReadings, of id: MetricSourceID) -> MetricReadings? {
@@ -229,10 +233,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             return readings
         }
         let kept = readings.filter { table.allows($0.value, for: $0.key.name) }
-        let dropped = readings.count - kept.count
-        Self.log.notice("Dropped \(dropped, privacy: .public) readings the table of \(id.text) does not allow")
-        if let now = elapsed() {
-            capabilityAsks.wantAfterDrop(id, at: now)
+        // Logged when the drop leads to a request, at most once a minute for each source, not on every read.
+        if let now = elapsed(), capabilityAsks.wantAfterDrop(id, at: now) {
+            let dropped = readings.count - kept.count
+            Self.log.notice("Dropped \(dropped, privacy: .public) readings the table of \(id.text) does not allow")
             wakeIfSooner()
         }
         return kept

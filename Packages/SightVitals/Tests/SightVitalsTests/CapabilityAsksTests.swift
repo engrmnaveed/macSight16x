@@ -16,27 +16,31 @@ struct CapabilityAsksTests {
         }
         asks.want(Self.power)
         #expect(asks.hasDue)
-        #expect(asks.start() == [Self.battery, Self.power])
+        #expect(asks.start(at: .zero) == [Self.battery, Self.power])
         #expect(!asks.hasDue)
-        #expect(asks.start().isEmpty)
+        #expect(asks.start(at: .zero).isEmpty)
     }
 
     @Test func `reasons that come up while a request is under way make exactly one more`() {
         var asks = CapabilityAsks()
-        asks.want(Self.battery)
-        #expect(asks.start() == [Self.battery])
+        let first = asks.want(Self.battery)
+        #expect(first == 1)
+        #expect(asks.start(at: .zero) == [Self.battery])
         #expect(asks.isUnderWay(Self.battery))
 
-        for _ in 0 ..< 1000 {
-            asks.want(Self.battery)
-        }
+        // Every reason that comes up while the first is under way is answered by the second.
+        let following = (0 ..< 1000).map { _ in asks.want(Self.battery) }
+        #expect(Set(following) == [2])
         // Nothing starts while the first is under way: one request to a source at a time.
         #expect(!asks.hasDue)
-        #expect(asks.start().isEmpty)
+        #expect(asks.start(at: .seconds(5)).isEmpty)
 
         asks.finished(Self.battery)
-        #expect(asks.start() == [Self.battery])
+        #expect(asks.hasEnded(1, to: Self.battery))
+        #expect(!asks.hasEnded(2, to: Self.battery))
+        #expect(asks.start(at: .seconds(5)) == [Self.battery])
         asks.finished(Self.battery)
+        #expect(asks.hasEnded(2, to: Self.battery))
         #expect(!asks.isUnderWay(Self.battery))
         #expect(!asks.hasDue)
     }
@@ -50,7 +54,7 @@ struct CapabilityAsksTests {
         asks.recheck(at: .seconds(59))
         #expect(!asks.hasDue)
         asks.recheck(at: .seconds(60))
-        #expect(asks.start() == [Self.battery])
+        #expect(asks.start(at: .seconds(60)) == [Self.battery])
         asks.finished(Self.battery)
         // Once for the minute, however often the run loop passes.
         asks.recheck(at: .milliseconds(60500))
@@ -60,7 +64,7 @@ struct CapabilityAsksTests {
 
         // A late wakeup that skips minutes asks once, not once for each minute that passed.
         asks.recheck(at: .seconds(400))
-        #expect(asks.start() == [Self.battery])
+        #expect(asks.start(at: .seconds(400)) == [Self.battery])
         asks.finished(Self.battery)
         #expect(asks.nextRecheck() == 420)
 
@@ -72,18 +76,42 @@ struct CapabilityAsksTests {
 
     @Test func `a dropped reading is a reason to ask at most once a minute`() {
         var asks = CapabilityAsks()
-        asks.wantAfterDrop(Self.battery, at: .seconds(7))
-        #expect(asks.start() == [Self.battery])
+        let firstDrop = asks.wantAfterDrop(Self.battery, at: .seconds(7))
+        #expect(firstDrop)
+        #expect(asks.start(at: .seconds(7)) == [Self.battery])
         asks.finished(Self.battery)
 
-        for second in 8 ..< 67 {
-            asks.wantAfterDrop(Self.battery, at: .seconds(second))
-        }
+        // Only the drop that leads to a request says so, so the sampler logs once a minute, not on every read.
+        let within = (8 ..< 67).map { asks.wantAfterDrop(Self.battery, at: .seconds($0)) }
+        #expect(!within.contains(true))
         #expect(!asks.hasDue)
-        asks.wantAfterDrop(Self.battery, at: .seconds(67))
-        #expect(asks.start() == [Self.battery])
+        let minuteLater = asks.wantAfterDrop(Self.battery, at: .seconds(67))
+        #expect(minuteLater)
+        #expect(asks.start(at: .seconds(67)) == [Self.battery])
         // Another source's drops are counted apart.
-        asks.wantAfterDrop(Self.power, at: .seconds(67))
-        #expect(asks.start() == [Self.power])
+        let other = asks.wantAfterDrop(Self.power, at: .seconds(67))
+        #expect(other)
+        #expect(asks.start(at: .seconds(67)) == [Self.power])
+    }
+
+    @Test func `a source is asked at most once in any whole second, and the next request waits for the next second`() {
+        var asks = CapabilityAsks()
+        asks.want(Self.battery)
+        #expect(asks.nextStart() == 0)
+        #expect(asks.start(at: .milliseconds(3200)) == [Self.battery])
+        #expect(asks.nextStart() == nil)
+
+        // Asked for again during the request, and again once it has ended, still within the second it started in.
+        asks.want(Self.battery)
+        asks.finished(Self.battery)
+        asks.want(Self.power)
+        #expect(asks.nextStart() == 0)
+        #expect(asks.start(at: .milliseconds(3900)) == [Self.power])
+        // The battery waits for the next second; the power source, asked in this one, waits too if asked again.
+        #expect(asks.nextStart() == 4)
+        asks.finished(Self.power)
+        asks.want(Self.power)
+        #expect(asks.start(at: .milliseconds(3999)).isEmpty)
+        #expect(asks.start(at: .seconds(4)) == [Self.battery, Self.power])
     }
 }

@@ -14,6 +14,10 @@ public actor PowerSource: MetricSource {
     private var latest = LatestCapabilities()
     /// The way to the sampler for the run in progress, to say when an adapter has appeared on a Mac that had none.
     private var requests: SourceRequests?
+    /// Whether this run has had an available answer from the source. From then on, a request that finds no power
+    /// source information in any attempt is, like one failed read, no proof that the interface is missing
+    /// (docs/decisions.md #30 d): the last answer stands, and the sampler asks again at the minute.
+    private var answeredAvailableThisRun = false
 
     /// Makes a source that reads this Mac's power sources.
     public init() {
@@ -25,19 +29,23 @@ public actor PowerSource: MetricSource {
         self.reads = reads
     }
 
-    /// Keeps the way to say that this Mac's coverage changed.
+    /// Keeps the way to say that this Mac's coverage changed. A new run has had no answer yet.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
+        answeredAvailableThisRun = false
     }
 
     /// Reports what this Mac can tell about its power. Unavailable only when the system gave no power source
-    /// information at all in several attempts. A request that could not look, because it was cancelled or because a
+    /// information at all in several attempts, and only before this run has had the source available: after that,
+    /// the last answer stands. A request that could not look, because it was cancelled or because a
     /// read ahead of it is stuck, learns nothing, so it reports again what the source last reported, unavailable
     /// included; only when nothing was ever reported does it report the coverage every Mac gives, and the next read
     /// decides.
     public func capabilities() async -> SourceCapabilities {
         let ask = latest.ask()
         let found: SourceCapabilities = switch await reads.untilAnswered() {
+        case .unanswered where answeredAvailableThisRun:
+            latest.reported ?? .unavailable(.interfaceMissing)
         case .unanswered:
             .unavailable(.interfaceMissing)
         case .interrupted:
@@ -46,6 +54,9 @@ public actor PowerSource: MetricSource {
             SourceCapabilities(coverage: PowerCoverage.coverage(of: snapshot), rule: PowerSourcesRead.rule)
         }
         latest.answer(ask, with: found)
+        if found.isAvailable {
+            answeredAvailableThisRun = true
+        }
         return found
     }
 
