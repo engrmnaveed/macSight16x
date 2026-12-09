@@ -107,12 +107,12 @@ extension VitalsSampler {
         return true
     }
 
-    /// Says whether a source is owed its facts: it is available, and its last facts read in this run did not work, so
-    /// none has worked since the run began or since the last that did. Its facts are then read again on the whole
-    /// minutes of the run, as a struggling source is asked again for its capabilities
-    /// (docs/engineering/architecture.md §6.2), until a read works. A read under way is not counted as owed until it
-    /// ends: a source whose reads return is never woken for at the minute, and one that never returns holds only
-    /// itself.
+    /// Says whether a source is owed its facts: it is available, and its last facts read in this run, since the source
+    /// was last unavailable, did not work, so none has worked since the run began, since the source came back, or
+    /// since the last that did. Its facts are then read again on the whole minutes of the run, as a struggling source
+    /// is asked again for its capabilities (docs/engineering/architecture.md §6.2), until a read works. A read under
+    /// way is not counted as owed until it ends: a source whose reads return is never woken for at the minute, and one
+    /// that never returns holds only itself.
     func updateFactsOwed(_ id: MetricSourceID) {
         let isAvailable = sourceCapabilities[id]?.isAvailable == true
         factAsks.setStruggling(id, isAvailable && factsReadFailed.contains(id))
@@ -120,9 +120,11 @@ extension VitalsSampler {
 
     /// Forgets the facts of a source that is no longer available, and says so if it had any. A facts read under way
     /// now began before the source was lost, so its answer is never applied, even when it comes after the source is
-    /// back: the source's facts are read again once it is.
+    /// back: the source's facts are read again once it is. A read that failed before the loss is forgotten too, so
+    /// the source owes none: the read made when it is back is the one that counts, once it has ended.
     func forgetFacts(ofUnavailable id: MetricSourceID) {
         appliedFactAsk[id] = factAskCount
+        factsReadFailed.remove(id)
         if factValues.removeValue(forKey: id) != nil {
             publish(.factsChanged(id))
         }

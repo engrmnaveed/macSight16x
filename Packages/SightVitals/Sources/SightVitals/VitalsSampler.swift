@@ -82,7 +82,8 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// Which sources' facts are to be read, and which are being read: under the same rules as requests for
     /// capabilities, a source that is owed its facts read again at the minute.
     var factAsks = CapabilityAsks()
-    /// The sources whose last facts read in this run did not work: it failed, or gave another source's facts.
+    /// The sources whose last facts read in this run, since they were last unavailable, did not work: it failed, or
+    /// gave another source's facts.
     var factsReadFailed: Set<MetricSourceID> = []
     /// Each facts read is numbered, so an older answer never replaces a newer one.
     var factAskCount = 0
