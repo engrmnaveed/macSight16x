@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import CoreGraphics
 import Foundation
 import SightCore
 @testable import SightUI
@@ -61,5 +62,33 @@ struct GlanceModelTests {
         )
         #expect(model.window == Fix.window)
         #expect(model.tiles.map(\.kind) == [.cpu, .memory, .network, .battery])
+    }
+}
+
+/// The meter's cells, apart from any drawing (A1): M1-10 draws the menu bar from the same mapping.
+struct MeterCellTests {
+    @Test func `at the menu bar size the cells are 3 pt with 1 pt gaps inside a 0.5 pt inset`() {
+        let cells = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3).cells(multiple: 1)
+        #expect(cells.count == 16)
+        #expect(cells.map(\.rect.minX).prefix(4) == [0.5, 4.5, 8.5, 12.5])
+        #expect(cells.map(\.rect.minY).enumerated().allSatisfy { $1 == 0.5 + CGFloat($0 / 4) * 4 })
+        #expect(cells.allSatisfy { $0.rect.width == 3 && $0.rect.height == 3 })
+        #expect(cells.map(\.rect.maxX).max() == 15.5) // 0.5 inset on the far side of the 16 pt glyph
+    }
+
+    @Test func `at twice the size it is the same glyph, scaled, 32 pt across`() {
+        let small = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3).cells(multiple: 1)
+        let large = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3).cells(multiple: 2)
+        #expect(zip(small, large).allSatisfy { $1.rect == $0.rect.applying(CGAffineTransform(scaleX: 2, y: 2)) })
+        #expect(large.map(\.rect.maxX).max() == 31)
+    }
+
+    @Test func `cells are lit from the left to each row's level, row by row`() {
+        let cells = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3).cells(multiple: 2)
+        let lit = cells.filter(\.isLit).map { [$0.row, $0.column] }
+        #expect(lit == [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1], [3, 0], [3, 1], [3, 2]])
+        #expect(MeterPicture(cpu: 0, memory: 0, network: 0, agents: 0).cells(multiple: 1).allSatisfy { !$0.isLit })
+        let full = MeterPicture(cpu: 4, memory: 4, network: 4, agents: 4).cells(multiple: 1)
+        #expect(full.allSatisfy { $0.isLit })
     }
 }

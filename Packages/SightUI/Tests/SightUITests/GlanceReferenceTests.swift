@@ -3,12 +3,15 @@
 import SwiftUI
 import Testing
 
-/// Glance's vitals regions against reference images, in light and dark. A person checked each reference against
-/// its frame (A3, A5) when it was recorded; see `ReferenceImages`.
+/// Glance's vitals regions against reference images, in light and dark. This guards against change only: a person
+/// compared each reference with its frame (A3, A5) when it was recorded. See `ReferenceImages`.
 @MainActor
 struct GlanceReferenceTests {
-    @Test(arguments: ["glance-first-run", "glance-calm", "glance-states"], [ColorScheme.light, .dark])
-    func `the view matches its reference`(name: String, scheme: ColorScheme) throws {
+    @Test(
+        .enabled(if: ReferenceImages.runs, Comment(rawValue: ReferenceImages.skipReason)),
+        arguments: ["glance-first-run", "glance-calm", "glance-states", "glance-desktop"], [ColorScheme.light, .dark]
+    )
+    func `the view still draws its reference`(name: String, scheme: ColorScheme) throws {
         try ReferenceImages.check(name, scheme: scheme)
     }
 
@@ -17,6 +20,6 @@ struct GlanceReferenceTests {
         let second = try ReferenceImages.render(name: "glance-first-run", scheme: .dark)
         let comparison = Comparison(first, second)
         #expect(comparison.sameSize)
-        #expect(comparison.differing == 0)
+        #expect(comparison.largestDifference == 0)
     }
 }

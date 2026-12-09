@@ -4,7 +4,7 @@ import Foundation
 import SightCore
 
 /// What a metric's number means, which picks how it is written and how its sparkline is scaled.
-public enum VitalUnit: Sendable, Hashable, CaseIterable {
+public enum VitalUnit: String, Sendable, Codable, Hashable, CaseIterable {
     /// A share from 0 to 1, written as a whole percentage ("23%"). Its sparkline runs from 0 to 100 percent.
     case fraction
     /// Bytes per second, in decimal units ("4.2 MB/s"). Its sparkline runs from zero to the window's peak.
@@ -13,12 +13,22 @@ public enum VitalUnit: Sendable, Hashable, CaseIterable {
     case bytes
 }
 
+/// Why a metric cannot be read, when the source says. Views say only the cause they are given.
+public enum VitalUnavailableReason: String, Sendable, Codable, Hashable, CaseIterable {
+    /// This Mac does not have the hardware: no battery on a desktop, no fans.
+    case notOnThisMac
+    /// Reading it needs access Sight does not have, such as the helper.
+    case needsMoreAccess
+    /// This version of macOS does not offer the interface the source reads.
+    case notSupportedBySystem
+}
+
 /// Whether the source behind a metric can read it on this Mac, as its capabilities say.
-public enum VitalAvailability: Sendable, Hashable, CaseIterable {
+public enum VitalAvailability: Sendable, Codable, Hashable {
     /// The source has not said yet what it can read.
     case notAnsweredYet
-    /// The source cannot read on this Mac, or no longer can.
-    case unavailable
+    /// The source cannot read it on this Mac, or no longer can, and why if it says.
+    case unavailable(VitalUnavailableReason?)
     /// The source can read.
     case available
 }
@@ -27,8 +37,8 @@ public enum VitalAvailability: Sendable, Hashable, CaseIterable {
 public enum VitalReadingState: Sendable, Hashable {
     /// Nothing has been read yet.
     case notReadYet
-    /// The metric cannot be read on this Mac.
-    case unavailable
+    /// The metric cannot be read, and why if the source says.
+    case unavailable(VitalUnavailableReason?)
     /// The series is inside a gap (with the gap's reason), or the newest read gave no value (`nil`).
     case noReading(GapReason?)
     /// The newest reading. It may still be a value that cannot be right; the formatter shows that as "—".
@@ -38,7 +48,7 @@ public enum VitalReadingState: Sendable, Hashable {
 /// One metric as a view receives it: its unit, whether its source can read it, and its recent readings.
 ///
 /// Every vitals screen takes this: the Glance strip, the metric dropdowns and the System section.
-public struct VitalMetric: Sendable, Hashable {
+public struct VitalMetric: Sendable, Codable, Hashable {
     /// What the number means.
     public let unit: VitalUnit
 
@@ -59,13 +69,13 @@ public struct VitalMetric: Sendable, Hashable {
     ///
     /// A source that has not answered has read nothing yet. One that is unavailable shows that. Otherwise the
     /// newest point decides, unless a gap started after it: then there is no reading now. A reading the source
-    /// says it cannot cover is shown as unavailable.
+    /// says it cannot cover is shown as unavailable, with no cause given.
     public var state: VitalReadingState {
         switch availability {
         case .notAnsweredYet:
             return .notReadYet
-        case .unavailable:
-            return .unavailable
+        case let .unavailable(reason):
+            return .unavailable(reason)
         case .available:
             if let gap = series.openGap {
                 return .noReading(gap.reason)
@@ -73,7 +83,7 @@ public struct VitalMetric: Sendable, Hashable {
             guard let newest = series.newest else { return .notReadYet }
             switch newest.reading {
             case let .known(value): return .value(value)
-            case .unknown(.notCovered): return .unavailable
+            case .unknown(.notCovered): return .unavailable(nil)
             case .unknown(.notReported): return .noReading(nil)
             }
         }

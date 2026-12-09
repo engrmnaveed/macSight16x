@@ -39,3 +39,32 @@ public struct GlanceVitalsModel: Sendable, Hashable {
         DateInterval(start: now.addingTimeInterval(-Self.sparklineSpan), end: now)
     }
 }
+
+extension GlanceVitalsModel: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case status
+        case meter
+        case tiles
+        case now
+    }
+
+    /// Decodes a model, keeping only the first four tiles as the initializer does.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            status: container.decode(GlanceStatus.self, forKey: .status),
+            meter: container.decode(MeterPicture.self, forKey: .meter),
+            tiles: container.decode([GlanceVitalsTile].self, forKey: .tiles),
+            now: container.decode(Date.self, forKey: .now)
+        )
+    }
+
+    /// Encodes the status, meter, tiles and now.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(status, forKey: .status)
+        try container.encode(meter, forKey: .meter)
+        try container.encode(tiles, forKey: .tiles)
+        try container.encode(now, forKey: .now)
+    }
+}
