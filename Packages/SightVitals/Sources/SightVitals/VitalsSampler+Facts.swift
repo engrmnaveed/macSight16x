@@ -16,12 +16,21 @@ extension VitalsSampler {
     // MARK: - While a run lasts
 
     /// Starts a facts read for each source waiting for one that may be read now, each in its own task of the run, so
-    /// a read that never returns holds only its own source's facts.
+    /// a read that never returns holds only its own source's facts. A source that is not read, because it is
+    /// unavailable, has its facts read only once an answer says it is available again: a request for them ends at
+    /// once.
     func startFactReads(at now: Duration, in group: inout DiscardingTaskGroup) {
         guard let requestLine else { return }
+        var endedUnread = false
+        defer {
+            if endedUnread {
+                resumeAnswered()
+            }
+        }
         for id in factAsks.start(at: now) {
-            guard let source = sources[id] else {
+            guard let source = sources[id], sourceCapabilities[id]?.isAvailable == true else {
                 factAsks.finished(id)
+                endedUnread = true
                 continue
             }
             factAskCount += 1
@@ -42,8 +51,9 @@ extension VitalsSampler {
     }
 
     /// Keeps what a facts read returned, and says so when it changed. Dropped once the run has been stopped, for a
-    /// source that is not available now, and when a newer read was applied already. A read that failed leaves the
-    /// facts the run has: one failed read is no reason to forget them.
+    /// source that is not available now, for a read that began before the source was last unavailable, and when a
+    /// newer read was applied already. A read that failed leaves the facts the run has: one failed read is no reason
+    /// to forget them.
     private func factsAnswered(
         _ id: MetricSourceID,
         ask: Int,
@@ -78,8 +88,16 @@ extension VitalsSampler {
         publish(.factsChanged(id))
     }
 
-    /// Forgets a source's facts, as when it is no longer available, and says so if it had any.
-    func dropFacts(of id: MetricSourceID) {
+    /// Forgets the facts of a source that is no longer available, and says so if it had any. A facts read under way
+    /// now began before the source was lost, so its answer is never applied, even when it comes after the source is
+    /// back: the source's facts are read again once it is.
+    func forgetFacts(ofUnavailable id: MetricSourceID) {
+        appliedFactAsk[id] = factAskCount
+        dropFacts(of: id)
+    }
+
+    /// Forgets a source's facts, and says so if it had any.
+    private func dropFacts(of id: MetricSourceID) {
         if factValues.removeValue(forKey: id) != nil {
             publish(.factsChanged(id))
         }
