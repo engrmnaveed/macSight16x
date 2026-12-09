@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The volumes the disk space source lists, as facts: kept by the sampler, read through `VitalsProvider.facts(_:)`.
-public struct DiskSpaceFacts: VitalsFacts, Sendable, Codable, Equatable {
+public struct DiskSpaceFacts: VitalsFacts, Sendable, Decodable, Equatable {
     /// The disk space source.
     public static var source: MetricSourceID {
         DiskSpaceMetrics.source

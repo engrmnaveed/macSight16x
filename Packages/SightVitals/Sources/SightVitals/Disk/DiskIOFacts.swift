@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The drives the disk I/O source lists, as facts: kept by the sampler, read through `VitalsProvider.facts(_:)`.
-public struct DiskIOFacts: VitalsFacts, Sendable, Codable, Equatable {
+public struct DiskIOFacts: VitalsFacts, Sendable, Decodable, Equatable {
     /// The disk I/O source.
     public static var source: MetricSourceID {
         DiskIOMetrics.source
