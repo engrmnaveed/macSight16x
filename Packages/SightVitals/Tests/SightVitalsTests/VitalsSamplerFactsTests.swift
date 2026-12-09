@@ -28,14 +28,21 @@ struct VitalsSamplerFactsTests {
         }
     }
 
-    /// A watched source with facts, its first answer and read done, and its facts read once.
+    /// A watched source with facts, its first answer and read done, and its facts read once, with every update of the
+    /// start taken. The first read and the first facts read run at the same time, so either can be published first:
+    /// both are waited for, and no update of the start is left for the test to read.
     static func started(with facts: StandInFacts = one) async -> (TableSource, SamplerRun) {
         let clock = ManualClock()
         let source = TableSource("facts", clock: clock)
         await source.set(facts: facts)
         var run = await SamplerRun.start([source], watched: ["facts"], clock: clock)
-        _ = await run.next(2)
-        await Self.until(run.sampler, gives: .known(facts))
+        let first = run.sampled("facts", at: 0, value: 1)
+        var awaited: [VitalsUpdate] = [.capabilitiesChanged("facts", StandIn.coverage()), first, .factsChanged("facts")]
+        while !Task.isCancelled, !awaited.isEmpty, let update = await run.next(1, includingFacts: true).first {
+            #expect(awaited.contains(update))
+            awaited.removeAll { $0 == update }
+        }
+        #expect(await run.sampler.facts(StandInFacts.self) == .known(facts))
         await clock.waitForSleepers(until: [1])
         return (source, run)
     }
@@ -186,11 +193,13 @@ struct VitalsSamplerFactsTests {
         let refresh = BackgroundCall { await sampler.refreshFacts(of: "facts") }
         run.clock.advance(to: 1)
         await Self.until(source, factReads: 2)
+        // The read at one second runs beside the facts read, and is let to end before the source becomes
+        // unavailable: a sample that ended after would be dropped.
+        #expect(await run.next(1, includingFacts: true) == [run.sampled("facts", at: 1, value: 1)])
         await source.set(table: .unavailable(.interfaceMissing))
         await run.sampler.refreshCapabilities(of: "facts")
-        // The read at one second, then the table that says the source is unavailable, then its facts forgotten.
-        let lost = await run.next(3, includingFacts: true)
-        #expect(lost.dropFirst() == [
+        // The table that says the source is unavailable, then its facts forgotten.
+        #expect(await run.next(2, includingFacts: true) == [
             .capabilitiesChanged("facts", .unavailable(.interfaceMissing)),
             .factsChanged("facts"),
         ])
@@ -226,7 +235,10 @@ struct VitalsSamplerFactsTests {
         await source.set(facts: ElsewhereFacts(count: 1))
         let run = await SamplerRun.start([source], watched: ["facts"])
         await Self.until(source, factReads: 1)
-        await run.clock.waitForSleepers(until: [1])
+        // The read is under way from its start until its answer has been dealt with.
+        while !Task.isCancelled, await run.sampler.factAsks.isUnderWay("facts") {
+            await Task.yield()
+        }
         #expect(await run.sampler.factValues.isEmpty)
         #expect(await run.sampler.facts(ElsewhereFacts.self) == .unknown(.notCovered))
         await run.stop()
