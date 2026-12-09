@@ -292,7 +292,7 @@ Measured in M1-01 on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, re
 
 - **A watcher left alone costs nothing that can be measured.** No callback came in a minute, the wakeups were those of the process doing nothing, and the CPU share was that of nothing within its spread: in the second pass all four runs read 0.0002%.
 - **The start costs one burst.** The monitor calls once, as its header says. The session called 30 times within four milliseconds of opening and never after; the header does not say that a new session calls back for the disks already there, and the count depends on the Mac. The burst comes as the source is first connected, so it costs at most one read and one facts read more than the run's first, at its next whole second (§6.3).
-- **What a stopped watch leaves** for the rest of the process is its emptied context, 48 bytes (`malloc_size`); the app makes one. Path watchers made and let go were all released, so their monitors were cancelled.
+- **What a stopped watch leaves** for the rest of the process is its emptied context, 48 bytes (`malloc_size`); the app makes one. That path watchers made and let go are released is checked by the ordinary tests (`NetworkPathWatcherTests`), not by this measurement.
 - To reproduce (about five minutes): `SIGHT_MEASURE=events`, filter `EventWatcherCostTests`, release build.
 
 To reproduce (about ten minutes per pass; `SIGHT_MEASURE_SECONDS` and `SIGHT_MEASURE_METRICS` change the length and the readings per source):
