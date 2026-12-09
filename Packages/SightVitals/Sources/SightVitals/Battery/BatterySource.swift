@@ -24,9 +24,10 @@ public actor BatterySource: MetricSource {
     private var readsWithoutBattery = 0
     /// The way to the sampler for the run in progress, to say when the battery publishes a key it did not before.
     private var requests: SourceRequests?
-    /// Whether this run has had an available answer from the source. From then on, a request that finds no power
-    /// source information in any attempt is, like one failed read, no proof that the interface is missing
-    /// (docs/decisions.md #30 d): the last answer stands, and the sampler asks again at the minute.
+    /// Whether a request in this run has looked at the power sources and found the source available. From then on, a
+    /// request that finds no power source information in any attempt is, like one failed read, no proof that the
+    /// interface is missing (docs/decisions.md #30 d): the last answer stands, and the sampler asks again at the
+    /// minute. A request that could not look does not count, though it may report the source available.
     private var answeredAvailableThisRun = false
 
     /// Makes a source that reads this Mac's power sources.
@@ -46,23 +47,14 @@ public actor BatterySource: MetricSource {
     }
 
     /// Reports what this Mac's battery publishes. Unavailable when it has no battery, or when the system gave no power
-    /// source information at all in several attempts before this run has had the source available: after that, the
-    /// last answer stands. A request that could not look, because it was cancelled or
+    /// source information at all in several attempts before a request in this run has looked and found the source
+    /// available: after that, the last answer stands. A request that could not look, because it was cancelled or
     /// because a read ahead of it is stuck, learns nothing, so it reports again what the source last reported,
     /// unavailable included; only when nothing was ever reported does it report the coverage every battery gives,
     /// and the next read decides. Once a battery was seen, a request that shows none decides nothing either, as one
     /// such read decides nothing: the sampler asks a failing source again every minute, and one odd snapshot at that
     /// moment must not end what the reads would still call a passing glitch.
     public func capabilities() async -> SourceCapabilities {
-        let answer = await look()
-        if answer.isAvailable {
-            answeredAvailableThisRun = true
-        }
-        return answer
-    }
-
-    /// Looks at the power sources for `capabilities()`.
-    private func look() async -> SourceCapabilities {
         let ask = latest.ask()
         switch await reads.untilAnswered() {
         case .unanswered:
@@ -77,17 +69,27 @@ public actor BatterySource: MetricSource {
             latest.answer(ask, with: last)
             return last
         case let .answered(snapshot):
-            guard let battery = snapshot.battery else {
-                guard hasSeenBattery, let last = latest.reported else { return conclude(.hardwareAbsent, ask: ask) }
-                latest.answer(ask, with: last)
-                return last
+            let answer = answer(to: snapshot, ask: ask)
+            // Only a request that looked counts toward having had the source available this run.
+            if answer.isAvailable {
+                answeredAvailableThisRun = true
             }
-            let found = SourceCapabilities(coverage: BatteryCoverage.coverage(of: battery), rule: PowerSourcesRead.rule)
-            if latest.answer(ask, with: found) {
-                sawBattery()
-            }
-            return found
+            return answer
         }
+    }
+
+    /// What a request that looked reports, from the snapshot it saw.
+    private func answer(to snapshot: PowerSourcesSnapshot, ask: Int) -> SourceCapabilities {
+        guard let battery = snapshot.battery else {
+            guard hasSeenBattery, let last = latest.reported else { return conclude(.hardwareAbsent, ask: ask) }
+            latest.answer(ask, with: last)
+            return last
+        }
+        let found = SourceCapabilities(coverage: BatteryCoverage.coverage(of: battery), rule: PowerSourcesRead.rule)
+        if latest.answer(ask, with: found) {
+            sawBattery()
+        }
+        return found
     }
 
     /// Reads every battery metric once.
