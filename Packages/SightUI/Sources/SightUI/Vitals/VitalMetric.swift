@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+
+/// What a metric's number means, which picks how it is written and how its sparkline is scaled.
+public enum VitalUnit: Sendable, Hashable, CaseIterable {
+    /// A share from 0 to 1, written as a whole percentage ("23%"). Its sparkline runs from 0 to 100 percent.
+    case fraction
+    /// Bytes per second, in decimal units ("4.2 MB/s"). Its sparkline runs from zero to the window's peak.
+    case bytesPerSecond
+    /// A storage size in bytes, in decimal units ("412 GB").
+    case bytes
+}
+
+/// Whether the source behind a metric can read it on this Mac, as its capabilities say.
+public enum VitalAvailability: Sendable, Hashable, CaseIterable {
+    /// The source has not said yet what it can read.
+    case notAnsweredYet
+    /// The source cannot read on this Mac, or no longer can.
+    case unavailable
+    /// The source can read.
+    case available
+}
+
+/// What a view shows for a metric now. Derived from the metric; never stored, never a zero by default.
+public enum VitalReadingState: Sendable, Hashable {
+    /// Nothing has been read yet.
+    case notReadYet
+    /// The metric cannot be read on this Mac.
+    case unavailable
+    /// The series is inside a gap (with the gap's reason), or the newest read gave no value (`nil`).
+    case noReading(GapReason?)
+    /// The newest reading. It may still be a value that cannot be right; the formatter shows that as "—".
+    case value(Double)
+}
+
+/// One metric as a view receives it: its unit, whether its source can read it, and its recent readings.
+///
+/// Every vitals screen takes this: the Glance strip, the metric dropdowns and the System section.
+public struct VitalMetric: Sendable, Hashable {
+    /// What the number means.
+    public let unit: VitalUnit
+
+    /// Whether the source can read it.
+    public let availability: VitalAvailability
+
+    /// The recent readings and gaps.
+    public let series: VitalSeries
+
+    /// Makes a metric.
+    public init(unit: VitalUnit, availability: VitalAvailability, series: VitalSeries) {
+        self.unit = unit
+        self.availability = availability
+        self.series = series
+    }
+
+    /// What to show now.
+    ///
+    /// A source that has not answered has read nothing yet. One that is unavailable shows that. Otherwise the
+    /// newest point decides, unless a gap started after it: then there is no reading now. A reading the source
+    /// says it cannot cover is shown as unavailable.
+    public var state: VitalReadingState {
+        switch availability {
+        case .notAnsweredYet:
+            return .notReadYet
+        case .unavailable:
+            return .unavailable
+        case .available:
+            if let gap = series.openGap {
+                return .noReading(gap.reason)
+            }
+            guard let newest = series.newest else { return .notReadYet }
+            switch newest.reading {
+            case let .known(value): return .value(value)
+            case .unknown(.notCovered): return .unavailable
+            case .unknown(.notReported): return .noReading(nil)
+            }
+        }
+    }
+}
