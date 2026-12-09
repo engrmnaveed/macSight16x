@@ -27,7 +27,8 @@ public struct VitalReadout: Sendable, Hashable {
     /// What VoiceOver says for the value, without the trend: "23%", "4.2 megabytes per second", "not read yet".
     public let spoken: String
 
-    /// The trend over the window, for a value that can be right; `nil` otherwise.
+    /// The trend over the window, for a value that can be right with a line to read it from; `nil` otherwise, and
+    /// VoiceOver then says the value alone.
     public let trend: VitalTrend?
 
     /// A sentence that says why there is no value, for the help tag, when the metric gives a cause.
@@ -74,7 +75,10 @@ public struct VitalReadout: Sendable, Hashable {
                 self.init(shown: .invalid, spoken: VitalsText.invalidSpoken)
                 return
             }
-            let trend = VitalTrend(metric: line ?? metric, in: window, scale: scale)
+            // No line in the window (no real reading inside it), no trend: a value held from before it says nothing
+            // about the minute.
+            let drawn = line ?? metric
+            let trend = drawn.lines(in: window).isEmpty ? nil : VitalTrend(metric: drawn, in: window, scale: scale)
             self.init(shown: shown, spoken: spoken, trend: trend)
         }
     }

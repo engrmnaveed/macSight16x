@@ -181,9 +181,18 @@ struct SparklineTests {
         #expect(VitalSeries.holdSlack == 2)
     }
 
-    @Test func `a held line that starts before the window runs flat across it`() {
-        let series = VitalSeries(readInterval: 3600, points: [Fix.point(-30, 0.5)])
-        #expect(geometry(series) == [[CGPoint(x: 0, y: 8), CGPoint(x: 60, y: 8)]])
+    /// Read hourly, a reading fifty minutes old is still the value now, but no reading falls in the minute drawn:
+    /// no line, so no flat line and no trend that no reading supports.
+    @Test func `with no real reading in the window there is no line, however long the interval`() {
+        let hourly = VitalSeries(readInterval: 3600, points: [Fix.point(-2940, 0.5)])
+        #expect(geometry(hourly).isEmpty)
+        let justBefore = VitalSeries(readInterval: 3600, points: [Fix.point(-30, 0.5)])
+        #expect(geometry(justBefore).isEmpty)
+        let scale = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, hourly)], in: Fix.window)
+        #expect(scale.top == 100_000, "a value with no line does not set the top")
+        // One real reading inside the window is enough: the line crosses the edge and is held to now.
+        let oneInside = VitalSeries(readInterval: 30, points: [Fix.point(-25, 0.5), Fix.point(5, 0.5)])
+        #expect(geometry(oneInside) == [[CGPoint(x: 0, y: 8), CGPoint(x: 5, y: 8)]], "5 s is 55 s old: not held")
     }
 
     @Test func `nothing is held across a gap, an unknown reading or a value that cannot be right`() {

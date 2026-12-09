@@ -131,6 +131,25 @@ struct VitalReadoutTests {
         #expect(written == Set((0 ... 100).map { "\($0)%" }))
     }
 
+    /// 2a: a source that stopped ten minutes ago with no gap recorded does not show its last value as current.
+    @Test func `a stale value reads no reading, beside an empty line`() {
+        let stopped = Fix.metric(.fraction, VitalSeries(readInterval: 1, points: [Fix.point(-540, 0.4)]))
+        let result = readout(stopped)
+        #expect(result.shown == .word("No reading"))
+        #expect(result.spoken == "no reading right now")
+        #expect(result.trend == nil)
+        #expect(stopped.lines(in: Fix.window).isEmpty)
+    }
+
+    /// 2b: read hourly, a reading fifty minutes old is the value now, but nothing in the minute says how it moved.
+    @Test func `a value with no reading in the window is said without a trend`() {
+        let hourly = Fix.metric(.fraction, VitalSeries(readInterval: 3600, points: [Fix.point(-2940, 0.41)]))
+        let result = readout(hourly)
+        #expect(result.shown == .text("41%"))
+        #expect(result.trend == nil)
+        #expect(result.spokenWithTrend == "41%")
+    }
+
     @Test func `too few readings for a trend is said`() {
         let result = readout(Fix.metric(.fraction, VitalSeries(readInterval: nil, points: [Fix.point(59, 0.23)])))
         #expect(result.spokenWithTrend == "23%, no trend yet")

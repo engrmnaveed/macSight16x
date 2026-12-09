@@ -52,6 +52,19 @@ struct VitalMetricTests {
         #expect(state(.available, series) == .unavailable(nil), "no cause is given")
     }
 
+    /// A source that stopped without a gap recorded: its value is current only while it is recent, the same limit
+    /// as the line's hold (one read interval plus `VitalSeries.holdSlack`).
+    @Test(arguments: [(25, true), (32, true), (32.5, false), (600, false)] as [(TimeInterval, Bool)])
+    func `a value stands only while it is recent`(age: TimeInterval, current: Bool) {
+        let series = VitalSeries(readInterval: 30, points: [Fix.point(60 - age, 0.4)])
+        #expect(state(.available, series) == (current ? .value(0.4) : .noReading(nil)))
+    }
+
+    @Test func `without an interval there is no limit, and the newest value stands`() {
+        let series = VitalSeries(readInterval: nil, points: [Fix.point(-600, 0.4)])
+        #expect(state(.available, series) == .value(0.4))
+    }
+
     @Test func `a point dated after now is not the value now`() {
         let series = VitalSeries(readInterval: nil, points: [Fix.point(58, 0.23), Fix.point(65, 0.9)])
         #expect(state(.available, series) == .value(0.23))
