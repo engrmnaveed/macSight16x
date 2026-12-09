@@ -39,7 +39,7 @@ struct VitalStatValue: View {
 }
 
 /// One rate of the network tile: an arrow, the number in `body-strong` and the unit in `micro` (A3). States
-/// without a value keep the arrow and put their word or block after it.
+/// without a value keep the arrow and put their word, in `micro`, or block after it.
 struct VitalRateLine: View {
     /// Which way the data goes. The arrow is drawn, never read: the tile's VoiceOver value names the direction.
     enum Direction {
@@ -56,7 +56,6 @@ struct VitalRateLine: View {
 
     let direction: Direction
     let readout: VitalReadout
-    let lineHeight: CGFloat
 
     var body: some View {
         HStack(spacing: 0) {
@@ -68,18 +67,19 @@ struct VitalRateLine: View {
             case .invalid:
                 Text(VitalValueText.run(arrowPrefix + SightFormatter.placeholder, .bodyStrong, SightColor.ink))
             case let .word(word):
+                // In the style of the line's unit, so "↓ No reading" fits the narrowest tile (TileFitTests).
                 Text(
                     VitalValueText.run(arrowPrefix, .bodyStrong, SightColor.ink)
-                        + VitalValueText.run(word, .caption, SightColor.ink3)
+                        + VitalValueText.run(word, .micro, SightColor.ink3)
                 )
             case .placeholderBlock:
                 Text(VitalValueText.run(arrowPrefix, .bodyStrong, SightColor.ink))
                 PlaceholderBlock()
             }
         }
-        .lineHeight(.exact(points: lineHeight))
+        .lineHeight(.exact(points: GlanceLayout.networkLineHeight))
         .lineLimit(1)
-        .frame(height: lineHeight, alignment: .leading)
+        .frame(height: GlanceLayout.networkLineHeight, alignment: .leading)
     }
 
     private var arrowPrefix: String {

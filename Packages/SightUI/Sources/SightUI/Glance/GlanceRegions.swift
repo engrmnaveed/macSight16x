@@ -60,7 +60,9 @@ public struct NetworkVisibilityCard: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: GlanceLayout.cardSpacing) {
+        // The frame's 6 px gaps are off the spacing scale. These scale steps keep the block's height at the
+        // frame's 124 pt: 2 between the title and its explanation, 16 above the button (views.md §6).
+        VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: GlanceText.networkVisibilityTitle)
                 .sightType(.bodyStrong)
                 .foregroundStyle(SightColor.ink)
@@ -69,10 +71,11 @@ public struct NetworkVisibilityCard: View {
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, SightSpacing.space0_5)
             Button(GlanceText.turnOn, action: onTurnOn)
                 .buttonStyle(.sightProminent)
                 .frameProbe("card.turnOn")
-                .padding(.top, GlanceLayout.cardSpacing)
+                .padding(.top, SightSpacing.space4)
         }
         .padding(.vertical, SightSpacing.space4)
         .padding(.horizontal, SightSpacing.space3)

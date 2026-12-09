@@ -17,18 +17,14 @@ public struct Sparkline: View {
         case dashed
     }
 
-    /// The stroke widths and dash of a sparkline (`tokens.json` `increaseContrast.rules`, `sight.css` `.spk`).
+    /// The stroke of a sparkline, from the stroke tokens.
     enum Stroke {
-        /// The stroke width.
-        static let width: CGFloat = 1.25
-        /// The stroke width with Increase Contrast on.
-        static let increasedContrastWidth: CGFloat = 1.75
         /// The second series' dash: on, then off.
-        static let dash: [CGFloat] = [3, 2]
+        static let dash = [SightStroke.strokeDashOn, SightStroke.strokeDashOff]
 
         /// The width for a contrast setting.
         static func width(increasedContrast: Bool) -> CGFloat {
-            increasedContrast ? increasedContrastWidth : width
+            increasedContrast ? SightStroke.strokeSparklineContrast : SightStroke.strokeSparkline
         }
     }
 
@@ -38,6 +34,7 @@ public struct Sparkline: View {
     private let color: Color
 
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.sightIncreasedContrast) private var contrastOverride
 
     /// Makes a sparkline of one or more series that share a window and a scale. The first is solid, the rest
     /// dashed.
@@ -49,7 +46,7 @@ public struct Sparkline: View {
     }
 
     public var body: some View {
-        let width = Stroke.width(increasedContrast: contrast == .increased)
+        let width = Stroke.width(increasedContrast: increasedContrast(contrastOverride, system: contrast))
         ZStack {
             ForEach(series.indices, id: \.self) { index in
                 let (series, style) = series[index]

@@ -3,9 +3,9 @@
 /// The status sentence at the top of Glance, and its short second line (copy guide §4).
 ///
 /// Only the states vitals can show are here. Held, stopped, paused and the others arrive with the controls (M3).
-public struct GlanceStatus: Sendable, Hashable {
+public struct GlanceStatus: Sendable, Codable, Hashable {
     /// What the sentence says.
-    public enum Sentence: Sendable, Hashable {
+    public enum Sentence: Sendable, Codable, Hashable {
         /// Network visibility is not on yet: "Vitals are live." (A5)
         case firstRun
         /// Nothing needs the person: "All quiet.", with how many agents are working, if any (A3).

@@ -8,30 +8,28 @@ import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 
-/// Compares a view, rendered at 2×, with a reference image that a person checked against the view's frame.
+/// Guards a view against change: it is rendered at 2× and compared with a reference image.
 ///
-/// References live in `References/` beside this file, one PNG per view and theme, and `References/recorded.json`
-/// says which macOS release drew them. To record them again, after a change a reviewer will look at:
+/// A person compared each reference with its frame when it was recorded; this test only says whether the view still
+/// draws what was recorded. A green test does not mean "matches the design". References live in `References/` beside
+/// this file, one PNG per view and theme, and `References/recorded.json` says which macOS release drew them. To
+/// record them again, after a change a reviewer will look at:
 ///
 ///     SIGHT_RECORD_REFERENCES=1 swift test --package-path Packages/SightUI
 ///
-/// A recording run writes the images and fails on purpose, so it never passes unseen. A pixel differs when any
-/// channel differs by more than `channelTolerance`; a comparison fails when more than `pixelTolerance` of the
-/// pixels differ. Text is drawn by the system, so on a macOS release other than the one in `recorded.json` a
-/// difference is recorded as a known issue rather than a failure; the geometry checks still hold there. A failed
-/// comparison writes the image it drew and a difference image to `.build/frame-checks/` in this package.
+/// A recording run writes the images and fails on purpose, so it never passes unseen. Comparison is strict: a pixel
+/// may differ by at most `channelTolerance` of 255 in any channel, and no pixel may differ by more. The system draws
+/// text, so on a macOS release other than the one in `recorded.json` the comparison is skipped, with the reason.
+/// A failed comparison writes the image it drew and a difference image to `.build/frame-checks/` in this package.
 @MainActor
 enum ReferenceImages {
-    /// The largest difference in one channel, of 255, that still counts as the same pixel.
-    nonisolated static let channelTolerance = 8
-
-    /// The share of pixels that may differ.
-    nonisolated static let pixelTolerance = 0.005
+    /// The largest difference in one channel, of 255, a pixel may have.
+    nonisolated static let channelTolerance = 2
 
     /// The scale references are drawn at: a Retina display.
     static let scale: CGFloat = 2
 
-    static let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "References")
+    nonisolated static let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "References")
 
     static let failureFolder = URL(filePath: #filePath)
         .deletingLastPathComponent() // SightUITests
@@ -39,14 +37,30 @@ enum ReferenceImages {
         .deletingLastPathComponent() // SightUI
         .appending(path: ".build/frame-checks")
 
-    static var isRecording: Bool {
+    nonisolated static var isRecording: Bool {
         ProcessInfo.processInfo.environment["SIGHT_RECORD_REFERENCES"] == "1"
     }
 
     /// The macOS release this process runs on, as "27.2".
-    static var release: String {
+    nonisolated static var release: String {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         return "\(version.majorVersion).\(version.minorVersion)"
+    }
+
+    /// The release the references were drawn on, or `nil` if `recorded.json` cannot be read.
+    nonisolated static var recordedRelease: String? {
+        try? Recorded.read(from: folder.appending(path: "recorded.json")).macOS
+    }
+
+    /// Whether the comparison runs here: when recording, or on the release that drew the references.
+    nonisolated static var runs: Bool {
+        isRecording || recordedRelease == release
+    }
+
+    /// Why the comparison is skipped here, for the test report and `Scripts/check`.
+    nonisolated static var skipReason: String {
+        "Frame check skipped: references are from macOS \(recordedRelease ?? "unknown"), this is macOS \(release). "
+            + "The geometry and fill checks still ran."
     }
 
     /// Checks a view in a theme against its reference, or records the reference.
@@ -58,31 +72,18 @@ enum ReferenceImages {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try writePNG(image, to: referenceURL)
             try Recorded(macOS: release).write(to: folder.appending(path: "recorded.json"))
-            Issue.record(
-                "Recorded \(file).png on macOS \(release). Run again without recording.",
-                sourceLocation: sourceLocation
-            )
+            let message = "Recorded \(file).png on macOS \(release). "
+                + "Compare it with its frame, then run again without recording."
+            Issue.record(Comment(rawValue: message), sourceLocation: sourceLocation)
             return
         }
-        let recorded = try Recorded.read(from: folder.appending(path: "recorded.json"))
-        let reference = try readPNG(referenceURL)
-        let comparison = Comparison(reference, image)
-        let compare = {
-            if !comparison.matches {
-                try? writeFailure(file: file, image: image, comparison: comparison)
-                Issue.record(
-                    "\(file): \(comparison.summary). The image drawn and the difference are in .build/frame-checks.",
-                    sourceLocation: sourceLocation
-                )
-            }
-        }
-        if recorded.macOS == release {
-            compare()
-        } else {
-            withKnownIssue(
-                "References were drawn on macOS \(recorded.macOS); this is \(release). Text may render differently.",
-                isIntermittent: true
-            ) { compare() }
+        let comparison = try Comparison(readPNG(referenceURL), image)
+        if !comparison.matches {
+            try? writeFailure(file: file, image: image, comparison: comparison)
+            Issue.record(
+                "\(file): \(comparison.summary). The image drawn and the difference are in .build/frame-checks.",
+                sourceLocation: sourceLocation
+            )
         }
     }
 
@@ -92,9 +93,15 @@ enum ReferenceImages {
         case "glance-first-run": AnyView(GlancePreviewContent.firstRun())
         case "glance-calm": AnyView(GlancePreviewContent.calm())
         case "glance-states": AnyView(GlancePreviewContent.states())
+        case "glance-desktop": AnyView(GlancePreviewContent.desktop())
         default: AnyView(EmptyView())
         }
-        let renderer = ImageRenderer(content: GlancePreviewFrame(scheme: scheme) { content })
+        return try render(content, scheme: scheme)
+    }
+
+    /// Any view in the preview frame, at the references' scale.
+    static func render(_ view: some View, scheme: ColorScheme) throws -> CGImage {
+        let renderer = ImageRenderer(content: GlancePreviewFrame(scheme: scheme) { view })
         renderer.scale = scale
         return try #require(renderer.cgImage)
     }
@@ -140,54 +147,16 @@ enum ReferenceImages {
     }
 }
 
-/// Two images compared pixel by pixel in 8-bit sRGB.
-struct Comparison {
+/// An image's pixels in 8-bit sRGB, premultiplied RGBA, row by row from the top.
+struct Pixels {
     let width: Int
     let height: Int
-    let sameSize: Bool
-    let differing: Int
-    let differenceImage: CGImage?
-
-    init(_ reference: CGImage, _ image: CGImage) {
-        width = image.width
-        height = image.height
-        sameSize = reference.width == image.width && reference.height == image.height
-        guard sameSize, let expected = Self.pixels(reference), let actual = Self.pixels(image) else {
-            differing = width * height
-            differenceImage = nil
-            return
-        }
-        var mask = [UInt8](repeating: 0, count: expected.count)
-        var count = 0
-        for pixel in stride(from: 0, to: expected.count, by: 4) {
-            let differs = (0 ..< 4).contains { channel in
-                abs(Int(expected[pixel + channel]) - Int(actual[pixel + channel])) > ReferenceImages.channelTolerance
-            }
-            if differs {
-                count += 1
-                mask[pixel] = 255 // red where they differ
-                mask[pixel + 3] = 255
-            }
-        }
-        differing = count
-        differenceImage = Self.image(from: mask, width: width, height: height)
-    }
-
-    var matches: Bool {
-        sameSize && Double(differing) <= Double(width * height) * ReferenceImages.pixelTolerance
-    }
-
-    var summary: String {
-        guard sameSize else { return "the image drawn is \(width) × \(height), not the reference's size" }
-        let share = Double(differing) / Double(max(width * height, 1)) * 100
-        return "\(differing) of \(width * height) pixels differ (\(String(format: "%.2f", share))%)"
-    }
+    let bytes: [UInt8]
 
     private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
 
-    /// The image's pixels as RGBA, 8 bits a channel, premultiplied, in sRGB.
-    private static func pixels(_ image: CGImage) -> [UInt8]? {
-        guard let colorSpace else { return nil }
+    init?(_ image: CGImage) {
+        guard let colorSpace = Self.colorSpace else { return nil }
         var buffer = [UInt8](repeating: 0, count: image.width * image.height * 4)
         let drawn = buffer.withUnsafeMutableBytes { bytes -> Bool in
             guard let context = CGContext(
@@ -202,11 +171,22 @@ struct Comparison {
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             return true
         }
-        return drawn ? buffer : nil
+        guard drawn else { return nil }
+        width = image.width
+        height = image.height
+        bytes = buffer
     }
 
-    private static func image(from pixels: [UInt8], width: Int, height: Int) -> CGImage? {
-        guard let colorSpace, let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+    /// The red, green, blue and alpha of the pixel at a column and row, or `nil` outside the image.
+    subscript(column: Int, row: Int) -> [Int]? {
+        guard (0 ..< width).contains(column), (0 ..< height).contains(row) else { return nil }
+        let start = (row * width + column) * 4
+        return bytes[start ..< start + 4].map(Int.init)
+    }
+
+    /// A difference image: red where a pixel differs past `tolerance`, clear elsewhere.
+    static func image(from mask: [UInt8], width: Int, height: Int) -> CGImage? {
+        guard let colorSpace, let provider = CGDataProvider(data: Data(mask) as CFData) else { return nil }
         return CGImage(
             width: width,
             height: height,
@@ -220,5 +200,53 @@ struct Comparison {
             shouldInterpolate: false,
             intent: .defaultIntent
         )
+    }
+}
+
+/// Two images compared pixel by pixel: every channel of every pixel within `ReferenceImages.channelTolerance`.
+struct Comparison {
+    let width: Int
+    let height: Int
+    let sameSize: Bool
+    let differing: Int
+    let largestDifference: Int
+    let differenceImage: CGImage?
+
+    init(_ reference: CGImage, _ image: CGImage) {
+        width = image.width
+        height = image.height
+        sameSize = reference.width == image.width && reference.height == image.height
+        guard sameSize, let expected = Pixels(reference), let actual = Pixels(image) else {
+            differing = width * height
+            largestDifference = 255
+            differenceImage = nil
+            return
+        }
+        var mask = [UInt8](repeating: 0, count: expected.bytes.count)
+        var count = 0
+        var largest = 0
+        for pixel in stride(from: 0, to: expected.bytes.count, by: 4) {
+            let difference = (0 ..< 4).map { abs(Int(expected.bytes[pixel + $0]) - Int(actual.bytes[pixel + $0])) }
+                .max() ?? 0
+            largest = max(largest, difference)
+            if difference > ReferenceImages.channelTolerance {
+                count += 1
+                mask[pixel] = 255
+                mask[pixel + 3] = 255
+            }
+        }
+        differing = count
+        largestDifference = largest
+        differenceImage = Pixels.image(from: mask, width: width, height: height)
+    }
+
+    var matches: Bool {
+        sameSize && differing == 0
+    }
+
+    var summary: String {
+        guard sameSize else { return "the image drawn is \(width) × \(height), not the reference's size" }
+        return "\(differing) of \(width * height) pixels differ by more than \(ReferenceImages.channelTolerance) "
+            + "of 255 (largest difference \(largestDifference))"
     }
 }

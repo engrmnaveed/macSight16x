@@ -7,7 +7,7 @@ import SightCore
 ///
 /// The same shape as the sampler's point, so the app maps one into the other directly. An unknown reading is a
 /// point too: it says a read happened and gave nothing, so a line never joins across it.
-public struct VitalPoint: Sendable, Hashable {
+public struct VitalPoint: Sendable, Codable, Hashable {
     /// When the read began, on the Mac's clock.
     public let time: Date
 
@@ -104,5 +104,28 @@ public struct VitalSeries: Sendable, Hashable {
     /// The known, valid readings whose time falls inside an interval, ends included.
     func readings(in interval: DateInterval) -> [Reading] {
         runs.joined().filter { interval.contains($0.time) }
+    }
+}
+
+extension VitalSeries: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case points
+        case gaps
+    }
+
+    /// Decodes a series and puts its points and gaps in time order.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            points: container.decode([VitalPoint].self, forKey: .points),
+            gaps: container.decode([ObservationGap].self, forKey: .gaps)
+        )
+    }
+
+    /// Encodes the points and gaps.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(points, forKey: .points)
+        try container.encode(gaps, forKey: .gaps)
     }
 }
