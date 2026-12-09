@@ -172,7 +172,7 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 | Inside a gap, the last read gave nothing, or the newest reading is older than its source's interval allows | "No reading" | "no reading right now" |
 | A value that cannot be right, a share above 100% among them | "—" (section 7) | "no valid reading" |
 
-A name read from the system (a volume, an interface, later a process) is shown without control, direction or other invisible characters. If nothing readable is left (only spaces, no-break spaces included), it reads "No readable name", never an empty space.
+A name read from the system (a volume, an interface, later a process) is shown without control, direction or other invisible characters. If nothing readable is left (only spaces, no-break spaces included, or characters that draw nothing), it reads "No readable name", never an empty space.
 
 **State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6).
 
