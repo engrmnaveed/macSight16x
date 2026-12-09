@@ -7,10 +7,16 @@
 enum StoreSQL {
     // MARK: - Connection
 
-    /// Set on every connection. Durability is one sync per commit; the WAL is cut back to 8 MiB after a checkpoint;
-    /// sealing sorts six hours of minutes in memory rather than in a temporary file (about 12% fewer bytes written).
+    /// Set on every connection (store.md §8):
+    /// - each commit is synced with fsync, which on macOS reaches the drive but may wait in its cache, so a commit
+    ///   survives the app crashing; `fullfsync` stays off for commits;
+    /// - each checkpoint flushes the drive's cache too (`checkpoint_fullfsync`), so what is copied into the database
+    ///   file survives a power loss;
+    /// - the WAL is cut back to 8 MiB after a checkpoint;
+    /// - sorts happen in memory rather than in a temporary file (about 12% fewer bytes written by a seal).
     static let connectionPragmas = """
-    PRAGMA synchronous = FULL; PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY
+    PRAGMA synchronous = FULL; PRAGMA fullfsync = OFF; PRAGMA checkpoint_fullfsync = ON;
+    PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY
     """
 
     /// SQLite's own check of the file's structure.

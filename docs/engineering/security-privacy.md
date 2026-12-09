@@ -44,7 +44,7 @@ State these in the product's help and never imply otherwise.
 | Flow records (actor, destination, sizes, times, verdict) | App database | 30 days | No content |
 | Per-minute roll-ups | App database | 1 year | |
 | Process records (path, name, signature, parent, project folder) | App database | 30 days | Arguments are not stored; a redacted command summary is |
-| Vitals history | App database | 1 year at 15-minute resolution | |
+| Vitals history | App database | 1 year, hourly after the first month | |
 | Scopes, rules, review decisions | App database and a JSON export | Until deleted | |
 | Access ledger entries | App database | Until the item disappears | Type, name and location only. Never values |
 | Permission events and observed uses | App database | 1 year | Which app, which permission, when and for how long. Never what was captured |
@@ -55,7 +55,7 @@ Everything can be exported and everything can be deleted from Settings. Deleting
 
 ## 5. Engineering rules
 
-1. **Observed data is untrusted input.** Host names, process names and paths, arguments, file names, certificate fields, packet bytes. Never build a shell command, SQL string, file path, regular expression or prompt by interpolating them. Use argument arrays, bound parameters and fixed templates.
+1. **Observed data is untrusted input.** Host names, process names and paths, arguments, file names, certificate fields, packet bytes. Never build a shell command, SQL string, file path, regular expression or prompt by interpolating them. Use argument arrays, bound parameters and fixed templates. In the store, all SQL is fixed text in `StoreSQL` and values are bound; `Scripts/check-sql.swift`, a step of `Scripts/check`, checks it.
 2. **No secret values, anywhere.** The ledger detects a credential's type from its location and, at most, its first line or header, in memory, and stores only the type. Environment variable values are never read. Every dynamic value in a log message is private (see "Logging" below), and a secret value is not logged at all, private or not.
 3. **Least code as root.** The filter and the helper link only our own small packages. No third-party libraries, no scripting, no network clients, no file access outside their own data directory and the capture output.
 4. **Authenticate every XPC peer** by team ID and signing identifier before the first message. Reject unknown message versions.

@@ -27,7 +27,7 @@ struct IntakeTests {
     }
 
     @Test func `each closed minute becomes one bucket with its readings summed up`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.cpu
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         await fixture.provider.record(source.metric, of: source.id, StoreFixture.points(from: 0, to: 300, every: 5))
@@ -45,7 +45,7 @@ struct IntakeTests {
     }
 
     @Test func `unknown readings are counted and a minute with no known reading is unknown, never zero`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.cpu
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         let points = StoreFixture.points(from: 0, to: 120, every: 5) { seconds in
@@ -66,7 +66,7 @@ struct IntakeTests {
     /// slots are counted from when the sampler started, so they can sit right at the minute's edge and land on
     /// either side of it. Every minute is then either read or quiet, never unknown.
     @Test func `a source read once a minute near the minute's edge fills every minute`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.disk
         let rule = SamplingRule(whileWatched: .seconds(10), otherwise: .seconds(60))
         await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)
@@ -90,7 +90,7 @@ struct IntakeTests {
     /// A long stretch in which a source was simply not read stays unknown: a chart must not draw a line across it.
     @Test func `a source read only while watched and left unwatched for ten minutes is unknown for that stretch`(
     ) async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.cpu
         let rule = SamplingRule(whileWatched: .seconds(1), otherwise: nil)
         await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)
@@ -120,7 +120,7 @@ struct IntakeTests {
     /// A read that finished after the pull of its minute is taken at the next pull, which reads that minute again
     /// and rewrites it because it gained a reading. One that finishes later still stays out.
     @Test func `a late reading is taken by the next pull and no later one`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.cpu
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         let early = StoreFixture.points(from: 0, to: 60, every: 10)
@@ -149,7 +149,7 @@ struct IntakeTests {
     }
 
     @Test func `the time since the last launch's last minute is a gap`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.cpu
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         await fixture.provider.record(source.metric, of: source.id, StoreFixture.points(from: 0, to: 120, every: 5))
@@ -160,7 +160,7 @@ struct IntakeTests {
         fixture.clock.advance(by: 600)
         await fixture.provider.forgetPoints()
         await fixture.provider.record(source.metric, of: source.id, StoreFixture.points(from: 700, to: 800, every: 5))
-        let relaunched = try fixture.reopened()
+        let relaunched = try await fixture.reopened()
         fixture.clock.advance(by: 80)
         try await relaunched.pull(from: fixture.provider)
 
@@ -178,7 +178,7 @@ struct IntakeTests {
     }
 
     @Test func `minutes the store could not take while the sampler held them are a gap`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.cpu
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         await fixture.provider.record(source.metric, of: source.id, StoreFixture.points(from: 0, to: 9000, every: 5))
@@ -198,7 +198,7 @@ struct IntakeTests {
     }
 
     @Test func `observed instance names are stored and read back exactly`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = MetricSourceID("network")
         let names = [
             "made-up'; DROP TABLE metric_series; --",
@@ -238,7 +238,7 @@ struct IntakeTests {
     }
 
     @Test func `what the intake remembers of a metric that went away is let go after two hours`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = MetricSourceID("network")
         let gone = MetricID("network.received", instance: .named(ObservedString("made-up-gone")))
         let kept = MetricID("network.received", instance: .named(ObservedString("made-up-kept")))

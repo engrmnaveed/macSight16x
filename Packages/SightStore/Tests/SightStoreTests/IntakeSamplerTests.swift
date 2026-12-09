@@ -12,7 +12,7 @@ struct IntakeSamplerTests {
     /// A gap covers the slots it stands for. One that lies between two reads makes the quiet minute between them
     /// unknown; one that ends where the next read begins is not between the reads.
     @Test func `a gap between two reads makes the minute between them unknown`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.disk
         let rule = SamplingRule(whileWatched: .seconds(10), otherwise: .seconds(60))
         await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)
@@ -32,7 +32,7 @@ struct IntakeSamplerTests {
     /// begins. The minute the failed read stood for is unknown, and so is the quiet minute after the next read: a gap
     /// that only touches a read still breaks a quiet run.
     @Test func `a gap that only touches a read still breaks a quiet run`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.disk
         let rule = SamplingRule(whileWatched: .seconds(10), otherwise: .seconds(60))
         await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)
@@ -53,7 +53,7 @@ struct IntakeSamplerTests {
 
     /// The store keeps a gap exactly as the sampler gives it, however many pulls read it again.
     @Test func `a failed read's gap still ends where the sampler says after thirty minutes of pulls`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.cpu
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         let points = StoreFixture.points(from: 0, to: 1900, every: 5).filter { $0.time != StoreFixture.at(65) }
@@ -69,7 +69,7 @@ struct IntakeSamplerTests {
     /// A metric that had points only between two pulls is not in the source's newest sample at the second pull,
     /// but the sampler still lists it, so the store keeps its minute.
     @Test func `a metric that appeared and went away between two pulls is stored`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = MetricSourceID("network")
         let steady = MetricID("network.received", instance: .named(ObservedString("made-up-steady")))
         let brief = MetricID("network.received", instance: .named(ObservedString("made-up-brief")))

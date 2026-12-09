@@ -14,7 +14,7 @@ struct ClockJumpTests {
 
     /// Three days of history, with sealing, downsampling and retention running.
     static func settled() async throws -> (StoreFixture, GeneratedProvider) {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(2), interval: 30)
         try await fixture.simulate(provider, for: 3 * Self.day + 3 * 3600)
         return (fixture, provider)
@@ -125,7 +125,7 @@ struct ClockJumpTests {
         await fixture.store.close()
         fixture.clock.restartMonotonic()
         fixture.clock.setWall(fixture.clock.wall.addingTimeInterval(-2 * 3600))
-        let store = try fixture.reopened()
+        let store = try await fixture.reopened()
         let sampler = GeneratedProvider(clock: fixture.clock, metrics: provider.metrics, interval: 30)
         for _ in 0 ..< 6 {
             fixture.clock.advance(by: 600)
@@ -146,7 +146,7 @@ struct ClockJumpTests {
         let restartAt = fixture.clock.wall.addingTimeInterval(3600)
         fixture.clock.restartMonotonic()
         fixture.clock.setWall(restartAt.addingTimeInterval(Self.year))
-        let store = try fixture.reopened()
+        let store = try await fixture.reopened()
         let sampler = GeneratedProvider(clock: fixture.clock, metrics: provider.metrics, interval: 30)
         try await store.pull(from: sampler)
         fixture.clock.advance(by: 300)

@@ -19,7 +19,7 @@ guard arguments.count == 4, let metricCount = Int(arguments[2]), let step = Doub
 
 do {
     let clock = WriterClock()
-    let store = try MetricsStore.open(at: URL(filePath: arguments[1]), clock: clock)
+    let store = try await MetricsStore.open(at: URL(filePath: arguments[1]), clock: clock)
     let recorded = try await store.recordedThrough()
     clock.set(wall: recorded ?? WriterClock.start)
     let provider = FormulaProvider(clock: clock, metricCount: metricCount)

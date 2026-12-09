@@ -13,7 +13,7 @@ The store is not wired into the app yet. The app does not run the sampler yet ei
 | `SightDatabase` | SightStore | The app's one database file: created, checked, migrated (§11). Later tables live in the same file |
 | `MetricsStore` | SightStore | An actor: the single writer of the vitals tables, and a `VitalsHistoryProvider` whose reads run outside the actor |
 
-`SightStore` may import `SightCore`, the model packages and GRDB. Nothing else may import GRDB, and the network filter and the helper can never link it: `Scripts/check-imports.swift` checks both (§12).
+`SightStore` may import `SightCore`, the model packages and GRDB. Nothing else may import GRDB: not the app, and never the network filter or the helper, which may import no third-party module at all. `Scripts/check-imports.swift` checks it (§12).
 
 `SightVitals` already has an internal type named `MetricHistory` (the hour in memory), so the public result type is `RecordedHistory`.
 
@@ -28,11 +28,11 @@ The store is not wired into the app yet. The app does not run the sampler yet ei
 
 These are the defaults of `StoreRetention`, a configuration value. Each value is cut to its bounds, so every chart range keeps working: the minute tier from 25 hours to 7 days, the fifteen-minute tier from 8 to 366 days, the hourly tier from the fifteen-minute tier's value to five years. Gaps are kept as long as the hourly tier.
 
-Retention never deletes a minute whose day has not been downsampled yet, and it measures age from a trusted reference, never from the wall clock directly (§7).
+Retention never deletes a minute whose day has not been downsampled yet. It measures age by store time, which a wrong wall clock does not move (§7), and one run moves its cut at most two days.
 
 ## 3. Tables
 
-All times are Unix seconds, UTC. Buckets start on whole minutes, quarter hours and hours counted from the epoch. A value column is NULL when the bucket had no known reading, never zero. The SQL is in `StoreSQL+Schema.swift`, migration `metrics-1`.
+All times are Unix seconds, UTC, in store time (§7). Buckets start on whole minutes, quarter hours and hours counted from the epoch. A value column is NULL when the bucket had no known reading, never zero. The SQL is in `StoreSQL+Schema.swift`, migration `metrics-1`.
 
 | Table | Key | Holds |
 |---|---|---|
@@ -41,14 +41,13 @@ All times are Unix seconds, UTC. Buckets start on whole minutes, quarter hours a
 | `metric_1m` | (series, start), `WITHOUT ROWID` | Sealed minutes, series by series |
 | `metric_15m`, `metric_1h` | (series, start), `WITHOUT ROWID` | Coarse buckets |
 | `metric_gap` | (source, start, reason), `WITHOUT ROWID` | Each source's gaps, as `ObservationGap` |
-| `metric_progress` | one row | Where each job has reached, and the clock guard's state |
-| `metric_clock_checkpoint` | running seconds | Wall-clock times seen while running (§7) |
+| `metric_progress` | one row | Where each job has reached, retention's reference, and store time's state (§7) |
 
 A minute row holds `mean`, `lowest`, `highest`, `latest`, `readings` (known readings) and `unknown` (unknown readings). A coarse row holds the same four values and `minutes` (with a known reading), `unknown_minutes` (read, nothing known) and `quiet_minutes` (no read was due, §5). A minute or bucket with no row was not read at all.
 
-**Why two minute tables.** Writing each minute straight into the series-ordered table dirties one page per series per commit: about 2.2 GB of WAL a day at 250 series in the plan's simulation, against about 90 MB for appending to a time-ordered table and sealing every six hours. §10 has the bytes the store really writes, checkpoints included. Reads take both tables; where a minute is in both, the recent row wins as the newer write, unless it only says no read was due and the sealed one has readings. Sealing follows the same rule.
+**Why two minute tables.** Writing each minute straight into the series-ordered table dirties one page per series per commit: about 2.2 GB of WAL a day at 250 series in the plan's simulation, against about 90 MB for appending to a time-ordered table and sealing every six hours. §10 has the bytes the store really writes, checkpoints included. A minute is in one of the two tables, never both: a late reading of a minute already sealed is written to the sealed table, and a test checks that such a minute reads once. Reads take both tables.
 
-There is no `metric_session_1m` (architecture §8): that is VIT-10, rolled up from per-process figures in M2, and per-process figures are not metrics (`../decisions.md` #28).
+There is no `metric_session_1m` table here: that is VIT-10, rolled up from per-process figures in M2, and per-process figures are not metrics (`../decisions.md` #28).
 
 ## 4. What a bucket keeps
 
@@ -68,6 +67,8 @@ A minute's `average` is the mean of its known readings. A coarse bucket's `avera
 
 **The store reads the sampler's rings, not its update stream.** The rings hold an hour of every metric, so they are the store's buffer. A subscriber that falls behind loses updates with no count; the store does not subscribe, so it needs no count.
 
+Everything the intake does is in store time (§7). The sampler's points and gaps carry the wall-clock time, so they are shifted by the wall clock's difference from store time, which is normally none.
+
 Once a minute, ten seconds after each minute closes (`MetricsStore.pullDelay`), `pull(from:)`:
 
 1. takes each source from `capabilities()`, its metrics (§9), each metric's points from the start of the pull's window, and the source's gaps in the last hour;
@@ -75,16 +76,16 @@ Once a minute, ten seconds after each minute closes (`MetricsStore.pullDelay`), 
 3. writes the rows, the quiet minutes, the gaps and its progress in one transaction;
 4. runs whichever job is due (§6).
 
-**The window.** A pull reads from one minute before the previous pull's end. A minute already written is written again only if it gained readings, so a read that finished after its minute's pull is still taken. The limit that remains: a reading of minute *m* is stored if its read has finished by the second pull after *m* closes, about 70 seconds after the minute ends. A read that takes longer stays in the sampler's hour only. Reads take milliseconds today; M1-17 adds a read deadline.
+**The window.** A pull reads from one minute before the previous pull's end. That minute is written again only if it gained readings, so a read that finished after its minute's pull is still taken. Nothing older is ever written again, so a row is only ever replaced by a newer reading of the same minute. After a launch or a jump of the wall clock, nothing is read again across it. The limit that remains: a reading of minute *m* is stored if its read has finished by the second pull after *m* closes, about 70 seconds after the minute ends. A read that takes longer stays in the sampler's hour only. Reads take milliseconds today; M1-17 adds a read deadline.
 
 **How points are stamped, and quiet minutes.** A point carries the wall-clock time its read began, taken at the sampler's wakeup, not its slot's time. Slots are whole seconds counted from when the sampler started, not aligned to the minute, and a wakeup may come up to 100 ms late (`VitalsSampler`'s wake tolerance) plus the actor's own delay. So a source on a 60-second rule usually gives one read a minute, but when its slots sit within that jitter of the minute's edge its reads land on either side of it, and minutes alternate between none and two. A source on a rule slower than a minute (allowed up to an hour) always leaves minutes with no read.
 
 Such a minute is not unknown: no read was due. When a new point of a metric arrives at *t2* and its previous point was at *t1*, every minute strictly between them with no point gets a quiet row (no readings, no unknown) if both hold:
 
 - *t2* − *t1* is less than twice the source's slowest interval (a late wakeup reads the slot it missed, so a read can come up to one interval late without a gap, while a skip of more than one slot is recorded as a gap);
-- no gap of the source overlaps the time between them. A gap covers the slots it stands for, from the start of the first missed slot to the start of the next, so a gap that ends where the read at *t1* begins is not between the two reads.
+- no gap of the source lies between them or touches either of them. A gap covers the slots it stands for, from the start of the first missed slot to the start of the next. One that only touches a read still breaks the quiet run, so a chart breaks its line rather than draw across a miss.
 
-A quiet minute reads back as `.noReadDue`, and a coarse bucket whose every minute was quiet is `.noReadDue` itself. A long stretch in which a source was simply not read (unavailable, or not watched with no slow rate) gets no quiet rows and stays `.unknown`, so a chart never draws a line across hours nobody measured. A quiet minute that a gap later turns out to overlap reads as unknown. Quiet rows never replace a minute that has readings.
+A quiet minute reads back as `.noReadDue`, and a coarse bucket whose every minute was quiet is `.noReadDue` itself. A long stretch in which a source was simply not read (unavailable, or not watched with no slow rate) gets no quiet rows and stays `.unknown`, so a chart never draws a line across hours nobody measured. A quiet minute that a gap reported later overlaps reads as unknown, and the coarse tiers count it as missing, so the same stretch is unknown at every resolution. Quiet rows never replace a minute that has readings.
 
 **Unknown.** A bucket with no known reading, or with no row, reads back as `.unknown(.notReported)`. No `UnknownReason` says "not sampled"; `notReported` ("the provider knows this kind of fact but did not get it for this record") is the closest, and no word was added to SightCore.
 
@@ -96,47 +97,49 @@ A quiet minute reads back as `.noReadDue`, and a coarse bucket whose every minut
 
 ## 6. Jobs, the single writer and readers
 
-Each job is one transaction, safe to run again after a crash, and runs in the store's actor after a pull.
+Each job is one transaction, safe to run again after a crash, and runs in the store's actor after a pull, by store time.
 
-- **Seal**, every six hours of UTC time: moves the minutes before then from `metric_1m_recent` into `metric_1m`, in series order.
-- **Downsample**, once per finished UTC day, an hour after the day ends by the trusted reference (§7), so minutes judged quiet late still count: writes the day's fifteen-minute and hourly rows from its minutes, at most seven days per pull when catching up. `INSERT OR REPLACE`, so a rerun gives the same rows.
-- **Retention**, once per UTC day by the trusted reference: deletes minutes older than 48 hours but never past the last downsampled day, fifteen-minute rows older than 31 days, hourly rows and gaps older than a year, and series with no rows left.
-- **Erase** (`eraseAll()`, for Settings, security-privacy §4): deletes every vitals row and where each job had reached, then rebuilds the file (`VACUUM`) and empties the WAL, so nothing deleted is left in it.
+- **Seal**, every six hours: moves the minutes before then from `metric_1m_recent` into `metric_1m`, in series order.
+- **Downsample**, once per finished UTC day, an hour after the day ends, so minutes judged quiet late still count: writes the day's fifteen-minute and hourly rows from its minutes, at most seven days per pull when catching up. `INSERT OR REPLACE`, so a rerun gives the same rows.
+- **Retention**, once per UTC day: deletes minutes older than 48 hours but never past the last downsampled day, fifteen-minute rows older than 31 days, hourly rows and gaps older than a year, and series with no rows left. Age is measured from a reference that never goes back and moves at most two days a run.
+- **Erase** (`eraseAll()`, for Settings, security-privacy §4): deletes every vitals row and where each job had reached, and sets the intake's cursor to the current minute, so the next pull does not bring back the sampler's hour. Then, with no read of the store in progress, it rebuilds the file (`VACUUM`) and empties the WAL. It returns `.erased`, or `.oldPagesMayRemain` when another process kept the WAL from being emptied, so pages that held deleted rows may still be in it until the next checkpoint. What it cannot promise: an SSD may keep old blocks until it reuses them, and no program can reach those. The disk's own encryption (FileVault) is what protects them.
 
 The **single writer** is the `MetricsStore` actor; its writes go through GRDB's asynchronous write on GRDB's own queue, so nothing blocks Swift's shared pool. **Readers** use GRDB's `DatabasePool` (WAL): each read takes its own snapshot and never waits for the writer. A read sees a consistent pair of progress and tiers, because both come from the same snapshot.
 
-Connection settings: `journal_mode=WAL`, `synchronous=FULL`, `foreign_keys=ON`, `journal_size_limit` 8 MiB, 4 KiB pages, no `auto_vacuum` (pages freed by retention are reused by the next day's rows).
+Connection settings: `journal_mode=WAL`, `synchronous=FULL`, `fullfsync=OFF`, `checkpoint_fullfsync=ON` (§8), `foreign_keys=ON`, `journal_size_limit` 8 MiB, `temp_store=MEMORY`, 4 KiB pages, no `auto_vacuum` (pages freed by retention are reused by the next day's rows).
 
 ## 7. A wrong clock
 
-Retention and downsampling measure from `ClockState.reference`, never from the wall clock directly, so a clock set wrong by mistake cannot erase history. The reference follows the wall clock only once the wall clock has been vouched for, in one of two ways:
+No row recorded before a change of the wall clock is deleted because of it, in either direction, whatever its size and however long it lasts. A row is only replaced by a newer reading of the same minute, or removed by ordinary retention working from a time the monotonic clock vouches for (condition 1 of the M1-09 review).
 
-- the wall clock and the monotonic clock (`CLOCK_MONOTONIC`, which on macOS keeps counting while the Mac sleeps) have agreed for a day without a break, in this boot; or
-- a wall-clock time was seen, and the store has since run for a day, summed over launches, without the wall clock going back past it (a checkpoint is kept at each launch and every hour of running).
+**Store time.** The store keeps its own time (`ClockGuard`). Within a boot it advances only with the monotonic clock (`CLOCK_MONOTONIC`, which on macOS keeps counting while the Mac sleeps and cannot be set), across relaunches of the app too. It follows the wall clock only where the two agree to within a minute, so ordinary drift is absorbed. A jump of the wall clock, of any size and in either direction, moves nothing:
 
-The reference never goes back. A jump of more than a minute between the two clocks, in either direction, resets the first. A jump back also drops the checkpoints after the new time, so a time set forward by mistake and corrected within a day is never vouched for. A restart of the Mac resets the first, because the monotonic clock starts again, and the second carries on, so a Mac restarted every night still has its history trimmed, about a day of running late.
+- rows are stamped, sealed, downsampled and retained by store time, so nothing is deleted, overwritten or stamped wrong, and the jobs never stall;
+- the sampler's points and gaps are shifted from the wall clock to store time, so the time while the clock was wrong is recorded at its true time;
+- reads are asked in wall-clock time, so their range is shifted the same way, and so are the times they give back.
 
-When the wall clock goes back past what was written, the store does what the sampler's rings do: the recent minutes from the new time on are deleted and the cursor moves back. That never reaches beyond `metric_1m_recent`. Sealing moves its boundary back with the clock.
+**After a restart** the monotonic clock starts again, and the wall clock is the only source left. Store time is taken from it then, never below where store time was. For the next fifteen minutes a correction of the wall clock is followed, which is when a network time correction usually comes, and the store writes nothing and runs no job; the sampler keeps an hour, so nothing is lost by waiting. The first launch ever has no history to protect and does not wait.
 
-What a jump costs, corrected within a day, and tested both ways (`ClockJumpTests`):
+**What cannot be avoided.** A clock that is already wrong when the Mac starts, and is not corrected within those fifteen minutes, cannot be told from time the Mac was off. If it is ahead, store time is ahead for the rest of that boot: minutes are stamped ahead, and since retention moves at most two days a run, it takes about one extra day of the oldest history a day until the next restart. The other choice, never taking time from the wall clock at a restart, would lose nothing, but retention would fall behind by every stretch the Mac was off: on a Mac shut down every night, rows would outlive their stated retention and the fifteen-minute tier would grow without bound.
 
-| Jump | Lost |
+| Test (`ClockJumpTests`) | Checks |
 |---|---|
-| Forward | Nothing. Minutes written at the wrong, future times stay until those times really come, and then the real minutes replace them |
-| Back | At most the recent table's span (up to six hours of minutes) and the minutes written while the clock was wrong, which may replace sealed minutes at the same times. Fifteen-minute and hourly rows are never rewritten, because downsampling only moves forward |
-
-A jump made while the app was not running is detected at the next launch if the Mac was not restarted in between (the two clocks are compared with the offset stored at the last pull). After a restart it cannot be told from time the Mac was off, and the second rule above is what protects history.
+| A year ahead for 25 hours, then set right | Every fifteen-minute and hourly row from before is still there and unchanged; minutes are gone only where ordinary retention deletes them; nothing is stamped ahead; the 25 hours are recorded at their true time; a week later downsampling and retention have caught up and the size fits the budget |
+| A year behind for 25 hours, then set right | The same |
+| Set back three hours, not set right | The same, read through the shifted range |
+| A restart with the wall clock behind | Store time carries on from where it was; no minute is overwritten |
+| A restart a year ahead, set right after five minutes | The correction is followed; nothing was written while the clock was wrong |
 
 ## 8. Durability and what a crash loses
 
-One commit a minute, with `synchronous=FULL`. After a crash, at most the minute in progress and the one waiting for its commit are lost: **at most two minutes of readings**, which a `notRunning` gap then covers. A commit, seal, downsample or retention cut off part-way leaves nothing of itself: SQLite ignores WAL frames after the last whole commit.
+One commit a minute, with `synchronous=FULL`. **After the app crashes or is killed, at most two minutes of readings are lost**: the minute in progress and the one waiting for its commit, which a `notRunning` gap then covers. A commit, seal, downsample or retention cut off part-way leaves nothing of itself: SQLite ignores WAL frames after the last whole commit.
+
+**Power loss and kernel panics.** A commit is synced with `fsync`, which on macOS reaches the drive but may wait in its cache (`fullfsync` is off for commits). A checkpoint, which copies the WAL into the database file, flushes the drive's cache (`checkpoint_fullfsync` is on, as the system SQLite already has it; both are set explicitly). So a power loss or a kernel panic can lose the commits since the last checkpoint that the drive had not yet written out. A checkpoint comes every 1,000 pages of WAL: about every hour at 250 series, and every several hours on a Mac with few series. The database is left whole either way: SQLite's WAL checksums stop at the last complete commit. This is not tested; no test can cut the power.
 
 Tested by:
 
-- `CrashTests`: a writer process (`SightStoreCrashWriter`, test only) is killed with SIGKILL at random moments over four rounds on one database. After each, the database passes `integrity_check` and `foreign_key_check`, no minute is in both minute tables, everything the writer reported as committed is there, and at most the pull in progress is missing. The moments come from a seeded generator; the seed is printed on failure and `SIGHT_CRASH_SEED` repeats it.
-- Copies of a database whose WAL is cut at several points inside one pull's transaction, and inside a seal. Each copy opens as it was before the cut transaction (or, for a seal, before or after it), whole.
-
-Not tested, and not testable in CI: power loss and kernel panics. The window assumes the drive keeps what it was told to sync (`fullfsync` stays off).
+- `CrashTests`: a writer process (`SightStoreCrashWriter`, test only) is killed with SIGKILL at random moments over four rounds on one database. After each, the database passes `integrity_check` and `foreign_key_check`, no minute is in both minute tables, everything the writer reported as committed is there, and at most the pull in progress is missing. The delays before each kill come from a seeded generator; the seed is printed on failure, and `SIGHT_CRASH_SEED` repeats the delays, though not exactly where in the writer's work each kill lands.
+- Copies of a database whose WAL is cut at several points inside one pull's transaction, a seal, a day's downsampling and a retention run. Each copy opens whole, either before the cut transaction or after it: a day is downsampled entirely or not at all, and retention has deleted everything due or nothing.
 
 Closing the database does not copy the WAL into the main file; the next open replays it. Nothing is lost either way.
 
@@ -171,9 +174,11 @@ It also assumes the rings keep at least ten minutes. It does not depend on a rea
 | 7 d, quarter hours | 672 | 1.40 ms | 1.19 ms | 1.36 ms |
 | 30 d, quarter hours | 2,880 | 2.67 ms | 2.33 ms | 2.47 ms |
 
+These figures were measured before store time (§7) replaced the earlier clock guard. Store time changes which time rows are stamped with, not how many rows there are or how they are read; the CI-scale check below runs on the current code.
+
 Every read is one key range per series, so the times depend on the rows of that series, not on how many series there are, except the scan of the recent table, which holds at most six hours of every series.
 
-**Bytes written, against the plan.** The plan estimated about 90 MB a day of WAL. That counted only what the per-minute commits and the seals append to the WAL. The measured 414 MB also counts the checkpoints that copy each page into the main file, and probably the operating system writing whole blocks for WAL frames that are not aligned to them (a frame is 24 bytes of header and a 4 KiB page); that last part is a likely explanation, not a measurement. Sealing dominates because it rewrites six hours of minutes into the series-ordered table. Sorting them in memory saves about 12% of that (32.4 MB a seal before, 28.7 MB after); a larger page cache made no difference. Per year, 414 MB a day is about 150 GB for 250 series on a Mac that is never off.
+**Bytes written, against the plan.** The plan estimated about 90 MB a day of WAL. That counted only what the per-minute commits and the seals append to the WAL. The measured 414 MB also counts the checkpoints that copy each page into the main file. The review measured 262 MB a day on a database three days old: 69 MB from the pulls and about 37 MB a seal; about 132 MB of the total was WAL frames and the rest checkpoints copying pages. Sealing dominates because it rewrites six hours of minutes into the series-ordered table. Sorting them in memory saves about 12% of that (32.4 MB a seal before, 28.7 MB after); a larger page cache made no difference. Per year, 414 MB a day is about 150 GB for 250 series on a Mac that is never off. Measuring it on a real laptop, and a larger autocheckpoint, belong to M1-17.
 
 **Every CI run**: a year of 25 series, the fifteen-minute and hourly history written directly in the order downsampling writes it and four days through the real pipeline, must fit 8 MiB (the WAL's cap, which does not grow with the number of series) plus a tenth of the rest of the budget: 29.5 MB against 37.5 MB, in about 3 seconds. The four ranges are read cold and warm and must each take less than 50 ms.
 
@@ -182,14 +187,20 @@ Every read is one key range per series, so the times depend on the rows of that 
 ## 11. Opening, migrations and the file
 
 - **Permissions.** The folder is created for its owner only (0700). The file is created with mode 0600 before SQLite opens it, so SQLite gives its WAL and shared-memory files the same mode. A file that already existed is narrowed to 0600 after it passes its checks. Tested on all three files.
-- **A file that cannot be used** is checked through a read-only connection first, which cannot change it: SQLite's `quick_check`, and whether it has migrations this version does not know (a newer version wrote it). A file that fails either, or is not a database, or cannot be opened, gives a typed `StoreError` and is left exactly as it was, byte for byte. The store never deletes or replaces a database on its own: later tables in the same file will hold things a person cannot get back.
+- **A file that cannot be used.** Before the database is opened, a clone of it and of its WAL is checked, so nothing of the real file changes, not even SQLite's shared-memory index of it, which even a read-only connection rewrites. On APFS a clone shares the file's blocks, so it costs neither time nor space; it is deleted afterwards. The check is SQLite's `quick_check`, and whether the file has migrations this version does not know (a newer version wrote it). A file that fails either, or is not a database, or cannot be opened, gives a typed `StoreError`, and the database, its WAL and its shared memory are left exactly as they were, byte for byte. The store never deletes or replaces a database on its own: later tables in the same file will hold things a person cannot get back.
+- **Opening is asynchronous** and runs away from the caller's actor (`@concurrent`), never on the main one, because the check reads the whole file. At full size (250 series for a year, written directly in the order the jobs write it: 188 MB) opening took 1.27 s with a warm file cache. That is too long to keep at every launch. Proposed, and not built: open at once and run the check in the background before the store's first write; the intake waits for it, losing nothing because the sampler keeps an hour, so a damaged file is still never written to.
 - **Migrations** use GRDB's `DatabaseMigrator`. Each is named and its SQL is fixed text in `StoreSQL`. A released migration is never edited; a change is a new migration at the end of `StoreMigrations.identifiers`, with sample rows for it in `MigrationTests.sampleRows` and a new schema snapshot. The database is never erased because its schema changed.
-- **Tests:** an empty database brought to the latest version (integrity, foreign keys, the pragmas); a database at each earlier version, with that version's sample rows, migrated to the latest with every row kept (today the list has one migration); the schema after the last migration compared with the committed snapshot (`Tests/SightStoreTests/Fixtures/schema-after-metrics-1.sql`), so editing a released migration fails; a newer, a damaged and a non-database file each refused and left untouched. From the first public release on, a fixture database made by each released version is committed and migrated in tests.
+- **Tests:** an empty database brought to the latest version (integrity, foreign keys, the pragmas); a database at each earlier version, with that version's sample rows, migrated to the latest with every row kept (today the list has one migration); the schema after the last migration compared with the committed snapshot (`Tests/SightStoreTests/Fixtures/schema-after-metrics-1.sql`), so editing a released migration fails; a newer, a damaged and a non-database file each refused and left untouched, the newer one also with a live WAL, all three of its files compared byte for byte. From the first public release on, a fixture database made by each released version is committed and migrated in tests.
 
 ## 12. Observed text and SQL
 
 - A series is keyed by name and instance. Interface, volume and UPS names come from `MetricInstance.named(ObservedString)` and are stored only as a bound argument in `instance_text`, with the truncation mark. They never appear in SQL text, file names or public log arguments; logs carry numbers only.
-- Every statement is fixed text with `?` placeholders in `StoreSQL` (files named `StoreSQL*.swift`), and values travel only as bound arguments. `Scripts/check-sql.swift`, a step of `Scripts/check`, rejects in `Packages/SightStore/Sources`: an `sql:` argument that is not a member of `StoreSQL`; GRDB's ways of building SQL from Swift values (`literal:`, `SQL(`, `SQLRequest`, `SQLLiteral`, `SQLInterpolation`); `StoreSQL` declared or extended elsewhere; and, inside `StoreSQL`, an interpolation, a `+` outside a string, or a function or computed property. It first runs on two fixture files of deliberate mistakes and fails unless it reports exactly those.
+- Every statement is fixed text with `?` placeholders in `StoreSQL` (files named `StoreSQL*.swift`), and values travel only as bound arguments. `Scripts/check-sql.swift`, a step of `Scripts/check`, allows only what is known to be safe in `Packages/SightStore/Sources`:
+  - every `sql` argument is exactly one `StoreSQL` constant followed by `,` or `)`, whatever the spacing or line breaks;
+  - the `StoreSQL` files hold only comments, `static let` string constants with no interpolation, and triple-quoted blocks with no interpolation whose closing quotes stand alone on their line;
+  - GRDB's ways of building SQL from Swift values (`literal:`, `SQL(`, `SQLRequest`, `SQLLiteral`, `SQLInterpolation`) and any `sqlite3_` call are refused, and `StoreSQL` may not be declared or extended elsewhere.
+
+  Comments and string text are blanked before checking. It first runs on two fixture files of deliberate mistakes, every bypass the review found among them, and fails unless it reports exactly those.
 - Names are never rebuilt from stored text (`../decisions.md` #28 (d)). `metrics(named:)` takes a name constant from the caller and returns the instances stored with it; a truncated instance name keeps its mark.
 - Tests store made-up instance names with quotes, a semicolon and SQL keywords, a right-to-left override, an emoji, and more than 4 KiB of text, and read them back unchanged.
 
@@ -201,7 +212,7 @@ Every read is one key range per series, so the times depend on the rows of that 
 | Version | 7.12.1, exactly (`exact:` in `Package.swift`; `Package.resolved` committed and checked by `Scripts/check-imports.swift`) |
 | Commit | `ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d` (tag `v7.12.1`) |
 | Released | November 30, 2026 (its changelog and the GitHub release) |
-| License | MIT, copyright Gwendal Roué |
+| License | MIT, copyright Gwendal Roué; its notice is in `NOTICE` |
 | SQLite | The system's. GRDB's `GRDBSQLite` target is a system library (`link "sqlite3"`, `#include <sqlite3.h>`); the SQLite shipped with macOS 27.2 is 3.54.0 |
 | Its dependencies | None. Its manifest adds `swift-docc-plugin` only when the environment sets `SPI_BUILDER=1`, for the Swift Package Index's documentation builds; our builds never set it, and `Package.resolved` pins GRDB alone |
 
@@ -209,7 +220,10 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 ## 14. Limits and assumptions
 
-- History is written once a minute, so a crash loses up to two minutes (§8), and a reading whose read finishes more than about 70 seconds after its minute ends stays in the sampler's hour only (§5).
+- History is written once a minute, so a crash of the app loses up to two minutes, and a power loss up to the last checkpoint (§8). A reading whose read finishes more than about 70 seconds after its minute ends stays in the sampler's hour only (§5).
+- A clock already wrong when the Mac starts, and not corrected within fifteen minutes, sets store time wrong until the next restart (§7).
+- A sleep longer than the sampler's hour is stored as `fellBehind`, the word the sampler uses for skipped slots. No `GapReason` says the Mac was asleep; that question is in the backlog.
+- Opening checks the whole file: 1.27 s at full size (§11).
+- Erasing cannot reach blocks an SSD keeps after they are freed (§6).
 - The size figures assume 250 series always awake; a real Mac with dozens of temperature sensors (M1-07, not built) scales them by the per-series figure.
-- Minutes written while the clock was wrong may replace real minutes at the same times (§7).
 - The store does not judge a counter's increase per bucket; a reader works it out from `last` (§4).

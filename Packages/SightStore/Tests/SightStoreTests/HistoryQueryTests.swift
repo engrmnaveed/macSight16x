@@ -11,7 +11,7 @@ struct HistoryQueryTests {
     static let day: TimeInterval = 86400
 
     @Test func `a range across the downsampled boundary counts every bucket once`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(1), interval: 20)
         try await fixture.simulate(provider, for: 2 * Self.day + 3 * 3600)
         let downsampled = try await fixture.store.database.pool.read { connection in
@@ -43,7 +43,7 @@ struct HistoryQueryTests {
     }
 
     @Test func `a metric with no history gets a full grid of unknown buckets, never zeros`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let range = DateInterval(start: StoreFixture.midnight, duration: 3600)
         let metric = MetricID("memory.used")
         let history = try #require(try await fixture.store
@@ -54,7 +54,7 @@ struct HistoryQueryTests {
     }
 
     @Test func `a range with more buckets than one read returns is refused`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let range = DateInterval(start: StoreFixture.midnight, duration: 365 * Self.day)
         await #expect(throws: HistoryReadError.rangeTooLarge(buckets: 525_600, limit: 10000)) {
             try await fixture.store.history(of: [MetricID("memory.used")], in: range, resolution: .minute)
@@ -64,7 +64,7 @@ struct HistoryQueryTests {
     }
 
     @Test func `the store reads as a history provider without knowing it is a store`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(2), interval: 10)
         try await fixture.simulate(provider, for: 1800)
         let history: any VitalsHistoryProvider = fixture.store

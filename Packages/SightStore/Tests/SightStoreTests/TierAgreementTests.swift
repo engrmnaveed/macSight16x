@@ -13,7 +13,7 @@ struct TierAgreementTests {
     /// A reading of the minute before six o'clock arrives after the pull that sealed it. The next pull takes it, and
     /// writes the minute to the sealed table, where it is.
     @Test func `a late reading of a minute already sealed is written once, to the sealed table`() async throws {
-        let fixture = try StoreFixture(start: StoreFixture.at(5 * 3600 + 55 * 60))
+        let fixture = try await StoreFixture(start: StoreFixture.at(5 * 3600 + 55 * 60))
         let source = TestSource.cpu
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         await fixture.provider.record(
@@ -52,7 +52,7 @@ struct TierAgreementTests {
     /// That quarter is unknown at minute and at quarter-hour resolution alike, before its day is downsampled and
     /// after; the rest of the hour stays "no read due".
     @Test func `the same stretch is unknown at every resolution`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let source = TestSource.disk
         let rule = SamplingRule(whileWatched: .seconds(60), otherwise: .seconds(3600))
         await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)

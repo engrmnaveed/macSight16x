@@ -68,11 +68,11 @@ struct CrashTests {
         for round in 0 ..< Self.rounds {
             let delay = Duration.milliseconds(Int.random(in: 300 ... 1500, using: &random))
             let committed = try await Self.runAndKill(writer, database: database, after: delay)
-            let store = try MetricsStore.open(at: database)
+            let store = try await MetricsStore.open(at: database)
             let recorded = try await store.recordedThrough().map { Int64($0.timeIntervalSince1970) }
             let state = try await store.database.pool.read { connection in try CrashState(connection) }
             await store.close()
-            let context = "seed \(seed) (set SIGHT_CRASH_SEED to repeat), round \(round)"
+            let context = "seed \(seed) (SIGHT_CRASH_SEED repeats the delays, not where the kill lands), round \(round)"
             #expect(state.integrity == ["ok"], "\(context)")
             #expect(state.foreignKeyProblems == 0, "\(context)")
             #expect(state.minutesInBothTables == 0, "\(context)")
@@ -105,7 +105,7 @@ struct CrashTests {
 
     /// Cuts the WAL inside one pull's transaction at several points. Each copy opens as it was before that pull.
     @Test func `a pull cut off part-way leaves nothing of itself`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(40), interval: 10)
         try await fixture.simulate(provider, for: 3600, pullEvery: 60)
         _ = try await fixture.store.database.pool.writeWithoutTransaction { connection in
@@ -125,14 +125,14 @@ struct CrashTests {
         let cuts = [start + 24, start + frame, start + frame + 100, (start + end) / 2, end - frame, end - 1]
         for (index, cut) in cuts.enumerated() {
             let copy = try Self.copy(fixture.databaseURL, walLength: cut, to: copies, name: "cut-\(index).sqlite")
-            let store = try MetricsStore.open(at: copy)
+            let store = try await MetricsStore.open(at: copy)
             #expect(try await store.recordedThrough() == before, "cut at byte \(cut - start) of \(end - start)")
             let state = try await store.database.pool.read { connection in try CrashState(connection) }
             #expect(state.integrity == ["ok"])
             await store.close()
         }
         let whole = try Self.copy(fixture.databaseURL, walLength: end, to: copies, name: "whole.sqlite")
-        let store = try MetricsStore.open(at: whole)
+        let store = try await MetricsStore.open(at: whole)
         #expect(try await store.recordedThrough() == after)
         await store.close()
     }
@@ -140,7 +140,7 @@ struct CrashTests {
     /// Cuts the WAL inside a seal, which moves six hours of minutes from one table to the other. A copy opens either
     /// before the seal or after it, with every minute in exactly one table.
     @Test func `a seal cut off part-way loses no minute and doubles none`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(40), interval: 10)
         try await fixture.simulate(provider, for: 6 * 3600 - 300, pullEvery: 600)
         _ = try await fixture.store.database.pool.writeWithoutTransaction { connection in
@@ -158,13 +158,109 @@ struct CrashTests {
         for (index, fraction) in [0.2, 0.4, 0.6, 0.8, 0.95].enumerated() {
             let cut = start + Int(Double(end - start) * fraction)
             let copy = try Self.copy(fixture.databaseURL, walLength: cut, to: copies, name: "seal-\(index).sqlite")
-            let store = try MetricsStore.open(at: copy)
+            let store = try await MetricsStore.open(at: copy)
             let state = try await store.database.pool.read { connection in try CrashState(connection) }
             #expect(state.integrity == ["ok"])
             #expect(state.minutesInBothTables == 0, "cut at \(fraction)")
             #expect(state.sealedRows == 0 || state.sealedRows + state.recentRows == total, "cut at \(fraction)")
             await store.close()
         }
+    }
+
+    /// Runs the pull that does `job` with the WAL kept, then opens copies of the database with the WAL cut at points
+    /// inside that pull's transactions, and gives each copy's state.
+    static func cutCopies(
+        _ fixture: StoreFixture,
+        _ provider: any VitalsProvider,
+        name: String
+    ) async throws -> [CutCopy] {
+        _ = try await fixture.store.database.pool.writeWithoutTransaction { connection in
+            try connection.execute(sql: "PRAGMA wal_autocheckpoint = 0")
+            return try connection.checkpoint(.truncate)
+        }
+        let start = try Self.walSize(fixture.databaseURL)
+        fixture.clock.advance(by: 600)
+        try await fixture.store.pull(from: provider)
+        let end = try Self.walSize(fixture.databaseURL)
+        let copies = try TemporaryFolder()
+        var results: [CutCopy] = []
+        for (index, fraction) in [0.1, 0.3, 0.5, 0.7, 0.9, 1.0].enumerated() {
+            let cut = start + Int(Double(end - start) * fraction)
+            let copy = try Self.copy(fixture.databaseURL, walLength: cut, to: copies, name: "\(name)-\(index).sqlite")
+            let store = try await MetricsStore.open(at: copy)
+            let state = try await store.database.pool.read { connection in
+                try (CrashState(connection), Reached(connection))
+            }
+            results.append(CutCopy(fraction: fraction, state: state.0, reached: state.1))
+            await store.close()
+        }
+        return results
+    }
+
+    /// A copy of a database with its WAL cut, as it opened.
+    struct CutCopy {
+        let fraction: Double
+        let state: CrashState
+        let reached: Reached
+    }
+
+    /// Where the jobs had reached, as the progress row says.
+    struct Reached {
+        let downsampledThrough: Int64?
+        let retainedOn: Int64?
+        let oldestMinute: Int64?
+
+        init(_ connection: Database) throws {
+            let row = try Row.fetchOne(connection, sql: "SELECT downsampled_through, retained_on FROM metric_progress")
+            downsampledThrough = row?[0]
+            retainedOn = row?[1]
+            oldestMinute = try Int64.fetchOne(
+                connection,
+                sql: "SELECT min(start) FROM (SELECT start FROM metric_1m UNION ALL SELECT start FROM metric_1m_recent)"
+            )
+        }
+    }
+
+    /// A day's downsampling cut off part-way: a copy has all of that day's coarse rows and says so, or none and says
+    /// it still has to do them.
+    @Test func `a downsampling cut off part-way leaves the day whole or not done`() async throws {
+        let fixture = try await StoreFixture()
+        let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(40), interval: 30)
+        try await fixture.simulate(provider, for: 25 * 3600 - 300, pullEvery: 600)
+        let day = Int64(StoreFixture.midnight.timeIntervalSince1970)
+        var seenDone = false
+        for copy in try await Self.cutCopies(fixture, provider, name: "downsample") {
+            let (fraction, state, reached) = (copy.fraction, copy.state, copy.reached)
+            #expect(state.integrity == ["ok"], "cut at \(fraction)")
+            let done = reached.downsampledThrough == day + 86400
+            #expect(state.quarterRows == (done ? 40 * 96 : 0), "cut at \(fraction)")
+            seenDone = seenDone || done
+        }
+        #expect(seenDone, "the whole WAL holds the downsampling")
+    }
+
+    /// A day's retention cut off part-way: a copy has deleted the old minutes and says so, or kept them and says it
+    /// still has to run.
+    @Test func `a retention cut off part-way deletes everything due or nothing`() async throws {
+        let fixture = try await StoreFixture()
+        let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(20), interval: 60)
+        try await fixture.simulate(provider, for: 3 * 86400 - 300, pullEvery: 1800)
+        let today = Int64(StoreFixture.at(3 * 86400).timeIntervalSince1970)
+        let firstDay = Int64(StoreFixture.midnight.timeIntervalSince1970)
+        var seenDone = false
+        for copy in try await Self.cutCopies(fixture, provider, name: "retention") {
+            let (fraction, state, reached) = (copy.fraction, copy.state, copy.reached)
+            #expect(state.integrity == ["ok"], "cut at \(fraction)")
+            #expect(state.minutesInBothTables == 0, "cut at \(fraction)")
+            let done = reached.retainedOn == today
+            if done {
+                #expect((reached.oldestMinute ?? 0) >= firstDay + 86400, "cut at \(fraction)")
+            } else {
+                #expect(reached.oldestMinute == firstDay, "cut at \(fraction)")
+            }
+            seenDone = seenDone || done
+        }
+        #expect(seenDone, "the whole WAL holds the retention")
     }
 }
 

@@ -17,7 +17,7 @@ struct EraseTests {
     }
 
     @Test func `erasing deletes every vitals row and shrinks the file`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(30), interval: 10)
         try await fixture.simulate(provider, for: 2 * 86400)
         let before = try Self.size(fixture.databaseURL)

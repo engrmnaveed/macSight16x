@@ -32,11 +32,11 @@ struct MigrationTests {
         }
     }
 
-    @Test func `an empty database is brought to the latest version, consistent`() throws {
+    @Test func `an empty database is brought to the latest version, consistent`() async throws {
         let folder = try TemporaryFolder()
-        let database = try SightDatabase.open(at: folder.file("Sight.sqlite"))
+        let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
         defer { database.close() }
-        let state = try database.pool.read { connection in
+        let state = try await database.pool.read { connection in
             try State(connection)
         }
         #expect(state.integrity == ["ok"])
@@ -46,6 +46,8 @@ struct MigrationTests {
         #expect(state.synchronous == 2)
         #expect(state.foreignKeys == 1)
         #expect(state.tempStore == 2)
+        #expect(state.fullFsync == 0, "commits are synced with fsync")
+        #expect(state.checkpointFullFsync == 1, "checkpoints flush the drive's cache")
     }
 
     @Test func `every sample row has an entry for every migration`() {
@@ -53,14 +55,14 @@ struct MigrationTests {
     }
 
     @Test(arguments: StoreMigrations.identifiers)
-    func `a database at an earlier version keeps its rows when migrated to the latest`(version: String) throws {
+    func `a database at an earlier version keeps its rows when migrated to the latest`(version: String) async throws {
         let folder = try TemporaryFolder()
         let pool = try Self.pool(folder)
         let migrator = StoreMigrations.migrator()
         var inserted = 0
         for identifier in StoreMigrations.identifiers {
             try migrator.migrate(pool, upTo: identifier)
-            inserted += try pool.write { connection in
+            inserted += try await pool.write { connection in
                 let statements = Self.sampleRows[identifier] ?? []
                 for statement in statements {
                     try connection.execute(sql: statement)
@@ -71,12 +73,12 @@ struct MigrationTests {
                 break
             }
         }
-        let before = try pool.read(Self.rowCounts)
+        let before = try await pool.read(Self.rowCounts)
         try pool.close()
 
-        let database = try SightDatabase.open(at: folder.file("Sight.sqlite"))
+        let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
         defer { database.close() }
-        let (after, state) = try database.pool.read { connection in
+        let (after, state) = try await database.pool.read { connection in
             try (Self.rowCounts(connection), State(connection))
         }
         #expect(after == before)
@@ -87,11 +89,11 @@ struct MigrationTests {
 
     /// The schema after the last migration, as committed. It fails if a released migration is edited: change the
     /// schema with a new migration and a new snapshot instead.
-    @Test func `the schema matches the committed snapshot`() throws {
+    @Test func `the schema matches the committed snapshot`() async throws {
         let folder = try TemporaryFolder()
-        let database = try SightDatabase.open(at: folder.file("Sight.sqlite"))
+        let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
         defer { database.close() }
-        let schema = try database.pool.read { connection in
+        let schema = try await database.pool.read { connection in
             try String.fetchAll(connection, sql: """
             SELECT sql FROM sqlite_schema
             WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
@@ -113,6 +115,8 @@ struct MigrationTests {
         let synchronous: Int?
         let foreignKeys: Int?
         let tempStore: Int?
+        let fullFsync: Int?
+        let checkpointFullFsync: Int?
 
         init(_ connection: Database) throws {
             integrity = try String.fetchAll(connection, sql: "PRAGMA integrity_check")
@@ -122,6 +126,8 @@ struct MigrationTests {
             synchronous = try Int.fetchOne(connection, sql: "PRAGMA synchronous")
             foreignKeys = try Int.fetchOne(connection, sql: "PRAGMA foreign_keys")
             tempStore = try Int.fetchOne(connection, sql: "PRAGMA temp_store")
+            fullFsync = try Int.fetchOne(connection, sql: "PRAGMA fullfsync")
+            checkpointFullFsync = try Int.fetchOne(connection, sql: "PRAGMA checkpoint_fullfsync")
         }
     }
 }

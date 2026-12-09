@@ -59,14 +59,14 @@ Swift packages under `Packages/`. Everything testable with `swift test` and no e
 | `SightActors` | The process side of the provider seam (§16), process identity, lineage walk, registry model and matcher, session model. Split into `Core` (pure plus `libproc`) and `Sessions` (app only) | SightCore |
 | `SightNet` | The connection side of the provider seam (§16), flow model, endpoint parsing, registrable-domain logic, destination knowledge base, name-source tracking, TLS ClientHello and DNS answer parsers | SightCore |
 | `SightPolicy` | Scope and rule model, compiler to decision table, evaluator, risk signals | SightCore, SightNet, SightActors (Core) |
-| `SightVitals` | Samplers behind a `MetricSource` protocol, capability detection, downsampling | SightCore |
+| `SightVitals` | Samplers behind a `MetricSource` protocol, capability detection, the history read protocol (`VitalsHistoryProvider`) | SightCore |
 | `SightStore` | GRDB schema, migrations, queries, retention | SightCore and the model packages |
 | `SightExplain` | Event grouping (bursts), sentence templates, vocabulary by depth | SightCore and the model packages |
 | `SightCapture` | pcapng reader and writer, decoders, filter language | SightCore, SightNet |
 | `SightUI` | Generated tokens, components, charts | SwiftUI, SightCore |
 | `SightDemo` | Fixture providers (§16) built on the copy guide's sample data, so the interface runs with no extension or permission | SightCore and the model packages |
 
-Rules: model packages never import SwiftUI or AppKit. The filter target links only `SightCore`, `SightIPC`, `SightActors` (Core), `SightNet` and `SightPolicy`. Third-party dependencies: GRDB.swift (app only) and Sparkle (app only). Nothing third-party in the filter or the helper. Both dependencies are MIT-licensed. Every dependency's license has to fit the project's (`../product/open-source.md` §3).
+Rules: model packages never import SwiftUI or AppKit. The filter target links only `SightCore`, `SightIPC`, `SightActors` (Core), `SightNet` and `SightPolicy`. Third-party dependencies: GRDB.swift (SightStore only, pinned to one release in `Package.resolved`; `Scripts/check-imports.swift` checks it) and Sparkle (app only). Nothing third-party in the filter or the helper. Both dependencies are MIT-licensed. Every dependency's license has to fit the project's (`../product/open-source.md` §3).
 
 ## 4. Repository layout
 
@@ -151,7 +151,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 | Wi-Fi name | CoreWLAN | Needs Location permission. Ask only if the person turns the Wi-Fi name on |
 | Public address | An outside lookup | Off by default. Performed only on request and shown in the app's own activity |
 
-Sampling: one second for a source someone is looking at, five seconds otherwise; a source can ask for a slower rule of its own (§6.3). Storage tiers: one-second samples for an hour (in memory, §6.4), one-minute for seven days, fifteen-minute for a year.
+Sampling: one second for a source someone is looking at, five seconds otherwise; a source can ask for a slower rule of its own (§6.3). Storage tiers: one-second samples for an hour (in memory, §6.4); in the database, one-minute for 48 hours, fifteen-minute for 31 days and hourly for a year, each configurable ([store.md](store.md)).
 
 ### 6.1 Sources, metrics and readings
 
@@ -289,7 +289,8 @@ SQLite through GRDB, WAL mode, in the user's Application Support folder. One wri
 | `event` | The timeline: session start and end, bursts, new, held, stopped, sensitive reads, exposure findings |
 | `scope`, `scope_entry`, `rule` | Policy as authored |
 | `review_item` | Notes and resolved holds |
-| `metric_1m`, `metric_15m`, `metric_session_1m` | Vitals history |
+| `metric_series`, `metric_1m_recent`, `metric_1m`, `metric_15m`, `metric_1h`, `metric_gap`, `metric_progress` | Vitals history (M1-09, [store.md](store.md)) |
+| `metric_session_1m` | Per-session roll-up (M2, VIT-10) |
 | `access_item`, `access_use` | Ledger entries and observed uses (metadata only) |
 | `capture` | Capture sessions and file locations |
 
