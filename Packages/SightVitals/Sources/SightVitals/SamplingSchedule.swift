@@ -14,8 +14,9 @@ struct SamplingSchedule: Sendable {
     enum Step: Sendable, Equatable {
         /// Read the source for this slot.
         case read(MetricSourceID, slot: Int64)
-        /// These slots of the source passed without a read, and why.
-        case missed(MetricSourceID, from: Int64, to: Int64, reason: GapReason)
+        /// The source's slots from `from` on passed without a read, and why. They end at `until`: the start of the
+        /// slot after the last of them, at the interval in force. So one missed slot is one interval long.
+        case missed(MetricSourceID, from: Int64, until: Int64, reason: GapReason)
     }
 
     /// How a read follows the source's previous successful read.
@@ -108,6 +109,11 @@ struct SamplingSchedule: Sendable {
         entries[source]?.interval != nil
     }
 
+    /// The interval a source is read on now, in whole seconds, or `nil` when it is not read now.
+    func interval(of source: MetricSourceID) -> Int64? {
+        entries[source]?.interval
+    }
+
     /// The next slot at which anything is due, or `nil` when no source is read now.
     func nextWake() -> Int64? {
         var earliest: Int64?
@@ -128,11 +134,11 @@ struct SamplingSchedule: Sendable {
             guard Duration.seconds(due) <= now else { continue }
             let current = Self.slot(atOrBefore: now, every: interval)
             if entry.readStart != nil {
-                steps.append(.missed(source, from: due, to: current, reason: .fellBehind))
+                steps.append(.missed(source, from: due, until: current + interval, reason: .fellBehind))
                 entry.breaks += 1
             } else {
                 if current > due, entry.lastSlot != nil {
-                    steps.append(.missed(source, from: due, to: current - interval, reason: .notRunning))
+                    steps.append(.missed(source, from: due, until: current, reason: .notRunning))
                     entry.breaks += 1
                 }
                 steps.append(.read(source, slot: current))

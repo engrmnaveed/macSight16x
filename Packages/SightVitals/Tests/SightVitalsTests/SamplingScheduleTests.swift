@@ -149,8 +149,8 @@ struct SamplingScheduleTests {
         var schedule = Self.schedule(isWatched: true)
         #expect(schedule.steps(at: .zero) == [.read(Self.cpu, slot: 0)])
         #expect(schedule.nextWake() == 1)
-        #expect(schedule.steps(at: .seconds(1)) == [.missed(Self.cpu, from: 1, to: 1, reason: .fellBehind)])
-        #expect(schedule.steps(at: .seconds(2)) == [.missed(Self.cpu, from: 2, to: 2, reason: .fellBehind)])
+        #expect(schedule.steps(at: .seconds(1)) == [.missed(Self.cpu, from: 1, until: 2, reason: .fellBehind)])
+        #expect(schedule.steps(at: .seconds(2)) == [.missed(Self.cpu, from: 2, until: 3, reason: .fellBehind)])
         schedule.finishedReading(Self.cpu, succeeded: true)
         #expect(schedule.nextWake() == 3)
         #expect(schedule.steps(at: .seconds(3)) == [.read(Self.cpu, slot: 3)])
@@ -162,7 +162,7 @@ struct SamplingScheduleTests {
         #expect(schedule.steps(at: .zero) == [.read(Self.cpu, slot: 0), .read(Self.power, slot: 0)])
         schedule.finishedReading(Self.power, succeeded: true)
         #expect(schedule.steps(at: .seconds(1)) == [
-            .missed(Self.cpu, from: 1, to: 1, reason: .fellBehind),
+            .missed(Self.cpu, from: 1, until: 2, reason: .fellBehind),
             .read(Self.power, slot: 1),
         ])
     }
@@ -171,10 +171,33 @@ struct SamplingScheduleTests {
         var schedule = Self.schedule(isWatched: true)
         _ = Self.steps(&schedule, at: 0)
         #expect(Self.steps(&schedule, at: 4.5) == [
-            .missed(Self.cpu, from: 1, to: 3, reason: .notRunning),
+            .missed(Self.cpu, from: 1, until: 4, reason: .notRunning),
             .read(Self.cpu, slot: 4),
         ])
         #expect(schedule.nextWake() == 5)
+    }
+
+    @Test func `missed slots end at the start of the slot after the last, at the interval in force`() {
+        var schedule = Self.schedule(isWatched: false)
+        #expect(schedule.interval(of: Self.cpu) == 5)
+        #expect(schedule.steps(at: .zero) == [.read(Self.cpu, slot: 0)])
+        // One slot while the read runs: one interval, five seconds.
+        #expect(schedule.steps(at: .seconds(5)) == [.missed(Self.cpu, from: 5, until: 10, reason: .fellBehind)])
+        schedule.finishedReading(Self.cpu, succeeded: true)
+        // The slots at 10, 15 and 20 s pass before a wakeup at 27 s: three intervals. The slot at 25 s is read.
+        #expect(Self.steps(&schedule, at: 27) == [
+            .missed(Self.cpu, from: 10, until: 25, reason: .notRunning),
+            .read(Self.cpu, slot: 25),
+        ])
+
+        // At one second, from 27 s on, a slot is one second long.
+        schedule.setWatched([Self.cpu], at: .seconds(27))
+        #expect(schedule.interval(of: Self.cpu) == 1)
+        #expect(Self.steps(&schedule, at: 30.5) == [
+            .missed(Self.cpu, from: 27, until: 30, reason: .notRunning),
+            .read(Self.cpu, slot: 30),
+        ])
+        #expect(schedule.interval(of: Self.power) == nil)
     }
 
     @Test func `waking late within the slot misses nothing`() {
