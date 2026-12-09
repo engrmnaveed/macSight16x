@@ -1,47 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The status sentence at the top of Glance, and its short second line (copy guide §4).
+/// The two lines at the top of Glance: the status sentence and an optional short second line (copy guide §4).
 ///
-/// Only the states vitals can show are here. Held, stopped, paused and the others arrive with the controls (M3).
+/// A sentence that says what is happening is composed outside `SightUI` (by `SightExplain`, from the copy guide's
+/// patterns) and passed in; Glance draws it as given. So "All quiet.", "2 agents working." and "This Mac is
+/// offline." are inputs here, never composed here.
 public struct GlanceStatus: Sendable, Codable, Hashable {
-    /// What the sentence says.
-    public enum Sentence: Sendable, Codable, Hashable {
-        /// Network visibility is not on yet: "Vitals are live." (A5)
-        case firstRun
-        /// Nothing needs the person: "All quiet.", with how many agents are working, if any (A3).
-        case calm(agentsWorking: Int)
-    }
+    /// The sentence, in `heading`: "All quiet."
+    public let sentence: String
 
-    /// What the sentence says.
-    public let sentence: Sentence
+    /// The second line, in `caption`, or `nil` for none: "2 agents working.", "This Mac is offline."
+    public let detail: String?
 
-    /// Whether this Mac has no connection. It is said once, as the second line (F1).
-    public let isOffline: Bool
-
-    /// Makes a status.
-    public init(_ sentence: Sentence, isOffline: Bool = false) {
+    /// Makes the two lines.
+    public init(sentence: String, detail: String?) {
         self.sentence = sentence
-        self.isOffline = isOffline
-    }
-
-    /// The sentence, in `heading`.
-    public var title: String {
-        switch sentence {
-        case .firstRun: GlanceText.vitalsAreLive
-        case .calm: GlanceText.allQuiet
-        }
-    }
-
-    /// The second line, in `caption`, or `nil` for none. Being offline is said in place of the agents.
-    public var detail: String? {
-        if isOffline {
-            return GlanceText.offline
-        }
-        switch sentence {
-        case .firstRun:
-            return nil
-        case let .calm(agentsWorking):
-            return agentsWorking > 0 ? GlanceText.agentsWorking(agentsWorking) : nil
-        }
+        self.detail = detail
     }
 }

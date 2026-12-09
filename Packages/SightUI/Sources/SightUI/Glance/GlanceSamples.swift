@@ -103,9 +103,14 @@ enum GlanceSamples {
     /// The first-run meter (A5): the agents row is empty, since agents are not visible yet.
     static let firstRunMeter = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 0)
 
+    // MARK: The copy guide's sentences (§4), as `SightExplain` will compose them
+
+    /// A5: before network visibility is on.
+    static let firstRunStatus = GlanceStatus(sentence: "Vitals are live.", detail: nil)
+
     /// A5: first run.
     static let firstRun = GlanceVitalsModel(
-        status: GlanceStatus(.firstRun),
+        status: firstRunStatus,
         meter: firstRunMeter,
         tiles: tiles,
         now: now
@@ -113,7 +118,7 @@ enum GlanceSamples {
 
     /// A3: calm, two agents working.
     static let calm = GlanceVitalsModel(
-        status: GlanceStatus(.calm(agentsWorking: 2)),
+        status: GlanceStatus(sentence: "All quiet.", detail: "2 agents working."),
         meter: calmMeter,
         tiles: tiles,
         now: now
@@ -147,7 +152,7 @@ enum GlanceSamples {
             )
         }
         return GlanceVitalsModel(
-            status: GlanceStatus(.firstRun, isOffline: true),
+            status: GlanceStatus(sentence: "Vitals are live.", detail: "This Mac is offline."),
             meter: firstRunMeter,
             tiles: [
                 GlanceVitalsTile(kind: .cpu, content: .single(
@@ -178,7 +183,7 @@ enum GlanceSamples {
 
     /// A Mac without a battery: disk in its place.
     static let desktop = GlanceVitalsModel(
-        status: GlanceStatus(.firstRun),
+        status: firstRunStatus,
         meter: firstRunMeter,
         tiles: Array(tiles.prefix(3)) + [
             GlanceVitalsTile(kind: .disk, content: .valueWithLine(value: diskFree, line: diskFreeShare)),
