@@ -44,10 +44,25 @@ public extension SightFormatter {
     /// `byteRate(bytesPerSecond:)` with the number and the unit apart: "4.2" and "MB/s". `nil`
     /// where `byteRate(bytesPerSecond:)` gives the placeholder.
     func byteRateQuantity(bytesPerSecond: Double) -> Quantity? {
-        guard bytesPerSecond.isFinite, bytesPerSecond >= 0,
-              let bytes = Int64(exactly: bytesPerSecond.rounded(.toNearestOrAwayFromZero))
+        wholeBytes(bytesPerSecond).flatMap { size($0, base: 1000, per: .second) }
+    }
+
+    /// The compact form of a rate, for a vitals tile only (copy guide §7): exactly zero reads
+    /// "0 KB/s", 1 to 999 bytes a second "<1 KB/s", and from 1 KB/s up as `byteRateQuantity`.
+    /// VoiceOver still reads the exact rate. `nil` where `byteRate(bytesPerSecond:)` gives the
+    /// placeholder.
+    ///
+    /// The rate is rounded to whole bytes first, as everywhere: 0.4 bytes a second is zero.
+    func compactByteRateQuantity(bytesPerSecond: Double) -> Quantity? {
+        guard let bytes = wholeBytes(bytesPerSecond), let exact = size(bytes, base: 1000, per: .second)
         else { return nil }
-        return size(bytes, base: 1000, per: .second)
+        guard bytes < 1000 else { return exact }
+        let number = bytes == 0 ? integer(0) : "<" + integer(1)
+        return Quantity(
+            number: number,
+            unit: Self.byteUnits[0].symbol + RatePeriod.second.symbol,
+            spokenText: exact.spokenText
+        )
     }
 }
 
@@ -55,24 +70,20 @@ public extension SightFormatter {
     /// A number and its unit, apart, as a view sets them: "4.2" in one style and "MB/s" in a
     /// smaller one. `text` is what the formatter's single-string form gives.
     struct Quantity: Sendable, Hashable {
-        /// The number in the locale's form: "4.2", "310", "1,000" never appears (it moves up a unit).
+        /// The number in the locale's form: "4.2", "310"; "1,000" never appears (it moves up a
+        /// unit). In the compact form of a rate it can be "<1".
         public let number: String
 
         /// The unit as it is printed: "MB/s", "KB", "bytes".
         public let unit: String
 
-        /// The unit in words, for VoiceOver: "megabytes per second", "kilobytes", "bytes". US
-        /// English, as the printed units are.
-        public let spokenUnit: String
+        /// The exact amount in words, for VoiceOver: "4.2 megabytes per second", "512 bytes per
+        /// second". Units are US English, as the printed ones are.
+        public let spokenText: String
 
         /// The number and the unit with a space between them, as the formatter prints them.
         public var text: String {
             "\(number) \(unit)"
-        }
-
-        /// The number and the unit in words, for VoiceOver: "4.2 megabytes per second".
-        public var spokenText: String {
-            "\(number) \(spokenUnit)"
         }
     }
 }
@@ -89,6 +100,12 @@ extension SightFormatter {
         var words: String {
             " per second"
         }
+    }
+
+    /// A rate rounded to whole bytes, or `nil` when it is negative, not finite or out of range.
+    private func wholeBytes(_ bytesPerSecond: Double) -> Int64? {
+        guard bytesPerSecond.isFinite, bytesPerSecond >= 0 else { return nil }
+        return Int64(exactly: bytesPerSecond.rounded(.toNearestOrAwayFromZero))
     }
 
     /// Units from kilobytes up, as printed and in words. Exabytes cover the largest Int64 in
@@ -109,7 +126,8 @@ extension SightFormatter {
         let wordsSuffix = period?.words ?? ""
         if bytes < 1000 {
             let unit = bytes == 1 ? "byte" : "bytes"
-            return Quantity(number: integer(bytes), unit: unit + symbolSuffix, spokenUnit: unit + wordsSuffix)
+            let number = integer(bytes)
+            return Quantity(number: number, unit: unit + symbolSuffix, spokenText: "\(number) \(unit)\(wordsSuffix)")
         }
         // Int128 keeps `bytes * 10` exact for every Int64, and integer division keeps the
         // rounding exact where a Double would not (2,050,000 bytes is 2.1 MB, not 2.0 MB).
@@ -121,11 +139,13 @@ extension SightFormatter {
             let words = unit.words + wordsSuffix
             let tenths = Self.roundedQuotient(value * 10, divisor)
             if tenths < 100 {
-                return Quantity(number: oneDecimal(tenths: tenths), unit: symbol, spokenUnit: words)
+                let number = oneDecimal(tenths: tenths)
+                return Quantity(number: number, unit: symbol, spokenText: "\(number) \(words)")
             }
             let whole = Self.roundedQuotient(value, divisor)
             if whole < 1000 || index == Self.byteUnits.count - 1 {
-                return Quantity(number: integer(Int64(clamping: whole)), unit: symbol, spokenUnit: words)
+                let number = integer(Int64(clamping: whole))
+                return Quantity(number: number, unit: symbol, spokenText: "\(number) \(words)")
             }
         }
         return nil // Not reached: the last unit always returns.
