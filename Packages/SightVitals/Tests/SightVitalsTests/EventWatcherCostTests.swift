@@ -118,16 +118,6 @@ struct EventWatcherCostTests {
         context.empty()
         print("A stopped watch's context: \(malloc_size(Unmanaged.passUnretained(context).toOpaque())) bytes")
     }
-
-    @Test func `path watchers made and let go are gone, and with them their monitors`() {
-        var released: [() -> Bool] = []
-        for _ in 0 ..< 20 {
-            let watcher = NetworkPathWatcher()
-            weak let gone = watcher
-            released.append { gone == nil }
-        }
-        #expect(released.allSatisfy { $0() })
-    }
 }
 
 /// Counts a watcher's callbacks, and keeps when the first and the last came.

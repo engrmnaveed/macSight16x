@@ -6,8 +6,8 @@ import SightCore
 import Testing
 
 /// What a change of the network path does: through the path watcher's handler, which the test calls as the path
-/// monitor would. Nothing on the Mac's network changes. The system's path monitor runs only where a test makes the
-/// system's path watcher, to check how it is wired; its answers are not looked at. Interface names and addresses are
+/// monitor would. Nothing on the Mac's network changes. The system's path monitor runs only where a test makes a real
+/// path watcher, to check how it is wired and that it is let go; its answers are not looked at. Interface names and addresses are
 /// made up, the addresses from the blocks kept for documentation.
 @Suite(.timeLimit(.minutes(1)))
 struct NetworkPathWatcherTests {
@@ -192,6 +192,17 @@ struct NetworkPathWatcherTests {
         // The facts are read at most once a second too.
         #expect(await run.sampler.factAskCount - factsBefore <= 10)
         await run.stop()
+    }
+
+    @Test func `path watchers made and let go are gone, since their monitors' handlers do not hold them`() {
+        // Each starts the system's path monitor, which a watcher cancels when it goes.
+        var released: [() -> Bool] = []
+        for _ in 0 ..< 20 {
+            let watcher = NetworkPathWatcher()
+            weak let gone = watcher
+            released.append { gone == nil }
+        }
+        #expect(released.allSatisfy { $0() })
     }
 
     /// Stands for what a source's readers hold: in the app, the path watcher, whose monitor is cancelled when it goes.
