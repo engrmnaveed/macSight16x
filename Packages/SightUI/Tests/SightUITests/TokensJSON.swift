@@ -77,6 +77,7 @@ struct TokensJSON: Decodable {
     let spacing: Group<Dimension>
     let radius: Group<Dimension>
     let size: Group<Dimension>
+    let stroke: Group<Dimension>
     let increaseContrast: Group<ColorEntry>?
 
     /// The root of this checkout.
@@ -114,10 +115,10 @@ struct TokensJSON: Decodable {
         return resolveColor(string, theme, depth: 0)
     }
 
-    /// A length in points, following aliases across spacing, radius and size.
+    /// A length in points, following aliases across spacing, radius, size and stroke.
     func length(_ string: String, depth: Int = 0) -> CGFloat? {
         if let target = Self.alias(string) {
-            let dimension = (spacing.tokens + radius.tokens + size.tokens).first { $0.name == target }
+            let dimension = (spacing.tokens + radius.tokens + size.tokens + stroke.tokens).first { $0.name == target }
             return depth < 16 ? dimension.flatMap { length($0.value, depth: depth + 1) } : nil
         }
         guard string.hasSuffix("px"), let value = Double(string.dropLast(2)) else { return nil }
