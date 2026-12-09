@@ -49,6 +49,15 @@ public extension TypeStyle {
         weight: .semibold
     )
 
+    /// `control`, in the Interface group.
+    static let control = TypeStyle(
+        name: "control",
+        family: .sans,
+        size: 13,
+        lineHeight: 18,
+        weight: .medium
+    )
+
     /// `caption`, in the Interface group.
     static let caption = TypeStyle(
         name: "caption",
@@ -119,6 +128,7 @@ public extension TypeStyle {
         heading,
         body,
         bodyStrong,
+        control,
         caption,
         micro,
         statXl,

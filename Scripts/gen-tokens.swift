@@ -7,8 +7,8 @@
 //     Scripts/gen-tokens --tokens FILE   read FILE (a path from the repository root) instead of tokens.json
 //
 // Reads docs/design/design-system/tokens.json and writes Packages/SightUI/Sources/SightUI/Generated/: Swift
-// constants for colors, type styles, spacing, radius and sizes, and Tokens.xcassets with a color set per color
-// token. Anything else in that folder is removed.
+// constants for colors, type styles, spacing, radius, sizes and strokes, and Tokens.xcassets with a color set per
+// color token. Anything else in that folder is removed.
 //
 // - `{name}` aliases are resolved, chains included. An unknown alias or a cycle is an error that names the token.
 // - An `increaseContrast` entry gives a color high-contrast variants. An alias there names the other token's
@@ -36,6 +36,7 @@ struct TokenFile: Decodable {
     let spacing: DimensionGroup
     let radius: DimensionGroup
     let size: DimensionGroup
+    let stroke: DimensionGroup
     let increaseContrast: IncreaseContrastGroup?
 }
 
@@ -388,7 +389,7 @@ let weightNames = [
 
 func resolve(_ file: TokenFile) throws -> Tokens {
     let colors = try resolveColors(file.color, increaseContrast: file.increaseContrast?.tokens ?? [])
-    let groups = [("spacing", file.spacing), ("radius", file.radius), ("size", file.size)]
+    let groups = [("spacing", file.spacing), ("radius", file.radius), ("size", file.size), ("stroke", file.stroke)]
     let lengths = try index(groups.flatMap(\.1.tokens), kind: "token")
     let dimensions = try groups.map { kind, group in
         let names = try swiftNames(group.tokens.map(\.name), kind: "\(kind) token", allowDot: true)

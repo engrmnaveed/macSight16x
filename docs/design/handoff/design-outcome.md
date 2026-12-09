@@ -51,6 +51,16 @@ Proposed additions (decide in P15):
 | Increase Contrast mapping | `line` → `line-strong`, `line-strong` → `ink`, `ink-3` → `ink-2`, `ink-2` → `ink`, glass → `surface-0` opaque; outlines on quiet buttons, chips, agent tiles, cards and floating panels; unlit meter cells at 40% | X1 to X3. Uses existing values only. |
 | Increase Contrast status colours | not defined | `notice`, `warn` and `danger` sit near 6:1 on `surface-1` light, under the 7:1 that setting usually targets. Mitigated on X3 by weight 600 plus glyph. |
 
+Added after the design phase (M1-11, lead's ruling of 9 Dec 2026). They record what the frames and the `increaseContrast` rules already state; none is new design:
+
+| Token | Value | From |
+|---|---|---|
+| `control` (type style) | 13px / 18px, weight 500 | The `.btn` label in `sight.css`; no type style had it |
+| `stroke-sparkline` | 1.25px | `.spk` in `sight.css` |
+| `stroke-sparkline-contrast` | 1.75px | The `increaseContrast` rule for sparklines |
+| `stroke-dash-on`, `stroke-dash-off` | 3px, 2px | The dashed sent line on A3 |
+| `cell-off` with Increase Contrast | ink at 40% (`#141A1A66`, `#EEF2F166`) | The `increaseContrast` rule for unlit meter cells |
+
 Derived values that are not tokens and should stay derived: radius 6 px inside a segmented control (8 − 2) and radius 10 px inside the popover (16 − 6), both from the concentric-corner rule.
 
 Stand-ins that are not tokens and must not be built: `--glass`, `--glass-tinted`, wallpapers, window controls, monogram app tiles, CSS-drawn glyphs. The build uses system materials, real app icons and SF Symbols.
