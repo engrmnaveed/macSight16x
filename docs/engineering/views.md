@@ -10,82 +10,96 @@ How the interface in `Packages/SightUI` takes its data, the rules its views keep
 |---|---|---|
 | `VitalPoint` | a time and an `Observed<Double>` | `MetricPoint`, field for field |
 | `VitalSeries` | points and `ObservationGap`s, both put in time order | `points(of:since:)` and `gaps(of:since:)`, from a little before the window so a slow source still draws from the left edge |
-| `VitalAvailability` | not answered yet, unavailable, available | `capabilities(of:)`: `nil` is not answered yet |
+| `VitalAvailability` | not answered yet, unavailable (with a `VitalUnavailableReason` when the source gives one), available | `capabilities(of:)`: `nil` is not answered yet; `hardwareAbsent` is `notOnThisMac`, `interfaceMissing` is `notSupportedBySystem` |
 | `VitalUnit` | fraction, bytes per second, bytes | the metric's name |
 | `VitalMetric` | unit, availability, series | |
 | `VitalReadingState` | not read yet, unavailable, no reading (with the gap's reason), a value | derived from the metric, never stored |
 | `VitalReadout` | what is drawn, what VoiceOver says, the trend | derived, with the formatter |
-| `MeterPicture` | four row levels from 0 to 4 | M1-10 quantizes values into levels, with damping (spike S5 §6) |
-| `GlanceStatus`, `GlanceVitalsTile`, `GlanceVitalsModel` | the Glance sentence, its tiles, and "now" | the app picks the tiles: battery, or disk on a Mac without one |
+| `MeterPicture` | four row levels from 0 to 4; `cells(multiple:)` maps them to sixteen rectangles, apart from any drawing | M1-10 quantizes values into levels, with damping (spike S5 §6), and draws the menu bar from the same cells |
+| `GlanceStatus`, `GlanceVitalsTile`, `GlanceVitalsModel` | the Glance sentence, its tiles, and "now" | the app picks the tiles: battery, or disk on a Mac without one. The disk tile takes free space in bytes and, for its line, free space as a share of the disk |
+
+The model types are `Sendable`, `Codable` and `Hashable`. Decoding keeps the initializers' rules: points and gaps in time order, meter levels from 0 to 4, at most four tiles.
 
 "Now" is passed in, never read from a clock in a view, so a preview, a test or demo mode shows exactly one moment.
 
 ## 2. Rules the views keep
 
-- **Unknown is never zero.** Not read yet, unavailable, no reading, and a value that cannot be right each have their own look and words (copy guide §5, "A vital without a value"). Each takes the value's line, so a tile does not move when its state changes.
+- **Unknown is never zero.** Not read yet, unavailable, no reading, and a value that cannot be right each have their own look and words (copy guide §5, "A vital without a value"). Each takes the value's line, so a tile does not move when its state changes. An unavailable value says only the cause the model gives, in VoiceOver and in the help tag.
 - **A line breaks at a gap or an unknown reading.** Two neighboring points are joined only when both are known, finite and not negative, and no gap starts strictly between them. The first point at or after a gap's start ends the gap there (`architecture.md` §6.3), so a gap a point has already ended breaks nothing after it. A series is inside a gap now when a gap started after its newest point.
 - **Nothing is drawn where there is no data**: no baseline, no zero. A lone reading between two breaks is a dot.
 - **Scales are honest.** A fraction is drawn from 0 to 100 percent, fixed, so a CPU at 23 percent sits low and small changes stay small. A rate is drawn from zero to the larger of the window's peak and 100 KB/s (`SparklineScale.rateFloor`), so idle traffic stays near the bottom. Series drawn together share one scale: received and sent compare.
-- **Trend is what the line shows.** The mean height of the last third of the window against the first third, on the line's own scale; a tenth of the height or more is rising or falling, less is steady, and with no reading in either third there is no trend yet. A VoiceOver user hears what a sighted person sees, and there is no second set of thresholds to keep in step.
+- **Trend is what the line shows.** The mean height of the last third of the window against the first third, on the line's own scale; a tenth of the height or more is rising or falling, less is steady, and with no reading in either third there is no trend yet. A VoiceOver user hears what a sighted person sees, and there is no second set of thresholds to keep in step. It never looks past the window drawn. A series on a scale of its own has a least span, so idle noise is steady: a fraction spans 0 to 100 percent, a rate at least 0 to 100 KB/s. Tests hold a flat series with noise to steady.
+- **A number is never cut.** The widest text each tile can show (the largest value of every unit, both network lines, every word and label) is measured against the narrowest tile's 70 pt in a test, so a change of font, padding or wording fails there instead of showing an ellipsis. Rates in tiles take the compact form (copy guide §7).
 - **Numbers go through `SightFormatter`.** `byteRateQuantity`, `byteSizeQuantity` and `memorySizeQuantity` give the number and the unit apart, with the unit in words for VoiceOver, from the same code as the one-string forms, so the text is identical.
-- **Observed text** (a volume or interface name, later a process or host) is shown with `Text(verbatim:)` only: never formatted into a string that is then interpreted, never used as a key, a path or a pattern (CLAUDE.md, hard rule 4).
+- **Observed text** (a volume or interface name, later a process or host) is shown through `ObservedString.displayText` (in `SightCore`, so notifications use it too) and `Text(verbatim:)` only: never formatted into a string that is then interpreted, never used as a key, a path or a pattern (CLAUDE.md, hard rule 4). `displayText` turns line breaks and tabs into spaces, takes out other control characters and the direction marks, embeddings, overrides and isolates, and keeps everything else; a name with nothing left reads "No readable name".
 - **Nothing animates.** Values and lines change in place, so Reduce Motion has nothing to turn off. A view that adds motion later checks `accessibilityReduceMotion` and cuts instead.
 
 ## 3. Accessibility
 
 - A vitals tile is one element. VoiceOver reads its label ("CPU"), then its value and trend ("23%, steady"). The network tile reads both directions in words ("Received, 4.2 megabytes per second, rising. Sent, 310 kilobytes per second, steady."), or a shared state once ("not read yet"). The arrows are drawn and never read.
-- A tile becomes a button only when it has somewhere to go (the dropdowns, M1-12), so no tile is a button that does nothing.
+- A tile becomes a button only when it has somewhere to go (the dropdowns, M1-12), so no tile is a button that does nothing. The mode control and "Pause agents" (M3) are slots only: nothing that does nothing is visible in the M1 popover.
 - The Glance header reads as one heading: the sentence and its second line. The meter beside it is hidden from VoiceOver, because the sentence says what it shows.
 - The first-run block is a named region, "Network visibility", with its title as a heading.
-- Increase Contrast: colors follow the asset catalog; quiet buttons gain an outline and sparklines a 1.75 pt stroke (`tokens.json`, `increaseContrast.rules`).
+- Increase Contrast: colors follow the asset catalog, unlit meter cells included (40 percent); quiet buttons gain an outline and sparklines take `stroke-sparkline-contrast`.
 
 ## 4. Sizes that are not tokens
 
-Colors, type, spacing and radius come from the generated tokens. A few sizes in the frames are facts of one screen rather than design-system values; each lives in one named place and cites its source.
+Colors, type, spacing, radius and strokes come from the generated tokens; `stroke-*` and the `control` type style were added for this ticket from what the design already stated (`design-outcome.md` §4). What remains are sizes the screen spec states for this one screen, and what follows from them, in `GlanceLayout`, each citing its source:
 
-| Where | Value | Source |
-|---|---|---|
-| `GlanceLayout` | header 56, strip 76, footer 44; tile padding across 10; sparkline 16, 12 in the network tile; network lines 16; first-run spacing 6; placeholder block 36 × 10 | frames A3, A5, F1; `screen-spec.md` A3 |
-| `GlanceLayout.rim`, `contentWidth`, `contentRadius` | 6, 348, 10 | `design-outcome.md` §3 and §4 (derived) |
-| `MeterView.BarGlyph` | cell 3, gap 1, inset 0.5, times a multiple | the usage of `size-bar-glyph` |
-| `Sparkline.Stroke` | 1.25, 1.75 with Increase Contrast, dash 3 and 2 | `tokens.json` `increaseContrast.rules`, `sight.css` `.spk` |
-| `SightButtonStyle` | label weight 500 | `sight.css` `.btn`; no type style has it |
+| Value | Source |
+|---|---|
+| Header 56, strip 76, footer 44 | `screen-spec.md` A3 |
+| Content 348 wide, corner 10 | `size-popover` less the 6 pt rim; the concentric rule (`design-outcome.md` §3, §4) |
+| Sparkline 16; 12 in the network tile | A3 |
+| Network rate lines 16, as one block | Follows from the strip: 8 + 12 + 2 + 32 + 2 + 12 + 8 = 76 |
+| Placeholder block 36 × 10 | F1's skeleton |
+| Meter at twice the bar glyph | `size-bar-glyph`'s parts (3, 1, 0.5) in `MeterPicture.BarGlyph` |
 
-Letter spacing on `stat` (−0.01 em in `sight.css`) is not in `tokens.json` and is not applied; SF Pro's own tracking for its size applies.
+The 1 pt hairline is `HairlineDivider.width`. Letter spacing on `stat` (−0.01 em in `sight.css`) is not in `tokens.json` and is not applied; SF Pro's own tracking for its size applies.
 
 ## 5. Checking a view against its frame
 
 The frames are HTML and are never ported, so the check compares the native view with numbers read off the frame and with an image a person has compared with the frame. Both run in `swift test` for `SightUI`, with no dependency.
 
-### 5.1 Geometry, exact, everywhere
+### 5.1 Geometry and fills, everywhere
 
-Parts of a view report where they were laid out with `frameProbe(_:)`, which does nothing unless a test turns on `frameProbesEnabled`. A test renders the preview with `ImageRenderer`, collects the rectangles, and compares them with the frame's numbers (`GlanceGeometryTests`): the content width, each region's height, the four equal tiles, each tile's insets, label, value and sparkline. Sizes the frame fixes are checked to half a point; sizes that text sets, to a point. Font rendering does not change these numbers, so the check holds on any Mac and in CI.
+Parts of a view report where they were laid out with `frameProbe(_:)`, which does nothing unless a test turns on `frameProbesEnabled`. A test renders the preview with `ImageRenderer`, collects the rectangles, and compares them with the frame's numbers (`GlanceGeometryTests`): the content width, each region's height, the four equal tiles, each tile's insets, label, value and sparkline, and that nothing runs into a tile's bottom padding. Sizes the frame fixes are checked to half a point; sizes that text sets, to a point.
 
-To add a screen: give its regions and key parts a probe name, write the numbers from the frame into a test, and say in the test's comment where each comes from.
+The same render is sampled where a probed part has a solid fill (`GlanceFillTests`): the surfaces of each region, the dividers, a lit and an unlit meter cell (the unlit one composited over `surface-0`), and a sparkline's stroke at a point where it covers whole pixels. Each must be its token's color within 2 of 255 on every channel, in light and dark. No text is sampled, so neither check depends on how a Mac draws type; both run in CI.
 
-### 5.2 Pixels, with a tolerance
+To add a screen: give its regions and key parts a probe name, write the numbers from the frame into a test, say in the test's comment where each comes from, and sample its fills.
+
+### 5.2 Pixels: a guard against change
+
+**This layer does not check a view against its frame. A person did that once, when the reference was recorded; the test only says whether the view still draws what was recorded.** A green test is not "matches the design".
 
 `ReferenceImages` renders each preview at 2×, in light and dark, and compares it with `Packages/SightUI/Tests/SightUITests/References/<view>-<theme>.png`. `References/recorded.json` says which macOS release drew them.
 
-- **Recording.** `SIGHT_RECORD_REFERENCES=1 swift test --package-path Packages/SightUI` writes the images and fails on purpose, so a recording never passes unseen. The pull request shows the images, and the reviewer compares each with its frame on the canvas: this is the step that checks the view against the frame by eye. The images hold only their size and color space, nothing about the Mac that drew them.
-- **Comparing.** A pixel differs when any channel differs by more than 8 of 255. A comparison fails when more than 0.5 percent of the pixels differ. A failed comparison writes the image it drew and a difference image (red where pixels differ) to `Packages/SightUI/.build/frame-checks/`.
-- **Another macOS release.** Text is drawn by the system, and glyph rasterization moves a few pixels at every text edge between releases. On a release other than the one in `recorded.json`, a difference is recorded as a known issue, neither a pass nor a failure, and the geometry checks still run. A contributor on another release records again, and the reviewer sees the new images in the diff.
-- **Rendering is deterministic** on one Mac: drawing the same view twice gives the same pixels (tested).
+- **Recording.** `SIGHT_RECORD_REFERENCES=1 swift test --package-path Packages/SightUI` writes the images and fails on purpose, so a recording never passes unseen. The pull request shows the images, and the reviewer compares each with its frame on the canvas. The images hold only their size and color space, nothing about the Mac that drew them.
+- **Comparing.** Strict: no pixel may differ by more than 2 of 255 on any channel. There is no budget of differing pixels, because a share of pixels large enough to absorb noise also hides a wrong divider or a missing dot. Loosen only with evidence, and write the evidence here. So far there is none to write: the same view drawn twice gives identical pixels (tested). A failed comparison writes the image it drew and a difference image (red where pixels differ) to `Packages/SightUI/.build/frame-checks/`.
+- **Another macOS release.** The system draws text, and glyph rasterization moves pixels at text edges between releases. Where the macOS major and minor version differ from `recorded.json`, the comparison is skipped, and the test report and `Scripts/check` print one line saying so and why. The geometry and fill checks still run. A contributor on another release records again, and the reviewer looks at the new images.
+- **A fixed environment.** `FixedRendering` sets everything a render reads that SwiftUI lets a view set: color scheme, text size, bold text, layout direction, locale, calendar, time zone, the window's active state, enabled, the formatter, and Sight's own Increase Contrast switch (SwiftUI's cannot be set, so the views read Sight's first). `ImageRenderer.scale` sets the display scale. The views use no system accent or highlight color.
+- **What can still come from the Mac**: the macOS release and its fonts (hence the skip); the asset catalog's Increase Contrast variants, which follow the system's setting if it reaches the test process; the font smoothing setting; Reduce Motion, Reduce Transparency, Differentiate Without Color and Invert Colors, which SwiftUI does not let a view set (these views read none of them); and the preferred languages, once `SightUI` has a localization other than the base.
 
 ### 5.3 Alternatives not taken
 
 - **swift-snapshot-testing.** A dependency, and its core is the same render and compare.
 - **Rendering the HTML frames with WebKit and comparing with them.** The product never ports HTML, and WebKit's text, borders and glass differ by design.
 - **Screenshots of the running app with XCUITest.** Needs the app target and window server access, is slow, and belongs to the tickets that present the views.
-- **Exact pixel equality.** Breaks on any point release.
+- **A budget of differing pixels** (0.5 percent was proposed). Hides a wrong divider or a missing dot.
 - **Perceptual hashes.** Blind to a one-pixel line or a wrong token.
-- **Masking text as blocks.** Survives font changes, but adds a test-only path through every text view, and still moves when a font's advance widths change.
+- **Masking text as blocks.** Adds a test-only path through every text view, and still moves when a font's advance widths change.
 
 ## 6. Where the build departs from the frames (M1-11)
 
-- **The network tile is 2 pt taller than its frame's 76.** Two 16 pt lines, a 12 pt sparkline, a 12 pt label and three 2 pt gaps make 62 pt in a 60 pt box. The browser keeps the tile at 76 and lets the content run into the bottom padding; the build does the same.
-- **"Unavailable", not "Not available".** "Not available" in `caption` is 68 pt wide and a tile has 66.
-- **The F1 offline frame shows "↓ 0 KB/s"**; the formatter follows copy guide §7 and writes "0 bytes/s".
-- **The disk tile** (a Mac without a battery) is not drawn in any frame. The build shows the free space with the number in `stat` and the unit in `micro`.
-- **The mode pill and "Pause agents"** are controls of M3. Glance takes them as optional parts; the A3 preview shows a stand-in pill.
+For design to look at and object to:
+
+- **Tile padding across is 8 pt (`space-2`), not the CSS's 10.** 10 is off the spacing scale. Text in a tile has 70 pt instead of 66.
+- **The network rates touch.** The frame's two 16 pt lines had a 2 pt gap and overflowed the 76 pt strip by 2 pt; as one block they fill it exactly.
+- **The first-run block's gaps are 2 and 16, not 6 and 6 + 6.** 6 is off the scale; these scale steps keep the block at the frame's 124 pt.
+- **"Unavailable", not "Not available".** "Not available" in `caption` is 68 pt wide; the cause goes to VoiceOver and the help tag.
+- **"↓ No reading" sets its word in `micro`**, the style of that line's units, so it fits the narrowest tile.
+- **Rates in tiles take the compact form** ("<1 KB/s", "0 KB/s", copy guide §7); F1's offline frame shows "0 KB/s", which the compact form keeps.
+- **The disk tile** (a Mac without a battery) is not in any frame. It is built to the pattern of the other tiles and waits for design's eye: the label "Disk free", the free space with its number in `stat` and its unit in `micro`, and a line of free space as a share of the disk, on a fixed scale, so its trend is the free space's.
+- **The mode control and "Pause agents"** are M3's. The view has their places; M1 shows neither.
 - **The glass rim, its radius and shadow** belong to the popover window (M1-10). This view is the solid content inside it.
