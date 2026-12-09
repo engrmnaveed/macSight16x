@@ -36,7 +36,7 @@ struct ClockGuardTests {
         let drifted = ClockGuard.step(settled.state, now: Self.reading(Self.start + 60 * 60 + 40, 100 + 60 * 60))
         #expect(drifted.storeTime == Self.start + 60 * 60 + 40)
         #expect(drifted.state.skew == 0)
-        #expect(!drifted.jumped)
+        #expect(drifted.jumped && !drifted.skewChanged, "store time left its course by 40 s; the skew stayed")
     }
 
     static let jumps: [Double] = [31_536_000, -31_536_000, -10800, 120]
@@ -148,5 +148,40 @@ struct ClockGuardTests {
             #expect(abs(next.storeTime - course) <= (monotonic - 100) / 60 + 1e-6, "a minute an hour at most")
             step = next
         }
+    }
+
+    /// A correction in the first quarter hour, of any size, and whether the history where it lands is clear.
+    static let corrections: [(change: Double, clear: Bool)] = [(-50, true), (-50, false), (30, false), (-1, true)]
+
+    /// The reviewer's case: a start 50 s ahead, corrected five minutes in. Inside the window the follow rule comes
+    /// first, for a correction of any size: forward it is taken; back it is taken onto clear history only.
+    @Test(arguments: 0 ..< corrections.count)
+    func `a correction of any size in the first quarter hour is followed`(index: Int) {
+        let (change, clear) = Self.corrections[index]
+        let before = Self.saved(Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60).state)
+        let lastTime = before.lastStoreTime ?? 0
+        let started = ClockGuard.step(before, now: Self.reading(lastTime + 86400 + 50, 30))
+        #expect(started.storeTime == lastTime + 86400 + 50)
+        let kept = lastTime + 86400 + 50 + 300
+        let now = Self.reading(kept + change, 330)
+        #expect(ClockGuard.backwardCandidate(started.state, now: now) == (change < 0 ? kept + change : nil))
+        let corrected = ClockGuard.step(started.state, now: now, wallIsClear: clear)
+        #expect(corrected.storeTime == (change > 0 || clear ? kept + change : kept))
+        #expect(corrected.settling)
+    }
+
+    /// A pull counts as a jump when store time leaves its monotonic course, or the skew changes, by more than two
+    /// seconds; only a change of the skew means the sampler's earlier points no longer line up.
+    @Test func `a change of more than two seconds is a jump`() {
+        let settled = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        let next = 100 + 60 * 60.0
+        let drift = ClockGuard.step(settled.state, now: Self.reading(Self.start + 60 * 60 + 1.5, next))
+        #expect(!drift.jumped && !drift.skewChanged)
+        let absorbed = ClockGuard.step(settled.state, now: Self.reading(Self.start + 60 * 60 + 5, next))
+        #expect(absorbed.storeTime == Self.start + 60 * 60 + 5)
+        #expect(absorbed.jumped && !absorbed.skewChanged, "store time left its course; the skew stayed")
+        let fresh = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 2)
+        let notAbsorbed = ClockGuard.step(fresh.state, now: Self.reading(Self.start + 120 + 5, 220))
+        #expect(notAbsorbed.jumped && notAbsorbed.skewChanged, "the allowance was nearly empty")
     }
 }

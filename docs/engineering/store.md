@@ -110,13 +110,14 @@ Connection settings: `journal_mode=WAL`, `synchronous=FULL`, `fullfsync=OFF`, `c
 
 ## 7. A wrong clock
 
-The store keeps its own time, store time, so that a wrong wall clock cannot delete or scramble history (condition 1 of the M1-09 review). This section says what it does, and what a wrong clock still costs. The store promises nothing beyond it.
+The store keeps its own time, store time, because the wall clock can be wrong and can be changed at any moment (condition 1 of the M1-09 review). This section says what store time does, and what a wrong or changed clock still costs. The store promises nothing beyond it.
 
 **At each start.** Nothing about the monotonic clock is kept from one run of the app to the next: only store time and the skew (wall clock minus store time) are saved. The store cannot tell a restart of the Mac from a relaunch of the app, and treats every start the same way:
 
 - If the wall clock is at or past the last store time, store time takes it.
 - If it is behind, store time takes it only where that puts store time on no history: the store holds no row, in any tier, in the 48 hours after the wall-clock time, and that time is not so far back that the fifteen-minute tier's retention would delete what is recorded there. Otherwise store time carries on from the last store time, and reads use the skew. The time the app was not running is not added.
-- For fifteen minutes after a start, a change of the wall clock is followed as a correction, under the same rule when it would move store time back; this is when a network time correction usually comes. During those minutes the store writes nothing and runs no job. The sampler keeps an hour, so nothing is lost by waiting. The first run ever has no history to protect and does not wait.
+- For fifteen minutes after a start, a change of the wall clock of any size is followed as a correction, forward or back, under the same rule when it would move store time back; this is when a network time correction usually comes. During those minutes the store writes no readings and runs no job; it saves only its clock. The sampler keeps an hour, so the readings of those minutes are written when the window ends, if the app is still running then. The first run ever has no history to protect and does not wait.
+- So a crash, a kill or a quit in the first fifteen minutes after a start loses every reading since that start, and a run shorter than fifteen minutes stores no readings at all. A clean stop writes nothing more than a crash does: `close()` closes the database and the pulls stop.
 - When store time moves back, every job starts again from there: the intake writes from that minute, sealing and downsampling resume, and retention runs at once. Retention's reference never goes back.
 
 **Within a run.** After the start, store time advances with the monotonic clock until the app quits. It is `CLOCK_MONOTONIC_RAW`, which clock_gettime(3) documents as unaffected by frequency or time adjustments and, unlike `CLOCK_UPTIME_RAW`, as counting while the Mac sleeps. **Verify** on the test Mac that setting the wall clock by hand does not move it. Running at the hardware's own rate, it drifts slowly from the wall clock, and store time absorbs that drift:
@@ -124,16 +125,19 @@ The store keeps its own time, store time, so that a wrong wall clock cannot dele
 - Where the two clocks differ by a minute or less, store time moves toward the wall clock, but never below its last value, and by at most a minute for each hour since the start, forward and back together.
 - Where they differ by more, the wall clock jumped, and store time does not follow it. Rows are stamped, sealed, downsampled and retained by store time. The sampler's points and gaps are moved from the wall clock to store time by the skew, and reads are asked and answered in wall-clock time, moved the same way.
 
+A pull at which store time left its monotonic course, or the skew changed, by more than two seconds counts as a jump. The intake then reads afresh: the minute before is not read again, and no run of quiet minutes is drawn across the jump. The sampler stamps each reading with the wall clock when it is taken, and its ring drops the readings stamped at or after a newer one. So when the skew has changed, everything the sampler stamped before that pull is earlier than the pull's wall-clock time and everything after is later, and the store takes nothing stamped before it: moved by the new skew, those readings and gaps would land at the wrong time.
+
 What a jump within a run costs:
 
-- The readings taken between the last pull and the jump carry the old time and are dropped: up to about 70 seconds. No gap is written for them; that stretch reads as unknown at every resolution, never as minutes when no read was due.
+- When the skew changed, the readings since the last minute taken are dropped: about 70 seconds when pulls are on time, more when the pull came late. No gap is written for them; that stretch reads as unknown at every resolution, never as minutes when no read was due.
+- A change of two seconds or less is not a jump, so readings can be placed up to two seconds from where store time had them.
 - Reads use the skew saved at the last pull, so for up to a minute after a jump a chart is moved by the jump.
-- A read rounds the skew to a whole number of buckets of the resolution asked, so buckets stay on whole UTC minutes, quarters and hours. While the two clocks disagree, a value can sit up to half a bucket from its true time.
+- A read rounds the skew to a whole number of buckets of the resolution asked, so buckets stay on whole UTC minutes, quarters and hours. While the two clocks disagree, a value can sit up to half a bucket from its true time. How far history is recorded is moved by the skew rounded to whole minutes, at every resolution, in a history read and in `recordedThrough()` alike.
 
 **What a clock that is wrong when the app starts can cost**, and only when it is still wrong at the end of the fifteen minutes. Each lasts until a start with the right clock is taken, and is bounded by how long the app runs that way:
 
 1. **Ahead.** The readings of that run are stamped ahead. Retention moves its reference at most two days a run, so each such run can take up to two days of the oldest fifteen-minute and hourly history, and runs ahead one after another add up. Minutes are cut from store time itself, outside that limit: those older than 48 hours, never past the last downsampled day. Their detail goes; the coarse tiers hold it.
-2. **Behind, landing in a stretch the store has no history for.** Once store time reaches stored rows, minutes and the buckets made from them are replaced by the newer readings.
+2. **Behind, landing in a stretch the store has no history for.** Store time moves back into the stretch, and the day it lands in is downsampled again once that day ends. The fifteen-minute and hourly buckets that hold the moment it landed on are rebuilt from the minutes stored then: what minutes from before that moment had put in them is lost if those minutes are gone by then. Once store time reaches stored rows, minutes and the buckets made from them are replaced by the newer readings.
 3. **Either way.** Readings taken under that clock keep their wrong stamps. They are never re-stamped by guesswork.
 
 | Test | Checks |
@@ -150,13 +154,15 @@ What a jump within a run costs:
 | A relaunch after the clock was set a year ahead and not corrected | Store time takes it from then (cost 1) |
 | A relaunch after the clock was set three days back | Store time carries on from the last store time; nothing is overwritten |
 | A day of buckets made a year ahead, then the real readings of that day a year later | The buckets hold the real readings |
-| `SkewedReadTests`: a skew of 11,843.4 seconds, at each resolution | Buckets stay on whole minutes, quarters and hours, a whole number of buckets from where they were |
+| `SkewedReadTests`: a skew of 11,843.4 seconds, at each resolution | Buckets stay on whole minutes, quarters and hours, a whole number of buckets from where they were; the history's recorded-through time equals `recordedThrough()`, on a whole minute |
 | A jump a year ahead with a reading not yet taken | The dropped stretch reads as unknown at every resolution |
 | `ClockGuardTests`: the clock pushed a minute off before every pull, half a minute apart, both ways | Store time never goes back and absorbs at most a minute an hour |
+| A start 50 s ahead, corrected five minutes in; corrections of 1, 30 and 50 seconds | Inside the window each is followed, back only onto clear history |
+| `ClockWalkTests`: the clock walked 30 or 50 seconds, forward or back, at eight pulls in a row, with a sampler that stamps and keeps readings as the real one does | No minute written before is rewritten; every minute holds only readings from within a few seconds of it; recording carries on |
 
 ## 8. Durability and what a crash loses
 
-One commit a minute, with `synchronous=FULL`. **After the app crashes or is killed, at most two minutes of readings are lost**: the minute in progress and the one waiting for its commit, which a `notRunning` gap then covers. A commit, seal, downsample or retention cut off part-way leaves nothing of itself: SQLite ignores WAL frames after the last whole commit.
+One commit a minute, with `synchronous=FULL`. **After the app crashes, is killed or quits, at most two minutes of readings are lost**: the minute in progress and the one waiting for its commit, which a `notRunning` gap then covers. **Except in the first fifteen minutes after a start**, when the store writes no readings yet (§7): then everything since the start is lost, and a run shorter than fifteen minutes stores nothing. A commit, seal, downsample or retention cut off part-way leaves nothing of itself: SQLite ignores WAL frames after the last whole commit.
 
 **Power loss and kernel panics.** A commit is synced with `fsync`, which on macOS reaches the drive but may wait in its cache (`fullfsync` is off for commits). A checkpoint, which copies the WAL into the database file, flushes the drive's cache (`checkpoint_fullfsync` is on, as the system SQLite already has it; both are set explicitly). So a power loss or a kernel panic can lose the commits since the last checkpoint that the drive had not yet written out. A checkpoint comes every 1,000 pages of WAL: about every hour at 250 series, and every several hours on a Mac with few series. The database is left whole either way: SQLite's WAL checksums stop at the last complete commit. This is not tested; no test can cut the power.
 
@@ -228,6 +234,8 @@ Every read is one key range per series, so the times depend on the rows of that 
   The store uses only fixed SQL.
 
   Comments and string text are blanked before checking. It first runs on two fixture files of deliberate mistakes, every bypass the review found among them, and fails unless it reports exactly those.
+
+  What it does not cover: GRDB's helpers that take a table or column name rather than SQL, such as `drop(table:)` and `tableExists(_:)`, are not reported. The store calls none of them today; any added later must be passed fixed text, never a stored or observed name.
 - Names are never rebuilt from stored text (`../decisions.md` #28 (d)). `metrics(named:)` takes a name constant from the caller and returns the instances stored with it; a truncated instance name keeps its mark.
 - Tests store made-up instance names with quotes, a semicolon and SQL keywords, a right-to-left override, an emoji, and more than 4 KiB of text, and read them back unchanged.
 
@@ -247,8 +255,8 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 ## 14. Limits and assumptions
 
-- History is written once a minute, so a crash of the app loses up to two minutes, and a power loss up to the last checkpoint (§8). A reading whose read finishes more than about 70 seconds after its minute ends stays in the sampler's hour only (§5).
-- A clock wrong when the app starts, and not corrected within fifteen minutes, has the three costs in §7, until a start with the right clock is taken. A jump of the clock while the app runs drops up to about 70 seconds of readings, and reads can place a value up to half a bucket from its true time while the clocks disagree (§7).
+- History is written once a minute, so a crash, a kill or a quit of the app loses up to two minutes, and a power loss up to the last checkpoint (§8). In the first fifteen minutes after each start no readings are written: a crash, a kill or a quit then loses everything since the start, and a run shorter than fifteen minutes stores nothing (§7). A reading whose read finishes more than about 70 seconds after its minute ends stays in the sampler's hour only (§5).
+- A clock wrong when the app starts, and not corrected within fifteen minutes, has the three costs in §7, until a start with the right clock is taken. A jump of the clock while the app runs drops the readings since the last minute taken, about 70 seconds, and reads can place a value up to half a bucket from its true time while the clocks disagree (§7).
 - **Verify** on the test Mac: setting the wall clock by hand does not move `CLOCK_MONOTONIC_RAW` (§7).
 - A sleep longer than the sampler's hour is stored as `fellBehind`, the word the sampler uses for skipped slots. No `GapReason` says the Mac was asleep; that question is in the backlog.
 - Opening checks the whole file: 1.27 s at full size (§11).

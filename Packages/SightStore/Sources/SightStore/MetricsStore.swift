@@ -32,6 +32,11 @@ public actor MetricsStore {
     var progress: StoreProgress?
     var memory = IntakeMemory()
     var previousReading: ClockReading?
+    /// The wall-clock time of the pull at which the skew last changed in this run. The sampler stamps each reading
+    /// with the wall clock when it is taken, and its ring drops readings stamped after a newer one, so everything it
+    /// stamped before the change is earlier than this and nothing after is. Points and gaps before it are not taken:
+    /// moved by the new skew, they would land at the wrong time.
+    var continuityFrom: Date?
     var seriesIDs: [MetricID: Int64] = [:]
     /// Metrics refused since launch because of `seriesLimit`.
     private(set) var refusedMetrics: Set<MetricID> = []
@@ -126,7 +131,11 @@ public actor MetricsStore {
     /// Steps the clocks, first asking whether the history is clear where store time would move back to.
     func stepClock(_ stored: StoreProgress, now: ClockReading) async throws(StoreError) -> ClockGuard.Step {
         let clear = try await wallIsClear(ClockGuard.backwardCandidate(stored.clock, now: now), stored)
-        return ClockGuard.step(stored.clock, now: now, wallIsClear: clear)
+        let step = ClockGuard.step(stored.clock, now: now, wallIsClear: clear)
+        if step.skewChanged {
+            continuityFrom = now.wall
+        }
+        return step
     }
 
     private func wallIsClear(_ candidate: Double?, _ stored: StoreProgress) async throws(StoreError) -> Bool {
@@ -195,14 +204,16 @@ public actor MetricsStore {
         return IntakeWindow(start: stored - 60, lookBackEnd: stored, end: closedThrough)
     }
 
-    /// Reads each source's points and gaps from the sampler, moved from the wall clock to store time by `skew`.
+    /// Reads each source's points and gaps from the sampler, moved from the wall clock to store time by `skew`, and
+    /// none stamped before the skew last changed (`continuityFrom`).
     private func fetch(
         from provider: any VitalsProvider,
         since start: Int64,
         time: Date,
         skew: TimeInterval
     ) async -> [SourceFetch] {
-        let since = Date(timeIntervalSince1970: TimeInterval(start) + skew)
+        let floor = continuityFrom ?? .distantPast
+        let since = max(Date(timeIntervalSince1970: TimeInterval(start) + skew), floor)
         var fetches: [SourceFetch] = []
         for (source, capabilities) in await provider.capabilities().sorted(by: { $0.key.text < $1.key.text }) {
             let rule = capabilities.rule
@@ -216,9 +227,9 @@ public actor MetricsStore {
                     }
                 }
             }
-            let gaps = await provider.gaps(of: source, since: time.addingTimeInterval(skew - 3600)).map {
-                skew == 0 ? $0 : ObservationGap(
-                    from: $0.from.addingTimeInterval(-skew),
+            let gaps = await provider.gaps(of: source, since: max(time.addingTimeInterval(skew - 3600), floor)).map {
+                ObservationGap(
+                    from: max($0.from, floor).addingTimeInterval(-skew),
                     to: $0.to.addingTimeInterval(-skew),
                     reason: $0.reason
                 )
