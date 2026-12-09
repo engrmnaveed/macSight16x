@@ -4,10 +4,15 @@ import SightCore
 @testable import SightVitals
 import Synchronization
 
-/// Readers a test controls: the counters it sets, and System Configuration's answers, which it hands over one at a
-/// time. A request for an answer waits until the test gives one, so a test can hold System Configuration up.
+/// Readers a test controls: the counters and addresses it sets, System Configuration's answers, which it hands over
+/// one at a time, and the path monitor's answers, which it gives to the path watcher's handler as the monitor would.
+/// A request for an answer waits until the test gives one, so a test can hold System Configuration up. No path
+/// monitor runs.
 final class StandInNetworkReaders: Sendable {
     typealias Kinds = Observed<[ObservedString: NetworkInterfaceKind]>
+    typealias Addresses = [ObservedString: NetworkAddressReader.Addresses]
+
+    static let connected = NetworkPathState(connectivity: .connected, isExpensive: false, isConstrained: false)
 
     private struct Answers {
         var ready: [Kinds] = []
@@ -16,19 +21,25 @@ final class StandInNetworkReaders: Sendable {
     }
 
     private let counters: Mutex<[NetworkInterfaceCounters]?>
+    private let addressList = Mutex<Addresses>([:])
     private let answers = Mutex(Answers())
+    /// The path as the stand-in monitor last gave it, and the requests a change of path asks through.
+    private let latestPath = NetworkPathWatcher.Latest(StandInNetworkReaders.connected)
+    private let pathRequests = WatcherRequests()
 
     init(_ interfaces: [NetworkInterfaceCounters]?) {
         counters = Mutex(interfaces)
     }
 
-    /// The readers to make a source with. The path is connected and no interface has an address.
+    /// The readers to make a source with. The path is connected and no interface has an address until the test
+    /// says otherwise.
     var readers: NetworkReaders {
         NetworkReaders(
             counters: { self.counters.withLock { $0 } },
             kinds: { await self.nextAnswer() },
-            addresses: { [:] },
-            path: { NetworkPathState(connectivity: .connected, isExpensive: false, isConstrained: false) }
+            addresses: { self.addressList.withLock { $0 } },
+            path: { self.latestPath.current },
+            connectEvents: { self.pathRequests.connect($0) }
         )
     }
 
@@ -40,6 +51,16 @@ final class StandInNetworkReaders: Sendable {
     /// Sets the interfaces the next reads see.
     func set(_ interfaces: [NetworkInterfaceCounters]?) {
         counters.withLock { $0 = interfaces }
+    }
+
+    /// Sets the addresses the next facts reads see.
+    func set(addresses: Addresses) {
+        addressList.withLock { $0 = addresses }
+    }
+
+    /// Gives the path watcher's handler an answer, as the path monitor would when the path changes.
+    func pathChanged(to state: NetworkPathState? = StandInNetworkReaders.connected) {
+        NetworkPathWatcher.handle(state, latest: latestPath, requests: pathRequests)
     }
 
     /// Gives System Configuration's next answer.

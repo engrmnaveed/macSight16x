@@ -8,6 +8,7 @@ import SightCore
 /// network call of its own. What each figure means is in `NetworkMetrics`; how it is read and checked is in
 /// docs/engineering/vitals/network.md. The facts about each interface are read with `interfaces()`; the sampler reads
 /// them through `readFacts()` when they may have changed, and keeps them (docs/engineering/architecture.md §6.4).
+/// When the network path changes, the source asks for a read at the next whole second and for its facts.
 public actor NetworkSource: MetricSource {
     /// Names this source.
     public nonisolated let id = NetworkMetrics.source
@@ -63,11 +64,13 @@ public actor NetworkSource: MetricSource {
         return Self.available
     }
 
-    /// Keeps the way to say that the source's facts changed. What the reads saw is kept from one run to the next,
-    /// not cleared here: the source's first read notes what it saw, and every read after it, in this run or a later
-    /// one, says the facts changed when they differ from what the read before it saw.
+    /// Keeps the way to say that the source's facts changed, and hands it to the path watcher, so that a change of
+    /// the network path asks for a read at the next whole second and for the facts. What the reads saw is kept from
+    /// one run to the next, not cleared here: the source's first read notes what it saw, and every read after it, in
+    /// this run or a later one, says the facts changed when they differ from what the read before it saw.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
+        readers.connectEvents(requests)
     }
 
     /// Reads every interface's counters and the path's state, and works out rates since the previous read.
