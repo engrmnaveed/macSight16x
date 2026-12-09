@@ -180,7 +180,12 @@ The store uses two things M1-20 added to the sampler framework for it:
 1. **Gaps cover the slots they stand for**, from the start of the first slot without a reading to the start of the slot after the last, so a gap is never of zero length. The store keeps gaps exactly as the sampler gives them.
 2. **`VitalsProvider.metrics(of:)`** lists the metrics of a source that have points in the last hour, so a metric that appeared and went away between two pulls, an interface up for less than a minute, is still stored.
 
-It also assumes the rings keep at least ten minutes. It does not depend on a read deadline (there is none yet; M1-17).
+It also relies on how the sampler already behaves:
+
+- **The rings keep at least ten minutes**, and keep their points in time order: a reading stamped at or before the newest drops the newer ones, as when the clock is set back. The store's handling of a jump depends on that order (§7).
+- **A change of a source's capabilities** (M1-20 part b, a source asking to be asked again) leaves the source listed in `capabilities()`, unavailable or not, and leaves its metrics and their points and gaps in the sampler's hour. So the store reads the same points and gaps through such a change (`CapabilityChangeTests`). The one thing it takes from the table is the rule's slowest interval, to judge whether two reads followed each other. It judges with the rule in force at the pull, so when a rule gets shorter between two reads, the minutes between them read as unknown, though no read was due. The store errs toward unknown here, never toward a quiet minute that missed a read.
+
+It does not depend on a read deadline (there is none yet; M1-17).
 
 ## 10. Measurements
 
