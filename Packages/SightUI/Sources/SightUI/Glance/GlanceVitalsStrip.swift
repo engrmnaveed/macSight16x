@@ -3,7 +3,7 @@
 import SightCore
 import SwiftUI
 
-/// The vitals strip of Glance (A3 §2): four equal tiles on `surface-1`, a 1 pt line between them.
+/// The vitals strip of Glance (A3 §2): four equal tiles on `surface-1`, a hairline between them.
 ///
 /// A tile is a button only when there is somewhere for it to go: the metric dropdowns arrive with M1-12. Until then
 /// a tile is one VoiceOver element that reads its label, then its value and trend.
@@ -32,7 +32,7 @@ public struct GlanceVitalsStrip: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: GlanceLayout.stripHeight, alignment: .top)
                     .clipped()
-                    .padding(.leading, index == 0 ? 0 : 1)
+                    .padding(.leading, index == 0 ? 0 : HairlineDivider.width)
                     .overlay(alignment: .leading) {
                         if index > 0 {
                             HairlineDivider(.vertical)

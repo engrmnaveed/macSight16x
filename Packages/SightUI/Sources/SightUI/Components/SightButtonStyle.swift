@@ -62,7 +62,7 @@ private struct SightButtonBody: View {
             .padding(.horizontal, SightSpacing.space3)
             .frame(minWidth: SightSize.sizeHit, minHeight: SightSize.sizeHit)
             .background(fill, in: shape)
-            .overlay(shape.strokeBorder(border, lineWidth: 1))
+            .overlay(shape.strokeBorder(border, lineWidth: HairlineDivider.width))
             .contentShape(shape)
             .onHover { isHovered = $0 }
     }
