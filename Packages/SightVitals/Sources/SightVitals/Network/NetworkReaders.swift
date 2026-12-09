@@ -18,6 +18,10 @@ struct NetworkReaders: Sendable {
     /// The path monitor's latest answer, or `nil` before its first.
     var path: @Sendable () -> NetworkPathState?
 
+    /// Hands a run's requests to what watches the network path, so that a change of the path asks for a read and for
+    /// the facts. Called with every run's requests; between runs a change asks nothing.
+    var connectEvents: @Sendable (SourceRequests) -> Void
+
     /// The system's own readers, with a path monitor that runs as long as the readers are kept.
     static func system() -> NetworkReaders {
         let watcher = NetworkPathWatcher()
@@ -25,7 +29,8 @@ struct NetworkReaders: Sendable {
             counters: NetworkCounterReader.read,
             kinds: NetworkKindReader.read,
             addresses: NetworkAddressReader.read,
-            path: { watcher.latest }
+            path: { watcher.latest },
+            connectEvents: { watcher.requests.connect($0) }
         )
     }
 }
