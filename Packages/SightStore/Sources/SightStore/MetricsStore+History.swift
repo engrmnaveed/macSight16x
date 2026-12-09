@@ -18,19 +18,13 @@ extension MetricsStore: VitalsHistoryProvider {
         in range: DateInterval,
         resolution: HistoryResolution
     ) async throws(HistoryReadError) -> [MetricID: RecordedHistory] {
-        let starts = resolution.bucketStarts(covering: range)
-        guard starts.count <= bucketLimit else {
-            throw .rangeTooLarge(buckets: starts.count, limit: bucketLimit)
+        let count = resolution.bucketStarts(covering: range).count
+        guard count <= bucketLimit else {
+            throw .rangeTooLarge(buckets: count, limit: bucketLimit)
         }
-        let first = starts.first.map { Int64($0.timeIntervalSince1970) } ?? 0
-        let grid = HistoryReader.Grid(
-            starts: starts,
-            resolution: resolution,
-            start: first,
-            end: first + Int64(starts.count) * resolution.seconds
-        )
         return try await read { connection in
             let reached = try HistoryReader.reached(in: connection)
+            let grid = HistoryReader.grid(for: range, resolution: resolution, skew: reached.skew)
             var histories: [MetricID: RecordedHistory] = [:]
             for metric in metrics where histories[metric] == nil {
                 histories[metric] = try HistoryReader.history(of: metric, grid: grid, reached: reached, in: connection)
@@ -51,8 +45,8 @@ extension MetricsStore: VitalsHistoryProvider {
     /// The time up to which history has been recorded, or `nil` when nothing has been.
     public nonisolated func recordedThrough() async throws(HistoryReadError) -> Date? {
         try await read { connection in
-            try HistoryReader.reached(in: connection).pulledThrough
-                .map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            let reached = try HistoryReader.reached(in: connection)
+            return reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + reached.skew) }
         }
     }
 

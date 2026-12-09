@@ -38,6 +38,8 @@ enum StoreSQL {
 
     static let seriesIDs = "SELECT id FROM metric_series ORDER BY id"
 
+    static let seriesWithSource = "SELECT id, source FROM metric_series ORDER BY id"
+
     static let seriesNamed = """
     SELECT instance_kind, instance_index, instance_text, instance_truncated FROM metric_series
     WHERE name = ? ORDER BY instance_kind, instance_index, instance_text, instance_truncated
@@ -65,7 +67,16 @@ enum StoreSQL {
     VALUES (?, ?, NULL, NULL, NULL, NULL, 0, 0)
     """
 
-    static let recentDeleteFrom = "DELETE FROM metric_1m_recent WHERE start >= ?"
+    /// A late reading of a minute that is already sealed goes to the sealed table, so no minute is in both.
+    static let sealedReplace = """
+    INSERT OR REPLACE INTO metric_1m (series, start, mean, lowest, highest, latest, readings, unknown)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """
+
+    static let sealedMarker = """
+    INSERT OR IGNORE INTO metric_1m (series, start, mean, lowest, highest, latest, readings, unknown)
+    VALUES (?, ?, NULL, NULL, NULL, NULL, 0, 0)
+    """
 
     static let recentDeleteBefore = "DELETE FROM metric_1m_recent WHERE start < ?"
 
@@ -144,25 +155,22 @@ enum StoreSQL {
     // MARK: - Progress and clock
 
     static let progressRead = """
-    SELECT pulled_through, moved_through, downsampled_through, retained_on,
-           clock_offset, clocks_agree_since, running_total, retention_reference
+    SELECT pulled_through, moved_through, downsampled_through, retained_on, retention_reference,
+           clock_anchor, clock_last_monotonic, clock_last_store_time, clock_boot_started, clock_boot_floor, clock_skew
     FROM metric_progress WHERE id = 1
     """
 
     static let progressWrite = """
     UPDATE metric_progress SET pulled_through = ?, moved_through = ?, downsampled_through = ?, retained_on = ?,
-      clock_offset = ?, clocks_agree_since = ?, running_total = ?, retention_reference = ?
+      retention_reference = ?, clock_anchor = ?, clock_last_monotonic = ?, clock_last_store_time = ?,
+      clock_boot_started = ?, clock_boot_floor = ?, clock_skew = ?
     WHERE id = 1
     """
 
-    /// What a read needs to know about where the jobs are.
-    static let progressForReads = "SELECT pulled_through, downsampled_through FROM metric_progress WHERE id = 1"
-
-    static let checkpointsRead = "SELECT running, wall FROM metric_clock_checkpoint ORDER BY running"
-
-    static let checkpointsClear = "DELETE FROM metric_clock_checkpoint"
-
-    static let checkpointInsert = "INSERT OR REPLACE INTO metric_clock_checkpoint (running, wall) VALUES (?, ?)"
+    /// What a read needs to know about where the jobs are, and how far the wall clock is from store time.
+    static let progressForReads = """
+    SELECT pulled_through, downsampled_through, clock_skew FROM metric_progress WHERE id = 1
+    """
 
     // MARK: - Erasing
 
@@ -173,10 +181,8 @@ enum StoreSQL {
     DELETE FROM metric_15m;
     DELETE FROM metric_1h;
     DELETE FROM metric_gap;
-    DELETE FROM metric_clock_checkpoint;
     DELETE FROM metric_series;
-    UPDATE metric_progress SET pulled_through = NULL, moved_through = NULL, downsampled_through = NULL,
-      retained_on = NULL, clock_offset = NULL, clocks_agree_since = NULL, running_total = 0,
+    UPDATE metric_progress SET moved_through = NULL, downsampled_through = NULL, retained_on = NULL,
       retention_reference = NULL
     WHERE id = 1
     """

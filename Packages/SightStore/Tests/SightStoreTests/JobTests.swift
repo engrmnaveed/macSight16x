@@ -72,11 +72,13 @@ struct JobTests {
         #expect(try await fixture.count("metric_1h") == 2 * 24)
     }
 
+    /// Twelve days of minutes, of which the first seven are downsampled in one go. By age, retention would delete
+    /// minutes up to day ten; it stops at day eight, the first day not downsampled.
     @Test func `retention deletes by age, never a minute whose day is not downsampled`() async throws {
         let fixture = try StoreFixture()
         _ = try await fixture.store.recordedThrough()
         let start = Int64(StoreFixture.midnight.timeIntervalSince1970)
-        let days = Int64(10)
+        let days = Int64(12)
         try await fixture.store.database.pool.write { connection in
             try connection.execute(sql: Self.insertSeries)
             for minute in stride(from: start, to: start + days * 86400, by: 60) {
@@ -92,8 +94,8 @@ struct JobTests {
         }
         let store = try fixture.reopened()
         _ = try await store.loadedProgress()
-        try await store.downsampleIfDue()
-        try await store.retainIfDue()
+        try await store.downsampleIfDue(at: start + days * 86400)
+        try await store.retainIfDue(at: start + days * 86400)
         let reached = try await store.database.pool.read { connection in
             try Int64.fetchOne(connection, sql: "SELECT downsampled_through FROM metric_progress")
         }
@@ -136,7 +138,7 @@ struct JobTests {
         }
         let store = try fixture.reopened()
         _ = try await store.loadedProgress()
-        try await store.retainIfDue()
+        try await store.retainIfDue(at: start)
         #expect(try await fixture.dump("metric_15m").count == 1)
         #expect(try await fixture.dump("metric_1h").count == 2)
         #expect(try await fixture.dump("metric_gap").isEmpty)
@@ -152,5 +154,35 @@ struct JobTests {
         let range = DateInterval(start: StoreFixture.midnight, duration: 7 * 3600 - 60)
         let minutes = try await fixture.store.history(of: provider.metrics, in: range, resolution: .minute)
         #expect(minutes.values.allSatisfy { $0.buckets.count == 419 && $0.buckets.allSatisfy { $0.summary != nil } })
+    }
+
+    /// However far store time is ahead, one retention run moves its reference at most two days.
+    @Test func `one retention run moves its cut at most two days`() async throws {
+        let fixture = try StoreFixture()
+        let start = Int64(StoreFixture.midnight.timeIntervalSince1970)
+        try await fixture.store.database.pool.write { connection in
+            try connection.execute(sql: Self.insertSeries)
+            for day in Int64(0) ..< 400 {
+                try connection.execute(
+                    sql: "INSERT INTO metric_1h VALUES (1, ?, 1, 1, 1, 1, 1, 0, 0)",
+                    arguments: [start + day * 86400]
+                )
+            }
+            try connection.execute(
+                sql: "UPDATE metric_progress SET retention_reference = ?, downsampled_through = ?",
+                arguments: [start + 365 * 86400, start + 400 * 86400]
+            )
+        }
+        let store = try fixture.reopened()
+        _ = try await store.loadedProgress()
+        try await store.retainIfDue(at: start + 1000 * 86400)
+        let oldest = try await store.database.pool.read { connection in
+            try Int64.fetchOne(connection, sql: "SELECT min(start) FROM metric_1h")
+        }
+        #expect(oldest == start + 2 * 86400, "the cut moved from day 0 to day 2, not to day 635")
+        let reference = try await store.database.pool.read { connection in
+            try Double.fetchOne(connection, sql: "SELECT retention_reference FROM metric_progress")
+        }
+        #expect(reference == Double(start + 367 * 86400))
     }
 }

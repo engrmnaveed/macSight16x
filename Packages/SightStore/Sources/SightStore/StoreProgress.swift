@@ -12,37 +12,34 @@ struct StoreProgress: Sendable, Equatable {
     var downsampledThrough: Int64?
     /// The UTC day retention last ran for.
     var retainedOn: Int64?
+
+    /// Where retention last measured from, in Unix seconds. It never goes back, and one run moves it at most two days.
+    var retentionReference: Double?
     var clock = ClockState()
 
-    /// Reads the row and the clock checkpoints.
+    /// Reads the row.
     static func load(_ connection: Database) throws -> StoreProgress {
         var progress = StoreProgress()
-        if let row = try Row.fetchOne(connection, sql: StoreSQL.progressRead) {
-            progress.pulledThrough = row[0]
-            progress.movedThrough = row[1]
-            progress.downsampledThrough = row[2]
-            progress.retainedOn = row[3]
-            progress.clock.offset = row[4]
-            progress.clock.agreeSince = row[5]
-            progress.clock.runningTotal = row[6] ?? 0
-            progress.clock.reference = row[7]
-        }
-        progress.clock.checkpoints = try Row.fetchAll(connection, sql: StoreSQL.checkpointsRead).map {
-            ClockState.Checkpoint(running: $0[0], wall: $0[1])
-        }
+        guard let row = try Row.fetchOne(connection, sql: StoreSQL.progressRead) else { return progress }
+        progress.pulledThrough = row[0]
+        progress.movedThrough = row[1]
+        progress.downsampledThrough = row[2]
+        progress.retainedOn = row[3]
+        progress.retentionReference = row[4]
+        progress.clock.anchor = row[5]
+        progress.clock.lastMonotonic = row[6]
+        progress.clock.lastStoreTime = row[7]
+        progress.clock.bootStarted = row[8]
+        progress.clock.bootFloor = row[9]
+        progress.clock.skew = row[10] ?? 0
         return progress
     }
 
-    /// Writes the row, and the checkpoints if they changed.
-    func save(_ connection: Database, checkpoints: Bool = false) throws {
+    /// Writes the row.
+    func save(_ connection: Database) throws {
         try connection.execute(sql: StoreSQL.progressWrite, arguments: [
-            pulledThrough, movedThrough, downsampledThrough, retainedOn,
-            clock.offset, clock.agreeSince, clock.runningTotal, clock.reference,
+            pulledThrough, movedThrough, downsampledThrough, retainedOn, retentionReference,
+            clock.anchor, clock.lastMonotonic, clock.lastStoreTime, clock.bootStarted, clock.bootFloor, clock.skew,
         ])
-        guard checkpoints else { return }
-        try connection.execute(sql: StoreSQL.checkpointsClear)
-        for checkpoint in clock.checkpoints {
-            try connection.execute(sql: StoreSQL.checkpointInsert, arguments: [checkpoint.running, checkpoint.wall])
-        }
     }
 }

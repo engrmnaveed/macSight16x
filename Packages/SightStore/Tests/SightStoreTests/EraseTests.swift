@@ -23,17 +23,21 @@ struct EraseTests {
         let before = try Self.size(fixture.databaseURL)
         #expect(try await fixture.count("metric_15m") > 0)
 
-        try await fixture.store.eraseAll()
+        let result = try await fixture.store.eraseAll()
+        #expect(result == .erased)
 
         for table in ["metric_series", "metric_1m_recent", "metric_1m", "metric_15m", "metric_1h", "metric_gap"] {
             #expect(try await fixture.count(table) == 0, "\(table)")
         }
-        #expect(try await fixture.count("metric_clock_checkpoint") == 0)
-        #expect(try await fixture.store.recordedThrough() == nil)
+        #expect(try await fixture.store.recordedThrough() == StoreFixture.at(2 * 86400))
         let after = try Self.size(fixture.databaseURL)
         #expect(after < before / 10, "the file shrank from \(before) to \(after) bytes")
 
         try await fixture.simulate(provider, for: 600)
-        #expect(try await fixture.count("metric_1m_recent") > 0, "the store keeps working after an erase")
+        #expect(try await fixture.count("metric_1m_recent") == 30 * 10, "only the ten minutes since the erase")
+        let oldest = try await fixture.store.database.pool.read { connection in
+            try Int64.fetchOne(connection, sql: "SELECT min(start) FROM metric_1m_recent")
+        }
+        #expect(oldest == Int64(StoreFixture.at(2 * 86400).timeIntervalSince1970), "nothing from before came back")
     }
 }

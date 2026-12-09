@@ -6,84 +6,94 @@ import Testing
 
 struct ClockGuardTests {
     static let start = 1_796_342_400.0
+    static let year = 365 * 86400.0
 
-    /// Steps the guard once a minute for a while, both clocks moving together.
+    /// Steps the guard once a minute, both clocks moving together, and returns the last step.
     static func run(
         _ state: ClockState,
-        from wall: Double,
+        wall: Double,
         monotonic: Double,
-        minutes: Int,
-        previous: ClockReading? = nil
-    ) -> (ClockState, ClockReading) {
-        var state = state
-        var previous = previous
-        var reading = ClockReading(wall: Date(timeIntervalSince1970: wall), monotonic: monotonic)
+        minutes: Int
+    ) -> ClockGuard.Step {
+        var step = ClockGuard.Step(state: state, storeTime: wall, jumped: false)
         for minute in 0 ..< minutes {
-            reading = ClockReading(
+            let reading = ClockReading(
                 wall: Date(timeIntervalSince1970: wall + Double(minute * 60)),
                 monotonic: monotonic + Double(minute * 60)
             )
-            state = ClockGuard.step(state, now: reading, previous: previous, pulledThrough: nil).state
-            previous = reading
+            step = ClockGuard.step(step.state, now: reading)
         }
-        return (state, reading)
+        return step
     }
 
-    @Test func `the reference follows the wall clock once the clocks have agreed for a day`() {
-        let (early, _) = Self.run(ClockState(), from: Self.start, monotonic: 100, minutes: 23 * 60)
-        #expect(early.reference == nil)
-        let (state, last) = Self.run(ClockState(), from: Self.start, monotonic: 100, minutes: 24 * 60 + 2)
-        #expect(state.reference == last.wall.timeIntervalSince1970)
+    static func reading(_ wall: Double, _ monotonic: Double) -> ClockReading {
+        ClockReading(wall: Date(timeIntervalSince1970: wall), monotonic: monotonic)
     }
 
-    @Test func `a jump forward is not trusted until it has stood for a day`() {
-        let (settled, last) = Self.run(ClockState(), from: Self.start, monotonic: 100, minutes: 25 * 60)
-        let before = settled.reference
-        let year = 365 * 86400.0
-        let (jumped, _) = Self.run(
-            settled,
-            from: last.wall.timeIntervalSince1970 + year,
-            monotonic: last.monotonic + 60,
-            minutes: 23 * 60,
-            previous: last
+    @Test func `store time follows the wall clock while the two agree within a minute`() {
+        let settled = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        #expect(settled.storeTime == Self.start + 59 * 60)
+        let drifted = ClockGuard.step(settled.state, now: Self.reading(Self.start + 60 * 60 + 40, 100 + 60 * 60))
+        #expect(drifted.storeTime == Self.start + 60 * 60 + 40)
+        #expect(drifted.state.skew == 0)
+        #expect(!drifted.jumped)
+    }
+
+    static let jumps: [Double] = [31_536_000, -31_536_000, -10800, 120]
+
+    @Test(arguments: jumps)
+    func `a jump of the wall clock after the first quarter hour leaves store time to the monotonic clock`(
+        jump: Double
+    ) {
+        let settled = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        let monotonic = 100 + 60 * 60.0
+        let jumped = ClockGuard.step(settled.state, now: Self.reading(Self.start + 60 * 60 + jump, monotonic))
+        #expect(jumped.storeTime == Self.start + 60 * 60)
+        #expect(jumped.state.skew == jump)
+        #expect(jumped.jumped)
+        let after = ClockGuard.step(jumped.state, now: Self.reading(Self.start + 61 * 60 + jump, monotonic + 60))
+        #expect(after.storeTime == Self.start + 61 * 60)
+        #expect(!after.jumped, "the wall clock has not moved again")
+    }
+
+    @Test func `a correction in the first quarter hour after a restart is followed, never below the last store time`() {
+        let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        let lastTime = before.storeTime
+        // The Mac restarts a day later with its clock a year ahead.
+        let restarted = ClockGuard.step(before.state, now: Self.reading(lastTime + 86400 + Self.year, 30))
+        #expect(restarted.storeTime == lastTime + 86400 + Self.year)
+        #expect(restarted.jumped)
+        // Five minutes later the clock is set right.
+        let corrected = ClockGuard.step(restarted.state, now: Self.reading(lastTime + 86400 + 300, 330))
+        #expect(corrected.storeTime == lastTime + 86400 + 300)
+        // A wrong setting further back is followed only as far as the last store time before the restart.
+        let tooFar = ClockGuard.step(corrected.state, now: Self.reading(lastTime - Self.year, 400))
+        #expect(tooFar.storeTime == lastTime)
+    }
+
+    @Test func `after the first quarter hour a restart's store time is kept, whatever the wall clock does`() {
+        let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        let restarted = ClockGuard.step(before.state, now: Self.reading(before.storeTime + 3600, 30))
+        let later = ClockGuard.step(restarted.state, now: Self.reading(before.storeTime + 3600 - Self.year, 30 + 1200))
+        #expect(later.storeTime == before.storeTime + 3600 + 1200)
+    }
+
+    @Test func `at a restart store time never goes back`() {
+        let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        let restarted = ClockGuard.step(before.state, now: Self.reading(before.storeTime - 7200, 30))
+        #expect(restarted.storeTime == before.storeTime)
+        #expect(restarted.state.skew == -7200)
+    }
+
+    @Test func `a relaunch in the same boot carries store time on by the monotonic clock`() {
+        let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        let jumped = ClockGuard.step(before.state, now: Self.reading(before.storeTime + Self.year, 100 + 3600))
+        // The app quits and starts again ten minutes later, in the same boot: the monotonic clock goes on.
+        let relaunched = ClockGuard.step(
+            jumped.state,
+            now: Self.reading(before.storeTime + Self.year + 600, 100 + 4200)
         )
-        #expect(jumped.reference.map { $0 < Self.start + year } == true)
-        #expect(jumped.reference.map { $0 >= before ?? 0 } == true)
-    }
-
-    @Test func `a jump back is detected and drops the times seen after the new time`() {
-        let (settled, last) = Self.run(ClockState(), from: Self.start, monotonic: 100, minutes: 3 * 60)
-        let back = last.wall.addingTimeInterval(-7200)
-        let step = ClockGuard.step(
-            settled,
-            now: ClockReading(wall: back, monotonic: last.monotonic + 60),
-            previous: last,
-            pulledThrough: Int64(last.wall.timeIntervalSince1970)
-        )
-        #expect(step.movedBack)
-        #expect(step.state.checkpoints.allSatisfy { $0.wall <= back.timeIntervalSince1970 })
-        #expect(step.state.agreeSince == last.monotonic + 60)
-    }
-
-    /// After a restart the monotonic clock starts again, so agreement starts again, but the time already vouched for
-    /// by running carries over: a Mac restarted every night still has its history trimmed.
-    @Test func `across restarts the reference follows times that stood for a day of running`() {
-        var state = ClockState()
-        var wall = Self.start
-        var reached: [Double?] = []
-        for night in 0 ..< 6 {
-            let (next, last) = Self.run(state, from: wall, monotonic: 50, minutes: 10 * 60)
-            state = next
-            reached.append(state.reference)
-            wall = last.wall.timeIntervalSince1970 + 14 * 3600
-            #expect(state.checkpoints.count <= 26, "night \(night)")
-        }
-        #expect(reached[0] == nil)
-        #expect(reached[1] == nil, "twenty hours of running vouch for nothing yet")
-        #expect(
-            reached[2].map { $0 > Self.start && $0 < Self.start + 10 * 3600 } == true,
-            "thirty hours of running vouch for a time seen in the first night"
-        )
-        #expect(reached[5].map { $0 >= Self.start + 3 * 86400 } == true)
+        #expect(relaunched.storeTime == before.storeTime + 660)
+        #expect(!relaunched.jumped)
     }
 }
