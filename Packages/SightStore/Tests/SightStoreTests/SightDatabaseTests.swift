@@ -133,4 +133,23 @@ struct SightDatabaseTests {
         await #expect(throws: StoreError.closed) { try await fixture.store.pull(from: fixture.provider) }
         await #expect(throws: HistoryReadError.unavailable) { try await fixture.store.recordedThrough() }
     }
+
+    /// The check works on a copy in a folder of its own beside the database, named so it cannot be taken for it. A
+    /// copy left by a check that never finished is removed at the next open, and nothing else is touched.
+    @Test func `a check copy left behind is removed at the next open`() async throws {
+        let folder = try TemporaryFolder()
+        let url = folder.file("Sight.sqlite")
+        try await SightDatabase.open(at: url).close()
+        let stale = SightDatabase.checkFolder(for: url)
+        #expect(stale.lastPathComponent == "Sight check copy")
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: false)
+        try Data("left by a check that never finished".utf8)
+            .write(to: stale.appending(path: "copy for checking.sqlite"))
+
+        let database = try await SightDatabase.open(at: url)
+        defer { database.close() }
+        #expect(!FileManager.default.fileExists(atPath: stale.path(percentEncoded: false)))
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false))
+        #expect(left.allSatisfy { $0.hasPrefix("Sight.sqlite") }, "only the database's own files: \(left)")
+    }
 }

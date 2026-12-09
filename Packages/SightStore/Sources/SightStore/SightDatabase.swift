@@ -96,24 +96,35 @@ public final class SightDatabase: Sendable {
         }
     }
 
-    /// Checks a clone of the file and its WAL, so nothing of the real file changes, not even SQLite's shared-memory
+    /// The folder beside a database where it is checked: its name says what it is, so the copy in it can never be
+    /// taken for the database.
+    static func checkFolder(for url: URL) -> URL {
+        url.deletingLastPathComponent().appending(
+            path: url.deletingPathExtension().lastPathComponent + " check copy",
+            directoryHint: .isDirectory
+        )
+    }
+
+    /// Checks a copy of the file and its WAL, so nothing of the real file changes, not even SQLite's shared-memory
     /// index of it: SQLite's quick check, and whether a newer version has migrated it further than this one knows.
-    /// On APFS a clone shares the file's blocks, so it costs neither time nor space; it is deleted afterwards.
+    /// On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume
+    /// without clones it is a full copy, which takes as much free space as the database for the length of the check.
+    /// It is removed afterwards, and a copy left by a check that never finished is removed before the next.
     private static func check(url: URL) throws(StoreError) {
         let fileManager = FileManager.default
-        let folder: URL
+        let folder = checkFolder(for: url)
         do {
-            folder = try fileManager.url(
-                for: .itemReplacementDirectory,
-                in: .userDomainMask,
-                appropriateFor: url,
-                create: true
-            )
+            if fileManager.fileExists(atPath: folder.path(percentEncoded: false)) {
+                try fileManager.removeItem(at: folder)
+            }
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [
+                .posixPermissions: 0o700,
+            ])
         } catch {
             throw .cannotOpen
         }
         defer { try? fileManager.removeItem(at: folder) }
-        let clone = folder.appending(path: "check.sqlite")
+        let clone = folder.appending(path: "copy for checking.sqlite")
         do {
             try fileManager.copyItem(at: url, to: clone)
             let wal = url.path(percentEncoded: false) + "-wal"

@@ -56,19 +56,25 @@ struct ClockGuardTests {
         #expect(!after.jumped, "the wall clock has not moved again")
     }
 
-    @Test func `a correction in the first quarter hour after a restart is followed onto clear history only`() {
+    /// What a new run of the app loads: store time and the skew, nothing of the monotonic clock.
+    static func saved(_ state: ClockState) -> ClockState {
+        ClockState(lastStoreTime: state.lastStoreTime, skew: state.skew)
+    }
+
+    @Test func `a correction in the first quarter hour after a start is followed onto clear history only`() {
         let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
         let lastTime = before.storeTime
-        // The Mac restarts a day later with its clock a year ahead: ahead of the last store time, so it is taken.
-        let restarted = ClockGuard.step(before.state, now: Self.reading(lastTime + 86400 + Self.year, 30))
-        #expect(restarted.storeTime == lastTime + 86400 + Self.year)
-        #expect(restarted.jumped && restarted.settling)
+        // The app starts a day later with the clock a year ahead: ahead of the last store time, so it is taken.
+        let started = ClockGuard.step(Self.saved(before.state), now: Self.reading(lastTime + 86400 + Self.year, 30))
+        #expect(started.storeTime == lastTime + 86400 + Self.year)
+        #expect(started.jumped && started.settling)
         // Five minutes later the clock is set right. Moving back needs the history after it to be clear.
         let right = Self.reading(lastTime + 86400 + 300, 330)
-        #expect(ClockGuard.backwardCandidate(restarted.state, now: right) == lastTime + 86400 + 300)
-        let corrected = ClockGuard.step(restarted.state, now: right, wallIsClear: true)
+        #expect(ClockGuard.backwardCandidate(started.state, now: right) == lastTime + 86400 + 300)
+        let corrected = ClockGuard.step(started.state, now: right, wallIsClear: true)
         #expect(corrected.storeTime == lastTime + 86400 + 300)
-        let refused = ClockGuard.step(restarted.state, now: right, wallIsClear: false)
+        #expect(corrected.jumped)
+        let refused = ClockGuard.step(started.state, now: right, wallIsClear: false)
         #expect(refused.storeTime == lastTime + 86400 + Self.year + 300)
         // After the quarter hour nothing is asked or followed.
         let later = Self.reading(lastTime - Self.year, 30 + 1200)
@@ -76,29 +82,71 @@ struct ClockGuardTests {
         #expect(ClockGuard.step(corrected.state, now: later).storeTime == lastTime + 86400 + 300 + 900)
     }
 
-    @Test func `at a restart a wall clock behind the last store time is taken only onto clear history`() {
-        let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
-        let behind = Self.reading(before.storeTime - 30 * 86400, 30)
-        #expect(ClockGuard.backwardCandidate(before.state, now: behind) == before.storeTime - 30 * 86400)
-        let kept = ClockGuard.step(before.state, now: behind, wallIsClear: false)
-        #expect(kept.storeTime == before.storeTime)
+    @Test func `at a start a wall clock behind the last store time is taken only onto clear history`() {
+        let before = Self.saved(Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60).state)
+        let lastTime = before.lastStoreTime ?? 0
+        let behind = Self.reading(lastTime - 30 * 86400, 30)
+        #expect(ClockGuard.backwardCandidate(before, now: behind) == lastTime - 30 * 86400)
+        let kept = ClockGuard.step(before, now: behind, wallIsClear: false)
+        #expect(kept.storeTime == lastTime)
         #expect(kept.state.skew == -30 * 86400)
-        let taken = ClockGuard.step(before.state, now: behind, wallIsClear: true)
-        #expect(taken.storeTime == before.storeTime - 30 * 86400)
-        let ahead = Self.reading(before.storeTime + 3600, 30)
-        #expect(ClockGuard.backwardCandidate(before.state, now: ahead) == nil)
-        #expect(ClockGuard.step(before.state, now: ahead).storeTime == before.storeTime + 3600)
+        let taken = ClockGuard.step(before, now: behind, wallIsClear: true)
+        #expect(taken.storeTime == lastTime - 30 * 86400)
+        let ahead = Self.reading(lastTime + 3600, 30)
+        #expect(ClockGuard.backwardCandidate(before, now: ahead) == nil)
+        #expect(ClockGuard.step(before, now: ahead).storeTime == lastTime + 3600)
     }
 
-    @Test func `a relaunch in the same boot carries store time on by the monotonic clock`() {
+    /// The reviewer's case: store time was left behind by a jump, and the app starts again ten days later, at a longer
+    /// uptime than before, with the clock right. Nothing of the monotonic clock carries over, so store time takes it.
+    @Test func `a start at a longer uptime takes a right clock`() {
         let before = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
-        let jumped = ClockGuard.step(before.state, now: Self.reading(before.storeTime + Self.year, 100 + 3600))
-        // The app quits and starts again ten minutes later, in the same boot: the monotonic clock goes on.
-        let relaunched = ClockGuard.step(
-            jumped.state,
-            now: Self.reading(before.storeTime + Self.year + 600, 100 + 4200)
-        )
-        #expect(relaunched.storeTime == before.storeTime + 660)
-        #expect(!relaunched.jumped)
+        let jumped = ClockGuard.step(before.state, now: Self.reading(before.storeTime + 86400, 100 + 3600))
+        #expect(jumped.storeTime == before.storeTime + 60)
+        let right = Self.start + 10 * 86400
+        let started = ClockGuard.step(Self.saved(jumped.state), now: Self.reading(right, 100 + 7200))
+        #expect(started.storeTime == right)
+        #expect(started.state.skew == 0)
+        #expect(started.settling)
+    }
+
+    /// How far the clock is from right when the app is relaunched, and whether store time takes it.
+    static let relaunches: [(offset: Double, takesWall: Bool)] = [
+        (0, true), // The clock is right.
+        (365 * 86400, true), // Set ahead and not corrected: taken, as at any start (residue 1).
+        (-3 * 86400, false), // Set back over history: store time carries on from its last value.
+    ]
+
+    /// An app relaunch is a start like any other: ten minutes later, in the same boot, it decides by the start rule.
+    @Test(arguments: 0 ..< relaunches.count)
+    func `a relaunch decides by the start rule`(index: Int) {
+        let (offset, takesWall) = Self.relaunches[index]
+        let before = Self.saved(Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60).state)
+        let lastTime = before.lastStoreTime ?? 0
+        let now = Self.reading(lastTime + 600 + offset, 100 + 4200)
+        #expect(ClockGuard.backwardCandidate(before, now: now) == (takesWall ? nil : now.wall.timeIntervalSince1970))
+        let relaunched = ClockGuard.step(before, now: now)
+        #expect(relaunched.storeTime == (takesWall ? now.wall.timeIntervalSince1970 : lastTime))
+        #expect(relaunched.settling)
+    }
+
+    /// The clock is pushed a minute off before every pull, the way a hostile or broken time source could, with pulls
+    /// half a minute apart, the closest they come. Absorbing drift never takes store time below its last value, and
+    /// absorbs at most a minute for each hour of the run.
+    @Test(arguments: [-60.0, 60.0])
+    func `absorbing drift is capped at a minute an hour and never goes back`(push: Double) {
+        let settled = Self.run(ClockState(), wall: Self.start, monotonic: 100, minutes: 60)
+        var step = settled
+        var wall = Self.start + 59 * 60
+        var monotonic = 100 + 59 * 60.0
+        for _ in 0 ..< 480 {
+            monotonic += 30
+            wall += 30 + push
+            let next = ClockGuard.step(step.state, now: Self.reading(wall, monotonic))
+            #expect(next.storeTime >= step.storeTime, "store time never goes back")
+            let course = Self.start + (monotonic - 100)
+            #expect(abs(next.storeTime - course) <= (monotonic - 100) / 60 + 1e-6, "a minute an hour at most")
+            step = next
+        }
     }
 }

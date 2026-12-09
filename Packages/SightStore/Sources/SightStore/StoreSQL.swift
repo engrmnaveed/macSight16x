@@ -25,6 +25,11 @@ enum StoreSQL {
     /// Copies the WAL into the database and empties it.
     static let checkpointTruncate = "PRAGMA wal_checkpoint(TRUNCATE)"
 
+    /// How long erasing waits for another connection's reads before it reports that old pages may remain, and the
+    /// wait every connection otherwise has (`SightDatabase`).
+    static let shortBusyWait = "PRAGMA busy_timeout = 1000"
+    static let usualBusyWait = "PRAGMA busy_timeout = 10000"
+
     /// Rebuilds the file so that deleted rows leave nothing behind.
     static let vacuum = "VACUUM"
 
@@ -73,7 +78,7 @@ enum StoreSQL {
     VALUES (?, ?, NULL, NULL, NULL, NULL, 0, 0)
     """
 
-    /// A late reading of a minute that is already sealed goes to the sealed table, so no minute is in both.
+    /// A late reading of a minute that is already sealed goes to the sealed table.
     static let sealedReplace = """
     INSERT OR REPLACE INTO metric_1m (series, start, mean, lowest, highest, latest, readings, unknown)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -117,20 +122,24 @@ enum StoreSQL {
 
     // MARK: - Coarse tiers
 
-    /// A coarse bucket is written once. One that already exists is never recomputed, even when its day is
-    /// downsampled again after store time moved back (store.md §7).
-    static let quarterInsert = """
+    /// A bucket computed from the minutes now stored replaces the one that was there: the newer reading wins, as it
+    /// does for minutes. A bucket whose minutes are gone is not computed, so its row stays (store.md §6).
+    static let quarterReplace = """
     INSERT INTO metric_15m
       (series, start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (series, start) DO NOTHING
+    ON CONFLICT (series, start) DO UPDATE SET
+      mean = excluded.mean, lowest = excluded.lowest, highest = excluded.highest, latest = excluded.latest,
+      minutes = excluded.minutes, unknown_minutes = excluded.unknown_minutes, quiet_minutes = excluded.quiet_minutes
     """
 
-    static let hourInsert = """
+    static let hourReplace = """
     INSERT INTO metric_1h
       (series, start, mean, lowest, highest, latest, minutes, unknown_minutes, quiet_minutes)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (series, start) DO NOTHING
+    ON CONFLICT (series, start) DO UPDATE SET
+      mean = excluded.mean, lowest = excluded.lowest, highest = excluded.highest, latest = excluded.latest,
+      minutes = excluded.minutes, unknown_minutes = excluded.unknown_minutes, quiet_minutes = excluded.quiet_minutes
     """
 
     /// Whether the store holds any row in a stretch of time, in any tier.
@@ -174,14 +183,13 @@ enum StoreSQL {
 
     static let progressRead = """
     SELECT pulled_through, moved_through, downsampled_through, retained_on, retention_reference,
-           clock_anchor, clock_last_monotonic, clock_last_store_time, clock_boot_started, clock_skew
+           clock_last_store_time, clock_skew
     FROM metric_progress WHERE id = 1
     """
 
     static let progressWrite = """
     UPDATE metric_progress SET pulled_through = ?, moved_through = ?, downsampled_through = ?, retained_on = ?,
-      retention_reference = ?, clock_anchor = ?, clock_last_monotonic = ?, clock_last_store_time = ?,
-      clock_boot_started = ?, clock_skew = ?
+      retention_reference = ?, clock_last_store_time = ?, clock_skew = ?
     WHERE id = 1
     """
 

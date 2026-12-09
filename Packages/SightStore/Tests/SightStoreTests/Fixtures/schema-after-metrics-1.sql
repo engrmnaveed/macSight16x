@@ -55,10 +55,7 @@ CREATE TABLE metric_progress (
   downsampled_through INTEGER,
   retained_on INTEGER,
   retention_reference REAL,
-  clock_anchor REAL,
-  clock_last_monotonic REAL,
   clock_last_store_time REAL,
-  clock_boot_started REAL,
   clock_skew REAL NOT NULL DEFAULT 0
 );
 
