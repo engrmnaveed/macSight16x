@@ -36,7 +36,7 @@ public actor NetworkSource: MetricSource {
     private let readers: NetworkReaders
     private var previous: NetworkSnapshot?
     private var kinds = NetworkKindsAnswer()
-    /// The interfaces the last read listed, and whether each was up, to say when they change.
+    /// The interfaces the last read or facts read listed, and whether each was up, to say when they change.
     private var interfacesSeen: [ObservedString: Bool]?
     private var requests: SourceRequests?
     private var kindsRefresh: Task<Void, Never>?
@@ -67,7 +67,8 @@ public actor NetworkSource: MetricSource {
     /// Keeps the way to say that the source's facts changed, and hands it to the path watcher, so that a change of
     /// the network path asks for a read at the next whole second and for the facts. What the reads saw is kept from
     /// one run to the next, not cleared here: the source's first read notes what it saw, and every read after it, in
-    /// this run or a later one, says the facts changed when they differ from what the read before it saw.
+    /// this run or a later one, says the facts changed when they differ from what the read or facts read before it
+    /// saw.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
         readers.connectEvents(requests)
@@ -109,14 +110,24 @@ public actor NetworkSource: MetricSource {
         )
     }
 
-    /// The interfaces present, as facts for the sampler to keep.
+    /// The interfaces present, as facts for the sampler to keep. Which interfaces it lists, and whether each is up,
+    /// is noted as seen, as a read's list is, so the read after it says the facts changed only if it finds
+    /// something else.
     public func readFacts() async throws(SampleFailure) -> (any VitalsFacts)? {
-        try NetworkFacts(interfaces: interfaces())
+        let (facts, present) = try listInterfaces()
+        interfacesSeen = present
+        return NetworkFacts(interfaces: facts)
     }
 
     /// Reads what each interface present is: its kind, whether it is up, and its addresses. A new interface whose
     /// link type may be a port's has an unknown kind until System Configuration answers about it.
     public func interfaces() throws(SampleFailure) -> [NetworkInterfaceFacts] {
+        try listInterfaces().facts
+    }
+
+    /// Each interface present, as facts, and whether each is up, by name, as a read notes it.
+    private func listInterfaces(
+    ) throws(SampleFailure) -> (facts: [NetworkInterfaceFacts], present: [ObservedString: Bool]) {
         guard let interfaces = readers.counters(), !interfaces.isEmpty else {
             throw .unavailable(.interfaceMissing)
         }
@@ -124,11 +135,12 @@ public actor NetworkSource: MetricSource {
             Self.log.error("Could not read the network interfaces' addresses")
             throw .readFailed
         }
-        return NetworkInterfaceFacts.list(
+        let facts = NetworkInterfaceFacts.list(
             interfaces: interfaces,
             kinds: kinds(of: interfaces),
             addresses: addresses
         )
+        return (facts, Self.upOrDown(interfaces))
     }
 
     /// Whether each interface present is up, by name. A name listed twice is up if either entry is, whatever the order.

@@ -143,6 +143,55 @@ struct SourceFactsTests {
         }
     }
 
+    @Test func `a volume a facts read already listed is no change of facts at the next read`() async throws {
+        let archive = DiskFixtures.volume("Archive", at: "/Volumes/Archive", uuid: DiskFixtures.backupUUID)
+        let volumes = Mutex(DiskSpaceSourceTests.snapshot)
+        let space = DiskSpaceSource(reader: { _ throws(SampleFailure) in volumes.withLock { $0 } })
+        let line = SourceRequestLine()
+        await space.connect(SourceRequests(of: DiskSpaceMetrics.source, on: line))
+        _ = try await space.sample(context: DiskFixtures.context(after: nil))
+
+        // A volume is mounted, and an event has the sampler read the facts before the next read: they list it.
+        volumes.withLock { $0 = VolumeSnapshot(volumes: $0.volumes + [archive]) }
+        let facts = try #require(try await space.readFacts() as? DiskSpaceFacts)
+        #expect(facts.volumes.count == 2)
+        _ = try await space.sample(context: DiskFixtures.context(after: 1))
+        #expect(line.take().factsChanged.isEmpty)
+
+        // A change no facts read has seen is still one.
+        volumes.withLock { $0 = DiskSpaceSourceTests.snapshot }
+        _ = try await space.sample(context: DiskFixtures.context(after: 1))
+        #expect(line.take().factsChanged == [DiskSpaceMetrics.source])
+    }
+
+    @Test func `an interface a facts read already listed is no change of facts at the next read`() async throws {
+        let readers = StandInNetworkReaders(Readers.interfaces)
+        let network = NetworkSource(readers: readers.readers)
+        let line = SourceRequestLine()
+        await network.connect(SourceRequests(of: NetworkMetrics.source, on: line))
+        _ = try await Readers.sample(network, Readers.first)
+        readers.answer(Readers.wifiAndWired)
+        await network.waitForKinds()
+        _ = line.take()
+
+        // An interface goes down, and a change of path has the sampler read the facts before the next read.
+        let down = [
+            Fixture.interface("lo0", linkType: IFT_LOOP, received: 7000, sent: 7000),
+            Fixture.interface("en0", received: 1000, sent: 400),
+            Fixture.interface("en7", received: 500, sent: 100, isUp: false),
+        ]
+        readers.set(down)
+        let facts = try #require(try await network.readFacts() as? NetworkFacts)
+        #expect(facts.interfaces.first { $0.name == ObservedString("en7") }?.isUp == false)
+        _ = try await Readers.sample(network, Readers.after(1))
+        #expect(line.take().factsChanged.isEmpty)
+
+        // A change no facts read has seen is still one.
+        readers.set(Readers.interfaces)
+        _ = try await Readers.sample(network, Readers.after(1))
+        #expect(line.take().factsChanged == [NetworkMetrics.source])
+    }
+
     /// Whether values of a type can be encoded.
     static func isEncodable(_ type: Any.Type) -> Bool {
         type is any Encodable.Type
