@@ -118,6 +118,23 @@ struct ForgettingOrderTests {
         #expect(filled.memory.session(of: second) != nil)
     }
 
+    @Test func `after a process in the middle is forgotten, the rest are still dropped oldest first`() {
+        var filled = FilledMemory(capacity: 4, children: 3)
+        // Least recently used first: the first child, the second, the agent, the third. Forget the second.
+        filled.memory.forget(filled.keys[1])
+
+        var added: [ProcessKey] = []
+        for pid in Int32(900) ..< 904 {
+            let key = filled.tree.add(pid, at: Int64(pid - 840), parent: Tree.launchd, .agent)
+            added.append(key)
+            _ = filled.resolve(key)
+        }
+
+        // The first child, the agent and the third child were dropped in that order; the new four remain.
+        #expect(filled.memory.evictions == 3)
+        #expect(Set(filled.memory.entries.keys) == Set(added))
+    }
+
     @Test func `forgetting every process one by one leaves room for as many again`() {
         var filled = FilledMemory(capacity: 4, children: 3)
         for key in filled.keys.reversed() + [filled.agent] {

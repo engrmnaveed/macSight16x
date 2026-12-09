@@ -6,9 +6,9 @@ import SightCore
 ///
 /// Only session answers are kept: a process remembered in a session stays in it after its parent exits or
 /// it is handed to `launchd`. The memory is bounded. When it is full, the process used least recently is
-/// dropped and counted in `evictions`. Its storage is set aside up front, so adding and dropping entries does
-/// not allocate. Its owner forgets a process once nothing will ask about it again, and empties the memory
-/// when the registry changes.
+/// dropped and counted in `evictions`. Its storage is set aside when it is made and does not grow. Its
+/// owner forgets a process once nothing will ask about it again, and empties the memory when the registry
+/// changes.
 public struct AttributionMemory: Sendable {
     /// How many processes a memory holds unless told otherwise.
     public static let defaultCapacity = 2048
