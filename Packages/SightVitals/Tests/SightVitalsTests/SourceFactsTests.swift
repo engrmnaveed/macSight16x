@@ -47,7 +47,8 @@ struct SourceFactsTests {
         }
     }
 
-    @Test func `the disk sources note a change of facts when a drive or a volume comes`() async throws {
+    @Test func `the disk sources note a change of facts when a drive or a volume comes, even in the next run`(
+    ) async throws {
         let drives = Mutex([DiskFixtures.drive("disk0")])
         let diskIO = DiskIOSource { () throws(SampleFailure) in DriveSnapshot(drives: drives.withLock { $0 }) }
         let volumes = Mutex(DiskSpaceSourceTests.snapshot)
@@ -62,15 +63,19 @@ struct SourceFactsTests {
         _ = try await space.sample(context: DiskFixtures.context(after: 1))
         #expect(line.take().factsChanged.isEmpty)
 
+        // What the reads saw is kept when the next run connects the sources, so its first read finds the change.
+        let nextRun = SourceRequestLine()
+        await diskIO.connect(SourceRequests(of: DiskIOMetrics.source, on: nextRun))
+        await space.connect(SourceRequests(of: DiskSpaceMetrics.source, on: nextRun))
         drives.withLock { $0.append(DiskFixtures.drive("disk4", id: 4)) }
         volumes.withLock { snapshot in
             snapshot = VolumeSnapshot(volumes: snapshot.volumes + [
                 DiskFixtures.volume("Archive", at: "/Volumes/Archive", uuid: DiskFixtures.backupUUID),
             ])
         }
-        _ = try await diskIO.sample(context: DiskFixtures.context(after: 2))
-        _ = try await space.sample(context: DiskFixtures.context(after: 2))
-        #expect(line.take().factsChanged == [DiskIOMetrics.source, DiskSpaceMetrics.source])
+        _ = try await diskIO.sample(context: DiskFixtures.context(after: nil))
+        _ = try await space.sample(context: DiskFixtures.context(after: nil))
+        #expect(nextRun.take().factsChanged == [DiskIOMetrics.source, DiskSpaceMetrics.source])
     }
 
     @Test func `the disk sources note no change of facts when the same drives or volumes come in another order`(
