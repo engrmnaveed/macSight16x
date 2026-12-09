@@ -68,6 +68,10 @@ struct GeneratedProvider: VitalsProvider {
         return MetricSample(source: source, time: Date(timeIntervalSince1970: time), readings: readings)
     }
 
+    func metrics(of id: MetricSourceID) async -> Set<MetricID> {
+        id == source && !times(since: .distantPast).isEmpty ? Set(metrics) : []
+    }
+
     func latest(of metric: MetricID) async -> MetricPoint? {
         await points(of: metric, last: 1).first
     }

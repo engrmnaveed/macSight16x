@@ -28,8 +28,7 @@ enum IntakeCollector {
     ) -> PullBatch {
         var batch = PullBatch()
         for fetch in fetches.sorted(by: { $0.source.text < $1.source.text }) {
-            let times = fetch.points.values.flatMap { $0.map(\.time) }.sorted()
-            let gaps = fetch.gaps.map { ProviderSeam.covering($0, nextPoints: times) }
+            let gaps = fetch.gaps
             batch.gaps += gaps.map { SourceGap(source: fetch.source, gap: $0) }
             for (metric, points) in fetch.points.sorted(by: { order($0.key, $1.key) }) {
                 let read = minutes(
@@ -51,13 +50,6 @@ enum IntakeCollector {
                 batch.quiet += quiet.rows.filter { $0.row.start < window.end }
                 memory.lastPoint[metric] = quiet.last
             }
-            var seen = memory.seen[fetch.source, default: [:]]
-            for (metric, points) in fetch.points {
-                if let last = points.last?.time {
-                    seen[metric] = max(seen[metric] ?? last, last)
-                }
-            }
-            memory.seen[fetch.source] = seen.filter { now.timeIntervalSince($0.value) < 3600 }
         }
         memory.lastPoint = memory.lastPoint.filter { now.timeIntervalSince($0.value) < memoryReach }
         memory.written = memory.written.filter { memory.lastPoint[$0.key] != nil }
@@ -116,7 +108,9 @@ enum IntakeCollector {
         return (rows, previous)
     }
 
-    /// Whether one read followed another with nothing missed between them.
+    /// Whether one read followed another with nothing missed between them: less than twice the slowest interval
+    /// apart, and no gap of the source overlapping the time between them. A gap covers the slots it stands for, so
+    /// one that ends where a read begins is not between the two reads.
     static func isContinuous(
         from earlier: Date,
         to later: Date,
@@ -124,7 +118,7 @@ enum IntakeCollector {
         gaps: [ObservationGap]
     ) -> Bool {
         later.timeIntervalSince(earlier) < quietFactor * max(slowest, 1)
-            && !gaps.contains { $0.from <= later && $0.to >= earlier }
+            && !gaps.contains { $0.from < later && $0.to > earlier }
     }
 
     /// A fixed order of metrics, so a pull writes in the same order each time.

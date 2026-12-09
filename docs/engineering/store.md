@@ -82,7 +82,7 @@ Once a minute, ten seconds after each minute closes (`MetricsStore.pullDelay`), 
 Such a minute is not unknown: no read was due. When a new point of a metric arrives at *t2* and its previous point was at *t1*, every minute strictly between them with no point gets a quiet row (no readings, no unknown) if both hold:
 
 - *t2* − *t1* is less than twice the source's slowest interval (a late wakeup reads the slot it missed, so a read can come up to one interval late without a gap, while a skip of more than one slot is recorded as a gap);
-- no gap of the source touches [*t1*, *t2*] (a gap of zero length counts).
+- no gap of the source overlaps the time between them. A gap covers the slots it stands for, from the start of the first missed slot to the start of the next, so a gap that ends where the read at *t1* begins is not between the two reads.
 
 A quiet minute reads back as `.noReadDue`, and a coarse bucket whose every minute was quiet is `.noReadDue` itself. A long stretch in which a source was simply not read (unavailable, or not watched with no slow rate) gets no quiet rows and stays `.unknown`, so a chart never draws a line across hours nobody measured. A quiet minute that a gap later turns out to overlap reads as unknown. Quiet rows never replace a minute that has readings.
 
@@ -140,14 +140,14 @@ Not tested, and not testable in CI: power loss and kernel panics. The window ass
 
 Closing the database does not copy the WAL into the main file; the next open replays it. Nothing is lost either way.
 
-## 9. What the store needs from the sampler (M1-20)
+## 9. What the store takes from the sampler
 
-Two changes were asked of M1-20, as a small pull request of its own. Until they are on `main`, the store uses its fallbacks behind one seam, `ProviderSeam.swift`; switching is the one line noted on each function.
+The store uses two things M1-20 added to the sampler framework for it:
 
-1. **Gaps cover the slots they stand for.** Today a failed read, a single skipped slot and a single late slot each give a gap of zero length. Fallback: each gap ends at the source's next point.
-2. **`VitalsProvider.metrics(of:)`**, the metrics of a source that have points in the last hour. Fallback: the metrics of the source's newest sample and the ones the store saw in the last hour. It misses a metric that appeared and went away between two pulls.
+1. **Gaps cover the slots they stand for**, from the start of the first slot without a reading to the start of the slot after the last, so a gap is never of zero length. The store keeps gaps exactly as the sampler gives them.
+2. **`VitalsProvider.metrics(of:)`** lists the metrics of a source that have points in the last hour, so a metric that appeared and went away between two pulls, an interface up for less than a minute, is still stored.
 
-Also assumed: the rings keep at least ten minutes. The store does not depend on a read deadline (there is none yet; M1-17).
+It also assumes the rings keep at least ten minutes. It does not depend on a read deadline (there is none yet; M1-17).
 
 ## 10. Measurements
 
@@ -211,6 +211,5 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 - History is written once a minute, so a crash loses up to two minutes (§8), and a reading whose read finishes more than about 70 seconds after its minute ends stays in the sampler's hour only (§5).
 - The size figures assume 250 series always awake; a real Mac with dozens of temperature sensors (M1-07, not built) scales them by the per-series figure.
-- A metric that appears and goes away between two pulls is missed until M1-20 adds `metrics(of:)` (§9).
 - Minutes written while the clock was wrong may replace real minutes at the same times (§7).
 - The store does not judge a counter's increase per bucket; a reader works it out from `last` (§4).
