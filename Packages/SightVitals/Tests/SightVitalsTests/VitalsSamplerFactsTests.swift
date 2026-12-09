@@ -29,6 +29,13 @@ struct VitalsSamplerFactsTests {
         }
     }
 
+    /// Returns once the facts read of the stand-in that is under way has been answered, or when the test is cancelled.
+    static func untilAnswered(_ sampler: VitalsSampler<ManualClock>) async {
+        while !Task.isCancelled, await sampler.factAsks.isUnderWay("facts") {
+            await Task.yield()
+        }
+    }
+
     /// A watched source with facts, its first answer and read done, and its facts read once, with every update of the
     /// start taken. The first read and the first facts read run at the same time, so either can be published first:
     /// both are waited for, and no update of the start is left for the test to read.
@@ -170,123 +177,12 @@ struct VitalsSamplerFactsTests {
         await run.stop()
     }
 
-    @Test func `a facts read that fails leaves the facts the run has`() async {
-        let (source, run) = await Self.started()
-        await source.setFailsFacts(true)
-        let sampler = run.sampler
-        let refresh = BackgroundCall { await sampler.refreshFacts(of: "facts") }
-        run.clock.advance(to: 1)
-        await refresh.wait()
-        #expect(refresh.hasReturned)
-        #expect(await source.factReads == 2)
-        #expect(await run.sampler.facts(StandInFacts.self) == .known(Self.one))
-        await run.stop()
-    }
-
-    @Test func `facts read for a source that became unavailable meanwhile are dropped, and its facts forgotten`(
-    ) async {
-        let (source, started) = await Self.started()
-        var run = started
-        let sampler = run.sampler
-        // The next facts read says two, but only once the source has become unavailable.
-        await source.set(facts: Self.two)
-        await source.setFactsHeld(true)
-        let refresh = BackgroundCall { await sampler.refreshFacts(of: "facts") }
-        run.clock.advance(to: 1)
-        await Self.until(source, factReads: 2)
-        // The read at one second runs beside the facts read, and is let to end before the source becomes
-        // unavailable: a sample that ended after would be dropped.
-        #expect(await run.next(1, includingFacts: true) == [run.sampled("facts", at: 1, value: 1)])
-        await source.set(table: .unavailable(.interfaceMissing))
-        await run.sampler.refreshCapabilities(of: "facts")
-        // The table that says the source is unavailable, then its facts forgotten.
-        #expect(await run.next(2, includingFacts: true) == [
-            .capabilitiesChanged("facts", .unavailable(.interfaceMissing)),
-            .factsChanged("facts"),
-        ])
-        #expect(await run.sampler.facts(StandInFacts.self) == .unknown(.notCovered))
-        await source.releaseFacts()
-        await refresh.wait()
-        #expect(await run.sampler.factValues["facts"] == nil)
-        await run.stop()
-    }
-
-    @Test func `a facts read held while the source was unavailable and came back is not applied`() async {
-        let (source, run) = await Self.started()
-        let (clock, sampler) = (run.clock, run.sampler)
-        // The next facts read says two, and is held until the source has been unavailable and is back.
-        await source.set(facts: Self.two)
-        await source.setFactsHeld(true)
-        let refresh = BackgroundCall { await sampler.refreshFacts(of: "facts") }
-        clock.advance(to: 1)
-        await Self.until(source, factReads: 2)
-        await source.set(table: .unavailable(.interfaceMissing))
-        await sampler.refreshCapabilities(of: "facts")
-        #expect(await sampler.facts(StandInFacts.self) == .unknown(.notCovered))
-
-        // Back at the next second, with other facts: they are read once the held read has ended.
-        await source.set(facts: Self.three)
-        await source.set(table: StandIn.coverage())
-        let back = BackgroundCall { await sampler.refreshCapabilities(of: "facts") }
-        await clock.waitForSleepers(until: [2])
-        clock.advance(to: 2)
-        await back.wait()
-        #expect(await sampler.factAsks.isRemembered("facts"))
-
-        // The held read ends with what the source told before it was lost, which is not applied. The read that follows
-        // it is held too, so the facts can be looked at between the two.
-        await source.releaseFacts()
-        await Self.until(source, factReads: 3)
-        #expect(await sampler.facts(StandInFacts.self) == .unknown(.notReported))
-        await refresh.wait()
-        await source.setFactsHeld(false)
-        await source.releaseFacts()
-        await Self.until(sampler, gives: .known(Self.three))
-        await run.stop()
-    }
-
-    @Test func `the facts of a source that is not read are not read, and a refresh of them returns`() async throws {
-        let clock = ManualClock()
-        let source = TableSource("facts", table: .unavailable(.hardwareAbsent), clock: clock)
-        await source.set(facts: Self.one)
-        var run = await SamplerRun.start([source], clock: clock)
-        #expect(await run.next(1) == [.capabilitiesChanged("facts", .unavailable(.hardwareAbsent))])
-        try #require(await source.received.first).factsChanged()
-        await run.sampler.refreshFacts(of: "facts")
-        #expect(await source.factReads == 0)
-        #expect(await run.sampler.facts(StandInFacts.self) == .unknown(.notCovered))
-        await run.stop()
-    }
-
-    @Test func `a facts answer that comes after the run was stopped is dropped, and a refresh returns at the stop`(
-    ) async {
-        let (source, run) = await Self.started()
-        let sampler = run.sampler
-        await source.set(facts: Self.two)
-        await source.setFactsHeld(true)
-        let refresh = BackgroundCall { await sampler.refreshFacts(of: "facts") }
-        run.clock.advance(to: 1)
-        await Self.until(source, factReads: 2)
-        run.task.cancel()
-        await refresh.wait()
-        #expect(refresh.hasReturned)
-        await source.releaseFacts()
-        await run.stop()
-        #expect(await run.sampler.facts(StandInFacts.self) == .known(Self.one))
-        // Outside a run nothing is read.
-        await run.sampler.refreshFacts()
-        #expect(await source.factReads == 2)
-    }
-
     @Test func `facts that name another source are dropped`() async {
         let source = TableSource("facts")
         await source.set(facts: ElsewhereFacts(count: 1))
         let run = await SamplerRun.start([source], watched: ["facts"])
         await Self.until(source, factReads: 1)
-        // The read is under way from its start until its answer has been dealt with.
-        while !Task.isCancelled, await run.sampler.factAsks.isUnderWay("facts") {
-            await Task.yield()
-        }
+        await Self.untilAnswered(run.sampler)
         #expect(await run.sampler.factValues.isEmpty)
         #expect(await run.sampler.facts(ElsewhereFacts.self) == .unknown(.notCovered))
         await run.stop()

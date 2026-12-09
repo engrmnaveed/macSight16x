@@ -20,6 +20,7 @@ extension VitalsSampler {
         connected = []
         capabilityAsks = CapabilityAsks()
         factAsks = CapabilityAsks()
+        factsReadFailed = []
         askEverySource()
         return line
     }
@@ -129,6 +130,7 @@ extension VitalsSampler {
         if !capabilities.isAvailable {
             forgetFacts(ofUnavailable: id)
         }
+        updateFactsOwed(id)
     }
 
     /// Acts on the sources' requests as they arrive, until the run is cancelled or its line is closed. A read asked

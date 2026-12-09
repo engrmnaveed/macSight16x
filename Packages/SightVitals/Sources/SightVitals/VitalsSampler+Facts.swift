@@ -7,7 +7,8 @@ import SightCore
 ///
 /// Facts are read under the same rules as capabilities: every read is a task of the run, counted in `factAsks`, so
 /// at most one read of a source's facts is under way and one more remembered, a source's facts are read at most once
-/// in any whole second, and an older answer never replaces a newer one.
+/// in any whole second, an older answer never replaces a newer one, and a source whose last facts read did not work
+/// has them read again on the whole minutes of the run.
 extension VitalsSampler {
     private static var factsLog: SightLog {
         SightLog(.vitals)
@@ -20,6 +21,7 @@ extension VitalsSampler {
     /// unavailable, has its facts read only once an answer says it is available again: a request for them ends at
     /// once.
     func startFactReads(at now: Duration, in group: inout DiscardingTaskGroup) {
+        factAsks.recheck(at: now)
         guard let requestLine else { return }
         var endedUnread = false
         defer {
@@ -53,7 +55,7 @@ extension VitalsSampler {
     /// Keeps what a facts read returned, and says so when it changed. Dropped once the run has been stopped, for a
     /// source that is not available now, for a read that began before the source was last unavailable, and when a
     /// newer read was applied already. A read that failed leaves the facts the run has: one failed read is no reason
-    /// to forget them.
+    /// to forget them, but the source is owed a read that works, at the minute.
     private func factsAnswered(
         _ id: MetricSourceID,
         ask: Int,
@@ -66,26 +68,49 @@ extension VitalsSampler {
             wakeIfSooner()
         }
         guard !Task.isCancelled, requestLine === line, sourceCapabilities[id]?.isAvailable == true,
-              ask > appliedFactAsk[id] ?? 0,
-              case let .success(facts) = result
+              ask > appliedFactAsk[id] ?? 0
         else { return }
+        if keep(result, of: id, ask: ask) {
+            factsReadFailed.remove(id)
+        } else {
+            factsReadFailed.insert(id)
+        }
+        updateFactsOwed(id)
+    }
+
+    /// Keeps the facts a read returned, and says whether the read worked: one that failed, or that returned another
+    /// source's facts, did not.
+    private func keep(_ result: Result<(any VitalsFacts)?, SampleFailure>, of id: MetricSourceID, ask: Int) -> Bool {
+        guard case let .success(facts) = result else { return false }
         guard let facts else {
             appliedFactAsk[id] = ask
             sourcesWithoutFacts.insert(id)
             dropFacts(of: id)
-            return
+            return true
         }
         guard type(of: facts).source == id else {
             Self.factsLog.error("Dropped facts of another source, read from \(id.text)")
-            return
+            return false
         }
         appliedFactAsk[id] = ask
         sourcesWithoutFacts.remove(id)
         if let kept = factValues[id], kept.isSame(as: facts) {
-            return
+            return true
         }
         factValues[id] = facts
         publish(.factsChanged(id))
+        return true
+    }
+
+    /// Says whether a source is owed its facts: it is available, and its last facts read in this run did not work, so
+    /// none has worked since the run began or since the last that did. Its facts are then read again on the whole
+    /// minutes of the run, as a struggling source is asked again for its capabilities
+    /// (docs/engineering/architecture.md §6.2), until a read works. A read under way is not counted as owed until it
+    /// ends: a source whose reads return is never woken for at the minute, and one that never returns holds only
+    /// itself.
+    func updateFactsOwed(_ id: MetricSourceID) {
+        let isAvailable = sourceCapabilities[id]?.isAvailable == true
+        factAsks.setStruggling(id, isAvailable && factsReadFailed.contains(id))
     }
 
     /// Forgets the facts of a source that is no longer available, and says so if it had any. A facts read under way

@@ -2,7 +2,7 @@
 
 import SightCore
 
-/// What one network interface is, read when someone asks: its name and kind, whether it is up, and its addresses.
+/// What one network interface is: its name and kind, whether it is up, and its addresses.
 ///
 /// The addresses are the ones assigned to the interface on this Mac, not the public address the internet sees.
 /// They are private data: printing or dumping facts shows a placeholder in their place.

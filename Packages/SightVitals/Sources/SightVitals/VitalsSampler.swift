@@ -80,8 +80,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     var nextAnswerWaiter = 0
 
     /// Which sources' facts are to be read, and which are being read: under the same rules as requests for
-    /// capabilities.
+    /// capabilities, a source that is owed its facts read again at the minute.
     var factAsks = CapabilityAsks()
+    /// The sources whose last facts read in this run did not work: it failed, or gave another source's facts.
+    var factsReadFailed: Set<MetricSourceID> = []
     /// Each facts read is numbered, so an older answer never replaces a newer one.
     var factAskCount = 0
     var appliedFactAsk: [MetricSourceID: Int] = [:]
@@ -179,13 +181,15 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     }
 
     /// The next time anything is due, in whole seconds since the run started: a read, a request waiting for its
-    /// second, a slow request to a source that is unavailable or failing, or notes to take. `nil` when nothing is.
+    /// second, a slow request to a source that is unavailable or failing, a facts read waiting for its second or
+    /// owed at the minute, or notes to take. `nil` when nothing is.
     func nextWake() -> Int64? {
         [
             schedule.nextWake(),
             capabilityAsks.nextStart(),
             capabilityAsks.nextRecheck(),
             factAsks.nextStart(),
+            factAsks.nextRecheck(),
             requestCheck,
         ]
         .compactMap(\.self).min()
