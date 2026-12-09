@@ -80,7 +80,7 @@ Measured while building the sources, on macOS 27.2 and Apple silicon. Each is a 
 
 **Facts**
 
-17. A source's facts are one type that conforms to `VitalsFacts`, given from `readFacts()` declared with exactly the protocol's signature: one that returns the source's own type instead does not meet the requirement, and the default, no facts, is used. A test reads every source's facts through the protocol. A facts read that can block goes through `OffPoolReader`, as a read does. A source says `factsChanged()` when what its reads already see shows a change, and the sampler publishes only a real change. Facts are observed text and addresses: never logged as public, never put into a path, a pattern or a command, and in fixtures and notes made up (`../architecture.md` §6.4).
+17. A source's facts are one type that conforms to `VitalsFacts`, given from `readFacts()` declared with exactly the protocol's signature: one that returns the source's own type instead does not meet the requirement, and the default, no facts, is used. A test reads every source's facts through the protocol. A facts read that can block goes through `OffPoolReader`, as a read does. A source says `factsChanged()` when what its reads already see shows a change, and the sampler publishes only a real change. Each list of facts is kept in an order its type states, so the same list in another order is no change. Facts are observed text and addresses: never logged as public, never put into a path, a pattern or a command, and in fixtures and notes made up (`../architecture.md` §6.4).
 
 ## To verify on the test Mac
 

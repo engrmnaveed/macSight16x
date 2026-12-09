@@ -34,7 +34,8 @@ public protocol VitalsProvider: Sendable {
 
     /// A source's facts as last read: what it can tell that is not a number changing over time. Never touches the
     /// system. `notCovered` when there is no such source, it is unavailable, or it has no such facts; `notReported`
-    /// when they have not been read yet. A screen reads them again when `factsChanged` comes for their source.
+    /// when they have not been read yet. The facts of the previous run are given until the new run has read them. A
+    /// screen reads them again when `factsChanged` comes for their source.
     func facts<Facts: VitalsFacts>(_ type: Facts.Type) async -> Observed<Facts>
 
     /// A new stream of everything recorded from now on: samples, gaps, capability changes and changes of facts.
