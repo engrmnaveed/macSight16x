@@ -17,6 +17,16 @@ struct StoreProgress: Sendable, Equatable {
     var retentionReference: Double?
     var clock = ClockState()
 
+    /// Moves every cursor back to a store time that went back, so each job runs again from there: the intake writes
+    /// from that minute, sealing and downsampling resume there, and retention runs at once. Retention's reference
+    /// never goes back, and coarse rows already written are never recomputed (`StoreSQL.quarterInsert`).
+    mutating func restart(at minute: Int64) {
+        pulledThrough = minute
+        movedThrough = min(movedThrough ?? minute, floorDivide(minute, 21600) * 21600)
+        downsampledThrough = downsampledThrough.map { min($0, floorDivide(minute, 86400) * 86400) }
+        retainedOn = retainedOn.map { min($0, floorDivide(minute, 86400) * 86400 - 86400) }
+    }
+
     /// Reads the row.
     static func load(_ connection: Database) throws -> StoreProgress {
         var progress = StoreProgress()
@@ -30,8 +40,7 @@ struct StoreProgress: Sendable, Equatable {
         progress.clock.lastMonotonic = row[6]
         progress.clock.lastStoreTime = row[7]
         progress.clock.bootStarted = row[8]
-        progress.clock.bootFloor = row[9]
-        progress.clock.skew = row[10] ?? 0
+        progress.clock.skew = row[9] ?? 0
         return progress
     }
 
@@ -39,7 +48,7 @@ struct StoreProgress: Sendable, Equatable {
     func save(_ connection: Database) throws {
         try connection.execute(sql: StoreSQL.progressWrite, arguments: [
             pulledThrough, movedThrough, downsampledThrough, retainedOn, retentionReference,
-            clock.anchor, clock.lastMonotonic, clock.lastStoreTime, clock.bootStarted, clock.bootFloor, clock.skew,
+            clock.anchor, clock.lastMonotonic, clock.lastStoreTime, clock.bootStarted, clock.skew,
         ])
     }
 }

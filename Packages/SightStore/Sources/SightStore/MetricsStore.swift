@@ -84,7 +84,8 @@ public actor MetricsStore {
     public func pull(from provider: any VitalsProvider) async throws(StoreError) {
         let now = clock.now()
         let stored = try await loadedProgress()
-        let step = ClockGuard.step(stored.clock, now: now)
+        let clear = try await wallIsClear(ClockGuard.backwardCandidate(stored.clock, now: now), stored)
+        let step = ClockGuard.step(stored.clock, now: now, wallIsClear: clear)
         if step.settling {
             try await settle(stored, clock: step.state)
             return
@@ -93,14 +94,18 @@ public actor MetricsStore {
         let closedThrough = minuteStart(time)
         var next = stored
         next.clock = step.state
-        let fresh = previousReading == nil || step.jumped
+        let movedBack = stored.pulledThrough.map { closedThrough < $0 - 60 } ?? false
+        if movedBack {
+            next.restart(at: closedThrough)
+        }
+        let fresh = previousReading == nil || step.jumped || movedBack
         var memory = fresh ? IntakeMemory() : memory
 
-        let window = intakeWindow(stored: stored.pulledThrough, closedThrough: closedThrough, fresh: fresh)
+        let window = intakeWindow(stored: next.pulledThrough, closedThrough: closedThrough, fresh: fresh)
         let fetches = await fetch(from: provider, since: window.start, time: time, skew: step.state.skew)
         var batch = IntakeCollector.collect(fetches, window: window, memory: &memory, now: time)
-        batch.gaps += storeGaps(stored: stored.pulledThrough, window: window, fetches: fetches, now: time)
-        next.pulledThrough = max(stored.pulledThrough ?? closedThrough, closedThrough)
+        batch.gaps += storeGaps(stored: next.pulledThrough, window: window, fetches: fetches, now: time)
+        next.pulledThrough = max(next.pulledThrough ?? closedThrough, closedThrough)
 
         let written = try await write(batch, progress: next)
         progress = next
@@ -114,6 +119,26 @@ public actor MetricsStore {
             Self.log.notice("\(refused, privacy: .public) metrics refused: at most \(limit, privacy: .public) series")
         }
         try await runJobs(at: time)
+    }
+
+    /// Whether store time may move back to a wall-clock time: the store holds no row in the 48 hours after it, and it
+    /// is not so far back that the fifteen-minute tier's retention would delete what is recorded there. `nil` asks
+    /// nothing.
+    private func wallIsClear(_ candidate: Double?, _ stored: StoreProgress) async throws(StoreError) -> Bool {
+        guard let candidate else { return false }
+        let start = Int64(candidate.rounded(.down))
+        if let reference = stored.retentionReference, Double(start) < reference - Double(retention.quarterHourSeconds) {
+            return false
+        }
+        guard !database.isClosed else { throw .closed }
+        do {
+            return try await database.pool.read { connection in
+                try !(Bool
+                    .fetchOne(connection, sql: StoreSQL.anyRowBetween, arguments: [start, start + 2 * 86400]) ?? true)
+            }
+        } catch {
+            throw .writeFailed
+        }
     }
 
     /// Records only the clocks, in the first minutes after a restart, while store time may still follow a correction

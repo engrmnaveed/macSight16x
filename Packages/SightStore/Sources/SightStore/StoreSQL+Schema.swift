@@ -79,7 +79,6 @@ extension StoreSQL {
       clock_last_monotonic REAL,
       clock_last_store_time REAL,
       clock_boot_started REAL,
-      clock_boot_floor REAL,
       clock_skew REAL NOT NULL DEFAULT 0
     );
     INSERT INTO metric_progress (id) VALUES (1);
