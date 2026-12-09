@@ -18,13 +18,13 @@ public struct ObservedText: View {
         Text(verbatim: Self.shown(text))
     }
 
-    /// The words drawn for observed text.
-    static func shown(_ text: ObservedString) -> String {
+    /// The words drawn for observed text. A pure function of the text, so callable from any context.
+    nonisolated static func shown(_ text: ObservedString) -> String {
         text.displayText ?? unreadable
     }
 
     /// What a name with nothing readable left reads.
-    static let unreadable = String(
+    nonisolated static let unreadable = String(
         localized: "No readable name",
         bundle: .module,
         comment: "Shown in place of a name read from the system that has nothing readable left in it."
