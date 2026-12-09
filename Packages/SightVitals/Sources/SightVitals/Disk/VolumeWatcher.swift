@@ -45,10 +45,9 @@ final class VolumeWatcher: Sendable {
         watch.withLock { $0.stop = stop }
     }
 
-    /// What the handler does with each event: it asks for a read at the next whole second and for the facts, and
-    /// nothing more. The disk the event is about is not looked at.
+    /// What the handler does with each event: it asks for a read at the next whole second and for the facts, in one
+    /// note, and nothing more. The disk the event is about is not looked at.
     static func handle(_ requests: WatcherRequests) {
-        requests.readSoon()
-        requests.factsChanged()
+        requests.readSoonWithFacts()
     }
 }

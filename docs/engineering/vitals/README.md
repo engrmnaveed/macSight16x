@@ -76,7 +76,7 @@ Measured while building the sources, on macOS 27.2 and Apple silicon. Each is a 
 
 **Events**
 
-16. A source that watches a system notification turns it into a request and does nothing else: its handler calls `readSoon()`, `capabilitiesChanged()` or `factsChanged()` through the run's requests (`WatcherRequests`), one or more of them for each event, and reads nothing, logs no observed text and allocates nothing that grows. The watcher lives as long as its source and its registrations end when it goes; a test makes and drops a source many times and counts what is left registered. Only documented notifications are watched ([battery.md](battery.md) §2, [memory.md](memory.md) §3.3, [network.md](network.md) §2, [disk.md](disk.md) §9).
+16. A source that watches a system notification turns it into a request and does nothing else: its handler calls `readSoon()` or `capabilitiesChanged()` through the run's requests (`WatcherRequests`), or `readSoonWithFacts()` for an event that may change the facts too, which leaves the read and the facts in one note that the sampler takes whole, and reads nothing, logs no observed text and allocates nothing that grows. The watcher lives as long as its source and its registrations end when it goes; a test makes and drops a source many times and counts what is left registered. Only documented notifications are watched ([battery.md](battery.md) §2, [memory.md](memory.md) §3.3, [network.md](network.md) §2, [disk.md](disk.md) §9).
 
 **Facts**
 

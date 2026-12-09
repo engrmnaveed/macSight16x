@@ -77,6 +77,17 @@ struct SourceRequestsTests {
         #expect(line.take().capabilitiesChanged == [Self.battery, Self.power])
     }
 
+    @Test func `a read asked for with the facts is one note: one arrival, and taken whole`() async {
+        let line = SourceRequestLine()
+        var arrivals = line.arrivals.makeAsyncIterator()
+        SourceRequests(of: Self.power, on: line).readSoonWithFacts()
+        #expect(await arrivals.next() != nil)
+        #expect(line.take() == .init(readSoon: [Self.power], factsChanged: [Self.power]))
+        #expect(line.take().isEmpty)
+        line.close()
+        #expect(await arrivals.next() == nil)
+    }
+
     @Test func `once the line is closed a call does nothing`() async {
         let line = SourceRequestLine()
         let requests = SourceRequests(of: Self.battery, on: line)

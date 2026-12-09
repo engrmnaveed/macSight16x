@@ -203,7 +203,7 @@ ATA drives have their own plug-in (`IOKit/storage/ata/ATASMARTLib.h`, which is i
 
 ## 9. Volumes that come and go (M1-21)
 
-`disk.space` asks for a read at the next whole second (`readSoon()`), and for its facts (`factsChanged()`), whenever DiskArbitration says a disk appeared or disappeared, or a volume was mounted, unmounted or renamed. Without it a new volume would wait for the source's next slot: up to ten seconds while watched, a minute otherwise (§1). The facts are read within the second, at once when they were not read earlier in that second, and the read at the next whole second publishes the volume's space.
+`disk.space` asks for a read at the next whole second and for its facts, in one note (`readSoonWithFacts()`), whenever DiskArbitration says a disk appeared or disappeared, or a volume was mounted, unmounted or renamed. Without it a new volume would wait for the source's next slot: up to ten seconds while watched, a minute otherwise (§1). The sampler takes the read and the facts together, and reads the facts in the pass that takes the note: at once, unless it has already looked for notes or read this source's facts in that second, and then at the next whole second, with the read (`../architecture.md` §6.3). The read at the next whole second publishes the volume's space.
 
 | Call | Header | Used for |
 |---|---|---|
