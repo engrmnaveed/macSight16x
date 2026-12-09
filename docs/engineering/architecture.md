@@ -281,6 +281,20 @@ Measured in M1-01 on 4 December 2026 on one Mac (Apple silicon, macOS 27.2.1, re
 - **The sampler's share of a storm is what a watched source costs**: 0.022% of a core and 0.5 wakeups a second more than the calls alone at a thousand calls a second, 0.031% and 0.9 at a hundred thousand, against 0.030% and 1.00 for a source read every second. The source is read once a second in both.
 - **One call costs 11 ns of CPU**: a lock and a set insertion. A hundred thousand calls a second cost the caller about 0.1% of a core, which is the caller's, not the sampler's. To reproduce: `SIGHT_MEASURE=readsoon`, filter `ReadSoonCostTests`.
 
+**Event watchers left alone** (M1-21), measured on 10 December 2026 on the same kind of Mac, release build, in two passes of four runs, each run 60 seconds after five seconds to settle, with nothing mounted, ejected or changed on the Mac meanwhile. The path monitor and the DiskArbitration session are the system's own, each with the handler its watcher runs ([vitals/network.md](vitals/network.md) §2, [vitals/disk.md](vitals/disk.md) §9) and a count added. Figures are for the test process alone; the range covers the two passes:
+
+| Run | Share of one core | Interrupt wakeups per second | Callbacks at start, and when | Callbacks while left alone |
+|---|---|---|---|---|
+| Nothing | 0.0002–0.0003% | 0.03 | — | — |
+| Path monitor | 0.0002–0.0005% | 0.03 | 1, at 0.9 to 3.1 ms | 0 |
+| DiskArbitration session | 0.0002–0.0004% | 0.03 | 30, from 0.8 to 3.6 ms | 0 |
+| Both | 0.0002–0.0005% | 0.03 | 31, from 0.3 to 2.9 ms | 0 |
+
+- **A watcher left alone costs nothing that can be measured.** No callback came in a minute, the wakeups were those of the process doing nothing, and the CPU share was that of nothing within its spread: in the second pass all four runs read 0.0002%.
+- **The start costs one burst.** The monitor calls once, as its header says. The session called 30 times within four milliseconds of opening and never after; the header does not say that a new session calls back for the disks already there, and the count depends on the Mac. The burst comes as the source is first connected, so it costs at most one read and one facts read more than the run's first, at its next whole second (§6.3).
+- **What a stopped watch leaves** for the rest of the process is its emptied context, 48 bytes (`malloc_size`); the app makes one. Path watchers made and let go were all released, so their monitors were cancelled.
+- To reproduce (about five minutes): `SIGHT_MEASURE=events`, filter `EventWatcherCostTests`, release build.
+
 To reproduce (about ten minutes per pass; `SIGHT_MEASURE_SECONDS` and `SIGHT_MEASURE_METRICS` change the length and the readings per source):
 
 ```
