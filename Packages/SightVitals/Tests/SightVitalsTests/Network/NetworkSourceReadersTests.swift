@@ -7,6 +7,7 @@ import SightCore
 import Testing
 
 /// The network source with readers the test controls: when it is unavailable, and how it asks System Configuration.
+@Suite(.timeLimit(.minutes(1)))
 struct NetworkSourceReadersTests {
     typealias Fixture = NetworkFixtures
 

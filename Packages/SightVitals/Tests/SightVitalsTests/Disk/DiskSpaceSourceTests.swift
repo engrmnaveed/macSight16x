@@ -80,7 +80,7 @@ struct DiskSpaceSourceTests {
             await stuck.untilStarted()
             readings = Task { try await source.sample(context: Fixtures.context(after: nil)) }
         }
-        while source.waitingCallers == 0 {
+        while !Task.isCancelled, source.waitingCallers == 0 {
             await Task.yield()
         }
         stuck.release()
