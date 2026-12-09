@@ -14,6 +14,10 @@ public protocol VitalsProvider: Sendable {
     /// The newest sample of a source in the last hour, or `nil` when it has none.
     func latestSample(of source: MetricSourceID) async -> MetricSample?
 
+    /// The metrics of a source that have points in the last hour, whether or not they still appear in its samples:
+    /// an interface that was up for a minute is among them until its points are an hour old.
+    func metrics(of source: MetricSourceID) async -> Set<MetricID>
+
     /// The newest point of a metric in the last hour, or `nil` when it has none.
     func latest(of metric: MetricID) async -> MetricPoint?
 
