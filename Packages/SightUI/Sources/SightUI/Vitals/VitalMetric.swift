@@ -83,8 +83,10 @@ public struct VitalMetric: Sendable, Codable, Hashable {
     /// What to show now.
     ///
     /// A source that has not answered has read nothing yet. One that is unavailable shows that. Otherwise the
-    /// newest point at or before now decides, unless a gap started after it: then there is no reading now. A
-    /// reading the source says it cannot cover is shown as unavailable, with no cause given.
+    /// newest point at or before now decides, unless a gap started after it: then there is no reading now. A value
+    /// is current only while it is recent (`VitalSeries.isRecent(_:at:)`, the same limit as the line's hold); a
+    /// source that stopped without a gap recorded has no reading now. A reading the source says it cannot cover is
+    /// shown as unavailable, with no cause given.
     public func state(at now: Date) -> VitalReadingState {
         switch availability {
         case .notAnsweredYet:
@@ -97,7 +99,7 @@ public struct VitalMetric: Sendable, Codable, Hashable {
             }
             guard let current = series.current(at: now) else { return .notReadYet }
             switch current.reading {
-            case let .known(value): return .value(value)
+            case let .known(value): return series.isRecent(current, at: now) ? .value(value) : .noReading(nil)
             case .unknown(.notCovered): return .unavailable(nil)
             case .unknown(.notReported): return .noReading(nil)
             }

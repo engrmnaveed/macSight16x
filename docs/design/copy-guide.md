@@ -166,10 +166,10 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 | State | Shown | VoiceOver |
 |---|---|---|
 | A value | "23%", "↓ 4.2 MB/s", "↓ <1 KB/s" (section 7) | "23%, steady"; the network tile reads "Received, 4.2 megabytes per second, rising. Sent, 310 kilobytes per second, steady." Rates are read exactly, even where the tile shows the compact form |
-| Trend | — | "rising", "falling", "steady", or "no trend yet" when the minute has too few readings. It describes only the minute the sparkline draws |
+| Trend | — | "rising", "falling", "steady", or "no trend yet" when the minute has too few readings. It describes only the minute the sparkline draws; with no reading in that minute there is no line and nothing is said about a trend |
 | Not read yet | A placeholder block at the value's size | "not read yet" |
 | Unavailable | "Unavailable" | Only the cause the source gives: "not available on this Mac" (no such hardware), "not available without more access", "not available on this version of macOS"; with no cause, "not available". The help tag says the same as a sentence: "Not available on this Mac." |
-| Inside a gap, or the last read gave nothing | "No reading" | "no reading right now" |
+| Inside a gap, the last read gave nothing, or the newest reading is older than its source's interval allows | "No reading" | "no reading right now" |
 | A value that cannot be right, a share above 100% among them | "—" (section 7) | "no valid reading" |
 
 A name read from the system (a volume, an interface, later a process) is shown without control, direction or other invisible characters. If nothing readable is left (only spaces, no-break spaces included), it reads "No readable name", never an empty space.

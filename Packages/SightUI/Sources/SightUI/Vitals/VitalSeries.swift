@@ -74,6 +74,13 @@ public struct VitalSeries: Sendable, Hashable {
         points.last { $0.time <= now }
     }
 
+    /// Whether a point is recent enough to stand for now: no older than one read interval plus `holdSlack`, the same
+    /// limit as the hold. A series without an interval has no limit to judge by, and its point stands.
+    public func isRecent(_ point: VitalPoint, at now: Date) -> Bool {
+        guard let readInterval else { return true }
+        return now.timeIntervalSince(point.time) <= readInterval + Self.holdSlack
+    }
+
     /// The newest gap that started after the current point and by now, if any: the series is inside it now, because
     /// no point has ended it. With no current point, the newest gap that started by now.
     public func openGap(at now: Date) -> ObservationGap? {
@@ -120,6 +127,8 @@ public struct VitalSeries: Sendable, Hashable {
     /// The lines a sparkline draws in a window that ends now, oldest first, each a run cut to the window.
     ///
     /// - Points after now are ignored.
+    /// - With no real reading inside the window there is no line at all, whatever came before it: a value held from
+    ///   outside the window would draw a flat line, and a trend, that no reading supports.
     /// - A run that crosses the window's left edge starts there, at the value it passes through.
     /// - The newest value is held flat to now while its reading is no older than one read interval plus
     ///   `holdSlack`, so a source read every 30 seconds does not stop partway. Never across a gap, an unknown reading
@@ -127,6 +136,7 @@ public struct VitalSeries: Sendable, Hashable {
     public func lines(in window: DateInterval, as unit: VitalUnit) -> [[Reading]] {
         let now = window.end
         var runs = runs(as: unit).map { run in run.filter { $0.time <= now } }.filter { !$0.isEmpty }
+        guard runs.joined().contains(where: { $0.time >= window.start }) else { return [] }
         if let held = held(at: now, as: unit), !runs.isEmpty {
             runs[runs.count - 1].append(held)
         }
@@ -136,12 +146,11 @@ public struct VitalSeries: Sendable, Hashable {
         }
     }
 
-    /// The newest value at now, when it is held: a valid reading, the current point, no older than one read
-    /// interval plus `holdSlack`, with no gap started since. Its run is the last one, and it ends at this point.
+    /// The newest value at now, when it is held: a valid reading, the current point, recent (`isRecent(_:at:)`),
+    /// with no gap started since, in a series with an interval. Its run is the last one, and it ends at this point.
     func held(at now: Date, as unit: VitalUnit) -> Reading? {
-        guard let readInterval,
-              let current = current(at: now), current.time < now,
-              now.timeIntervalSince(current.time) <= readInterval + Self.holdSlack,
+        guard readInterval != nil,
+              let current = current(at: now), current.time < now, isRecent(current, at: now),
               openGap(at: now) == nil,
               case let .known(reading) = current.reading, let value = unit.value(of: reading)
         else { return nil }
