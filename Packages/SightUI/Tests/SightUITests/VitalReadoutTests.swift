@@ -52,7 +52,7 @@ struct VitalReadoutTests {
 
     @Test func `unavailable is said in words`() {
         let result = readout(VitalMetric(unit: .fraction, availability: .unavailable, series: .empty))
-        #expect(result.shown == .word("Not available"))
+        #expect(result.shown == .word("Unavailable"))
         #expect(result.spoken == "not available on this Mac")
         #expect(result.trend == nil)
     }
@@ -71,7 +71,7 @@ struct VitalReadoutTests {
     ] as [(VitalUnit, Double)])
     func `a value that cannot be right shows the dash and is read as no valid reading`(unit: VitalUnit, value: Double) {
         let result = readout(Fix.metric(unit, VitalSeries(points: [Fix.point(59, value)])))
-        #expect(result.shown == .word(SightFormatter.placeholder))
+        #expect(result.shown == .invalid)
         #expect(result.spoken == "no valid reading")
         #expect(result.trend == nil)
     }

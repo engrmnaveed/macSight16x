@@ -50,6 +50,11 @@ enum GlanceText {
         bundle: .module,
         comment: "Explanation in the Glance block that offers to turn on network visibility (A5)."
     )
+    static let networkVisibilityRegion = String(
+        localized: "Network visibility",
+        bundle: .module,
+        comment: "VoiceOver name of the Glance block that offers to turn on network visibility (A5)."
+    )
     static let turnOn = String(
         localized: "Turn on",
         bundle: .module,
