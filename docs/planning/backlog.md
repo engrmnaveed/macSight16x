@@ -81,25 +81,30 @@ Done when (each of M1-02 to M1-07): values agree with Activity Monitor or the re
 From the build of M1-02 to M1-06 (`../decisions.md` #29 to #32): every source follows the rules in `../engineering/vitals/README.md`. Each was compared with its system tool on the development Mac; repeating the comparison on the test Mac is a Verify item in each source's notes. M1-04 reads the interface MIB, not the route `sysctl`. M1-06 is two sources, `battery` and `power`.
 
 **M1-08 Per-process sampler.** CPU, memory, disk I/O and energy per process from `libproc`, top-N by each. Processes grouped by app bundle for now (actors arrive in M2).
-Refs: VIT-1, VIT-2, VIT-3. Done when: top five match Activity Monitor's ordering on a loaded machine.
+Refs: VIT-1, VIT-2, VIT-3, `../decisions.md` #33. Done when: the figures agree with `top -U` for the same user within the tolerance its notes state, and a person confirms the top five against Activity Monitor's "My Processes" on a loaded machine.
+Scope (`../decisions.md` #33): the person's own processes, until the helper (M4). Left for later tickets by its review: the reader protocol becomes public when the helper needs it (M4); control and direction characters are taken out of a group's name where it is shown (M1-11); an app's total leaves out members that could not be read, and says so (M2).
 Per-process figures are not metrics (`../decisions.md` #28): this ticket defines its own snapshot type and stream, keyed by `ProcessKey`, and keeps no per-process history ring.
 
 **M1-09 Metrics store.** GRDB schema and migrations for metric tiers, downsampling jobs, retention.
 Refs: architecture §8, NFR-5. Done when: a simulated year of data stays under the size budget set in the ticket and range queries for 1 h, 24 h, 7 d, 30 d return in under 50 ms.
 Settle first, from the review of M1-01: a subscriber that falls behind loses updates with no count of how many, so the store needs a dropped count or reads the rings to fill in; and a gap of one missed slot has zero length, so nothing says how long data is missing.
+Settled (`../decisions.md` #34, #35): the store reads the sampler's hour once a minute, and a gap now covers the slots it stands for. Nothing in the app opens the store yet (M1-10).
 
 **M1-10 Menu bar meter.** Status item controller drawing the meter from live state per the S5 result, with optional value text. Redraw only on quantized change.
 Refs: BAR-1, BAR-5, A1. Done when: all vitals-related states render as designed; snapshot tests cover them; cost is inside NFR-1.
+The ticket that first starts the sampler in the app also opens the metrics store (M1-09) in the app's Application Support folder, off the main actor. A control that erases history must also clear the sampler's hour in memory, or say that the last hour stays until the app quits.
 
 **M1-11 Glance popover, vitals.** Header with status sentence, vitals strip with sparklines, footer. First-run card in place of actors.
 Refs: BAR-3, A3 (vitals regions), A5. Done when: matches the frames in light and dark; VoiceOver reads each tile as label, value, trend.
 
 **M1-12 Metric dropdowns and separate items.** A7a to A7f content, reachable from the strip and from optional separate status items.
 Refs: BAR-2, A2, A7. Done when: each dropdown matches its frame; separate items can be turned on and off live.
+From the per-process sampler (`../decisions.md` #33): a list of processes says that it covers the person's own processes, and how many it could not read. The processor time the listed processes do not account for is one figure whose label names no owner, because it also holds the person's own short-lived processes; it can be unknown, and it is never spread over the rows.
 From the sources (`../decisions.md` #32, `../engineering/vitals/README.md`): in A7b, used is not the sum of app, wired and compressed, and the difference can be below zero, so decide how the bar shows the rest; the Mac's installed memory needs a formatter that prints whole gigabytes ("8 GB"). In A7a, bars cannot be grouped by kind of core until the decision from spike S2 §7; until then they are in the kernel's order.
 
 **M1-13 System section.** Main window shell (sidebar, toolbar with depth dial present but only 1× and 4× meaningful here) and B16, B17.
 Refs: B16, B17. Done when: panels reflow at minimum window size; charts share one range control.
+From the store (M1-09): `SightUI` may import only `SightCore`, so a chart cannot take a `VitalsHistoryProvider` itself; the app passes history in. A stretch when the Mac slept is stored as a gap whose reason reads "fell behind"; decide here whether sleep gets a reason of its own before a chart explains a gap in words.
 
 **M1-14 Alerts.** Threshold rules with duration, evaluated on the sampler stream, delivered as notifications with the permission asked at first use.
 Refs: VIT-9. Done when: each rule type fires once on entry, not repeatedly, and clears on exit.
@@ -110,6 +115,7 @@ Refs: E1, E2, BAR-4.
 **M1-16 Onboarding, first part.** D1, D2, D6.
 
 **M1-17 Alpha hardening.** Measure NFR-1 and NFR-2. Accessibility pass on everything built so far. Fix what fails.
+Carried here by the reviews of M1-09 and M1-20 (`../decisions.md` #34, #35): a deadline for a single read and for a single capabilities request; the bytes the store writes in a day, measured on a laptop in ordinary use, and whether a longer checkpoint interval or sealing less often is worth it; whether the store's quiet fifteen minutes after each start should be shorter, and a write at a clean quit; the **Verify** items for a late wakeup, App Nap and the monotonic clock.
 Done when: figures are recorded in `docs/engineering/measurements.md`.
 Also from the review of M1-01: measure memory (NFR-2) with every source running, and cap the metrics one source may add if needed; give a read that never returns a deadline, so a hung source shows as a gap instead of nothing.
 From the sources: on a Mac with 29 interfaces the network source makes about 120 metrics, and the CPU source makes three per core; if memory is tight, read only interfaces that are up or counted in the totals.
@@ -120,9 +126,14 @@ Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen
 **M1-19 Vitals in demo mode.** `SightDemo` implements the `VitalsProvider` protocol from M1-01 with the copy guide's sample vitals (§8) and a fixed hour of history that ends at the sample day's "now", so every vitals screen runs in demo mode. It does not run the sampler.
 Refs: OSS-2, architecture §6 and §15.1, decisions #27 and #28. Done when: a test checks the fixtures against the copy guide's vitals line, and the app in demo mode reads no sensor or counter of the Mac it runs on.
 Needs M1-20 first: facts such as uptime, core counts, installed memory and the list of volumes reach a screen through the provider, so demo mode can supply them.
+Demo mode also implements `VitalsHistoryProvider` (M1-09), with fixtures for the ranges longer than an hour.
 
 **M1-20 Sampler framework, second pass.** What the five sources needed and each had to work around. (a) One shared helper for a read off the shared pool: it answers a cancelled caller at once, lets an ordinary overlapping caller wait its turn, fails fast once a call has been stuck longer than a stated time, and holds at most one thread. Lift it from the disk source and use it in the power, battery and network sources; two sources that share a reader must not block each other for good. (b) Capabilities are asked again after wake, and at a slow rate for a source that answered "unavailable", so a wrong first answer does not last the whole run; a source can say its coverage changed (a key that appears later). The sampler drops a reading that the table it has applied does not allow, so a reading can never contradict the published capabilities. (c) A source can ask for a read on a system event: the power source changed, memory pressure changed, the network path changed. (d) Facts that are not metrics (uptime, core counts, installed memory, volumes, interfaces, the adapter) reach screens and demo mode through `VitalsProvider`. (e) Consider a coverage word for a metric that is exact only after its first change (memory pressure).
-Refs: architecture §6, decisions #28 and #30, `../engineering/vitals/README.md`. Done when: each of (a) to (d) has tests; a plug or unplug shows within a second; a source whose first read failed appears without a relaunch; M1-19 can supply every fact a vitals screen reads.
+Refs: architecture §6, decisions #28 and #30, `../engineering/vitals/README.md`. Done when: each of (a) to (d) has tests; a plug or unplug is read at the next whole second, so it shows at most one second plus the read's own time after the event; a source whose first read failed appears without a relaunch; M1-19 can supply every fact a vitals screen reads.
+State (`../decisions.md` #35): (a) and (b) are merged. (c) covers the battery, power and memory sources; (d) covers the facts of all five sources. (e) is not taken up: no new coverage word.
+
+**M1-21 Reads on system events for network and disk.** The `network` source asks for a read when the network path changes (`NWPathMonitor`), and `disk.space` when a volume appears or disappears (DiskArbitration), through the request added in M1-20 (c). Each has a watcher of its own and a measurement of what it costs.
+Refs: M1-20, architecture §6. Done when: an interface that comes or goes and a volume that is mounted or ejected are read at the next whole second; an idle watcher costs nothing that can be measured; each watcher is cancelled with its source.
 
 ---
 
