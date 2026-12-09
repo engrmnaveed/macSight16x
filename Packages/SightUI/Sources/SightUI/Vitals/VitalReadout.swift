@@ -74,7 +74,7 @@ public struct VitalReadout: Sendable, Hashable {
                 self.init(shown: .invalid, spoken: VitalsText.invalidSpoken)
                 return
             }
-            let trend = VitalTrend(series: (line ?? metric).series, in: window, scale: scale)
+            let trend = VitalTrend(metric: line ?? metric, in: window, scale: scale)
             self.init(shown: shown, spoken: spoken, trend: trend)
         }
     }
@@ -86,13 +86,14 @@ public struct VitalReadout: Sendable, Hashable {
         self.help = help
     }
 
-    /// A value as drawn and as spoken, or `nil` when the formatter says it cannot be right.
+    /// A value as drawn and as spoken, or `nil` when it cannot be right in its unit or the formatter cannot write it.
     private static func written(
-        _ value: Double,
+        _ reading: Double,
         _ unit: VitalUnit,
         _ formatter: SightFormatter,
         compactRates: Bool
     ) -> (Shown, String)? {
+        guard let value = unit.value(of: reading) else { return nil }
         switch unit {
         case .fraction:
             let text = formatter.percent(fraction: value)
@@ -104,7 +105,7 @@ public struct VitalReadout: Sendable, Hashable {
             guard let quantity else { return nil }
             return (.quantity(quantity), quantity.spokenText)
         case .bytes:
-            guard value.isFinite, let bytes = Int64(exactly: value.rounded(.toNearestOrAwayFromZero)),
+            guard let bytes = Int64(exactly: value.rounded(.toNearestOrAwayFromZero)),
                   let quantity = formatter.byteSizeQuantity(bytes)
             else { return nil }
             return (.quantity(quantity), quantity.spokenText)

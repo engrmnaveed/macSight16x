@@ -170,7 +170,7 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 | Not read yet | A placeholder block at the value's size | "not read yet" |
 | Unavailable | "Unavailable" | Only the cause the source gives: "not available on this Mac" (no such hardware), "not available without more access", "not available on this version of macOS"; with no cause, "not available". The help tag says the same as a sentence: "Not available on this Mac." |
 | Inside a gap, or the last read gave nothing | "No reading" | "no reading right now" |
-| A value that cannot be right | "—" (section 7) | "no valid reading" |
+| A value that cannot be right, a share above 100% among them | "—" (section 7) | "no valid reading" |
 
 A name read from the system (a volume, an interface, later a process) is shown without control or direction characters. If nothing is left to show, it reads "No readable name", never an empty space.
 

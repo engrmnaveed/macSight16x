@@ -10,7 +10,7 @@ struct VitalSeriesTests {
     typealias Fix = VitalsFixture
 
     private func runTimes(_ series: VitalSeries) -> [[TimeInterval]] {
-        series.runs.map { run in run.map { $0.time.timeIntervalSince(Fix.window.start) } }
+        series.runs(as: .fraction).map { run in run.map { $0.time.timeIntervalSince(Fix.window.start) } }
     }
 
     @Test func `points are kept oldest first, and readings at the same time keep their order`() {
@@ -64,10 +64,29 @@ struct VitalSeriesTests {
         #expect(runTimes(series) == [[0], [11, 12]])
     }
 
-    @Test(arguments: [-1, -0.01, .nan, .infinity, -.infinity] as [Double])
-    func `a reading that cannot be right breaks the line and is never drawn as zero`(value: Double) {
+    @Test(arguments: [-1, -0.01, .nan, .infinity, -.infinity, 1.5, 10, 1.000001] as [Double])
+    func `a reading that cannot be right breaks the line and is never drawn as zero or clamped`(value: Double) {
         let series = VitalSeries(points: [Fix.point(0, 0.1), Fix.point(1, value), Fix.point(2, 0.3)])
         #expect(runTimes(series) == [[0], [2]])
+    }
+
+    @Test func `a share within rounding error above 1 is drawn at 1, and only a share has a ceiling`() {
+        let series = VitalSeries(points: [Fix.point(0, 0.9), Fix.point(1, 1 + 1e-12), Fix.point(2, 0.95)])
+        #expect(series.runs(as: .fraction).first?.map(\.value) == [0.9, 1, 0.95])
+        let rate = VitalSeries(points: [Fix.point(0, 0.9), Fix.point(1, 1.5), Fix.point(2, 10)])
+        #expect(rate.runs(as: .bytesPerSecond).first?.map(\.value) == [0.9, 1.5, 10])
+    }
+
+    @Test(arguments: [(1, 1), (1 + 1e-9, 1), (1 + 2e-9, nil), (1.5, nil), (0, 0), (-1e-12, nil)] as [(Double, Double?)])
+    func `a share runs from 0 to 1, and rounding error above 1 reads as 1`(reading: Double, value: Double?) {
+        #expect(VitalUnit.fraction.value(of: reading) == value)
+    }
+
+    @Test func `a rate or a size can be any finite number from zero up`() {
+        #expect(VitalUnit.bytesPerSecond.value(of: 1e12) == 1e12)
+        #expect(VitalUnit.bytes.value(of: 1.5) == 1.5)
+        #expect(VitalUnit.bytes.value(of: -1) == nil)
+        #expect(VitalUnit.bytesPerSecond.value(of: .infinity) == nil)
     }
 
     @Test func `gaps given out of order are put in order`() {

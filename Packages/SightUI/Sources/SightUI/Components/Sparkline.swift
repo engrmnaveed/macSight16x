@@ -28,7 +28,7 @@ public struct Sparkline: View {
         }
     }
 
-    private let series: [(VitalSeries, LineStyle)]
+    private let metrics: [(VitalMetric, LineStyle)]
     private let window: DateInterval
     private let scale: SparklineScale
     private let color: Color
@@ -36,10 +36,10 @@ public struct Sparkline: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.sightIncreasedContrast) private var contrastOverride
 
-    /// Makes a sparkline of one or more series that share a window and a scale. The first is solid, the rest
-    /// dashed.
-    public init(_ series: [VitalSeries], window: DateInterval, scale: SparklineScale, color: Color = SightColor.ink3) {
-        self.series = series.enumerated().map { ($1, $0 == 0 ? .solid : .dashed) }
+    /// Makes a sparkline of the lines of one or more metrics that share a window and a scale. The first is solid,
+    /// the rest dashed.
+    public init(_ metrics: [VitalMetric], window: DateInterval, scale: SparklineScale, color: Color = SightColor.ink3) {
+        self.metrics = metrics.enumerated().map { ($1, $0 == 0 ? .solid : .dashed) }
         self.window = window
         self.scale = scale
         self.color = color
@@ -48,9 +48,9 @@ public struct Sparkline: View {
     public var body: some View {
         let width = Stroke.width(increasedContrast: increasedContrast(contrastOverride, system: contrast))
         ZStack {
-            ForEach(series.indices, id: \.self) { index in
-                let (series, style) = series[index]
-                SparklineShape(series: series, window: window, scale: scale)
+            ForEach(metrics.indices, id: \.self) { index in
+                let (metric, style) = metrics[index]
+                SparklineShape(metric: metric, window: window, scale: scale)
                     .stroke(
                         color,
                         style: StrokeStyle(
@@ -82,15 +82,15 @@ public struct Sparkline: View {
     }
 }
 
-/// One series' lines as a shape, laid out in the shape's rectangle. A stroke may reach past the rectangle by half
+/// One metric's lines as a shape, laid out in the shape's rectangle. A stroke may reach past the rectangle by half
 /// its width, as the frame's does.
 struct SparklineShape: Shape {
-    let series: VitalSeries
+    let metric: VitalMetric
     let window: DateInterval
     let scale: SparklineScale
 
     func path(in rect: CGRect) -> Path {
-        let geometry = SparklineGeometry(series: series, window: window, scale: scale, size: rect.size)
+        let geometry = SparklineGeometry(metric: metric, window: window, scale: scale, size: rect.size)
         return Sparkline.path(geometry).offsetBy(dx: rect.minX, dy: rect.minY)
     }
 }

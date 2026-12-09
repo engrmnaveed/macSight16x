@@ -12,8 +12,9 @@ public struct SparklineGeometry: Sendable, Hashable {
     /// The polylines, oldest first, each with at least one point.
     public let lines: [[CGPoint]]
 
-    /// Lays out a series in a window on a scale, in a rectangle of the given size with its origin at the top left.
-    public init(series: VitalSeries, window: DateInterval, scale: SparklineScale, size: CGSize) {
+    /// Lays out a metric's line in a window on a scale, in a rectangle of the given size with its origin at the top
+    /// left.
+    public init(metric: VitalMetric, window: DateInterval, scale: SparklineScale, size: CGSize) {
         guard window.duration > 0, size.width > 0, size.height > 0 else {
             lines = []
             return
@@ -24,7 +25,7 @@ public struct SparklineGeometry: Sendable, Hashable {
                 y: (1 - scale.position(of: value)) * size.height
             )
         }
-        lines = series.runs.compactMap { run in
+        lines = metric.series.runs(as: metric.unit).compactMap { run in
             let line = Self.clip(run, to: window).map { place($0.time, $0.value) }
             return line.isEmpty ? nil : line
         }

@@ -13,7 +13,7 @@ struct SparklineTests {
     // MARK: Scale
 
     @Test func `a fraction runs from 0 to 100 percent, whatever the readings`() {
-        let scale = SparklineScale.shared(by: [Fix.flat(0.23)], unit: .fraction, in: Fix.window)
+        let scale = SparklineScale.shared(by: [Fix.metric(.fraction, Fix.flat(0.23))], in: Fix.window)
         #expect(scale == .fraction)
         #expect(scale.position(of: 0.61) == 0.61)
         #expect(scale.position(of: 1.7) == 1)
@@ -23,15 +23,21 @@ struct SparklineTests {
     @Test func `rates share one scale up to the larger peak in the window`() {
         let received = VitalSeries(points: [Fix.point(10, 4_200_000), Fix.point(-5, 9_000_000)])
         let sent = VitalSeries(points: [Fix.point(10, 310_000)])
-        let scale = SparklineScale.shared(by: [received, sent], unit: .bytesPerSecond, in: Fix.window)
+        let scale = SparklineScale.shared(
+            by: [Fix.metric(.bytesPerSecond, received), Fix.metric(.bytesPerSecond, sent)],
+            in: Fix.window
+        )
         #expect(scale.top == 4_200_000) // the reading before the window does not count
         #expect(scale.position(of: 310_000) == 310_000.0 / 4_200_000)
     }
 
-    @Test func `a quiet rate keeps the floor as its top`() {
-        let scale = SparklineScale.shared(by: [Fix.flat(512)], unit: .bytesPerSecond, in: Fix.window)
-        #expect(scale.top == SparklineScale.rateFloor)
-        #expect(SparklineScale.shared(by: [.empty], unit: .bytes, in: Fix.window).top == SparklineScale.rateFloor)
+    @Test func `a quiet rate or size keeps 100 KB/s as its top`() {
+        #expect(SparklineScale.rateFloor == 100_000)
+        let scale = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, Fix.flat(512))], in: Fix.window)
+        #expect(scale.top == 100_000)
+        #expect(SparklineScale.shared(by: [Fix.metric(.bytes, .empty)], in: Fix.window).top == 100_000)
+        let justOver = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, Fix.flat(100_001))], in: Fix.window)
+        #expect(justOver.top == 100_001)
     }
 
     @Test(arguments: [0, -1, .nan, .infinity] as [Double])
@@ -42,7 +48,8 @@ struct SparklineTests {
     // MARK: Trend
 
     private func trend(_ series: VitalSeries, _ scale: SparklineScale = .fraction) -> VitalTrend {
-        VitalTrend(series: series, in: Fix.window, scale: scale)
+        let unit: VitalUnit = scale == .fraction ? .fraction : .bytesPerSecond
+        return VitalTrend(metric: Fix.metric(unit, series), in: Fix.window, scale: scale)
     }
 
     @Test func `a tenth of the height or more is rising or falling, less is steady`() {
@@ -66,11 +73,11 @@ struct SparklineTests {
         let cpu = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 0.23 + 0.06 * wobble($0)) })
         #expect(trend(cpu) == .steady)
         let idle = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 2000 + 3000 * wobble($0)) })
-        let idleScale = SparklineScale.shared(by: [idle], unit: .bytesPerSecond, in: Fix.window)
-        #expect(idleScale.top == SparklineScale.rateFloor)
+        let idleScale = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, idle)], in: Fix.window)
+        #expect(idleScale.top == 100_000)
         #expect(trend(idle, idleScale) == .steady)
         let busy = VitalSeries(points: (0 ... 60).map { Fix.point(TimeInterval($0), 4_200_000 + 400_000 * wobble($0)) })
-        let busyScale = SparklineScale.shared(by: [busy], unit: .bytesPerSecond, in: Fix.window)
+        let busyScale = SparklineScale.shared(by: [Fix.metric(.bytesPerSecond, busy)], in: Fix.window)
         #expect(trend(busy, busyScale) == .steady)
     }
 
@@ -94,7 +101,7 @@ struct SparklineTests {
     private let size = CGSize(width: 60, height: 16)
 
     private func geometry(_ series: VitalSeries, _ scale: SparklineScale = .fraction) -> [[CGPoint]] {
-        SparklineGeometry(series: series, window: Fix.window, scale: scale, size: size).lines
+        SparklineGeometry(metric: Fix.metric(.fraction, series), window: Fix.window, scale: scale, size: size).lines
     }
 
     @Test func `time runs left to right and the value bottom to top`() {
@@ -149,8 +156,8 @@ struct SparklineTests {
     @Test func `nothing is drawn for no readings, an empty window or no room`() {
         #expect(geometry(.empty).isEmpty)
         let instant = DateInterval(start: Fix.now, duration: 0)
-        #expect(SparklineGeometry(series: Fix.flat(0.5), window: instant, scale: .fraction, size: size).lines.isEmpty)
-        #expect(SparklineGeometry(series: Fix.flat(0.5), window: Fix.window, scale: .fraction, size: .zero).lines
-            .isEmpty)
+        let half = Fix.metric(.fraction, Fix.flat(0.5))
+        #expect(SparklineGeometry(metric: half, window: instant, scale: .fraction, size: size).lines.isEmpty)
+        #expect(SparklineGeometry(metric: half, window: Fix.window, scale: .fraction, size: .zero).lines.isEmpty)
     }
 }

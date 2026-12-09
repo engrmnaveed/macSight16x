@@ -20,15 +20,15 @@ public struct SparklineScale: Sendable, Hashable {
         self.top = top.isFinite && top > 0 ? top : 1
     }
 
-    /// The scale that series of one unit share in a window: fixed for a fraction; from zero to the largest
-    /// reading in the window, and at least `rateFloor`, for rates and sizes. Series drawn together share one scale
-    /// so their lines compare, as received and sent do in the network tile.
-    public static func shared(by series: [VitalSeries], unit: VitalUnit, in window: DateInterval) -> SparklineScale {
-        switch unit {
+    /// The scale that metrics of one unit share in a window: fixed for a fraction; from zero to the largest
+    /// reading in the window, and at least `rateFloor`, for rates and sizes. Metrics drawn together share one scale
+    /// so their lines compare, as received and sent do in the network tile. The unit is the first metric's.
+    public static func shared(by metrics: [VitalMetric], in window: DateInterval) -> SparklineScale {
+        switch metrics.first?.unit ?? .fraction {
         case .fraction:
             return .fraction
         case .bytesPerSecond, .bytes:
-            let peak = series.flatMap { $0.readings(in: window) }.map(\.value).max() ?? 0
+            let peak = metrics.flatMap { $0.series.readings(in: window, as: $0.unit) }.map(\.value).max() ?? 0
             return SparklineScale(top: max(peak, rateFloor))
         }
     }
@@ -57,10 +57,10 @@ public enum VitalTrend: Sendable, Hashable, CaseIterable {
     /// The change in height, as a share of the sparkline's height, that counts as rising or falling.
     public static let threshold = 0.1
 
-    /// The trend of a series in a window, on a scale.
-    public init(series: VitalSeries, in window: DateInterval, scale: SparklineScale) {
+    /// The trend of a metric's line in a window, on a scale.
+    public init(metric: VitalMetric, in window: DateInterval, scale: SparklineScale) {
         let third = window.duration / 3
-        let readings = series.readings(in: window)
+        let readings = metric.series.readings(in: window, as: metric.unit)
         let first = readings.filter { $0.time < window.start.addingTimeInterval(third) }
         let last = readings.filter { $0.time >= window.end.addingTimeInterval(-third) }
         guard third > 0, !first.isEmpty, !last.isEmpty else {

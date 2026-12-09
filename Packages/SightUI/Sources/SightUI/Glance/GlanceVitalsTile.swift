@@ -83,9 +83,7 @@ public struct GlanceVitalsTile: Sendable, Codable, Hashable, Identifiable {
 
     /// The scale the tile's sparklines share in a window.
     public func scale(in window: DateInterval) -> SparklineScale {
-        let metrics = content.drawnMetrics
-        let unit = metrics.first?.unit ?? .fraction
-        return SparklineScale.shared(by: metrics.map(\.series), unit: unit, in: window)
+        SparklineScale.shared(by: content.drawnMetrics, in: window)
     }
 
     /// What the tile shows and says now, one readout per shown metric, in drawing order. Rates take the compact
