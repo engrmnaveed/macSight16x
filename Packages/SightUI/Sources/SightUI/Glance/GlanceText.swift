@@ -3,40 +3,10 @@
 import Foundation
 import SightCore
 
-/// The words of Glance, in US English, the base localization, from `docs/design/copy-guide.md` and the frames A3
-/// and A5.
+/// The fixed words of Glance, in US English, the base localization, from `docs/design/copy-guide.md` and the frames
+/// A3 and A5: labels, buttons and the first-run block's copy. Sentences that say what is happening are inputs
+/// (`GlanceStatus`).
 enum GlanceText {
-    static let vitalsAreLive = String(
-        localized: "Vitals are live.",
-        bundle: .module,
-        comment: "Glance status sentence before network visibility is turned on."
-    )
-    static let allQuiet = String(
-        localized: "All quiet.",
-        bundle: .module,
-        comment: "Glance status sentence when nothing needs the person."
-    )
-    static let offline = String(
-        localized: "This Mac is offline.",
-        bundle: .module,
-        comment: "Second line under the Glance status sentence when the Mac has no connection."
-    )
-
-    /// "1 agent working." or "2 agents working."
-    static func agentsWorking(_ count: Int) -> String {
-        count == 1
-            ? String(
-                localized: "1 agent working.",
-                bundle: .module,
-                comment: "Second line under the Glance status sentence when one agent is working."
-            )
-            : String(
-                localized: "\(count) agents working.",
-                bundle: .module,
-                comment: "Second line under the Glance status sentence. The argument is a number of agents, 2 or more."
-            )
-    }
-
     static let networkVisibilityTitle = String(
         localized: "See who your Mac is talking to",
         bundle: .module,

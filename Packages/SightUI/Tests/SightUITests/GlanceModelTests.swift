@@ -6,26 +6,16 @@ import SightCore
 @testable import SightUI
 import Testing
 
-/// The status sentence (copy guide §4), the meter picture (A1) and the model's window.
+/// The status lines the samples pass in (copy guide §4), the meter picture (A1) and the model's window.
 struct GlanceModelTests {
     typealias Fix = VitalsFixture
 
-    @Test func `first run says vitals are live, with no second line`() {
-        let status = GlanceStatus(.firstRun)
-        #expect(status.title == "Vitals are live.")
-        #expect(status.detail == nil)
-    }
-
-    @Test func `calm says all quiet, then how many agents are working`() {
-        #expect(GlanceStatus(.calm(agentsWorking: 2)).title == "All quiet.")
-        #expect(GlanceStatus(.calm(agentsWorking: 2)).detail == "2 agents working.")
-        #expect(GlanceStatus(.calm(agentsWorking: 1)).detail == "1 agent working.")
-        #expect(GlanceStatus(.calm(agentsWorking: 0)).detail == nil)
-    }
-
-    @Test func `offline is said once, as the second line`() {
-        #expect(GlanceStatus(.calm(agentsWorking: 2), isOffline: true).detail == "This Mac is offline.")
-        #expect(GlanceStatus(.firstRun, isOffline: true).detail == "This Mac is offline.")
+    /// Sentences are composed outside `SightUI` and passed in; the fixed words are the view's (lead's ruling on
+    /// M1-11). The samples carry the copy guide's sentences (§4).
+    @Test func `the samples' status lines are the copy guide's`() {
+        #expect(GlanceSamples.firstRun.status == GlanceStatus(sentence: "Vitals are live.", detail: nil))
+        #expect(GlanceSamples.calm.status == GlanceStatus(sentence: "All quiet.", detail: "2 agents working."))
+        #expect(GlanceSamples.states.status.detail == "This Mac is offline.")
     }
 
     @Test func `the footer and the first-run block use the frame's words and the product's name`() {
@@ -38,11 +28,10 @@ struct GlanceModelTests {
         """)
     }
 
-    /// F1, offline: the network tile shows nothing moving, not live rates. Being offline is its own flag; the rates
-    /// are the sample's readings.
+    /// F1, offline: the network tile shows nothing moving, not live rates. Being offline is said by the status
+    /// lines; the rates are the sample's readings.
     @Test func `the states sample is offline as F1 draws it, with no rates moving`() throws {
         let model = GlanceSamples.states
-        #expect(model.status.isOffline)
         let network = try #require(model.tiles.first { $0.kind == .network })
         let shown = network.readouts(in: model.window, formatter: GlanceSamples.formatter).map(\.shown)
         let zero = try #require(GlanceSamples.formatter.compactByteRateQuantity(bytesPerSecond: 0))
@@ -67,7 +56,7 @@ struct GlanceModelTests {
             GlanceVitalsTile(kind: kind, content: .single(Fix.metric(.fraction, Fix.flat(0.5))))
         }
         let model = GlanceVitalsModel(
-            status: GlanceStatus(.firstRun),
+            status: GlanceSamples.firstRunStatus,
             meter: MeterPicture(cpu: 1, memory: 2, network: 2, agents: 0),
             tiles: [tile(.cpu), tile(.memory), tile(.network), tile(.battery), tile(.disk)],
             now: Fix.now

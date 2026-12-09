@@ -16,7 +16,8 @@ How the interface in `Packages/SightUI` takes its data, the rules its views keep
 | `VitalReadingState` | not read yet, unavailable, no reading (with the gap's reason), a value | derived from the metric, never stored |
 | `VitalReadout` | what is drawn, what VoiceOver says, the trend | derived, with the formatter |
 | `MeterPicture` | four row levels from 0 to 4; `cells(multiple:)` maps them to sixteen rectangles, apart from any drawing | M1-10 quantizes values into levels, with damping (spike S5 §6), and draws the menu bar from the same cells |
-| `GlanceStatus`, `GlanceVitalsTile`, `GlanceVitalsModel` | the Glance sentence, its tiles, and "now" | the app picks the tiles: battery, or disk on a Mac without one. The disk tile takes free space in bytes and, for its line, free space as a share of the disk |
+| `GlanceStatus` | the status sentence and its optional second line, as text | composed outside `SightUI` (`SightExplain`, from the copy guide's §4 patterns); the previews pass the copy guide's samples |
+| `GlanceVitalsTile`, `GlanceVitalsModel` | the tiles, and "now" | the app picks the tiles: battery, or disk on a Mac without one. The disk tile takes free space in bytes and, for its line, free space as a share of the disk |
 
 The model types are `Sendable`, `Codable` and `Hashable`. Decoding keeps the initializers' rules: points and gaps in time order, meter levels from 0 to 4, at most four tiles.
 
@@ -24,6 +25,7 @@ The model types are `Sendable`, `Codable` and `Hashable`. Decoding keeps the ini
 
 ## 2. Rules the views keep
 
+- **Sentences are inputs.** A sentence that says what is happening ("All quiet.", "2 agents working.", "This Mac is offline.") is composed outside `SightUI` and passed in; `SightUI` composes no status sentence and counts nothing into words. The fixed words of a view (labels, buttons, the first-run block's copy, the words for a state such as "No reading") stay with the view, in its text enum (`GlanceText`, `VitalsText`). This is how the interface rule "Sentences come from `SightExplain` templates" reads for M1-11. The VoiceOver readouts of a number ("23%, steady"; "Received, 4.2 megabytes per second, rising.") are still put together in `VitalsText` for now. **Proposed for M2-10:** move them to `SightExplain` with the other templates.
 - **Unknown is never zero.** Not read yet, unavailable, no reading, and a value that cannot be right each have their own look and words (copy guide §5, "A vital without a value"). Each takes the value's line, so a tile does not move when its state changes. An unavailable value says only the cause the model gives, in VoiceOver and in the help tag.
 - **A line breaks at a gap or an unknown reading.** Two neighboring points are joined only when both are known and can be right in their unit (`VitalUnit.value(of:)`: finite, not negative, and for a share no more than 100 percent), and no gap starts strictly between them. A share above 1 by no more than rounding error (`VitalUnit.fractionRoundingError`, 10⁻⁹) is 100 percent; one further above is a value that cannot be right, shown as "—" and never clamped, so a tile never shows more than "100%". The first point at or after a gap's start ends the gap there (`architecture.md` §6.3), so a gap a point has already ended breaks nothing after it. A series is inside a gap now when a gap started after its newest point.
 - **Nothing is drawn where there is no data**: no baseline, no zero. A lone reading between two breaks is a dot.

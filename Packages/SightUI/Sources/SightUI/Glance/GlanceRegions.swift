@@ -4,7 +4,7 @@ import SightCore
 import SwiftUI
 
 /// The top of Glance (A3 §1, A5): the meter at 32 pt, the status sentence in `heading` with an optional second line
-/// in `caption`, and an optional control on the right (the mode pill, M3).
+/// in `caption`, both as given, and an optional control on the right (the mode pill, M3).
 public struct GlanceHeader<Accessory: View>: View {
     private let status: GlanceStatus
     private let meter: MeterPicture
@@ -22,7 +22,7 @@ public struct GlanceHeader<Accessory: View>: View {
             MeterView(meter, multiple: GlanceLayout.headerMeterMultiple)
                 .frameProbe("header.meter")
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: status.title)
+                Text(verbatim: status.sentence)
                     .sightType(.heading)
                     .foregroundStyle(SightColor.ink)
                 if let detail = status.detail {
