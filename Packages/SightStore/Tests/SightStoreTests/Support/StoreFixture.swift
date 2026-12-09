@@ -16,11 +16,11 @@ struct StoreFixture {
     let provider: ScriptedProvider
     let store: MetricsStore
 
-    init(start: Date = Self.midnight, retention: StoreRetention = .standard) throws {
+    init(start: Date = Self.midnight, retention: StoreRetention = .standard) async throws {
         folder = try TemporaryFolder()
         clock = ManualStoreClock(wall: start)
         provider = ScriptedProvider(clock: clock)
-        store = try MetricsStore.open(at: folder.file("Sight.sqlite"), retention: retention, clock: clock)
+        store = try await MetricsStore.open(at: folder.file("Sight.sqlite"), retention: retention, clock: clock)
     }
 
     var databaseURL: URL {
@@ -28,8 +28,8 @@ struct StoreFixture {
     }
 
     /// The same database, opened again by a new store, as after a relaunch.
-    func reopened() throws -> MetricsStore {
-        try MetricsStore.open(at: databaseURL, retention: store.retention, clock: clock)
+    func reopened() async throws -> MetricsStore {
+        try await MetricsStore.open(at: databaseURL, retention: store.retention, clock: clock)
     }
 
     static func at(_ seconds: TimeInterval) -> Date {

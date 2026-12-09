@@ -37,7 +37,7 @@ struct StoreMeasurementTests {
 
     @Test func `a year of 25 series stays within a tenth of the budget, and the four ranges read fast`() async throws {
         let series = 25
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(series), interval: 60)
         try await fixture.simulate(provider, for: 1800, pullEvery: 1800)
         try await Self.writePastYear(fixture, before: fixture.clock.wall)
@@ -58,7 +58,7 @@ struct StoreMeasurementTests {
     @Test(.enabled(if: Self.fullRunRequested), .timeLimit(.minutes(60)))
     func `a full year of 250 series through the real pipeline`() async throws {
         let series = 250
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(series), interval: 60)
         let started = ContinuousClock.now
         var peakWAL = 0
@@ -218,7 +218,7 @@ struct StoreMeasurementTests {
         for chart in ranges {
             let (name, length, resolution) = (chart.name, chart.length, chart.resolution)
             let range = DateInterval(start: now.addingTimeInterval(-length), end: now)
-            let cold = try fixture.reopened()
+            let cold = try await fixture.reopened()
             let clock = ContinuousClock()
             var history: [MetricID: RecordedHistory] = [:]
             let coldTime = try await clock.measure {

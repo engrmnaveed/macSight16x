@@ -33,10 +33,14 @@ public final class SightDatabase: Sendable {
     }
 
     /// Opens the database at a file URL, creating the file and its folder if needed, and brings its schema up to date.
-    public static func open(at url: URL) throws(StoreError) -> SightDatabase {
+    ///
+    /// It reads the whole file once to check it, so it always runs away from the caller's actor, never on the main
+    /// one.
+    @concurrent
+    public static func open(at url: URL) async throws(StoreError) -> SightDatabase {
         let path = url.path(percentEncoded: false)
         try createIfMissing(path: path, folder: url.deletingLastPathComponent())
-        try check(path: path)
+        try check(url: url)
         let pool: DatabasePool
         do {
             pool = try DatabasePool(path: path, configuration: configuration())
@@ -92,16 +96,39 @@ public final class SightDatabase: Sendable {
         }
     }
 
-    /// Checks the file through a read-only connection, which cannot change it: SQLite's quick check, and whether a
-    /// newer version has migrated it further than this one knows.
-    private static func check(path: String) throws(StoreError) {
+    /// Checks a clone of the file and its WAL, so nothing of the real file changes, not even SQLite's shared-memory
+    /// index of it: SQLite's quick check, and whether a newer version has migrated it further than this one knows.
+    /// On APFS a clone shares the file's blocks, so it costs neither time nor space; it is deleted afterwards.
+    private static func check(url: URL) throws(StoreError) {
+        let fileManager = FileManager.default
+        let folder: URL
+        do {
+            folder = try fileManager.url(
+                for: .itemReplacementDirectory,
+                in: .userDomainMask,
+                appropriateFor: url,
+                create: true
+            )
+        } catch {
+            throw .cannotOpen
+        }
+        defer { try? fileManager.removeItem(at: folder) }
+        let clone = folder.appending(path: "check.sqlite")
+        do {
+            try fileManager.copyItem(at: url, to: clone)
+            let wal = url.path(percentEncoded: false) + "-wal"
+            if fileManager.fileExists(atPath: wal) {
+                try fileManager.copyItem(atPath: wal, toPath: clone.path(percentEncoded: false) + "-wal")
+            }
+        } catch {
+            throw .cannotOpen
+        }
         var configuration = Configuration()
-        configuration.readonly = true
         configuration.label = "SightStore.check"
         let passed: Bool
         let superseded: Bool
         do {
-            let queue = try DatabaseQueue(path: path, configuration: configuration)
+            let queue = try DatabaseQueue(path: clone.path(percentEncoded: false), configuration: configuration)
             defer { try? queue.close() }
             (passed, superseded) = try queue.read { connection in
                 let results = try String.fetchAll(connection, sql: StoreSQL.quickCheck)

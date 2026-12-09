@@ -48,7 +48,7 @@ struct JobTests {
     }
 
     @Test func `a finished day is downsampled into buckets that match its minutes`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(2), interval: 10)
         try await fixture.simulate(provider, for: 2 * Self.day)
         let range = DateInterval(start: StoreFixture.midnight, duration: Self.day)
@@ -75,7 +75,7 @@ struct JobTests {
     /// Twelve days of minutes, of which the first seven are downsampled in one go. By age, retention would delete
     /// minutes up to day ten; it stops at day eight, the first day not downsampled.
     @Test func `retention deletes by age, never a minute whose day is not downsampled`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         _ = try await fixture.store.recordedThrough()
         let start = Int64(StoreFixture.midnight.timeIntervalSince1970)
         let days = Int64(12)
@@ -92,7 +92,7 @@ struct JobTests {
                 arguments: [start + 86400, start + days * 86400, start + days * 86400]
             )
         }
-        let store = try fixture.reopened()
+        let store = try await fixture.reopened()
         _ = try await store.loadedProgress()
         try await store.downsampleIfDue(at: start + days * 86400)
         try await store.retainIfDue(at: start + days * 86400)
@@ -108,7 +108,7 @@ struct JobTests {
     }
 
     @Test func `coarse tiers and gaps are deleted when they pass their retention`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let start = Int64(StoreFixture.midnight.timeIntervalSince1970)
         let year = Int64(365 * 86400)
         try await fixture.store.database.pool.write { connection in
@@ -136,7 +136,7 @@ struct JobTests {
                 arguments: [start, start]
             )
         }
-        let store = try fixture.reopened()
+        let store = try await fixture.reopened()
         _ = try await store.loadedProgress()
         try await store.retainIfDue(at: start)
         #expect(try await fixture.dump("metric_15m").count == 1)
@@ -146,7 +146,7 @@ struct JobTests {
     }
 
     @Test func `sealing moves the minutes before each six hours into the series-ordered table`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(3), interval: 30)
         try await fixture.simulate(provider, for: 7 * 3600)
         #expect(try await fixture.count("metric_1m") == 3 * 360)
@@ -158,7 +158,7 @@ struct JobTests {
 
     /// However far store time is ahead, one retention run moves its reference at most two days.
     @Test func `one retention run moves its cut at most two days`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let start = Int64(StoreFixture.midnight.timeIntervalSince1970)
         try await fixture.store.database.pool.write { connection in
             try connection.execute(sql: Self.insertSeries)
@@ -173,7 +173,7 @@ struct JobTests {
                 arguments: [start + 365 * 86400, start + 400 * 86400]
             )
         }
-        let store = try fixture.reopened()
+        let store = try await fixture.reopened()
         _ = try await store.loadedProgress()
         try await store.retainIfDue(at: start + 1000 * 86400)
         let oldest = try await store.database.pool.read { connection in

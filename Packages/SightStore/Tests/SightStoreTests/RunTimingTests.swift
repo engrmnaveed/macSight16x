@@ -20,7 +20,7 @@ struct RunTimingTests {
     }
 
     @Test func `the store uses the system's SQLite`() async throws {
-        let fixture = try StoreFixture()
+        let fixture = try await StoreFixture()
         let version = try await fixture.store.database.pool.read { connection in
             try String.fetchOne(connection, sql: "SELECT sqlite_version()")
         }

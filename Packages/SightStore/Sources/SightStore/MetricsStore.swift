@@ -52,8 +52,8 @@ public actor MetricsStore {
         at url: URL,
         retention: StoreRetention = .standard,
         clock: any StoreClock = SystemStoreClock()
-    ) throws(StoreError) -> MetricsStore {
-        try MetricsStore(database: SightDatabase.open(at: url), retention: retention, clock: clock)
+    ) async throws(StoreError) -> MetricsStore {
+        try await MetricsStore(database: SightDatabase.open(at: url), retention: retention, clock: clock)
     }
 
     // MARK: - Running
