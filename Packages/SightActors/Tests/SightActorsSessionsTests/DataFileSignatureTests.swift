@@ -143,11 +143,22 @@ struct DataFileSignatureTests {
         }
     }
 
-    @Test func `each kind's name is lower-case ASCII letters, and the agents kind is the registry's own`() {
-        for kind in [DataFileKind.agents] {
+    @Test func `every kind is in the one list, its name lower-case ASCII letters, and no two alike`() {
+        let all = DataFileKind.all
+
+        for kind in all {
             #expect(!kind.name.isEmpty)
-            #expect(kind.name.allSatisfy { (UInt8(ascii: "a") ... UInt8(ascii: "z")).contains($0) })
+            #expect(kind.name.allSatisfy { (UInt8(ascii: "a") ... UInt8(ascii: "z")).contains($0) }, "\(kind)")
+            #expect(kind.description.utf8.elementsEqual(kind.name))
         }
+        #expect(Set(all.map(\.name)).count == all.count)
+        #expect(Set(all).count == all.count)
+        // Each kind of file the app reads is in the list.
+        #expect(all.contains(.agents))
+        #expect(all.contains(AgentRegistry.kind))
+    }
+
+    @Test func `the agents kind is the registry's own`() {
         #expect(DataFileKind.agents.description == AgentRegistry.fileKind)
         #expect(AgentRegistry.kind == .agents)
         #expect(AgentRegistry.byteLimit == RegistryLimits.fileBytes)

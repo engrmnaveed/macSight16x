@@ -8,6 +8,11 @@ public struct DataFileKind: Sendable, Hashable, CustomStringConvertible, Publicl
     /// The agent registry, `agents.json` (actors-and-agents §3).
     public static let agents = DataFileKind("agents")
 
+    /// Every kind there is: the one list a test holds to names of lower-case ASCII letters, no two alike. A kind added
+    /// is added here, or that test cannot see it. Two kinds with one name would share one record of files used and
+    /// one signed message, and a zero byte in a name would let a message be read two ways.
+    static let all: [DataFileKind] = [agents]
+
     /// The kind's name: lower-case ASCII letters, the bytes a signature covers.
     let name: [UInt8]
 
@@ -15,7 +20,7 @@ public struct DataFileKind: Sendable, Hashable, CustomStringConvertible, Publicl
     public let description: String
 
     /// A kind named in the source, never from text read at run time. The name is lower-case ASCII letters only, so it
-    /// holds no zero byte and a signed message has one reading; a test holds each kind to that.
+    /// holds no zero byte and a signed message has one reading. Only the kinds in `all` and tests make kinds.
     init(_ name: StaticString) {
         self.name = name.withUTF8Buffer { Array($0) }
         description = name.description
