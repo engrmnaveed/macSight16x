@@ -13,7 +13,7 @@ struct IdentifiersTests {
     @Test func `every kind is a distinct type`() {
         let kinds: [any TypedIdentifier.Type] = [
             ActorID.self, SessionID.self, DestinationID.self, ScopeID.self,
-            RuleID.self, EventID.self, CaptureID.self,
+            RuleID.self, EventID.self, CaptureID.self, ProjectID.self,
         ]
         #expect(Set(kinds.map { ObjectIdentifier($0) }).count == kinds.count)
     }
@@ -26,6 +26,7 @@ struct IdentifiersTests {
         try Self.roundTrip(RuleID(rawValue: Self.raw))
         try Self.roundTrip(EventID(rawValue: Self.raw))
         try Self.roundTrip(CaptureID(rawValue: Self.raw))
+        try Self.roundTrip(ProjectID(rawValue: Self.raw))
     }
 
     private static func roundTrip<ID: TypedIdentifier>(_ identifier: ID) throws {
