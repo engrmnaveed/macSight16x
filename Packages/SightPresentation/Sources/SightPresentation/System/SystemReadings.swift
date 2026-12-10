@@ -11,15 +11,14 @@ import SightVitals
 /// - **A panel is `nil`** when its source is not in the provider's list (`VitalsWiring.sources()`): the source does not
 ///   exist here. One in the list that has not answered yet is drawn loading; one whose hardware is not on this Mac is
 ///   left out by the view; one that cannot read for another cause stays and says so.
-/// - **The value now, its state and a legend key** come from the sampler's own recent readings
-/// (`SystemMetricLine.now`),
-///   judged at the interval in force, and at the slower one for a reading taken before its source was watched. The
+/// - **The value now, its state and a legend key** come from the sampler's own recent readings, judged at the interval
+///   in force, and at the slower one for a reading taken before its source was watched (`SystemMetricLine.now`). The
 ///   chart draws `SystemChart`'s series over the range, with its note.
 /// - **The lists** are `nil` with no per-process provider, not read yet before its first pass.
 /// - **Offline** is said once at the top while the network path reads not connected, since the first such reading after
 ///   one that was not, when the hour holds one.
-/// - **Collecting** is said while some line has a reading and none has a record older than an hour: Sight has read for
-///   less than an hour and holds nothing older (F7, empty).
+/// - **Collecting** is said while some chart has a record and every record begins within the last hour, as the notes
+///   say: Sight has read for less than an hour and holds nothing older (F7, empty).
 struct SystemReadings {
     let provider: any VitalsProvider
     let now: Date
