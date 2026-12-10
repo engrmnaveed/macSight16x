@@ -66,3 +66,21 @@ public enum ModelRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLogga
     /// A hold's timeout is longer than its cap.
     case holdTimeoutAboveCap
 }
+
+extension ModelRefusal {
+    /// The policy's refusal for the rule of `HostName`'s written form that a name broke.
+    init(_ refusal: HostNameRefusal) {
+        switch refusal {
+        case .empty: self = .nameEmpty
+        case .notASCII: self = .nameNotASCII
+        case .tooLong: self = .nameTooLong
+        case .endsWithDot: self = .nameEndsWithDot
+        case .labelEmpty: self = .labelEmpty
+        case .labelTooLong: self = .labelTooLong
+        case .byteNotAllowed: self = .nameByteNotAllowed
+        case .labelHyphenAtEdge: self = .labelHyphenAtEdge
+        case .oneLabel: self = .nameHasOneLabel
+        case .lastLabelStartsWithDigit: self = .lastLabelStartsWithDigit
+        }
+    }
+}

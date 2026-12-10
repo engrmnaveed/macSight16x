@@ -24,11 +24,6 @@ enum PolicyText {
         (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains(byte)
     }
 
-    /// The byte with an ASCII upper-case letter made lower case, and any other byte as it is.
-    static func folded(_ byte: UInt8) -> UInt8 {
-        isUpperLetter(byte) ? byte | 0x20 : byte
-    }
-
     /// Whether two texts are the same bytes.
     static func same(_ first: String, _ second: String) -> Bool {
         first.utf8.elementsEqual(second.utf8)

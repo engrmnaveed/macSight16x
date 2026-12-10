@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import SightCore
+@testable import SightCore
 @testable import SightPolicy
 import Testing
 
@@ -52,14 +52,14 @@ struct ObservedNameTests {
         ("a combining accent", "code\u{301}.example", false),
     ])
     func `text is a name only if it passes every rule`(_ what: String, text: String, isName: Bool) {
-        #expect((ObservedName(ObservedString(text)) != nil) == isName, "\(what)")
+        #expect((HostName(ObservedString(text)) != nil) == isName, "\(what)")
     }
 
     @Test func `text that was cut is no name, whatever it held`() {
         let long = String(repeating: "a.", count: 2048) + "code.example"
         let observed = ObservedString(long)
         #expect(observed.isTruncated)
-        #expect(ObservedName(observed) == nil)
+        #expect(HostName(observed) == nil)
     }
 
     @Test func `a short name from a record that says it was cut is no name`() throws {
@@ -68,24 +68,24 @@ struct ObservedNameTests {
         let observed = try JSONDecoder().decode(ObservedString.self, from: json)
         #expect(observed.isTruncated)
         #expect(observed.untrusted == "code.example")
-        #expect(ObservedName(observed) == nil)
+        #expect(HostName(observed) == nil)
     }
 
     @Test func `a 4,097-byte name is cut on the way in, so it is no name`() {
         let text = String(repeating: "a", count: 4097 - ".code.example".utf8.count) + ".code.example"
         #expect(text.utf8.count == 4097)
-        #expect(ObservedName(ObservedString(text)) == nil)
+        #expect(HostName(ObservedString(text)) == nil)
     }
 
     @Test func `letters are folded and one final dot is dropped`() throws {
-        let name = try #require(ObservedName(ObservedString("Api.CODE.Example.")))
+        let name = try #require(HostName(ObservedString("Api.CODE.Example.")))
         #expect(name.bytes == Array("api.code.example".utf8))
     }
 
     @Test func `the name is never printed`() throws {
-        let name = try #require(ObservedName(ObservedString("secret.example")))
-        #expect("\(name)" == "<observed name>")
-        #expect(String(reflecting: name) == "<observed name>")
+        let name = try #require(HostName(ObservedString("secret.example")))
+        #expect("\(name)" == "<host name>")
+        #expect(String(reflecting: name) == "<host name>")
         var dumped = ""
         dump(name, to: &dumped)
         #expect(!dumped.contains("secret"))

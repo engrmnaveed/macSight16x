@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// One destination an entry stands for once categories, services and an agent's model provider are expanded: a
 /// domain, a host, a block of addresses, or anywhere. What the compiler stores, and what one comparison tests.
 public enum DestinationPattern: Sendable, Hashable, Codable {
@@ -20,8 +22,8 @@ public enum DestinationPattern: Sendable, Hashable, Codable {
     /// not known, gives an unconfirmed one. Comparing allocates nothing.
     public func match(_ destination: FlowDestination, effect: EntryEffect) -> MatchBasis? {
         switch self {
-        case let .domain(domain): Self.matchName(destination, effect: effect) { $0.isWithin(domain) }
-        case let .host(host): Self.matchName(destination, effect: effect) { $0.isExactly(host) }
+        case let .domain(domain): Self.matchName(destination, effect: effect) { $0.isWithin(domain.host) }
+        case let .host(host): Self.matchName(destination, effect: effect) { $0 == host.host }
         case let .range(range): Self.matchRange(range, destination, effect: effect)
         case .anywhere: .confirmed
         }
@@ -32,7 +34,7 @@ public enum DestinationPattern: Sendable, Hashable, Codable {
     private static func matchName(
         _ destination: FlowDestination,
         effect: EntryEffect,
-        _ test: (ObservedName) -> Bool
+        _ test: (HostName) -> Bool
     ) -> MatchBasis? {
         if destination.boundNames.contains(where: test) {
             return .confirmed
