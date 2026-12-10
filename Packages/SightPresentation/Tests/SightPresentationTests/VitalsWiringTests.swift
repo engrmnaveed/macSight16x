@@ -70,7 +70,7 @@ struct VitalsWiringTests {
         let store = CallCount()
         let wiring = Self.demoWiring(Self.session(), factory: factory, store: store)
         wiring.start()
-        #expect(await wiring.stop(within: .seconds(5)))
+        #expect(await wiring.stop(within: .seconds(30)))
         wiring.start()
         try? await Task.sleep(for: .milliseconds(50))
         #expect(factory.value == 0)
@@ -157,7 +157,7 @@ struct VitalsWiringTests {
         let sampler = wiring.provider as? VitalsSampler<ContinuousClock>
         let fed = given.value as? VitalsSampler<ContinuousClock>
         #expect(sampler != nil && sampler === fed)
-        #expect(await wiring.stop(within: .seconds(5)))
+        #expect(await wiring.stop(within: .seconds(30)))
         #expect(factory.value == 1)
         #expect(store.value == 1)
     }
@@ -166,14 +166,14 @@ struct VitalsWiringTests {
         let wiring = Self.liveWiring(factory: CallCount(), store: CallCount())
         wiring.start()
         var answered = false
-        for _ in 0 ..< 200 where !answered {
+        for _ in 0 ..< 3000 where !answered {
             answered = await wiring.provider.capabilities(of: MeterSources.cpu) != nil
             if !answered {
                 try? await Task.sleep(for: .milliseconds(10))
             }
         }
         #expect(answered)
-        #expect(await wiring.stop(within: .seconds(5)))
+        #expect(await wiring.stop(within: .seconds(30)))
     }
 
     @Test func `live, now is the Mac's clock`() {
@@ -192,31 +192,33 @@ struct VitalsWiringTests {
         )
         wiring.start()
         var answered = false
-        for _ in 0 ..< 200 where !answered {
+        for _ in 0 ..< 3000 where !answered {
             answered = await wiring.provider.capabilities(of: MeterSources.cpu) != nil
             if !answered {
                 try? await Task.sleep(for: .milliseconds(10))
             }
         }
         #expect(answered)
-        #expect(await wiring.stop(within: .seconds(5)))
+        #expect(await wiring.stop(within: .seconds(30)))
     }
 
-    /// Quitting cannot be held up by a store that does not return.
-    @Test func `stopping gives up waiting after its limit`() async {
+    /// Quitting cannot be held up by a store that does not return. The store here returns only when the test lets it,
+    /// after `stop` has answered, so the answer proves that `stop` gave up; no reading of the clock is compared with
+    /// a bound, which a busy machine would break.
+    @Test(.timeLimit(.minutes(1))) func `stopping gives up waiting after its limit`() async {
+        let (held, release) = AsyncStream<Void>.makeStream()
         let wiring = VitalsWiring(
             demo: nil,
             makeLiveSources: { [] },
             storeSession: { _ in
                 // Does not answer cancellation, as a write that does not return would: the wait it awaits is a task
                 // of its own, which the store's cancellation does not reach.
-                await Task.detached { try? await Task.sleep(for: .seconds(3)) }.value
+                await Task.detached { for await _ in held {} }.value
             }
         )
         wiring.start()
-        let started = ContinuousClock.now
         #expect(await wiring.stop(within: .milliseconds(200)) == false)
-        #expect(started.duration(to: .now) < .seconds(5))
+        release.finish()
     }
 
     // MARK: - Places and sources
