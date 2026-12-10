@@ -21,7 +21,8 @@ extension SamplingState {
     /// open or the listener that tells a connection's direction. It reports none of its new connections and ends none
     /// of its open ones, which stay open, their facts ageing, until a look reads the process whole or finds it gone.
     /// A process whose sockets the look read only up to a cap, or not at all, is kept the same way, and the span after
-    /// the look is a gap (`fellBehind`).
+    /// the look is a gap (`fellBehind`). A process whose owner could not be read, and one that has left the person's
+    /// scope while it holds reported connections, are kept the same way and counted as unreadable.
     mutating func compareConnections(
         _ processes: ProcessCensus,
         sockets: [ProcessKey: SocketsReading],
@@ -31,7 +32,8 @@ extension SamplingState {
             processes,
             sockets: sockets,
             person: configuration.personUserID,
-            readAfterExit: readAfterExit
+            readAfterExit: readAfterExit,
+            holders: Set(open.keys.map(\.process))
         )
         let room = max(0, configuration.openRecordLimit - open.count)
         var events: [ConnectionEvent] = []
@@ -172,8 +174,8 @@ struct SocketCensus {
         case read(Set<SocketIdentity>)
         /// The process is gone.
         case gone
-        /// The look did not read them all: refused, not supported, stopped at a cap, not the person's, or the process
-        /// itself could not be read.
+        /// The look did not read them all: refused, not supported, stopped at a cap, not the person's or not known to
+        /// be, or the process itself could not be read.
         case unread
     }
 
@@ -182,7 +184,8 @@ struct SocketCensus {
     private(set) var lists: [ProcessKey: [SocketReading]] = [:]
     private var held: [ProcessKey: Set<SocketIdentity>] = [:]
     private var goneAtRead: Set<ProcessKey> = []
-    /// The person's processes whose sockets were refused or not supported.
+    /// The processes the look could not use: the person's whose sockets were refused or not supported, those whose
+    /// owner could not be read, and those of another account that hold connections the stream has reported.
     private(set) var unreadable: UInt32 = 0
     /// Whether a cap kept the look from reading some of the person's processes whole.
     private(set) var hitCap = false
@@ -191,24 +194,39 @@ struct SocketCensus {
         _ processes: ProcessCensus,
         sockets: [ProcessKey: SocketsReading],
         person: UInt32,
-        readAfterExit: Set<ProcessKey>
+        readAfterExit: Set<ProcessKey>,
+        holders: Set<ProcessKey>
     ) {
         self.processes = processes
         // A process the stream reported as exited is not read again: its connections ended with it.
-        for facts in processes.identified
-            where facts.ownerUserID == .known(person) && !readAfterExit.contains(facts.key)
-        {
-            switch sockets[facts.key] ?? .notRead {
-            case let .complete(list):
-                lists[facts.key] = list
-                held[facts.key] = Set(list.compactMap(SocketIdentity.init))
-            case .stoppedAtCap, .notRead:
-                hitCap = true
-            case .failed(.gone):
-                goneAtRead.insert(facts.key)
-            case .failed:
+        for facts in processes.identified where !readAfterExit.contains(facts.key) {
+            switch facts.ownerUserID {
+            case .known(person):
+                note(sockets[facts.key] ?? .notRead, of: facts.key)
+            case .known:
+                // Out of the scope, as after an exec into a program that runs as another account: what it reported
+                // stays open, ageing, until it is found gone.
+                if holders.contains(facts.key) {
+                    unreadable += 1
+                }
+            case .unknown:
                 unreadable += 1
             }
+        }
+    }
+
+    /// Notes what the look read of one of the person's processes' sockets.
+    private mutating func note(_ reading: SocketsReading, of process: ProcessKey) {
+        switch reading {
+        case let .complete(list):
+            lists[process] = list
+            held[process] = Set(list.compactMap(SocketIdentity.init))
+        case .stoppedAtCap, .notRead:
+            hitCap = true
+        case .failed(.gone):
+            goneAtRead.insert(process)
+        case .failed:
+            unreadable += 1
         }
     }
 

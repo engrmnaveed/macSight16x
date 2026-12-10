@@ -12,10 +12,11 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     /// Whose processes it can see.
     public var scope: ProcessScope
 
-    /// How many processes of its scope it tried to read at its latest look and was refused. A process that exited
-    /// before it could be read is not counted. A process counts as refused when any read of its sockets was refused or
-    /// is not supported, even if others were read; one read only up to a cap does not. The interface says "Could not
-    /// be read" with this count.
+    /// How many processes it could not use at its latest look: those of its scope it tried to read and was refused,
+    /// those whose owner could not be read, and those that have left its scope while they hold connections it reported.
+    /// A process that exited before it could be read is not counted. A process counts as refused when any read of its
+    /// sockets was refused or is not supported, even if others were read; one read only up to a cap does not. The
+    /// interface says "Could not be read" with this count.
     ///
     /// Not known before the first look (`notReported`), and never for a provider that reads no process
     /// (`notCovered`). New connections of such a process are missing from the stream. One it already reported stays

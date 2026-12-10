@@ -197,6 +197,10 @@ struct SimulatedMac {
     mutating func exec(_ process: Process?) {
         guard var process else { return }
         process.program = random.below(Self.programs.count - 1)
+        // Now and then the new program runs as another account, and the process leaves the person's scope.
+        if random.chance(10) {
+            process.owner = Fixture.other
+        }
         alive[process.key.pid] = process
         note(process)
     }

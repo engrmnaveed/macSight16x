@@ -147,6 +147,34 @@ struct SamplingConnectionTests {
         #expect(outcome.counts?.socketsHitCap == false)
     }
 
+    @Test func `a process whose owner could not be read is counted, and its sockets are not used`() {
+        // The review's S5.
+        var run = Run()
+        var unknownOwner = Fixture.facts(Self.agent)
+        unknownOwner.ownerUserID = .unknown(.notReported)
+        let outcome = run.look(0, Self.look([Self.agent: .complete([Fixture.connected(1)])], processes: [unknownOwner]))
+        #expect(outcome.connectionEvents.isEmpty)
+        #expect(outcome.counts?.unreadableProcesses == 1)
+        #expect(outcome.counts?.socketsHitCap == false)
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `a process that leaves the scope while it holds reported connections is counted, and they age`() {
+        // The review's S4: a program that runs as another account after an exec keeps its reported connection.
+        var run = Run()
+        run.look(0, Self.look([Self.agent: .complete([Fixture.connected(1)])]))
+        let elsewhere = Self.processes(owner: Fixture.other)
+        let left = run.look(5, Self.look([Self.agent: .complete([])], processes: elsewhere))
+        #expect(left.connectionEvents.isEmpty)
+        #expect(left.counts?.unreadableProcesses == 1)
+        #expect(run.state.openConnections.first?.lastSeen == Fixture.at(0))
+        // Once it is gone, the connection ends, not exactly, with its last real sighting.
+        let gone = run.look(10, Self.look([:], processes: [elsewhere[1]]))
+        #expect(gone.connectionEvents.map(\.summary) == ["ended 10"])
+        #expect(gone.counts?.unreadableProcesses == 0)
+        #expect(run.violations.isEmpty)
+    }
+
     @Test func `a socket two processes hold is one connection, under the holder that started first`() {
         var run = Run()
         let shared = Fixture.connected(7)

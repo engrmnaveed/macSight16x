@@ -42,7 +42,9 @@
 /// refused or is not supported, even if others were read: the look then uses nothing of it, reporting none of its new
 /// connections and ending none of its open ones, since what it could not read may be a connection still open or the
 /// listener that tells a connection's direction. A process read only up to a cap is kept the same way but not counted
-/// as refused; the span after that look is a gap.
+/// as refused; the span after that look is a gap. A process whose owner could not be read, and one that has left the
+/// scope while it holds connections the stream reported (as after an exec into a program that runs as another
+/// account), are kept the same way and counted in `unreadableProcesses`.
 ///
 /// **Honest records.** Every record names this provider and passes `ProviderCapabilities.contradictions(in:)`.
 ///
