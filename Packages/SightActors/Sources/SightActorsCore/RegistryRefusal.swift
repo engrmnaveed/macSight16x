@@ -86,8 +86,9 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case badPath
     /// A path rule's folder is one macOS owns.
     case systemFolder
-    /// A path rule's folder is under one that every account or any mounted disk can write to, or that belongs to a
-    /// person: temporary and variable folders, mounted disks, and every home folder.
+    /// A path rule's folder is under one of a fixed list of folders that every account or any mounted disk can write
+    /// to, or that belong to a person: temporary and variable folders, mounted disks, network volumes and every home
+    /// folder.
     case sharedFolder
     /// A path rule's file name is a listed shell, interpreter or launcher, which runs whatever it is given, or a
     /// listed name followed by a digit and anything after it. The list is of what is known, not complete.

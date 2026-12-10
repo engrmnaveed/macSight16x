@@ -54,9 +54,12 @@ struct RegistryPathRuleTests {
         "/etc/example", "/dev", "/dev/example", "/cores", "/cores/example", "/Volumes", "/Volumes/Example/bin",
         "/Users", "/Users/Shared/example/bin", "/Users/example/bin",
         "/Users/example/Library/Application Support/Example",
+        // Where the automounter puts home folders and network volumes, and the volume-by-number folder.
+        "/home", "/home/example/bin", "/Network", "/Network/Servers/example", "/net", "/net/example/bin", "/.vol",
+        "/.vol/1/2",
         // Letter case does not matter on the Mac's usual volume.
         "/TMP/example", "/Tmp", "/Private/Var/example", "/VAR/db", "/Etc", "/DEV", "/Cores", "/VOLUMES/Example",
-        "/users/shared", "/USERS/example", "/uSeRs",
+        "/users/shared", "/USERS/example", "/uSeRs", "/HOME/example", "/network/example", "/NET", "/.VOL/1",
     ]
 
     @Test(arguments: sharedFolders)
@@ -71,6 +74,8 @@ struct RegistryPathRuleTests {
         // Only the first component is a shared folder: these names merely contain or start with one.
         "/tmpfiles/bin", "/variable/bin", "/etcetera", "/devices", "/coresight", "/VolumesX/example", "/Usersx/bin",
         "/Users2/bin", "/opt/tmp/example", "/opt/var/example", "/opt/Users/example", "/Library/Users/example",
+        "/homebrew/bin", "/opt/homebrew/bin", "/Networks/example", "/network2", "/netx/bin", "/opt/net/example",
+        "/.volume/example", "/vol/example", "/opt/.vol/example",
     ])
     func `a folder macOS does not own and that is not shared reads`(_ directory: String) {
         #expect(File.refusal(Self.file(directory)) == nil)
