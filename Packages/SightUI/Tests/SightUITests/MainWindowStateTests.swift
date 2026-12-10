@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+
+@testable import SightUI
+import Testing
+
+/// What the main window holds while the app runs (views.md §7): the section, one depth per section, System's range
+/// and System's route. Each launch starts at 1× and 1 h (PRD §2: every view opens in plain language); System always
+/// opens on its overview (B16), never inside the CPU detail (B17).
+@MainActor
+struct MainWindowStateTests {
+    /// A state that may select every section, built or not, so depth per section can be checked before a second
+    /// section is built.
+    static func everySection(_ section: MainSection = .system) -> MainWindowState {
+        MainWindowState(section: section, sections: MainSection.allCases)
+    }
+
+    // MARK: Starting
+
+    @Test func `a new state is System's overview at 1× and 1 h`() {
+        let state = MainWindowState()
+        #expect(state.section == .system)
+        #expect(state.depth == .glance)
+        #expect(state.systemRange == .hour)
+        #expect(state.systemRoute == .overview)
+        #expect(state.sections == [.system])
+        #expect(state.title == "System")
+        #expect(state.backTitle == nil)
+    }
+
+    @Test func `a kept section is used only when it is built`() {
+        #expect(MainWindowState(section: .system).section == .system)
+        #expect(MainWindowState(section: .agents).section == .system)
+        #expect(MainWindowState(section: .agents, sections: MainSection.allCases).section == .agents)
+    }
+
+    // MARK: Sections
+
+    /// The sidebar offers only built sections, and the state refuses any other, so nothing reaches one that is not
+    /// there.
+    @Test func `a section that is not built cannot be selected`() {
+        let state = MainWindowState()
+        for section in MainSection.allCases where section != .system {
+            state.select(section)
+            #expect(state.section == .system, "\(section)")
+        }
+    }
+
+    // MARK: Depth
+
+    @Test func `deepen and shallow step through the depths and stop at the ends`() {
+        let state = MainWindowState()
+        state.deepen()
+        #expect(state.depth == .detail)
+        state.deepen()
+        #expect(state.depth == .inspect)
+        state.deepen()
+        #expect(state.depth == .inspect)
+        state.shallow()
+        #expect(state.depth == .detail)
+        state.shallow()
+        state.shallow()
+        #expect(state.depth == .glance)
+    }
+
+    @Test func `the dial sets the depth directly`() {
+        let state = MainWindowState()
+        state.setDepth(.inspect)
+        #expect(state.depth == .inspect)
+        state.setDepth(.glance)
+        #expect(state.depth == .glance)
+    }
+
+    /// Each section keeps its own depth: turning the dial in one leaves the others where they were, and coming back
+    /// finds it where it was left.
+    @Test func `each section keeps its own depth`() {
+        let state = Self.everySection(.system)
+        state.setDepth(.inspect)
+        state.select(.activity)
+        #expect(state.depth == .glance)
+        state.deepen()
+        #expect(state.depth == .detail)
+        state.select(.system)
+        #expect(state.depth == .inspect)
+        #expect(state.depth(of: .activity) == .detail)
+        #expect(state.depth(of: .agents) == .glance)
+    }
+
+    /// B16 and B17 share System's depth: the frames show 4× on B16 and 16× on B17 as one dial.
+    @Test func `the overview and the CPU detail share System's depth`() {
+        let state = MainWindowState()
+        state.setDepth(.detail)
+        state.showCPUDetail()
+        #expect(state.depth == .detail)
+        state.deepen()
+        state.goBack()
+        #expect(state.depth == .inspect)
+    }
+
+    // MARK: Range
+
+    /// One range control for every chart in System: B16 and B17 share it (the ticket's "Done when").
+    @Test func `the overview and the CPU detail share one range`() {
+        let state = MainWindowState()
+        state.systemRange = .week
+        state.showCPUDetail()
+        #expect(state.systemRange == .week)
+        state.systemRange = .month
+        state.goBack()
+        #expect(state.systemRange == .month)
+    }
+
+    @Test func `the range lasts while the app runs, through closing and opening the window`() {
+        let state = MainWindowState()
+        state.systemRange = .day
+        state.setDepth(.detail)
+        state.prepareForOpening()
+        #expect(state.systemRange == .day)
+        #expect(state.depth == .detail)
+    }
+
+    // MARK: Route
+
+    @Test func `the CPU detail has a back button to System and the title CPU`() {
+        let state = MainWindowState()
+        state.showCPUDetail()
+        #expect(state.systemRoute == .cpu)
+        #expect(state.title == "CPU")
+        #expect(state.backTitle == "Back to System")
+        state.goBack()
+        #expect(state.systemRoute == .overview)
+        #expect(state.title == "System")
+        #expect(state.backTitle == nil)
+    }
+
+    @Test func `going back from the overview changes nothing`() {
+        let state = MainWindowState()
+        state.goBack()
+        #expect(state.systemRoute == .overview)
+        #expect(state.section == .system)
+    }
+
+    /// The CPU panel and Glance's "Open System" lead to the CPU detail from anywhere in the window.
+    @Test func `showing the CPU detail selects System`() {
+        let state = Self.everySection(.agents)
+        state.showCPUDetail()
+        #expect(state.section == .system)
+        #expect(state.systemRoute == .cpu)
+    }
+
+    @Test func `the System section always opens on its overview`() {
+        let state = MainWindowState()
+        state.showCPUDetail()
+        state.prepareForOpening()
+        #expect(state.systemRoute == .overview)
+        #expect(state.section == .system)
+    }
+
+    /// Choosing a section in the sidebar goes to its first page, as System Settings does; a section that is already
+    /// selected is left as it is.
+    @Test func `choosing System again from another section opens its overview`() {
+        let state = Self.everySection(.system)
+        state.showCPUDetail()
+        state.select(.system)
+        #expect(state.systemRoute == .cpu)
+        state.select(.network)
+        state.select(.system)
+        #expect(state.systemRoute == .overview)
+    }
+
+    /// Another section's title is its own, with no back button, whatever System's route.
+    @Test func `another section's title is its name`() {
+        let state = Self.everySection(.system)
+        state.showCPUDetail()
+        state.select(.agents)
+        #expect(state.title == "Agents")
+        #expect(state.backTitle == nil)
+    }
+}
