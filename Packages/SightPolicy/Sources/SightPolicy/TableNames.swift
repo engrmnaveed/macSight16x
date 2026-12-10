@@ -312,7 +312,9 @@ extension SessionName {
     ///   as `SessionChain` does;
     /// - a negative count left out is no count: the chain is then not complete;
     /// - sessions left out while fewer than the most are listed, as a chain cut short when a process came back to an
-    ///   agent it ran before says, is held as not complete with none left out.
+    ///   agent it ran before says, is held as not complete with none left out;
+    /// - a count that no `Int` holds, which no real chain gives, is held at the most the record's field holds, and the
+    ///   chain is not complete. The compile never traps for what a chain says.
     ///
     /// Each leaves the bounds not fully known, the stricter case for the evaluator.
     init(_ session: FlowSession) {
@@ -333,10 +335,18 @@ extension SessionName {
             }
         }
         let limit = TableLimits.sessionsInChain
-        var leftOut = max(0, session.chain.leftOut) + dropped
+        var leftOut = max(0, session.chain.leftOut)
         var isComplete = session.chain.isComplete && dropped == 0 && session.chain.leftOut >= 0
+        // Adds to the count and never traps: a sum an `Int` cannot hold stays at the most it holds, and the chain is
+        // then not complete. The field takes less still, which `UInt32(clamping:)` below holds it to.
+        func add(_ sessions: Int) {
+            let (sum, overflow) = leftOut.addingReportingOverflow(sessions)
+            leftOut = overflow ? .max : sum
+            isComplete = isComplete && !overflow
+        }
+        add(dropped)
         if outer.count > limit {
-            leftOut += outer.count - limit
+            add(outer.count - limit)
             outer.removeSubrange(1 ..< 1 + outer.count - limit)
         }
         if leftOut > 0, outer.count < limit {

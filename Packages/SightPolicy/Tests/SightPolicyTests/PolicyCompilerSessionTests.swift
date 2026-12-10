@@ -139,6 +139,41 @@ struct PolicyCompilerSessionTests {
         let held = try #require(negative.sessions.first)
         #expect(held.leftOut == 0 && !held.isComplete && held.boundsNotFullyKnown)
     }
+
+    @Test func `a count left out as large as an Int holds compiles, clamped to the field, and a pause still reaches`()
+        throws
+    {
+        let five = (1 ... 5).map { TableFixture.root(pid: Int32($0)) }
+        let four = (11 ... 14).map { TableFixture.root(pid: $0) }
+        struct Overflow {
+            let chain: [SessionRoot]
+            let kept: [Int32]
+            let leftOut: UInt32
+        }
+        let cases = [
+            // The session itself is listed, which adds one to the count and drops it: too few are left to say.
+            Overflow(chain: [Fixture.root], kept: [], leftOut: 0),
+            // Five enclosing sessions: the nearest are kept and the one between is added to the count.
+            Overflow(chain: five, kept: [1, 3, 4, 5], leftOut: .max),
+            // A repeat after four is dropped and counted.
+            Overflow(chain: four + [four[2]], kept: [11, 12, 13, 14], leftOut: .max),
+            // Both: the session itself is dropped, and the one between the five is added.
+            Overflow(chain: five + [Fixture.root], kept: [1, 3, 4, 5], leftOut: .max),
+        ]
+        for one in cases {
+            let session = Self.session(Fixture.root, one.chain, leftOut: .max)
+            let table = try Self.compiler.compile(Self.pausedPolicy, sessions: [session])
+            #expect(table.header.allAgentsPaused && !table.header.sessionsShed)
+            let held = try #require(table.sessions.first)
+            #expect(held.outer.map(\.process.pid) == one.kept)
+            #expect(held.leftOut == one.leftOut && !held.isComplete && held.boundsNotFullyKnown)
+            #expect(try TableDecoder.decode(TableEncoder.encode(table)) == table)
+            // Beside another session, without a pause, the table still compiles and keeps both.
+            let beside = Self.session(TableFixture.root(pid: 99))
+            let both = try Self.compiler.compile(CompileCase.policy(), sessions: [beside, session])
+            #expect(both.sessions.count == 2 && !both.header.sessionsShed)
+        }
+    }
 }
 
 private extension ServiceKey {
