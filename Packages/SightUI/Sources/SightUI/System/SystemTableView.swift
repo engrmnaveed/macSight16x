@@ -225,9 +225,9 @@ struct SystemTableView: View {
     /// What the list covers and how many processes could not be read (decision #33), under the rows.
     private func coverageRow(_ coverage: SystemTableModel.Coverage) -> some View {
         HStack(spacing: SystemLayout.columnGap) {
-            labeled(coverage.scope)
+            labeled(coverage.scope, isCount: false, probe: "table.coverage.scope")
             Spacer(minLength: SightSpacing.space2)
-            labeled(coverage.notReadable)
+            labeled(coverage.notReadable, isCount: true, probe: "table.coverage.notReadable")
         }
         .lineLimit(1)
         .padding(.horizontal, SystemLayout.panelPaddingAcross)
@@ -236,13 +236,19 @@ struct SystemTableView: View {
         .frameProbe("table.coverage")
     }
 
-    private func labeled(_ line: SpokenElement) -> some View {
+    /// A label in `caption`, `ink-2`, and its value in `ink`. A count is a number, so it is set in `data`; words ("Your
+    /// processes") are text, so they are set in `caption`, like the label they follow.
+    private func labeled(_ line: SpokenElement, isCount: Bool, probe: String) -> some View {
         HStack(spacing: SightSpacing.space2) {
             Text(verbatim: line.label).sightType(.caption).foregroundStyle(SightColor.ink2)
-            Text(verbatim: line.value).sightType(.data).foregroundStyle(SightColor.ink)
+            Text(verbatim: line.value)
+                .sightType(isCount ? .data : .caption)
+                .foregroundStyle(SightColor.ink)
+                .frameProbe(probe + ".value")
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .spoken(line)
+        .frameProbe(probe)
     }
 }
