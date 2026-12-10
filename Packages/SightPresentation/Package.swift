@@ -1,0 +1,51 @@
+// swift-tools-version: 6.2
+// SPDX-License-Identifier: Apache-2.0
+
+import PackageDescription
+
+/// Every Sight package uses the same strict settings: Swift 6 language mode
+/// (complete concurrency checking) and every warning treated as an error.
+let strictSettings: [SwiftSetting] = [
+    .treatAllWarnings(as: .error),
+]
+
+let package = Package(
+    name: "SightPresentation",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "SightPresentation", targets: ["SightPresentation"]),
+    ],
+    dependencies: [
+        .package(path: "../SightCore"),
+        .package(path: "../SightVitals"),
+        .package(path: "../SightExplain"),
+        .package(path: "../SightUI"),
+        // Tests only: the sample hour, to check the meter against it. The library never links demo mode.
+        .package(path: "../SightDemo"),
+    ],
+    targets: [
+        .target(
+            name: "SightPresentation",
+            dependencies: [
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightVitals", package: "SightVitals"),
+                .product(name: "SightExplain", package: "SightExplain"),
+                .product(name: "SightUI", package: "SightUI"),
+            ],
+            swiftSettings: strictSettings
+        ),
+        .testTarget(
+            name: "SightPresentationTests",
+            dependencies: [
+                "SightPresentation",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightVitals", package: "SightVitals"),
+                .product(name: "SightExplain", package: "SightExplain"),
+                .product(name: "SightUI", package: "SightUI"),
+                .product(name: "SightDemo", package: "SightDemo"),
+            ],
+            swiftSettings: strictSettings
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)

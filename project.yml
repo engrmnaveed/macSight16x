@@ -68,6 +68,8 @@ packages:
     path: Packages/SightUI
   SightDemo:
     path: Packages/SightDemo
+  SightPresentation:
+    path: Packages/SightPresentation
 
 targets:
   Sight:

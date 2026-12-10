@@ -65,6 +65,7 @@ Swift packages under `Packages/`. Everything testable with `swift test` and no e
 | `SightCapture` | pcapng reader and writer, decoders, filter language | SightCore, SightNet |
 | `SightUI` | Generated tokens, components, charts | SwiftUI, SightCore |
 | `SightDemo` | Fixture providers (§6.4, §16) built on the copy guide's sample data, so the interface runs with no extension or permission | SightCore and the model packages |
+| `SightPresentation` | What the app shows, worked out from the vitals: the menu bar meter's quantizer and presenter (M1-10). No interface framework, and only the app imports it. It imports neither SightDemo nor SightStore: what it needs of them, the app passes in as values and closures | SightCore, SightVitals, SightExplain, SightUI. Its tests may also import SightDemo |
 
 Rules: model packages never import SwiftUI or AppKit. The filter target links only `SightCore`, `SightIPC`, `SightActors` (Core), `SightNet` and `SightPolicy`. Third-party dependencies: GRDB.swift (SightStore only, pinned to one release in `Package.resolved`; `Scripts/check-imports.swift` checks it) and Sparkle (app only). Nothing third-party in the filter or the helper. Both dependencies are MIT-licensed. Every dependency's license has to fit the project's (`../product/open-source.md` §3).
 
