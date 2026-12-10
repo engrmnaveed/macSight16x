@@ -78,6 +78,65 @@ struct SamplingCoreTests {
         #expect(whole == [true, false, false, false, false, true, false, false, false, false, true])
     }
 
+    /// Runs one look that begins at `began` and reads an empty list, and returns its plan, or `nil` if it was refused.
+    static func emptyLook(_ driver: inout CoreDriver, began: Duration) -> LookPlan? {
+        guard let plan = driver.core.beginLook(at: began) else { return nil }
+        let scan = ProcessScan(
+            list: ProcessList(processes: [], isComplete: true),
+            baseline: ProcessBaseline(),
+            readWhole: 0,
+            unchanged: 0
+        )
+        _ = driver.core.completeLook(
+            plan,
+            read: LookRead(processes: .success(scan), sockets: [:], socketsRead: 0),
+            signatures: [:]
+        )
+        driver.core.endLook(at: began + .milliseconds(10))
+        return plan
+    }
+
+    @Test func `a late look that skipped the grid's slot after compared looks reads whole`() {
+        var driver = CoreDriver()
+        driver.core.setConnectionAttention(Self.watched, at: .zero)
+        var whole: [Duration] = []
+        // Slots 0 to 4 on time; the look for slot 5 comes late, at 6.2 s.
+        for began in [0, 1, 2, 3, 4, 6.2].map(CoreDriver.elapsed) {
+            guard let plan = Self.emptyLook(&driver, began: began) else {
+                Issue.record("A look was refused")
+                return
+            }
+            if plan.isWholeScan {
+                whole.append(plan.start.slot)
+            }
+        }
+        #expect(whole == [.zero, .seconds(6)])
+    }
+
+    @Test(arguments: 0 ..< 40)
+    func `no compared look comes more than the grid after the last whole scan, however late looks come`(seed: UInt64) {
+        var random = SeededGenerator(state: seed)
+        var driver = CoreDriver()
+        driver.core.setConnectionAttention(Self.watched, at: .zero)
+        var lastWhole: Duration?
+        for _ in 0 ..< 80 {
+            guard let due = driver.core.nextDue() else { break }
+            // Most looks on time; some late, by up to two and a half seconds.
+            let late = random.chance(25) ? Duration.milliseconds(random.below(2500)) : .zero
+            guard let plan = Self.emptyLook(&driver, began: due + late) else {
+                Issue.record("A look at its due time was refused")
+                return
+            }
+            if plan.isWholeScan {
+                lastWhole = plan.start.slot
+            } else if let lastWhole {
+                #expect(plan.start.slot - lastWhole <= WholeScanRule.grid, "seed \(seed)")
+            } else {
+                Issue.record("A look compared with nothing read whole before it")
+            }
+        }
+    }
+
     @Test func `a look whose list failed sends nothing, asks for nothing, and the next look reads whole`() {
         var driver = CoreDriver()
         driver.look(at: 0, Self.processes)
