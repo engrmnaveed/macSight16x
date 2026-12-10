@@ -55,19 +55,24 @@ struct HistoryStep: Equatable {
         HistoryStep(kind: .quiet, span: span, recordStart: span.start, point: nil)
     }
 
-    /// One of the sampler's readings, as it is: known when it is a value that can be right in the unit
-    /// (`VitalUnit.value(of:)`); a value that cannot be right is a reading in which nothing known came.
+    /// One of the sampler's readings: known when it is a value that can be right in the unit (`VitalUnit.value(of:)`).
+    /// A value that cannot be right is a reading in which nothing known came: its point is unknown, so it is never
+    /// drawn and never taken for a value (ruling C6).
     static func reading(_ point: VitalPoint, unit: VitalUnit) -> HistoryStep {
         let isKnown = if case let .known(value) = point.reading {
             unit.value(of: value) != nil
         } else {
             false
         }
+        let reading: Observed<Double> = switch point.reading {
+        case .known where !isKnown: .unknown(.notReported)
+        default: point.reading
+        }
         return HistoryStep(
             kind: isKnown ? .known : .unknown,
             span: DateInterval(start: point.time, duration: 0),
             recordStart: point.time,
-            point: point
+            point: VitalPoint(time: point.time, reading: reading)
         )
     }
 
@@ -123,11 +128,12 @@ extension HistoryStep {
         return end > start ? DateInterval(start: start, end: end) : nil
     }
 
-    /// Stretches in time order with those that touch or overlap made one.
+    /// Stretches in time order with those that overlap made one. Two that only touch stay apart: a reading lies where
+    /// they meet, and a break never covers a reading.
     private static func merged(_ spans: [DateInterval]) -> [DateInterval] {
         var result: [DateInterval] = []
         for span in spans.sorted(by: { $0.start < $1.start }) {
-            if let last = result.last, span.start <= last.end {
+            if let last = result.last, span.start < last.end {
                 result[result.count - 1] = DateInterval(start: last.start, end: max(last.end, span.end))
             } else {
                 result.append(span)
