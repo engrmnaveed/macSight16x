@@ -1,0 +1,39 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Prints the two build settings that record which commit a build was made from (M1-27), one per line, as
+# xcodebuild takes them on its command line. Scripts/build-app and Scripts/check both pass them on.
+#
+#   SIGHT_BUILD_COMMIT=1371ed8     the short hash of HEAD; empty when this folder is not itself a git checkout, or
+#                                  git fails, or what it prints is not 7 to 40 characters of 0-9 and a-f
+#   SIGHT_BUILD_MODIFIED=1         1 when a tracked file differs from HEAD (untracked files do not count); else empty
+#
+# Both lines are always printed, and the values are plain text with no spaces. This script writes nothing and only
+# reads from git; git's output is checked and never evaluated. A build made without these settings, such as a plain
+# xcodebuild or one in Xcode, leaves both empty, and the About panel then shows the plain version.
+
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+
+commit=""
+modified=""
+
+# Git looks in the folders above this one too, so a copy of the sources unpacked inside another checkout would report
+# that checkout's commit. Only a repository whose top level is this folder counts.
+top=$(git -C "$root" rev-parse --show-toplevel 2>/dev/null) || top=""
+if [ "$top" = "$root" ]; then
+    if short=$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null); then
+        if [[ $short =~ ^[0-9a-f]{7,40}$ ]]; then
+            commit=$short
+        fi
+    fi
+    if changes=$(git -C "$root" status --porcelain --untracked-files=no 2>/dev/null); then
+        if [ -n "$changes" ]; then
+            modified=1
+        fi
+    fi
+fi
+
+printf 'SIGHT_BUILD_COMMIT=%s\n' "$commit"
+printf 'SIGHT_BUILD_MODIFIED=%s\n' "$modified"

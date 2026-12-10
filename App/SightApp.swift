@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightExplain
 import SwiftUI
 
 /// The app's entry point: a menu bar app with no Dock icon until its main window opens. `AppDelegate` owns the menu
@@ -17,6 +18,12 @@ struct SightApp: App {
             // While the main window is open Sight has a menu bar; until the Settings window exists, its Settings item
             // and Command-, are left out, so nothing opens an empty window.
             CommandGroup(replacing: .appSettings) {}
+            // The system's About panel, with the commit the build was made from in its version line (M1-27).
+            CommandGroup(replacing: .appInfo) {
+                Button(AboutText.menuItem) {
+                    AboutPanel.show()
+                }
+            }
         }
     }
 }

@@ -30,6 +30,12 @@ settings:
     MARKETING_VERSION: "0.0.1"
     CURRENT_PROJECT_VERSION: "1"
 
+    # The commit a build was made from, and whether tracked files differ from it, for the About panel (M1-27).
+    # Empty here: Scripts/build-app and Scripts/check pass the real values on the command line, which override
+    # these. A plain xcodebuild or an Xcode build leaves them empty. They reach the app through App/Info.plist.
+    SIGHT_BUILD_COMMIT: ""
+    SIGHT_BUILD_MODIFIED: ""
+
     ARCHS: arm64
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     SWIFT_VERSION: "6.0"
@@ -95,7 +101,10 @@ targets:
         PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)
         PRODUCT_MODULE_NAME: SightApp
         PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX)
+        # Xcode merges the generated keys below into App/Info.plist, which holds the two build record keys (M1-27).
+        # Custom keys cannot be set with INFOPLIST_KEY_..., so they live in the file.
         GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: $(SIGHT_PRODUCT_NAME)
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         # A menu bar app: no Dock icon and no main menu.

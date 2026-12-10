@@ -11,7 +11,7 @@
 #   6. data file digests swift Scripts/check-digests.swift
 #   7. design tokens    Scripts/gen-tokens --check
 #   8. generate         xcodegen generate
-#   9. build            the Sight app, Debug, with no warnings
+#   9. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
 #  10. package tests    swift test in every folder under Packages/
 #  11. probe tool       swift build and swift test in Scripts/probe, with no warnings
 #
@@ -99,13 +99,22 @@ if xcodegen generate --quiet; then
 
     step "Build the app (Debug, no warnings)"
     build_log="$log_dir/xcodebuild.log"
+    # The commit the build is made from, for the About panel (the same two settings Scripts/build-app passes).
+    build_settings=()
+    if settings_text=$(Scripts/build-settings); then
+        while IFS= read -r setting; do
+            build_settings+=("$setting")
+        done <<<"$settings_text"
+    else
+        fail "build settings (Scripts/build-settings)"
+    fi
     if xcodebuild \
         -project Sight.xcodeproj \
         -scheme Sight \
         -configuration Debug \
         -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath "$build_dir/DerivedData" \
-        build >"$build_log" 2>&1; then
+        build "${build_settings[@]}" >"$build_log" 2>&1; then
         if grep -E "$warning_pattern" "$build_log"; then
             fail "build has warnings (full log: $build_log)"
         else

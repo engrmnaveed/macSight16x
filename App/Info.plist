@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  The keys the app's Info.plist holds beyond the ones Xcode generates from project.yml (M1-27). Xcode merges the
+  generated keys into this file. Both values come from build settings that Scripts/build-app passes on the command
+  line, and are empty in a build made without them. Scripts/build-settings says what they hold; AboutText (SightExplain)
+  decides what the About panel shows of them.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SightBuildCommit</key>
+	<string>$(SIGHT_BUILD_COMMIT)</string>
+	<key>SightBuildModified</key>
+	<string>$(SIGHT_BUILD_MODIFIED)</string>
+</dict>
+</plist>
