@@ -113,6 +113,17 @@ struct HistoryRuleTests {
         #expect(Fix.breaks(history).first == [-180, -60])
     }
 
+    /// Found by the property test's check that no break covers a reading: a reading that gave nothing, one known
+    /// reading, then nothing read for a while are two breaks with the reading between them, never one break over it.
+    @Test func `a lone reading between two breaks keeps them apart`() {
+        let tail = Fix.tail(
+            Fix.readings(from: 0, to: 9, 0.5) + [Fix.unknownPoint(10), Fix.point(11, 0.5)]
+                + Fix.readings(from: 100, to: 139, 0.5)
+        )
+        let history = Fix.history(.lastHour, now: 140, stored: .notRead, tail: tail)
+        #expect(Fix.breaks(history) == [[10, 11], [11, 100]])
+    }
+
     /// N13: the tail is put into buckets from one bucket before the window at the earliest; older readings are not
     /// drawn.
     @Test func `the tail is not drawn before the window`() {
