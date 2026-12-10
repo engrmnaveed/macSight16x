@@ -187,6 +187,7 @@ extension BurstGrouper {
     /// span queue, where every open burst has one.
     private mutating func oldestOpen() -> BurstID? {
         while let entry = spanQueue.first {
+            // As in `sweep`, the check of the entry's time cannot fail while a first sighting only moves earlier.
             if states.read(entry.burst, { $0.seal == nil && $0.spanDeadline(configuration) == entry.time }) == true {
                 return entry.burst
             }

@@ -12,6 +12,9 @@ extension BurstGrouper {
         }
         while let entry = spanQueue.first, isDue(entry.time) {
             spanQueue.popFirst()
+            // A first sighting only ever moves earlier, so a stale entry comes after its burst's live one and is met
+            // only once the burst is sealed: the check of its time cannot fail today. It stays, so that a change that
+            // let a first sighting move later would not seal a burst early.
             let due = states.read(entry.burst) { state -> Burst.Seal? in
                 guard state.seal == nil, state.spanDeadline(configuration) == entry.time else { return nil }
                 return state.dueSeal(configuration)
