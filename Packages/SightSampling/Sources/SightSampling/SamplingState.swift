@@ -119,12 +119,12 @@ public struct SamplingState: Sendable, Equatable {
         let processEvents = (processGap.map { [ProcessEvent.gap($0)] } ?? [])
             + compareProcesses(census, signing: found.signing, at: moment)
         // A process waiting over the limit is not in the table, but its chain of parents must stay whole until it is
-        // reported, so the order of the look that admits it follows the chain the stream's subscribers know. A process
-        // reported as exited that is still read alive keeps its record too, for its children to find. Both are held
-        // before the look's events move the table's clock, with the parents of what this look reports for the first
-        // time, so nothing expires in the look that needs it; once the events are in, the table names those itself.
-        // An exit is not let go either in a look that cannot tell whether that process is still there.
-        let held = waiting.values.compactMap(\.parent.knownKey) + readAfterExit
+        // reported, so the order of the look that admits it follows the chain the stream's subscribers know. An exit
+        // is not let go either in a look that cannot tell whether that process is still there, so a process reported
+        // as exited that is still read alive keeps its record for its children to find. All are held before the look's
+        // events move the table's clock, with the parents of what this look reports for the first time, so nothing
+        // expires in the look that needs it; once the events are in, the table names those itself.
+        let held = waiting.values.compactMap(\.parent.knownKey)
             + table.exitedKeys.filter { census.mayStillBe($0) }
         let reported = processEvents.compactMap { event -> ProcessKey? in
             if case let .appeared(process) = event {

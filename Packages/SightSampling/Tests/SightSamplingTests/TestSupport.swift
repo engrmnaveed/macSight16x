@@ -135,8 +135,8 @@ struct Run {
     var processEvents: [ProcessEvent] = []
     var connectionEvents: [ConnectionEvent] = []
 
-    init(limit: Int = ProviderStream.openRecordLimit) {
-        state = SamplingState(configuration: Fixture.configuration(limit: limit))
+    init(limit: Int = ProviderStream.openRecordLimit, table: ProcessTableState = ProcessTableState()) {
+        state = SamplingState(configuration: Fixture.configuration(limit: limit), table: table)
         processAudit = ProcessStreamAudit(capabilities: .sampling, personUserID: Fixture.person)
         connectionAudit = ConnectionStreamAudit(capabilities: .sampling)
         for event in state.processOpening() {
