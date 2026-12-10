@@ -61,7 +61,7 @@ Everything can be exported and everything can be deleted from Settings. Deleting
 4. **Authenticate every XPC peer** by team ID and signing identifier before the first message. Reject unknown message versions.
 5. **No listening sockets.** The product exposes no local server, no remote control and no web UI.
 6. **Fail safe, visibly.** If something we depend on is missing (permission revoked, extension disabled), say so in the interface. Never show stale data as live.
-7. **Parsers are fuzzed.** DNS, TLS ClientHello, pcapng and every decoder get a fuzz target and run in CI for a fixed time budget. The registry's structural pass (M2-05) has a seeded random test in Swift Testing instead, which runs with every test run and names its seed when it fails, with no fuzzing toolchain (actors-and-agents §9).
+7. **Parsers are fuzzed.** pcapng and every decoder get a fuzz target and run in CI for a fixed time budget. The DNS answer and TLS ClientHello parsers (M2-08) and the registry's structural pass (M2-05) have a seeded random test in Swift Testing instead, which runs with every test run and names its seed when it fails, with no fuzzing toolchain (`name-sources.md` §6.4, actors-and-agents §9). For the two parsers, `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` set a longer run.
 8. **AI features never act.** If on-device summaries ship (EXP-5), the model reads observed text that an attacker can influence. Its output is displayed as text and nothing else: it cannot create rules, resolve holds, or trigger any action, and its input is delimited and length-limited.
 9. **The app reports itself.** Its own update and registry checks appear in Activity like any other program's.
 
