@@ -28,8 +28,10 @@ import SightCore
 /// and marking too few could let a sentence say who did something falsely.
 ///
 /// Stated limits: look-alike letters from other scripts (a Cyrillic "а"), letters with no decomposition (ø is not o and
-/// a mark), digits for letters, and a reserved name inside a longer word or after other words are not caught. Such a
-/// name is still cleaned, cut and, if it is not ASCII, isolated.
+/// a mark), digits for letters, and a reserved name inside a longer word or after other words are not caught, and an
+/// honest name that begins with a reserved name's words is marked ("CursorSense" reads as Cursor Sense) while "macOSx",
+/// which ends in a lower-case letter after capitals, is not. Such a name is still cleaned, cut and, if it is not ASCII,
+/// isolated.
 public struct ReservedNames: Sendable {
     /// A reserved name, and the vendor that may stand before it.
     struct Name {
