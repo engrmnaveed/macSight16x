@@ -93,8 +93,8 @@ enum FaultCases {
 
     /// A name or vendor that may be drawn as nothing, or as something it is not, where a reviewer could miss it. The
     /// Hangul fillers, the variation selectors and the grapheme joiner are letters or marks that draw nothing: only
-    /// the rule for default-ignorable code points refuses them. Noncharacters are unassigned too, so either rule
-    /// refuses them.
+    /// the rule for default-ignorable code points refuses them. Noncharacters have an age (U+FFFF is from Unicode 1.1),
+    /// so only the noncharacter rule refuses them.
     static let invisibleText: [FaultCase] = [
         ("a name of one Hangul filler", "\u{3164}"),
         ("a name of one Hangul choseong filler", "\u{115F}"),
@@ -114,6 +114,23 @@ enum FaultCases {
         ("a name starting with a combining accent", "\u{0301}Example"),
         ("a name starting with a spacing mark", "\u{0903}Example"),
         ("a name starting with an enclosing mark", "\u{20DD}Example"),
+    ].flatMap { name, text in
+        [
+            FaultCase("\(name), in a name", withEntry(File.entry(name: .string(text))), .badDisplayText),
+            FaultCase("\(name), in a vendor", withEntry(File.entry(vendor: .string(text))), .badDisplayText),
+        ]
+    }
+
+    /// A name or vendor with a character newer than Unicode 15.0. A system whose tables are older than the character
+    /// would call it unassigned and refuse the file, so every system refuses it, and a name means the same on each.
+    /// The ages are Unicode's own (its `DerivedAge.txt`).
+    static let newerThanUnicode15: [FaultCase] = [
+        ("an ideographic description character from Unicode 15.1", "Example \u{2FFC}"),
+        ("a CJK stroke from Unicode 15.1", "Example \u{31EF}"),
+        ("a CJK ideograph from Unicode 15.1", "Example \u{2EBF0}"),
+        ("a legacy computing symbol from Unicode 16.0", "Example \u{1CC00}"),
+        ("an emoji from Unicode 16.0", "Example \u{1FAE9}"),
+        ("an Arabic letter from Unicode 17.0", "Example \u{088F}"),
     ].flatMap { name, text in
         [
             FaultCase("\(name), in a name", withEntry(File.entry(name: .string(text))), .badDisplayText),
@@ -144,7 +161,7 @@ enum FaultCases {
         FaultCase("a name starting with a space", withEntry(File.entry(name: " Example Agent")), .badDisplayText),
         FaultCase("a trailing no-break space", withEntry(File.entry(name: "Example Agent\u{A0}")), .badDisplayText),
         FaultCase("a byte order mark", withEntry(File.entry(vendor: "\u{FEFF}Example Vendor")), .badDisplayText),
-    ] + invisibleText + [
+    ] + invisibleText + newerThanUnicode15 + [
         FaultCase("kind system, which only the resolver decides", withEntry(File.entry(kind: "system")), .unknownValue),
         FaultCase("a kind in other letters", withEntry(File.entry(kind: "Agent")), .unknownValue),
         FaultCase("an unknown surface", withEntry(File.entry(surface: "terminal")), .unknownValue),
@@ -284,6 +301,16 @@ struct RegistryRefusalTests {
         "\u{E9}xample", "\u{4E2D}\u{6587} Agent", "Example\u{0301} Agent",
     ])
     func `a name made of visible letters, marks after a letter and emoji reads`(_ name: String) {
+        #expect(File.refusal(withEntry(File.entry(name: .string(name), vendor: .string(name)))) == nil)
+    }
+
+    /// Unicode 15.0 is the newest version a name's characters may come from, and its own characters read.
+    @Test(arguments: [
+        "Example \u{1FA75}", "Example \u{1F6DC}", "Example \u{11F04}",
+        // Assigned characters that draw blank or as a box still read: a reviewer reads every name.
+        "Example \u{2800}", "Example \u{FFFC}", "Example \u{FFFD}",
+    ])
+    func `a name with characters from Unicode 15.0 or before reads`(_ name: String) {
         #expect(File.refusal(withEntry(File.entry(name: .string(name), vendor: .string(name)))) == nil)
     }
 

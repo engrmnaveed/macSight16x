@@ -66,7 +66,8 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case repeatedName
     /// A name or vendor is empty, too long, has space at either end or a combining mark at the start, or has a
     /// character that may be drawn as nothing or as something else: a control, format, default-ignorable,
-    /// unassigned, noncharacter, line separator, paragraph separator or private-use character.
+    /// noncharacter, line separator, paragraph separator or private-use character, or one that is newer than
+    /// Unicode 15.0 or not assigned at all.
     case badDisplayText
     /// An entry of kind `app` says it starts sessions, which only agents and bots do.
     case appStartsSessions
