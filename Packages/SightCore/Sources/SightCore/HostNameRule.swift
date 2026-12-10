@@ -23,40 +23,52 @@ enum HostNameRule {
     static let hyphen = UInt8(ascii: "-")
     static let underscore = UInt8(ascii: "_")
 
-    /// The bytes as an observed name, with one final dot dropped and ASCII capitals folded, or `nil`.
-    static func observed(_ bytes: [UInt8]) -> [UInt8]? {
-        var bytes = bytes
+    /// Reads the bytes as an observed name in place, dropping one final dot and folding ASCII capitals, and gives
+    /// whether they are one.
+    static func observed(_ bytes: inout [UInt8]) -> Bool {
         if bytes.last == dot {
             bytes.removeLast()
         }
-        do {
-            try check(&bytes, form: .observed)
-        } catch {
-            return nil
+        guard isObserved(bytes.span) else { return false }
+        for index in bytes.indices where isUpperLetter(bytes[index]) {
+            bytes[index] = folded(bytes[index])
         }
-        return bytes
+        return true
     }
 
-    /// The bytes as a written name, unchanged, or the first rule they break.
-    static func written(_ bytes: [UInt8]) throws(HostNameRefusal) -> [UInt8] {
-        var bytes = bytes
-        try check(&bytes, form: .written)
-        return bytes
+    /// Whether the bytes, with no final dot, follow the observed form. Nothing is copied.
+    static func isObserved(_ bytes: Span<UInt8>) -> Bool {
+        do {
+            try check(bytes, form: .observed)
+        } catch {
+            return false
+        }
+        return true
     }
 
-    /// Checks the bytes against the rule of `form`, folding ASCII capitals in place for the observed form, and throws
-    /// the first rule they break: empty, not ASCII, too long, a final dot, then each label from the left (empty, too
-    /// long, a byte not allowed, a hyphen at an edge), then one label, then a last label that starts with a digit.
-    static func check(_ bytes: inout [UInt8], form: Form) throws(HostNameRefusal) {
+    /// Checks the bytes as a written name, or throws the first rule they break.
+    static func written(_ bytes: [UInt8]) throws(HostNameRefusal) {
+        try check(bytes.span, form: .written)
+    }
+
+    /// Checks the bytes against the rule of `form` and throws the first rule they break: empty, not ASCII, too long, a
+    /// final dot, then each label from the left (empty, too long, a byte not allowed, a hyphen at an edge), then one
+    /// label, then a last label that starts with a digit. It only reads; the observed form's folding is the caller's.
+    static func check(_ bytes: Span<UInt8>, form: Form) throws(HostNameRefusal) {
         guard !bytes.isEmpty else { throw .empty }
-        guard bytes.allSatisfy({ $0 < 0x80 }) else { throw .notASCII }
+        // An observed name gives no reason, so it skips this pass: a byte of 0x80 or above is a byte no label allows.
+        if form == .written {
+            for index in 0 ..< bytes.count where bytes[index] >= 0x80 {
+                throw .notASCII
+            }
+        }
         guard bytes.count <= HostName.maximumBytes else { throw .tooLong }
-        guard bytes.last != dot else { throw .endsWithDot }
+        guard bytes[bytes.count - 1] != dot else { throw .endsWithDot }
         var labels = 0
         var start = 0
         var lastStart = 0
         while start < bytes.count {
-            let end = try checkLabel(&bytes, from: start, form: form)
+            let end = try checkLabel(bytes, from: start, form: form)
             labels += 1
             lastStart = start
             start = end + 1
@@ -67,20 +79,18 @@ enum HostNameRule {
     }
 
     /// Checks the label that starts at `start` and gives the index where it ends: the next dot or the end.
-    private static func checkLabel(_ bytes: inout [UInt8], from start: Int, form: Form) throws(HostNameRefusal) -> Int {
+    @inline(__always)
+    private static func checkLabel(_ bytes: Span<UInt8>, from start: Int, form: Form) throws(HostNameRefusal) -> Int {
         var end = start
         var allowed = true
         while end < bytes.count, bytes[end] != dot {
             let byte = bytes[end]
-            switch form {
-            case .observed:
-                if isLetter(byte) || isDigit(byte) || byte == hyphen || byte == underscore {
-                    bytes[end] = folded(byte)
-                } else {
-                    allowed = false
-                }
-            case .written:
-                allowed = allowed && (isLowerLetter(byte) || isDigit(byte) || byte == hyphen)
+            if isLowerLetter(byte) || isDigit(byte) || byte == hyphen {
+                // Allowed in both forms.
+            } else if form == .observed, isUpperLetter(byte) || byte == underscore {
+                // Allowed in observed names only; the observed form folds a capital once the check is done.
+            } else {
+                allowed = false
             }
             end += 1
         }
@@ -102,12 +112,12 @@ enum HostNameRule {
         (UInt8(ascii: "a") ... UInt8(ascii: "z")).contains(byte)
     }
 
-    static func isLetter(_ byte: UInt8) -> Bool {
-        isLowerLetter(byte) || (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains(byte)
+    static func isUpperLetter(_ byte: UInt8) -> Bool {
+        (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains(byte)
     }
 
     /// The byte with an ASCII capital made lower case, and any other byte as it is.
     static func folded(_ byte: UInt8) -> UInt8 {
-        (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains(byte) ? byte | 0x20 : byte
+        isUpperLetter(byte) ? byte | 0x20 : byte
     }
 }

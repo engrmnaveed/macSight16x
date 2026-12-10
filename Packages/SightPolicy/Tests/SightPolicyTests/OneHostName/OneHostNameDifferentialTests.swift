@@ -23,8 +23,10 @@ struct OneHostNameDifferentialTests {
             let old = FrozenHostName.observe(observed)
             let oldPolicy = FrozenObservedName.observe(observed)
             let name = HostName(observed)
+            let wire = HostName(observedBytes: input.bytes.span)
+            let checked = HostName.isObservedName(input.bytes.span)
             accepted += old == nil ? 0 : 1
-            if old != oldPolicy || name?.bytes != old {
+            if old != oldPolicy || name?.bytes != old || wire?.bytes != old || checked != (old != nil) {
                 problems.add(
                     input,
                     "old \(describe(old)), old policy \(describe(oldPolicy)), new \(describe(name?.bytes))"

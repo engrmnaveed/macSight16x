@@ -27,15 +27,13 @@ struct DNSName: Equatable {
 
     /// The labels joined by dots, without a final dot.
     var dotted: [UInt8] {
-        var text: [UInt8] = []
-        text.reserveCapacity(labels.count)
-        var index = 0
-        while index < labels.count {
-            let size = Int(labels[index])
-            if !text.isEmpty {
-                text.append(Self.dot)
-            }
-            text += labels[index + 1 ..< index + 1 + size]
+        guard let first = labels.first else { return [] }
+        // The labels without the first length byte, with every other length byte made a dot.
+        var text = Array(labels.dropFirst())
+        var index = Int(first)
+        while index < text.count {
+            let size = Int(text[index])
+            text[index] = Self.dot
             index += 1 + size
         }
         return text
@@ -74,7 +72,7 @@ struct DNSName: Equatable {
                 // A dot inside a label would read as two labels once joined, so a name with one is already unusable.
                 if name.isUsable {
                     let dotted = name.dotted
-                    name.isUsable = HostName(observedBytes: dotted.span) != nil
+                    name.isUsable = HostName.isObservedName(dotted.span)
                 }
                 return name
             case 0b00:

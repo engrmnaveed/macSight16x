@@ -45,7 +45,9 @@ public struct HostName: Sendable, Hashable {
         guard !observed.isTruncated else { return nil }
         let text = observed.untrusted.utf8
         // A name and one final dot at most. Checked before the bytes are copied, so a long text costs nothing.
-        guard text.count <= Self.maximumBytes + 1, let bytes = HostNameRule.observed(Array(text)) else { return nil }
+        guard text.count <= Self.maximumBytes + 1 else { return nil }
+        var bytes = Array(text)
+        guard HostNameRule.observed(&bytes) else { return nil }
         self.bytes = bytes
     }
 
@@ -53,13 +55,21 @@ public struct HostName: Sendable, Hashable {
     /// observed rule, as `init(_:)` does, or returns `nil`. A parser bounds what it reads, so there is no cut to check.
     public init?(observedBytes text: Span<UInt8>) {
         guard text.count <= Self.maximumBytes + 1 else { return nil }
-        var copy: [UInt8] = []
-        copy.reserveCapacity(text.count)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(text.count)
         for index in 0 ..< text.count {
-            copy.append(text[index])
+            bytes.append(text[index])
         }
-        guard let bytes = HostNameRule.observed(copy) else { return nil }
+        guard HostNameRule.observed(&bytes) else { return nil }
         self.bytes = bytes
+    }
+
+    /// Whether bytes read from the network follow the observed rule, exactly when `init(observedBytes:)` would make a
+    /// name of them, without making one or copying them: for a parser that only needs to know.
+    public static func isObservedName(_ text: Span<UInt8>) -> Bool {
+        guard text.count <= maximumBytes + 1 else { return false }
+        guard !text.isEmpty, text[text.count - 1] == HostNameRule.dot else { return HostNameRule.isObserved(text) }
+        return HostNameRule.isObserved(text.extracting(0 ..< text.count - 1))
     }
 
     /// Reads a name as a data file or stored policy holds it, by the written rule: lower-case labels of letters,
@@ -67,7 +77,9 @@ public struct HostName: Sendable, Hashable {
     /// not start with a digit. No capital, underscore, wildcard, port or final dot. Internationalized names are held
     /// only as their A-labels (`xn--…`): Unicode is refused, never converted. Throws the first rule the text breaks.
     public init(written text: String) throws(HostNameRefusal) {
-        bytes = try HostNameRule.written(Array(text.utf8))
+        let bytes = Array(text.utf8)
+        try HostNameRule.written(bytes)
+        self.bytes = bytes
     }
 
     /// Reads a name a person typed: ASCII capitals are made lower case and one final dot is dropped, then the name
@@ -77,7 +89,8 @@ public struct HostName: Sendable, Hashable {
         if bytes.count > 1, bytes.last == HostNameRule.dot {
             bytes.removeLast()
         }
-        self.bytes = try HostNameRule.written(bytes)
+        try HostNameRule.written(bytes)
+        self.bytes = bytes
     }
 
     /// Wraps bytes already known to follow the observed rule, such as the last labels of another host name.

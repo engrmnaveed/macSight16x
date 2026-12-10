@@ -110,7 +110,9 @@ struct HostNameFormsTests {
     @Test func `bytes from the wire follow the observed rule, without a cut to check`() {
         func read(_ text: String) -> HostName? {
             let bytes = Array(text.utf8)
-            return HostName(observedBytes: bytes.span)
+            let name = HostName(observedBytes: bytes.span)
+            #expect(HostName.isObservedName(bytes.span) == (name != nil), "\(text)")
+            return name
         }
         #expect(read("API.Example.") == HostName(ObservedString("api.example")))
         #expect(read("_acme-challenge.example") != nil)
