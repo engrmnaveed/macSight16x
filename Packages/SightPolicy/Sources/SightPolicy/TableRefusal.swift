@@ -77,8 +77,14 @@ public enum TableRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     /// A grant that does not end after it starts, lasts longer than `Grant.longest`, or is for a session but names
     /// none.
     case grantNotValid
-    /// A session that lists more enclosing sessions than `TableLimits.sessionsInChain`.
+    /// A session that lists more enclosing sessions than `TableLimits.sessionsInChain`, lists itself or one enclosing
+    /// session twice, or says sessions were left out while listing fewer than `TableLimits.sessionsInChain`.
     case sessionNotValid
+    /// A rule whose entries are not what its destination names: of another kind or number, or with another direction
+    /// or port range.
+    case ruleNotOfItsTarget
+    /// The header says the public suffix list was not known, yet an entry that lets flows through is on a domain.
+    case passingDomainWithSuffixListNotKnown
     /// Two scopes, two rules or two grants with one identifier.
     case repeatedIdentifier(TableSection)
     /// The bytes pass every check, yet encoding what they hold gives other bytes. A backstop: every rule above should

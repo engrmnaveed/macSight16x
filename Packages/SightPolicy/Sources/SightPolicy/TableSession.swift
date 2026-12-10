@@ -7,8 +7,9 @@ import Foundation
 ///
 /// 128 bytes: the session (`TableRoot`, 20 bytes); kind (1 an agent's, 2 a bot's); flags (bit 0: the project is
 /// known; bit 1: the chain of enclosing sessions is complete); how many enclosing sessions are listed (0 to 4); a zero
-/// byte; how many were left out between the outermost and the nearest; 4 zero bytes; the project (zero when not
-/// known); then four slots of enclosing sessions, outermost first, the unused ones zero. Sorted by the session.
+/// byte; how many were left out between the outermost and the nearest, which is 0 unless all four slots are used;
+/// 4 zero bytes; the project (zero when not known); then four slots of enclosing sessions, outermost first, the unused
+/// ones zero, never the session itself and no session twice. Sorted by the session.
 struct TableSession: Hashable {
     let root: TableRoot
     let kind: FlowActor.AgentKind
@@ -68,13 +69,18 @@ struct TableSession: Hashable {
         for slot in 0 ..< count {
             try outer.append(TableRoot.read(reader, at: offset + 48 + slot * 20, section: .sessions))
         }
+        let leftOut = try reader.u32(offset + 24)
+        // Never the session itself or one session twice, and none left out unless the chain is full.
+        guard !outer.contains(root), Set(outer).count == outer.count,
+              leftOut == 0 || count == TableLimits.sessionsInChain
+        else { throw .sessionNotValid }
         let project = try reader.uuid(offset + 32)
-        return try TableSession(
+        return TableSession(
             root: root,
             kind: kind,
             project: flags & projectFlag != 0 ? project : nil,
             outer: outer,
-            leftOut: reader.u32(offset + 24),
+            leftOut: leftOut,
             isComplete: flags & completeFlag != 0
         )
     }

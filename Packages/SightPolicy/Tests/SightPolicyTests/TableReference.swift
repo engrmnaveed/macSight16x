@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightPolicy
+
+/// A plain reading of a decision table from its records alone, and a plain evaluator over it: what a table means,
+/// before the evaluator exists. The evaluator's pull request (M3-02) reuses it as its reference.
+///
+/// Each entry is read back into a `ScopeEntry` and matched by the model's own matching, as its flags say: an entry
+/// that tightens may match unconfirmed, and with bit 4 a name under the entry's domain, or under a class domain,
+/// matches only unconfirmed (policy-engine §8.2). Categories and services match through every class domain and block
+/// of their services, never through a shared domain. The evaluator follows policy-engine §2: pauses, the rules in
+/// table order with floors, live grants, Watch, the scope's lists with floors, Lockdown, and the scope's setting for
+/// something new. It leaves the score out: a scope whose setting is "scored", and an agent with no scope, give Note.
+struct TableReference {
+    let table: DecisionTable
+
+    /// One entry as the model states it, with its verdict and what it may match on.
+    struct Entry {
+        let entry: ScopeEntry
+        let verdict: Verdict
+        let underDomainUnconfirmed: Bool
+    }
+
+    let scopeLists: [[[Entry]]]
+    let ruleEntries: [[Entry]]
+
+    init(_ table: DecisionTable) {
+        self.table = table
+        let lists = TableDecoding.lists(
+            scopes: table.scopes,
+            rules: table.rules,
+            entries: TableDecoding.Entries(
+                names: table.nameEntries,
+                addresses: table.addressEntries,
+                groups: table.groupEntries
+            )
+        )
+        var read = lists.map { Self.entries($0, table) }
+        let scopeCount = table.scopes.count * ScopeList.allCases.count
+        ruleEntries = Array(read[scopeCount...])
+        read.removeLast(read.count - scopeCount)
+        scopeLists = stride(from: 0, to: read.count, by: ScopeList.allCases.count).map {
+            Array(read[$0 ..< $0 + ScopeList.allCases.count])
+        }
+    }
+
+    // MARK: Reading records
+
+    static func text(_ table: DecisionTable, _ place: UInt32) -> String {
+        String(bytes: table.strings[Int(place)].bytes, encoding: .ascii) ?? ""
+    }
+
+    static func domain(_ table: DecisionTable, _ place: UInt32) -> DomainName {
+        try! DomainName(String(bytes: TableString.reversedLabels(table.strings[Int(place)].bytes), encoding: .ascii) ??
+            "")
+    }
+
+    static func actor(_ table: DecisionTable, _ place: UInt32) -> ActorRef {
+        let record = table.actors[Int(place)]
+        return switch record.kind {
+        case .agent: try! .agent(key: AgentKey(rawValue: text(table, record.first)))
+        case .app: try! .app(signature: AppSignature(
+                team: text(table, record.first),
+                signingIdentifier: text(table, record.second)
+            ))
+        case .system: .system
+        }
+    }
+
+    static func root(_ table: DecisionTable, _ root: TableRoot) -> SessionRoot {
+        SessionRoot(
+            process: root.process,
+            agent: AgentKey(rawValue: text(table, table.actors[Int(root.agent)].first)),
+            rule: root.rule
+        )
+    }
+
+    static func range(_ block: TableBlock) -> AddressRange {
+        try! AddressRange(prefix: block.prefix.internetAddress, length: block.length)
+    }
+
+    private static func entries(_ list: TableDecoding.ListEntries, _ table: DecisionTable) -> [Entry] {
+        var all: [Entry] = []
+        for record in list.names {
+            let name = domain(table, record.name)
+            let target: ScopeEntry.Target = record.kind == .domain ? .domain(name) : .host(name)
+            all.append(Entry(
+                entry: entry(target, record.terms),
+                verdict: record.terms.verdict,
+                underDomainUnconfirmed: record.terms.underDomainUnconfirmed
+            ))
+        }
+        for record in list.addresses {
+            all.append(Entry(
+                entry: entry(.range(range(record.block)), record.terms),
+                verdict: record.terms.verdict,
+                underDomainUnconfirmed: record.terms.underDomainUnconfirmed
+            ))
+        }
+        for record in list.groups {
+            let target: ScopeEntry.Target = switch record.kind {
+            case .anywhere: .anywhere
+            case .category: .category(try! CategoryKey(text(table, record.key)))
+            case .service: .service(try! ServiceKey(text(table, record.key)))
+            }
+            all.append(Entry(
+                entry: entry(target, record.terms),
+                verdict: record.terms.verdict,
+                underDomainUnconfirmed: record.terms.underDomainUnconfirmed
+            ))
+        }
+        return all
+    }
+
+    private static func entry(_ target: ScopeEntry.Target, _ terms: TableEntryTerms) -> ScopeEntry {
+        ScopeEntry(target, ports: terms.ports, direction: terms.direction)
+    }
+
+    // MARK: Matching
+
+    /// What a match of one entry rests on, as its record says it may match.
+    func basis(_ item: Entry, _ destination: FlowDestination) -> MatchBasis? {
+        let effect = EntryEffect(item.verdict)
+        guard item.underDomainUnconfirmed else {
+            return item.entry.match(
+                destination,
+                effect: effect,
+                agent: nil,
+                expansion: TableClassExpansion(table: table, form: .all)
+            )
+        }
+        // The name itself, and an address, match as usual; a name under the domain only unconfirmed.
+        let exact: MatchBasis?
+        let under: MatchBasis?
+        switch item.entry.target {
+        case let .domain(name):
+            var host = item.entry
+            host.target = .host(name)
+            exact = host.match(
+                destination,
+                effect: effect,
+                agent: nil,
+                expansion: TableClassExpansion(table: table, form: .all)
+            )
+            under = item.entry.match(
+                destination,
+                effect: effect,
+                agent: nil,
+                expansion: TableClassExpansion(table: table, form: .all)
+            )
+        default:
+            exact = item.entry.match(
+                destination,
+                effect: effect,
+                agent: nil,
+                expansion: TableClassExpansion(table: table, form: .exactDomainsAndBlocks)
+            )
+            under = item.entry.match(
+                destination,
+                effect: effect,
+                agent: nil,
+                expansion: TableClassExpansion(table: table, form: .domainsOnly)
+            )
+        }
+        if exact == .confirmed {
+            return .confirmed
+        }
+        return exact != nil || under != nil ? .unconfirmed : nil
+    }
+
+    /// How a list or a rule's entries may be used for the destination: decides if any match decides, else a floor if
+    /// any is a floor.
+    func use(_ list: [Entry], _ destination: FlowDestination) -> MatchUse? {
+        var found: MatchUse?
+        for item in list {
+            guard let basis = basis(item, destination), let use = MatchUse(verdict: item.verdict, basis: basis) else {
+                continue
+            }
+            if use == .decides {
+                return .decides
+            }
+            found = .floor
+        }
+        return found
+    }
+}
+
+/// The classes of the services an entry for a category or a service stands for, as patterns: every domain that
+/// is not shared, as a domain or as an exact host, and every block unless only domains are asked for.
+struct TableClassExpansion: TargetExpansion {
+    enum Form {
+        case all
+        case exactDomainsAndBlocks
+        case domainsOnly
+    }
+
+    let table: DecisionTable
+    let form: Form
+
+    private func patterns(where test: (TableService) -> Bool) -> [DestinationPattern] {
+        table.classes.compactMap { item in
+            guard test(table.services[Int(item.service)]) else { return nil }
+            switch item.pattern {
+            case let .name(place, shared):
+                guard !shared else { return nil }
+                let name = TableReference.domain(table, place)
+                return form == .exactDomainsAndBlocks ? .host(name) : .domain(name)
+            case let .block(block):
+                return form == .domainsOnly ? nil : .range(TableReference.range(block))
+            }
+        }
+    }
+
+    func patterns(forCategory category: CategoryKey) -> [DestinationPattern] {
+        patterns { TableReference.text(table, $0.category) == category.rawValue }
+    }
+
+    func patterns(forService service: ServiceKey) -> [DestinationPattern] {
+        patterns { TableReference.text(table, $0.key) == service.rawValue }
+    }
+
+    func modelProviderPatterns(forAgent _: AgentKey) -> [DestinationPattern] {
+        []
+    }
+
+    func connectedServicePatterns(forAgent _: AgentKey) -> [DestinationPattern] {
+        []
+    }
+}

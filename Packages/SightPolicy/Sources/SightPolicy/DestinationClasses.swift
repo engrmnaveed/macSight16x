@@ -13,29 +13,7 @@ import SightNet
 public struct DestinationClasses: Sendable, Hashable {
     /// Which knowledge base it was made from: its sequence and the first 8 bytes of its digest. The table's header
     /// carries it, so the filter and the app can tell which one a table was compiled with.
-    public struct Identity: Sendable, Hashable {
-        /// The knowledge base's sequence.
-        public let sequence: UInt64
-
-        /// The first 8 bytes of its digest.
-        public let digestPrefix: [UInt8]
-
-        /// The identity of a knowledge base from its sequence and its digest, or `nil` if the digest has fewer than
-        /// 8 bytes. Only the first 8 are kept.
-        public init?(sequence: UInt64, digest: some Collection<UInt8>) {
-            guard digest.count >= 8 else { return nil }
-            self.sequence = sequence
-            digestPrefix = Array(digest.prefix(8))
-        }
-
-        private init(none _: Void) {
-            sequence = 0
-            digestPrefix = [UInt8](repeating: 0, count: 8)
-        }
-
-        /// No knowledge base: sequence 0 and a digest of zeros, which no file has.
-        public static let none = Identity(none: ())
-    }
+    public typealias Identity = DataIdentity
 
     /// How a service counts in the score (policy-engine §4). The adapter sets these from the service's category.
     public struct Scoring: OptionSet, Sendable, Hashable {

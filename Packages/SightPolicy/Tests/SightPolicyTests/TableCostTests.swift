@@ -14,14 +14,15 @@ import Testing
 ///     SIGHT_MEASURE=policy swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPolicy --filter TableCostTests
 ///
-/// The results are printed; the figures in docs/engineering/policy-engine.md §8.1 come from this test.
+/// The results are printed; the figures in docs/engineering/policy-engine.md §8.5 come from this test.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "policy"))
 struct TableCostTests {
     /// The stated large policy: 64 agents with 5 scopes each (a default and four projects) of 300 entries, a knowledge
     /// base of 300 services with 6 domains each, 1,000 rules, 1,000 grants, and 30,000 known destinations.
     ///
     /// Names come from a vocabulary of 6,000 names shared by the agents, since agents reach many of the same sites;
-    /// known destinations from 20,000 observed names and addresses. Every list starts from the Coding agent preset.
+    /// known destinations from 20,000 observed names, each under a registrable domain of its own, and addresses. Every
+    /// list starts from the Coding agent preset.
     struct Large {
         let policy: Policy
         let classes: DestinationClasses
@@ -144,7 +145,7 @@ struct TableCostTests {
         func known(_ index: Int) -> KnownDestination {
             index.isMultiple(of: 4)
                 ? .address(.ipv6(high: 0x2001_0DB8 << 32 | 1, low: UInt64(index)))
-                : .name(HostName(ObservedString("cdn-\(index % 20000).static.example"))!)
+                : .name(HostName(ObservedString("cdn.site-\(index % 20000).example"))!)
         }
 
         func history() -> DestinationHistory {
@@ -196,6 +197,7 @@ struct TableCostTests {
         }
         decodings.sort()
         #expect(bytes.count <= TableLimits.totalBytes)
+        #expect(!compiled.header.knownShed && !compiled.header.usualUploadsShed)
         #expect(try TableDecoder.decode(bytes) == compiled)
         print("Stated large policy: \(bytes.count) bytes (\(bytes.count * 100 / TableLimits.totalBytes)% of 4 MiB)")
         for section in TableSection.allCases {

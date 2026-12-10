@@ -13,7 +13,7 @@ public enum TableLimits {
     public static let totalBytes = 4 * 1024 * 1024
 
     /// The bytes of the header.
-    public static let headerBytes = 64
+    public static let headerBytes = 80
 
     /// The bytes of one entry of the directory that follows the header.
     public static let directoryEntryBytes = 12
@@ -27,6 +27,6 @@ public enum TableLimits {
     /// The most enclosing sessions a session lists, as `SessionChain.limit`.
     public static let sessionsInChain = 4
 
-    /// The actor index that stands for this Mac as a whole in the `known` section.
+    /// The actor index that stands for this Mac as a whole in the `knownNames` and `knownAddresses` sections.
     public static let wholeMac = UInt32.max
 }

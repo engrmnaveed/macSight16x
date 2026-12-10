@@ -22,7 +22,8 @@ public struct Policy: Sendable, Hashable, Codable {
         public static let none = Paused(actors: [], allAgents: false)
     }
 
-    /// Counts the versions of the policy, so the filter can tell a newer table from an older one.
+    /// Counts the versions of the policy. The decision table carries a generation of its own, which the app raises
+    /// with every table it sends, since a table also changes with sessions and history (policy-engine §8.1).
     public var generation: UInt64
 
     /// The mode.

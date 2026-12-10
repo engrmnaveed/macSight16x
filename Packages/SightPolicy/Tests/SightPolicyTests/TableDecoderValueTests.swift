@@ -47,18 +47,18 @@ struct TableDecoderValueTests {
                 with: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF] + ipv4
             )
         } == .addressNotValid(.grants))
-        let known = try #require((0 ..< patch.section(.known).count).first {
-            patch.u8(patch.record(.known, $0) + 4) == 3 && patch.u8(patch.record(.known, $0) + 5) == 4
+        let known = try #require((0 ..< patch.section(.knownAddresses).count).first {
+            patch.u8(patch.record(.knownAddresses, $0) + 4) == 4
         })
         #expect(Patch.sealed { patch in
-            let start = patch.record(.known, known)
+            let start = patch.record(.knownAddresses, known)
             let ipv4 = Array(patch.bytes[start + 8 ..< start + 12])
-            patch.set8(start + 5, 6)
+            patch.set8(start + 4, 6)
             patch.bytes.replaceSubrange(
                 start + 8 ..< start + 24,
                 with: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF] + ipv4
             )
-        } == .addressNotValid(.known))
+        } == .addressNotValid(.knownAddresses))
     }
 
     @Test func `a port range whose lowest port is above its highest is refused`() throws {
@@ -113,6 +113,98 @@ struct TableDecoderValueTests {
         let system = try #require(patch.actor(kind: 3))
         let systemScope = try #require(patch.scope { patch.u32($0) == UInt32(system) })
         #expect(Patch.sealed { $0.set8($0.record(.scopes, systemScope) + 4, 2) } == .scopeNotValid)
+        // A registry default in every other way, owned by an app or by macOS.
+        for owner in [app, system] {
+            #expect(Patch.sealed { $0.set32($0.record(.scopes, registry), UInt32(owner)) } == .scopeNotValid)
+        }
+    }
+
+    @Test func `a rule whose entries are not what its destination names is refused`() throws {
+        let patch = Patch()
+        func rule(target: TableTarget) throws -> Int {
+            try #require((0 ..< patch.section(.rules).count).first {
+                patch.u8(patch.record(.rules, $0) + 18) == target.rawValue
+            })
+        }
+        // Each target changed to another of the same narrowness, so the rules stay in order.
+        let changes: [(TableTarget, TableTarget)] = [
+            (.address, .host), (.domain, .range), (.range, .domain), (.service, .category),
+            (.ownModelProvider, .connectedServices), (.anywhere, .connectedServices),
+        ]
+        for (from, to) in changes {
+            let place = try rule(target: from)
+            #expect(
+                Patch.sealed { $0.set8($0.record(.rules, place) + 18, to.rawValue) } == .ruleNotOfItsTarget,
+                "\(from) as \(to)"
+            )
+        }
+        // An address rule whose block is shorter than one address.
+        let addressRule = try rule(target: .address)
+        let lists = (0 ..< patch.section(.scopes).count).flatMap { scope in
+            (0 ..< 3).map { patch.entries(scope: scope, list: $0) }
+        }
+        let earlier = (0 ..< addressRule).reduce(lists.reduce(0) { $0 + $1.addresses.count }) {
+            $0 + Int(patch.u32(patch.record(.rules, $1) + 56))
+        }
+        #expect(Patch.sealed { patch in
+            let entry = patch.record(.addressEntries, earlier)
+            patch.set8(entry + 1, 24)
+            patch.set8(entry + 12 + 3, 0)
+        } == .ruleNotOfItsTarget)
+        // The model provider's hosts with two directions.
+        let model = try rule(target: .ownModelProvider)
+        let names = lists.reduce(0) { $0 + $1.names.count }
+            + (0 ..< model).reduce(0) { $0 + Int(patch.u32(patch.record(.rules, $1) + 28)) }
+        try #require(patch.u32(patch.record(.rules, model) + 28) == 2)
+        #expect(Patch.sealed { $0.set8($0.record(.nameEntries, names + 1) + 6, Direction.inbound.tableCode) }
+            == .ruleNotOfItsTarget)
+    }
+
+    @Test func `a session listing itself or one session twice, or some left out with fewer than four, is refused`(
+    )
+        throws
+    {
+        let patch = Patch()
+        func session(pid: Int32) throws -> Int {
+            try #require((0 ..< patch.section(.sessions).count).first {
+                Int32(bitPattern: patch.u32(patch.record(.sessions, $0) + 4)) == pid
+            })
+        }
+        let nested = try patch.record(.sessions, session(pid: 77))
+        #expect(Patch.sealed { patch in
+            patch.bytes.replaceSubrange(nested + 48 ..< nested + 68, with: patch.bytes[nested ..< nested + 20])
+        } == .sessionNotValid)
+        let cut = try patch.record(.sessions, session(pid: 78))
+        try #require(patch.u8(cut + 22) == 2)
+        #expect(Patch.sealed { patch in
+            patch.bytes.replaceSubrange(cut + 68 ..< cut + 88, with: patch.bytes[cut + 48 ..< cut + 68])
+        } == .sessionNotValid)
+        #expect(Patch.sealed { $0.set32(cut + 24, 3) } == .sessionNotValid)
+        // A full chain may say sessions were left out.
+        let full = try patch.record(.sessions, session(pid: 79))
+        #expect(patch.u8(full + 22) == 4 && patch.u32(full + 24) == 2 && patch.refusal == nil)
+        #expect(Patch.sealed { $0.set32(full + 24, 7) } == nil)
+    }
+
+    @Test func `an entry that lets flows through on a domain while the suffix list is not known is refused`() throws {
+        let compiler = PolicyCompiler(
+            registry: TableFixture.registry,
+            classes: TableFixture.classes,
+            suffixes: .notRead
+        )
+        var patch = try Patch(TableEncoder.encode(compiler.compile(TableFixture.policy)))
+        #expect(patch.refusal == nil)
+        let place = try UInt32(#require(patch.place(of: .name, "example.co.uk")))
+        let entry = try #require((0 ..< patch.section(.nameEntries).count).first {
+            patch.u32(patch.record(.nameEntries, $0)) == place
+        })
+        let start = patch.record(.nameEntries, entry)
+        try #require(patch.u8(start + 4) == TableNameEntry.Kind.host.rawValue && patch.u8(start + 5) == 1)
+        // A domain, with bit 4 as a domain takes it while the list is not known.
+        patch.set8(start + 4, TableNameEntry.Kind.domain.rawValue)
+        patch.set8(start + 7, patch.u8(start + 7) | 0x10)
+        patch.seal()
+        #expect(patch.refusal == .passingDomainWithSuffixListNotKnown)
     }
 
     @Test func `a grant that does not end after it starts, lasts over a day or names no session for one is refused`()

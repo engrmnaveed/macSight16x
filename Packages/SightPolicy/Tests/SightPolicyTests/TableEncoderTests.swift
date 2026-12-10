@@ -13,22 +13,25 @@ struct TableEncoderTests {
         let header = TableFixture.table.header
         #expect(Array(patch.bytes[0 ..< 4]) == Array("SGDT".utf8))
         #expect(patch.u16(Layout.version) == 1)
-        #expect(patch.u16(Layout.headerLength) == 64)
+        #expect(patch.u16(Layout.headerLength) == 80)
         #expect(Int(patch.u32(Layout.totalLength)) == patch.bytes.count)
         #expect(patch.u32(Layout.checksum) == Patch.crc32(patch.bytes[16...]))
         #expect(patch.u32(Layout.generation) == 42 && patch.u32(Layout.generation + 4) == 0)
-        #expect(patch.u32(Layout.knowledgeBaseSequence) == 3)
+        #expect(patch.u32(Layout.knowledgeBaseSequence) == 3 && patch.u32(Layout.knowledgeBaseSequence + 4) == 0)
         #expect(Array(patch.bytes[Layout.knowledgeBaseDigest ..< Layout.knowledgeBaseDigest + 8])
             == Array(1 ... 8))
+        #expect(patch.u32(Layout.registrySequence) == 7 && patch.u32(Layout.registrySequence + 4) == 0)
+        #expect(Array(patch.bytes[Layout.registryDigest ..< Layout.registryDigest + 8]) == Array(101 ... 108))
         #expect(patch.u8(Layout.mode) == 2)
         #expect(patch.u8(Layout.agentTimeout) == 2 && patch.u8(Layout.appTimeout) == 1)
         #expect(patch.u8(Layout.flags) == 0)
         #expect(patch.u16(Layout.noteFrom) == 3 && patch.u16(Layout.holdFrom) == 6)
         #expect(patch.u16(Layout.holdTimeout) == 30 && patch.u16(Layout.holdCap) == 60)
-        #expect(patch.u16(Layout.sectionCount) == 14)
+        #expect(patch.u16(Layout.sectionCount) == 15)
         #expect(patch.bytes[Layout.padding ..< Layout.directory].allSatisfy { $0 == 0 })
+        #expect(Layout.directory - Layout.padding == 10)
         #expect(header.version == 1 && header.generation == 42 && header.mode == .guard)
-        #expect(header.knowledgeBase == TableFixture.identity)
+        #expect(header.knowledgeBase == TableFixture.identity && header.registry == TableFixture.registryIdentity)
     }
 
     @Test func `the directory lists every section once, in order, with no gap, ending at the end`() {
@@ -51,6 +54,7 @@ struct TableEncoderTests {
     }
 
     @Test func `the header's flags say all agents are paused and the suffix list was not known`() throws {
+        #expect(TableHeader.knownFlags == 0x0F)
         var policy = TableFixture.policy
         policy.paused.allAgents = true
         let compiler = PolicyCompiler(

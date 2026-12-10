@@ -35,6 +35,27 @@ enum ActorName: Hashable {
         case .system: []
         }
     }
+
+    /// The actor's kind as `TableActor` numbers it.
+    var kindCode: UInt8 {
+        switch self {
+        case .agent: TableActor.Kind.agent.rawValue
+        case .app: TableActor.Kind.app.rawValue
+        case .system: TableActor.Kind.system.rawValue
+        }
+    }
+
+    /// The actor as bytes that order as the table orders actors: its kind, then each of its strings ended by a zero
+    /// byte, which no string holds, so that a string comes before any longer one it starts.
+    var orderBytes: [UInt8] {
+        [kindCode] + strings.flatMap { $0.bytes + [0] }
+    }
+
+    /// Whether this actor comes before another in the table's order: by kind, then by its strings in the pool's
+    /// order, which is the order of their bytes.
+    func precedes(_ other: ActorName) -> Bool {
+        orderBytes.lexicographicallyPrecedes(other.orderBytes)
+    }
 }
 
 /// A session by its agent's bytes, its process and the rule that recognized it.
@@ -159,16 +180,28 @@ struct SessionName {
 }
 
 struct KnownName: Hashable {
+    /// A service's key, or a name as the pool holds it (labels reversed), made once.
     enum Destination: Hashable {
         case service(TableString)
-        case name(HostName)
+        case registrableDomain(TableString)
+        case host(TableString)
         case address(PolicyAddress)
 
         var string: TableString? {
             switch self {
-            case let .service(key): key
-            case let .name(name): TableString(name: name)
+            case let .service(string), let .registrableDomain(string), let .host(string): string
             case .address: nil
+            }
+        }
+
+        /// Where the kind comes in the order history is kept in: services first, then registrable domains, exact
+        /// hosts and addresses, so that what covers the fewest destinations is left out first.
+        var keepRank: Int {
+            switch self {
+            case .service: 0
+            case .registrableDomain: 1
+            case .host: 2
+            case .address: 3
             }
         }
     }
@@ -176,6 +209,53 @@ struct KnownName: Hashable {
     /// `nil` for this Mac as a whole.
     let actor: ActorName?
     let destination: Destination
+
+    /// The section the record goes in.
+    var section: TableSection {
+        if case .address = destination {
+            .knownAddresses
+        } else {
+            .knownNames
+        }
+    }
+
+    /// Where the record comes in the order history is kept in (policy-engine §8.2): by kind, then by actor in the
+    /// table's order with this Mac last, then by value. History is left out from the end of this order. Worked out
+    /// once per record, so that sorting compares bytes and allocates nothing.
+    var keepKey: KeepKey {
+        let value: [UInt8] = switch destination {
+        case let .address(address):
+            [address.family.tableCode] + (0 ..< 16).map { index in
+                let word = index < 8 ? address.high : address.low
+                return UInt8(truncatingIfNeeded: word >> UInt64(56 - 8 * (index % 8)))
+            }
+        default:
+            destination.string.map { [$0.kind.rawValue] + $0.bytes } ?? []
+        }
+        return KeepKey(rank: destination.keepRank, owner: actor?.orderBytes ?? [0xFF], value: value)
+    }
+
+    /// Whether this record is kept before another when history is left out to fit.
+    func keptBefore(_ other: KnownName) -> Bool {
+        keepKey < other.keepKey
+    }
+}
+
+/// The order history is kept in, as bytes compared in turn.
+struct KeepKey: Comparable {
+    let rank: Int
+    let owner: [UInt8]
+    let value: [UInt8]
+
+    static func < (lhs: KeepKey, rhs: KeepKey) -> Bool {
+        if lhs.rank != rhs.rank {
+            return lhs.rank < rhs.rank
+        }
+        if lhs.owner != rhs.owner {
+            return lhs.owner.lexicographicallyPrecedes(rhs.owner)
+        }
+        return lhs.value.lexicographicallyPrecedes(rhs.value)
+    }
 }
 
 // MARK: From the model
@@ -209,8 +289,13 @@ extension GrantName {
 }
 
 extension SessionName {
-    /// The session as the table holds it. The compiler has already refused a chain longer than the table holds or a
-    /// negative count left out.
+    /// The session as the table holds it. The compiler has already refused a chain longer than the table holds, a
+    /// negative count left out, and a chain that lists the session itself or one session twice.
+    ///
+    /// A chain cut short when a process came back to an agent it ran before can say that sessions were left out while
+    /// listing fewer than the most a chain lists (`SessionChain`). The table holds that as a chain that is not
+    /// complete with none left out: the same for the evaluator, which treats both as bounds not fully known, in the
+    /// one form the decoder takes.
     init(_ session: FlowSession) {
         root = RootName(session.root)
         kind = session.kind
@@ -220,30 +305,12 @@ extension SessionName {
             project = nil
         }
         outer = session.chain.sessions.map(RootName.init)
-        leftOut = UInt32(clamping: session.chain.leftOut)
-        isComplete = session.chain.isComplete
-    }
-}
-
-extension KnownName.Destination {
-    init(_ destination: KnownDestination) {
-        switch destination {
-        case let .service(key): self = .service(TableString(kind: .serviceKey, text: key.rawValue))
-        case let .name(name): self = .name(name)
-        case let .address(address): self = .address(PolicyAddress(address))
-        }
-    }
-}
-
-extension TableBuilder {
-    /// Adds what each actor and this Mac have already reached, and each actor's usual upload.
-    mutating func add(_ history: DestinationHistory) {
-        for (actor, destinations) in history.byActor {
-            known.formUnion(destinations.map { KnownName(actor: ActorName(actor), destination: .init($0)) })
-        }
-        known.formUnion(history.onThisMac.map { KnownName(actor: nil, destination: .init($0)) })
-        for (actor, bytes) in history.usualUpload {
-            usualUpload[ActorName(actor)] = bytes
+        if session.chain.leftOut > 0, outer.count < TableLimits.sessionsInChain {
+            leftOut = 0
+            isComplete = false
+        } else {
+            leftOut = UInt32(clamping: session.chain.leftOut)
+            isComplete = session.chain.isComplete
         }
     }
 }

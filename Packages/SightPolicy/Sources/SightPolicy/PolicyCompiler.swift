@@ -10,32 +10,76 @@ import SightNet
 ///
 /// It is pure: no I/O and no clock, and the same inputs give the same table, whatever order the policy lists things
 /// in. It refuses a policy the table cannot hold safely (`CompileRefusal`, policy-engine §8.3); the app then keeps
-/// the last table it sent.
+/// the last table it sent. History never makes it refuse: what does not fit is left out (`HistoryFit`).
 public struct PolicyCompiler: Sendable {
     /// The agent registry: each agent's model hosts, and the scope preset an agent or bot starts with.
     public let registry: AgentRegistry
 
+    /// Which registry file it was read from, as the table's header carries it.
+    public let registryIdentity: DataIdentity
+
     /// The destination knowledge base.
     public let classes: DestinationClasses
 
-    /// The public suffix list, to refuse a domain that is a public suffix.
+    /// The public suffix list: to refuse a domain that is a public suffix, and to find a name's registrable domain.
     public let suffixes: PublicSuffixList
 
     /// Makes a compiler for one registry, knowledge base and suffix list.
-    public init(registry: AgentRegistry, classes: DestinationClasses, suffixes: PublicSuffixList) {
+    public init(
+        registry: AgentRegistry,
+        registryIdentity: DataIdentity,
+        classes: DestinationClasses,
+        suffixes: PublicSuffixList
+    ) {
         self.registry = registry
+        self.registryIdentity = registryIdentity
         self.classes = classes
         self.suffixes = suffixes
     }
 
     /// The decision table for a policy, the sessions the app knows, and what each actor has already reached.
+    ///
+    /// `generation` is the table's: the app raises it with every table it compiles and sends, whatever changed, and
+    /// the filter takes a table only if its generation is higher than that of the one it holds. The compiler never
+    /// makes one up, and the policy's own generation is not it.
     public func compile(
         _ policy: Policy,
+        generation: UInt64,
         sessions: [FlowSession] = [],
         history: DestinationHistory = .none
     ) throws(CompileRefusal) -> DecisionTable {
         try Self.check(policy)
         try Self.check(sessions)
+        var builder = try builder(policy, sessions: sessions)
+        // The policy must fit on its own; history then takes what room is left.
+        let base = builder.measure()
+        try Self.requireFits(base.count, bytes: base.encodedByteCount)
+        let kept = HistoryFit.fit(
+            base: base,
+            known: known(history, policy: policy),
+            usualUpload: usualUpload(history, policy: policy)
+        )
+        builder.known = kept.known
+        builder.usualUpload = kept.usualUpload
+        let table = builder.build(header: TableHeader(
+            generation: generation,
+            knowledgeBase: classes.identity,
+            registry: registryIdentity,
+            mode: policy.mode,
+            settings: policy.settings,
+            allAgentsPaused: policy.paused.allAgents,
+            suffixListNotKnown: suffixes.refusal != nil,
+            knownShed: kept.knownShed,
+            usualUploadsShed: kept.usualUploadsShed
+        ))
+        // History was fitted to the room the measure left, so the table fits; checked again as a backstop.
+        try Self.requireFits(table.count, bytes: table.encodedByteCount)
+        try Self.requireConsistent(table)
+        return table
+    }
+
+    /// Everything but history, by name.
+    private func builder(_ policy: Policy, sessions: [FlowSession]) throws(CompileRefusal) -> TableBuilder {
         var builder = TableBuilder()
         for scope in policy.scopes {
             try builder.scopes.append(scopeName(scope))
@@ -53,22 +97,36 @@ public struct PolicyCompiler: Sendable {
         builder.grants = policy.grants.map(GrantName.init)
         try addClasses(to: &builder)
         builder.sessions = sessions.map(SessionName.init)
-        builder.add(history)
         builder.paused = Set(policy.paused.actors.map(ActorName.init))
+        return builder
+    }
 
-        let table = builder.build(header: TableHeader(
-            generation: policy.generation,
-            knowledgeBase: classes.identity,
-            mode: policy.mode,
-            settings: policy.settings,
-            allAgentsPaused: policy.paused.allAgents,
-            suffixListNotKnown: suffixes.refusal != nil
-        ))
-        for section in TableSection.allCases where table.count(section) > section.maximumCount {
+    /// Refuses a table past a section's cap or past 4 MiB.
+    private static func requireFits(_ count: (TableSection) -> Int, bytes: Int) throws(CompileRefusal) {
+        for section in TableSection.allCases where count(section) > section.maximumCount {
             throw .tooManyRecords(section)
         }
-        guard table.encodedByteCount <= TableLimits.totalBytes else { throw .tooLarge }
-        return table
+        guard bytes <= TableLimits.totalBytes else { throw .tooLarge }
+    }
+
+    /// Refuses a table the decoder would refuse for what its lists mean: a rule whose entries are not what its
+    /// destination names, or an entry that lets flows through on a domain while the suffix list is not known. A
+    /// backstop: the compiler makes every rule's entries from its destination, and holds such an entry as a host.
+    static func requireConsistent(_ table: DecisionTable) throws(CompileRefusal) {
+        let lists = TableDecoding.lists(
+            scopes: table.scopes,
+            rules: table.rules,
+            entries: TableDecoding.Entries(
+                names: table.nameEntries,
+                addresses: table.addressEntries,
+                groups: table.groupEntries
+            )
+        )
+        switch TableDecoding.fault(in: lists, suffixListNotKnown: table.header.suffixListNotKnown) {
+        case .ruleNotOfItsTarget: throw .ruleNotOfItsTarget
+        case .passingDomainWithSuffixListNotKnown: throw .passingDomainWithSuffixListNotKnown
+        case nil: break
+        }
     }
 
     /// Refuses repeated identifiers, two scopes for one actor and project, and a project scope with no agent.
@@ -90,14 +148,17 @@ public struct PolicyCompiler: Sendable {
         let project: ProjectID?
     }
 
-    /// Refuses a session listed twice and a chain the table cannot hold.
+    /// Refuses a session listed twice, and a chain the table cannot hold or that is not of its form: more enclosing
+    /// sessions than a chain lists, a negative count left out, the session itself, or one session twice.
     private static func check(_ sessions: [FlowSession]) throws(CompileRefusal) {
         var roots: Set<RootName> = []
         for session in sessions {
-            guard roots.insert(RootName(session.root)).inserted else { throw .sessionListedTwice }
-            guard session.chain.sessions.count <= TableLimits.sessionsInChain, session.chain.leftOut >= 0 else {
-                throw .sessionChainNotValid
-            }
+            let root = RootName(session.root)
+            guard roots.insert(root).inserted else { throw .sessionListedTwice }
+            let outer = session.chain.sessions.map(RootName.init)
+            guard outer.count <= TableLimits.sessionsInChain, session.chain.leftOut >= 0,
+                  !outer.contains(root), Set(outer).count == outer.count
+            else { throw .sessionChainNotValid }
         }
     }
 
@@ -163,35 +224,53 @@ public struct PolicyCompiler: Sendable {
     }
 
     /// The entries one list or rule compiles to. A category, a service and anywhere stay one entry each; the agent's
-    /// own model provider becomes its registry hosts; connected services become nothing yet.
+    /// own model provider becomes its registry hosts; connected services become nothing yet. While the suffix list is
+    /// not known, a domain entry and a category or service entry say that a name under their domains matches them
+    /// only unconfirmed (bit 4, policy-engine §8.2).
     private func entries(
         _ list: [ScopeEntry],
         verdict: Verdict,
         agent: AgentKey?
     ) throws(CompileRefusal) -> [EntryName] {
+        let listNotKnown = suffixes.refusal != nil
         var compiled: [EntryName] = []
         for entry in list {
-            let terms = TableEntryTerms(verdict: verdict, direction: entry.direction, ports: entry.ports)
+            let terms = TableEntryTerms(
+                verdict: verdict,
+                direction: entry.direction,
+                ports: entry.ports,
+                underDomainUnconfirmed: false
+            )
             let targets: [EntryName.Target] = switch EntryForm(entry.target) {
             case let .domain(name): try [.name(name.host, domainKind(name, verdict: verdict))]
             case let .other(target): [target]
             case .modelProvider: (agent.map(modelHosts) ?? []).map { .name($0.host, .host) }
             case .nothing: []
             }
-            compiled += targets.map { EntryName(target: $0, terms: terms) }
+            compiled += targets.map { target in
+                let underDomain = switch target {
+                case let .name(_, kind): listNotKnown && kind == .domain
+                case .block: false
+                case let .group(kind, _): listNotKnown && kind != .anywhere
+                }
+                return EntryName(target: target, terms: terms.withUnderDomainUnconfirmed(underDomain))
+            }
         }
         return compiled
     }
 
-    /// How a domain entry is held: as a domain, refusing one that is a public suffix under either section of the
-    /// list; but when the suffix list is not known and the entry lets flows through, as an exact host, since nothing
-    /// shows that the domain is not a public suffix. An entry that notes, holds or stops stays a domain: it can only
-    /// cover more than it should, never less.
+    /// How a domain entry is held. A domain that is a public suffix under either section of the list is refused,
+    /// except in an entry that stops (a Never entry, a Stop rule), where it covers the suffix and every name under it.
+    /// When the suffix list is not known nothing shows that a domain is not a public suffix: an entry that lets flows
+    /// through is held as an exact host, and one that notes, holds or stops stays a domain, which a name under it
+    /// then matches only unconfirmed.
     private func domainKind(_ name: DomainName, verdict: Verdict) throws(CompileRefusal) -> TableNameEntry.Kind {
         switch suffixes.registrableDomain(of: name.host, in: .icannAndPrivate) {
-        case .notKnown: EntryEffect(verdict) == .loosens ? .host : .domain
-        case .domain: .domain
-        case .none: throw .domainIsPublicSuffix
+        case .notKnown: return EntryEffect(verdict) == .loosens ? .host : .domain
+        case .domain: return .domain
+        case .none:
+            guard verdict == .stop else { throw .domainIsPublicSuffix }
+            return .domain
         }
     }
 
@@ -201,6 +280,61 @@ public struct PolicyCompiler: Sendable {
         let key = Array(agent.rawValue.utf8)
         let entry = registry.entries.first { Array($0.key.rawValue.utf8) == key }
         return entry?.modelHosts.compactMap { try? DomainName($0.untrusted) } ?? []
+    }
+}
+
+// MARK: History
+
+extension PolicyCompiler {
+    /// The actors whose flows can be scored, so whose history the table holds (policy-engine §4, §8.2): agents and
+    /// bots, macOS, and any actor the person gave a scope. An app with no scope passes without a score, so what it
+    /// reached is never read and is not kept.
+    private static func scored(_ policy: Policy) -> (ActorRef) -> Bool {
+        let withScope = Set(policy.scopes.map { ActorName($0.owner) })
+        return { actor in
+            switch actor.kind {
+            case .agent, .system: true
+            case .app: withScope.contains(ActorName(actor))
+            }
+        }
+    }
+
+    /// What each scored actor and this Mac have already reached, as the table holds it: services, registrable
+    /// domains and addresses, and an exact host only for a name with no registrable domain or while the suffix list
+    /// is not known.
+    private func known(_ history: DestinationHistory, policy: Policy) -> Set<KnownName> {
+        let isScored = Self.scored(policy)
+        var known: Set<KnownName> = []
+        for (actor, destinations) in history.byActor where isScored(actor) {
+            let name = ActorName(actor)
+            known.formUnion(destinations.map { KnownName(actor: name, destination: destination($0)) })
+        }
+        known.formUnion(history.onThisMac.map { KnownName(actor: nil, destination: destination($0)) })
+        return known
+    }
+
+    /// The usual upload of each scored actor.
+    private func usualUpload(_ history: DestinationHistory, policy: Policy) -> [ActorName: UInt64] {
+        let isScored = Self.scored(policy)
+        var uploads: [ActorName: UInt64] = [:]
+        for (actor, bytes) in history.usualUpload where isScored(actor) {
+            uploads[ActorName(actor)] = bytes
+        }
+        return uploads
+    }
+
+    /// One destination as the table keeps it: a name as its registrable domain under both sections of the suffix
+    /// list, so that a customer's name under a hosting suffix (`example.github.io`) is its own.
+    private func destination(_ known: KnownDestination) -> KnownName.Destination {
+        switch known {
+        case let .service(key): .service(TableString(kind: .serviceKey, text: key.rawValue))
+        case let .name(name):
+            switch suffixes.registrableDomain(of: name, in: .icannAndPrivate) {
+            case let .domain(domain): .registrableDomain(TableString(name: domain))
+            case .none, .notKnown: .host(TableString(name: name))
+            }
+        case let .address(address): .address(PolicyAddress(address))
+        }
     }
 }
 

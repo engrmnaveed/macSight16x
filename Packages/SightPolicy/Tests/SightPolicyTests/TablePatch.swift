@@ -14,19 +14,21 @@ enum Layout {
     static let generation = 16
     static let knowledgeBaseSequence = 24
     static let knowledgeBaseDigest = 32
-    static let mode = 40
-    static let agentTimeout = 41
-    static let appTimeout = 42
-    static let flags = 43
-    static let noteFrom = 44
-    static let holdFrom = 46
-    static let holdTimeout = 48
-    static let holdCap = 50
-    static let sectionCount = 52
-    static let padding = 54
-    static let directory = 64
+    static let registrySequence = 40
+    static let registryDigest = 48
+    static let mode = 56
+    static let agentTimeout = 57
+    static let appTimeout = 58
+    static let flags = 59
+    static let noteFrom = 60
+    static let holdFrom = 62
+    static let holdTimeout = 64
+    static let holdCap = 66
+    static let sectionCount = 68
+    static let padding = 70
+    static let directory = 80
     static let directoryEntry = 12
-    static let firstSection = 64 + 14 * 12
+    static let firstSection = 80 + 15 * 12
 
     /// The directory entry of a section.
     static func entry(_ section: TableSection) -> Int {

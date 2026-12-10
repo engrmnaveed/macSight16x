@@ -60,8 +60,8 @@ struct TableDecoderTests {
     }
 
     @Test func `the header must list this version's sections`() {
-        #expect(Patch.sealed { $0.set16(Layout.sectionCount, 13) } == .sectionCountWrong)
-        #expect(Patch.sealed { $0.set16(Layout.sectionCount, 15) } == .sectionCountWrong)
+        #expect(Patch.sealed { $0.set16(Layout.sectionCount, 14) } == .sectionCountWrong)
+        #expect(Patch.sealed { $0.set16(Layout.sectionCount, 16) } == .sectionCountWrong)
     }
 
     @Test func `an unknown mode, timeout verdict or header flag is refused`() {
@@ -69,7 +69,8 @@ struct TableDecoderTests {
         #expect(Patch.sealed { $0.set8(Layout.mode, 4) } == .headerValueUnknown)
         #expect(Patch.sealed { $0.set8(Layout.agentTimeout, 3) } == .headerValueUnknown)
         #expect(Patch.sealed { $0.set8(Layout.appTimeout, 0) } == .headerValueUnknown)
-        #expect(Patch.sealed { $0.set8(Layout.flags, 4) } == .headerValueUnknown)
+        #expect(Patch.sealed { $0.set8(Layout.flags, 0x10) } == .headerValueUnknown)
+        #expect(Patch.sealed { $0.set8(Layout.flags, 0x80) } == .headerValueUnknown)
     }
 
     @Test func `a byte the header leaves unused must be zero`() {
