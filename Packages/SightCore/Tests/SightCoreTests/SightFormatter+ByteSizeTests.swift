@@ -120,8 +120,8 @@ struct SightFormatterByteSizeTests {
 
     private static let gigabyte: Int64 = 1_073_741_824
 
-    /// Installed memory on real Macs, in binary units as macOS shows it. One decimal under 10,
-    /// as for every size.
+    /// Memory sizes of real Macs in binary units, as any amount of memory reads: one decimal under
+    /// 10, as for every size. The Mac's installed memory reads whole (`installedMemory(_:)`).
     @Test(arguments: [
         (8, "8.0 GB"),
         (16, "16 GB"),
@@ -131,8 +131,49 @@ struct SightFormatterByteSizeTests {
         (128, "128 GB"),
         (512, "512 GB"),
     ] as [(Int64, String)])
-    func `installed memory`(gigabytes: Int64, expected: String) {
+    func `memory sizes of real Macs`(gigabytes: Int64, expected: String) {
         #expect(Fixture.usEnglish.memorySize(gigabytes * Self.gigabyte) == expected)
+    }
+
+    /// The Mac's installed memory is a whole number of gigabytes, as macOS shows it: an 8 GB Mac
+    /// reads "8 GB", not "8.0 GB" (decision #32, copy guide §7). Halves round up.
+    @Test(arguments: [
+        (8 * gigabyte, "8 GB"),
+        (16 * gigabyte, "16 GB"),
+        (24 * gigabyte, "24 GB"),
+        (192 * gigabyte, "192 GB"),
+        (1536 * gigabyte, "1,536 GB"),
+        (gigabyte, "1 GB"),
+        (gigabyte / 2, "1 GB"), // half a gigabyte rounds up
+        (gigabyte * 13 / 2, "7 GB"), // 6.5 GB
+        (gigabyte * 6 + gigabyte / 4, "6 GB"),
+    ] as [(Int64, String)])
+    func `installed memory reads whole gigabytes`(bytes: Int64, expected: String) {
+        #expect(Fixture.usEnglish.installedMemory(bytes) == expected)
+    }
+
+    /// Under half a gigabyte, no whole number of gigabytes says it: it reads as any memory size.
+    @Test func `installed memory under half a gigabyte reads as a memory size`() {
+        let formatter = Fixture.usEnglish
+        #expect(formatter.installedMemory(536_870_911) == formatter.memorySize(536_870_911))
+        #expect(formatter.installedMemory(0) == "0 bytes")
+    }
+
+    @Test(arguments: [-1, -Self.gigabyte, Int64.min] as [Int64])
+    func `negative installed memory shows the placeholder`(bytes: Int64) {
+        #expect(Fixture.usEnglish.installedMemory(bytes) == SightFormatter.placeholder)
+        #expect(Fixture.usEnglish.installedMemoryQuantity(bytes) == nil)
+    }
+
+    @Test func `installed memory splits into number and unit, and reads in words`() throws {
+        let formatter = Fixture.usEnglish
+        let quantity = try #require(formatter.installedMemoryQuantity(24 * Self.gigabyte))
+        #expect(quantity.number == "24")
+        #expect(quantity.unit == "GB")
+        #expect(quantity.spokenText == "24 gigabytes")
+        #expect(quantity.text == formatter.installedMemory(24 * Self.gigabyte))
+        #expect(Fixture.formatter("de_DE").installedMemory(1536 * Self.gigabyte) == "1.536 GB")
+        #expect(formatter.installedMemory(Int64.max) == "8,589,934,592 GB")
     }
 
     /// The same 24 GB of memory reads 26 GB in the decimal units used for storage and network.
