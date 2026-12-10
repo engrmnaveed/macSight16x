@@ -6,6 +6,7 @@
 # This spec needs no Apple developer account. The app is signed to run locally,
 # has no entitlements, and the targets that need Apple-granted capabilities
 # (network filter, Endpoint Security, helper) are added in later milestones.
+# How a build is signed is in Config/Signing.xcconfig, not in this file.
 
 name: Sight
 
@@ -44,12 +45,15 @@ settings:
     GCC_TREAT_WARNINGS_AS_ERRORS: true
     ENABLE_USER_SCRIPT_SANDBOXING: true
 
-    # No team and no provisioning profile: builds are signed to run locally.
-    # Developer ID signing is configured by the maintainers' release setup (M6).
-    CODE_SIGN_STYLE: Manual
-    CODE_SIGN_IDENTITY: "-"
-    DEVELOPMENT_TEAM: ""
-    PROVISIONING_PROFILE_SPECIFIER: ""
+    # Signing is not set here: a project setting would override the configuration file named below.
+
+# How every target is signed. With no Config/Signing.local.xcconfig, or without SIGHT_SIGN=YES on the command line,
+# builds are signed to run locally: no team and no provisioning profile. No team, certificate or profile name is
+# written in the repository (Scripts/check-signing-material). Developer ID signing is configured by the maintainers'
+# release setup (M6).
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
 
 packages:
   SightCore:
