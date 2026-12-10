@@ -140,6 +140,14 @@ struct TableDecoderRecordTests {
         let lastUpload = patch.section(.usualUpload).count - 1
         #expect(Patch.sealed { $0.set32($0.record(.usualUpload, lastUpload), 0xFFFF) }
             == .referenceNotValid(.usualUpload))
+        // A key of another kind: a category entry that names an agent's key, a service whose category is a
+        // service's key. Every kind of key passes the same byte rule, so only the kind tells them apart.
+        try #require(never.groups.count == 1)
+        #expect(Patch.sealed { $0.set32($0.record(.groupEntries, never.groups.lowerBound), UInt32(agentKey)) }
+            == .referenceNotValid(.groupEntries))
+        let serviceKey = try #require(patch.place(of: .serviceKey, "example-docs"))
+        #expect(Patch.sealed { $0.set32($0.record(.services, 0) + 4, UInt32(serviceKey)) }
+            == .referenceNotValid(.services))
     }
 
     @Test func `an actor no record refers to is refused`() throws {
