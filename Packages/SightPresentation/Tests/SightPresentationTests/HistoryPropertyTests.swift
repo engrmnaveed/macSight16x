@@ -7,23 +7,26 @@ import SightUI
 import SightVitals
 import Testing
 
-/// The rules a chart's history keeps, over seeded random stores and tails at every range (`RandomHistory`): a point is
-/// never dated after now; an unknown is never shown as a value; a line is never joined across a stretch in which
-/// nothing was known, nor held across one; and, the review's two checks that found its blocking cases, no break covers
-/// a known reading and no reading is lost with nothing said. With them: "Recorded since" is never later than the first
-/// reading, the caption says "the last hour" only when the sampler holds it, and the order of the inputs changes
-/// nothing.
+/// The rules a chart's history keeps, over seeded random charts of one or two lines at every range
+/// (`RandomHistory`): a point is never dated after now; an unknown is never shown as a value; a line is never joined
+/// across a stretch in which nothing was known, nor held across one; and, the review's two checks that found its
+/// blocking cases, no break covers a known reading and no reading is lost with nothing said. With them: "Recorded
+/// since" is never later than the first reading, the caption says "the last hour" only when the sampler holds it, and
+/// the order of the inputs changes nothing. The second check added: a known bucket of the store's is drawn where the
+/// sampler cannot speak for it, no point is drawn before "since" or inside a break, a source not read for twice its
+/// slowest interval ends in a break, and a line the sampler covers at 1 h is the same whatever the store gave.
 struct HistoryPropertyTests {
-    /// Worlds per range.
+    /// Charts per range.
     static let worlds: UInt64 = 300
 
     @Test(arguments: ChartRange.allCases)
     func `the rules hold for random histories`(range: ChartRange) {
         for seed in 0 ..< Self.worlds {
             var random = SplitMix64(seed: seed &* 7919 &+ UInt64(range.duration))
-            let world = RandomHistory(range: range, random: &random)
-            let problems = world.problems()
-            #expect(problems.isEmpty, "seed \(seed) (\(world.kind)): \(problems.prefix(3).joined(separator: "; "))")
+            for line in RandomHistory.chart(range: range, random: &random) {
+                let problems = line.problems()
+                #expect(problems.isEmpty, "seed \(seed) (\(line.kind)): \(problems.prefix(3).joined(separator: "; "))")
+            }
         }
     }
 }
