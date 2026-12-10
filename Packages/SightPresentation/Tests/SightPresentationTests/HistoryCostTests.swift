@@ -96,7 +96,9 @@ struct HistoryCostTests {
         for second in 0 ..< 3600 {
             let time = start.addingTimeInterval(Double(second))
             if second % 1200 == 600 {
-                gaps.append(ObservationGap(from: time, to: time.addingTimeInterval(5), reason: .sourceFailed))
+                if let gap = ObservationGap(from: time, to: time.addingTimeInterval(5), reason: .sourceFailed) {
+                    gaps.append(gap)
+                }
             }
             if second % 1200 >= 600, second % 1200 < 605 {
                 continue
