@@ -144,6 +144,18 @@ struct BurstGrouperPropertyTests {
         for fact in difference {
             reached.differingFacts[fact, default: 0] += 1
         }
+        let calls = byCalls.all
+        let sorted = batch.all
+        if let (one, two) = zip(calls, sorted).first(where: { $0 != $1 }) {
+            let seals = "first differing seal: in calls \(seal(one)), in a batch \(seal(two))"
+            reached.differingFacts[seals, default: 0] += 1
+        }
         return nil
+    }
+
+    /// A seal's reason, and whether its time is before the burst's last activity, for a summary.
+    static func seal(_ burst: Burst) -> String {
+        guard let seal = burst.seal else { return "none" }
+        return "\(seal.reason)" + (seal.time < burst.lastActivity ? " before its last activity" : "")
     }
 }
