@@ -32,8 +32,14 @@ public struct SessionMember: Sendable, Hashable, Codable {
 
 public extension SessionMember.Role {
     /// The role of a process in `session`, from what the recognizer said about it: it runs the agent exactly when the
-    /// match names the session's agent, whichever kind of rule found it.
+    /// match names the session's agent, whichever kind of rule found it. The keys are compared byte for byte, as a
+    /// session root compares them: Swift's `==` on text calls canonically equivalent keys equal, and a key that only
+    /// reads like the session's agent must not keep its session open.
     init(match: AgentMatch?, in session: SessionRoot) {
-        self = match?.agent == session.agent ? .runsTheAgent : .runsSomethingElse
+        guard let match, match.agent.rawValue.utf8.elementsEqual(session.agent.rawValue.utf8) else {
+            self = .runsSomethingElse
+            return
+        }
+        self = .runsTheAgent
     }
 }
