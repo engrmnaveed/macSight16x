@@ -2,7 +2,7 @@
 
 How 16x Sight will decide what happens to a connection. Requirements: SCP-1 to SCP-14. The design goal is a firewall that almost never asks, and that can always say why.
 
-The policy model and the matching of one entry against one destination (§3, §3.1) are built in `SightPolicy` (M3-01). The rest is the planned design, and the scoring values in §4 are starting points to be tuned.
+The policy model and the matching of one entry against one destination (§3, §3.1), and the compiler and the decision table it makes (§8), are built in `SightPolicy` (M3-01). The rest is the planned design, and the scoring values in §4 are starting points to be tuned.
 
 ## 1. Inputs and outputs
 
@@ -67,7 +67,9 @@ As built (`Preset` in `SightPolicy`; `PresetTests` holds a copy of this table):
 - "The services it is connected to" is an entry that matches nothing until something says which services those are.
 - Custom starts with no entries, and the score decides until the person sets something else.
 
-Categories come from the destination knowledge base (`destinations.json`). A category entry in a scope means "any service the knowledge base places in that category", so the scope stays short and updates as the knowledge base grows. The compiled decision table expands categories to domains.
+Categories come from the destination knowledge base (`destinations.json`). A category entry in a scope means "any service the knowledge base places in that category", so the scope stays short and updates as the knowledge base grows. The compiled decision table holds the knowledge base's domains and blocks once, each with its service and category, and a category entry is matched through them (§8.2).
+
+An agent or bot with no default scope of its own starts on its registry entry's preset (`defaultScope`, actors-and-agents §3). An entry of kind `app` never gets one: an app has no scope unless the person gives it one.
 
 **Learning.** In Watch mode the app records which destinations each agent uses per project. When the person turns Guard on, each agent gets the Coding agent preset plus its learned destinations, shown for confirmation in one screen. Nothing learned is added silently after that.
 
@@ -81,8 +83,8 @@ How one entry is compared with one destination. A scope's lists, a rule's destin
 - **What an entry on a name does, and does not, cover.** It covers a program that asks for that name. A program that never names its destination, or hides the name among others, is not matched by any entry on a name, whether the entry stops, holds, notes or allows: it meets only the address entries and what the scope does with anything new. So where a scope lets new destinations through, a Never entry on a name does not stop a program that avoids the name. Sight never claims otherwise.
 - **Names in the policy** (`DomainName`, which holds a `HostName` in the written form) are canonical A-labels, made only by a parser: lower-case letters, digits and inner hyphens; labels of 1 to 63 bytes; at least two labels; at most 253 bytes; a last label that does not start with a digit; no wildcard, port or final dot. From typed text, ASCII letters are folded and one final dot is dropped first. Unicode is refused, never converted, so a Punycode look-alike is simply another name.
 - **Domains and hosts.** A domain entry matches a name that equals it or ends with a dot followed by it. A host entry matches only an equal name. Bytes are compared from the end, without allocating; Swift's `String ==`, which treats the Kelvin sign as the letter K, is never used. So `evilcode.example`, `code.example.evil.example` and `code.exampl` miss `code.example`, `Code.Example.` hits it, and `code.example..` is no name.
-- **Categories, services and the agent's own model provider** stand for domains, hosts and blocks: from the knowledge base, and from the registry's `modelHosts` as exact hosts. The compiler (M3-01 part 2, not built yet) will expand them, a category or a service only through the knowledge base's `scopeDomains(in:)` and `scopeDomains(of:)` (destinations.md §6.4): the services' own domains, never a shared domain, and nothing while the public suffix list is not checked. A key the knowledge base does not know expands to nothing.
-- **What the compiler will refuse**, because the model does not: a public suffix as a domain (`co.uk`), two rules or two scopes with one identifier, and two scopes for one actor and project.
+- **Categories, services and the agent's own model provider** stand for domains, hosts and blocks: from the knowledge base, and from the registry's `modelHosts` as exact hosts. The compiler turns the model provider into host entries, and keeps a category or a service as one entry that is matched through the knowledge base's domains and blocks in the table (§8.2). What feeds the compiler from the knowledge base takes a category's or a service's domains only through `scopeDomains(in:)` and `scopeDomains(of:)` (destinations.md §6.4): the services' own domains, never a shared domain, and nothing while the public suffix list is not checked. A key the knowledge base does not know matches nothing.
+- **What the compiler refuses**, because the model does not (§8.3): a public suffix as a domain (`co.uk`, and `github.io` from the list's private section), two scopes, rules or grants with one identifier, two scopes for one actor and project, and a project scope whose owner is not an agent.
 - **Addresses.** Families must match, and the first bits up to the block's length must be equal; `/0` covers its whole family. A block's bits past its length must be zero. An IPv4-mapped IPv6 address (`::ffff:0:0/96`) is compared as its IPv4 address, and a block inside `::ffff:0:0/96` is held as the IPv4 block it maps.
 - **NAT64.** For an entry that notes, holds or stops, an address in the well-known NAT64 prefix `64:ff9b::/96` also matches, unconfirmed, by the IPv4 address it carries: so a Never entry for an IPv4 address cannot be reached through NAT64 on an IPv6-only network, and a Note rule on an IPv4 block notes the NAT64 form too. The limits, in full:
   - An entry that lets a flow through (May reach, a rule that passes, a grant) never reads the IPv4 address inside.
@@ -163,19 +165,88 @@ Constraints:
 
 ## 8. The decision table
 
-What the app sends to the filter. Compact, versioned, self-contained.
+What the app sends to the filter: the policy compiled with the knowledge base, the registry, the sessions the app knows and what each actor has already reached, in fixed-size records the filter reads without the app. Built in `SightPolicy` (M3-01 part 2): `PolicyCompiler` makes a `DecisionTable`, `TableEncoder` writes its bytes and `TableDecoder` reads them back. The evaluator (M3-02) reads the table, never the policy. The table stays on the Mac (`../decisions.md` #50).
 
-- Header: version, mode, thresholds, timeout defaults.
-- Actor scopes: for each scope ID, sorted arrays of allowed, ask and never patterns (exact hosts, domain suffixes, address ranges, ports), and the on-new setting.
-- Rules: the person's explicit rules in precedence order.
-- Grants: time-boxed, with expiry.
-- Destination classes: domain suffix → category bits needed for scoring (the subset of the knowledge base the filter needs).
-- Paused actor keys.
-- What each actor has already reached (`known`) and each actor's usual upload (`usualUpload`), for the signals that need history. The filter keeps no history and does no I/O at flow start, so the app compiles them into the table, which stays on the Mac (`../decisions.md` #50).
+### 8.1 The encoded form, version 1
 
-Planned (#50): the table is at most 4 MiB, and its format version 1 is fixed when the compiler (M3-01 b) merges, and a later change is a new version.
+Numbers are little-endian. Addresses and an identifier's 16 bytes are written most significant byte first, as on the network; an IPv4 address takes the first 4 of its 16 bytes and the rest are zero. Version 1 was fixed when M3-01 part 2 merged: a later change is a new version, and the filter reads only its own (#50 h).
 
-The evaluator is a pure function `(table, flowKey, signals) → (verdict, reasonCode, ruleID)`. It lives in `SightPolicy`, has no I/O, and is the single most heavily tested function in the product.
+- **Header, 64 bytes:** the mark `SGDT`; the version (1); the header's length (64); the table's length; a CRC-32 (IEEE, reflected, as zlib computes it) of every byte after that field; the policy's generation; the knowledge base's sequence and the first 8 bytes of its digest; the mode (1 Watch, 2 Guard, 3 Lockdown); what a timed-out hold becomes for agents and bots, and for apps (1 Pass, 2 Stop); flags (bit 0, all agents paused; bit 1, the public suffix list was not known, §8.2); the Note and Hold thresholds; the hold timeout and its cap in seconds; the number of sections (14); zeros.
+- **Directory:** 14 entries of 12 bytes, one per section in order: its number, its record size, where it starts and how many records it holds. The sections follow it in this order, with no gap:
+
+| # | Section | Record | At most | One record |
+|---|---|---|---|---|
+| 1 | strings | 1 byte | 1 MiB | The pool: each name and key once, as its kind, its length (1 to 255) and its bytes, sorted by kind and then by bytes. A name is held with its labels reversed (`example.code.api`) |
+| 2 | actors | 12 | 1,024 | An agent by its key; an app by its team and signing identifier together, never one alone; macOS |
+| 3 | services | 28 | 2,048 | A service's key and category, its scoring bits (moves data out; lowers the score) and up to 4 port ranges it uses besides 80 and 443 |
+| 4 | classes | 28 | 65,536 | One domain (marked if shared) or block of the knowledge base, and its service |
+| 5 | scopes | 76 | 4,096 | Owner, project or none, whether it is the registry's default, what it does with something new, the preset, the identifier, and how many entries each list has |
+| 6 | nameEntries | 12 | 131,072 | A domain or a host |
+| 7 | addressEntries | 28 | 131,072 | A block; one address is a block of its full length |
+| 8 | groupEntries | 12 | 131,072 | Anywhere, a category or a service |
+| 9 | rules | 64 | 4,096 | Identifier, subject (a session, an agent in a project, an actor, everyone), verdict, what the destination named, and how many entries it has |
+| 10 | grants | 80 | 4,096 | Identifier, subject (a session or an actor), kind, one host or address, issue and expiry |
+| 11 | sessions | 128 | 1,024 | A session the app knows: agent or bot, its project if known, up to 4 enclosing sessions, how many were left out, and whether the chain is complete |
+| 12 | known | 24 | 65,536 | A service, a name or an address that an actor, or this Mac as a whole, has already reached |
+| 13 | usualUpload | 16 | 1,024 | An actor's usual upload, in bytes |
+| 14 | paused | 4 | 1,024 | An actor paused one by one |
+
+- **At most 4 MiB in all.** The filter holds two tables while it swaps one for the other, so the limit bounds both its memory and the time a table takes to read.
+- **Entries follow their owners.** Every entry carries the verdict of its list or rule, its direction, its ports, and flags. The entries of the three lists of each scope (Never, Always ask, May reach), scope by scope, come first, then each rule's in the order rules are applied (§2: subject, destination, the stricter verdict, then the identifier's bytes). A scope or a rule holds only its counts, so the counts must add up to each entry section exactly.
+- **One order, one form.** Every section, and every list's entries, is in strictly ascending order of the record's fields, so the same record never appears twice. Zero never names a kind, and padding and fields a kind does not use are zero. A record refers to a string, an actor or a service by its place in its section. The same policy therefore always gives the same bytes: nothing depends on a hash seed, a clock or the order the policy lists things in. The record layouts are stated beside their types in `SightPolicy` (`TableActor`, `TableService`, `TableScope`, `TableEntries`, `TableRule`, `TableGrant`, `TableSession`, `TableHistory`), and `Tests/Fixtures/decision-table-v1.hex` holds a whole table as the test fixes it, byte for byte.
+
+### 8.2 What the table says
+
+- **What each entry may match on** is written out. Bits 1 to 3 of an entry's flags are set together for an entry that notes, holds or stops, and clear for one that passes: a name the program claimed, the IPv4 address read out of a NAT64 address, and a remote address, port or direction that is not known may match it, unconfirmed (§2, §3.1). The decoder refuses an entry whose flags are not what its verdict says. The evaluator applies `MatchUse`.
+- **Categories and services are compiled once, into the `services` and `classes` sections**, not into each scope. A category entry is one record, and it matches a name that is, or is under, a domain of a service in that category, and an address in one of their blocks: exactly what `TargetExpansion` gives the model, every domain and block of every service in the category. A service entry works the same way for one service. A shared domain names its service but never widens a scope: no category or service entry matches through one. Expanding each category into each scope would not fit: in the stated large policy (§8.5) the Coding agent preset alone would put about 600 domains into each of 320 scopes, past the cap on entries.
+- **The classes give the knowledge base's answer.** A name's longest class domain is the service the knowledge base's own lookup gives, shared or not (a property test over random knowledge bases); scoring reads the service's scoring bits and ports there.
+- **The agent's own model provider** compiles to its registry's model hosts as host entries; no registry entry has model hosts yet (settle them, M2-17, before Guard applies a scope to an agent). "The services it is connected to" compiles to nothing.
+- **Registry defaults.** An agent or bot the registry names that has no default scope in the policy gets its registry preset (`defaultScope`) as a scope marked as the registry's, with an identifier of zeros. An entry of kind `app` never does: an app has no scope unless the person gives it one.
+- **Sessions** are pushed by the app, so the filter knows a session's project (actors-and-agents §4, `../decisions.md` #60) and the sessions it was started inside. A session whose chain is not complete, or had sessions left out, has bounds that are not fully known: the evaluator treats it as the stricter case (M3-02).
+- **History.** `known` holds, per actor and for this Mac, the services, names (the registrable domain, or the exact host until the knowledge base's lookup is in) and addresses already reached (ruling L8); `usualUpload` holds each actor's usual upload. The signals' pull request (M3-02) decides how a flow is looked up in them.
+- **The suffix list not known.** If the public suffix list was refused or not read when the table was compiled, no domain can be shown not to be a public suffix. Then nothing is refused for it, the header's bit 1 is set, and every domain entry that lets a flow through (May reach, a rule that passes) is compiled as an exact host; one that notes, holds or stops stays a domain, which can only cover more. While the bit is set, the evaluator matches a category or service entry that lets a flow through to a class domain only as an exact host, and no score is lowered through a class. So a list that is not known never passes as "not a suffix", and never loosens a verdict.
+
+### 8.3 What the compiler refuses
+
+`PolicyCompiler` refuses, with a `CompileRefusal` that carries nothing of the names it was given, and the app keeps the last table it sent:
+
+- **A public suffix as a domain**, in any domain entry of a scope or a rule, whatever its verdict, and among a service's domains: under both sections of the list, so `co.uk` and `github.io` are both refused (destinations.md §1.1, §3). A domain entry covers every name under it, and a private-section suffix is where a company's customers each get a name of their own. An exact host on a suffix covers only itself and is accepted. A shared domain may be a private-section suffix, which is what shared domains are for, but not an ICANN-section one. A single label never gets this far: `DomainName` refuses it.
+- **Two scopes, two rules or two grants with one identifier.**
+- **Two scopes for one actor and project**, two default scopes included, and **a scope for a project whose owner is not an agent**: only an agent's sessions have a project.
+- **A session listed twice**, and **a chain the table cannot hold**: more than 4 enclosing sessions, or a negative count left out.
+- **The knowledge base**, where `DestinationClasses` is made: two services with one key; a domain or block listed twice, in one service or in two; a service with no domain, shared domain or block; more than 4 port ranges; more than 2,048 services.
+- **Anything past a section's cap, or past 4 MiB in all.**
+
+Settings with a Note threshold above the Hold threshold, a zero hold time, or a timeout above its cap cannot reach the compiler: `PolicySettings` refuses them where it is made (M3-01), and the decoder refuses them again in a table. Bounds on the thresholds themselves come with the signals (§4).
+
+### 8.4 How the filter reads it
+
+`TableDecoder` reads the bytes as hostile, in the discipline of the strict reader for data files, and every check comes before the data it guards is read:
+
+1. **The size,** at most 4 MiB, before anything is copied.
+2. **The header:** the mark; the version, exactly 1 (an older or newer one is refused); the lengths; the checksum; every value (known codes and flags, zeros, settings that `PolicySettings` accepts).
+3. **The directory, in full:** each section once and in order, with this version's record size, a count under its cap, a start right where the section before it ends, and an end inside the table, all in overflow-checked arithmetic; the last section ends the table. Only then is anything allocated, and never more than a section's count.
+4. **The records:** known codes and flags, zero padding, every reference in range and of the right kind, every string by its kind's rule (a name by the host-name rule again; in the written form where an entry, a grant or a class names it), blocks, ports and grants by the model's own rules, every section and list in strictly ascending order, the entry counts adding up, each entry of its list's verdict, every string, actor and service used, and identifiers once each.
+5. **Last,** encoding what was read must give the input bytes again.
+
+It reads through a bounds-checked reader over the bytes, with no pointer and no recursion, and nothing it is given can make it trap. A refusal is a `TableRefusal` that names the rule and carries nothing from the bytes, and the filter keeps its last good table (M3-15). The tests cut a valid table at every length, flip a bit at every byte (and again with the checksum made right), feed random bytes, and make random changes with the checksum made right, with `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` for a longer run; nothing traps, and whatever is read encodes back to exactly its bytes. Each refusal has its own case.
+
+### 8.5 Measured
+
+The stated large policy: 64 agents with 5 scopes each (a default and four projects) of 300 entries, every list starting from the Coding agent preset, names drawn from 6,000 shared among the agents; a knowledge base of 300 services with 6 domains each; 1,000 rules; 1,000 grants; 30,000 known destinations. Measured on 10 December 2026 on one Mac (Apple silicon, release build, other work running), four runs of `TableCostTests` (`SIGHT_MEASURE=policy`, release build with `-enable-testing`):
+
+| Measure | Measured |
+|---|---|
+| Encoded size | 3,071,446 bytes, 73 per cent of 4 MiB (strings 578 KB, name entries 790 KB, address entries 678 KB, known 720 KB) |
+| Compiling | 111 to 118 ms |
+| Encoding | 7.6 to 7.7 ms |
+| Decoding, every check and the re-encoding included | median of 11: 33.8 to 34.6 ms; 33.4 ms at fastest, 36.9 ms at slowest |
+
+The plan had estimated 1.3 MB; the difference is mostly the 16-byte address field of every address entry and the `known` section. The limit still leaves a quarter free, and a policy that does not fit is refused, never cut.
+
+### 8.6 The evaluator
+
+The evaluator (M3-02) is a pure function of the table, the flow key, the signals and the moment it is asked: `(table, flowKey, signals, now) → decision`. It lives in `SightPolicy`, has no I/O, and is the single most heavily tested function in the product.
 
 ## 9. Review queue
 
