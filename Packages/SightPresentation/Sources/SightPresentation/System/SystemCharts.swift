@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightUI
+import SightVitals
+
+/// Every line's chart over System's range, the store's last answer for each, and which state of the history handle
+/// that answer came from (docs/engineering/views.md §10).
+struct SystemCharts: Sendable {
+    /// How old the charts may grow before a wakeup works them out again: under a minute, so a note is never older
+    /// than a minute while the sampler wakes every second.
+    static let age: TimeInterval = 59
+
+    /// Each line's chart.
+    private(set) var charts: [SystemLine: SystemChart] = [:]
+
+    /// The store's last answer for each line.
+    private(set) var stored: [SystemLine: StoredHistory] = [:]
+
+    /// The history handle's generation the answer came from, or `nil` before the first.
+    private(set) var generation: Int?
+
+    /// Whether the charts must be worked out again now: never yet, for another range, for another state of the
+    /// history handle, or `age` or more since the last time.
+    func areDue(range: ChartRange, now: Date, generation: Int) -> Bool {
+        charts.isEmpty || generation != self.generation || charts.values.contains { chart in
+            chart.range != range || now.timeIntervalSince(chart.workedOutAt) >= Self.age
+        }
+    }
+
+    /// Every chart worked out from the sampler's tails and, unless the tails cover the range, the store: not asked
+    /// while it opens (nothing can be said to be missing yet), unavailable when closed. Returns them and whether the
+    /// store was read.
+    static func workedOut(
+        _ readings: SystemReadings,
+        tails: SystemTails,
+        history: VitalsHistoryHandle
+    ) async -> (charts: SystemCharts, readStore: Bool) {
+        let (state, generation) = history.current
+        var lineTails: [SystemLine: HistoryTail] = [:]
+        for line in SystemLine.allCases where readings.capabilities[line.source]?.isAvailable == true {
+            lineTails[line] = readings.line(line, tails: tails, from: nil).tail
+        }
+        var next = SystemCharts()
+        next.generation = generation
+        next.stored = Dictionary(uniqueKeysWithValues: SystemLine.allCases.map { ($0, StoredHistory.notRead) })
+        var readStore = false
+        if let request = HistorySeries.request(
+            for: readings.range,
+            now: readings.now,
+            tails: Array(lineTails.values)
+        ) {
+            switch state {
+            case .opening:
+                break
+            case .closed:
+                for line in lineTails.keys {
+                    next.stored[line] = .unavailable
+                }
+            case let .open(store):
+                readStore = true
+                let lines = Array(lineTails.keys)
+                let answer = await HistorySeries.read(request, of: lines.map(\.metric), from: store)
+                for line in lines {
+                    next.stored[line] = answer[line.metric] ?? .readFailed
+                }
+            }
+        }
+        for line in SystemLine.allCases {
+            next.charts[line] = SystemChart(
+                range: readings.range,
+                now: readings.now,
+                unit: line.unit,
+                stored: next.stored[line] ?? .notRead,
+                tail: lineTails[line] ?? .empty
+            )
+        }
+        return (next, readStore)
+    }
+
+    /// These charts with each one worked out before its tail held any reading worked out again, from the store's last
+    /// answer, once one has come: where its record begins has changed.
+    func reworkingStale(_ readings: SystemReadings, tails: SystemTails) -> SystemCharts {
+        var next = self
+        for (line, chart) in charts {
+            let tail = readings.line(line, tails: tails, from: nil).tail
+            guard chart.isStale(for: readings.range, tail: tail, at: readings.now) else { continue }
+            next.charts[line] = SystemChart(
+                range: readings.range,
+                now: readings.now,
+                unit: line.unit,
+                stored: stored[line] ?? .notRead,
+                tail: tail
+            )
+        }
+        return next
+    }
+
+    /// Each line as the view takes it: the value now from the sampler, the series its chart draws now, its note.
+    func lines(_ readings: SystemReadings, tails: SystemTails) -> [SystemLine: SystemMetricLine] {
+        var lines: [SystemLine: SystemMetricLine] = [:]
+        for line in SystemLine.allCases {
+            guard let chart = charts[line] else { continue }
+            let (recent, tail) = readings.line(line, tails: tails, from: chart.anchor)
+            lines[line] = SystemMetricLine(
+                now: recent,
+                history: chart.series(tail: tail, unit: line.unit, now: readings.now),
+                note: chart.worked.note
+            )
+        }
+        return lines
+    }
+}
