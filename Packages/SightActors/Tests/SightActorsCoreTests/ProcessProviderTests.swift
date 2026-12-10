@@ -9,9 +9,10 @@ import Testing
 /// The protocol has to fit three shapes of provider. None of these observes anything: each stands in for a
 /// shape, to show that it conforms under strict concurrency and delivers events.
 struct ProcessProviderTests {
-    /// The person's process, a sleep after the pass that last saw it, and the pass that found it gone.
+    /// An opening with the person's process, a sleep after the pass that last saw it, and the pass that found it gone.
     static let script: [ProcessEvent] = [
         .appeared(Sample.ownProcess),
+        .resynchronized,
         .gap(ObservationGap(
             from: Sample.ownProcess.lastSeen,
             to: Sample.seen.addingTimeInterval(90),
@@ -25,7 +26,7 @@ struct ProcessProviderTests {
     }
 
     @Test func `an actor that scans on a timer can be a provider`() async {
-        let scanner = ScannerShaped(passes: [[Self.script[0]], Array(Self.script[1...])])
+        let scanner = ScannerShaped(passes: [Array(Self.script[0 ... 1]), Array(Self.script[2...])])
         #expect(await collect(from: scanner.events()) == Self.script)
         #expect(await scanner.capabilities() == .sampling)
     }

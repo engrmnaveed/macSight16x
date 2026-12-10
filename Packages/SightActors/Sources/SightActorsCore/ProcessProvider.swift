@@ -14,8 +14,9 @@ import SightCore
 /// when the provider object starts and shared by both seams of one object, plus the time elapsed since then on
 /// `ContinuousClock`, the monotonic clock that counts through sleep (on this platform the clock store.md §7 names, so
 /// stream time and store time advance together). It never reads the wall clock again, so a wall clock set back or
-/// forward does not move a stream; the store maps stream time to its own (M2-07). Outside a resync, the moments a
-/// stream reports never go back. An `appeared` or `changed` reports its record's `lastSeen`, an `exited` its exit
+/// forward does not move a stream; the store maps stream time to its own (M2-07). Outside an opening and a resync, the
+/// moments a stream reports never go back. An `appeared` or `changed` reports its record's `lastSeen`, an `exited` its
+/// exit
 /// time, and a gap its start and then its end. A process's start time, in its `ProcessKey`, is the kernel's
 /// wall-clock value: it identifies the process and is never compared with stream time.
 ///
@@ -28,11 +29,16 @@ import SightCore
 /// provider with exact times (`interval` is `nil`) has no looks after its opening: events that share a moment are
 /// not ordered by ancestry.
 ///
-/// **The opening.** A stream starts with `appeared` for every process the provider holds as running, each with the
-/// `firstSeen` it was first given. In an opening, as in a look and in a resync, a process is never listed before an
-/// ancestor that is also listed; for a provider that looks at intervals the opening is its latest completed look, sent
-/// at once and not held for the next look, and carries that look's one time. For one with exact times it carries the
-/// moment the subscription began. A subscriber that joins late gets no earlier history.
+/// **The opening.** A stream starts with `appeared` for everything the provider holds open (a record waiting over
+/// the limit is not open), each as it stands: with the `firstSeen` it was first given and its own last sighting. An
+/// opening, like a resync, restates what is known, and ends with the same marker, `resynchronized`. A record the
+/// latest completed look read carries that look's time; one it did not read (its key could not be read, a list cut at
+/// its cap left it out, or its process's sockets were not read whole) keeps its older sighting. A provider with exact
+/// times gives each record its own last sighting. For a provider that looks at intervals the opening is its latest
+/// completed look, sent at once and not held for the next look. An opening lists a process after every ancestor of it
+/// that it also lists, whatever their moments: ancestor order, not time order. Every event after the marker reports a
+/// moment no earlier than the latest the opening carried. "One moment" is a rule for a look, never for an opening or
+/// a resync. A subscriber that joins late gets no earlier history; the store holds that (M2-07).
 ///
 /// **One life per key.** A process is reported `appeared`, then `changed` each time a fact other than `lastSeen`
 /// changes and never only to say it is still running, then `exited` once, with its final record. Nothing is reported

@@ -32,7 +32,7 @@ struct DemoConnectionProviderTests {
 
         let open = Day.scenario.connections.filter { $0.end == nil }
         #expect(!open.isEmpty)
-        #expect(events == open.map { .appeared($0) })
+        #expect(events == open.map { .appeared($0) } + [.resynchronized])
     }
 
     @Test func `after what is open, nothing is reported until the caller moves the clock`() async {
@@ -47,7 +47,7 @@ struct DemoConnectionProviderTests {
         for _ in 0 ..< 100 {
             await Task.yield()
         }
-        #expect(collector.events.count <= openAtStart.count)
+        #expect(collector.events.count <= openAtStart.count + 1)
 
         clock.advance(to: Day.at(9, 13))
         clock.finish()
@@ -56,7 +56,8 @@ struct DemoConnectionProviderTests {
         let opening = events.prefix(openAtStart.count)
         #expect(opening.compactMap(\.record).map(\.id) == openAtStart.map(\.id))
         #expect(opening.allSatisfy { $0.isAppeared })
-        let later = events.dropFirst(openAtStart.count)
+        #expect(events[openAtStart.count] == .resynchronized)
+        let later = events.dropFirst(openAtStart.count + 1)
         #expect(!later.isEmpty)
         #expect(later.allSatisfy { $0.time > start && $0.time <= Day.at(9, 13) })
     }
@@ -67,7 +68,8 @@ struct DemoConnectionProviderTests {
         #expect(times == times.sorted())
         // Each connection appears, then is reported once more: at its end, with its final record and counts, or
         // when its counts arrive while it is still open at "now". No update comes before an end.
-        #expect(events.count == Day.scenario.connections.count * 2)
+        #expect(events.first == .resynchronized)
+        #expect(events.count == Day.scenario.connections.count * 2 + 1)
         #expect(events.contains { $0.isUpdated })
     }
 
@@ -84,7 +86,10 @@ struct DemoConnectionProviderTests {
             case let .ended(connection):
                 #expect(state[connection.id]?.end == nil)
                 state[connection.id] = connection
-            case .gap, .resynchronized:
+            case .resynchronized:
+                // The opening's marker: at midnight nothing is open yet.
+                #expect(state.isEmpty)
+            case .gap:
                 Issue.record("The sample day has no gaps, and no subscriber falls behind")
             }
         }
@@ -115,6 +120,18 @@ struct DemoConnectionProviderTests {
         }
     }
 
+    @Test func `the marker is all a stream gained: what is open, the marker, then each later change`() async {
+        for start in [Day.scenario.dayStart, Day.at(9, 0), Day.at(9, 40, 7), Day.now] {
+            let clock = DemoClock(start: start)
+            let stream = DemoConnectionProvider(scenario: Day.scenario, clock: clock).events()
+            clock.advance(to: Day.now)
+            clock.finish()
+            let records = Day.scenario.connectionsOpen(at: start)
+            let changes = Day.scenario.connectionChanges.filter { $0.time > start }.map(\.event)
+            #expect(await collect(stream) == records + [.resynchronized] + changes)
+        }
+    }
+
     @Test func `a stream that starts at any moment of the day keeps the stream contract`() {
         let scenario = Day.scenario
         let moments = Set(scenario.connectionChanges.map(\.time)).flatMap { time in
@@ -122,8 +139,9 @@ struct DemoConnectionProviderTests {
         } + [scenario.dayStart, scenario.now]
         #expect(moments.count > 1000)
         for start in moments {
-            // What a stream made at `start` reports, without the clock: what is open, then each later change.
-            let events = scenario.connectionsOpen(at: start)
+            // What a stream made at `start` reports, without the clock: what is open and the marker, then each later
+            // change.
+            let events = scenario.connectionsOpen(at: start) + [.resynchronized]
                 + scenario.connectionChanges.filter { $0.time > start }.map(\.event)
             #expect(ConnectionStreamAudit.violations(in: events, capabilities: .demo).isEmpty, "from \(start)")
         }
@@ -189,7 +207,7 @@ struct DemoConnectionProviderTests {
         let later = await Self.wholeDay(DemoScenario(now: Day.now.addingTimeInterval(shift)))
         let earlier = await Self.wholeDay()
         #expect(later.count == earlier.count)
-        for (moved, original) in zip(later, earlier) {
+        for (moved, original) in zip(later, earlier) where moved != .resynchronized {
             #expect(moved.time.timeIntervalSince(original.time) == shift)
         }
     }

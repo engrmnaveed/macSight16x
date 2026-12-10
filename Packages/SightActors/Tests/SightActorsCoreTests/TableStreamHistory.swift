@@ -39,6 +39,8 @@ struct TableStreamHistory {
         for _ in 0 ..< 3 + random.below(4) {
             start(at: now)
         }
+        // The opening ends with its marker.
+        events.append(.resynchronized)
         for _ in 0 ..< 150 {
             step()
         }

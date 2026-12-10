@@ -6,37 +6,30 @@ import SightCore
 import SightNet
 
 public extension SamplingState {
-    /// The opening of a new process stream: `appeared` for every running process the stream has reported, as it
-    /// stands after the latest completed look. Empty before the first: a subscription begins at a look.
+    /// The opening of a new process stream, which like a resync restates what is known and ends with the
+    /// `resynchronized` marker: `appeared` for every running process the stream has reported (one waiting over the
+    /// limit is not open), as it stands after the latest completed look. Before the first look it is the marker alone,
+    /// and that look's events follow it.
     ///
-    /// Each record keeps the `firstSeen` it was first given and carries its last sighting, which is the latest look's
-    /// moment for every process that look read. One it could not read (its pid was listed but its key could not be
-    /// read, or a list cut at its cap left it out) keeps an earlier sighting and so comes first, even before an
-    /// ancestor of it that carries the later moment: the contract has no rule for that yet (architecture §16.8).
-    /// Among records that share a moment, ancestors come first.
+    /// Each record keeps the `firstSeen` it was first given and its own last sighting: the latest look's moment for a
+    /// process that look read, an older one for a process it could not read (its key could not be read, or a list cut
+    /// at its cap left it out). A process comes after every ancestor of it the opening also lists, whatever their
+    /// moments: ancestor order, not time order.
     func processOpening() -> [ProcessEvent] {
-        guard lastCompletedLook != nil else { return [] }
         let byAncestry = AncestorOrder.ordered(runningProcesses.map { .appeared($0) }) { [table, running] key in
             (running[key] ?? table.process(key))?.parent.knownKey
         }
-        return byAncestry.enumerated().sorted { lhs, rhs in
-            let (left, right) = (lhs.element.moment, rhs.element.moment)
-            return left != right ? left < right : lhs.offset < rhs.offset
-        }.map(\.element)
+        return byAncestry + [.resynchronized]
     }
 
-    /// The opening of a new connection stream: `appeared` for every open connection the stream has reported, as it
-    /// stands after the latest completed look, in the order they were reported. Empty before the first look.
+    /// The opening of a new connection stream, ended by the `resynchronized` marker: `appeared` for every open
+    /// connection the stream has reported (one waiting over the limit is not open), as it stands after the latest
+    /// completed look, in the order they were reported. Before the first look it is the marker alone.
     ///
-    /// Each carries its last sighting: the latest look's moment, or an earlier one for a connection of a process that
-    /// look could not read, which so comes first.
+    /// Each carries its own last sighting: the latest look's moment, or an older one for a connection the latest look
+    /// did not read.
     func connectionOpening() -> [ConnectionEvent] {
-        guard lastCompletedLook != nil else { return [] }
-        return open.values.sorted { lhs, rhs in
-            lhs.record.lastSeen != rhs.record.lastSeen
-                ? lhs.record.lastSeen < rhs.record.lastSeen
-                : lhs.sequence < rhs.sequence
-        }.map { .appeared($0.record) }
+        open.values.sorted { $0.sequence < $1.sequence }.map { .appeared($0.record) } + [.resynchronized]
     }
 
     /// What the connection provider can tell now: its table, with the interval in force and the counts of the latest
@@ -61,17 +54,5 @@ public extension SamplingState {
         capabilities.interval = interval
         capabilities.processesOverLimit = latestCounts.map { .known($0.processesOverLimit) } ?? .unknown(.notReported)
         return capabilities
-    }
-}
-
-private extension ProcessEvent {
-    /// The moment the event reports.
-    var moment: Date {
-        switch self {
-        case let .appeared(process), let .changed(process): process.lastSeen
-        case let .exited(process): process.exit?.time ?? process.lastSeen
-        case let .gap(gap): gap.from
-        case .resynchronized: .distantPast
-        }
     }
 }

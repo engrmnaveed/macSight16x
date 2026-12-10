@@ -4,8 +4,9 @@ import SightNet
 
 /// Connections from the sample day, reported as a provider reports what it sees, on a clock the caller moves.
 ///
-/// Each stream starts with every connection open at the clock's time, then reports each later change once
-/// the clock reaches it. It never observes anything; what it holds or stops is sample data.
+/// Each stream starts with an opening, every connection open at the clock's time ended by the `resynchronized`
+/// marker, then reports each later change once the clock reaches it. It never observes anything; what it holds or stops
+/// is sample data.
 public struct DemoConnectionProvider: ConnectionProvider {
     private let scenario: DemoScenario
     private let clock: DemoClock
@@ -25,7 +26,7 @@ public struct DemoConnectionProvider: ConnectionProvider {
     public func events() -> AsyncStream<ConnectionEvent> {
         let start = clock.now
         return DemoReplay.stream(
-            opening: scenario.connectionsOpen(at: start),
+            opening: scenario.connectionsOpen(at: start) + [.resynchronized],
             changes: scenario.connectionChanges.filter { $0.time > start },
             clock: clock
         )

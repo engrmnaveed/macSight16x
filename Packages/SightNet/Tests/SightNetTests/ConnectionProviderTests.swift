@@ -9,9 +9,10 @@ import Testing
 /// The protocol has to fit three shapes of provider. None of these observes anything: each stands in for a
 /// shape, to show that it conforms under strict concurrency and delivers events.
 struct ConnectionProviderTests {
-    /// A sampled connection, a sleep after the look that last saw it, and the look that found it gone.
+    /// An opening with a sampled connection, a sleep after the look that last saw it, and the look that found it gone.
     static let script: [ConnectionEvent] = [
         .appeared(Sample.sampled),
+        .resynchronized,
         .gap(ObservationGap(
             from: Sample.sampled.lastSeen,
             to: Sample.seen.addingTimeInterval(90),
@@ -25,7 +26,7 @@ struct ConnectionProviderTests {
     }
 
     @Test func `an actor that looks on a timer can be a provider`() async {
-        let sampler = SamplerShaped(looks: [[Self.script[0]], [], Array(Self.script[1...])])
+        let sampler = SamplerShaped(looks: [Array(Self.script[0 ... 1]), [], Array(Self.script[2...])])
         #expect(await collect(from: sampler.events()) == Self.script)
         #expect(await sampler.capabilities().interval == .seconds(5))
         #expect(await sampler.capabilities().canEnforce == false)
