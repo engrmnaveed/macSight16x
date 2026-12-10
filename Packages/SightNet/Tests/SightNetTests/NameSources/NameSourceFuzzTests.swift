@@ -93,6 +93,50 @@ struct NameSourceFuzzTests {
     }
 }
 
+extension NameSourceFuzzTests {
+    /// The same inputs as the test above, each read by a caller that waits each time for the count: from the first
+    /// byte, and from two random cuts.
+    @Test func `random and changed hellos ask for a byte or more, and a caller waiting for it never passes a hello`() {
+        let run = FuzzRun(defaultCount: Self.tlsDefaultCount)
+        var tally = FuzzTally()
+        var callers = 0
+        var mostReadings = 0
+        var readings = 0
+        let clock = ContinuousClock()
+        let took = clock.measure {
+            for index in 0 ..< run.count {
+                let seed = run.firstSeed &+ UInt64(index)
+                var random = FuzzRandom(state: seed)
+                let input = TLSFuzzInput.make(using: &random)
+                let whole = readHello(input.bytes)
+                tally.count(whole.comesFromWholeMessage ? "from a whole message" : "not", mutated: false, depth: 0)
+                let cuts = [1] + (0 ..< 2).map { _ in random.below(input.bytes.count + 1) }
+                for cut in cuts {
+                    let caller = TLSFuzzInput.countProblem(input.bytes, from: cut, whole: whole)
+                    callers += 1
+                    readings += caller.readings
+                    if cut == 1 {
+                        mostReadings = max(mostReadings, caller.readings)
+                    }
+                    if let problem = caller.problem {
+                        tally.problem("seed \(seed): \(problem)")
+                    }
+                }
+            }
+        }
+        print("""
+        ClientHello counts: \(run.count) inputs from seed \(run.firstSeed) in \(took); \(callers) callers read \
+        \(readings) times in all, at most \(mostReadings) times from the first byte
+        Outcomes: \(tally.outcomes.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        """)
+
+        #expect(tally.problems.isEmpty, "\(tally.problemCount) problems, the first: \(tally.problems)")
+        if run.count >= Self.tlsDefaultCount {
+            #expect(tally.outcomes["from a whole message", default: 0] > run.count / 4)
+        }
+    }
+}
+
 /// The seed and count of one run, from the environment or the defaults.
 struct FuzzRun {
     let firstSeed: UInt64
