@@ -186,7 +186,38 @@ struct MeterQuantizerTests {
         #expect(levels == [2, 2, 3, 2, 3])
     }
 
+    /// A stretch with no network value clears the row's damping, as it does the others': the next value shows at once.
+    @Test func `after a stretch with no network value the next value shows at once`() {
+        var quantizer = MeterQuantizer()
+        quantizer.recordNetworkHour(
+            received: Fix.series([(Fix.at(-60), 1_000_000)]),
+            sent: Fix.series([(Fix.at(-60), 0)]),
+            now: Fix.start
+        )
+        let reads: [Double?] = [25000, nil, 33000]
+        let levels = reads.enumerated().map { second, rate in
+            quantizer.picture(for: Fix.readings(at: Fix.at(second), received: rate, sent: 0)).rows[2]
+        }
+        // 33 KB/s is just past the boundary at 31.6 KB/s: kept at two cells after 25 KB/s, but shown at once as three
+        // after a read with no value.
+        #expect(levels == [2, 0, 3])
+    }
+
     // MARK: - The network peak
+
+    /// The rates the meter reads live go into the peak, as the hour at start does: a burst sets the scale for the
+    /// hour after it.
+    @Test func `a live burst sets the peak for the hour after it`() {
+        var quantizer = MeterQuantizer()
+        let level = { (seconds: Int, rate: Double) in
+            quantizer.picture(for: Fix.readings(at: Fix.at(seconds), received: rate, sent: 0)).rows[2]
+        }
+        #expect(level(0, 10_000_000) == 4)
+        // 50 KB/s against the burst's 10 MB/s: 4 · ln 50 ÷ ln 10,000 is 1.7, two cells. Without the burst it would be
+        // measured against the 100 KB/s floor and fill the row.
+        #expect(level(120, 50000) == 2)
+        #expect(level(3600 + 120, 50000) == 4)
+    }
 
     @Test func `the peak is filled from the hour at start`() {
         var quantizer = MeterQuantizer()

@@ -43,6 +43,12 @@ struct MeterBoundariesTests {
         #expect(MeterBoundaries.networkLevel(rate: 9_000_000, peak: 1_000_000) == 4)
     }
 
+    /// A share that is not a number is no value: memory lights nothing for it, as CPU does.
+    @Test func `a memory share that is not a number is no cells`() {
+        #expect(MeterBoundaries.memoryLevel(share: .nan) == 0)
+        #expect(MeterBoundaries.memoryLevel(share: -.nan) == 0)
+    }
+
     @Test func `a position below the scale or not a number is no cells`() {
         #expect(MeterBoundaries.networkLevel(position: -.infinity) == 0)
         #expect(MeterBoundaries.networkLevel(position: .nan) == 0)

@@ -41,6 +41,8 @@ public enum MeterGlyph {
                 width: cell.rect.width,
                 height: cell.rect.height
             )
+            // Black is a template image's ink: the menu bar keeps only each pixel's coverage and gives it its own
+            // color, so the gray level is never seen.
             context.setFillColor(gray: 0, alpha: cell.isLit ? litOpacity : unlit)
             context.fill(rect)
         }

@@ -28,9 +28,11 @@ enum MeterBoundaries {
         level(ofPosition: share)
     }
 
-    /// Memory at normal pressure, or before pressure is known: one cell below half, two from half.
+    /// Memory at normal pressure, or before pressure is known: one cell below half, two from half. A share that is not
+    /// a number is no value, so no cells.
     static func memoryLevel(share: Double) -> Int {
-        share < memoryHalf ? 1 : 2
+        guard !share.isNaN else { return 0 }
+        return share < memoryHalf ? 1 : 2
     }
 
     /// Where a rate sits on the network row's scale: ln(rate ÷ 1 KB/s) ÷ ln(peak ÷ 1 KB/s), with the peak at least

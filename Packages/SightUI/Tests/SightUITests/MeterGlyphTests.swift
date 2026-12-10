@@ -33,6 +33,14 @@ struct MeterGlyphTests {
         increasedContrast ? 102 : 56
     }
 
+    /// The glyph's parts are written out in `MeterPicture.BarGlyph`; together they must fill the token's square: four
+    /// cells, three gaps between them and the inset on both sides.
+    @Test func `the cells, gaps and inset add up to size-bar-glyph`() {
+        let parts = MeterPicture.BarGlyph.self
+        let cells = CGFloat(MeterPicture.size)
+        #expect(cells * parts.cell + (cells - 1) * parts.gap + 2 * parts.inset == SightSize.sizeBarGlyph)
+    }
+
     @Test func `there are 625 pictures, all different`() {
         #expect(Self.everyPicture.count == 625)
         #expect(Set(Self.everyPicture).count == 625)
