@@ -15,7 +15,8 @@ import SightVitals
 /// mode. A model equal to the one shown is not assigned again, so the view is not told.
 ///
 /// While open it asks for the fourth tile's source to be watched (the battery, or disk space on a Mac without one),
-/// through `watch`, which the app points at `MeterFeed.setGlanceSources(_:)`; on closing, for nothing.
+/// through `watch`, which the app points at Glance's claim on the attention board (`AttentionBoard`); on closing, for
+/// nothing.
 @MainActor
 @Observable
 public final class GlanceFeed {

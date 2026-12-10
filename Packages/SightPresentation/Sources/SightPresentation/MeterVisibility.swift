@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightVitals
-
-/// Whether the menu bar meter can be seen, from what the app is told: the displays sleep, or the person's session is
-/// switched out.
+/// Whether what Sight shows can be seen at all, from what the app is told: the displays sleep, or the person's session
+/// is switched out. The menu bar meter, Glance and the main window are all out of sight then, so the attention board
+/// watches nothing (`AttentionBoard.setVisibility(_:)`) and the meter's item is left alone.
 ///
 /// What the app cannot be told this way, such as the item hidden behind others in a full menu bar or turned off in
 /// System Settings, counts as seen; whether the status item's window reports it is still to be verified
@@ -24,17 +23,5 @@ public struct MeterVisibility: Sendable, Hashable {
     /// Whether someone could see the meter now.
     public var canBeSeen: Bool {
         screensAreAwake && sessionIsActive
-    }
-
-    /// What the sampler is told: the meter's sources, CPU, memory and network, watched (read every second) while the
-    /// meter can be seen, and nothing watched otherwise.
-    public var attention: VitalsAttention {
-        attention(alsoWatching: [])
-    }
-
-    /// What the sampler is told while something else that can be seen only while the meter can, such as Glance, also
-    /// watches its own sources: those and the meter's while the meter can be seen, and nothing otherwise.
-    public func attention(alsoWatching sources: Set<MetricSourceID>) -> VitalsAttention {
-        canBeSeen ? VitalsAttention(watched: MeterSources.all.union(sources)) : .background
     }
 }

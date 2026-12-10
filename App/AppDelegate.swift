@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var presenter: MeterPresenter<StatusItemController>?
     private var feed: MeterFeed<StatusItemController>?
     private var wiring: VitalsWiring?
+    private var board: AttentionBoard?
     private var workspaceWatch: WorkspaceWatch?
     private var glance: GlanceController?
     private var mainWindow: MainWindowController?
@@ -39,24 +40,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             demo: demo.map { session in
                 DemoVitalsInput(provider: session.vitals, now: { [clock = session.clock] in clock.now })
             },
-            storeSession: HistoryStore.session(reading:)
+            storeSession: HistoryStore.session(reading:publishing:)
         )
+        // The one place that tells the samplers what is watched: the meter, Glance and the main window claim on it.
+        let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let controller = StatusItemController(showsDemoData: wiring.isDemo)
         let presenter = MeterPresenter(
             display: controller,
             isDemo: wiring.isDemo,
             increasedContrast: WorkspaceWatch.increasedContrast
         )
-        let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter)
+        let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
-        let glance = GlanceController(wiring: wiring, presenter: presenter, meter: feed, statusItem: controller)
+        let glance = GlanceController(wiring: wiring, presenter: presenter, board: board, statusItem: controller)
         // The main window is made when it first opens, from Glance's footer or the item's menu.
         let mainWindow = MainWindowController(isDemo: wiring.isDemo)
         glance.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
         workspaceWatch = WorkspaceWatch(
-            visibilityChanged: { [weak feed, weak glance] in
+            visibilityChanged: { [weak board, weak feed, weak glance] in
+                // While the displays sleep or the session is switched out nothing Sight shows can be seen.
+                board?.setVisibility($0)
                 feed?.setVisibility($0)
                 glance?.meterVisibilityChanged($0)
             },
@@ -67,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.presenter = presenter
         self.feed = feed
         self.wiring = wiring
+        self.board = board
         wiring.start()
         feed.start()
     }

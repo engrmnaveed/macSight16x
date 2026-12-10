@@ -11,52 +11,61 @@ import Testing
 
 /// What the sampler is told while Glance is open, and demo mode with Glance (docs/engineering/views.md §6.4): the
 /// fourth tile's source is watched only while Glance is open, nothing is watched while the displays sleep, and demo
-/// mode makes no source and opens no store, whether Glance is opened or not.
+/// mode makes no source and opens no store, whether Glance is opened or not. Glance claims its source on the attention
+/// board as the app wires it (views.md §10).
 @MainActor
 struct GlanceAttentionTests {
     static let meter: Set<MetricSourceID> = MeterSources.all
     static let withBattery: Set<MetricSourceID> = MeterSources.all.union([BatteryMetric.source])
 
-    @Test func `the meter's sources are watched, and Glance's own only while it asks`() {
-        let seen = MeterVisibility()
-        #expect(seen.attention(alsoWatching: []) == VitalsAttention(watched: Self.meter))
-        #expect(seen.attention(alsoWatching: [BatteryMetric.source]) == VitalsAttention(watched: Self.withBattery))
-        #expect(seen.attention == seen.attention(alsoWatching: []))
-        let asleep = MeterVisibility(screensAreAwake: false)
-        #expect(asleep.attention(alsoWatching: [BatteryMetric.source]) == .background)
-        let away = MeterVisibility(sessionIsActive: false)
-        #expect(away.attention(alsoWatching: [DiskSpaceMetrics.source]) == .background)
-    }
-
-    /// A meter feed and Glance over one scripted provider, as the app wires them.
+    /// A meter feed and Glance over one scripted provider and one attention board, as the app wires them.
     struct Wired {
         let meter: MeterFeed<CountingDisplay>
         let glance: GlanceFeed
         let provider: ScriptedProvider
+        let board: AttentionBoard
+    }
+
+    /// Glance's feed as the app makes it: its sources claimed on the board for Glance.
+    static func glance(
+        provider: any VitalsProvider,
+        now: @escaping @Sendable () -> Date,
+        presenter: MeterPresenter<CountingDisplay>,
+        board: AttentionBoard,
+        refreshInterval: Duration = .seconds(1)
+    ) -> GlanceFeed {
+        GlanceFeed(
+            provider: provider,
+            now: now,
+            meter: { presenter.picture },
+            watch: { board.claim(AttentionBoard.Claim(sources: $0), for: .glance) },
+            refreshInterval: refreshInterval
+        )
     }
 
     static func wired(table: [MetricSourceID: SourceCapabilities] = GlanceTable.laptop) async -> Wired {
         let provider = ScriptedProvider(table: table)
         let clock = TestNow(GlanceFeedTests.openedAt)
         let presenter = MeterPresenter(display: CountingDisplay(), isDemo: false, increasedContrast: false)
-        let meter = MeterFeed(provider: provider, now: clock.closure, presenter: presenter)
-        let glance = GlanceFeed(
+        let board = AttentionBoard(provider: provider, processes: nil, now: clock.closure)
+        let meter = MeterFeed(provider: provider, now: clock.closure, presenter: presenter, board: board)
+        let glance = glance(
             provider: provider,
             now: clock.closure,
-            meter: { presenter.picture },
-            watch: { meter.setGlanceSources($0) },
+            presenter: presenter,
+            board: board,
             refreshInterval: .seconds(3600)
         )
         _ = await meter.begin()
-        return Wired(meter: meter, glance: glance, provider: provider)
+        return Wired(meter: meter, glance: glance, provider: provider, board: board)
     }
 
     @Test func `the battery is watched while Glance is open, and not before or after`() async {
         let wired = await Self.wired()
         await wired.glance.open()
-        await wired.meter.applyAttention()
+        await wired.board.settle()
         wired.glance.close()
-        await wired.meter.applyAttention()
+        await wired.board.settle()
         #expect(await wired.provider.attentions == [
             VitalsAttention(watched: Self.meter),
             VitalsAttention(watched: Self.withBattery),
@@ -67,7 +76,7 @@ struct GlanceAttentionTests {
     @Test func `on a Mac without a battery the disk is watched while Glance is open`() async {
         let wired = await Self.wired(table: GlanceTable.desktop)
         await wired.glance.open()
-        await wired.meter.applyAttention()
+        await wired.board.settle()
         #expect(await wired.provider.attentions.last == VitalsAttention(
             watched: Self.meter.union([DiskSpaceMetrics.source])
         ))
@@ -76,11 +85,11 @@ struct GlanceAttentionTests {
     @Test func `nothing is watched while the displays sleep, Glance open or not`() async {
         let wired = await Self.wired()
         await wired.glance.open()
-        await wired.meter.applyAttention()
-        wired.meter.setVisibility(MeterVisibility(screensAreAwake: false))
-        await wired.meter.applyAttention()
-        wired.meter.setVisibility(MeterVisibility())
-        await wired.meter.applyAttention()
+        await wired.board.settle()
+        wired.board.setVisibility(MeterVisibility(screensAreAwake: false))
+        await wired.board.settle()
+        wired.board.setVisibility(MeterVisibility())
+        await wired.board.settle()
         #expect(await wired.provider.attentions == [
             VitalsAttention(watched: Self.meter),
             VitalsAttention(watched: Self.withBattery),
@@ -96,7 +105,7 @@ struct GlanceAttentionTests {
         let before = wired.meter.watchedSince
         #expect(before != nil)
         await wired.glance.open()
-        await wired.meter.applyAttention()
+        await wired.board.settle()
         #expect(wired.meter.watchedSince == before)
     }
 
@@ -106,14 +115,10 @@ struct GlanceAttentionTests {
     @Test func `in demo mode Glance at 10:02 reads the copy guide's vitals`() async throws {
         let wiring = VitalsWiringTests.demoWiring(VitalsWiringTests.session(), factory: CallCount(), store: CallCount())
         let presenter = MeterPresenter(display: CountingDisplay(), isDemo: true, increasedContrast: false)
-        let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter)
+        let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
+        let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         _ = await meter.begin()
-        let glance = GlanceFeed(
-            provider: wiring.provider,
-            now: wiring.now,
-            meter: { presenter.picture },
-            watch: { meter.setGlanceSources($0) }
-        )
+        let glance = Self.glance(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         await glance.open()
         let model = try #require(glance.model)
         #expect(model.now == VitalsWiringTests.now)
@@ -130,13 +135,14 @@ struct GlanceAttentionTests {
         let wiring = VitalsWiringTests.demoWiring(VitalsWiringTests.session(), factory: factory, store: store)
         wiring.start()
         let presenter = MeterPresenter(display: CountingDisplay(), isDemo: true, increasedContrast: false)
-        let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter)
+        let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
+        let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         meter.start()
-        let glance = GlanceFeed(
+        let glance = Self.glance(
             provider: wiring.provider,
             now: wiring.now,
-            meter: { presenter.picture },
-            watch: { meter.setGlanceSources($0) },
+            presenter: presenter,
+            board: board,
             refreshInterval: .milliseconds(10)
         )
         for _ in 0 ..< 3 {

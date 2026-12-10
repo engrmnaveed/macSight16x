@@ -80,11 +80,13 @@ enum GlanceCostRun {
     /// measures this process. Glance's model is built once a second, as its feed does, and each build is timed.
     @MainActor
     static func measure(seconds: Int, open: Bool) async throws -> Result {
-        let wiring = VitalsWiring(demo: nil, storeSession: { _ in })
+        // The per-process sampler is left out, as when these figures were first taken.
+        let wiring = VitalsWiring(demo: nil, makeLiveProcesses: { nil }, storeSession: { _, _ in })
         let display = CountingDisplay()
         let presenter = MeterPresenter(display: display, isDemo: false, increasedContrast: false)
-        let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter)
-        let glance = glance(wiring: wiring, presenter: presenter, meter: meter)
+        let board = AttentionBoard(provider: wiring.provider, processes: nil, now: wiring.now)
+        let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
+        let glance = glance(wiring: wiring, presenter: presenter, board: board)
         wiring.start()
         meter.start()
         if open {
@@ -134,13 +136,13 @@ enum GlanceCostRun {
     static func glance(
         wiring: VitalsWiring,
         presenter: MeterPresenter<CountingDisplay>,
-        meter: MeterFeed<CountingDisplay>
+        board: AttentionBoard
     ) -> GlanceFeed {
-        GlanceFeed(
+        GlanceAttentionTests.glance(
             provider: wiring.provider,
             now: wiring.now,
-            meter: { presenter.picture },
-            watch: { meter.setGlanceSources($0) },
+            presenter: presenter,
+            board: board,
             refreshInterval: .seconds(86400)
         )
     }

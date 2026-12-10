@@ -4,8 +4,8 @@ import Foundation
 import SightCore
 import SightVitals
 
-/// Demo mode's vitals as the app passes them in: the provider and its clock's "now". `SightPresentation` does not
-/// import demo mode.
+/// Demo mode's vitals as the app passes them in: the provider and its clock's "now", and history and per-process
+/// figures when demo mode has them. `SightPresentation` does not import demo mode.
 public struct DemoVitalsInput: Sendable {
     /// The demo provider (`DemoSession.vitals`).
     public let provider: any VitalsProvider
@@ -13,24 +13,55 @@ public struct DemoVitalsInput: Sendable {
     /// The demo clock's time (`DemoSession.clock.now`).
     public let now: @Sendable () -> Date
 
-    /// Makes the input from demo mode's provider and clock.
-    public init(provider: any VitalsProvider, now: @escaping @Sendable () -> Date) {
+    /// Demo mode's history older than the hour, or `nil` while it has none (M1-19's second part).
+    public let history: (any VitalsHistoryProvider)?
+
+    /// Demo mode's per-process figures, or `nil` while it has none (M1-23).
+    public let processes: (any ProcessUsageProvider)?
+
+    /// Makes the input from demo mode's provider and clock, and its history and per-process figures if it has them.
+    public init(
+        provider: any VitalsProvider,
+        now: @escaping @Sendable () -> Date,
+        history: (any VitalsHistoryProvider)? = nil,
+        processes: (any ProcessUsageProvider)? = nil
+    ) {
         self.provider = provider
         self.now = now
+        self.history = history
+        self.processes = processes
     }
 }
 
-/// Opens the vitals history store, feeds it from a provider until its task is cancelled, then closes it. When the
-/// store cannot be opened, it says so in the log and returns, and the app runs without history. The app passes it in:
-/// `SightPresentation` does not import the store.
-public typealias VitalsStoreSession = @Sendable (any VitalsProvider) async -> Void
+/// The live per-process sampler as the wiring runs it: what the app reads, and the loop that keeps it reading.
+public struct LiveProcesses: Sendable {
+    /// Where per-process figures are read.
+    public let provider: any ProcessUsageProvider
 
-/// Makes the app's vitals provider and its "now" in one place, and runs what goes with them.
+    /// Reads on schedule until its task is cancelled.
+    public let run: @Sendable () async -> Void
+
+    /// Makes the pair.
+    public init(provider: any ProcessUsageProvider, run: @escaping @Sendable () async -> Void) {
+        self.provider = provider
+        self.run = run
+    }
+}
+
+/// Opens the vitals history store, feeds it from a provider until its task is cancelled, then closes it. It puts the
+/// store in the handle once it is open, and takes it away before closing it. When the store cannot be opened, it says
+/// so in the log and returns, and the app runs without history. The app passes it in: `SightPresentation` does not
+/// import the store.
+public typealias VitalsStoreSession = @Sendable (any VitalsProvider, VitalsHistoryHandle) async -> Void
+
+/// Makes the app's vitals provider, its "now", the per-process provider and the history handle in one place, and runs
+/// what goes with them.
 ///
-/// **Live**, the seven sources (`liveSources()`) on a `VitalsSampler` on the continuous clock, whose `run()` goes in a
-/// task cancelled at `stop`; "now" is the Mac's clock; and the history store, opened off the main actor and fed from
-/// the sampler. **Demo mode** (docs/decisions.md #41) takes the provider and "now" it is given and nothing else: it
-/// makes no source, runs no sampler and opens no store. The source factory and the store session are closures, so
+/// **Live**, the seven sources (`liveSources()`) on a `VitalsSampler` on the continuous clock, and the per-process
+/// sampler (`liveProcesses()`), whose loops go in tasks cancelled at `stop`; "now" is the Mac's clock; and the history
+/// store, opened off the main actor, fed from the sampler and published in `history`. **Demo mode** (docs/decisions.md
+/// #41) takes the provider, "now", history and per-process figures it is given and nothing else: it makes no source,
+/// runs no sampler and opens no store. The source factory, the process factory and the store session are closures, so
 /// demo mode never calls them.
 @MainActor
 public final class VitalsWiring {
@@ -40,32 +71,53 @@ public final class VitalsWiring {
     /// The provider's "now": the Mac's clock live, the demo clock in demo mode.
     public let now: @Sendable () -> Date
 
+    /// Where per-process figures are read from, or `nil` when there are none: demo mode before M1-23.
+    public let processes: (any ProcessUsageProvider)?
+
+    /// Where history older than the hour is read from, as the store session publishes it; closed in demo mode
+    /// without history.
+    public let history: VitalsHistoryHandle
+
     /// Whether this is demo mode.
     public let isDemo: Bool
 
+    /// The live sources' names, made with them; `nil` in demo mode, whose list is its tables.
+    private let liveSourceIDs: Set<MetricSourceID>?
     private let runSampler: (@Sendable () async -> Void)?
+    private let runProcesses: (@Sendable () async -> Void)?
     private let storeSession: VitalsStoreSession?
     private var tasks: [Task<Void, Never>] = []
 
-    /// Makes the wiring: demo mode's when `demo` is given, otherwise live, with sources from `makeLiveSources` and
-    /// history through `storeSession`.
+    /// Makes the wiring: demo mode's when `demo` is given, otherwise live, with sources from `makeLiveSources`, the
+    /// per-process sampler from `makeLiveProcesses` and history through `storeSession`.
     public init(
         demo: DemoVitalsInput?,
         makeLiveSources: () -> [any MetricSource] = VitalsWiring.liveSources,
+        makeLiveProcesses: () -> LiveProcesses? = VitalsWiring.liveProcesses,
         storeSession: @escaping VitalsStoreSession
     ) {
         if let demo {
             provider = demo.provider
             now = demo.now
+            processes = demo.processes
+            history = VitalsHistoryHandle(demo.history.map { .open($0) } ?? .closed)
             isDemo = true
+            liveSourceIDs = nil
             runSampler = nil
+            runProcesses = nil
             self.storeSession = nil
         } else {
-            let sampler = VitalsSampler(sources: makeLiveSources(), clock: ContinuousClock())
+            let sources = makeLiveSources()
+            let sampler = VitalsSampler(sources: sources, clock: ContinuousClock())
+            let live = makeLiveProcesses()
             provider = sampler
             now = { Date.now }
+            processes = live?.provider
+            history = VitalsHistoryHandle(.opening)
             isDemo = false
+            liveSourceIDs = Set(sources.map(\.id))
             runSampler = { await sampler.run() }
+            runProcesses = live?.run
             self.storeSession = storeSession
         }
     }
@@ -83,6 +135,23 @@ public final class VitalsWiring {
         ]
     }
 
+    /// The live per-process sampler: this Mac's processes through `libproc`, on the continuous clock
+    /// (docs/engineering/vitals/processes.md).
+    public nonisolated static func liveProcesses() -> LiveProcesses? {
+        let sampler = ProcessSampler<ContinuousClock>()
+        return LiveProcesses(provider: sampler, run: { await sampler.run() })
+    }
+
+    /// The sources the provider has: a screen draws a panel for each of them and none for any other
+    /// (docs/engineering/views.md §8.6 (c)). Live, the sources the wiring made, whether or not each has answered yet;
+    /// in demo mode, its tables, which are complete at all times.
+    public func sources() async -> Set<MetricSourceID> {
+        if let liveSourceIDs {
+            return liveSourceIDs
+        }
+        return await Set(provider.capabilities().keys)
+    }
+
     /// Where the app keeps its database: a folder named for the app's bundle identifier in Application Support, and
     /// in it a file named for the product.
     public nonisolated static func storeLocation(inApplicationSupport folder: URL) -> URL {
@@ -91,22 +160,30 @@ public final class VitalsWiring {
             .appending(path: SightProduct.shortName + ".sqlite", directoryHint: .notDirectory)
     }
 
-    /// Starts the sampler and the store, live; in demo mode there is nothing to start. Each runs at utility priority,
-    /// away from the main actor. Calling it again while they run does nothing.
+    /// Starts the sampler, the per-process sampler and the store, live; in demo mode there is nothing to start. Each
+    /// runs at utility priority, away from the main actor. Calling it again while they run does nothing. Once the store
+    /// session has ended, opened or not, history is closed.
     public func start() {
         guard tasks.isEmpty else { return }
         if let runSampler {
             tasks.append(Task.detached(priority: .utility) { await runSampler() })
         }
+        if let runProcesses {
+            tasks.append(Task.detached(priority: .utility) { await runProcesses() })
+        }
         if let storeSession {
             let provider = provider
-            tasks.append(Task.detached(priority: .utility) { await storeSession(provider) })
+            let history = history
+            tasks.append(Task.detached(priority: .utility) {
+                await storeSession(provider, history)
+                history.close()
+            })
         }
     }
 
-    /// Stops the sampler and the store, and waits until both have ended, the store closed, or until `limit` has
-    /// passed, whichever comes first, so a read or a write that does not return cannot hold the app from quitting.
-    /// Returns whether both ended in time.
+    /// Stops the sampler, the per-process sampler and the store, and waits until all have ended, the store closed, or
+    /// until `limit` has passed, whichever comes first, so a read or a write that does not return cannot hold the app
+    /// from quitting. Returns whether all ended in time.
     @discardableResult
     public func stop(within limit: Duration) async -> Bool {
         let running = tasks

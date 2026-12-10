@@ -84,13 +84,16 @@ enum MeterCostRun {
         }
     }
 
-    /// Runs the live wiring and the meter for `seconds`, after ten seconds to settle, and measures this process.
+    /// Runs the live wiring and the meter for `seconds`, after ten seconds to settle, and measures this process. The
+    /// per-process sampler is left out, as when these figures were first taken; the app's runs in the background
+    /// (docs/engineering/vitals/processes.md §5 has its cost).
     @MainActor
     static func measure(seconds: Int, busy: Bool) async throws -> Result {
-        let wiring = VitalsWiring(demo: nil, storeSession: { _ in })
+        let wiring = VitalsWiring(demo: nil, makeLiveProcesses: { nil }, storeSession: { _, _ in })
         let display = CountingDisplay()
         let presenter = MeterPresenter(display: display, isDemo: false, increasedContrast: false)
-        let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter)
+        let board = AttentionBoard(provider: wiring.provider, processes: nil, now: wiring.now)
+        let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         wiring.start()
         feed.start()
         let load = busy ? Load() : nil
