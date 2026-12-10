@@ -201,7 +201,7 @@ private struct DNSAliasChain {
 
     /// The smallest time to live of the links that reach `name`, if the chain reaches it.
     func lifetime(reaching name: DNSName) -> UInt32? {
-        guard name.isUsable, let index = names.firstIndex(of: name) else { return nil }
+        guard let index = names.firstIndex(of: name) else { return nil }
         return lifetimes[index]
     }
 
@@ -214,7 +214,7 @@ private struct DNSAliasChain {
             var target: DNSName?
             var life = UInt32.max
             for record in records {
-                guard case let .alias(next) = record.content, record.owner.isUsable, record.owner == current else {
+                guard case let .alias(next) = record.content, record.owner == current else {
                     continue
                 }
                 guard target == nil || target == next else { throw .malformed(.conflictingAliases) }
