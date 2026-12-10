@@ -12,10 +12,21 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     /// Whose processes it can see.
     public var scope: ProcessScope
 
-    /// How many processes in its scope the system would not let it read at its latest look. Their connections
-    /// are missing from the stream, so the interface says "Could not be read" with this count. Zero for a
-    /// provider the system tells about every connection.
-    public var unreadableProcesses: Int
+    /// How many processes of its scope it tried to read at its latest look and was refused. A process that exited
+    /// before it could be read is not counted. The interface says "Could not be read" with this count.
+    ///
+    /// Not known before the first look (`notReported`), and never for a provider that reads no process
+    /// (`notCovered`). New connections of such a process are missing from the stream. One it already reported stays
+    /// open, its facts ageing: the provider claims no close it did not see, and ends it, not exactly, at the look
+    /// that finds it or its process gone.
+    public var unreadableProcesses: Observed<UInt32>
+
+    /// How many open connections it holds beyond `ProviderStream.openRecordLimit`, which no stream reports, open or
+    /// ended. Once a stream reports the limit's worth, a new connection waits until one of those ends.
+    ///
+    /// Counted at each look, or as it changes for a provider that does not look at intervals. Not known until it
+    /// has counted (`notReported`).
+    public var connectionsOverLimit: Observed<UInt32>
 
     /// How well it knows each kind of fact, for the processes in its scope.
     public var coverage: ConnectionCoverage
@@ -36,7 +47,8 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     public init(
         provider: ConnectionProviderID,
         scope: ProcessScope,
-        unreadableProcesses: Int,
+        unreadableProcesses: Observed<UInt32>,
+        connectionsOverLimit: Observed<UInt32>,
         coverage: ConnectionCoverage,
         nameSources: Set<NameSource>,
         interval: Duration?,
@@ -46,6 +58,7 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
         self.provider = provider
         self.scope = scope
         self.unreadableProcesses = unreadableProcesses
+        self.connectionsOverLimit = connectionsOverLimit
         self.coverage = coverage
         self.nameSources = nameSources
         self.interval = interval

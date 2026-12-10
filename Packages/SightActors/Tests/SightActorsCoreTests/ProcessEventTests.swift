@@ -6,6 +6,7 @@ import SightCore
 import Testing
 
 struct ProcessEventTests {
+    /// The events that carry something.
     static let events: [ProcessEvent] = [
         .appeared(Sample.ownProcess),
         .changed(Sample.ownProcess),
@@ -13,15 +14,28 @@ struct ProcessEventTests {
         .gap(Sample.gap),
     ]
 
-    @Test(arguments: events)
+    @Test(arguments: events + [.resynchronized])
     func `an event survives coding unchanged`(event: ProcessEvent) throws {
         #expect(try Coding.throughJSON(event) == event)
         #expect(try Coding.throughPropertyList(event) == event)
     }
 
     @Test func `each event is coded with its kind`() throws {
-        let kinds = try Self.events.map { try Coding.object($0)["kind"] as? String }
-        #expect(kinds == ["appeared", "changed", "exited", "gap"])
+        let kinds = try (Self.events + [.resynchronized]).map { try Coding.object($0)["kind"] as? String }
+        #expect(kinds == ["appeared", "changed", "exited", "gap", "resynchronized"])
+        #expect(try Coding.object(ProcessEvent.resynchronized).keys.sorted() == ["kind"])
+    }
+
+    @Test func `an exit whose record has no exit, or a running record that has one, is refused when encoding too`() {
+        #expect(throws: EncodingError.self) {
+            try JSONEncoder().encode(ProcessEvent.exited(Sample.ownProcess))
+        }
+        #expect(throws: EncodingError.self) {
+            try JSONEncoder().encode(ProcessEvent.appeared(Sample.ownProcessExited))
+        }
+        #expect(throws: EncodingError.self) {
+            try JSONEncoder().encode(ProcessEvent.changed(Sample.ownProcessExited))
+        }
     }
 
     @Test func `a gap says processes may have been missed between two times, and why`() {

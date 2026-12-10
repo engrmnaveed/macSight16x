@@ -6,6 +6,7 @@ import SightNet
 import Testing
 
 struct ConnectionEventTests {
+    /// The events that carry something.
     static let events: [ConnectionEvent] = [
         .appeared(Sample.sampled),
         .updated(Sample.filteredOpen),
@@ -13,15 +14,28 @@ struct ConnectionEventTests {
         .gap(Sample.gap),
     ]
 
-    @Test(arguments: events)
+    @Test(arguments: events + [.resynchronized])
     func `an event survives coding unchanged`(event: ConnectionEvent) throws {
         #expect(try Coding.throughJSON(event) == event)
         #expect(try Coding.throughPropertyList(event) == event)
     }
 
     @Test func `each event is coded with its kind`() throws {
-        let kinds = try Self.events.map { try Coding.object($0)["kind"] as? String }
-        #expect(kinds == ["appeared", "updated", "ended", "gap"])
+        let kinds = try (Self.events + [.resynchronized]).map { try Coding.object($0)["kind"] as? String }
+        #expect(kinds == ["appeared", "updated", "ended", "gap", "resynchronized"])
+        #expect(try Coding.object(ConnectionEvent.resynchronized).keys.sorted() == ["kind"])
+    }
+
+    @Test func `an end whose record has no end, or an open record that has one, is refused when encoding too`() {
+        #expect(throws: EncodingError.self) {
+            try JSONEncoder().encode(ConnectionEvent.ended(Sample.sampled))
+        }
+        #expect(throws: EncodingError.self) {
+            try JSONEncoder().encode(ConnectionEvent.appeared(Sample.sampledEnded))
+        }
+        #expect(throws: EncodingError.self) {
+            try JSONEncoder().encode(ConnectionEvent.updated(Sample.filtered))
+        }
     }
 
     @Test func `a gap says connections may have been missed between two times, and why`() throws {
@@ -53,7 +67,7 @@ struct ConnectionEventTests {
     }
 
     @Test func `an end event whose record has no end does not decode`() throws {
-        var object = try Coding.object(ConnectionEvent.appeared(Sample.sampled))
+        var object = try Coding.object(ConnectionEvent.updated(Sample.sampled))
         object["kind"] = "ended"
         #expect(throws: DecodingError.self) {
             try Coding.decode(ConnectionEvent.self, from: object)

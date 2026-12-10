@@ -7,7 +7,8 @@ import Synchronization
 /// day once this clock has reached it.
 ///
 /// Nothing in demo mode reads the system clock. A test moves the clock step by step; the app moves it to the
-/// scenario's "now" once its consumers are listening.
+/// scenario's "now" once its consumers are listening. It only moves forward, so the demo streams keep the provider
+/// contract's rule that a stream's times never go back.
 public final class DemoClock: Sendable {
     private struct Waiter {
         let time: Date

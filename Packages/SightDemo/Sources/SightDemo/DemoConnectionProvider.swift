@@ -32,5 +32,5 @@ public struct DemoConnectionProvider: ConnectionProvider {
     }
 
     /// Ignored: the demo reports every connection as it happens.
-    public func setAttention(_: Attention) async {}
+    public func setConnectionAttention(_: Attention) async {}
 }

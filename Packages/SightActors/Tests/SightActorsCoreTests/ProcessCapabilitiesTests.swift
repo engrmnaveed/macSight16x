@@ -64,6 +64,27 @@ struct ProcessCapabilitiesTests {
         #expect(ProcessProviderID.allCases.map(\.rawValue) == ["sampling", "demo"])
     }
 
+    @Test func `no planned table guesses how many processes it leaves out over the limit`() {
+        #expect(ProcessCapabilities.sampling.processesOverLimit == .unknown(.notReported))
+        #expect(ProcessCapabilities.demo.processesOverLimit == .known(0))
+    }
+
+    @Test func `a running provider says how many processes it left out, and a count below zero does not decode`(
+    ) throws {
+        var running = ProcessCapabilities.sampling
+        running.processesOverLimit = .known(12)
+        #expect(try Coding.throughJSON(running) == running)
+        var object = try Coding.object(running)
+        object["processesOverLimit"] = ["known": -1]
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ProcessCapabilities.self, from: object)
+        }
+        object.removeValue(forKey: "processesOverLimit")
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ProcessCapabilities.self, from: object)
+        }
+    }
+
     @Test(arguments: planned)
     func `a planned table survives coding unchanged`(table: ProcessCapabilities) throws {
         #expect(try Coding.throughJSON(table) == table)

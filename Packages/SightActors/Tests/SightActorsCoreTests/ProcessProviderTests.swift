@@ -12,13 +12,11 @@ struct ProcessProviderTests {
     /// The person's process, a sleep after the pass that last saw it, and the pass that found it gone.
     static let script: [ProcessEvent] = [
         .appeared(Sample.ownProcess),
-        .gap(
-            ObservationGap(
-                from: Sample.ownProcess.lastSeen,
-                to: Sample.seen.addingTimeInterval(90),
-                reason: .notRunning
-            )!
-        ),
+        .gap(ObservationGap(
+            from: Sample.ownProcess.lastSeen,
+            to: Sample.seen.addingTimeInterval(90),
+            reason: .notRunning
+        )!),
         .exited(Sample.exited(Sample.ownProcess, at: Sample.seen.addingTimeInterval(95), isExact: false)),
     ]
 
@@ -26,23 +24,30 @@ struct ProcessProviderTests {
         #expect(ProcessStreamAudit.violations(in: Self.script, capabilities: .sampling, personUserID: 501).isEmpty)
     }
 
-    @Test func `an actor that scans on a timer can be a provider, and takes attention`() async {
+    @Test func `an actor that scans on a timer can be a provider`() async {
         let scanner = ScannerShaped(passes: [[Self.script[0]], Array(Self.script[1...])])
         #expect(await collect(from: scanner.events()) == Self.script)
         #expect(await scanner.capabilities() == .sampling)
+    }
 
-        await scanner.setAttention(Attention(isWatched: true, focus: [Sample.ownProcess.key]))
+    @Test func `attention takes effect from the scanner's next pass, never in the middle of one`() async {
+        let scanner = ScannerShaped(passes: [[], []])
+        await scanner.setProcessAttention(Attention(isWatched: true, focus: [Sample.ownProcess.key]))
+        #expect(await scanner.capabilities().interval == .seconds(5))
+        #expect(await scanner.watched().isEmpty)
+        #expect(await scanner.pass() != nil)
         #expect(await scanner.capabilities().interval == .seconds(1))
         #expect(await scanner.watched() == [Sample.ownProcess.key])
     }
 
     @Test func `code above the seam tells any provider what matters most the same way`() async {
-        let scanner = ScannerShaped(passes: [Self.script])
+        let scanner = ScannerShaped(passes: [[]])
         let providers: [any ProcessProvider] = [scanner, EventClientShaped(), FixtureShaped(script: Self.script)]
         for provider in providers {
-            await provider.setAttention(.background)
-            await provider.setAttention(Attention(isWatched: false, focus: [Sample.parent]))
+            await provider.setProcessAttention(.background)
+            await provider.setProcessAttention(Attention(isWatched: false, focus: [Sample.parent]))
         }
+        #expect(await scanner.pass() != nil)
         #expect(await scanner.watched() == [Sample.parent])
         #expect(await scanner.capabilities().interval == .seconds(5))
     }
@@ -72,9 +77,11 @@ struct ProcessProviderTests {
     }
 }
 
-/// Shaped like the in-process scanner: an actor that owns its state and reports what each pass found.
+/// Shaped like the in-process scanner: an actor that owns its state and reports what each pass found. Attention it
+/// is given waits for the next pass.
 private actor ScannerShaped: ProcessProvider {
     private var passes: [[ProcessEvent]]
+    private var asked = Attention.background
     private var attention = Attention.background
 
     init(passes: [[ProcessEvent]]) {
@@ -87,8 +94,8 @@ private actor ScannerShaped: ProcessProvider {
         return capabilities
     }
 
-    func setAttention(_ attention: Attention) {
-        self.attention = attention
+    func setProcessAttention(_ attention: Attention) {
+        asked = attention
     }
 
     /// The processes it watches for children.
@@ -99,7 +106,7 @@ private actor ScannerShaped: ProcessProvider {
     nonisolated func events() -> AsyncStream<ProcessEvent> {
         AsyncStream { continuation in
             let task = Task {
-                while let pass = await self.nextPass() {
+                while let pass = await self.pass() {
                     for event in pass {
                         continuation.yield(event)
                     }
@@ -110,8 +117,11 @@ private actor ScannerShaped: ProcessProvider {
         }
     }
 
-    private func nextPass() -> [ProcessEvent]? {
-        passes.isEmpty ? nil : passes.removeFirst()
+    /// One pass: it starts with the attention asked for since the last one.
+    func pass() -> [ProcessEvent]? {
+        guard !passes.isEmpty else { return nil }
+        attention = asked
+        return passes.removeFirst()
     }
 }
 
@@ -123,7 +133,7 @@ private final class EventClientShaped: ProcessProvider {
         .demo
     }
 
-    func setAttention(_: Attention) async {}
+    func setProcessAttention(_: Attention) async {}
 
     func events() -> AsyncStream<ProcessEvent> {
         let (stream, continuation) = AsyncStream.makeStream(of: ProcessEvent.self)
@@ -159,7 +169,7 @@ private struct FixtureShaped: ProcessProvider {
         .demo
     }
 
-    func setAttention(_: Attention) async {}
+    func setProcessAttention(_: Attention) async {}
 
     func events() -> AsyncStream<ProcessEvent> {
         AsyncStream { continuation in

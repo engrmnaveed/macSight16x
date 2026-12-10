@@ -2,7 +2,7 @@
 
 import Foundation
 import SightCore
-import SightDemo
+@testable import SightDemo
 import SightNet
 import Testing
 
@@ -20,7 +20,7 @@ struct DemoConnectionProviderTests {
         let provider = DemoConnectionProvider(scenario: Day.scenario, clock: DemoClock(start: Day.now))
         #expect(await provider.capabilities() == .demo)
 
-        await provider.setAttention(Attention(isWatched: true, focus: []))
+        await provider.setConnectionAttention(Attention(isWatched: true, focus: []))
         #expect(await provider.capabilities() == .demo)
     }
 
@@ -84,8 +84,8 @@ struct DemoConnectionProviderTests {
             case let .ended(connection):
                 #expect(state[connection.id]?.end == nil)
                 state[connection.id] = connection
-            case .gap:
-                Issue.record("The sample day has no gaps")
+            case .gap, .resynchronized:
+                Issue.record("The sample day has no gaps, and no subscriber falls behind")
             }
         }
         for expected in Day.scenario.connections {
@@ -112,6 +112,20 @@ struct DemoConnectionProviderTests {
             let events = await collect(stream)
             #expect(!events.isEmpty)
             #expect(ConnectionStreamAudit.violations(in: events, capabilities: .demo).isEmpty)
+        }
+    }
+
+    @Test func `a stream that starts at any moment of the day keeps the stream contract`() {
+        let scenario = Day.scenario
+        let moments = Set(scenario.connectionChanges.map(\.time)).flatMap { time in
+            [time.addingTimeInterval(-0.5), time, time.addingTimeInterval(0.5)]
+        } + [scenario.dayStart, scenario.now]
+        #expect(moments.count > 1000)
+        for start in moments {
+            // What a stream made at `start` reports, without the clock: what is open, then each later change.
+            let events = scenario.connectionsOpen(at: start)
+                + scenario.connectionChanges.filter { $0.time > start }.map(\.event)
+            #expect(ConnectionStreamAudit.violations(in: events, capabilities: .demo).isEmpty, "from \(start)")
         }
     }
 
