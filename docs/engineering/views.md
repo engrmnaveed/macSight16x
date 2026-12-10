@@ -15,8 +15,8 @@ How the interface in `Packages/SightUI` takes its data, the rules its views keep
 | `VitalMetric` | unit, availability, series | |
 | `VitalReadingState` | not read yet, unavailable, no reading (with the gap's reason), a value | derived from the metric, never stored |
 | `VitalReadout` | what is drawn, what VoiceOver says, the trend | derived, with the formatter |
-| `MeterPicture` | four row levels from 0 to 4; `cells(multiple:)` maps them to sixteen rectangles, apart from any drawing | M1-10 quantizes values into levels, with damping (spike S5 §6), and draws the menu bar from the same cells |
-| `GlanceStatus` | the status sentence and its optional second line, as text | composed outside `SightUI` (`SightExplain`, from the copy guide's §4 patterns); the previews pass the copy guide's samples |
+| `MeterPicture` | four row levels from 0 to 4; `cells(multiple:)` maps them to sixteen rectangles, apart from any drawing, and `cells(multiple:scale:)` puts them on a display's pixel grid | `MeterQuantizer` (`SightPresentation`) turns the vitals into levels, with damping (spike S5 §6; §6.3 below); `MeterGlyph` draws the menu bar from the same cells |
+| `GlanceStatus` | the status sentence and its optional second line, as text | composed outside `SightUI` by `GlanceStatusText` (`SightExplain`, from the copy guide's §4 patterns); the previews pass the copy guide's samples |
 | `GlanceVitalsTile`, `GlanceVitalsModel` | the tiles, and "now" | the app picks the tiles: battery, or disk on a Mac without one. The disk tile takes free space in bytes and, for its line, free space as a share of the disk; free is `disk.space.available`, the figure Finder shows (`vitals/disk.md` §3) |
 | `CPUDropdown`, `MemoryDropdown`, `MetricDropdown` | a dropdown's metrics, facts and top users, "now" and the span its chart shows (`DropdownSpan`, one hour for now) | the CPU and memory sources' metrics as `VitalMetric`; the core count, boot time and installed memory from their facts (`VitalsProvider.facts(_:)`); memory pressure as `MemoryPressureState`, not read yet until its first change (`vitals/memory.md` §3.3) |
 | `ProcessList` | the top five apps and lone processes, up to four processes under each, whose processes the list covers, how many could not be read or have no figure yet, and for CPU only the share no listed process accounts for (a memory list drops it, decision #33). The list puts its rows in one fixed order whatever order they come in: the largest figure first, a figure that cannot be right in its unit last, and rows that tie by their shown name, then by id | the per-process sampler's snapshot, ranked by the app (`topGroups`); CPU in cores divided by the core count, so a figure is a share of the whole Mac's CPU |
@@ -153,3 +153,19 @@ For design to look at and object to:
 - **Drawn by no frame: what a list covers** (decision #33). Under the rows, a row a line: "Covers" with "Your processes", "Could not be read" with its count, "Not measured yet" with its count when some have no figure, and for CPU "Not in this list" with its share. Each is a label in `caption`, `ink-2`, and a value in the figures' column in `data`, `ink`, as A7b sets "None" beside "Swap used".
 - **Height.** Five rows, one of them open, and the rows that say what the list covers make A7a 697 pt drawn whole: past 640 the middle scrolls between the fixed header and footer, as A4 does. A7b is 630 pt.
 - **Light.** Only A7a has a light frame. A7b's light image follows A7a's light parts and the tokens.
+
+### 6.3 Menu bar meter (M1-10)
+
+Design-system §3 says how each row of the meter fills, not where its boundaries fall. `MeterQuantizer` in `SightPresentation` uses these, which are **provisional** (a lead's ruling on M1-10), pinned by `MeterBoundariesTests` and asked of design:
+
+- **CPU.** The ceiling of the share ÷ 25%: 1–25% is one cell, 26–50% two, 51–75% three, 76–100% four. No cells only at 0.
+- **Memory.** One cell below 50% in use and two from 50%, at normal pressure and until pressure is first reported; three at warning and four at critical, whatever the share.
+- **Network.** Received plus sent, ⌈4 · ln(rate ÷ 1 KB/s) ÷ ln(peak ÷ 1 KB/s)⌉, from 0 to 4, so no cells at or below 1 KB/s. The peak is the highest rate of the last hour, at least 100 KB/s, kept as the highest of each of 60 minutes and filled from the sampler's hour at start.
+- **Agents.** No cells until M2.
+- **Damping** (spike S5 §6.2). A row changes level when its value is past the boundary by 3 points of a share (on the network row, 3% of its log scale), or has been past it for two reads in a row. The first value, and the first after a stretch with none, shows at once.
+
+For design to look at and object to:
+
+- **A row with no current value is unlit** (a lead's ruling on M1-10): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no value ("16x Sight, vitals only") and Glance says the row's state in words. Design may want a mark of its own for it.
+- **The sample hour at 10:02 shows CPU one cell, memory two, network four**, where A5 draws two network cells. 4.2 MB/s received and 310 KB/s sent is the hour's burst, near its peak of about 5.5 MB/s a minute before: on the scale above that is 3.9, four cells. A5's two cells do not follow from the sample's figures on a scale against the recent peak (`MeterDemoHourTests`).
+- **The inset is snapped to the device pixel grid**: 0 at 1× and 0.5 pt at 2× for the menu bar glyph, where `size-bar-glyph` says 0.5 px (S5 §1, finding 1). The 32 pt header meter keeps its 1 pt inset at both.
