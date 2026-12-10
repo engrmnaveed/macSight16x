@@ -97,7 +97,7 @@ struct LiveSocketCalls: SocketCalls {
             remoteBytes: bytes(of: internet.insi_faddr),
             localPort: port(internet.insi_lport),
             remotePort: port(internet.insi_fport),
-            handle: socket.soi_so
+            handle: SocketHandle(socket.soi_so)
         )
     }
 
