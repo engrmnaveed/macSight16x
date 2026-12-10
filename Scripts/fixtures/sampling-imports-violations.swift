@@ -51,7 +51,30 @@ let stream = fopen("/opt/example/data", "r") // expect: refused
 let descriptor = open("/opt/example/data", O_RDONLY) // expect: refused
 let qualified = Darwin.open("/opt/example/data", O_RDONLY) // expect: refused
 
+// The clock and chance by other names, and C functions taken as a value or called through parentheses where the
+// spelling shows their name.
+let then = NSDate() // expect: refused
+let soon = Date(timeIntervalSinceNow: 5) // expect: refused
+let reference = Date.timeIntervalSinceReferenceDate // expect: refused
+let other = NSUUID() // expect: refused
+// swiftformat:disable:next redundantInit
+let fresh = UUID.init() // expect: refused
+// swiftlint:disable legacy_random
+let rolled = random() // expect: refused
+let small = rand() // expect: refused
+let unit = drand48() // expect: refused
+// swiftlint:enable legacy_random
+let wallClock = Darwin.time // expect: refused
+// swiftformat:disable:next redundantParens
+let called = (time)(nil) // expect: refused
+// swiftformat:disable:next redundantParens
+let ticked = (clock)() // expect: refused
+let parsed = XMLParser(contentsOf: URL(filePath: "/opt/example/data.xml")) // expect: refused
+let reader = Foundation.open // expect: refused
+
 // What the pass may use: values given to it, and Foundation's plain types.
+let instant = moment.timeIntervalSinceReferenceDate
+let since = moment.timeIntervalSince(base)
 let base = UUID(uuidString: "5A3F0000-0000-4000-8000-000000000000")
 let moment = Date(timeIntervalSince1970: 0)
 let span: Duration = .seconds(5)
