@@ -122,16 +122,19 @@ struct SessionEngineHostileTests {
         var applied = 0
         engine.run(world, from: &applied)
         let end = try #require(engine.session(agent)?.end)
+        let activity = engine.session(agent)?.activity
 
-        // Every event again, an exit of an agent never reported, a change and an appearance after the exits, and a
-        // moment that goes back.
+        // Every event again, an exit of an agent never reported, a change, an appearance and a later exit after the
+        // exits, and a moment that goes back.
         var ghost = EngineWorld()
         ghost.now = -50
         ghost.started = 90000
         let unseen = ghost.start(800, .agent)
         ghost.exit(unseen)
         let late = try #require(world.records[agent])
-        for event in world.events + [ghost.events[1], .changed(late), .appeared(late)] {
+        var again = try #require(world.records[child])
+        again.exit = ProcessExit(time: world.time.addingTimeInterval(30), isExact: true)
+        for event in world.events + [ghost.events[1], .changed(late), .appeared(late), .exited(again)] {
             engine.apply(event)
         }
         engine.settle()
@@ -139,6 +142,7 @@ struct SessionEngineHostileTests {
         #expect(engine.sessions.count == 1)
         #expect(engine.session(agent)?.end == end)
         #expect(engine.session(agent)?.counts.joined == 1)
+        #expect(engine.session(agent)?.activity == activity)
         #expect(engine.answer(for: unseen) == nil)
     }
 
