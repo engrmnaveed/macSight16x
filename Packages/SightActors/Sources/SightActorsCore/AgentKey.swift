@@ -11,3 +11,20 @@ public struct AgentKey: TypedIdentifier {
         self.rawValue = rawValue
     }
 }
+
+extension AgentKey {
+    /// Whether two keys have the same UTF-8 bytes. Swift's `==` on text would call canonically equivalent keys
+    /// equal. Native text keeps its bytes in one buffer, which is compared directly; other text is compared byte
+    /// by byte as it is read.
+    func hasSameBytes(as other: AgentKey) -> Bool {
+        let direct = rawValue.utf8.withContiguousStorageIfAvailable { mine in
+            other.rawValue.utf8.withContiguousStorageIfAvailable { theirs in
+                mine.count == theirs.count && mine.elementsEqual(theirs)
+            }
+        }
+        if case let .some(.some(same)) = direct {
+            return same
+        }
+        return rawValue.utf8.elementsEqual(other.rawValue.utf8)
+    }
+}

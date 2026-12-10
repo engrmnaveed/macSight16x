@@ -218,15 +218,16 @@ extension LineageResolver {
         }
 
         if let match = place.match {
-            if let kept, kept.agent == match.agent {
+            if let kept, kept.agent.hasSameBytes(as: match.agent) {
                 return keeping(kept, kept.process == key ? .itself : link(to: kept, under: above))
             }
             // Only a process in no session joins: one in a session would shed the sessions it was in.
-            if kept == nil, let above, above.root.agent == match.agent {
+            if kept == nil, let above, above.root.agent.hasSameBytes(as: match.agent) {
                 return FoundSession(root: above.root, link: above.link.oneFurther, chain: above.chain)
             }
             let root = SessionRoot(process: key, agent: match.agent, rule: match.rule)
-            var chain: SessionChain = if let held = memory.chain(of: root) {
+            let held = memory.chain(of: root)
+            var chain: SessionChain = if let held {
                 // The same session seen again, for example after its root replaced its program and came back.
                 held
             } else if let kept {
@@ -237,7 +238,7 @@ extension LineageResolver {
             } else {
                 reachedLaunchd ? .none : .notKnown
             }
-            if memory.chain(of: root) == nil,
+            if held == nil,
                memory.mayHaveLostSessions || memory.mayHaveMissedEarlierSessions(of: key)
             {
                 // A session the memory dropped may have sat anywhere above, and a root that started before the
