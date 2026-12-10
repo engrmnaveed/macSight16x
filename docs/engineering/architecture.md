@@ -466,9 +466,9 @@ Requirements OSS-1 to OSS-6. The plan is `../product/open-source.md`.
 ### 15.1 Demo mode as built (M0-13, M1-19)
 
 - **Starting it.** The launch argument is `--demo`, held in one constant, `DemoMode.launchArgument`. From a shell: `open -a "16x Sight" --args --demo`. In Xcode: add `--demo` to the scheme's run arguments. Without the argument the app reads this Mac's vitals live (M1-10); connections and processes have no live provider until M2.
-- **What it serves.** `DemoScenario` is the copy guide's sample day (§8): the actors, their processes, their connections, the services those reach and the amounts. `DemoConnectionProvider` and `DemoProcessProvider` play it through the seam (§16) and report the demo capabilities. A test reads the guide's "Actors today" and "Claude Code's services" tables and checks the fixtures against them, and every record the providers emit passes `contradictions(in:)`.
+- **What it serves.** `DemoScenario` is the copy guide's sample day (§8): the actors, their processes, their connections, the services those reach and the amounts. `DemoConnectionProvider` and `DemoProcessProvider` play it through the seam (§16) and report the demo capabilities. Both accept `setAttention` and change nothing for it. A test reads the guide's "Actors today" and "Claude Code's services" tables and checks the fixtures against them, every record the providers emit passes `contradictions(in:)`, and every stream they return, from any starting time, passes the stream audits (§16.2).
 - **Time.** The caller passes the moment the guide calls "now" (Wednesday, 10:02); nothing in `SightDemo` reads a clock or anything about the Mac. The app passes Wednesday 2 December 2026 at 10:02 in the person's time zone, so clock times read as the guide writes them. In demo mode "now" is the demo clock's time (`DemoSession.clock.now`): screens take it from there, never from the system clock.
-- **The stream.** Demo time moves only on a `DemoClock` that the caller drives. A stream starts with what is open at the clock's time, then reports each change once the clock reaches it, and stays open after the last one. `DemoSession` holds the scenario, the clock and the providers; its clock waits at midnight of the sample day until `start()` plays the day up to 10:02. A consumer that subscribes before `start()` receives the whole day, as a store that had been running would hold it; one that subscribes after receives what is open at 10:02. Nothing happens after 10:02, so screens match the guide.
+- **The stream.** Demo time moves only on a `DemoClock` that the caller drives. A stream starts with what is open at the clock's time, each record with its first sighting, then reports each change once the clock reaches it, and stays open after the last one. A connection is reported twice: when it appears, with nothing carried yet, and once more with its counts: in its end, which carries its final record, or a few seconds in for one still open at 10:02. A process is reported when it starts, and at its exit with its final record. The whole day is fewer events than one subscriber's buffer holds (§16.2), so a demo stream never falls behind. `DemoSession` holds the scenario, the clock and the providers; its clock waits at midnight of the sample day until `start()` plays the day up to 10:02. A consumer that subscribes before `start()` receives the whole day, as a store that had been running would hold it; one that subscribes after receives what is open at 10:02. Nothing happens after 10:02, so screens match the guide.
 - **Where the app keeps it.** `AppDelegate.demo` holds the `DemoSession`, and the menu says the data is sample data (decision #18). Until a store and screens exist, the app calls `start()` at launch.
 - **What it does not invent.** Who is behind each process, and which service each connection reaches, are stated as data (`DemoActor`, `DemoDestination`), because the sample agents have no fingerprints. Executable paths, signing identities and working folders are `notReported`. Names and hosts come from the guide; services it counts but does not name are "Sample service" on reserved `.example` names. Permissions, the access ledger and the hold's verdict wait for their own models.
 - **Vitals (M1-19).** `DemoVitalsProvider` implements `VitalsProvider` (§6.4) from fixtures; `DemoSession.vitals` holds it, on the session's clock. It runs no sampler and no source.
@@ -491,11 +491,11 @@ The seam is pure model code: value types, Foundation only, no system calls. No p
 
 | Module | Types |
 |---|---|
-| `SightCore`, one file per type | The words both protocols share: `Coverage`, `Observed`, `UnknownReason`, `ObservedString`, `ProcessKey`, `ObservationGap`, `GapReason` |
-| `SightNet` | `ConnectionProvider`, `ObservedConnection`, `ConnectionEvent`, `ProviderCapabilities`, `Attention` and the small types they are made of |
-| `SightActors` (Core) | `ProcessProvider`, `ObservedProcess`, `ProcessEvent`, `ProcessCapabilities` and the small types they are made of |
+| `SightCore`, one file per type | The words both protocols share: `Coverage`, `Observed`, `UnknownReason`, `ObservedString`, `ProcessKey`, `ObservationGap`, `GapReason`, `Attention`, and `ProviderStream`, which holds the stream contract's buffer limit |
+| `SightNet` | `ConnectionProvider`, `ObservedConnection`, `ConnectionEvent`, `ProviderCapabilities`, `ConnectionStreamAudit` and the small types they are made of. `Attention` is also reachable here under the same name, so code that imports only `SightNet` still finds it |
+| `SightActors` (Core) | `ProcessProvider`, `ObservedProcess`, `ProcessEvent`, `ProcessCapabilities`, `ProcessStreamAudit` and the small types they are made of |
 
-S7 put `ProcessKey` in `SightActors`. A connection record names its process, and `SightNet` may not import `SightActors` (§3), so the key sits in `SightCore` with the other shared words. The import rules are unchanged.
+S7 put `ProcessKey` in `SightActors`. A connection record names its process, and `SightNet` may not import `SightActors` (§3), so the key sits in `SightCore` with the other shared words. `Attention` moved there from `SightNet` in M2-00, when the process provider took it too. The import rules are unchanged.
 
 The sampling provider gets a package of its own that may call `libproc` and kqueue. The filter's provider is an app-side wrapper around `FilterEvents` (§9). The filter target does not change: still minimal, still our code only.
 
@@ -511,6 +511,7 @@ public protocol ConnectionProvider: Sendable {
 public protocol ProcessProvider: Sendable {
     func capabilities() async -> ProcessCapabilities
     func events() -> AsyncStream<ProcessEvent>
+    func setAttention(_ attention: Attention) async
 }
 ```
 
@@ -518,7 +519,19 @@ public protocol ProcessProvider: Sendable {
 - **Each call to `events()` returns a new stream.** It starts with `appeared` for everything the provider knows to be open or running, then reports changes.
 - **The stream does not fail.** A provider that stops, falls behind or loses its source reports a gap (§16.5).
 - **Ask the provider what it covers.** `capabilities()` is what the running provider can do now, which can be less than its planned table: a filter built watch-only cannot enforce, and a sampler reports the interval it is using.
-- **Attention.** `setAttention` says whether someone is looking at connections and which processes matter most (agent session roots). A sampling provider looks more often and watches those processes for children. A provider that is told about every connection ignores it.
+- **Attention.** `setAttention` says whether someone is looking at connections and which processes matter most (agent session roots). A sampling provider looks more often and watches those processes for children. A provider that is told about every connection or process as it happens ignores it. Both protocols take it (M2-00): with the content filter on, processes are still sampled, and the sampler still needs the focus processes. Decision #18 (e) left the process provider without it until M2-00 showed that need.
+
+**The stream contract.** Every stream from either protocol keeps these rules, written on the protocols. `ConnectionStreamAudit` and `ProcessStreamAudit` check them: pure types that read a recorded stream, one event at a time, with the capabilities of the provider that sent it (and, for processes, the account the person's processes run as). Demo mode's tests run every stream it makes through them, and the tests of the sampling provider (M2-00) and of the filter's client (M2-01) are to do the same. Each rule has a test with a stream that breaks it.
+
+- **The opening.** A stream starts with `appeared` for everything the provider knows to be open, each record with the `firstSeen` it was first given. A subscriber that joins late gets no earlier history; the store holds that (M2-07).
+- **One life per identifier.** A connection is reported `appeared`, then `updated` each time a fact changes, then `ended` once. A process is reported `appeared`, then `changed`, then `exited` once. Nothing comes for one before it appeared or after it ended, a connection identifier is never used again, and a pid goes to a new process only after the process that held it has exited.
+- **The end carries the final record.** `ended` carries the connection's last record with `end` set, and `exited` the process's with `exit` set, so the last sighting and the filter's closing byte counts cannot be lost and no update has to come first. A record whose end does not match its event does not decode.
+- **No heartbeats.** `updated` and `changed` are sent only when a fact other than `lastSeen` changes.
+- **Times.** `firstSeen` ≤ `lastSeen` ≤ the end in every record, and `lastSeen` never moves back. What a record says at first sight stays: `firstSeen`, `firstSeenIsStart`, `source`, `process` and `transport` for a connection; `firstSeen`, `source` and `parent` for a process.
+- **Ancestors first.** Within one look, whose events report the same moment, a process's event comes before those of its descendants. So the `changed` of an `exec` comes before the children reported after it, and the lineage resolver can resolve a process before its descendants (decision #39 (e)).
+- **Honest records.** Every record names its provider and passes `contradictions(in:)` against the provider's capabilities.
+- **Gaps** are sent once observing has resumed, so their end is exact (§16.5): nothing before a gap in the stream reports a moment after it began, nothing after it a moment before it ended, and gaps do not overlap.
+- **Bounded buffers.** A provider holds at most `ProviderStream.bufferLimit`, 8,192 events, for one subscriber that has not read them. A subscriber that falls further behind gets a `fellBehind` gap over what it lost, then `appeared` again for everything still open, which it reads as an update. Anything open before that gap and not reported again ended inside it.
 
 ### 16.3 Unknown is a case, not a value
 
@@ -562,7 +575,7 @@ The rule set for the permission watch (§14) applies to every provider. One tabl
 | `inferred` | Worked out from other facts. May be wrong |
 | `unavailable` | The provider cannot know it |
 
-`ProviderCapabilities` holds: the provider, a `ProcessScope` (the person's own processes only, or all), a `Coverage` for each `ConnectionFact`, the name sources it has, its interval (`nil` when it is told about every connection as it happens), `canEnforce`, and what it needs the person to approve. The coverage is a struct with one field per fact, so a provider cannot leave a fact out.
+`ProviderCapabilities` holds: the provider, a `ProcessScope` (the person's own processes only, or all), how many processes in that scope the system would not let it read at its latest look (`unreadableProcesses`), a `Coverage` for each `ConnectionFact`, the name sources it has, its interval (`nil` when it is told about every connection as it happens), `canEnforce`, and what it needs the person to approve. The coverage is a struct with one field per fact, so a provider cannot leave a fact out. The connections of a process that could not be read are missing from the stream, so the interface says "Could not be read" with that count beside "Covers" (copy guide, decision #33). Every planned table says zero: spike S7 read all of the person's own processes (§4.1), and the filter is told about every connection.
 
 The planned tables, in `ProviderCapabilities+Planned.swift`:
 
@@ -596,12 +609,12 @@ Enforcement is a capability, not a provider. Everything in M3 that holds or stop
 |---|---|
 | `notRunning` | The provider was not running |
 | `switchedOff` | The person turned it off |
-| `fellBehind` | It could not keep up and dropped records. The filter's journal overflow (§5.3) is this |
+| `fellBehind` | It could not keep up and dropped records. The filter's journal overflow (§5.3) is this, and so is a subscriber that fell more than `ProviderStream.bufferLimit` events behind (§16.2) |
 | `sourceFailed` | What it reads from stopped answering: the filter crashed, or the connection to it was lost |
 
 Sampling between two looks is not a gap. It is what `sampled` coverage means.
 
-A gap's `to` is where observing was expected to resume when the gap was recorded. A provider may observe again sooner, as vitals does when a source asks for a read (§6.3): its first observation after `from` then ends the gap, and a consumer treats it so. A gap already published is not rewritten.
+A connection or process provider sends a gap once observing has resumed, so its `to` is where observing resumed and is exact (§16.2). A subscriber that fell behind gets one too, with the reason `fellBehind`. Vitals differ: there a gap's `to` is where observing was expected to resume when the gap was recorded, a source may be read again sooner when it asks for a read (§6.3), its first observation after `from` then ends the gap, and a consumer treats it so. In both, a gap already published is not rewritten.
 
 ### 16.6 Untrusted text
 
