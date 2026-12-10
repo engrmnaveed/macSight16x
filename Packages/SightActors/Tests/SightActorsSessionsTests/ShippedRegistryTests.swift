@@ -25,17 +25,150 @@ struct ShippedRegistryTests {
     static let path = "Resources/Registry/agents.json"
 
     /// The file exactly as architecture §11.1 describes it: UTF-8, no byte order mark, two spaces of indent, one field
-    /// a line in the schema's order, line feeds only, and a line feed at the end.
+    /// a line in the schema's order, each object and each item of a list on lines of its own, line feeds only, and a
+    /// line feed at the end. The entries are the first ones read with the probe on real installs (M2-03,
+    /// actors-and-agents §3), in the order of their keys.
     static let expectedText = """
     {
       "schema": 1,
       "kind": "agents",
-      "sequence": 1,
+      "sequence": 2,
       "updated": "2026-12-10",
-      "agents": []
+      "agents": [
+        {
+          "key": "chatgpt-desktop",
+          "name": "ChatGPT",
+          "vendor": "OpenAI",
+          "kind": "app",
+          "surface": "desktop",
+          "sessionRoot": false,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "2DC432GLL2",
+              "signingId": "com.openai.codex"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "model-only"
+        },
+        {
+          "key": "claude-code",
+          "name": "Claude Code",
+          "vendor": "Anthropic",
+          "kind": "agent",
+          "surface": "cli",
+          "sessionRoot": true,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "Q6L2SF6YDW",
+              "signingId": "com.anthropic.claude-code"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "coding-agent"
+        },
+        {
+          "key": "claude-desktop",
+          "name": "Claude",
+          "vendor": "Anthropic",
+          "kind": "app",
+          "surface": "desktop",
+          "sessionRoot": false,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "Q6L2SF6YDW",
+              "signingId": "com.anthropic.claudefordesktop"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "model-only"
+        },
+        {
+          "key": "codex",
+          "name": "Codex",
+          "vendor": "OpenAI",
+          "kind": "agent",
+          "surface": "cli",
+          "sessionRoot": true,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "2DC432GLL2",
+              "signingId": "codex"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "coding-agent"
+        },
+        {
+          "key": "cursor",
+          "name": "Cursor",
+          "vendor": "Anysphere",
+          "kind": "app",
+          "surface": "ide",
+          "sessionRoot": false,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "VDXQ22DGB9",
+              "signingId": "com.todesktop.230313mzl4w4u92"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "model-only"
+        },
+        {
+          "key": "ollama",
+          "name": "Ollama",
+          "vendor": "Ollama",
+          "kind": "app",
+          "surface": "desktop",
+          "sessionRoot": false,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "3MU9H2V9Y9",
+              "signingId": "com.electron.ollama"
+            },
+            {
+              "kind": "codeSignature",
+              "teamId": "3MU9H2V9Y9",
+              "signingId": "ai.ollama.ollama"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "model-only"
+        },
+        {
+          "key": "vscode",
+          "name": "Visual Studio Code",
+          "vendor": "Microsoft",
+          "kind": "app",
+          "surface": "ide",
+          "sessionRoot": false,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "UBF8T346G9",
+              "signingId": "com.microsoft.VSCode"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "model-only"
+        }
+      ]
     }
 
     """
+
+    /// The keys of the entries, in the order of the file, and those that start sessions.
+    static let keys = [
+        "chatgpt-desktop", "claude-code", "claude-desktop", "codex", "cursor", "ollama", "vscode",
+    ]
+    static let sessionRoots = ["claude-code", "codex"]
 
     @Test func `the shipped file is written exactly as the docs say`() throws {
         let bytes = try Repository.bytes(Self.path)
@@ -45,11 +178,14 @@ struct ShippedRegistryTests {
         #expect(bytes.last == UInt8(ascii: "\n"))
     }
 
-    @Test func `the shipped file reads whole: schema 1, sequence 1, and no agents`() throws {
+    @Test func `the shipped file reads whole: schema 1, sequence 2, and the first entries`() throws {
         let registry = try AgentRegistry(decoding: Repository.bytes(Self.path))
 
-        #expect(registry.sequence == 1)
-        #expect(registry.entries.isEmpty)
+        #expect(registry.sequence == 2)
+        #expect(registry.entries.map(\.key.rawValue) == Self.keys)
+        #expect(Self.keys == Self.keys.sorted())
+        #expect(registry.entries.filter(\.isSessionRoot).map(\.key.rawValue) == Self.sessionRoots)
+        #expect(registry.entries.filter { $0.kind == .agent }.map(\.key.rawValue) == Self.sessionRoots)
         #expect(AgentRegistry.fileKind == "agents")
     }
 
@@ -65,7 +201,7 @@ struct ShippedRegistryTests {
         }
     }
 
-    @Test func `the chooser uses the shipped file, and its matcher recognizes nothing`() throws {
+    @Test func `the chooser uses the shipped file, and its matcher knows its entries and no invented agent`() throws {
         let bytes = try Repository.bytes(Self.path)
         let digest = try #require(CompiledDigests.agents.digest)
         let choice = DataFileChooser.choose(
@@ -77,12 +213,12 @@ struct ShippedRegistryTests {
         )
 
         #expect(choice.outcome == .bundled)
-        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 1, digest: digest))
-        #expect(choice.matcher.identity == RegistryIdentity(sequence: 1, digest: digest))
-        #expect(choice.matcher.registry.entries.isEmpty)
+        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 2, digest: digest))
+        #expect(choice.matcher.identity == RegistryIdentity(sequence: 2, digest: digest))
+        #expect(choice.matcher.registry.entries.map(\.key.rawValue) == Self.keys)
         #expect(choice.matcher.recognize(AgentsFile.agentProcess) == nil)
         #expect(choice.matcher.sessionRoot(AgentsFile.agentProcess) == nil)
-        #expect(choice.accepted[.agents] == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(choice.accepted[.agents] == RegistryIdentity(sequence: 2, digest: digest))
     }
 
     @Test func `the shipped file with any one byte changed is refused, and nothing is recognized`() throws {
@@ -133,7 +269,7 @@ struct ShippedRegistryTests {
 /// passes on to the chooser, the refreshed copy and the record of files used, and what it keeps for the compiled keys.
 @Suite("The public way in, with the shipped registry file and a refreshed copy or a record")
 struct PublicChooserTests {
-    /// A record that a file of the agents kind at sequence 5 was used: newer than the shipped file, which is 1.
+    /// A record that a file of the agents kind at sequence 5 was used: newer than the shipped file, which is 2.
     static let recordAtFive = AcceptedDataFiles(newest: [.agents: AgentsFile.identity(
         AgentsFile.bytes(sequence: 5),
         sequence: 5
@@ -172,27 +308,28 @@ struct PublicChooserTests {
         #expect(DataFileKeys.compiled.isEmpty)
         #expect(choice.outcome == .refreshedNoKey)
         #expect(choice.outcome.copyInUse == .bundled)
-        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 1, digest: digest))
-        #expect(choice.matcher.identity == RegistryIdentity(sequence: 1, digest: digest))
-        #expect(choice.accepted[.agents] == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 2, digest: digest))
+        #expect(choice.matcher.identity == RegistryIdentity(sequence: 2, digest: digest))
+        #expect(choice.accepted[.agents] == RegistryIdentity(sequence: 2, digest: digest))
     }
 
     @Test func `a refreshed copy below the record is refused, and the record is still there`() throws {
         let digest = try #require(CompiledDigests.agents.digest)
         let key = ThrowawayKey()
-        let offer = key.refreshed(AgentsFile.bytes(sequence: 2))
+        // Sequence 3: newer than the shipped file, so only the record can refuse it.
+        let offer = key.refreshed(AgentsFile.bytes(sequence: 3))
 
         // With the keys compiled into this build, which hold none, the signature is the first check that refuses it.
         let choice = try Self.choose(refreshed: offer, accepted: Self.recordAtFive)
         #expect(choice.outcome == .refreshedNoKey)
-        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 2, digest: digest))
         #expect(choice.accepted == Self.recordAtFive)
 
         // With a key that verifies it, as the other chooser tests have, its sequence is what refuses it.
         let bundled = try AgentsFile.bundled(Repository.bytes(ShippedRegistryTests.path))
         let verified = chooseAgents(bundled: bundled, refreshed: offer, accepted: Self.recordAtFive, keys: key.keys)
         #expect(verified.outcome == .refreshedOlderThanAccepted)
-        #expect(verified.inUse?.identity == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(verified.inUse?.identity == RegistryIdentity(sequence: 2, digest: digest))
         #expect(verified.accepted == Self.recordAtFive)
     }
 }
