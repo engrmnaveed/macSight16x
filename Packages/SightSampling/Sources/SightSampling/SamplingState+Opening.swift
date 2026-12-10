@@ -11,7 +11,9 @@ public extension SamplingState {
     ///
     /// Each record keeps the `firstSeen` it was first given and carries its last sighting, which is the latest look's
     /// moment for every process that look read. One it could not read (its pid was listed but its key could not be
-    /// read) keeps an earlier sighting and so comes first. Among records that share a moment, ancestors come first.
+    /// read, or a list cut at its cap left it out) keeps an earlier sighting and so comes first, even before an
+    /// ancestor of it that carries the later moment: the contract has no rule for that yet (architecture §16.8).
+    /// Among records that share a moment, ancestors come first.
     func processOpening() -> [ProcessEvent] {
         guard lastCompletedLook != nil else { return [] }
         let byAncestry = AncestorOrder.ordered(runningProcesses.map { .appeared($0) }) { [table, running] key in
