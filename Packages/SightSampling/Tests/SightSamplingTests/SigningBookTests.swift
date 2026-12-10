@@ -63,9 +63,68 @@ struct SigningBookTests {
                 #expect(book.plan([tool], budget: Self.unlimited).checks.isEmpty)
             }
             #expect(book.plan([tool], budget: Self.unlimited).checks == [tool])
+            // The failure is kept, so a second one backs off further; only a signature clears it.
+            #expect(book.unreadable[tool.key]?.failures == 1)
+            book.record(tool, .success(Self.reading(tool)))
             #expect(book.unreadable[tool.key] == nil)
         }
         #expect(SigningBook.retryAfter == 12)
+    }
+
+    @Test func `failures in a row back off to twelve, twenty-four, then forty-eight plans every time`() {
+        var book = SigningBook()
+        let tool = Self.request(10)
+        var asked: [Int] = []
+        for _ in 0 ..< 200 {
+            let plan = book.plan([tool], budget: Self.unlimited)
+            if plan.checks == [tool] {
+                asked.append(book.plans)
+                book.record(tool, .failure(.notSupported))
+            }
+        }
+        #expect(asked == [1, 13, 37, 85, 133, 181])
+        #expect(zip(asked.dropFirst(), asked).map { $0 - $1 } == [12, 24, 48, 48, 48])
+        #expect(SigningBook.retryDelays == [12, 24, 48])
+        // A program that changes starts again from the first delay.
+        let other = Self.request(10, "example-other")
+        #expect(book.plan([other], budget: Self.unlimited).checks == [other])
+        book.record(other, .failure(.refused))
+        #expect(book.unreadable[other.key]?.failures == 1)
+        #expect(book.unreadable[other.key]?.retryAt == book.plans + 12)
+    }
+
+    @Test func `a retry ranks after the first checks of its priority, so failures cannot starve new processes`() {
+        var book = SigningBook()
+        let failing = (1 ... 24).map { Self.request($0, "f\($0)", .focus) }
+        for request in failing {
+            book.record(request, .failure(.notSupported))
+        }
+        for _ in 1 ..< SigningBook.retryAfter {
+            #expect(book.plan(failing, budget: Self.unlimited).checks.isEmpty)
+        }
+        // Every failure is due now; the new focus processes still come first.
+        let new = (30 ... 33).map { Self.request($0, "n\($0)", .focus) }
+        let plan = book.plan(failing + new, budget: SigningBudget(rest: 1, holders: 2, ancestors: 1, total: 4))
+        #expect(plan.checks.map(\.key.pid) == [30, 31, 32, 33])
+        // A retry of a more urgent priority still comes before a first check of a less urgent one.
+        let holder = Self.request(40, "h", .holdsSocket)
+        let mixed = book.plan([holder] + failing, budget: Self.unlimited)
+        #expect(mixed.checks.first?.key.pid == 1)
+        #expect(mixed.checks.last == holder)
+    }
+
+    @Test func `a flood of holders leaves their ancestors a share the holders cannot take`() {
+        var book = SigningBook()
+        let budget = SigningBudget(rest: 1, holders: 2, ancestors: 1, total: 4)
+        let holders = (1 ... 20).map { Self.request($0, "h\($0)", .holdsSocket) }
+        let ancestors = (30 ... 34).map { Self.request($0, "a\($0)", .ancestorOfHolder) }
+        let focus = (40 ... 49).map { Self.request($0, "f\($0)", .focus) }
+        #expect(book.plan(holders + ancestors, budget: budget).checks.map(\.key.pid) == [1, 2, 3, 30])
+        #expect(book.plan(focus + holders + ancestors, budget: budget).checks.map(\.key.pid) == [40, 41, 1, 30])
+        // With no ancestor wanting one, the holders take the share; with no holder, the ancestors take all of it.
+        #expect(book.plan(holders, budget: budget).checks.map(\.key.pid) == [1, 2, 3, 4])
+        #expect(book.plan(focus + ancestors, budget: budget).checks.map(\.key.pid) == [40, 41, 30, 31])
+        #expect(SigningBudget(rest: 1, holders: 2, ancestors: 5, total: 4).ancestors == 2)
     }
 
     @Test func `a process found gone, or changed while it was read, is asked again`() {
@@ -99,9 +158,13 @@ struct SigningBookTests {
     }
 
     @Test func `the proposed budget keeps the same share of a core at each interval`() {
-        #expect(SigningBudget.proposed(for: .seconds(5)) == SigningBudget(rest: 5, holders: 10, total: 20))
-        #expect(SigningBudget.proposed(for: .seconds(1)) == SigningBudget(rest: 1, holders: 2, total: 4))
-        #expect(SigningBudget.proposed(for: .milliseconds(10)) == SigningBudget(rest: 1, holders: 2, total: 4))
+        #expect(
+            SigningBudget.proposed(for: .seconds(5)) == SigningBudget(rest: 5, holders: 10, ancestors: 5, total: 20)
+        )
+        #expect(SigningBudget.proposed(for: .seconds(1)) == SigningBudget(rest: 1, holders: 2, ancestors: 1, total: 4))
+        #expect(
+            SigningBudget.proposed(for: .milliseconds(10)) == SigningBudget(rest: 1, holders: 2, ancestors: 1, total: 4)
+        )
         #expect(SigningBudget(rest: -1, holders: 9, total: 4) == SigningBudget(rest: 0, holders: 4, total: 4))
     }
 

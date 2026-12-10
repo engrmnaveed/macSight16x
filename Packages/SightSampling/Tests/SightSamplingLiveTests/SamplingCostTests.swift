@@ -136,10 +136,10 @@ struct SamplingCostTests {
         )
         // The launch queue: every process listed, with no budget, from cold.
         let unlimited = SigningBudget(rest: .max, holders: 0, total: .max)
-        let queue = SigningQueue(reader: LiveSigningReader(), budget: unlimited)
+        let queue = SigningQueue(reader: LiveSigningReader())
         let queueBefore = Usage.now()
         let queueStart = ContinuousClock.now
-        queue.plan(requests)
+        queue.plan(requests, budget: unlimited)
         await queue.idle()
         let queueWall = queueStart.duration(to: .now).seconds
         let queueCPU = Usage.now().cpu - queueBefore.cpu
