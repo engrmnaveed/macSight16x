@@ -198,6 +198,32 @@ struct ExecBackToAnAgentTests {
         #expect(back.session == answers[2].session)
         #expect(back.enclosing == SessionChain(sessions: [first, second], leftOut: 0, isComplete: false))
     }
+
+    @Test func `a chain rebuilt for a session that was let go keeps the count of what was left out before it`() {
+        // In a memory of two, a root runs six agents in turn. From the third on, each session's chain is let go when
+        // the root leaves it, and the sixth's chain leaves one session out. Coming back to the fifth rebuilds its
+        // chain from the sixth's: what lies outside the fifth there, the count of the one left out included
+        // (review mutation N18).
+        let resolver = LineageResolver(recognizer: NumberedAgents())
+        var tree = Tree()
+        var memory = AttributionMemory(capacity: 2)
+        let root = tree.add(700, at: 20, parent: Tree.launchd, NumberedAgents.program(0))
+        var sixth: Attribution?
+        for number in 0 ... 5 {
+            tree.exec(root, NumberedAgents.program(number))
+            sixth = resolver.resolve(root, in: tree.snapshot, memory: &memory)
+        }
+        #expect(memory.chain(of: NumberedAgents.session(root, 4)) == nil)
+        tree.exec(root, NumberedAgents.program(4))
+
+        let back = resolver.resolve(root, in: tree.snapshot, memory: &memory)
+
+        let sessions = (0 ... 4).map { NumberedAgents.session(root, $0) }
+        let outside = [sessions[0], sessions[2], sessions[3]]
+        #expect(sixth?.enclosing == SessionChain(sessions: outside + [sessions[4]], leftOut: 1, isComplete: false))
+        #expect(back.session == sessions[4])
+        #expect(back.enclosing == SessionChain(sessions: outside, leftOut: 1, isComplete: false))
+    }
 }
 
 /// Recognizes made-up agents by path alone, one for each number: more agents than the fixture registry has, for

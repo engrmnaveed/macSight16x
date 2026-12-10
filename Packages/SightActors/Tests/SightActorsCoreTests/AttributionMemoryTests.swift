@@ -235,6 +235,45 @@ struct HeldChainTests {
         #expect(Self.holdsOnlyWhatEntriesNeed(memory))
     }
 
+    @Test func `a chain held again no longer takes room kept for roots, so going back and forth lets none go`() {
+        // A root runs two agents in turn in a memory of two. Each return holds the chain again, so one chain at a
+        // time is kept only for the root (review mutation N15).
+        let resolver = LineageResolver(recognizer: NumberedAgents())
+        var tree = Tree()
+        var memory = AttributionMemory(capacity: 2)
+        let root = tree.add(700, at: 20, parent: Tree.launchd, NumberedAgents.program(0))
+        var answers: [Attribution] = []
+        for turn in 0 ..< 6 {
+            tree.exec(root, NumberedAgents.program(turn % 2))
+            answers.append(resolver.resolve(root, in: tree.snapshot, memory: &memory))
+        }
+
+        #expect(!memory.mayHaveLostSessions)
+        #expect(answers[4].enclosing == SessionChain.none)
+        #expect(answers[5].enclosing == Fixture.inside(NumberedAgents.session(root, 0)))
+    }
+
+    @Test func `forgetting a root frees the room its kept chains took, so later roots lose none`() {
+        // Roots in turn each leave a session, whose chain is then kept only for them, and are forgotten, in a memory
+        // of two (review mutation N16).
+        let resolver = LineageResolver(recognizer: NumberedAgents())
+        var tree = Tree()
+        var memory = AttributionMemory(capacity: 2)
+        for index in 0 ..< 4 {
+            let program = NumberedAgents.program(0)
+            let root = tree.add(Int32(700 + index), at: Int64(20 + index), parent: Tree.launchd, program)
+            _ = resolver.resolve(root, in: tree.snapshot, memory: &memory)
+            tree.exec(root, NumberedAgents.program(1))
+            _ = resolver.resolve(root, in: tree.snapshot, memory: &memory)
+            #expect(memory.chain(of: NumberedAgents.session(root, 0)) == SessionChain.none)
+            tree.remove(root)
+            memory.forget(root)
+        }
+
+        #expect(!memory.mayHaveLostSessions)
+        #expect(memory.chains.isEmpty)
+    }
+
     @Test func `a chain is let go once the last process in its session is forgotten`() {
         var filled = FilledMemory(capacity: 8, children: 2)
         let session = Fixture.root(filled.agent)
