@@ -26,7 +26,7 @@ struct ReservedNamesTests {
 
     static let markedBySamples: [String] = [
         "Claude Code", "ClaudeCodeHelper", "Claude Code Helper", "Anthropic Claude Code", "OpenAI Codex", "OpenAICodex",
-        "Cursor", "cursor helper", "CursorAgent",
+        "Cursor", "cursor helper", "CursorAgent", "CursorSense",
     ]
 
     @Test(arguments: markedByRegistry)
@@ -116,7 +116,7 @@ struct ReservedNamesTests {
     /// a letter with no decomposition (ø is not o with a mark), digits for letters, and a reserved name inside another
     /// word or after other words. Such a name is still cleaned, cut and, if it is not ASCII, isolated.
     static let notCaught: [String] = [
-        "m\u{430}c\u{41E}S", "Example Bot", "Ex4mple Agent", "My Example Agent",
+        "m\u{430}c\u{41E}S", "Example Bot", "Ex4mple Agent", "My Example Agent", "macOSx",
     ]
 
     @Test(arguments: notCaught)
@@ -133,6 +133,15 @@ struct ReservedNamesTests {
         let alone = Names.observed("\u{FFFC}\u{FFFC}")
         #expect(!alone.isReadable)
         #expect(!alone.readsAsAnother)
+    }
+
+    /// A word in capitals alone may end part-way, since its case changes are not written: that needs two capitals.
+    /// One capital with digits is a word like any other, so "Sigh T5" is not "Sight".
+    @Test func `a word is in capitals only when it has two of them, so one capital does not end part-way`() {
+        #expect(!Names.observed("Sigh T5").readsAsAnother)
+        #expect(!Samples.observed("Sigh T5").readsAsAnother)
+        #expect(Names.observed("Sigh TS").readsAsAnother)
+        #expect(Names.observed("macOSX").readsAsAnother)
     }
 
     @Test func `without a registry the product, macOS and the leads are still reserved, and no agent is`() {
