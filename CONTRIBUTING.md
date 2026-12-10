@@ -105,6 +105,8 @@ CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, Sw
 
 `Sight.xcodeproj` is generated from `project.yml` by `xcodegen generate`. Never edit it by hand or commit it. A single package builds and tests on its own with `swift test --package-path Packages/<Name>`.
 
+To build the app and know which commit a build came from, run `Scripts/build-app`. It generates the project, builds the Debug app, and records the short hash of `HEAD` in it, so the About panel (the "About 16x Sight" item of the app menu, shown while the main window is open) reads "Version 0.0.1 (1, 1371ed8)", with ", with local changes" added when a tracked file differs from that commit. It takes an optional derived-data folder (`Scripts/build-app .build/DerivedData`) and prints the built app's path as its last line. `Scripts/check` builds the same way. A build made without it, such as a plain `xcodebuild` or a build in Xcode, records nothing, and the panel shows the plain version, "Version 0.0.1 (1)". So does a build in a folder that is not a git checkout. The commit travels as a build setting passed on the command line, not through a script phase, and a build never changes a tracked file.
+
 The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample vitals, connections and processes, with no extension, helper or permission. The meter and Glance show the sample vitals; no screen shows the connections or processes yet. The menu, and the main window's subtitle, say the app is in demo mode.
 
 Planned, and not built yet:
