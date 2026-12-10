@@ -8,13 +8,11 @@ import SightPolicy
 /// One connection as a sentence is built from it: who made it, through what, where it went, how much it carried, when,
 /// and what the policy did with it.
 ///
-/// Its facts are those of `ObservedConnection` and the policy's verdict, joined by the adapter of M2-07. A fact that
-/// may
-/// not be known is `Observed`, never zero or empty, and `Optional` here means there is none: no tool, no end because
-/// the
-/// connection is still open as far as the provider knows, no verdict because no filter decided, no hold. Sizes are
-/// bytes
-/// and times are `Date`s, which `SightFormatter` takes, so the input holds no formatted text.
+/// Its facts are those of `ObservedConnection` and the policy's verdict, joined by the adapter of M2-07.
+///
+/// A fact that may not be known is `Observed`, never zero or empty. `Optional` here means there is none: no end,
+/// because the connection is open as far as the provider knows; no verdict, because no filter decided; no hold. Sizes
+/// are bytes and times are `Date`s, which `SightFormatter` takes, so the input holds no formatted text.
 ///
 /// The parts must agree with each other, and `init` refuses any that do not (`InputRefusal`): a connection is not last
 /// seen before it is first seen; a direction or a byte count is known exactly where the provider's coverage of it

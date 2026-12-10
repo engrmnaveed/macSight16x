@@ -263,6 +263,19 @@ struct DestinationTests {
         }
     }
 
+    @Test func `printing a name that is bound or claimed shows no host`() throws {
+        let host = try Self.host("do-not-print.example")
+        let bound = try Destination.BoundName(host: host, source: .flow)
+        let claimed = try Destination.ClaimedName(host: host, source: .tlsClientHello, mayBeCover: true)
+        for printed in [bound as Any, claimed as Any] {
+            var dumped = ""
+            dump(printed, to: &dumped)
+            for output in [dumped, "\(printed)", String(reflecting: printed)] {
+                #expect(!output.contains("do-not-print"))
+            }
+        }
+    }
+
     @Test func `printing a service name shows no text`() {
         let name = ServiceName(validated: ObservedString("do-not-print-service"))
         var dumped = ""
