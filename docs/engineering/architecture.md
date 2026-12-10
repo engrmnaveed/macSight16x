@@ -56,7 +56,7 @@ Swift packages under `Packages/`. Everything testable with `swift test` and no e
 |---|---|---|
 | `SightCore` | IDs, units, time, byte formatting, `Result` types, logging facade, the words the provider seam shares (§16) | Foundation |
 | `SightIPC` | XPC protocols and Codable payloads, peer validation helpers | SightCore |
-| `SightActors` | The process side of the provider seam (§16), process identity, lineage walk, registry model and matcher, session model. Split into `Core` (pure plus `libproc`) and `Sessions` (app only) | SightCore |
+| `SightActors` | The process side of the provider seam (§16), process identity, lineage walk, registry model and matcher, session model. Split into `Core` (pure plus `libproc`) and `Sessions` (app only: sessions, and the signature check and choice of copy for signed data files, §11.1, with CryptoKit) | SightCore |
 | `SightNet` | The connection side of the provider seam (§16), flow model, endpoint parsing, registrable-domain logic, destination knowledge base, name-source tracking, TLS ClientHello and DNS answer parsers | SightCore |
 | `SightPolicy` | Scope and rule model, compiler to decision table, evaluator, risk signals | SightCore, SightNet, SightActors (Core) |
 | `SightVitals` | Samplers behind a `MetricSource` protocol, capability detection, the history read protocol (`VitalsHistoryProvider`) | SightCore |
@@ -359,8 +359,57 @@ Either way: captures are scoped to a process set, time- and size-capped, written
 ## 11. Updates and data files
 
 - App updates: Sparkle 2 with EdDSA-signed appcast.
-- `agents.json` and `destinations.json`: bundled, and optionally refreshed from a 16xBrains host. Each file is signed with a key whose public half is compiled into the app. An update that fails verification is ignored and the bundled copy stays.
+- `agents.json` and `destinations.json`: bundled, and optionally refreshed from a 16xBrains host. A refreshed file is signed with a key whose public half is compiled into the app; the bundled copy is checked against a digest compiled into the app. An update that fails verification is ignored and the bundled copy stays.
 - Both checks can be turned off and both appear in the app's own activity.
+
+### 11.1 Signed data files as built (M2-05)
+
+The signature check and the choice of copy are in `SightActorsSessions`, which only the app links, so the network filter gains no cryptography and reads no file. They read nothing from disk or the network: the app passes in the bytes. Where a refreshed file comes from, and where the app keeps what it has used, are M6's. The code works for any kind of signed data file (`SignedDataFile`); today there is one, the agent registry, kind `agents`.
+
+**The bundled copy.** A file among the app's resources is not checked when the app runs the way its executable is, so the build compiles the SHA-256 digest of each bundled file into the app (the bundled file, its digest and the check in `Scripts/check` that keeps the two in step are M2-05's third pull request). That needs no key, so a build from source works. The chooser checks the bundled copy's size (the kind's limit: 256 KiB for the registry), then its digest, then reads it whole with the strict reader. If any of these fails, no copy is used, not even a refreshed one that would verify, because the app itself is not whole: the registry's matcher then recognizes nothing (`AgentMatcher.empty`), and the outcome says so. A release never ships such a build, since the digest is made from the file in the same build.
+
+**A refreshed copy** comes with a detached Ed25519 signature of 64 bytes, made only by the release job (§15). The signed message is these bytes, in this order, with nothing added:
+
+```text
+data-file-signature-v1   the label, 22 bytes of ASCII
+0x00
+agents                   the kind, as the file's own "kind" field writes it, in ASCII
+0x00
+the file's bytes, exactly as served
+```
+
+For the registry the message starts with these 30 bytes, in hexadecimal: `64 61 74 61 2d 66 69 6c 65 2d 73 69 67 6e 61 74 75 72 65 2d 76 31 00 61 67 65 6e 74 73 00`. The label names no product, so it never changes with one. Neither the label nor a kind holds a zero byte, so the message has one reading, and a file signed as one kind (a later `destinations`, say) never verifies as another. The checks, in order, each before the next:
+
+1. The size, before anything else.
+2. The signature, against each compiled key, with CryptoKit (`Curve25519.Signing`), before anything parses the file. A signature of any length but 64 bytes, over other bytes, by another key or for another kind does not verify.
+3. The strict reader (actors-and-agents §3): the whole file, or nothing.
+4. The sequence. It must be higher than the bundled copy's: another file with the bundled copy's sequence is refused, and the bundled copy itself, offered again, is just the bundled copy. It must not be lower than the newest file of its kind used before, and with that same sequence it must be that same file, byte for byte.
+
+If any of these fails, the bundled copy is used.
+
+**No rollback.** `AcceptedDataFiles` holds, for each kind apart, the identity of the newest file used, bundled or refreshed: its sequence and the SHA-256 digest of its bytes. The chooser takes it and gives it back, changed only for its own kind: the copy in use becomes the newest if its sequence is higher. So once an app update has brought sequence 7, a signed sequence 6 is refused, even after the app is put back to an older build.
+
+**Keys.** Two compiled-in slots (`DataFileKeys`), so that a new key can ship in one release and the old one be retired in a later one. Both are empty until the owner supplies the public key, a human gate before M6 (`../planning/roadmap.md` §4): until then no refreshed file is ever used, and the outcome says `refreshedNoKey`. A slot whose bytes are not an Ed25519 public key counts as empty. No private key, seed or test key is ever committed: tests make key pairs in memory and throw them away. CryptoKit verifies standard Ed25519 signatures (RFC 8032; checked in development against the RFC's first test vector), so the release job may sign with any tool that follows it. Comparisons of digests and signatures are CryptoKit's own.
+
+**Outcomes.** The choice is one case of `DataFileOutcome`, a fixed list that carries nothing from either copy; a reader's refusal inside it is a case of the reader's own list (`RegistryRefusal`).
+
+| Case | Copy in use | When |
+|---|---|---|
+| `bundled` | Bundled | No refreshed copy was offered, or the one offered is the bundled copy itself |
+| `refreshed` | Refreshed | Every check above passed |
+| `refreshedTooLarge` | Bundled | The refreshed copy is over the size limit |
+| `refreshedNoKey` | Bundled | This build has no usable public key |
+| `refreshedNotVerified` | Bundled | The signature does not verify |
+| `refreshedInvalid(rule)` | Bundled | The signature verified and the reader refused the file |
+| `refreshedOlderThanBundled` | Bundled | Its sequence is lower than the bundled copy's |
+| `refreshedSameSequenceAsBundled` | Bundled | It has the bundled copy's sequence and other bytes |
+| `refreshedOlderThanAccepted` | Bundled | Its sequence is lower than the newest used before |
+| `refreshedSameSequenceAsAccepted` | Bundled | It has the newest used sequence and other bytes |
+| `bundledTooLarge` | None | The bundled copy is over the size limit |
+| `bundledDigestMismatch` | None | The bundled copy does not match the compiled digest |
+| `bundledInvalid(rule)` | None | The reader refused the bundled copy |
+
+The app logs a choice once, as one line of fixed text: the kind and the case, such as `Data file agents: refreshedNotVerified`, at the notice level, or the error level when no copy is in use. What a person is told belongs to the copy guide: never that a file was tampered with, and never that every agent is recognized.
 
 ## 12. Build, signing, release
 
