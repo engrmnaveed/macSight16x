@@ -41,4 +41,11 @@ public struct ProjectLedger: Sendable, Hashable {
         }
         return nil
     }
+
+    /// Forgets a folder and its identifier, so that the ledger stays as small as what still uses it. A later sighting
+    /// of the folder gets a new identifier; keeping one across that is the store's (M2-07).
+    public mutating func forget(_ folder: ProjectFolder) {
+        guard let identifier = assigned.removeValue(forKey: folder) else { return }
+        inUse.remove(identifier)
+    }
 }
