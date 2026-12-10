@@ -237,8 +237,11 @@ extension LineageResolver {
             } else {
                 reachedLaunchd ? .none : .notKnown
             }
-            if memory.chain(of: root) == nil, memory.mayHaveLostSessions {
-                // A session the memory dropped may have sat anywhere above: what is listed is what is left.
+            if memory.chain(of: root) == nil,
+               memory.mayHaveLostSessions || memory.mayHaveMissedEarlierSessions(of: key)
+            {
+                // A session the memory dropped may have sat anywhere above, and a root that started before the
+                // memory began may have left one it never saw: what is listed is what is left.
                 chain.isComplete = false
             }
             return FoundSession(root: root, link: .itself, chain: chain)
