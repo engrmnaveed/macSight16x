@@ -64,7 +64,9 @@ public enum SocketsReading: Sendable, Hashable {
     case complete([SocketReading])
     /// Those the reader read before it stopped at its cap: the process holds more.
     case stoppedAtCap([SocketReading])
-    /// None, and why: refused, gone (the process exited before its sockets were read), or not supported.
+    /// None, and why: refused, gone (the process exited before its sockets were read), or not supported. A reader
+    /// refused even one of a process's sockets reports the whole process as refused: a look uses nothing of a process
+    /// it could read only in part.
     case failed(ReadFailure)
     /// The look stopped, at its cap, before it read this process.
     case notRead
