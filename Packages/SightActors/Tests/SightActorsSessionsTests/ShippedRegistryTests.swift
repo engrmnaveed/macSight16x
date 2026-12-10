@@ -128,3 +128,71 @@ struct ShippedRegistryTests {
         #expect(choice.matcher.identity == AgentMatcher.empty.identity)
     }
 }
+
+/// The public overload, the one way in from outside the module, with the shipped file as the bundled copy: what it
+/// passes on to the chooser, the refreshed copy and the record of files used, and what it keeps for the compiled keys.
+@Suite("The public way in, with the shipped registry file and a refreshed copy or a record")
+struct PublicChooserTests {
+    /// A record that a file of the agents kind at sequence 5 was used: newer than the shipped file, which is 1.
+    static let recordAtFive = AcceptedDataFiles(newest: [.agents: AgentsFile.identity(
+        AgentsFile.bytes(sequence: 5),
+        sequence: 5
+    )])
+
+    /// The choice through the public overload for the shipped file, with the compiled digest and the compiled keys.
+    static func choose(
+        refreshed: RefreshedDataFile?,
+        accepted: AcceptedDataFiles
+    ) throws -> DataFileChoice<AgentRegistry> {
+        try DataFileChooser.choose(
+            AgentRegistry.self,
+            bundledBytes: Repository.bytes(ShippedRegistryTests.path),
+            compiledDigest: CompiledDigests.agents,
+            refreshed: refreshed,
+            accepted: accepted
+        )
+    }
+
+    @Test func `a record of files used at sequence 5 is still sequence 5 after the shipped file is chosen`() throws {
+        let choice = try Self.choose(refreshed: nil, accepted: Self.recordAtFive)
+
+        #expect(choice.outcome == .bundled)
+        #expect(choice.accepted[.agents]?.sequence == 5)
+        #expect(choice.accepted == Self.recordAtFive)
+    }
+
+    @Test func `a refreshed copy at a higher sequence that no compiled key verifies is refused for want of a key`()
+        throws
+    {
+        let digest = try #require(CompiledDigests.agents.digest)
+        let unknownKey = ThrowawayKey()
+        let offer = unknownKey.refreshed(AgentsFile.bytes(sequence: 6))
+        let choice = try Self.choose(refreshed: offer, accepted: AcceptedDataFiles())
+
+        #expect(DataFileKeys.compiled.isEmpty)
+        #expect(choice.outcome == .refreshedNoKey)
+        #expect(choice.outcome.copyInUse == .bundled)
+        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(choice.matcher.identity == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(choice.accepted[.agents] == RegistryIdentity(sequence: 1, digest: digest))
+    }
+
+    @Test func `a refreshed copy below the record is refused, and the record is still there`() throws {
+        let digest = try #require(CompiledDigests.agents.digest)
+        let key = ThrowawayKey()
+        let offer = key.refreshed(AgentsFile.bytes(sequence: 2))
+
+        // With the keys compiled into this build, which hold none, the signature is the first check that refuses it.
+        let choice = try Self.choose(refreshed: offer, accepted: Self.recordAtFive)
+        #expect(choice.outcome == .refreshedNoKey)
+        #expect(choice.inUse?.identity == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(choice.accepted == Self.recordAtFive)
+
+        // With a key that verifies it, as the other chooser tests have, its sequence is what refuses it.
+        let bundled = try AgentsFile.bundled(Repository.bytes(ShippedRegistryTests.path))
+        let verified = chooseAgents(bundled: bundled, refreshed: offer, accepted: Self.recordAtFive, keys: key.keys)
+        #expect(verified.outcome == .refreshedOlderThanAccepted)
+        #expect(verified.inUse?.identity == RegistryIdentity(sequence: 1, digest: digest))
+        #expect(verified.accepted == Self.recordAtFive)
+    }
+}
