@@ -9,14 +9,17 @@ import SightUI
 ///
 /// The only `MeterDisplay` and the only code that touches the item. `MeterPresenter` decides when; this class only
 /// draws: one template image per picture, drawn by `MeterGlyph`, with no title (spike S5 §6, docs/decisions.md #43).
-/// A plain click does nothing yet: Glance arrives with the next part of M1-10 and hooks in through `onPrimaryClick`.
+/// A plain click, or a press from VoiceOver or the keyboard, opens and closes Glance through `onPrimaryClick`.
 @MainActor
 final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let menu: NSMenu
 
-    /// What a plain click does: nothing until Glance (M1-10, third part).
+    /// What a plain click does: Glance hooks in here (`GlanceController`).
     var onPrimaryClick: (() -> Void)?
+
+    /// Told just before the menu opens, so Glance can close first.
+    var onMenuOpening: (() -> Void)?
 
     /// Makes the menu bar item. In demo mode the menu says that what the app shows is sample data.
     init(showsDemoData: Bool) {
@@ -70,11 +73,34 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         button.setAccessibilityLabel(accessibilityLabel)
     }
 
+    // MARK: - Glance
+
+    /// The item's button in screen coordinates, as its window reports it, or `nil` before it is in the bar.
+    var buttonFrameOnScreen: CGRect? {
+        guard let button = statusItem.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
+
+    /// Whether a window is the item's own, or of the same kind as it: the copy of the item in another display's menu
+    /// bar, which a click on that copy comes from.
+    func isItemWindow(_ window: NSWindow) -> Bool {
+        guard let itemWindow = statusItem.button?.window else { return false }
+        return window === itemWindow || type(of: window) == type(of: itemWindow)
+    }
+
+    /// Shows the item pressed while Glance is open, as a menu bar item whose menu is open looks.
+    func setHighlighted(_ isHighlighted: Bool) {
+        statusItem.button?.highlight(isHighlighted)
+    }
+
     // MARK: - Clicks and the menu
 
+    /// A right-click or a Control-click opens the menu; anything else, a plain click or a press from VoiceOver or the
+    /// keyboard, which may come with no mouse event, is the item's plain click.
     @objc private func pressed(_: NSStatusBarButton) {
-        guard let event = NSApp.currentEvent else { return }
-        if event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
+        let event = NSApp.currentEvent
+        let isMouse = event.map { [.leftMouseDown, .rightMouseDown].contains($0.type) } ?? false
+        if let event, isMouse, event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
             showMenu()
         } else {
             onPrimaryClick?()
@@ -84,6 +110,7 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     /// Opens the menu under the item, as a menu bar item's own menu opens. The menu is attached only while open, so
     /// a plain click is not taken by it.
     private func showMenu() {
+        onMenuOpening?()
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
     }

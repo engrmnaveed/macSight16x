@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import SightUI
+
+/// The window Glance opens in: a borderless, non-activating panel under the menu bar item (docs/engineering/views.md
+/// §6.4, architecture.md §7).
+///
+/// It becomes the key window, so it takes Escape and the keyboard, without making the app active: the person's app
+/// stays in front. It has no title bar, no icon and no button of the system's, and it hangs from Sight's own item with
+/// Sight's own chrome (`GlanceChrome`), so it does not look like a system prompt (CLAUDE.md, hard rule 12). Nothing
+/// animates. It only reports what happens to it; `GlanceController` decides.
+@MainActor
+final class GlancePanel: NSPanel {
+    /// Escape while the panel is key.
+    var onEscape: (() -> Void)?
+
+    /// The panel stopped being the key window: `true` when the click that took key was on the menu bar item.
+    var onLostKey: ((_ duringItemClick: Bool) -> Void)?
+
+    /// Tells whether a window is the menu bar item's, or a copy of it in another display's menu bar.
+    var isItemWindow: ((NSWindow) -> Bool)?
+
+    /// Makes the panel around a view, ordered out.
+    init(content: NSView) {
+        super.init(
+            contentRect: NSRect(origin: .zero, size: content.fittingSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
+        contentView = content
+        isFloatingPanel = true
+        level = .popUpMenu
+        // The app is never made active, so nothing would hide it; it closes by `GlanceController`'s rules.
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = false
+        isMovable = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+        collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary, .moveToActiveSpace]
+        // Glance's chrome draws the whole of it: the window itself is clear, with the system's shadow.
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        // The name VoiceOver gives it (A5). Never shown: the panel has no title bar.
+        title = GlanceWindow.accessibilityLabel
+        setAccessibilityLabel(GlanceWindow.accessibilityLabel)
+    }
+
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    override var canBecomeMain: Bool {
+        false
+    }
+
+    override func cancelOperation(_: Any?) {
+        onEscape?()
+    }
+
+    /// Escape reaches the panel here when nothing inside it took the key.
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == "\u{1B}",
+           event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask)
+        {
+            onEscape?()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    /// Command-Q quits while the panel is key, though the app is not the active one (a lead's ruling on M1-10). The
+    /// item's menu stays the way that can be seen.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "q"
+        {
+            NSApplication.shared.terminate(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        onLostKey?(isClickOnItem(NSApplication.shared.currentEvent))
+    }
+
+    /// Whether an event is a mouse down on the menu bar item, which closes Glance by its own action.
+    private func isClickOnItem(_ event: NSEvent?) -> Bool {
+        guard let event, let window = event.window else { return false }
+        let mouseDowns: Set<NSEvent.EventType> = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        return mouseDowns.contains(event.type) && isItemWindow?(window) == true
+    }
+}
