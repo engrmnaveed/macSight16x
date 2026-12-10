@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// The rules for each kind of text in a registry file. Every rule reads bytes or scalars; none builds a pattern.
+enum RegistryText {
+    /// The placeholder for a value not yet read from a real installation.
+    static let placeholder = Array("VERIFY".utf8)
+
+    /// Whether the text contains the placeholder, byte for byte.
+    static func hasPlaceholder(_ text: String) -> Bool {
+        let bytes = Array(text.utf8)
+        guard bytes.count >= placeholder.count else { return false }
+        for start in 0 ... bytes.count - placeholder.count
+            where bytes[start ..< start + placeholder.count].elementsEqual(placeholder)
+        {
+            return true
+        }
+        return false
+    }
+
+    /// An agent key: 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`.
+    static func isKey(_ text: String) -> Bool {
+        (1 ... RegistryLimits.keyBytes).contains(text.utf8.count)
+            && text.utf8.allSatisfy { isLowerLetter($0) || isDigit($0) || $0 == hyphen }
+    }
+
+    /// A name or vendor: 1 to 64 UTF-8 bytes, with no control, format (direction marks and overrides, joiners and
+    /// other invisible characters), line or paragraph separator or private-use character, and no space at either
+    /// end. Private-use characters are refused because a font may draw one as anything, such as a company's logo.
+    static func isDisplayText(_ text: String) -> Bool {
+        guard (1 ... RegistryLimits.displayBytes).contains(text.utf8.count),
+              let first = text.unicodeScalars.first, let last = text.unicodeScalars.last,
+              !first.properties.isWhitespace, !last.properties.isWhitespace
+        else { return false }
+        return text.unicodeScalars.allSatisfy { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate: false
+            default: true
+            }
+        }
+    }
+
+    /// A team identifier: exactly ten upper-case letters and digits, as Apple issues them.
+    static func isTeam(_ text: String) -> Bool {
+        text.utf8.count == 10 && text.utf8.allSatisfy { isUpperLetter($0) || isDigit($0) }
+    }
+
+    /// A signing identifier: letters, digits, `.`, `-` and `_`, at least one.
+    static func isSigningIdentifier(_ text: String) -> Bool {
+        !text.isEmpty && text.utf8.allSatisfy { byte in
+            isUpperLetter(byte) || isLowerLetter(byte) || isDigit(byte) || byte == dot || byte == hyphen
+                || byte == underscore
+        }
+    }
+
+    /// A path rule's folder: absolute, printable ASCII, not `/` itself, with no empty, `.` or `..` component and so
+    /// no `/` at the end.
+    static func isFolder(_ text: String) -> Bool {
+        guard text.utf8.first == slash, text.utf8.count > 1, text.utf8.allSatisfy(isPrintable) else { return false }
+        return components(of: text).allSatisfy { part in
+            !part.isEmpty && !part.elementsEqual([dot]) && !part.elementsEqual([dot, dot])
+        }
+    }
+
+    /// A path rule's file name: printable ASCII with no `/`, and not `.` or `..`.
+    static func isFileName(_ text: String) -> Bool {
+        let bytes = Array(text.utf8)
+        return !bytes.isEmpty && bytes.allSatisfy { isPrintable($0) && $0 != slash }
+            && bytes != [dot] && bytes != [dot, dot]
+    }
+
+    /// Whether an absolute folder is one macOS owns: under `/System`, `/bin`, `/sbin`, `/usr` other than
+    /// `/usr/local`, or `/Library/Apple`. Letter case is ignored, as the Mac's usual volume ignores it.
+    static func isSystemFolder(_ text: String) -> Bool {
+        let parts = components(of: text).map { lowercased($0) }
+        guard let top = parts.first else { return false }
+        let second = parts.count > 1 ? parts[1] : nil
+        switch top {
+        case Array("system".utf8), Array("bin".utf8), Array("sbin".utf8):
+            return true
+        case Array("usr".utf8):
+            return second != Array("local".utf8)
+        case Array("library".utf8):
+            return second == Array("apple".utf8)
+        default:
+            return false
+        }
+    }
+
+    /// Shells, interpreters and launchers: each runs whatever it is given, so a rule naming one would match any
+    /// program it runs. Matched ignoring letter case and a version after the name (`python3.12`). Not complete:
+    /// review of each entry is the other guard.
+    static let interpreters: Set<[UInt8]> = Set([
+        // Shells.
+        "sh", "bash", "zsh", "dash", "ksh", "mksh", "tcsh", "csh", "fish", "nu", "pwsh", "xonsh", "elvish",
+        // Interpreters and runtimes.
+        "node", "nodejs", "deno", "bun", "python", "pythonw", "pypy", "ruby", "perl", "php", "lua", "luajit",
+        "tclsh", "wish", "expect", "osascript", "java", "jshell", "rscript", "r", "julia", "swift", "dotnet",
+        "erl", "escript", "elixir", "guile", "racket", "sbcl", "awk", "gawk",
+        // Launchers.
+        "env", "sudo", "xargs", "nohup", "npx", "bunx", "pipx", "uvx",
+    ].map { Array($0.utf8) })
+
+    /// Whether a file name is a shell, an interpreter or a launcher, perhaps with a version after it.
+    static func isInterpreter(_ name: String) -> Bool {
+        var bytes = lowercased(Array(name.utf8)[...])
+        while let last = bytes.last, isDigit(last) || last == dot {
+            bytes.removeLast()
+        }
+        return interpreters.contains(bytes)
+    }
+
+    /// A model host: lower-case ASCII labels of letters, digits and inner hyphens, at least two of them, 253 bytes at
+    /// most, and a last label that is not all digits, so that it is no address. No wildcard, port or final dot.
+    static func isHost(_ text: String) -> Bool {
+        let bytes = Array(text.utf8)
+        guard (1 ... 253).contains(bytes.count) else { return false }
+        let labels = bytes.split(separator: dot, omittingEmptySubsequences: false)
+        guard labels.count >= 2, let last = labels.last, !last.allSatisfy(isDigit) else { return false }
+        return labels.allSatisfy { label in
+            (1 ... 63).contains(label.count) && label.first != hyphen && label.last != hyphen
+                && label.allSatisfy { isLowerLetter($0) || isDigit($0) || $0 == hyphen }
+        }
+    }
+
+    /// A path with letter case of ASCII letters ignored, to find two rules that name one file on a volume that
+    /// ignores case.
+    static func folded(_ text: String) -> [UInt8] {
+        lowercased(Array(text.utf8)[...])
+    }
+
+    /// Whether observed text can be matched: whole, and ASCII. Anything else matches nothing, so a match is
+    /// decided byte for byte and never by Unicode equivalence.
+    static func isMatchable(_ text: ObservedString) -> Bool {
+        !text.isTruncated && text.untrusted.utf8.allSatisfy { $0 < 0x80 }
+    }
+
+    // MARK: Bytes
+
+    private static let slash = UInt8(ascii: "/")
+    private static let dot = UInt8(ascii: ".")
+    private static let hyphen = UInt8(ascii: "-")
+    private static let underscore = UInt8(ascii: "_")
+
+    private static func isDigit(_ byte: UInt8) -> Bool {
+        (UInt8(ascii: "0") ... UInt8(ascii: "9")).contains(byte)
+    }
+
+    private static func isLowerLetter(_ byte: UInt8) -> Bool {
+        (UInt8(ascii: "a") ... UInt8(ascii: "z")).contains(byte)
+    }
+
+    private static func isUpperLetter(_ byte: UInt8) -> Bool {
+        (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains(byte)
+    }
+
+    /// Printable ASCII, space included.
+    private static func isPrintable(_ byte: UInt8) -> Bool {
+        (0x20 ... 0x7E).contains(byte)
+    }
+
+    private static func lowercased(_ bytes: some Collection<UInt8>) -> [UInt8] {
+        bytes.map { isUpperLetter($0) ? $0 + 0x20 : $0 }
+    }
+
+    /// The components of an absolute path, after the first `/`.
+    private static func components(of path: String) -> [ArraySlice<UInt8>] {
+        Array(path.utf8).dropFirst().split(separator: slash, omittingEmptySubsequences: false)
+    }
+}

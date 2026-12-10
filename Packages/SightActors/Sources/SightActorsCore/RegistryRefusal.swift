@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Why a registry file was refused. Each case is fixed text and carries nothing from the file.
+///
+/// Any one of these refuses the whole file: no entry is ever dropped, so what is used is exactly what was reviewed.
+/// The cases say which rule refused it, for tests and for a contributor checking a file. What a person is told rests
+/// only on `kind`.
+public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLoggable {
+    /// What a refusal means to a person, whatever the rule behind it.
+    public enum Kind: Sendable, Hashable, CaseIterable, PubliclyLoggable {
+        /// The file is larger than any registry may be.
+        case tooLarge
+        /// The file is for a newer version of Sight.
+        case newerSchema
+        /// The file breaks a rule of its schema.
+        case malformed
+    }
+
+    /// The file is larger than `RegistryLimits.fileBytes`.
+    case tooLarge
+    /// The file is not UTF-8 text.
+    case notUTF8
+    /// The file is not JSON, or has something after its one value.
+    case notJSON
+    /// Objects and arrays are nested deeper than `RegistryLimits.depth`.
+    case nestedTooDeep
+    /// An object names the same key twice. JSON readers differ on which one counts, and a reviewer may have read the
+    /// other.
+    case duplicateKey
+    /// An object has more members than `RegistryLimits.objectMembers`.
+    case tooManyMembers
+    /// A string is longer than `RegistryLimits.stringBytes`, or a number longer than `RegistryLimits.numberBytes`.
+    case textTooLong
+
+    /// The file's schema is newer than this version of Sight reads.
+    case newerSchema
+    /// The file's schema is not a whole number of at least 1.
+    case unsupportedSchema
+    /// The file is a different kind of data file.
+    case wrongFileKind
+    /// An object has a field the schema does not define.
+    case unknownField
+    /// An object lacks a field the schema requires.
+    case missingField
+    /// A field holds the wrong type of value, such as `null` or text where a number belongs.
+    case wrongType
+    /// A field holds a value outside its fixed list.
+    case unknownValue
+    /// The text `VERIFY` appears: a value still waits to be read from a real installation.
+    case placeholder
+
+    /// The sequence is not a whole number of at least 1.
+    case badSequence
+    /// The date is not a real day written as year, month and day.
+    case badDate
+    /// The file lists more than `RegistryLimits.entries` entries.
+    case tooManyEntries
+
+    /// An entry's key is not 1 to 64 lower-case letters, digits and hyphens.
+    case badKey
+    /// Two entries have the same key.
+    case repeatedKey
+    /// A name or vendor is empty, too long, or has control, format or private-use characters or space at either end.
+    case badDisplayText
+    /// An entry of kind `app` says it starts sessions, which only agents and bots do.
+    case appStartsSessions
+    /// An entry has no rules, or more than `RegistryLimits.rules`.
+    case badRuleCount
+    /// A team identifier is not ten upper-case letters and digits.
+    case badTeam
+    /// A signing identifier is empty or has characters other than letters, digits, `.`, `-` and `_`.
+    case badSigningIdentifier
+    /// Two rules claim the same team and signing identifier.
+    case repeatedSignature
+    /// A path rule's folder is not absolute, has an empty, `.` or `..` component or a character outside printable
+    /// ASCII, or its file name is empty, `.`, `..` or has a `/`.
+    case badPath
+    /// A path rule's folder is one macOS owns.
+    case systemFolder
+    /// A path rule names a shell, an interpreter or a launcher, which runs whatever it is given.
+    case interpreter
+    /// Two path rules name the same file, ignoring the letter case of ASCII letters.
+    case repeatedPath
+    /// A model host is not a plain lower-case host name with at least two labels.
+    case badHost
+    /// An entry lists more than `RegistryLimits.modelHosts` model hosts.
+    case tooManyHosts
+    /// An entry lists the same model host twice.
+    case repeatedHost
+
+    /// What the refusal means to a person.
+    public var kind: Kind {
+        switch self {
+        case .tooLarge: .tooLarge
+        case .newerSchema: .newerSchema
+        default: .malformed
+        }
+    }
+}
