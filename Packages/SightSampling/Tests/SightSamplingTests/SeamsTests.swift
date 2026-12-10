@@ -37,8 +37,8 @@ struct ScriptedSockets: SocketReader, SigningReader {
     var sockets: [ProcessKey: SocketsReading]
     var signatures: [ProcessKey: SignatureReading]
 
-    func readSockets(of process: ProcessKey) -> SocketsReading {
-        sockets[process] ?? .failed(.gone)
+    func readSockets(of process: ProcessKey, limit _: Int) -> SocketsRead {
+        SocketsRead(reading: sockets[process] ?? .failed(.gone), socketsRead: 0)
     }
 
     func readSigning(of process: ProcessKey) -> Result<SignatureReading, ReadFailure> {
@@ -94,7 +94,7 @@ struct SeamsTests {
         for reading in found.processes {
             guard case let .success(facts) = reading.facts else { continue }
             if facts.ownerUserID == .known(Fixture.person) {
-                socketsRead[facts.key] = sockets.readSockets(of: facts.key)
+                socketsRead[facts.key] = sockets.readSockets(of: facts.key, limit: .max).reading
             }
             if case let .success(identity) = signing.readSigning(of: facts.key) {
                 signed[facts.key] = identity
