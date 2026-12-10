@@ -36,7 +36,7 @@ struct DataFileReaderDifferentialTests {
                 let before = Outcome.before(input.bytes)
                 outcomes[now.name, default: 0] += 1
                 kinds[input.kind, default: 0] += 1
-                if now != before, problems.count < 5 {
+                if !now.isByteForByte(before), problems.count < 5 {
                     problems.append("seed \(seed) (\(input.kind)): now \(now.name), before \(before.name)")
                 }
             }
@@ -59,10 +59,28 @@ struct DataFileReaderDifferentialTests {
     @Test func `the frozen reference names its refusals as the reader does`() {
         #expect(FrozenRefusal.allCases.map { "\($0)" } == DataFileRefusal.allCases.map { "\($0)" })
     }
+
+    @Test func `two values are the same only byte for byte, not as Unicode text`() {
+        let composed = Outcome.read(.object([DataFileMember(key: "caf\u{E9}", value: .string("\u{E9}"))]))
+        let decomposed = Outcome.read(.object([DataFileMember(key: "cafe\u{301}", value: .string("\u{E9}"))]))
+        let inValue = Outcome.read(.array([.string("e\u{301}"), .number("1")]))
+
+        #expect(composed.isByteForByte(composed))
+        #expect(!composed.isByteForByte(decomposed))
+        #expect(!inValue.isByteForByte(.read(.array([.string("\u{E9}"), .number("1")]))))
+        #expect(!inValue.isByteForByte(.read(.array([.string("e\u{301}"), .number("1.0")]))))
+        #expect(!inValue.isByteForByte(.read(.array([.string("e\u{301}")]))))
+        #expect(!inValue.isByteForByte(.refused("notJSON")))
+        #expect(Outcome.refused("notJSON").isByteForByte(.refused("notJSON")))
+        // Swift's == calls the first two the same; the differential must not.
+        if case let .read(first) = composed, case let .read(second) = decomposed {
+            #expect(first == second)
+        }
+    }
 }
 
 /// What one reader gave for one input.
-enum Outcome: Equatable {
+enum Outcome {
     case read(DataFileNode)
     case refused(String)
 
@@ -70,6 +88,36 @@ enum Outcome: Equatable {
         switch self {
         case .read: "read"
         case let .refused(name): name
+        }
+    }
+
+    /// Whether two outcomes are the same, every key, string and number compared byte for byte. Swift's `==` on text
+    /// calls two spellings of the same characters equal (an accent as one character, or as a letter and a mark),
+    /// which would hide a reader that changed the bytes it was given.
+    func isByteForByte(_ other: Outcome) -> Bool {
+        switch (self, other) {
+        case let (.read(mine), .read(theirs)): Self.sameBytes(mine, theirs)
+        case let (.refused(mine), .refused(theirs)): mine == theirs
+        default: false
+        }
+    }
+
+    private static func sameBytes(_ first: DataFileNode, _ second: DataFileNode) -> Bool {
+        switch (first, second) {
+        case let (.object(mine), .object(theirs)):
+            mine.count == theirs.count && zip(mine, theirs).allSatisfy { pair in
+                pair.0.key.utf8.elementsEqual(pair.1.key.utf8) && sameBytes(pair.0.value, pair.1.value)
+            }
+        case let (.array(mine), .array(theirs)):
+            mine.count == theirs.count && zip(mine, theirs).allSatisfy { sameBytes($0, $1) }
+        case let (.string(mine), .string(theirs)), let (.number(mine), .number(theirs)):
+            mine.utf8.elementsEqual(theirs.utf8)
+        case let (.bool(mine), .bool(theirs)):
+            mine == theirs
+        case (.null, .null):
+            true
+        default:
+            false
         }
     }
 
