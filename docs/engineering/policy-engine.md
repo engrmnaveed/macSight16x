@@ -23,9 +23,10 @@ First match wins, with one exception: a match that is only a floor. How one entr
 
 - A confirmed match decides: its verdict is the answer.
 - An unconfirmed match decides only when it stops (a Never entry, a Stop rule).
-- An unconfirmed match that holds (an Always ask entry, a Hold rule) is a floor, not an answer. A floor never ends evaluation: evaluation continues with the next rule in order, then the next list of the scope, then the later steps. The result is the stricter of every floor met and the first match that decides. So a name the program chose can never put a Hold in place of a Stop.
+- An unconfirmed match that holds or notes (an Always ask entry, a Hold rule, a Note rule) is a floor of its own verdict, not an answer. A floor never ends evaluation: evaluation continues with the next rule in order, then the next list of the scope, then the later steps. The result is the stricter of every floor met and the answer: the first match that decides or, where no match decides, the verdict the later steps give (Lockdown's Stop, the score in Guard, the scope's setting for something new). So a name the program chose can never put a Hold or a Note in place of a Stop.
 - Worked example. For one agent there is a Hold rule on the host `code.example` and a Stop rule on `203.0.113.0/24`, and the host rule comes first, as the narrower destination. A flow to `203.0.113.7` that names `code.example` only in its TLS handshake meets the Hold rule as a floor and goes on. The Stop rule matches the address and decides, so the flow gets Stop. Had `code.example` been the flow's own name, the Hold rule would have decided: Hold.
-- An unconfirmed match never lets a flow through: a May reach entry, a rule that passes or notes, and a grant do not match on it.
+- An unconfirmed match never lets a flow through: a May reach entry, a rule that passes, and a grant do not match on it.
+- So nothing a program supplies or hides can weaken any verdict, with the one limit that §3.1 states for NAT64 under an entry that allows all of IPv6.
 
 `MatchUse` in `SightPolicy` is that table, and the evaluator (M3-02) applies it. The evaluator compares session roots byte for byte, as the model compares agent keys and signatures; `SessionRoot` itself compares its agent key with `String ==` until its package changes.
 
@@ -82,21 +83,21 @@ How one entry is compared with one destination. A scope's lists, a rule's destin
 - **Categories, services and the agent's own model provider** stand for domains, hosts and blocks: from the knowledge base, and from the registry's `modelHosts` as exact hosts. The compiler (M3-01 part 2, not built yet) will expand them. A key the knowledge base does not know expands to nothing.
 - **What the compiler will refuse**, because the model does not: a public suffix as a domain (`co.uk`), two rules or two scopes with one identifier, and two scopes for one actor and project.
 - **Addresses.** Families must match, and the first bits up to the block's length must be equal; `/0` covers its whole family. A block's bits past its length must be zero. An IPv4-mapped IPv6 address (`::ffff:0:0/96`) is compared as its IPv4 address, and a block inside `::ffff:0:0/96` is held as the IPv4 block it maps.
-- **NAT64.** For an entry that tightens only, an address in the well-known NAT64 prefix `64:ff9b::/96` also matches, unconfirmed, by the IPv4 address it carries: so a Never entry for an IPv4 address cannot be reached through NAT64 on an IPv6-only network. The limits, in full:
-  - Only entries that tighten read the IPv4 address inside. An entry that loosens never does, so a Note rule on an IPv4 block, which loosens, does not see the NAT64 form of an address in it.
+- **NAT64.** For an entry that notes, holds or stops, an address in the well-known NAT64 prefix `64:ff9b::/96` also matches, unconfirmed, by the IPv4 address it carries: so a Never entry for an IPv4 address cannot be reached through NAT64 on an IPv6-only network, and a Note rule on an IPv4 block notes the NAT64 form too. The limits, in full:
+  - An entry that lets a flow through (May reach, a rule that passes, a grant) never reads the IPv4 address inside.
   - An entry that allows all of IPv6 (`::/0`) allows every NAT64 address with it, whatever IPv4 address it carries.
   - A network's own NAT64 prefix is not known to Sight and is not covered.
 - **Ports and direction.** An entry with a port range matches only a remote port inside it, and an entry matches only flows of its own direction, outbound unless stated. A grant covers its exact host or address at any port, outbound only.
-- **Facts that are not known.** Where the remote address, the port or the direction is not known, an entry that tightens matches, unconfirmed, and an entry that loosens does not. For the address that means every address or block entry that tightens, so a program cannot escape a Never block by making its destination unreadable. **Verify** in spike S1 how often the filter sees a flow with no remote address. The evaluator's pull request (M3-02) decides whether such a flow waits for its address instead.
+- **Facts that are not known.** Where the remote address, the port or the direction is not known, an entry that tightens (a Never or Always ask entry, a rule that notes, holds or stops) matches, unconfirmed, and an entry that lets a flow through does not. For the address that means every address or block entry that tightens, so a program cannot escape a Never block by making its destination unreadable. **Verify** in spike S1 how often the filter sees a flow with no remote address. The evaluator's pull request (M3-02) decides whether such a flow waits for its address instead.
 - **Bound and claimed names** (the lead's ruling L1). A name the connecting program supplies can make a verdict stricter, never looser.
   - The flow's own name is bound. **Verify** in spike S1 that a program cannot give a flow a name apart from the address it connects to, through a proxy or otherwise.
   - A DNS answer is claimed for now. It becomes bound once the name sources (M2-08) record only answers the system's resolver received.
   - A TLS server name is claimed: the program writes it.
-  - May reach entries, rules that pass or note, and grants match only a bound name or the address. Never and Always ask entries, and rules that hold or stop, also match a claimed name, unconfirmed: so it decides only a Stop and is only a floor for a Hold (§2).
+  - May reach entries, rules that pass, and grants match only a bound name or the address. Never and Always ask entries, and rules that note, hold or stop, also match a claimed name, unconfirmed: so it decides only a Stop and is only a floor for a Hold or a Note (§2).
   - A hold prompt never shows a claimed name as the destination (the hold lifecycle and the sentences, M3-03 and M3-06).
-- **Agent keys.** Every agent key the policy holds (an actor, a rule's subject, a grant's session, a flow's session and each session it was started inside) is checked against the registry's rule for keys when it is made or decoded. A rule cannot name a key the registry would refuse, so a Stop rule cannot fail open on bad stored data.
   - So an agent that opens `203.0.113.7` and names a code host in its TLS handshake does not ride a scope that lets it reach that code host. It can still send data to a service already in its scope (`security-privacy.md` §3).
   - The cost: a flow named only by its server name never matches May reach by name, so there are more Notes.
+- **Agent keys.** Every agent key the policy holds (an actor, a rule's subject, a grant's session, a flow's session and each session it was started inside) is checked against the registry's rule for keys when it is made or decoded, and cannot be changed afterwards. A rule cannot name a key the registry would refuse, so a Stop rule cannot fail open on bad stored data.
 
 ## 4. Signals and scoring
 
