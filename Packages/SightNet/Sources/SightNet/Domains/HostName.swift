@@ -32,7 +32,8 @@ public struct HostName: Sendable, Hashable {
     /// - it has an empty label, or a label over 63 bytes;
     /// - it has a byte other than letters, digits, `-` and `_`, besides the dots between labels: a space, NUL, `:`,
     ///   `/`, `@`, `%`, `\`, `*` or `[`;
-    /// - it reads as an address: its last label is all digits.
+    /// - it reads as an address: its last label starts with a digit. That covers `203.0.113.7`, `0x7f000001`,
+    ///   `1.2.3.0x4` and `1e1`, and is the same rule as policy's `ObservedName` and `DomainName`.
     public init?(_ observed: ObservedString) {
         guard !observed.isTruncated else { return nil }
         let text = observed.untrusted.utf8
@@ -42,26 +43,34 @@ public struct HostName: Sendable, Hashable {
         if bytes.last == NameBytes.dot {
             bytes.removeLast()
         }
-        guard !bytes.isEmpty, bytes.count <= Self.maximumBytes else { return nil }
+        guard !bytes.isEmpty, bytes.count <= Self.maximumBytes, Self.checkAndFold(&bytes) else { return nil }
+        self.bytes = bytes
+    }
+
+    /// Checks each label and folds its ASCII capitals in place. Returns `false` if a label is empty, too long or has
+    /// a byte that is not allowed, or if the last label reads as the end of an address.
+    private static func checkAndFold(_ bytes: inout [UInt8]) -> Bool {
         var labelLength = 0
-        var lastLabelAllDigits = true
+        var lastLabelStartsWithDigit = false
         for index in bytes.indices {
             let byte = bytes[index]
             if byte == NameBytes.dot {
-                guard labelLength > 0 else { return nil }
+                guard labelLength > 0 else { return false }
                 labelLength = 0
-                lastLabelAllDigits = true
                 continue
             }
-            guard Self.isNameByte(byte) else { return nil }
+            guard isNameByte(byte) else { return false }
+            if labelLength == 0 {
+                lastLabelStartsWithDigit = NameBytes.isDigit(byte)
+            }
             labelLength += 1
-            guard labelLength <= Self.maximumLabelBytes else { return nil }
-            lastLabelAllDigits = lastLabelAllDigits && NameBytes.isDigit(byte)
+            guard labelLength <= maximumLabelBytes else { return false }
             bytes[index] = NameBytes.folded(byte)
         }
-        // A name ends in a label that is not empty and not all digits: that is the end of an IPv4 address.
-        guard labelLength > 0, !lastLabelAllDigits else { return nil }
-        self.bytes = bytes
+        // A name ends in a label that is not empty and does not start with a digit. A URL parser reads a last label
+        // that is a number, or `0x` and hex digits, as the end of an IPv4 address, and no top-level domain starts
+        // with a digit.
+        return labelLength > 0 && !lastLabelStartsWithDigit
     }
 
     /// Wraps bytes already known to follow every rule above, such as a suffix of another host name.
