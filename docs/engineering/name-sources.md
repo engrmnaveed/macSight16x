@@ -136,7 +136,7 @@ The random, the session id, the cipher suites, the compression methods and every
 A second copy of any of these is malformed (RFC 8446 §4.2 allows one of each type). Repeats of other types are not checked: nothing is taken from them, so nothing could be read two ways.
 
 - **server_name** (type 0, RFC 6066 §3): a list that fills the extension, of exactly one entry, of type `host_name` (0), of 1 byte or more. A second entry is malformed, never "take the first", so two readers cannot take different names. The name then follows the name rule (§2.3), or is counted as unusable.
-- **encrypted_client_hello** (type 0xfe0d, RFC 9849 §5): an outer one, whose cipher suite (4 bytes), config_id (1), `enc<0..2^16-1>` and `payload<1..2^16-1>` fill it. An inner one is never sent in the clear (§7), so it is malformed. When the extension is present, the summary says so and the server name beside it is a **cover name**, not the destination (`TLSServerName.coverName`). See §5 for what this cannot tell.
+- **encrypted_client_hello** (type 0xfe0d, RFC 9849 §5): an outer one, whose cipher suite (4 bytes), config_id (1), `enc<0..2^16-1>` and `payload<1..2^16-1>` fill it. An inner one is never sent in the clear (§7), so it is malformed. When the extension is present, the summary says so (`offersEncryptedClientHello`) and gives the server name exactly as it is on the wire, like any other: the parser reports what is on the wire, not a conclusion about it. See §5 for what the name then means.
 - **application_layer_protocol_negotiation** (type 16, RFC 7301 §3.1): a list of at least 2 bytes that fills the extension, of names of at least 1 byte. Names of printable ASCII without spaces (0x21 to 0x7E) are kept, up to 8; the rest, such as GREASE values, are counted.
 - **supported_versions** (type 43, RFC 8446 §4.2.1): a list of 2 to 254 bytes of two-byte versions that fills the extension. The highest version offered is the highest value whose first byte is 3, the TLS 1.x family; other values, GREASE values and old draft numbers among them, name no version here. When the extension is present the legacy version is not used for negotiation (§4.2.1), so it is used only when the extension is absent.
 
@@ -148,7 +148,7 @@ These are limits of the method, and the interface states them rather than coveri
 - **QUIC**, HTTP/3 among it: its ClientHello is inside QUIC's own protection. Reading it is later work (M4-02).
 - **TLS that starts later in a connection**, after a plain-text exchange such as STARTTLS, is not read: only the first bytes are.
 - **The version actually negotiated** is in the server's reply, which these parsers do not read. The summary gives the highest version offered.
-- **A cover name may be the real name.** A client with no ECH configuration for a server may send a GREASE ECH extension in its ordinary hello (RFC 9849 §6.2), and its server name is then the real one. GREASE is built to look like real ECH (§10.10.4), so the parser cannot tell the two apart, and treats every hello with the extension as hiding its destination.
+- **Whether a name beside Encrypted Client Hello is the destination.** When the extension is present, the name on the wire is either the real destination, because the client only signals that it supports ECH (a GREASE extension, RFC 9849 §6.2), or a public cover name, because the hello is really encrypted (§6.1). The two cannot be told apart from the hello alone, by design (§10.10.4). Part 2 decides what to say using the connection's own name and the DNS answers seen; where it cannot tell, the words must say "may".
 - **An error code in the EDNS record** (RFC 6891 §6.1.3) is carried in the additional section, which is never read. A response whose header code is 0 but whose extended code is an error is read as code 0.
 - **A server name written as an address**, such as `192.0.2.1`, follows the byte rule and is given, though RFC 6066 §3 does not allow addresses there. Recognizing it is left to the matching layer.
 - **An old hello with an empty extensions block** is malformed, since RFC 8446 §4.1.2 gives the block at least 8 bytes. Such a hello carries no server name either way.
@@ -175,7 +175,7 @@ Every hello the boundary tests build, valid or broken (each length field set to 
 There is no fuzzing toolchain, and none is added (`security-privacy.md` §5 item 7). `NameSourceFuzzTests` is a seeded random test in Swift Testing that runs with every test run. Each input comes from its own seed, and a failure names that seed.
 
 - **Inputs.** For DNS: nine in ten are valid messages from the corpus with one to three changes, three in four of them aimed at the answer section: a flipped bit, a byte set to a boundary value, a length field set to 0, 1, its largest, one either side of its own value or one past what is left, a cut, a splice from another message, a repeated or deleted stretch, inserted random bytes, or a compression pointer to anywhere. One in ten is random bytes, half of them behind a plausible header. For TLS: the same changes to hellos from the corpus, valid hellos split into records of random sizes and then sometimes changed, and random bytes, half of them behind a plausible record header.
-- **Checks.** Nothing traps. Each answer is the same twice, and the same when the input is read as a span in the middle of a larger buffer. A name follows the rule, checked against a separate copy of the rule in the tests. Counts and lists stay within their limits, a time to live never has its top bit set, and a cover name appears exactly when ECH does. For TLS, each input is also read at three random prefixes, shortest first, and a definite answer may not change.
+- **Checks.** Nothing traps. Each answer is the same twice, and the same when the input is read as a span in the middle of a larger buffer. A name follows the rule, checked against a separate copy of the rule in the tests. Counts and lists stay within their limits, a time to live never has its top bit set, and a name is never both given and counted as unusable. For TLS, each input is also read at three random prefixes, shortest first, and a definite answer may not change.
 - **Depth.** Each test reports how far the changed inputs got, and fails if too few get far. A DNS message got past the framing if the same bytes with an answer count of 0 read as an answer, so the parser went on into its records; it reached the deepest level if it gave an answer read from at least one record. A hello got past the framing if its reading came from its body, and reached the deepest level if it was read to its end or failed inside its extensions.
 - **Running longer.** `SIGHT_FUZZ_SEED` sets the first seed (default 0) and `SIGHT_FUZZ_COUNT` the number of inputs. To repeat one failing input, set the seed it names and a count of 1.
 
@@ -190,9 +190,9 @@ There is no fuzzing toolchain, and none is added (`security-privacy.md` §5 item
 
 ### 6.5 Breaking each check
 
-Each check in the two parsers was broken once, in a copy, and the tests run: 101 changes in all, by a script kept out of the repository. The first run found checks no test caught; each got a test, or was removed where it could never fail, and is listed here as it stands now.
+Each check in the two parsers was broken once, in a copy, and the tests run: 100 changes in all, by a script kept out of the repository. The first run found checks no test caught; each got a test, or was removed where it could never fail, and is listed here as it stands now.
 
-- **93 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
+- **92 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
 - **3 could never fail**, so the check was removed: the "usable owner" tests on addresses and on links (a name in the chain is always usable, so an owner equal to one is too), and a cap on where a record starts before the hello's length is known (the length is known within four bytes, and from then on every record is held to the limit).
 - **5 change no answer.** Four are backed by a later check that gives the same answer, and are kept because they say what is meant; one only saves work.
 
@@ -295,9 +295,8 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 101
 | Inner ECH extension accepted | the ECH extension is an outer one that its fields fill |
 | Empty ECH payload accepted | the ECH extension is an outer one that its fields fill |
 | ECH fields not filling the extension | the ECH extension is an outer one that its fields fill |
-| ECH fixed fields one byte short | a hello with Encrypted Client Hello and no server name is still flagged; a browser-like hello with GREASE and a large key share is read |
-| Name beside ECH given as the destination | with Encrypted Client Hello the name is a cover name, and without it the destination; a browser-like hello with GREASE and a large key share is read |
-| Legacy version used over supported versions | the highest version comes from supported versions, outside the TLS 1.x family ignored; a browser-like hello with GREASE and a large key share is read |
+| ECH fixed fields one byte short | a hello with Encrypted Client Hello and no server name is still flagged; a repeated server name, ALPN, supported versions or ECH extension is malformed |
+| Legacy version used over supported versions | the highest version comes from supported versions, outside the TLS 1.x family ignored |
 | Extension running past the block reported as the block's error | an extension whose data runs past the block is malformed; random and changed hellos never trap, read the same twice, and a definite answer never changes |
 
 ## 7. What a reading costs
@@ -340,5 +339,5 @@ RFC 8701 (GREASE) was not read. The version rule in §4.4 does not depend on it:
 What the table of recent answers and the choice of a flow's name will take from here:
 
 - **From each DNS answer:** the asked name, each address with its time to live, and whether the message was truncated. The table is keyed by address and bounded, and an entry lasts no longer than its time to live. A DNS answer's name source is `NameSource.dnsAnswer`.
-- **From each hello:** `TLSServerName.destination` is a name with source `NameSource.tlsClientHello`. `TLSServerName.coverName`, with `offersEncryptedClientHello`, is a reason for "name hidden" (NET-7), with the caveat of §5. A hello whose name was unusable, a malformed hello, "not TLS" and "too large" give no name; which of them are reasons the person reads is part 2's choice.
+- **From each hello:** the server name as it is on the wire, with source `NameSource.tlsClientHello`, and whether the hello offers Encrypted Client Hello. When it does, the name is the destination or a cover name and the hello cannot say which (§5): part 2 decides from the connection's own name and the DNS answers seen, and where it cannot tell, the words say the name "may" be hidden (NET-7). A hello whose name was unusable, a malformed hello, "not TLS" and "too large" give no name; which of them are reasons the person reads is part 2's choice.
 - **Not decided here:** which process's answers may name which flows, how long an entry is kept past its time to live, and the words for each reason, which belong to the copy guide.
