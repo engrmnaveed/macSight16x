@@ -37,7 +37,11 @@ let package = Package(
         ),
         .testTarget(
             name: "SightExplainTests",
-            dependencies: ["SightExplain"],
+            dependencies: [
+                "SightExplain",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightVitals", package: "SightVitals"),
+            ],
             swiftSettings: strictSettings
         ),
     ],
