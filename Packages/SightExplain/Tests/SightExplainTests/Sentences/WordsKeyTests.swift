@@ -36,11 +36,38 @@ struct WordsKeyTests {
     /// `GlanceStatusText`'s keys, as `String(localized:)` makes them from its literals.
     static let glanceKeys = ["Vitals are live.", "This Mac is offline.", "%@, vitals only", "%@, demo mode"]
 
+    /// Every key of the sentences' words.
+    static var sentenceKeys: [String] {
+        Key.all.map { $0.resource("A", "B").key }
+    }
+
     /// Text that no table holds, given as the value to return when a key is not found.
     static let missing = "\u{1}not found\u{1}"
 
-    static func isFound(_ key: String) -> Bool {
-        SentenceKey.lookupBundle.localizedString(forKey: key, value: missing, table: nil) != missing
+    static func isFound(_ key: String, in bundle: Bundle) -> Bool {
+        bundle.localizedString(forKey: key, value: missing, table: nil) != missing
+    }
+
+    /// The keys a bundle's default table leaves out, once it holds any of `GlanceStatusText`'s: theirs and the
+    /// sentences' alike. None while it holds none of them, as today, when no table holds any.
+    static func missingKeys(in bundle: Bundle) -> [String] {
+        guard glanceKeys.contains(where: { isFound($0, in: bundle) }) else { return [] }
+        return (glanceKeys + sentenceKeys).filter { !isFound($0, in: bundle) }
+    }
+
+    /// A bundle in a folder of its own whose English table holds `keys`, for as long as `body` runs.
+    static func withBundle(holding keys: [String], _ body: (Bundle) throws -> Void) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "SightExplainTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let table = folder.appending(path: "Words.bundle/en.lproj")
+        try FileManager.default.createDirectory(at: table, withIntermediateDirectories: true)
+        let lines = keys.map { key in
+            let quoted = key.replacingOccurrences(of: "\"", with: "\\\"")
+            return "\"\(quoted)\" = \"\(quoted)\";\n"
+        }
+        try lines.joined().write(to: table.appending(path: "Localizable.strings"), atomically: true, encoding: .utf8)
+        let bundle = try #require(Bundle(url: folder.appending(path: "Words.bundle")))
+        try body(bundle)
     }
 
     static func url(of bundle: LocalizedStringResource.BundleDescription) -> URL? {
@@ -64,12 +91,22 @@ struct WordsKeyTests {
         #expect(Self.url(of: resource.bundle) == SentenceKey.lookupBundle.bundleURL)
     }
 
-    @Test(arguments: Key.all)
-    func `a key is found exactly where GlanceStatusText's are`(_ key: Key) {
-        let glanceFound = Self.glanceKeys.map(Self.isFound)
-        // Today no table holds any of them; once a catalog holds GlanceStatusText's keys, it must hold this one too.
-        #expect(Set(glanceFound).count == 1, "GlanceStatusText's own keys are found in some places and not others")
-        #expect(Self.isFound(key.resource("A", "B").key) == glanceFound.first)
+    /// Today no table holds any of them. Once a catalog holds `GlanceStatusText`'s keys, it must hold every one of
+    /// these too.
+    @Test func `every key is found where GlanceStatusText's are`() {
+        #expect(Self.missingKeys(in: SentenceKey.lookupBundle) == [])
+    }
+
+    @Test func `the check fails for a table that holds GlanceStatusText's keys and not the sentences'`() throws {
+        try Self.withBundle(holding: Self.glanceKeys) { bundle in
+            #expect(Self.missingKeys(in: bundle) == Self.sentenceKeys)
+        }
+        try Self.withBundle(holding: Self.glanceKeys + Self.sentenceKeys.dropLast()) { bundle in
+            #expect(Self.missingKeys(in: bundle) == [Self.sentenceKeys.last])
+        }
+        try Self.withBundle(holding: Self.glanceKeys + Self.sentenceKeys) { bundle in
+            #expect(Self.missingKeys(in: bundle) == [])
+        }
     }
 
     @Test(arguments: Key.all)

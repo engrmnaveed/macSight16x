@@ -8,8 +8,9 @@ import SightCore
 /// sentences, and every name in the agent registry.
 ///
 /// A name reads as a reserved one when, read as words, it is that name or starts with that name's words: the words
-/// are the runs of letters and digits once compatibility forms, letter case, accents and width are folded, so spacing
-/// and punctuation do not count. "mac os", "MacOS" and "ｍａｃＯＳ" read as macOS; "Example Agent Helper" and
+/// are the runs of letters and digits once compatibility forms (full-width and circled letters among them), letter
+/// case and accents are folded, so spacing and punctuation do not count. "mac os", "MacOS", "ｍａｃＯＳ" and "ⓂacOS"
+/// read as macOS; "Example Agent Helper" and
 /// "Stopped: …" read as the registry's "Example Agent" and the lead "Stopped:"; "Sightseeing" does not read as Sight.
 /// This is wider than the registry's own test for two entries with one name (canonical equivalence, actors-and-agents
 /// §3), on purpose: a mark never hides a name and is always true of the program, so marking too many costs words,
@@ -48,11 +49,11 @@ public struct ReservedNames: Sendable {
         }
     }
 
-    /// The words a name reads as: runs of letters and digits, folded for compatibility forms, case, accents and
-    /// width.
+    /// The words a name reads as: runs of letters and digits, folded for compatibility forms, which include width,
+    /// then for case and accents.
     static func words(_ text: String) -> [String] {
         let folded = text.precomposedStringWithCompatibilityMapping
-            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         var words: [String] = []
         var word = String.UnicodeScalarView()
         for scalar in folded.unicodeScalars {

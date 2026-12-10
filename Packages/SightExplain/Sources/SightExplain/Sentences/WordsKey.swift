@@ -30,14 +30,14 @@ extension WordsKey {
 
     /// The key looked up, with its arguments in place.
     ///
-    /// The words are looked up by their key in `lookupBundle`'s default table, and the arguments put in by
-    /// `String(format:)` with no locale. `String(localized:)` is not used for this last step: on macOS 27.2 it wraps
-    /// every argument in an isolate pair of its own whenever any argument holds right-to-left text, which would
-    /// double a name's pair and isolate an ASCII name beside it, so a sentence's text would depend on its neighbour.
-    /// The arguments are only ever text, so the format reads none of them.
+    /// The words are looked up by their key in `lookupBundle`, in the table the key's resource names (the default
+    /// one), and the arguments put in by `String(format:)` with no locale. `String(localized:)` is not used for this
+    /// last step: on macOS 27.2 it wraps every argument in an isolate pair of its own whenever any argument holds
+    /// right-to-left text, which would double a name's pair and isolate an ASCII name beside it, so a sentence's text
+    /// would depend on its neighbour. The arguments are only ever text, so the format reads none of them.
     func text(_ first: String = "", _ second: String = "") -> String {
-        let key = resource(first, second).key
-        let words = Self.lookupBundle.localizedString(forKey: key, value: key, table: nil)
+        let resource = resource(first, second)
+        let words = Self.lookupBundle.localizedString(forKey: resource.key, value: resource.key, table: resource.table)
         return String(format: words, first, second)
     }
 }
