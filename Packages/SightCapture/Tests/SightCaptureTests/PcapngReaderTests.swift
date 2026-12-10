@@ -125,6 +125,10 @@ struct PcapngReaderTests {
         #expect(read.error == .unknownInterface)
     }
 
+    @Test func `the reader keeps 16 bytes for each interface`() {
+        #expect(MemoryLayout<PcapngPacketContext>.stride == 16)
+    }
+
     @Test func `more interfaces than the limit are refused`() {
         let interfaces = (0 ... PcapngLimits.interfacesPerSection).flatMap { _ in Raw.interface() }
         let read = readAll(Raw.header + interfaces)
