@@ -209,6 +209,13 @@ One per metric, 360 wide, iStat-class density, each under 640 px tall. Common st
 
 [VIT-1 to VIT-8, VIT-10]
 
+**What the build can meet yet** (M1-12; the departures are listed in `../engineering/views.md` §6). Parts of this section and of the frames need data no documented interface gives, so they are left out until a decision brings it, never drawn as zero or as "Good":
+
+- **A7a.** No grouping by kind of core: no documented interface says which core is of which kind, so the bars are in the kernel's order (`../engineering/vitals/cpu.md` §4, §9). The kinds are not always "performance" and "efficiency" either, so copy guide §8's sample "performance cores 31%, efficiency cores 9%" does not describe every Mac; it stays as sample data. The chip's name ("Apple M4 Pro") is undocumented too: the second line is the core count.
+- **A7b.** The pressure is a word without a bar: a level between the system's three needs an undocumented interface (`../engineering/vitals/memory.md` §8).
+- **All.** The range switch waits for history from the metrics store (M1-13); the chart shows the last hour and says so. Top users are by app until agents (M2).
+- **Later parts of M1-12.** Disk health ("Good" without a source would overclaim), battery cycles and power draw, Bluetooth devices (decision #31), the Wi-Fi name (Location permission), "top actors by data" (no per-process network source before M2), and A7f, whose source waits on M1-07. A7e's "energy impact" is Activity Monitor's undocumented score; the build shows the processor's power instead.
+
 ---
 
 ## B. Main window

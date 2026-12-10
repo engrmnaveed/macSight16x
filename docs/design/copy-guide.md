@@ -174,6 +174,22 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 
 A name read from the system (a volume, an interface, later a process) is shown without control, direction or other invisible characters. If nothing readable is left (only spaces, no-break spaces included, or characters that draw nothing), it reads "No readable name", never an empty space.
 
+**Metric dropdowns** (A7, added with M1-12; the owner may object to any of them). Each is a fixed label beside a formatted value, so no sentence is composed from a count.
+
+| Where | Words |
+|---|---|
+| Chart title | "Last hour", with the unit for sizes and rates: "Last hour · GB". The time axis ends at "now" |
+| A7a | "12 cores" ("1 core") under "CPU"; "Cores" over the bars; "User", "System"; "Load average", "Uptime" |
+| A7b | "14.6 GB used of 24 GB" under "Memory"; "Pressure" with "Normal", "Elevated" or "High" (the system's normal, warning and critical levels; never "warning", §1); "App", "Wired", "Compressed"; "Swap used" with "None" while no swap is set up |
+| Top users | "Top users", "by app · share of CPU", "by app · memory in use" ("by app" until agents, M2; F7); under an open app, "4 more" |
+| What a list covers (decision #33) | "Covers" with "Your processes" (or "All processes", once the helper can read them); "Could not be read" with the count; "Not measured yet" with the count of apps and processes that have no figure yet |
+| CPU no listed process accounts for | "Not in this list" with a percentage, and the help tag "Some processes can't be measured, and some start and end between updates." It names no owner |
+| A7e, while charging | "Until full", where discharging reads "Time left" (A7e) |
+| A7c, the public address | "Hidden until you ask" and "Show" (A7c); if the lookup fails, "Lookup failed" with "Try again" |
+| In Glance | "Back" (Command-[) returns from a dropdown to Glance; "Open System" opens the System section, once it exists (M1-13) |
+
+VoiceOver reads a dropdown's chart as one element ("CPU, last hour"), each series with its value and its highest point ("User, 17%, highest 44% at 9:14 AM."); the per-core bars as "12 cores, from 6% to 44%"; a top user's row as its name, then its figure and what its bar is a share of ("Xcode", "5%, 22% of CPU in use"); and its chevron as "Show the processes behind Xcode" or "Hide the processes behind Xcode" (A7).
+
 **State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6).
 
 | View | State | Wording |
@@ -229,7 +245,9 @@ At most one Needs-you banner at a time. Heads-ups are grouped. Nothing during a 
 - **Compact rates, in vitals tiles only** (A3, and every tile after it): exactly zero reads "0 KB/s", 1 to 999 bytes a second reads "<1 KB/s", and from 1 KB/s up a rate reads as above. A tile has no room for "512 bytes/s". VoiceOver reads the exact rate in every case. Everywhere else, rates under 1 KB/s count bytes.
 - Whole hours drop the minutes ("1 h"). One day is "1 day". Under a minute, count seconds ("1 second", "12 seconds").
 - Countdowns as a clock: "0:24", and "1:00:00" from an hour up. At zero, "0:00".
-- Percentages without decimals. Temperatures in the system's unit.
+- Percentages without decimals. A share above zero that rounds to none reads "<1%", the pattern of "<1 KB/s", so a small share is never shown as none; VoiceOver reads it "less than 1%". Temperatures in the system's unit.
+- Load averages with two decimals, as the system's own tools print them: "2.41" (A7a).
+- Uptime is a duration like any other: "6 days" (A7a's frame shows "6 days 4 h"; days stand alone).
 - Times in the system format. Relative for the last hour ("3 min ago"), clock time after.
 - Times and dates follow the person's system format. The examples in this guide show a 24-hour setting with the day first. With the US English default, "09:40" reads "9:40 AM" and "12 Mar" reads "Mar 12".
 - Under a minute ago, count seconds ("12 seconds ago"). Under a second ago, or a time slightly ahead of the clock, "Just now" ("just now" inside a sentence).
