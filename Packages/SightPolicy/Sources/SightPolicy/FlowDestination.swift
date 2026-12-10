@@ -28,10 +28,10 @@ public struct FlowDestination: Sendable, Equatable, Codable {
     public let direction: Observed<Direction>
 
     /// The names tied to the address that pass matching's rules.
-    let boundNames: [ObservedName]
+    let boundNames: [HostName]
 
     /// The names the program supplied that pass matching's rules.
-    let claimedNames: [ObservedName]
+    let claimedNames: [HostName]
 
     /// The remote address, IPv4-mapped read as IPv4, if it is known.
     let address: PolicyAddress?
@@ -47,7 +47,7 @@ public struct FlowDestination: Sendable, Equatable, Codable {
         var kept: [ObservedHostName] = []
         var leftOut = 0
         for name in names {
-            if ObservedName(name.name) != nil, kept.count(where: { $0.source == name.source }) < Self.namesPerSource {
+            if HostName(name.name) != nil, kept.count(where: { $0.source == name.source }) < Self.namesPerSource {
                 kept.append(name)
             } else {
                 leftOut += 1
@@ -61,8 +61,8 @@ public struct FlowDestination: Sendable, Equatable, Codable {
         namesLeftOut = leftOut
         self.remote = remote
         self.direction = direction
-        boundNames = kept.filter { NameBinding($0.source) == .bound }.compactMap { ObservedName($0.name) }
-        claimedNames = kept.filter { NameBinding($0.source) == .claimed }.compactMap { ObservedName($0.name) }
+        boundNames = kept.filter { NameBinding($0.source) == .bound }.compactMap { HostName($0.name) }
+        claimedNames = kept.filter { NameBinding($0.source) == .claimed }.compactMap { HostName($0.name) }
         if case let .known(endpoint) = remote {
             let read = PolicyAddress(endpoint.address)
             address = read

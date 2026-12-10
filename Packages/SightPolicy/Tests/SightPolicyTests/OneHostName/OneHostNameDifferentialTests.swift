@@ -22,15 +22,54 @@ struct OneHostNameDifferentialTests {
             let observed = ObservedString(text(input.bytes))
             let old = FrozenHostName.observe(observed)
             let oldPolicy = FrozenObservedName.observe(observed)
-            let new = HostName(observed)?.bytes
-            let newPolicy = ObservedName(observed)?.bytes
+            let name = HostName(observed)
             accepted += old == nil ? 0 : 1
-            if old != oldPolicy || new != old || newPolicy != old {
-                problems.add(input, "old \(describe(old)), old policy \(describe(oldPolicy)), new \(describe(new))")
+            if old != oldPolicy || name?.bytes != old {
+                problems.add(
+                    input,
+                    "old \(describe(old)), old policy \(describe(oldPolicy)), new \(describe(name?.bytes))"
+                )
+            }
+            // B5: the policy printed an observed name as `<observed name>`; every host name now prints as one.
+            if let name, "\(name)" != "<host name>" || FrozenObservedName.placeholder != "<observed name>" {
+                problems.add(input, "printed as something other than the placeholder")
             }
         }
         #expect(problems.isEmpty, "\(problems)")
         #expect(accepted > 1000)
+    }
+
+    @Test func `an observed name is within a domain exactly when the old matching said so`() {
+        var problems = Problems()
+        let domains = ["code.example", "x.example", "a.b", "b.c", "xn--a.b", "a-b.example"].map { Array($0.utf8) }
+        let observed = ["code.example", "api.code.example", "a.b", "x.a.b", "_x.a.b", "evilcode.example", "b"]
+            .map { Array($0.utf8) }
+        for input in Self.inputs {
+            let asObserved = FrozenObservedName.observe(ObservedString(text(input.bytes)))
+            let asDomain = try? FrozenDomainName.parse(text(input.bytes)).get()
+            let pairs = (asObserved.map { name in domains.map { (name, $0) } } ?? [])
+                + (asDomain.map { domain in observed.map { ($0, domain) } } ?? [])
+            for (name, domain) in pairs {
+                guard let newName = HostName(ObservedString(text(name))), let newDomain = try? DomainName(text(domain))
+                else {
+                    problems.add(input, "a name or a domain the old rules read is no longer read")
+                    continue
+                }
+                let pattern = DestinationPattern.domain(newDomain)
+                let flow = FlowDestination(
+                    names: [ObservedHostName(name: ObservedString(text(name)), source: .flow)],
+                    remote: .unknown(.notReported),
+                    direction: .known(.outbound)
+                )
+                let matched = pattern.match(flow, effect: .loosens) != nil
+                if newName.isWithin(newDomain.host) != FrozenObservedName.isWithin(name, domain)
+                    || matched != FrozenObservedName.isWithin(name, domain)
+                {
+                    problems.add(input, "\(describe(name)) within \(describe(domain)) changed")
+                }
+            }
+        }
+        #expect(problems.isEmpty, "\(problems)")
     }
 
     @Test func `a written or typed name is read exactly as the old domain-name parser read it, refusal included`() {
@@ -38,9 +77,9 @@ struct OneHostNameDifferentialTests {
         for input in Self.inputs {
             let written = text(input.bytes)
             let old = FrozenDomainName.parse(written)
-            let new = Result { () throws(ModelRefusal) in try DomainName(written).bytes }
+            let new = Result { () throws(ModelRefusal) in try DomainName(written).host.bytes }
             let oldTyped = FrozenDomainName.typed(written)
-            let newTyped = Result { () throws(ModelRefusal) in try DomainName(typed: written).bytes }
+            let newTyped = Result { () throws(ModelRefusal) in try DomainName(typed: written).host.bytes }
             let core = Result { () throws(HostNameRefusal) in try HostName(written: written).bytes }
             let coreTyped = Result { () throws(HostNameRefusal) in try HostName(typed: written).bytes }
             if new != old || newTyped != oldTyped || core.mapError(Self.modelRefusal) != old
