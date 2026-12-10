@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 @testable import SightStore
 import SightVitals
 import Testing
@@ -81,5 +82,52 @@ struct SkewedReadTests {
                 #expect(stretch.allSatisfy { $0.content == .unknown(.notReported) })
             }
         }
+    }
+
+    /// After a jump the store takes nothing stamped before it (store.md §7). A gap handed back that ends before that
+    /// floor is dropped, never turned around into a gap from its end to the floor; one that crosses the floor is
+    /// taken from the floor on, and one after it as given.
+    @Test func `after a jump, a gap that ends before the floor is dropped and no other is`() async throws {
+        let fixture = try await StoreFixture()
+        let source = TestSource.cpu
+        await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
+        await fixture.provider.record(source.metric, of: source.id, StoreFixture.points(from: 0, to: 2130, every: 5))
+        try await IntakeTests.pullEveryMinute(fixture, until: 2110)
+        fixture.clock.advance(by: 20)
+        fixture.clock.setWall(fixture.clock.wall.addingTimeInterval(Self.year))
+        let jump = fixture.clock.wall
+        await fixture.provider.record(
+            source.metric,
+            of: source.id,
+            StoreFixture.points(from: 2130 + Self.year, to: 3700 + Self.year, every: 5)
+        )
+        let before = try #require(ObservationGap(
+            from: jump.addingTimeInterval(-600),
+            to: jump.addingTimeInterval(-300),
+            reason: .sourceFailed
+        ))
+        let across = try #require(ObservationGap(
+            from: jump.addingTimeInterval(-30),
+            to: jump.addingTimeInterval(200),
+            reason: .sourceFailed
+        ))
+        let after = try #require(ObservationGap(
+            from: jump.addingTimeInterval(400),
+            to: jump.addingTimeInterval(410),
+            reason: .sourceFailed
+        ))
+        await fixture.provider.handBackGapsBeforeSince()
+        for gap in [before, across, after] {
+            await fixture.provider.record(gap, of: source.id)
+        }
+        try await IntakeTests.pullEveryMinute(fixture, until: 3670 + Self.year)
+
+        let floor = try #require(await fixture.store.continuityFrom)
+        #expect(floor > before.to && floor < across.to)
+        let range = DateInterval(start: jump.addingTimeInterval(-900), end: jump.addingTimeInterval(1500))
+        let history = try #require(try await fixture.store
+            .history(of: [source.metric], in: range, resolution: .minute)[source.metric])
+        let clipped = try #require(ObservationGap(from: floor, to: across.to, reason: .sourceFailed))
+        #expect(history.gaps == [clipped, after])
     }
 }
