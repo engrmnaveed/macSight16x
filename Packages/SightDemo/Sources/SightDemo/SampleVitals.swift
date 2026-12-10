@@ -21,6 +21,8 @@ import SightVitals
 /// - **Figures the guide does not give are made up** and are written here: core kinds, boot time beyond the uptime,
 ///   counters, free and purgeable memory (cached memory is what those and used memory leave of the installed memory),
 ///   the loopback interface, IPv6 addresses (documentation and link-local ranges), volume identifiers, drives.
+/// - **Each source is listed once and each metric under one source.** `DemoVitals` keeps the first of a repeat and
+///   drops the rest, so every way of reading the hour agrees; a test checks that the tables below hold no repeat.
 /// - Nothing here is read from a Mac.
 enum SampleVitals {
     /// Bytes in a gibibyte, the unit macOS shows memory in.
@@ -45,8 +47,8 @@ enum SampleVitals {
     /// The guide's "now", 10:02, as seconds from midnight. Every curve's last anchor is here.
     static let now = SampleDay.now
 
-    /// A coverage table in which every name is exact.
+    /// A coverage table in which every name is exact. A name listed twice is covered once.
     static func exact(_ names: [MetricName]) -> [MetricName: Coverage] {
-        Dictionary(uniqueKeysWithValues: names.map { ($0, .exact) })
+        Dictionary(names.map { ($0, Coverage.exact) }, uniquingKeysWith: { first, _ in first })
     }
 }

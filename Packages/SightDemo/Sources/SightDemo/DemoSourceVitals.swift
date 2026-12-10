@@ -17,6 +17,11 @@ struct DemoSourceVitals: Sendable {
         max(1, Int(capabilities.rule.whileWatched.components.seconds))
     }
 
+    /// The same source reading only `series`, which are some of its own.
+    func serving(_ series: [DemoSeries]) -> DemoSourceVitals {
+        DemoSourceVitals(id: id, capabilities: capabilities, facts: facts, series: series)
+    }
+
     /// What one read a number of seconds before "now" returns.
     func readings(secondsBeforeNow seconds: Int) -> MetricReadings {
         Dictionary(series.map { ($0.id, $0.reading(seconds)) }, uniquingKeysWith: { first, _ in first })
