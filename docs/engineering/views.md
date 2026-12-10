@@ -319,6 +319,8 @@ For design to look at and object to:
 
 The bridged toolbar is a **Verify** item that only launching the app can settle. The toolbar's contents do not depend on how they are hosted: `WindowBackButton`, `WindowTitle`, `SystemRangeControl` and `DepthDial` are SwiftUI views that take a binding or a closure, and `MainWindowToolbar` only places them. If bridging fails on macOS 26 or 27, `MainWindowController` drops `.toolbars` from the bridging options and gives the window an `NSToolbar` whose delegate makes one `NSToolbarItem` per view, each holding the view in an `NSHostingView` bound to the same `MainWindowState` (the back button and range control added and removed as the state's route and section change). `MainWindowView` then leaves out its `.toolbar` content, one flag, so the items are not placed twice. Nothing in the item views changes.
 
+Checked on a running build on 10 December 2026 (macOS 27.2, dark appearance, demo mode): bridging works, the toolbar is solid with one hairline under it, and the range control and the depth dial respond. The first build placed both controls against the title, touching it and each other, because on macOS a primary action sits at the toolbar's leading edge; `MainWindowToolbar` now puts a flexible spacer before them and a fixed one between them, which takes them to the trailing edge as the frames draw. Rendering the views in a test cannot show where a bridged toolbar puts its items, so this placement is checked by looking at the window.
+
 ### 7.8 Verify
 
 With a person at a Mac, live and with `--demo` (for M1-17 where not before):
