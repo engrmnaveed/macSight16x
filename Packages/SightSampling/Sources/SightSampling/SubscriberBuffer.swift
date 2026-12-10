@@ -81,6 +81,19 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
         pendingCount > 0 || isBehind
     }
 
+    /// The records whose end the buffer holds for its subscriber and has not delivered: in the events waiting, or
+    /// kept while it is behind. A resync puts their ends in order with what is open, so whoever keeps their records
+    /// keeps them, and the chain of parents above them, until they are delivered (`SamplingCore`).
+    public var endsHeld: Set<Event.RecordID> {
+        var ends = Set(finals.keys)
+        for event in pending[head...] {
+            if let closed = event.closedRecord {
+                ends.insert(closed)
+            }
+        }
+        return ends
+    }
+
     /// Takes in one look's events, or falls behind if they do not fit.
     public mutating func append(_ events: [Event]) {
         guard !events.isEmpty else { return }

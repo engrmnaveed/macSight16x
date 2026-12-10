@@ -11,11 +11,16 @@ import Testing
 struct CoreDriver {
     var core: SamplingCore
 
-    init(limit: Int = ProviderStream.openRecordLimit, socketLimit: Int = SamplingCore.defaultSocketLimit) {
+    init(
+        limit: Int = ProviderStream.openRecordLimit,
+        socketLimit: Int = SamplingCore.defaultSocketLimit,
+        table: ProcessTableState = ProcessTableState()
+    ) {
         core = SamplingCore(
             configuration: Fixture.configuration(limit: limit),
             time: StreamTime(base: Fixture.start, origin: .zero),
-            socketLimit: socketLimit
+            socketLimit: socketLimit,
+            table: table
         )
     }
 

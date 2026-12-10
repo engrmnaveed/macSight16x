@@ -167,7 +167,16 @@ public extension SamplingCore {
         }
         let found = LookFindings(processes: read.processes.map(\.list), signing: signatures, sockets: read.sockets)
         let moment = time.moment(afterElapsed: plan.start.elapsed)
-        let outcome = state.look(at: moment, causes: plan.start.causes, found: found)
+        // The exits each process subscriber has still to be given keep their records in the table, with the chain of
+        // parents above them, so its resync can put them in ancestor order (§16.2).
+        let ends = processBuffers.values.reduce(into: Set<ProcessKey>()) { $0.formUnion($1.endsHeld) }
+        let outcome = state.look(
+            at: moment,
+            causes: plan.start.causes,
+            found: found,
+            keeping: ends,
+            keepingExits: !processBuffers.isEmpty
+        )
         var requests: [SigningRequest] = []
         if outcome.isCompleted {
             for key in connectionBuffers.keys {

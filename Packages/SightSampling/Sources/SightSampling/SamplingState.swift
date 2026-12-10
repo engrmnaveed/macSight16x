@@ -97,7 +97,18 @@ public struct SamplingState: Sendable, Equatable {
     /// whose moment is not after the last completed look's is not a look of its own: it sends nothing, changes
     /// nothing, and leaves its causes to the next, so the stream's times never go back and two looks never share a
     /// moment.
-    public mutating func look(at moment: Date, causes: SpanCauses, found: LookFindings) -> LookOutcome {
+    ///
+    /// `keeping` names exited processes whose final records a subscriber has still to be given, and `keepingExits`
+    /// says that this look's exits will be held for subscribers too: the table keeps their records, and so the chain
+    /// of parents above them, until they are given, so a resync can put them in ancestor order however long the
+    /// subscriber takes.
+    public mutating func look(
+        at moment: Date,
+        causes: SpanCauses,
+        found: LookFindings,
+        keeping kept: Set<ProcessKey> = [],
+        keepingExits: Bool = false
+    ) -> LookOutcome {
         if let lastCompletedLook, moment <= lastCompletedLook {
             pendingProcessCauses.formUnion(causes)
             pendingConnectionCauses.formUnion(causes)
@@ -126,9 +137,12 @@ public struct SamplingState: Sendable, Equatable {
         // is not let go either in a look that cannot tell whether that process is still there, so a process reported
         // as exited that is still read alive keeps its record for its children to find. All are held before the look's
         // events move the table's clock, with the parents of what this look reports for the first time, so nothing
-        // expires in the look that needs it; once the events are in, the table names those itself.
+        // expires in the look that needs it; once the events are in, the table names those itself. The exits a
+        // subscriber has still to be given are held the same way, this look's among them when subscribers will hold
+        // them, so the chain of parents above each stays whole until it is given.
         let held = waiting.values.compactMap(\.parent.knownKey)
-            + table.exitedKeys.filter { census.mayStillBe($0) }
+            + table.exitedKeys.filter { census.mayStillBe($0) } + kept
+            + (keepingExits ? processEvents.filter(\.isExit).compactMap(\.processKey) : [])
         let reported = processEvents.compactMap { event -> ProcessKey? in
             if case let .appeared(process) = event {
                 process.parent.knownKey
