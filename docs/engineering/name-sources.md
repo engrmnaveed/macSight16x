@@ -37,17 +37,21 @@ The one copy a parser makes is the ClientHello's handshake message, put together
 
 ### 2.3 The name rule
 
-A name leaves either parser only if every byte is an ASCII letter, digit, hyphen or underscore, with dots between labels. No label is empty or longer than 63 bytes, and the whole is at most 253 bytes without a final dot: the lengths DNS allows, so a name that breaks them cannot be looked up. ASCII letters are lowercased. Nothing else is changed: a name with any other byte is counted as unusable, and is never escaped, repaired or cut to fit. Everything else about a name, such as whether it is an address written as text or an internationalized name, belongs to the layer that matches names.
+A name leaves either parser only if it follows the observed form of the one host-name rule, `HostName` in `SightCore` (`destinations.md` §2): every byte an ASCII letter, digit, hyphen or underscore, with dots between labels; no label empty or longer than 63 bytes; at most 253 bytes once one final dot is dropped, the lengths DNS allows, so a name that breaks them cannot be looked up; and a last label that does not start with a digit, since a URL parser reads such a label as the end of an IPv4 address and no top-level domain starts with one. ASCII letters are lowercased and one final dot is dropped; nothing else is changed. A name that breaks the rule is counted as unusable, and is never escaped, repaired or cut to fit. Whether a name is internationalized belongs to the layer that matches names: an `xn--` label is plain ASCII here.
 
-In a DNS message each label carries its own length, so a dot inside a label is a byte like any other and breaks the rule. A server name in TLS is dotted text: a final dot is kept as sent, and an empty label anywhere else breaks the rule. RFC 6066 §3 writes a host name without a trailing dot, so a final dot is a departure from it, and the name is given with it. The layer that compares names drops one final dot; the names DNS asked never have one.
+In a DNS message each label carries its own length, so a dot inside a label is a byte like any other and makes the name unusable; the labels are then joined by dots and the rule is applied to the whole, without a copy (`HostName.isObservedName`). A server name in TLS is dotted text: RFC 6066 §3 writes a host name without a trailing dot, and one final dot is dropped as the rule drops it; an empty label anywhere else breaks the rule.
+
+Each name leaves as an `ObservedString` that passed the rule when it was read. A consumer makes a `HostName` from it, which checks it again, so a reading that was decoded, or crossed a process boundary, is checked where it is used.
+
+Until M2-09 the parsers kept a rule of their own, which gave a name whose last label starts with a digit (`192.0.2.1`, `host.1a`) and kept a server name's final dot as sent. No entry of a policy could name such a name, so no verdict changed when it became unusable. The counts did: such a server name now sets `hasUnusableServerName`, such an asked name is "not used", and such an alias target ends the chain and counts in `unusableNames`, with the owner of the record that gives its address.
 
 ### 2.4 Limits
 
 | Constant | Value | Why |
 |---|---|---|
 | `nameWireBytes` | 255 | The longest name on the DNS wire (RFC 1035 §2.3.4, §3.1; RFC 2181 §11) |
-| `nameTextBytes` | 253 | The same name as text, without a final dot |
-| `labelBytes` | 63 | The longest label (RFC 1035 §2.3.4) |
+| `nameTextBytes` | 253 | The same name as text, without a final dot: `HostName.maximumBytes` |
+| `labelBytes` | 63 | The longest label (RFC 1035 §2.3.4): `HostName.maximumLabelBytes` |
 | `dnsMessageBytes` | 65,535 | TCP carries a DNS message's length in two bytes (RFC 1035 §4.2.2), and no UDP datagram is larger |
 | `dnsRecordsExamined` | 64 | Real answers hold a handful of records. This bounds a message of tens of thousands of tiny records, and, with the limit on links, what comparing each record's names with the names of the chain can cost (§7) |
 | `dnsAliasLinks` | 8 | A few links are usual. A longer chain is flagged and not followed, so that the work a message can ask for stays low |
@@ -157,7 +161,7 @@ The random, the session id, the cipher suites, the compression methods and every
 A second copy of any of these is malformed (RFC 8446 §4.2 allows one of each type). Repeats of other types are not checked: nothing is taken from them, so nothing could be read two ways.
 
 - **server_name** (type 0, RFC 6066 §3): a list that fills the extension, of exactly one entry, of type `host_name` (0), of 1 byte or more. A second entry is malformed, never "take the first", so two readers cannot take different names. The name then follows the name rule (§2.3), or is counted as unusable.
-- **encrypted_client_hello** (type 0xfe0d, RFC 9849 §5): an outer one, whose cipher suite (4 bytes), config_id (1), `enc<0..2^16-1>` and `payload<1..2^16-1>` fill it. A client-facing server expects an outer one from a client (§7). An inner one is what it forwards to its backend server in split mode (§3.1, §3.2, §7.1, §7.2), so it can be met in the clear between the two, where the RFC leaves the protection of the channel out of scope (§10.1). Sight reads a hello with an inner one as malformed and gives it no name. When the extension is present, the summary says so (`offersEncryptedClientHello`) and gives the server name as it is on the wire, with ASCII letters lowercased, like any other: the parser reports what is on the wire, not a conclusion about it. See §5 for what the name then means.
+- **encrypted_client_hello** (type 0xfe0d, RFC 9849 §5): an outer one, whose cipher suite (4 bytes), config_id (1), `enc<0..2^16-1>` and `payload<1..2^16-1>` fill it. A client-facing server expects an outer one from a client (§7). An inner one is what it forwards to its backend server in split mode (§3.1, §3.2, §7.1, §7.2), so it can be met in the clear between the two, where the RFC leaves the protection of the channel out of scope (§10.1). Sight reads a hello with an inner one as malformed and gives it no name. When the extension is present, the summary says so (`offersEncryptedClientHello`) and gives the server name as it is on the wire, lowercased and without a final dot, like any other: the parser reports what is on the wire, not a conclusion about it. See §5 for what the name then means.
 - **application_layer_protocol_negotiation** (type 16, RFC 7301 §3.1): a list of at least 2 bytes that fills the extension, of names of at least 1 byte. Names of printable ASCII without spaces (0x21 to 0x7E) are kept, up to 8; the rest, such as GREASE values, are counted.
 - **supported_versions** (type 43, RFC 8446 §4.2.1): a list of 2 to 254 bytes of two-byte versions that fills the extension. The highest version offered is the highest value whose first byte is 3, the TLS 1.x family; other values, GREASE values and old draft numbers among them, name no version here. When the extension is present the legacy version is not used for negotiation (§4.2.1), so it is used only when the extension is absent.
 
@@ -174,7 +178,6 @@ These are limits of the method, and the interface states them rather than coveri
 - **The version actually negotiated** is in the server's reply, which these parsers do not read. The summary gives the highest version offered.
 - **Whether a name beside Encrypted Client Hello is the destination.** When the extension is present, the name on the wire is either the real destination, because the client only signals that it supports ECH (a GREASE extension, RFC 9849 §6.2), or a public cover name, because the hello is really encrypted (§6.1). Real ECH is designed to be hard to tell apart from GREASE for an observer that does not know the server's ECH configuration and keeps state for each connection only (§10.10.4). The RFC leaves some differences out of scope, among them the configuration id and the outer server name; these parsers draw no conclusion from them. Part 2 decides what to say using the connection's own name and the DNS answers seen; where it cannot tell, the words must say "may".
 - **An error code in the EDNS record** (RFC 6891 §6.1.3) is carried in the additional section, which is never read. A response whose header code is 0 but whose extended code is an error is read as code 0.
-- **A server name written as an address**, such as `192.0.2.1`, follows the byte rule and is given, though RFC 6066 §3 does not allow addresses there. Recognizing it is left to the matching layer.
 - **An old hello with an empty extensions block** is malformed, since RFC 8446 §4.1.2 gives the block at least 8 bytes. Such a hello carries no server name either way.
 - **Several DNS messages in one TCP stream** are the caller's to split, using TCP's two-byte length, before each is read.
 
@@ -243,6 +246,8 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 106
 | DNS name: length byte read past the field | The span's own bounds check stopped the process, in: with the truncation bit set, the records that arrived whole are given |
 | DNS name: the root counted as usable | the root as the asked name is not used; random and changed DNS messages never trap, read the same twice and give only usable names |
 | DNS name: label read one byte past the field | The span's own bounds check stopped the process, in: with the truncation bit set, the records that arrived whole are given |
+
+The rows on names were found against the parsers' own copy of the name rule, which M2-09 replaced with `HostName` (§2.3); two of the tests named here changed with it ("the server name is lowercased and its final dot is dropped", and the unusable names now include one read as an address). Breaking each check of the single rule is recorded with it (`destinations.md` §2). A dot let into a DNS label, the one check the DNS parser keeps for itself, is caught by "an asked name with any other byte is not used" and by the seeded random test.
 | DNS name: pointer's second byte not checked | The span's own bounds check stopped the process, in: every valid DNS answer reads, and every cut of one is cut short or, if truncated, a smaller answer |
 | Pointer may point anywhere before itself | a pointer back to the labels it ends is malformed, so a loop through a label cannot form |
 | Pointer into the header accepted | a pointer in the question can only point into the header; a pointer into the header is malformed |
@@ -378,18 +383,20 @@ Mean time of one reading in a release build on Apple silicon, from `NameSourceCo
 
 | Input | Bytes | One reading |
 |---|---|---|
-| DNS, typical: two CNAME links, an A and an AAAA | 200 | 1.5 µs |
-| DNS: 8 links of long names, then A records whose 252-byte owners differ from every name in the chain only near their end, as many as fit | 19,276 | 0.078 ms |
-| DNS: the same, with 55 A records whose owners all point to one such name | 5,524 | 0.078 ms |
-| DNS: 63 A records whose owners each reach a 255-byte name through 127 pointers | 1,543 | 0.063 ms |
-| DNS: 8 links of names of 127 labels, then 54 repeats of the last link, whose owner and target each take 127 pointers | 5,715 | 0.146 ms |
+| DNS, typical: two CNAME links, an A and an AAAA | 200 | 1.7 µs |
+| DNS: 8 links of long names, then A records whose 252-byte owners differ from every name in the chain only near their end, as many as fit | 19,276 | 0.102 ms |
+| DNS: the same, with 55 A records whose owners all point to one such name | 5,524 | 0.103 ms |
+| DNS: 63 A records whose owners each reach a 255-byte name through 127 pointers | 1,543 | 0.086 ms |
+| DNS: 8 links of names of 127 labels, then 54 repeats of the last link, whose owner and target each take 127 pointers | 5,715 | 0.174 ms |
 | ClientHello, typical: browser-like, with GREASE, a 1,216-byte key share and ECH | 1,689 | 2.6 µs |
 | ClientHello, typical but its last byte (need more bytes) | 1,688 | 0.13 µs |
 | ClientHello: one full record of 4,062 empty extensions | 16,387 | 16 µs |
 | ClientHello: 8,000 one-byte protocol names | 16,118 | 15 µs |
 | ClientHello: 2,525 records of one byte each | 15,150 | 11 µs |
 
-The worst DNS input found costs about 0.15 ms (the last DNS row). A review found it: a chain of the longest links the limit allows, of the longest names a message can hold (127 labels, 255 bytes), then repeats of the last link up to the limit on records, each repeat's owner and target reached through 127 pointers. Each name is read in full, and each is compared in full with the names of the chain, since the names differ only in their last label. With the earlier limits of 256 records and 16 links the same input cost 0.73 ms, measured the same way on the same machine, which is why the limits were lowered. A program that sends itself such answers can spend that much of the filter's time on each; `NameSourceCostTests` builds this input from the limits, so it follows them if they change. The worst ClientHello found costs 16 µs. A first measurement found 276 µs for 8,000 protocol names, from making a buffer for each name; names are now checked in place and copied only when kept.
+The DNS rows were measured again for M2-09, alongside the code before it on the same machine, the lower of two runs each: checking every name against the whole host-name rule (§2.3), each name's labels joined by dots in one copy, made a typical answer 1.7 µs against 1.5 µs, and the rows of long names 15 to 35 per cent slower (the worst, 0.174 ms against 0.147 ms). The ClientHello rows did not change beyond the noise.
+
+The worst DNS input found costs about 0.17 ms (the last DNS row). A review found it: a chain of the longest links the limit allows, of the longest names a message can hold (127 labels, 255 bytes), then repeats of the last link up to the limit on records, each repeat's owner and target reached through 127 pointers. Each name is read in full, and each is compared in full with the names of the chain, since the names differ only in their last label. With the earlier limits of 256 records and 16 links the same input cost 0.73 ms, measured the same way on the same machine, which is why the limits were lowered. A program that sends itself such answers can spend that much of the filter's time on each; `NameSourceCostTests` builds this input from the limits, so it follows them if they change. The worst ClientHello found costs 16 µs. A first measurement found 276 µs for 8,000 protocol names, from making a buffer for each name; names are now checked in place and copied only when kept.
 
 **Reading a hello again as its bytes arrive.** The network filter will hold a connection's first bytes and read them again from the start each time more arrive, so what a hello costs is the sum of its readings. A review measured 89 ms, on its own machine, for reading after every byte a hello of 16,050 bytes sent in one-byte records; that cost grows with the square of the hello's size. A caller that waits each time for the count (§4.2) reads it 38 times. From `NameSourceCostTests` (`--filter "reading a hello again"`), each reading of a view of the first bytes with no copy, the lower of two runs:
 
@@ -425,5 +432,5 @@ RFC 8701 (GREASE) was not read. The version rule in §4.4 does not depend on it:
 What the table of recent answers and the choice of a flow's name will take from here:
 
 - **From each DNS answer:** the asked name, each address with its time to live, and whether the message was truncated. The table is keyed by address and bounded, and an entry lasts no longer than its time to live. A DNS answer's name source is `NameSource.dnsAnswer`.
-- **From each hello:** the server name as it is on the wire, with ASCII letters lowercased and a final dot kept, with source `NameSource.tlsClientHello`, and whether the hello offers Encrypted Client Hello. When it does, the name is the destination or a cover name, and the hello is designed to make that hard to tell (§5): part 2 decides from the connection's own name and the DNS answers seen, and where it cannot tell, the words say the name "may" be hidden (NET-7). A hello whose name was unusable, a malformed hello, "not TLS" and "too large" give no name; which of them are reasons the person reads is part 2's choice.
+- **From each hello:** the server name as it is on the wire, lowercased and without a final dot, which passed the host-name rule when it was read (§2.3), with source `NameSource.tlsClientHello`, and whether the hello offers Encrypted Client Hello. When it does, the name is the destination or a cover name, and the hello is designed to make that hard to tell (§5): part 2 decides from the connection's own name and the DNS answers seen, and where it cannot tell, the words say the name "may" be hidden (NET-7). A hello whose name was unusable, a malformed hello, "not TLS" and "too large" give no name; which of them are reasons the person reads is part 2's choice.
 - **Not decided here:** which process's answers may name which flows, how long an entry is kept past its time to live, and the words for each reason, which belong to the copy guide.
