@@ -81,4 +81,12 @@ enum ChartText {
         bundle: .module,
         comment: "VoiceOver: the range of a chart over the last 30 days, after the chart's name."
     )
+
+    // MARK: Legend
+
+    static let keyUnavailable = String(
+        localized: "unavailable",
+        bundle: .module,
+        comment: "After a chart legend key's name, for a line this Mac cannot read. Lowercase: it follows the name."
+    )
 }
