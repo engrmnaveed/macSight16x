@@ -29,6 +29,12 @@ public struct MeterVisibility: Sendable, Hashable {
     /// What the sampler is told: the meter's sources, CPU, memory and network, watched (read every second) while the
     /// meter can be seen, and nothing watched otherwise.
     public var attention: VitalsAttention {
-        canBeSeen ? VitalsAttention(watched: MeterSources.all) : .background
+        attention(alsoWatching: [])
+    }
+
+    /// What the sampler is told while something else that can be seen only while the meter can, such as Glance, also
+    /// watches its own sources: those and the meter's while the meter can be seen, and nothing otherwise.
+    public func attention(alsoWatching sources: Set<MetricSourceID>) -> VitalsAttention {
+        canBeSeen ? VitalsAttention(watched: MeterSources.all.union(sources)) : .background
     }
 }

@@ -10,7 +10,9 @@ import SightVitals
 /// It tells the provider which sources to read every second while the meter can be seen, fills the network row's
 /// peak from the hour the provider already holds, works the picture out once when it starts and then once per sampler
 /// wakeup (`MeterWakeups`), and passes it to the presenter, which touches the status item only when the picture
-/// changes. While the meter cannot be seen, nothing is watched and the presenter leaves the item alone.
+/// changes. While the meter cannot be seen, nothing is watched and the presenter leaves the item alone. While Glance is
+/// open, the source of its fourth tile is watched too (`setGlanceSources(_:)`): this is the one place the app tells
+/// the sampler what is watched.
 ///
 /// "Now" is the provider's own: the Mac's clock live, the demo clock in demo mode (`VitalsWiring.now`).
 @MainActor
@@ -24,6 +26,9 @@ public final class MeterFeed<Display: MeterDisplay> {
     private let presenter: MeterPresenter<Display>
     private var wakeups = MeterWakeups(available: [])
     private var visibility = MeterVisibility()
+
+    /// Sources watched for Glance while it is open (`setGlanceSources(_:)`), on top of the meter's.
+    private var glanceSources: Set<MetricSourceID> = []
 
     /// What the provider was last told, and what it is to be told.
     private var appliedAttention: VitalsAttention?
@@ -64,6 +69,20 @@ public final class MeterFeed<Display: MeterDisplay> {
             // The readings may have changed while nobody could see them: show them now, not at the next wakeup.
             Task { await self.present() }
         }
+    }
+
+    /// Takes the sources Glance shows besides the meter's, watched while it is open and the meter can be seen; an
+    /// empty set when it closes. The sampler is told only when they change. The app's one place that tells the
+    /// sampler what is watched is here.
+    public func setGlanceSources(_ sources: Set<MetricSourceID>) {
+        guard sources != glanceSources else { return }
+        glanceSources = sources
+        Task { await self.applyAttention() }
+    }
+
+    /// When the meter's sources were last set to be watched, on the provider's clock, or `nil` while they are not.
+    var watchedSince: Date? {
+        watch.since
     }
 
     /// Runs until cancelled: starts the meter, then works it out at every wakeup.
@@ -107,13 +126,13 @@ public final class MeterFeed<Display: MeterDisplay> {
         presenter.present(readings)
     }
 
-    /// Tells the provider the attention the visibility asks for, one change at a time and the latest last.
+    /// Tells the provider the attention the visibility and Glance ask for, one change at a time and the latest last.
     func applyAttention() async {
         guard !isApplyingAttention else { return }
         isApplyingAttention = true
         defer { isApplyingAttention = false }
-        while appliedAttention != visibility.attention {
-            let attention = visibility.attention
+        while appliedAttention != visibility.attention(alsoWatching: glanceSources) {
+            let attention = visibility.attention(alsoWatching: glanceSources)
             await provider.setAttention(attention)
             let isWatched = attention.watched.isSuperset(of: MeterSources.all)
             if isWatched != watch.isWatched {
