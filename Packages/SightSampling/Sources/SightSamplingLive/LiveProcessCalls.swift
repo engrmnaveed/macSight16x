@@ -2,6 +2,7 @@
 
 import Darwin
 import SightCore
+import SightSampling
 
 /// The process reader's system calls on this Mac, through documented interfaces only, needing no privilege:
 /// - `proc_listpids` (`PROC_ALL_PIDS`), `proc_listchildpids`, `proc_pidpath` and `proc_pidinfo` with
@@ -9,7 +10,7 @@ import SightCore
 ///   (`struct proc_bsdshortinfo`) and `PROC_PIDVNODEPATHINFO` (`struct proc_vnodepathinfo`), declared in
 ///   `<libproc.h>` and `<sys/proc_info.h>`;
 /// - `sysctl` with `KERN_PROC_PID` (`struct kinfo_proc`, whose `p_stat` and `p_flag` are described in `<sys/proc.h>`)
-///   and `KERN_MAXPROC`, sysctl(3) and `<sys/sysctl.h>`.
+///   and `KERN_MAXPROC`, sysctl(3) and `<sys/sysctl.h>`, only through `KernelValue`, which names the two.
 ///
 /// A structure is taken only when the call returns exactly its size. Nothing here asks for a process's arguments or
 /// environment, and nothing is logged.
@@ -118,17 +119,15 @@ struct LiveProcessCalls: ProcessCalls {
     /// The kernel's record through `sysctl`, for any account's process.
     func kernelRecord(of pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
         var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        errno = 0
-        // The call writes one `kinfo_proc` into `info`, at most `size` bytes, and says in `size` how many it wrote.
-        let result = name.withUnsafeMutableBufferPointer { mib in
-            sysctl(mib.baseAddress, u_int(mib.count), &info, &size, nil, 0)
+        let size: Int
+        // The call writes into `info`'s own storage, at most its size.
+        switch withUnsafeMutableBytes(of: &info, { KernelValue.process(pid).read(into: $0) }) {
+        case let .success(written): size = written
+        case let .failure(failure): return .failure(Self.failure(failure.code))
         }
-        guard result == 0 else { return .failure(Self.failure(errno)) }
         // With no process on the pid, the call succeeds and writes nothing.
         guard size != 0 else { return .failure(.gone) }
-        guard size == MemoryLayout<kinfo_proc>.stride else { return .failure(.notSupported) }
+        guard size == MemoryLayout<kinfo_proc>.size else { return .failure(.notSupported) }
         let start = info.kp_proc.p_un.__p_starttime
         let isZombie = Int32(info.kp_proc.p_stat) == SZOMB
         let isExiting = info.kp_proc.p_flag & P_WEXIT != 0
@@ -197,13 +196,9 @@ struct LiveProcessCalls: ProcessCalls {
     /// The system's limit on processes (`KERN_MAXPROC`), or `nil` if it cannot be read.
     static func maximumProcesses() -> Int? {
         var limit: Int32 = 0
-        var size = MemoryLayout<Int32>.size
-        var name: [Int32] = [CTL_KERN, KERN_MAXPROC]
-        // The call writes one `Int32` into `limit`, at most `size` bytes.
-        let result = name.withUnsafeMutableBufferPointer { mib in
-            sysctl(mib.baseAddress, u_int(mib.count), &limit, &size, nil, 0)
-        }
-        guard result == 0, size == MemoryLayout<Int32>.size, limit > 0 else { return nil }
+        // The call writes into `limit`'s own storage, at most its size.
+        let read = withUnsafeMutableBytes(of: &limit) { KernelValue.maximumProcesses.read(into: $0) }
+        guard read == .success(MemoryLayout<Int32>.size), limit > 0 else { return nil }
         return Int(limit)
     }
 

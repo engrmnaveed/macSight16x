@@ -2,6 +2,7 @@
 
 import Dispatch
 import SightCore
+import SightSampling
 import Synchronization
 
 /// Reads signatures one at a time on a serial queue of its own, off the pass's actor and off the shared cooperative

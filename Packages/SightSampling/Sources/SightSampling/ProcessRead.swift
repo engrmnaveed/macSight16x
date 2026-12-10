@@ -31,14 +31,19 @@ import SightCore
 /// The second record gives a start time only for the person's own processes. For another account's process, a pid
 /// handed to a new process between its two records would go unseen; that needs the pid to come round again within
 /// one read, which the kernel's way of handing out pids in turn makes out of reach (**Verify**).
-struct ProcessRead<Calls: ProcessCalls>: Sendable {
+package struct ProcessRead<Calls: ProcessCalls>: Sendable {
     let calls: Calls
 
     /// The account the person's processes run as. Only their working folder is read.
     let personUserID: UInt32
 
+    package init(calls: Calls, personUserID: UInt32) {
+        self.calls = calls
+        self.personUserID = personUserID
+    }
+
     /// Every process the system lists, each read once, or why the list could not be read.
-    func list() -> Result<ProcessList, ReadFailure> {
+    package func list() -> Result<ProcessList, ReadFailure> {
         calls.processIDs().map { listed in
             let order = Array(Set(listed.pids)).sorted(by: >)
             var firsts: [Int32: (record: Result<KernelProcessRecord, ReadFailure>, turn: Int)] = [:]
@@ -66,7 +71,7 @@ struct ProcessRead<Calls: ProcessCalls>: Sendable {
     }
 
     /// One process, read on its own.
-    func process(_ pid: Int32) -> ProcessReading {
+    package func process(_ pid: Int32) -> ProcessReading {
         ProcessReading(pid: pid, facts: facts(of: pid))
     }
 
@@ -77,7 +82,7 @@ struct ProcessRead<Calls: ProcessCalls>: Sendable {
 
     /// The pids of this very process's children, or why they could not be listed: `gone` when the pid no longer
     /// belongs to it, before or after the list was read.
-    func children(of key: ProcessKey) -> Result<[Int32], ReadFailure> {
+    package func children(of key: ProcessKey) -> Result<[Int32], ReadFailure> {
         confirm(key).flatMap { calls.childIDs(of: key.pid) }.flatMap { pids in
             confirm(key).map { pids.filter { $0 > 0 } }
         }
@@ -86,7 +91,7 @@ struct ProcessRead<Calls: ProcessCalls>: Sendable {
     /// The path of the program this very process runs now, decoded exactly as its facts decode it, so the two are the
     /// same text for the same program: `gone` when the pid no longer belongs to it, `notSupported` when the path is
     /// not UTF-8.
-    func executablePath(of key: ProcessKey) -> Result<ObservedString, ReadFailure> {
+    package func executablePath(of key: ProcessKey) -> Result<ObservedString, ReadFailure> {
         confirm(key).flatMap { decodedPath(of: key.pid) }.flatMap { path in
             guard case let .known(text) = path else { return .failure(.notSupported) }
             return .success(text)

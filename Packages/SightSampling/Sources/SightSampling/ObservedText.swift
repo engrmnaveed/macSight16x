@@ -6,11 +6,11 @@ import SightCore
 ///
 /// Observed text is decoded as UTF-8 and wrapped in `ObservedString`, which cuts it at 4,096 bytes; bytes that are not
 /// UTF-8, or no bytes at all, are `notReported`. It is used only for exact comparison, never parsed.
-enum ObservedText {
+package enum ObservedText {
     /// How many bytes of a short name every call gives. The kernel keeps 16 (`MAXCOMLEN` in `<sys/param.h>`), and
     /// `sysctl` gives all 16, but the `proc_pidinfo` records give at most 15 (seen on a development Mac): every short
     /// name is cut to 15 bytes, so that two records of one process compare equal whichever calls gave them.
-    static let shortNameLimit = 15
+    package static let shortNameLimit = 15
 
     /// A path, which the system gives whole: valid UTF-8 or not known.
     static func path(_ bytes: [UInt8]) -> Observed<ObservedString> {

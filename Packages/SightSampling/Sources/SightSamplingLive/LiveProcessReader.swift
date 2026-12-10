@@ -2,6 +2,7 @@
 
 import Darwin
 import SightCore
+import SightSampling
 
 /// The sampling provider's process reader on this Mac: every process of every account, with its key, parent, owner,
 /// program's path and short name, and the working folder of the person's own processes (architecture §16.9).

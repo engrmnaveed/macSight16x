@@ -9,11 +9,16 @@ let strictSettings: [SwiftSetting] = [
     .treatAllWarnings(as: .error),
 ]
 
+/// Two targets, so that the compiler holds the boundary (architecture §16.9): `SightSampling` is the pure pass, the
+/// scheduler, the gap rules and the seams, and reads nothing of the Mac; `SightSamplingLive` holds the live readers
+/// behind the seams, the only code that calls the system. The live target depends on the pure one, never the other way
+/// round, so pure code cannot call a live reader or reach the system through one.
 let package = Package(
     name: "SightSampling",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "SightSampling", targets: ["SightSampling"]),
+        .library(name: "SightSamplingLive", targets: ["SightSamplingLive"]),
     ],
     dependencies: [
         .package(path: "../SightCore"),
@@ -30,12 +35,31 @@ let package = Package(
             ],
             swiftSettings: strictSettings
         ),
+        .target(
+            name: "SightSamplingLive",
+            dependencies: [
+                "SightSampling",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightActorsCore", package: "SightActors"),
+            ],
+            swiftSettings: strictSettings
+        ),
         .testTarget(
             name: "SightSamplingTests",
             dependencies: [
                 "SightSampling",
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightNet", package: "SightNet"),
+                .product(name: "SightActorsCore", package: "SightActors"),
+            ],
+            swiftSettings: strictSettings
+        ),
+        .testTarget(
+            name: "SightSamplingLiveTests",
+            dependencies: [
+                "SightSamplingLive",
+                "SightSampling",
+                .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightActorsCore", package: "SightActors"),
             ],
             swiftSettings: strictSettings

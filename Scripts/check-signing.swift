@@ -63,7 +63,7 @@ enum SigningCheck {
     ]
 
     static let product = Place(
-        path: "Packages/SightSampling/Sources/SightSampling/Live/AppleAnchorCheck.swift",
+        path: "Packages/SightSampling/Sources/SightSamplingLive/AppleAnchorCheck.swift",
         pattern: #"\ASecRequirementCreateWithString\s*\(\s*"anchor apple generic"\s*(?:as\s+CFString\s*)?,"#
     )
     static let probe = Place(

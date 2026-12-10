@@ -5,7 +5,8 @@ import Foundation
 import Security
 import SightActorsCore
 import SightCore
-@testable import SightSampling
+import SightSampling
+@testable import SightSamplingLive
 import Testing
 
 /// The live signing reader on this Mac: pid 1, the test process and processes the test starts, nothing else. A failure

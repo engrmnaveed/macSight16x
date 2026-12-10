@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Deliberate mistakes for the SightSampling rule in Scripts/check-imports.swift, read as the pass's pure code, which
+// Deliberate mistakes for the SightSampling rule in Scripts/check-imports.swift, read as the pure target's code, which
 // fails unless it refuses exactly the lines marked `expect` below. This file is never built: no target or package
 // includes Scripts/. Unmarked lines must pass: the modules the pass may import, what it may use, and imports and calls
 // only in comments or strings.
@@ -12,6 +12,7 @@ import os.log // expect: refused
 import SightActorsCore
 import SightCore
 import SightNet
+import SightSamplingLive // expect: refused
 import SightStore // expect: refused
 @testable import SightVitals // expect: refused
 import struct Synchronization.Mutex // expect: refused
@@ -35,9 +36,24 @@ let queue = DispatchQueue(label: "example") // expect: refused
 let id = UUID() // expect: refused
 let roll = Int.random(in: 0 ... 9) // expect: refused
 let files = FileManager.default // expect: refused
+let seconds = time(nil) // expect: refused
+// swiftlint:disable legacy_random
+let chance = arc4random() // expect: refused
+let die = arc4random_uniform(6) // expect: refused
+// swiftlint:enable legacy_random
+let bytes = try? Data(contentsOf: URL(filePath: "/opt/example/data")) // expect: refused
+let text = try? String(contentsOf: URL(filePath: "/opt/example/text"), encoding: .utf8) // expect: refused
+let used = getrusage(0, &usage) // expect: refused
+@_silgen_name("example_call") let declared: Int // expect: refused
 
 // What the pass may use: values given to it, and Foundation's plain types.
 let base = UUID(uuidString: "5A3F0000-0000-4000-8000-000000000000")
 let moment = Date(timeIntervalSince1970: 0)
 let span: Duration = .seconds(5)
-let words = "proc_listpids(), Date() and getpid() in a string are not calls"
+let words = "proc_listpids(), Date(), time(nil) and getpid() in a string are not calls"
+var joined: [Int] = []
+let appended: Void = joined.append(contentsOf: [1, 2])
+let slot = LookStart(time: span).time(after: span)
+func time(after span: Duration) -> Duration {
+    span
+}

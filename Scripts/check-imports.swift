@@ -18,16 +18,27 @@
 // or its clock (`ProcessInfo`, `FileManager`, `sysctlbyname`, `Date()`, `TimeZone.current` and the like: see
 // `DemoCheck.macReads`).
 //
-// The sampling provider's pass and seams read nothing of the Mac themselves (architecture §16.9): SightSampling's own
-// code outside its live readers' folder, with its comments taken out, imports no module but Foundation and the Sight
-// modules §3 allows it, and uses nothing `import Foundation` reaches that reads the Mac, its clock or chance
-// (`proc_listpids`, `Date()`, `getpid`, `DispatchQueue`, `UUID()` and the like: `SamplingCheck.pureReads`). The live
-// readers' folder may import Darwin, Dispatch, Security and Synchronization as well, and never reads arguments or
-// environment values or calls the undocumented interfaces the decisions leave out (`SamplingCheck.liveNeverReads`).
-// First the rule runs on Scripts/fixtures/sampling-imports-violations.swift and sampling-live-violations.swift, files
-// of deliberate mistakes that are never built, and fails unless it refuses exactly the lines marked there
-// (`SamplingCheck`). It also fails if either folder does not exist or holds no Swift file, and proves that on a folder
-// that does not exist and on one that holds no Swift file (Scripts/fixtures/sampling-imports-no-swift).
+// The sampling provider has two targets, and the compiler holds the boundary between them (architecture §16.9): the
+// live readers, `SightSamplingLive`, depend on the pure pass and seams, `SightSampling`, never the other way round.
+// The rule is restated per target (`SamplingCheck`), on code with its comments and the text of its strings taken out:
+// - SightSampling imports no module but Foundation and the Sight modules §3 allows it, and uses nothing
+//   `import Foundation` reaches that reads the Mac, its clock or chance (`proc_listpids`, `Date()`, `time(`,
+//   `getpid`, `getrusage`, `DispatchQueue`, `UUID()`, `arc4random`, `Data(contentsOf:)` and the like:
+//   `SamplingCheck.pureReads`);
+// - SightSamplingLive may import Darwin, Dispatch, Security, Synchronization and SightSampling as well, and never
+//   reads arguments or environment values, calls the undocumented interfaces the decisions leave out, declares a C
+//   function by hand or looks one up by its name (`@_silgen_name`, `dlsym`), or calls `sysctl` by name
+//   (`SamplingCheck.liveNeverReads`); it calls `sysctl` only in its one wrapper, `KernelValue.swift`, which takes an
+//   enumeration of the allowed names, writes no number but zero, and names no other `CTL_` or `KERN_` constant.
+// First the rule runs on three fixtures of deliberate mistakes that are never built, read as the pure target, as the
+// live target and as the wrapper (Scripts/fixtures/sampling-*-violations.swift), and fails unless it refuses exactly
+// the lines marked there. It also fails if a target's folder does not exist or holds no Swift file, if the wrapper does
+// not exist, or if the sources hold a folder that is neither target, and proves each on a path that must fail.
+//
+// What spelling cannot catch, and the compiler and review must: a name built at run time (a string handed to
+// something that is not refused here, such as the Objective-C runtime); arithmetic on the allowed constants inside the
+// wrapper (`KERN_MAXPROC * 8 + CTL_KERN` is 49) or a number reached through a conversion; a C function reached through
+// a module or type not named here; and anything the system does on its own behalf inside a documented call.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -65,8 +76,10 @@ enum ImportRules {
         // imports it, and it imports no interface framework: SightUI's model types, not its views.
         "SightPresentation": ["SightCore", "SightVitals", "SightExplain", "SightUI"],
         // The sampling provider (M2-00): only the app imports it. It is not a model package, so neither the store,
-        // the sentences nor demo mode may import it, and the network filter never links it.
+        // the sentences nor demo mode may import it, and the network filter never links it. Its pure target may not
+        // import its live target; the live readers may import the pure target (architecture §16.9).
         "SightSampling": ["SightCore", "SightNet", "SightActorsCore"],
+        "SightSamplingLive": ["SightCore", "SightNet", "SightActorsCore", "SightSampling"],
     ]
 
     /// Sight modules a test target may import beyond its own module's rule. SightPresentation's tests check the meter
@@ -428,7 +441,7 @@ enum DemoCheck {
     static let vitalsFolder = "Packages/SightVitals/Sources"
     static let systemImports: Set<String> = ["Foundation", "Synchronization"]
     /// Sight modules that read the Mac, which demo mode may never import whatever the import rules above allow.
-    static let readerModules: Set<String> = ["SightSampling"]
+    static let readerModules: Set<String> = ["SightSampling", "SightSamplingLive"]
     /// A type that conforms to one of these reads the Mac.
     static let readerProtocols = ["MetricSource", "VitalsProvider", "ProcessUsageProvider"]
 
@@ -745,39 +758,92 @@ struct SourceCleaner {
     }
 }
 
-/// The sampling provider's pass, scheduler, gap rules and seams are pure: they read nothing of the Mac, its settings or
-/// its clock, which reach them only through the seams (architecture §16.9). So SightSampling's own code, with its
-/// comments taken out, imports no module but Foundation and the Sight modules architecture §3 allows it: no `Darwin`,
-/// no `os`, nothing that calls the system without Foundation's name on it.
+/// SightSampling has two targets, and the rule is restated for each (architecture §16.9). The compiler holds the
+/// boundary between them: `SightSamplingLive` depends on `SightSampling`, never the other way round, so the pure code
+/// cannot call a live reader or reach the system through one. What the compiler does not hold, this check does, on the
+/// code with its comments and the text of its string literals taken out:
 ///
-/// `import Foundation` also brings in the system's C library and Dispatch, so outside the live folder the code may not
-/// use what reads the Mac, its clock or chance either: demo mode's list (`DemoCheck.macReads`) and the calls in
-/// `pureReads`, looked for in the code with its comments and the text of its string literals taken out.
+/// - **The pure target** (`pureFolder`: the pass, the scheduler, the gap rules, the seams and the rules the live
+///   readers follow) reads nothing of the Mac, its settings, its clock or chance, which reach it only through the
+///   seams. It imports no module but Foundation and the Sight modules architecture §3 allows it (`pureImports`): no
+///   `Darwin`, no `os`, not the live target. `import Foundation` also brings in the system's C library and Dispatch, so
+///   it may use none of demo mode's list (`DemoCheck.macReads`) or of `samplerReads` either.
+/// - **The live target** (`liveFolder`: the live readers behind the seams, the only code in the package that calls
+///   the system) may import the system modules in `liveImports` as well, and the pure target. It never uses what
+///   `liveNeverReads` lists: arguments and environment values (hard rule 5), the undocumented calls the decisions leave
+///   out, C functions declared by hand or looked up by their name, and `sysctl` by name. It calls `sysctl` only in one
+///   file, `wrapperFile`, whose one call takes an enumeration of the allowed names: that file calls it once, writes no
+///   number but zero, and names no `CTL_` or `KERN_` constant but those in `wrapperNames`, so no number can spell
+///   `KERN_PROCARGS2`.
 ///
-/// The live readers behind the seams (M2-00's third part) are the one named exception: they live in their own folder,
-/// `liveFolder`, which may import the system modules in `liveImports` as well, and may make system calls, but never
-/// those in `liveNeverReads`: arguments and environment values (hard rule 5) and the undocumented calls the decisions
-/// leave out. The check fails if either folder does not exist or holds no Swift file. It runs first on two fixtures of
-/// deliberate mistakes, one read as pure code and one as the live folder's.
+/// The check fails if a target's folder does not exist or holds no Swift file, if the wrapper's file does not exist,
+/// or if the package's sources hold a folder that is neither target, since no rule would read it. It runs first on a
+/// fixture of deliberate mistakes for each of the three readings (pure, live, the wrapper) and on folders that must
+/// fail, and fails unless it refuses exactly the marked lines and those folders.
 enum SamplingCheck {
-    static let folder = "Packages/SightSampling/Sources"
-    /// The live readers' folder: the only code in SightSampling that calls the system.
-    static let liveFolder = "Packages/SightSampling/Sources/SightSampling/Live"
-    static let fixture = "Scripts/fixtures/sampling-imports-violations.swift"
-    static let liveFixture = "Scripts/fixtures/sampling-live-violations.swift"
+    /// How a file is read: as the pure target's, as the live target's, or as the live target's `sysctl` wrapper.
+    enum Kind {
+        case pure
+        case live
+        case wrapper
+    }
+
+    static let sources = "Packages/SightSampling/Sources"
+    /// The pure target's folder.
+    static let pureFolder = sources + "/SightSampling"
+    /// The live target's folder: the only code in SightSampling that calls the system.
+    static let liveFolder = sources + "/SightSamplingLive"
+    /// The live target's one file that calls `sysctl`.
+    static let wrapperFile = liveFolder + "/KernelValue.swift"
+    /// The `CTL_` and `KERN_` constants the wrapper may name: one process's record, and the limit on processes.
+    static let wrapperNames: Set<String> = ["CTL_KERN", "KERN_PROC", "KERN_PROC_PID", "KERN_MAXPROC"]
+
+    /// A fixture of deliberate mistakes: where it is, how it is read, and uses it must show refused.
+    struct Fixture {
+        let path: String
+        let kind: Kind
+        let needed: [String]
+    }
+
+    static let fixtures = [
+        Fixture(
+            path: "Scripts/fixtures/sampling-imports-violations.swift",
+            kind: .pure,
+            needed: [
+                "Darwin", "SightSamplingLive", "proc_listpids", "Date()", "time(", "arc4random", "getrusage",
+                "Data(contentsOf:",
+            ]
+        ),
+        Fixture(
+            path: "Scripts/fixtures/sampling-live-violations.swift",
+            kind: .live,
+            needed: [
+                "KERN_PROCARGS2", "getenv", "@_silgen_name", "dlsym", "task_read_for_pid", "task_name_for_pid",
+                "sysctlbyname", "sysctl",
+            ]
+        ),
+        Fixture(
+            path: "Scripts/fixtures/sampling-sysctl-wrapper-violations.swift",
+            kind: .wrapper,
+            needed: ["49", "KERN_PROCARGS2", "sysctl"]
+        ),
+    ]
     /// A folder that must not exist: the rule pointed at it must fail, not pass having scanned nothing.
     static let missingFixture = "Scripts/fixtures/sampling-imports-no-such-folder"
     /// A folder that exists and holds no Swift file: the rule pointed at it must fail too.
     static let noSwiftFixture = "Scripts/fixtures/sampling-imports-no-swift"
-    static let allowedImports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore"]
-    /// What the live readers may import beyond `allowedImports`: the system calls (`Darwin`), the signature check
-    /// (`Security`), and the signing queue's serial queue and lock (`Dispatch`, `Synchronization`).
-    static let liveImports: Set<String> = allowedImports.union(["Darwin", "Dispatch", "Security", "Synchronization"])
+    static let pureImports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore"]
+    /// What the live target may import beyond `pureImports`: the pure target, the system calls (`Darwin`), the
+    /// signature check (`Security`), and the signing queue's serial queue and lock (`Dispatch`, `Synchronization`).
+    static let liveImports: Set<String> = pureImports.union([
+        "SightSampling", "Darwin", "Dispatch", "Security", "Synchronization",
+    ])
     /// How the fixture marks a line the rule must refuse.
     static let mark = "// expect: refused"
 
-    /// What the pass and seams may not use beyond demo mode's list, though `import Foundation` reaches it: the calls
-    /// the live readers make, threads and timers, chance, and C functions declared by hand.
+    /// What the pure target may not use beyond demo mode's list, though `import Foundation` reaches it: the calls the
+    /// live readers make, threads and timers, the C library's clock and the process's own usage, chance, files, and C
+    /// functions declared by hand.
     static let samplerReads: [(what: String, pattern: String)] = [
         (
             "a process, kernel or name call",
@@ -785,23 +851,37 @@ enum SamplingCheck {
                 + #"exec[lv]\w*|kqueue|kevent\w*|errno|dlopen|dlsym|getaddrinfo|getnameinfo)\b"#
         ),
         ("a thread, a queue or a timer", #"\b(?:Dispatch\w+|Thread|OperationQueue|RunLoop|Timer|pthread_\w+)\b"#),
-        ("chance", #"\bUUID\s*\(\s*\)|\bSystemRandomNumberGenerator\b|\.\s*random\s*\("#),
-        ("a C function declared by hand", #"@_silgen_name\b|@_cdecl\b"#),
+        (
+            "the C library's clock or the process's own usage",
+            #"(?<![.\w])(?<!func\s)(?<!case\s)time\s*\(|\bgetrusage\b"#
+        ),
+        ("chance", #"\bUUID\s*\(\s*\)|\bSystemRandomNumberGenerator\b|\.\s*random\s*\(|\barc4random\w*"#),
+        ("a file read", #"\b(?:Data|NSData|String|NSString)\s*(?:\.\s*init\s*)?\(\s*contentsOf(?:File)?\s*:"#),
+        ("a C function declared by hand", #"@_silgen_name\b|@_cdecl\b|@_extern\b"#),
     ]
 
-    /// What the pure code may not use: demo mode's list of what reads the Mac and its clock, and `samplerReads`.
+    /// What the pure target may not use: demo mode's list of what reads the Mac and its clock, and `samplerReads`.
     static let pureReads = DemoCheck.macReads + samplerReads
 
-    /// What the live readers never use: arguments and environment values (hard rule 5), the undocumented calls for a
-    /// task's name port and for the responsible process (decisions #18 (d) and #15), and `sysctlbyname`, whose string
-    /// would hide what it reads.
+    /// What the live target never uses: arguments and environment values (hard rule 5), the undocumented calls for a
+    /// task's ports and for the responsible process (decisions #18 (d) and #15), C functions declared by hand or looked
+    /// up by their name, whose name a reader of the code cannot check, and `sysctl` by name, whose string would hide
+    /// what it reads.
     static let liveNeverReads: [(what: String, pattern: String)] = [
         (
             "arguments or environment values (hard rule 5)",
-            #"\bKERN_PROCARGS2?\b|\bgetenv\b|\benviron\b|\b_NSGetEnviron\b|\bProcessInfo\b"#
+            #"\bKERN_PROCARGS\w*|\bKERN_PROC_ARGS\b|\bgetenv\b|\benviron\b|\b_NSGetEnviron\b|\b_NSGetArgv\b|"#
+                + #"\bProcessInfo\b"#
         ),
-        ("an undocumented call (decisions #15 and #18)", #"\btask_(?:name_)?for_pid\b|\bresponsibility_\w+"#),
-        ("sysctl by name, which hides in a string what it reads", #"\bsysctlbyname\b"#),
+        (
+            "an undocumented call (decisions #15 and #18)",
+            #"\btask_(?:name_|read_|inspect_)?for_pid\b|\bresponsibility_\w+"#
+        ),
+        (
+            "a C function declared by hand, or looked up by its name",
+            #"@_silgen_name\b|@_cdecl\b|@_extern\b|\bdl(?:sym|open)\b"#
+        ),
+        ("sysctl by name, which hides in a string what it reads", #"\bsysctl(?:byname|nametomib)\b"#),
     ]
 
     static func run(root: URL) -> [Violation] {
@@ -811,36 +891,38 @@ enum SamplingCheck {
                 message: "a SightSampling pattern does not compile"
             )]
         }
-        var violations = selfTest(root: root, pure: pure, live: live) + missingFolderSelfTest(root: root)
-        let missing = [folder, liveFolder].compactMap { missingFolder($0, root: root) }
+        var violations = selfTest(root: root, pure: pure, live: live) + folderSelfTest(root: root)
+        let missing = [pureFolder, liveFolder].compactMap { missingFolder($0, root: root) }
+            + missingFile(wrapperFile, root: root) + otherFolders(in: sources, root: root)
         guard missing.isEmpty else { return violations + missing }
-        for file in ImportCheck.swiftFiles(in: root.appending(path: folder)) {
+        for file in ImportCheck.swiftFiles(in: root.appending(path: sources)) {
             let path = ImportCheck.relativePath(of: file, root: root)
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
                 violations.append(Violation(location: path, message: "could not read the file"))
                 continue
             }
-            let isLive = path.hasPrefix(liveFolder + "/")
-            violations += refusedImports(in: text, allowed: isLive ? liveImports : allowedImports).map { line in
-                Violation(
-                    location: "\(path):\(line.number)",
-                    message: isLive
-                        ? "SightSampling's live readers may not import \(line.module) (architecture §16.9)"
-                        : "SightSampling may not import \(line.module) outside \(liveFolder): its pass and seams read "
-                        + "nothing of the Mac (architecture §16.9)"
-                )
-            }
-            violations += refusedReads(in: text, isLive ? live : pure).map { read in
-                Violation(
-                    location: "\(path):\(read.number)",
-                    message: isLive
-                        ? "SightSampling's live readers never use \(read.what) (\(read.written))"
-                        : "SightSampling may not use \(read.what) (\(read.written)) outside \(liveFolder): its pass "
-                        + "and seams read nothing of the Mac (architecture §16.9)"
-                )
+            let kind: Kind = path == wrapperFile ? .wrapper : path.hasPrefix(liveFolder + "/") ? .live : .pure
+            violations += refused(in: text, kind: kind, pure: pure, live: live).map { line in
+                Violation(location: "\(path):\(line.number)", message: message(line, kind: kind))
             }
         }
         return violations
+    }
+
+    /// What a violation says, by the target it was found in.
+    static func message(_ line: RefusedLine, kind: Kind) -> String {
+        switch (kind, line.module) {
+        case let (.pure, module?):
+            "SightSampling may not import \(module): its pass and seams read nothing of the Mac, and the live "
+                + "readers are SightSamplingLive's (architecture §16.9)"
+        case let (_, module?):
+            "SightSamplingLive may not import \(module) (architecture §16.9)"
+        case (.pure, nil):
+            "SightSampling may not use \(line.what) (\(line.written)): its pass and seams read nothing of the Mac "
+                + "(architecture §16.9)"
+        case (_, nil):
+            "SightSamplingLive never uses \(line.what) (\(line.written)) (architecture §16.9)"
+        }
     }
 
     /// The patterns compiled, or `nil` if one does not compile.
@@ -853,34 +935,110 @@ enum SamplingCheck {
         return patterns.count == reads.count ? patterns : nil
     }
 
-    /// One use of something the code may not use: its line, what it is, and how it was written.
-    struct RefusedRead {
+    /// One line the rule refuses: an import of a module it may not import, or a use of something it may not use, with
+    /// how it was written.
+    struct RefusedLine {
         let number: Int
+        let module: String?
         let what: String
         let written: String
     }
 
-    /// Each use of something in `reads`, by line, in the code with its comments and the text of its strings taken out.
-    static func refusedReads(
+    /// Everything the rules for `kind` refuse in a file's text.
+    static func refused(
         in text: String,
-        _ reads: [(what: String, pattern: NSRegularExpression)]
-    ) -> [RefusedRead] {
+        kind: Kind,
+        pure: [(what: String, pattern: NSRegularExpression)],
+        live: [(what: String, pattern: NSRegularExpression)]
+    ) -> [RefusedLine] {
         let code = SourceCleaner.clean(text, keepingStrings: false)
-        var found: [RefusedRead] = []
+        let imports = refusedImports(in: code, allowed: kind == .pure ? pureImports : liveImports).map { line in
+            RefusedLine(number: line.number, module: line.module, what: "", written: line.module)
+        }
+        let reads = refusedReads(in: code, kind == .pure ? pure : live)
+        let calls: [RefusedLine] = switch kind {
+        case .pure:
+            []
+        case .live:
+            sysctlCalls(in: code).map { found in
+                RefusedLine(
+                    number: found.number,
+                    module: nil,
+                    what: "sysctl outside its one wrapper, \(wrapperFile), which takes only the allowed names",
+                    written: found.written
+                )
+            }
+        case .wrapper:
+            wrapperReads(in: code)
+        }
+        return imports + reads + calls
+    }
+
+    /// Each use of something in `reads`, by line, in code with its comments and the text of its strings taken out.
+    static func refusedReads(
+        in code: String,
+        _ reads: [(what: String, pattern: NSRegularExpression)]
+    ) -> [RefusedLine] {
+        var found: [RefusedLine] = []
         for read in reads {
             for match in read.pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
                 guard let range = Range(match.range, in: code) else { continue }
-                let written = code[range].split(whereSeparator: \.isWhitespace).joined()
-                found.append(RefusedRead(
+                found.append(RefusedLine(
                     number: DemoCheck.line(of: range.lowerBound, in: code),
+                    module: nil,
                     what: read.what,
-                    written: written
+                    written: code[range].split(whereSeparator: \.isWhitespace).joined()
                 ))
             }
         }
         return found
     }
 
+    /// Each match of a pattern in code, by line, with how it was written. A pattern that does not compile matches on
+    /// line 1, so that the self-test fails rather than pass having looked for nothing.
+    static func matches(of pattern: String, in code: String) -> [(number: Int, written: String)] {
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [(1, pattern)] }
+        return expression.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
+            guard let range = Range(match.range, in: code) else { return nil }
+            return (DemoCheck.line(of: range.lowerBound, in: code), String(code[range]))
+        }
+    }
+
+    /// Each use of `sysctl` itself; `sysctlbyname` and `sysctlnametomib` are refused everywhere by `liveNeverReads`.
+    static func sysctlCalls(in code: String) -> [(number: Int, written: String)] {
+        matches(of: #"\bsysctl\b"#, in: code)
+    }
+
+    /// What the wrapper may not do: call `sysctl` a second time, write a number other than zero, or name a `CTL_` or
+    /// `KERN_` constant other than those in `wrapperNames`.
+    static func wrapperReads(in code: String) -> [RefusedLine] {
+        let second = sysctlCalls(in: code).dropFirst().map { found in
+            RefusedLine(number: found.number, module: nil, what: "a second call to sysctl", written: found.written)
+        }
+        let integer = #"(?<![\w.])(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*)(?![\w.])"#
+        let numbers = matches(of: integer, in: code).filter { $0.written != "0" }.map { found in
+            RefusedLine(
+                number: found.number,
+                module: nil,
+                what: "a number in the sysctl wrapper, which could spell a name it may not read",
+                written: found.written
+            )
+        }
+        let names = matches(of: #"\b(?:CTL|KERN)_\w+"#, in: code).filter { !wrapperNames.contains($0.written) }
+            .map { found in
+                RefusedLine(
+                    number: found.number,
+                    module: nil,
+                    what: "a sysctl name the wrapper may not read",
+                    written: found.written
+                )
+            }
+        return second + numbers + names
+    }
+}
+
+/// The folders and files the SightSampling rule names, and its self-tests.
+extension SamplingCheck {
     /// A violation when the folder the rule names does not exist or holds no Swift file: a rule that scans nothing
     /// proves nothing.
     static func missingFolder(_ folder: String, root: URL) -> Violation? {
@@ -897,18 +1055,46 @@ enum SamplingCheck {
         return nil
     }
 
-    /// Checks that the rule fails on a folder that does not exist, and on one that exists and holds no Swift file.
-    static func missingFolderSelfTest(root: URL) -> [Violation] {
+    /// A violation when the wrapper's file does not exist.
+    static func missingFile(_ file: String, root: URL) -> [Violation] {
+        guard !FileManager.default.fileExists(atPath: root.appending(path: file).path) else { return [] }
+        return [Violation(location: file, message: "the SightSampling rule names a file that does not exist")]
+    }
+
+    /// A violation for each folder in `sources` that is neither target's: no rule would read its code.
+    static func otherFolders(
+        in sources: String,
+        root: URL,
+        targets: [String] = [pureFolder, liveFolder]
+    ) -> [Violation] {
+        let url = root.appending(path: sources)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
+        return names.sorted().compactMap { name in
+            var isFolder: ObjCBool = false
+            let path = sources + "/" + name
+            guard FileManager.default.fileExists(atPath: url.appending(path: name).path, isDirectory: &isFolder),
+                  isFolder.boolValue, !targets.contains(path)
+            else { return nil }
+            return Violation(
+                location: path,
+                message: "SightSampling's sources hold a folder that is neither of its two targets; give it a rule"
+            )
+        }
+    }
+
+    /// Checks that the rule fails on a folder or file that does not exist, on a folder that holds no Swift file, and on
+    /// sources that hold a folder that is neither target's: Scripts/fixtures, which holds `noSwiftFixture`.
+    static func folderSelfTest(root: URL) -> [Violation] {
         guard !FileManager.default.fileExists(atPath: root.appending(path: missingFixture).path) else {
             return [Violation(
                 location: missingFixture,
                 message: "this path must not exist: the check uses its absence"
             )]
         }
-        guard missingFolder(missingFixture, root: root) != nil else {
+        guard missingFolder(missingFixture, root: root) != nil, !missingFile(missingFixture, root: root).isEmpty else {
             return [Violation(
                 location: missingFixture,
-                message: "the SightSampling rule passed on a folder that does not exist"
+                message: "the SightSampling rule passed on a folder or file that does not exist"
             )]
         }
         var isFolder: ObjCBool = false
@@ -927,16 +1113,19 @@ enum SamplingCheck {
                 message: "the SightSampling rule passed on a folder that holds no Swift file"
             )]
         }
+        let fixtures = "Scripts/fixtures"
+        guard otherFolders(in: fixtures, root: root).contains(where: { $0.location == noSwiftFixture }) else {
+            return [Violation(
+                location: fixtures,
+                message: "the SightSampling rule passed on sources that hold a folder that is neither target's"
+            )]
+        }
         return []
     }
 
-    /// Each import of a module not in `allowed`, by line, in the code with its comments and strings taken out.
-    static func refusedImports(
-        in text: String,
-        allowed: Set<String> = allowedImports
-    ) -> [(number: Int, module: String)] {
-        guard let pattern = ImportCheck.importPattern else { return [] }
-        let code = SourceCleaner.clean(text, keepingStrings: false)
+    /// Each import of a module not in `allowed`, by line, in code with its comments and strings taken out.
+    static func refusedImports(in code: String, allowed: Set<String>) -> [(number: Int, module: String)] {
+        guard let pattern = ImportCheck.importPattern else { return [(1, "an import the pattern cannot read")] }
         return pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
             guard let nameRange = Range(match.range(at: 1), in: code) else { return nil }
             let module = String(code[nameRange])
@@ -945,42 +1134,47 @@ enum SamplingCheck {
         }
     }
 
-    /// Checks that the rule refuses exactly the marked lines of both fixtures: the pure one, read as pure code, among
-    /// them an import of Darwin, `proc_listpids(...)` and `Date()`; the live one, read as the live folder's, among
-    /// them `KERN_PROCARGS2`.
+    /// Checks that the rule refuses exactly the marked lines of each fixture, read as its kind, and among them the
+    /// uses the fixture names.
     static func selfTest(
         root: URL,
         pure: [(what: String, pattern: NSRegularExpression)],
         live: [(what: String, pattern: NSRegularExpression)]
     ) -> [Violation] {
         var violations: [Violation] = []
-        for (path, isLive) in [(fixture, false), (liveFixture, true)] {
-            guard ImportCheck.importPattern != nil,
-                  let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8)
-            else {
-                violations.append(Violation(location: path, message: "could not read the fixture, or the pattern"))
+        for fixture in fixtures {
+            guard let text = try? String(contentsOf: root.appending(path: fixture.path), encoding: .utf8) else {
+                violations.append(Violation(location: fixture.path, message: "could not read the fixture"))
                 continue
             }
             let marked = Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
                 line.contains(mark) ? offset + 1 : nil
             })
-            let imports = refusedImports(in: text, allowed: isLive ? liveImports : allowedImports)
-            let reads = refusedReads(in: text, isLive ? live : pure)
-            let refused = Set(imports.map(\.number) + reads.map(\.number))
-            violations += marked.subtracting(refused).sorted().map { line in
-                Violation(location: "\(path):\(line)", message: "the SightSampling rule missed this refused line")
+            let found = refused(in: text, kind: fixture.kind, pure: pure, live: live)
+            let lines = Set(found.map(\.number))
+            var problems = marked.subtracting(lines).sorted().map { line in
+                Violation(
+                    location: "\(fixture.path):\(line)",
+                    message: "the SightSampling rule missed this refused line"
+                )
             }
-            violations += refused.subtracting(marked).sorted().map { line in
-                Violation(location: "\(path):\(line)", message: "the SightSampling rule refused a line with no mark")
+            problems += lines.subtracting(marked).sorted().map { line in
+                Violation(
+                    location: "\(fixture.path):\(line)",
+                    message: "the SightSampling rule refused a line with no mark"
+                )
             }
-            let needed = isLive ? ["KERN_PROCARGS2"] : ["Darwin", "proc_listpids", "Date()"]
-            let shown = Set(imports.map(\.module) + reads.map(\.written))
-            for example in needed where !shown.contains(example) {
-                violations.append(Violation(location: path, message: "the fixture has no refused use of \(example)"))
+            let shown = Set(found.map(\.written))
+            for example in fixture.needed where !shown.contains(example) {
+                problems.append(Violation(
+                    location: fixture.path,
+                    message: "the fixture has no refused use of \(example)"
+                ))
             }
-            if violations.isEmpty {
-                print("Refused all \(marked.count) deliberate lines in \(path).")
+            if problems.isEmpty {
+                print("Refused all \(marked.count) deliberate lines in \(fixture.path).")
             }
+            violations += problems
         }
         return violations
     }

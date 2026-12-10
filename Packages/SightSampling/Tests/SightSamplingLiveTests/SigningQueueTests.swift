@@ -5,6 +5,7 @@ import Foundation
 import SightActorsCore
 import SightCore
 import SightSampling
+import SightSamplingLive
 import Synchronization
 import Testing
 
@@ -47,14 +48,27 @@ final class GatedSigningReader: SigningReader {
 struct SigningQueueTests {
     static let unlimited = SigningBudget(rest: .max, total: .max)
 
+    /// A made-up process on `pid`, started at a made-up time.
+    static func key(_ pid: Int32) -> ProcessKey {
+        ProcessKey(pid: pid, startMicroseconds: 1_795_000_001_000_000)
+    }
+
+    /// A made-up program for each pid, under `/opt/example`.
     static func request(_ pid: Int32, _ priority: SigningPriority = .rest) -> SigningRequest {
-        SigningBookTests.request(pid, "p\(pid)", priority)
+        SigningRequest(key: key(pid), path: ObservedString("/opt/example/bin/p\(pid)"), priority: priority)
     }
 
     static func readings(_ pids: [Int32]) -> [ProcessKey: Result<SignatureReading, ReadFailure>] {
         Dictionary(uniqueKeysWithValues: pids.map { pid in
             let request = request(pid)
-            return (request.key, .success(SigningBookTests.reading(request)))
+            let identity = SigningIdentity(
+                signingIdentifier: ObservedString("com.example.p\(pid)"),
+                teamIdentifier: ObservedString("EXAMPLETM1"),
+                isPlatformBinary: false,
+                isAdHoc: false,
+                validity: .anchoredToApple
+            )
+            return (request.key, .success(SignatureReading(identity: identity, path: request.path)))
         })
     }
 
@@ -68,7 +82,7 @@ struct SigningQueueTests {
         reader.letGo(3)
         await queue.idle()
         #expect(reader.askedAbout.map(\.pid) == [2, 3, 1])
-        #expect(Set(queue.signatures().keys) == Set([1, 2, 3].map { Fixture.key($0) }))
+        #expect(Set(queue.signatures().keys) == Set([1, 2, 3].map { Self.key($0) }))
         #expect(queue.counts.checked == 3)
         #expect(queue.counts.signed == 3)
         // A later look that wants the same programs plans nothing.
@@ -85,7 +99,7 @@ struct SigningQueueTests {
         reader.letGo(2)
         await queue.idle()
         #expect(reader.askedAbout.map(\.pid) == [1, 4])
-        #expect(Set(queue.signatures().keys) == Set([1, 4].map { Fixture.key($0) }))
+        #expect(Set(queue.signatures().keys) == Set([1, 4].map { Self.key($0) }))
     }
 
     @Test func `forgetting a process drops its signature, its planned check, and the result of one under way`() async {
@@ -93,19 +107,19 @@ struct SigningQueueTests {
         let queue = SigningQueue(reader: reader, budget: Self.unlimited)
         queue.plan([Self.request(1), Self.request(2), Self.request(3)])
         await reader.waitUntilAsked(1)
-        queue.forget([Fixture.key(1), Fixture.key(2)])
+        queue.forget([Self.key(1), Self.key(2)])
         reader.letGo(2)
         await queue.idle()
         #expect(reader.askedAbout.map(\.pid) == [1, 3])
-        #expect(Set(queue.signatures().keys) == [Fixture.key(3)])
-        queue.forget([Fixture.key(3)])
+        #expect(Set(queue.signatures().keys) == [Self.key(3)])
+        queue.forget([Self.key(3)])
         #expect(queue.signatures().isEmpty)
     }
 
     @Test func `failures are counted by kind, and what the budget left is counted`() async {
         let reader = GatedSigningReader([
-            Fixture.key(1): .failure(.gone),
-            Fixture.key(2): .failure(.refused),
+            Self.key(1): .failure(.gone),
+            Self.key(2): .failure(.refused),
         ])
         let queue = SigningQueue(reader: reader, budget: SigningBudget(rest: 2, total: 8))
         let plan = queue.plan([Self.request(1), Self.request(2), Self.request(3)])
