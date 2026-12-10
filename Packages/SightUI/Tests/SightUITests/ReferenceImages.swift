@@ -94,9 +94,14 @@ enum ReferenceImages {
         case "glance-calm": AnyView(GlancePreviewContent.calm())
         case "glance-states": AnyView(GlancePreviewContent.states())
         case "glance-desktop": AnyView(GlancePreviewContent.desktop())
+        case "dropdown-cpu": AnyView(DropdownPreviewContent.cpu())
+        case "dropdown-cpu-states": AnyView(DropdownPreviewContent.cpuStates())
+        case "dropdown-memory": AnyView(DropdownPreviewContent.memory())
+        case "dropdown-memory-states": AnyView(DropdownPreviewContent.memoryStates())
         default: AnyView(EmptyView())
         }
-        return try render(content, scheme: scheme)
+        // A dropdown is drawn whole, as its preview is: a region that scrolls does not render into an image.
+        return try render(content.environment(\.dropdownHeightLimit, .infinity), scheme: scheme)
     }
 
     /// Any view in the preview frame, at the references' scale.

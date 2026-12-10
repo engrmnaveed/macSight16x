@@ -6,8 +6,9 @@ import SwiftUI
 /// The vitals strip of Glance (A3 §2): up to four tiles in equal columns on `surface-1`, a hairline between them.
 /// Fewer tiles share the width: there is no empty column.
 ///
-/// A tile is a button only when there is somewhere for it to go: the metric dropdowns arrive with M1-12. Until then
-/// a tile is one VoiceOver element that reads its label, then its value and trend.
+/// A tile is a button only when there is somewhere for it to go: the caller passes `onSelect` once it can swap
+/// Glance's content for the tile's dropdown (`MetricDropdownView`, M1-12). Otherwise a tile is one VoiceOver element
+/// that reads its label, then its value and trend.
 public struct GlanceVitalsStrip: View {
     private let tiles: [GlanceVitalsTile]
     private let window: DateInterval

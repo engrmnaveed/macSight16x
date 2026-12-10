@@ -11,6 +11,10 @@ public enum VitalUnit: String, Sendable, Codable, Hashable, CaseIterable {
     case bytesPerSecond
     /// A storage size in bytes, in decimal units ("412 GB").
     case bytes
+    /// An amount of memory in bytes, in binary units as macOS shows memory ("9.8 GB").
+    case memoryBytes
+    /// A load average: threads running or waiting to run, with two decimals ("2.41").
+    case load
 }
 
 public extension VitalUnit {
@@ -110,5 +114,13 @@ public struct VitalMetric: Sendable, Codable, Hashable {
     /// source can read, so nothing is held across a stretch in which it could not.
     public func lines(in window: DateInterval) -> [[VitalSeries.Reading]] {
         availability == .available ? series.lines(in: window, as: unit) : []
+    }
+}
+
+extension VitalMetric {
+    /// The value now, when there is one and it can be right in the unit; `nil` for every other state.
+    func currentValue(at now: Date) -> Double? {
+        guard case let .value(reading) = state(at: now) else { return nil }
+        return unit.value(of: reading)
     }
 }

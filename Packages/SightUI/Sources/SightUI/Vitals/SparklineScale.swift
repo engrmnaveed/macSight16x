@@ -24,12 +24,58 @@ public struct SparklineScale: Sendable, Hashable {
     /// their lines in the window, and at least `rateFloor`, for rates and sizes. Metrics drawn together share one
     /// scale so their lines compare, as received and sent do in the network tile. The unit is the first metric's.
     public static func shared(by metrics: [VitalMetric], in window: DateInterval) -> SparklineScale {
-        switch metrics.first?.unit ?? .fraction {
-        case .fraction:
-            return .fraction
-        case .bytesPerSecond, .bytes:
-            let peak = metrics.flatMap { $0.lines(in: window).joined() }.map(\.value).max() ?? 0
-            return SparklineScale(top: max(peak, rateFloor))
+        let unit = metrics.first?.unit ?? .fraction
+        guard unit != .fraction else { return .fraction }
+        return SparklineScale(top: floored(peak(of: metrics, in: window), unit))
+    }
+
+    /// The scale a chart's series share in a window (A7): fixed for a fraction; for other units the highest point
+    /// of their lines, at least the unit's floor, rounded up to 1, 2 or 5 times a power of ten in the unit it is
+    /// written in, so the top reads as a round number ("10 GB", "5.0 MB/s").
+    public static func chart(by metrics: [VitalMetric], in window: DateInterval) -> SparklineScale {
+        let unit = metrics.first?.unit ?? .fraction
+        guard unit != .fraction else { return .fraction }
+        return SparklineScale(top: roundedUp(floored(peak(of: metrics, in: window), unit), base: base(of: unit)))
+    }
+
+    /// Rounds a positive value up to 1, 2 or 5 times a power of ten, counted in the largest unit of `base` (1000 or
+    /// 1024) that leaves it at least 1; with no base, in plain numbers. A value that is not positive and finite
+    /// gives 1.
+    static func roundedUp(_ value: Double, base: Double?) -> Double {
+        guard value.isFinite, value > 0 else { return 1 }
+        var unit = 1.0
+        if let base {
+            while value / unit >= 1000, (value / unit).isFinite {
+                unit *= base
+            }
+        }
+        let scaled = value / unit
+        let magnitude = pow(10, log10(scaled).rounded(.down))
+        // A hair of tolerance, so a value already round is not pushed to the next step by rounding error.
+        let step = [1.0, 2, 5, 10].first { $0 * magnitude >= scaled * (1 - 1e-12) } ?? 10
+        return step * magnitude * unit
+    }
+
+    /// The highest point of the metrics' lines in a window, or 0 with none.
+    private static func peak(of metrics: [VitalMetric], in window: DateInterval) -> Double {
+        metrics.flatMap { $0.lines(in: window).joined() }.map(\.value).max() ?? 0
+    }
+
+    /// A peak raised to its unit's floor: `rateFloor` for sizes and rates, one thread for a load average.
+    private static func floored(_ peak: Double, _ unit: VitalUnit) -> Double {
+        switch unit {
+        case .fraction: 1
+        case .bytesPerSecond, .bytes, .memoryBytes: max(peak, rateFloor)
+        case .load: max(peak, 1)
+        }
+    }
+
+    /// The step between a unit's units as it is written: decimal sizes 1000, memory 1024, plain numbers none.
+    private static func base(of unit: VitalUnit) -> Double? {
+        switch unit {
+        case .bytesPerSecond, .bytes: 1000
+        case .memoryBytes: 1024
+        case .fraction, .load: nil
         }
     }
 
