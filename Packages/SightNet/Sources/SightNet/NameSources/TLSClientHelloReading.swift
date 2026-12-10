@@ -3,11 +3,25 @@
 /// What the first bytes of a TCP connection say about a TLS ClientHello.
 ///
 /// Every answer but `needMoreBytes` is definite: more bytes from the same connection never change it.
+///
+/// The `Codable` form is the one Swift derives from the cases, so `needMoreBytes` carries its count:
+/// `{"needMoreBytes":{"atLeast":46}}`. The form written before the count existed, `{"needMoreBytes":{}}`, no longer
+/// decodes. Nothing stores a reading or sends one to another process.
 public enum TLSClientHelloReading: Sendable, Codable, Hashable {
     /// The connection does not start with a TLS ClientHello.
     case notTLS
-    /// The bytes so far start a ClientHello that is not complete yet.
-    case needMoreBytes
+    /// The bytes so far start a ClientHello that is not complete yet, and it needs at least `atLeast` more bytes.
+    ///
+    /// The count is the fewest further bytes after which the input could hold a whole hello, as far as the record
+    /// and handshake lengths that have wholly arrived tell: the message bytes still missing, plus a record's
+    /// five-byte header when the record being read cannot finish the message, or the bytes still missing of a header
+    /// that has partly arrived. Before the handshake length has arrived, the message is taken to be as short as a
+    /// hello can be, 45 bytes, or as long as the records whose length has arrived, whichever is more. The count is
+    /// at least 1.
+    ///
+    /// With fewer than that many further bytes the answer cannot be a hello. A refusal (`notTLS`, `malformed` or
+    /// `tooLarge`) may still come sooner, and a definite answer never changes with more bytes.
+    case needMoreBytes(atLeast: Int)
     /// A complete ClientHello, and what Sight takes from it.
     case clientHello(TLSClientHelloSummary)
     /// The connection starts like a ClientHello but breaks the format.
@@ -17,7 +31,10 @@ public enum TLSClientHelloReading: Sendable, Codable, Hashable {
 
     /// Whether more bytes can no longer change this answer.
     public var isDefinite: Bool {
-        self != .needMoreBytes
+        if case .needMoreBytes = self {
+            return false
+        }
+        return true
     }
 }
 

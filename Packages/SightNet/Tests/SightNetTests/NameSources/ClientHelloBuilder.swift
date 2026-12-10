@@ -218,6 +218,28 @@ func readHello(_ bytes: [UInt8]) -> TLSClientHelloReading {
     TLSClientHelloParser.parse(bytes.span)
 }
 
+/// Reads the first `prefix` of `bytes` with the parser under test, without copying them.
+func readHello(_ bytes: [UInt8], prefix: Int) -> TLSClientHelloReading {
+    TLSClientHelloParser.parse(bytes.span.extracting(0 ..< prefix))
+}
+
+/// The length of the shortest prefix of `bytes` whose reading is definite, or nil if the whole is not. Readings are
+/// definite from that prefix on (the boundary tests check this), so it is found by halving.
+func firstDefinitePrefix(_ bytes: [UInt8]) -> Int? {
+    guard readHello(bytes).isDefinite else { return nil }
+    var low = 0
+    var high = bytes.count
+    while low < high {
+        let middle = (low + high) / 2
+        if readHello(bytes, prefix: middle).isDefinite {
+            high = middle
+        } else {
+            low = middle + 1
+        }
+    }
+    return low
+}
+
 extension TLSClientHelloReading {
     /// The summary, if the reading is one.
     var summary: TLSClientHelloSummary? {
@@ -225,6 +247,39 @@ extension TLSClientHelloReading {
             return summary
         }
         return nil
+    }
+
+    /// How many more bytes the reading asks for, if it asks for more.
+    var moreBytesNeeded: Int? {
+        if case let .needMoreBytes(count) = self {
+            return count
+        }
+        return nil
+    }
+
+    /// Whether the reading asks for more bytes, whatever the count.
+    var needsMoreBytes: Bool {
+        moreBytesNeeded != nil
+    }
+
+    /// Whether the answer was read from a whole handshake message: a summary, or a fault in the hello's body. Every
+    /// other answer comes from the records or the handshake header, and may come before the message is whole.
+    var comesFromWholeMessage: Bool {
+        switch self {
+        case .clientHello:
+            true
+        case let .malformed(reason):
+            switch reason {
+            case .recordTooLong, .emptyRecord, .recordNotHandshake, .recordVersion, .helloTooShort,
+                 .notAlignedWithRecord:
+                false
+            case .sessionID, .cipherSuites, .compressionMethods, .extensionsBlock, .extensionData, .repeatedExtension,
+                 .serverName, .applicationProtocols, .supportedVersions, .encryptedClientHello:
+                true
+            }
+        case .notTLS, .needMoreBytes, .tooLarge:
+            false
+        }
     }
 }
 
