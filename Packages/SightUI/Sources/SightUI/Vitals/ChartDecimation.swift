@@ -27,13 +27,18 @@ public enum ChartDecimation {
     }
 
     /// The column a time falls in, from 0 at the window's start to `columns - 1` at now. A time outside the window
-    /// falls in the column at its nearer edge.
+    /// falls in the column at its nearer edge. Any column count works, however large: the position is compared before
+    /// it becomes a whole number, so it never leaves the range of one.
     public static func column(of time: Date, in window: DateInterval, columns: Int) -> Int {
         let columns = max(columns, 1)
         guard window.duration > 0 else { return 0 }
         let share = time.timeIntervalSince(window.start) / window.duration
         guard share.isFinite else { return 0 }
-        return min(max(Int((share * Double(columns)).rounded(.down)), 0), columns - 1)
+        let position = (share * Double(columns)).rounded(.down)
+        guard position > 0 else { return 0 }
+        // `Double(columns - 1)` is at most 2⁶³, so a position below it converts to a whole number safely.
+        guard position < Double(columns - 1) else { return columns - 1 }
+        return Int(position)
     }
 
     /// One line, decimated: its readings are in time order, so each column's are next to one another.
@@ -43,7 +48,8 @@ public enum ChartDecimation {
         columns: Int
     ) -> [VitalSeries.Reading] {
         var kept: [VitalSeries.Reading] = []
-        kept.reserveCapacity(min(line.count, columns * 4))
+        // At most four a column, never more than the line has; the product cannot overflow.
+        kept.reserveCapacity(min(line.count, 4 * min(columns, line.count)))
         var lastKept = -1
         var start = 0
         while start < line.count {

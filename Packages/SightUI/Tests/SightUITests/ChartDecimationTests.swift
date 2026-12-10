@@ -67,6 +67,19 @@ struct ChartDecimationTests {
         #expect(ChartDecimation.decimate([line], in: Self.window, columns: -3) == [line])
     }
 
+    /// Ruling C9: no column count traps, however large: every reading keeps its own column and the ends stay.
+    @Test(arguments: [Int.max, Int.max / 4 + 1, Int.max / 2, Int.min])
+    func `no column count traps`(columns: Int) {
+        let line = (0 ... 3600).map { Self.reading(Double($0), Double($0 % 7)) }
+        let kept = ChartDecimation.decimate([line], in: Self.window, columns: columns)
+        #expect(kept.first?.first == line.first && kept.first?.last == line.last)
+        let last = max(columns, 1) - 1
+        #expect(ChartDecimation.column(of: Self.window.end, in: Self.window, columns: columns) == last)
+        #expect(ChartDecimation.column(of: Self.window.start, in: Self.window, columns: columns) == 0)
+        let later = Self.window.end.addingTimeInterval(1e9)
+        #expect(ChartDecimation.column(of: later, in: Self.window, columns: columns) == last)
+    }
+
     /// A metric's lines, as a chart draws them, break at a gap; decimated, they stay two lines.
     @Test func `a metric's lines stay broken where the series breaks`() throws {
         let points = (0 ..< 3600).map { VitalPoint(

@@ -53,11 +53,14 @@ public struct ChartNote: Sendable, Hashable {
     /// How many breaks VoiceOver reads with their times, the newest; the ones before them are counted.
     public static let spokenBreakLimit = 3
 
-    /// The caption under the chart, or `nil`: that history could not be had ("Sight couldn't open its history, so only
-    /// the last hour is shown."), or else where the record begins ("Recorded since 9:14 AM", "Recorded since Dec 9").
+    /// The caption under the chart, or `nil`. When history could not be had it says what the chart shows instead: the
+    /// last hour only when the sampler holds it ("Sight couldn't open its history, so only the last hour is shown."),
+    /// otherwise since when Sight has read ("…, so this chart shows only what Sight has read since 10:03 AM."), or that
+    /// it has read nothing yet. Otherwise it says where the record begins ("Recorded since 9:14 AM", "Recorded since
+    /// Dec 9").
     public func caption(now: Date, formatter: SightFormatter) -> String? {
         if let missingHistory {
-            return missingHistory.reason == .notOpen ? ChartText.historyNotOpen : ChartText.historyNotRead
+            return Self.caption(missingHistory, now: now, formatter: formatter)
         }
         guard let recordedSince else { return nil }
         guard formatter.calendar.isDate(recordedSince, inSameDayAs: now) else {
@@ -66,19 +69,36 @@ public struct ChartNote: Sendable, Hashable {
         return ChartText.recordedSince(formatter.clockTime(recordedSince))
     }
 
-    /// The breaks as VoiceOver reads them after the chart's values, or `nil` with none: "No readings from 1:10 AM to
-    /// 6:55 AM.", "No readings since 9:55 AM." for one that lasts until now. Only the newest `spokenBreakLimit` are
-    /// read with their times; the ones before them are counted first ("2 earlier breaks.").
+    private static func caption(_ missing: MissingHistory, now: Date, formatter: SightFormatter) -> String {
+        let notOpen = missing.reason == .notOpen
+        switch missing.shown {
+        case .lastHour:
+            return notOpen ? ChartText.historyNotOpen : ChartText.historyNotRead
+        case let .since(time):
+            let moment = ChartText.moment(time, now: now, formatter: formatter)
+            return notOpen ? ChartText.historyNotOpen(since: moment) : ChartText.historyNotRead(since: moment)
+        case .nothing:
+            return notOpen ? ChartText.historyNotOpenNothingRead : ChartText.historyNotReadNothingRead
+        }
+    }
+
+    /// The breaks as VoiceOver reads them after the chart's values, or `nil` with none. A break a reading ended reads
+    /// "No readings from 1:10 AM to 6:55 AM.", however recent that reading; one too short for its two times to differ
+    /// reads "No readings for less than a minute at 6:51 PM."; the newest, when nothing known came after it, reads "No
+    /// readings since 9:55 AM.". Only the newest `spokenBreakLimit` are read with their times; the ones before them
+    /// are counted first ("2 earlier breaks.").
     public func spokenBreaks(now: Date, formatter: SightFormatter) -> String? {
         guard hasBreaks else { return nil }
         let read = breaks.suffix(Self.spokenBreakLimit)
         let earlier = breaks.count - read.count
         let counted = earlier > 0 ? [ChartText.earlierBreaks(formatter.count(earlier), isOne: earlier == 1)] : []
-        let sentences = read.map { gap in
+        let sentences = read.enumerated().map { index, gap in
             let from = ChartText.moment(gap.start, now: now, formatter: formatter)
-            // A break that reaches now, within the second a reading takes to arrive, is still going on.
-            guard now.timeIntervalSince(gap.end) >= 1 else { return ChartText.noReadingsSince(from) }
-            return ChartText.noReadings(from: from, to: ChartText.moment(gap.end, now: now, formatter: formatter))
+            if endsInBreak, index == read.count - 1 {
+                return ChartText.noReadingsSince(from)
+            }
+            let to = ChartText.moment(gap.end, now: now, formatter: formatter)
+            return to == from ? ChartText.noReadingsBriefly(at: from) : ChartText.noReadings(from: from, to: to)
         }
         return (counted + sentences).joined(separator: " ")
     }
