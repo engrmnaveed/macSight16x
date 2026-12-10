@@ -53,7 +53,7 @@ enum Sample {
                 teamIdentifier: ObservedString("EXAMPLE123"),
                 isPlatformBinary: false,
                 isAdHoc: false,
-                isValid: true
+                validity: .anchoredToApple
             )
         ),
         workingDirectory: .known(ObservedString(folderText)),
@@ -77,7 +77,7 @@ enum Sample {
                 teamIdentifier: nil,
                 isPlatformBinary: true,
                 isAdHoc: false,
-                isValid: true
+                validity: .anchoredToApple
             )
         ),
         workingDirectory: .unknown(.notCovered),

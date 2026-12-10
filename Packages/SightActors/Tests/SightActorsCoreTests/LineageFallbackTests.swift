@@ -57,18 +57,23 @@ extension Program {
     )
 
     /// A platform program whose signature the provider found not valid.
-    static let brokenPlatformTool = Program(
-        path: .known(ObservedString("/usr/bin/example-tool")),
-        signing: .known(
-            SigningIdentity(
-                signingIdentifier: ObservedString("com.example.tool"),
-                teamIdentifier: nil,
-                isPlatformBinary: true,
-                isAdHoc: false,
-                isValid: false
+    static let brokenPlatformTool = platformTool(.invalid)
+
+    /// A platform program whose signature the provider checked this far.
+    static func platformTool(_ validity: SignatureValidity) -> Program {
+        Program(
+            path: .known(ObservedString("/usr/bin/example-tool")),
+            signing: .known(
+                SigningIdentity(
+                    signingIdentifier: ObservedString("com.example.tool"),
+                    teamIdentifier: nil,
+                    isPlatformBinary: true,
+                    isAdHoc: false,
+                    validity: validity
+                )
             )
         )
-    )
+    }
 }
 
 @Suite("The order of the fallbacks")
@@ -165,6 +170,30 @@ struct MacOSFallbackTests {
         let tool = tree.add(470, at: 8, parent: Tree.launchd, .brokenPlatformTool, responsible: Tree.key(470, at: 8))
 
         #expect(Fixture.resolve(tool, in: tree).actor == Fixture.program(.brokenPlatformTool))
+    }
+
+    @Test(arguments: [SignatureValidity.notChecked, .invalid, .validWithoutAppleAnchor])
+    func `a platform program whose signature was not shown to lead to Apple is not macOS`(validity: SignatureValidity) {
+        // A signature counts only when its check was anchored to Apple (M2-05): a certificate anyone can make
+        // passes a check with no requirement.
+        let program = Program.platformTool(validity)
+        var tree = Tree()
+        let tool = tree.add(470, at: 8, parent: Tree.launchd, program, responsible: Tree.key(470, at: 8))
+
+        #expect(Fixture.resolve(tool, in: tree).actor == Fixture.program(program))
+    }
+
+    @Test func `a platform program anchored to Apple is macOS`() {
+        var tree = Tree()
+        let tool = tree.add(
+            470,
+            at: 8,
+            parent: Tree.launchd,
+            .platformTool(.anchoredToApple),
+            responsible: Tree.key(470, at: 8)
+        )
+
+        #expect(Fixture.resolve(tool, in: tree).actor == .system)
     }
 
     @Test func `a chain with an invalid platform signature above is not macOS`() {

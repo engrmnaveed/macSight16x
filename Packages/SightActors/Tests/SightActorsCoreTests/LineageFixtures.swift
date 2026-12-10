@@ -23,7 +23,7 @@ struct Program {
                     teamIdentifier: ObservedString(team),
                     isPlatformBinary: false,
                     isAdHoc: false,
-                    isValid: true
+                    validity: .anchoredToApple
                 )
             )
         )
@@ -39,13 +39,14 @@ struct Program {
                     teamIdentifier: nil,
                     isPlatformBinary: true,
                     isAdHoc: false,
-                    isValid: true
+                    validity: .anchoredToApple
                 )
             )
         )
     }
 
-    /// A program signed ad hoc, with no identity behind the signature.
+    /// A program signed ad hoc, with no identity behind the signature. It is intact, but no certificate leads
+    /// from it to Apple.
     static func adHoc(_ path: String, id: String) -> Program {
         Program(
             path: .known(ObservedString(path)),
@@ -55,7 +56,7 @@ struct Program {
                     teamIdentifier: nil,
                     isPlatformBinary: false,
                     isAdHoc: true,
-                    isValid: true
+                    validity: .validWithoutAppleAnchor
                 )
             )
         )
@@ -181,7 +182,7 @@ struct FixtureRecognizer: SessionRootRecognizer {
         }
         guard case let .known(signing) = process.signing,
               let team = signing.teamIdentifier,
-              signing.isValid,
+              signing.validity == .anchoredToApple,
               let agent = Self.known["\(team.untrusted) \(signing.signingIdentifier.untrusted)"]
         else { return nil }
         return AgentMatch(agent: agent, rule: .codeSignature)

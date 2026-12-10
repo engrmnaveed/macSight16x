@@ -58,14 +58,14 @@ extension LineageResolver {
         }
     }
 
-    /// Whether every process on the walk runs a program of macOS with a valid signature.
+    /// Whether every process on the walk runs a program of macOS with a signature anchored to Apple.
     private func isPlatformChain(_ walk: Walk, in table: some ProcessTable) -> Bool {
         var index = 0
         while index < walk.count {
             guard let record = table.record(walk.keys[index]),
                   case let .known(signing) = record.signing,
                   signing.isPlatformBinary,
-                  signing.isValid
+                  signing.validity == .anchoredToApple
             else { return false }
             index += 1
         }
