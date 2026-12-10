@@ -15,6 +15,10 @@ extension SentenceName {
     /// The blank Braille pattern: it draws as a space, and is neither white space nor default-ignorable.
     static let blankBraille: UInt32 = 0x2800
 
+    /// The object replacement character: a symbol that stands for an object a text view embeds, and draws nothing
+    /// when there is none.
+    static let objectReplacement: UInt32 = 0xFFFC
+
     /// Steps 1 to 3: the text cleaned for display, with single spaces and no combining mark or joiner first, or `nil`
     /// when nothing readable is left.
     static func readable(_ text: ObservedString) -> String? {
@@ -47,8 +51,9 @@ extension SentenceName {
     /// taken out, as the registry's rule for names refuses them (actors-and-agents §3). Display cleaning already takes
     /// out the format characters that are default-ignorable; these are the rest, such as the Arabic number signs
     /// (U+0600 to U+0605, U+06DD), U+070F, U+08E2, U+110BD, the interlinear annotation marks (U+FFF9 to U+FFFB) and
-    /// U+13430. The blank Braille pattern, which draws as a space, becomes one. `SightCore`'s cleaning, which other
-    /// views use, is not changed.
+    /// U+13430. The object replacement character, a symbol that draws nothing, is taken out with them. The blank
+    /// Braille pattern, which draws as a space, becomes one. `SightCore`'s cleaning, which other views use, is not
+    /// changed.
     static func forSentence(_ text: String) -> String {
         var scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
@@ -56,6 +61,8 @@ extension SentenceName {
             case .privateUse:
                 continue
             case .format where !isJoiner(scalar):
+                continue
+            case _ where scalar.value == objectReplacement:
                 continue
             default:
                 scalars.append(scalar.value == blankBraille ? " " : scalar)

@@ -41,6 +41,8 @@ struct SentenceNameTests {
         Case("a non-joiner after a mark at the start", "\u{301}\u{200C}\u{301}x", "x"),
         Case("private use, which a font may draw as a logo", "\u{F8FF} Software Update", "Software Update"),
         Case("private use in the supplementary planes", "a\u{F0000}b\u{10FFFD}c", "abc"),
+        Case("an object replacement character, which draws nothing", "a\u{FFFC}b\u{FFFC}", "ab"),
+        Case("an object replacement character at the start", "\u{FFFC}\u{FFFC} x", "x"),
         Case("blank Braille, counted as a space", "x" + String(repeating: "\u{2800}", count: 60) + "y", "x y"),
         Case("blank Braille at the start", String(repeating: "\u{2800}", count: 39) + "xy", "xy"),
         Case("format text", "%@ %n %1$@ %% %s %d %{public}@", "%@ %n %1$@ %% %s %d %{public}@"),
@@ -79,6 +81,8 @@ struct SentenceNameTests {
         Case("a mark, a joiner and a mark", "\u{301}\u{200D}\u{301}", nil),
         Case("a mark and blank Braille", "\u{301}\u{2800}", nil),
         Case("only private use", "\u{F8FF}\u{E000}", nil),
+        Case("only an object replacement character", "\u{FFFC}", nil),
+        Case("object replacement characters and white space", "\u{FFFC} \u{FFFC}\u{A0}\u{FFFC}", nil),
         Case("only blank Braille", String(repeating: "\u{2800}", count: 10), nil),
     ]
 

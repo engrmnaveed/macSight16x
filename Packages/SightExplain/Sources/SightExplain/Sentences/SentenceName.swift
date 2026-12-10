@@ -12,7 +12,8 @@ import SightNet
 ///
 /// 1. Display cleaning (`ObservedString.displayText`, decision 37 e): control, direction and invisible characters are
 ///    taken out, and line breaks become spaces. For a sentence, private-use characters and the format characters
-///    display cleaning keeps are taken out first, and blank Braille becomes a space (`forSentence(_:)`).
+///    display cleaning keeps are taken out first, with the object replacement character, which draws nothing, and
+///    blank Braille becomes a space (`forSentence(_:)`).
 /// 2. Runs of white space become one space, white space at either end is dropped, and so are combining marks and
 ///    joiners at the start, which would otherwise attach to whatever the sentence draws before the name.
 /// 3. A name with nothing readable left has no text (`isReadable` is false), and a template uses its own words.
