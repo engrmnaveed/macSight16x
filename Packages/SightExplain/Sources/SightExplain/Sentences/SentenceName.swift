@@ -32,8 +32,8 @@ public struct SentenceName: Sendable, Hashable {
     public static let maximumCharacters = 40
 
     /// The most Unicode scalars one character may have: more than any letter or emoji needs (the longest emoji
-    /// sequences have about a dozen), and fewer than the thirty combining marks the stream-safe text format allows in
-    /// a row.
+    /// sequences have about a dozen), and room for a letter and the 30 combining marks in a row that Unicode's
+    /// stream-safe text format allows (UAX #15).
     public static let maximumScalarsPerCharacter = 32
 
     /// The name as a sentence shows it, its isolates and ellipsis included, or `nil` when nothing readable is left.
