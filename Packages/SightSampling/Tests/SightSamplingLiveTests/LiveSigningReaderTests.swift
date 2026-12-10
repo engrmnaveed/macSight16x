@@ -61,6 +61,68 @@ struct LiveSigningReaderTests {
         expectQuietly(tested.executablePath == .known(reading.path), "its path is the process reader's")
     }
 
+    @Test func `the validity check is given the fixed requirement and the flag that keeps it off the network`() throws {
+        let guest = try AppleAnchorCheck.guest(pid: getpid()).get()
+        var flags: SecCSFlags = []
+        var text: CFString?
+        let checked = AppleAnchorCheck.validity(of: guest) { _, given, requirement in
+            flags = given
+            _ = SecRequirementCopyString(requirement, [], &text)
+            return errSecCSReqFailed
+        }
+        // Without the flag, validation may check revocation and notarization online (hard rule 6).
+        expectQuietly(flags.contains(.noNetworkAccess), "the check does no network work")
+        expectQuietly(text as String? == "anchor apple generic", "the check is made against the fixed requirement")
+        expectQuietly(checked == .success(.validWithoutAppleAnchor), "the check's answer is what the call said")
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign to sign a copy"))
+    func `an ad hoc signed copy of a program of macOS: valid without Apple's anchor, ad hoc, not part of macOS`(
+    ) async throws {
+        guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep") else {
+            try Test.cancel("A copy could not be signed ad hoc here")
+        }
+        let child = try ChildProcess(copy.path, ["30"])
+        defer {
+            child.stop()
+            copy.remove()
+        }
+        let running = await eventually { Self.facts(child.pid)?.name == .known(ObservedString("sleep")) }
+        expectQuietly(running, "the child runs the copy")
+        guard let facts = Self.facts(child.pid), case let .success(reading) = Self.reader.readSigning(of: facts.key)
+        else {
+            Issue.record("The copy's signature could not be read")
+            return
+        }
+        // Checked against no requirement, any valid signature would read as anchored to Apple.
+        expectQuietly(reading.identity.validity == .validWithoutAppleAnchor, "it is valid and not anchored to Apple")
+        expectQuietly(reading.identity.isAdHoc, "it is signed ad hoc")
+        expectQuietly(!reading.identity.isPlatformBinary, "it is not part of macOS")
+        expectQuietly(reading.identity.teamIdentifier == nil, "it names no team")
+        expectQuietly(facts.executablePath == .known(reading.path), "its path is the process reader's")
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign to sign a copy"))
+    func `a running copy whose file is signed again on disk was not checked, and is never invalid`() async throws {
+        guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep") else {
+            try Test.cancel("A copy could not be signed ad hoc here")
+        }
+        let child = try ChildProcess(copy.path, ["30"])
+        defer {
+            child.stop()
+            copy.remove()
+        }
+        let running = await eventually { Self.facts(child.pid)?.name == .known(ObservedString("sleep")) }
+        expectQuietly(running, "the child runs the copy")
+        let facts = try #require(Self.facts(child.pid))
+        expectQuietly((try? Self.reader.readSigning(of: facts.key).get()) != nil, "the copy's signature is read")
+        // As when an app is updated in place while it runs: the file at its path no longer matches the running code.
+        guard AdHocCopy.sign(copy.path, identifier: "com.example.other") else {
+            try Test.cancel("The copy could not be signed again here")
+        }
+        expectQuietly(Self.reader.readSigning(of: facts.key) == .failure(.notSupported), "it was not checked")
+    }
+
     @Test func `a key that is not the process on its pid gives no signature`() async throws {
         let tested = try #require(Self.facts(getpid()))
         let earlier = ProcessKey(pid: tested.key.pid, startMicroseconds: tested.key.startMicroseconds - 1)

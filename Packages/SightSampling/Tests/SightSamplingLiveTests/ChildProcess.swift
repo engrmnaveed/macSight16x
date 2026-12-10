@@ -93,6 +93,18 @@ final class ChildProcess {
         reaped = true
     }
 
+    /// Waits until the child exits, reaps it, and gives its exit status: `nil` if a signal ended it.
+    func exitStatus() -> Int32? {
+        closeInput()
+        guard !reaped else { return nil }
+        var status: Int32 = 0
+        let waited = waitpid(pid, &status, 0)
+        reaped = true
+        // `WIFEXITED` and `WEXITSTATUS` in `<sys/wait.h>`, which Swift does not import.
+        guard waited == pid, status & 0x7F == 0 else { return nil }
+        return (status >> 8) & 0xFF
+    }
+
     /// Reaps the child once it has exited.
     func reap() {
         guard !reaped else { return }
