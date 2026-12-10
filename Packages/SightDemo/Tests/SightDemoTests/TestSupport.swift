@@ -5,6 +5,7 @@ import SightActorsCore
 import SightCore
 import SightDemo
 import SightNet
+import SightVitals
 import Synchronization
 import Testing
 
@@ -35,6 +36,50 @@ enum Day {
 
     static func whetherOwnedByPerson(_ process: ObservedProcess) -> Bool {
         process.ownerUserID == .known(DemoScenario.personUserID)
+    }
+}
+
+/// The demo vitals as the tests read them.
+enum Hour {
+    /// A provider whose clock stands at the sample day's "now". No test moves this clock.
+    static let atNow = DemoVitalsProvider(scenario: Day.scenario, clock: DemoClock(start: Day.now))
+
+    /// The seconds between two reads of each source demo mode serves: its rule's interval while watched.
+    static let intervals: [MetricSourceID: Int] = [
+        "cpu": 1, "memory": 1, "network": 1, "disk.space": 10, "disk.io": 1, "battery": 5, "power": 5,
+    ]
+
+    /// The seconds in the hour.
+    static let seconds = 3600
+
+    /// A provider on a clock of its own, standing at `time`.
+    static func provider(at time: Date) -> (DemoVitalsProvider, DemoClock) {
+        let clock = DemoClock(start: time)
+        return (DemoVitalsProvider(scenario: Day.scenario, clock: clock), clock)
+    }
+
+    /// The newest known value of a metric at "now".
+    static func value(_ name: MetricName, _ instance: MetricInstance? = nil) async throws -> Double {
+        let point = try #require(
+            await atNow.latest(of: MetricID(name, instance: instance)),
+            "No point of \(name.text)"
+        )
+        return try #require(point.value.knownValue, "\(name.text) is not known at now")
+    }
+
+    /// A source's facts at "now", which must be known.
+    static func facts<Facts: VitalsFacts>(_ type: Facts.Type) async throws -> Facts {
+        try #require(await atNow.facts(type).knownValue, "No facts of \(Facts.source.text)")
+    }
+}
+
+extension Observed {
+    /// The value, or `nil` when it is unknown.
+    var knownValue: Value? {
+        if case let .known(value) = self {
+            return value
+        }
+        return nil
     }
 }
 
@@ -133,6 +178,16 @@ enum CopyGuide {
         .deletingLastPathComponent() // the repository
         .appending(path: "docs/design/copy-guide.md")
 
+    /// The rest of the first line that starts with `label`, without the label and the spaces after it.
+    static func line(after label: String) throws -> String {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let line = try #require(
+            text.components(separatedBy: "\n").first { $0.hasPrefix(label) },
+            "The copy guide has no line starting with \(label)"
+        )
+        return String(line.dropFirst(label.count)).trimmingCharacters(in: .whitespaces)
+    }
+
     /// The rows of the first table after the line that starts with `heading`, as cells without backticks.
     /// The header and the separator line are left out.
     static func table(after heading: String) throws -> [[String]] {
@@ -151,5 +206,16 @@ enum CopyGuide {
                 .dropLast()
                 .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "`", with: "") }
         }
+    }
+}
+
+extension Array {
+    /// The array's elements changed one after another by an asynchronous call.
+    func asyncMap<Result>(_ transform: (Element) async throws -> Result) async rethrows -> [Result] {
+        var results: [Result] = []
+        for element in self {
+            try await results.append(transform(element))
+        }
+        return results
     }
 }

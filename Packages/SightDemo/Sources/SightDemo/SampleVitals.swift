@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightVitals
+
+/// The copy guide's sample vitals (`docs/design/copy-guide.md` §8), as fixture tables for the hour that ends at the
+/// sample day's "now", 10:02.
+///
+/// Rules the tables keep:
+/// - **Demo mode covers what the live sources cover on the Mac the guide describes**, an Apple silicon laptop on
+///   battery, and nothing more (docs/engineering/architecture.md §15.1). Each source's table is the live source's
+///   table on that Mac; a test builds the live tables and compares. A figure no live source gives (usage by kind of
+///   core, the Wi-Fi network's name, power draw, temperatures, fans, the GPU) is not served, even where the guide
+///   shows one.
+/// - **Every figure in the guide's two vitals lines is the value at "now".** The guide's "Vitals" line gives the
+///   first, and its "Vitals in detail" line the figures it takes from the dropdown frames (A7a to A7d).
+/// - **The hour before "now" is made up**: straight lines between fixed points that follow the guide's timeline
+///   (Claude Code starts at 09:12, npm installs at 09:14, npx at 09:26, an upload to GitHub at 09:31, Cursor receives
+///   4.1 MB at 09:58), with a fixed ripple on top (`VitalsCurve`).
+/// - **Figures the guide does not give are made up** and are written here: core kinds, boot time beyond the uptime,
+///   counters, cached and free memory, the loopback interface, IPv6 addresses (documentation and link-local ranges),
+///   volume identifiers, drives.
+/// - Nothing here is read from a Mac.
+enum SampleVitals {
+    /// Bytes in a gibibyte, the unit macOS shows memory in.
+    static let gibibyte = 1_073_741_824.0
+
+    /// The size of a memory page on Apple silicon. Memory figures are whole pages.
+    static let page = 16384.0
+
+    /// The size of a file system block. Space figures are whole blocks.
+    static let block = 4096.0
+
+    /// Every source of the demo hour, in the order the stream reports one second's reads.
+    static func sources(now: Date) -> [DemoSourceVitals] {
+        [cpu(now: now), memory(), network(), diskSpace(), diskIO(), battery(), power()]
+    }
+
+    /// A clock time of the sample day, as seconds from midnight.
+    static func at(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Int {
+        SampleDay.at(hour, minute, second)
+    }
+
+    /// The guide's "now", 10:02, as seconds from midnight. Every curve's last anchor is here.
+    static let now = SampleDay.now
+
+    /// A coverage table in which every name is exact.
+    static func exact(_ names: [MetricName]) -> [MetricName: Coverage] {
+        Dictionary(uniqueKeysWithValues: names.map { ($0, .exact) })
+    }
+}
