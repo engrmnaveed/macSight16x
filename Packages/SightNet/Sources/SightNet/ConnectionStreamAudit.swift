@@ -10,8 +10,7 @@ import SightCore
 /// reported, so it is meant for tests and measurements, not for a stream that runs for days.
 ///
 /// A stream starts inside its opening, which like a resync is a run that ends with the `resynchronized` marker. Inside
-/// a run the time rule does not apply, and what follows the
-/// marker is held to the latest moment the run carried.
+/// a run the time rule does not apply, and what follows the marker is held to the latest moment the run carried.
 public struct ConnectionStreamAudit: Sendable {
     /// One rule of the stream contract (`ConnectionProvider`, `docs/engineering/architecture.md` §16.2).
     public enum Rule: Sendable, Hashable {

@@ -14,8 +14,7 @@
 /// stream time and store time advance together). It never reads the wall clock again, so a wall clock set back or
 /// forward does not move a stream; the store maps stream time to its own (M2-07). Outside an opening and a resync, the
 /// moments a stream reports never go back. An `appeared` or `updated` reports its record's `lastSeen`, an `ended` its
-/// end
-/// time, and a gap its start and then its end.
+/// end time, and a gap its start and then its end.
 ///
 /// **Looks.** A provider that looks at intervals (`interval` is not `nil`) stamps every event of one look with that
 /// look's one time: the moment the look began. A subscription to such a provider begins at a look, never in the

@@ -16,8 +16,7 @@ import SightCore
 /// stream time and store time advance together). It never reads the wall clock again, so a wall clock set back or
 /// forward does not move a stream; the store maps stream time to its own (M2-07). Outside an opening and a resync, the
 /// moments a stream reports never go back. An `appeared` or `changed` reports its record's `lastSeen`, an `exited` its
-/// exit
-/// time, and a gap its start and then its end. A process's start time, in its `ProcessKey`, is the kernel's
+/// exit time, and a gap its start and then its end. A process's start time, in its `ProcessKey`, is the kernel's
 /// wall-clock value: it identifies the process and is never compared with stream time.
 ///
 /// **Looks.** A provider that looks at intervals (`ProcessCapabilities.interval` is not `nil`) stamps every event of
@@ -26,8 +25,8 @@ import SightCore
 /// descendants: the `changed` of an `exec` before the children it started, and a parent's exit before its
 /// children's. A consumer that applies a look in order so always has a process's own news for that look before it
 /// handles its descendants, and the lineage resolver can resolve a process before them (decision #39 (e)). A
-/// provider with exact times (`interval` is `nil`) has no looks after its opening: events that share a moment are
-/// not ordered by ancestry.
+/// provider with exact times (`interval` is `nil`) has no looks: outside an opening or a resync, its events that
+/// share a moment are not ordered by ancestry.
 ///
 /// **The opening.** A stream starts with `appeared` for everything the provider holds open (a record waiting over
 /// the limit is not open), each as it stands: with the `firstSeen` it was first given and its own last sighting. An

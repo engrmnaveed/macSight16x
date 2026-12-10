@@ -25,8 +25,7 @@ public extension ProcessStreamAudit {
         /// A process that appeared on a pid another running process still holds.
         case pidInUse
         /// Within one look of a provider with an interval, or within a run (the opening or a resync) whatever its
-        /// moments, an event for a process after
-        /// one for a process it is an ancestor of.
+        /// moments, an event for a process after one for a process it is an ancestor of.
         case descendantFirst
         /// Outside a run (the opening or a resync), a moment earlier than one the stream already reported, a gap's
         /// start and end included, or the latest moment a run carried.
