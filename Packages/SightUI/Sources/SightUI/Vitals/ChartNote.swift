@@ -7,33 +7,34 @@ import SightCore
 /// inside the window, that older history could not be had, and where its line breaks.
 ///
 /// Worked out with the chart's series (`HistorySeries` in SightPresentation); the views only put it into words. A
-/// break is a stretch in which nothing was read, between two stretches in which something was: the line draws nothing
-/// there, no baseline and no zero, and the words say when.
+/// break is a stretch in which nothing was read, between two stretches in which something was, or after the last of
+/// them: the line draws nothing there, no baseline and no zero, and the words say when. A chart never names why
+/// nothing was read: a gap's reason is not shown.
 public struct ChartNote: Sendable, Hashable {
-    /// Why history from before the sampler's hour is missing.
-    public enum MissingHistory: String, Sendable, Codable, Hashable {
-        /// There is no history to read: the metrics store did not open, or demo mode has none.
-        case notOpen
-        /// The history could not be read.
-        case notRead
-    }
-
     /// When the chart's record begins, when that is after the start of its window: the line starts there, with
     /// nothing to its left.
     public let recordedSince: Date?
 
-    /// Why history from before the sampler's hour is missing, if it is: the chart then shows only that hour, at its
-    /// right-hand end.
+    /// Why history from before the sampler's readings is missing, and what the chart shows instead, if it is.
     public let missingHistory: MissingHistory?
 
     /// The stretches in which the line is broken, oldest first.
     public let breaks: [DateInterval]
 
-    /// Makes a note. Breaks are put in time order.
-    public init(recordedSince: Date? = nil, missingHistory: MissingHistory? = nil, breaks: [DateInterval] = []) {
+    /// Whether the newest break lasts until now: nothing known was read after it began.
+    public let endsInBreak: Bool
+
+    /// Makes a note. Breaks are put in time order; with none, the line does not end in one.
+    public init(
+        recordedSince: Date? = nil,
+        missingHistory: MissingHistory? = nil,
+        breaks: [DateInterval] = [],
+        endsInBreak: Bool = false
+    ) {
         self.recordedSince = recordedSince
         self.missingHistory = missingHistory
         self.breaks = breaks.sorted { $0.start < $1.start }
+        self.endsInBreak = endsInBreak && !breaks.isEmpty
     }
 
     /// A note that says nothing.
@@ -56,7 +57,7 @@ public struct ChartNote: Sendable, Hashable {
     /// the last hour is shown."), or else where the record begins ("Recorded since 9:14 AM", "Recorded since Dec 9").
     public func caption(now: Date, formatter: SightFormatter) -> String? {
         if let missingHistory {
-            return missingHistory == .notOpen ? ChartText.historyNotOpen : ChartText.historyNotRead
+            return missingHistory.reason == .notOpen ? ChartText.historyNotOpen : ChartText.historyNotRead
         }
         guard let recordedSince else { return nil }
         guard formatter.calendar.isDate(recordedSince, inSameDayAs: now) else {
@@ -88,15 +89,17 @@ extension ChartNote: Codable {
         case recordedSince
         case missingHistory
         case breaks
+        case endsInBreak
     }
 
-    /// Decodes a note and keeps the initializer's rule: breaks in time order.
+    /// Decodes a note and keeps the initializer's rules: breaks in time order, and no break to end in with none.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
             recordedSince: container.decodeIfPresent(Date.self, forKey: .recordedSince),
             missingHistory: container.decodeIfPresent(MissingHistory.self, forKey: .missingHistory),
-            breaks: container.decodeIfPresent([DateInterval].self, forKey: .breaks) ?? []
+            breaks: container.decodeIfPresent([DateInterval].self, forKey: .breaks) ?? [],
+            endsInBreak: container.decodeIfPresent(Bool.self, forKey: .endsInBreak) ?? false
         )
     }
 
@@ -106,5 +109,6 @@ extension ChartNote: Codable {
         try container.encodeIfPresent(recordedSince, forKey: .recordedSince)
         try container.encodeIfPresent(missingHistory, forKey: .missingHistory)
         try container.encode(breaks, forKey: .breaks)
+        try container.encode(endsInBreak, forKey: .endsInBreak)
     }
 }

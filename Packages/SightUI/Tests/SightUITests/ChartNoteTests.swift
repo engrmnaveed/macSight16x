@@ -49,12 +49,12 @@ struct ChartNoteTests {
             caption: "Recorded since Nov 28", spoken: nil, about: "recorded since an earlier day"
         ),
         Case(
-            note: ChartNote(recordedSince: at(9, 14), missingHistory: .notOpen),
+            note: ChartNote(recordedSince: at(9, 14), missingHistory: .init(reason: .notOpen, shown: .lastHour)),
             caption: "Sight couldn't open its history, so only the last hour is shown.", spoken: nil,
             about: "history that did not open"
         ),
         Case(
-            note: ChartNote(missingHistory: .notRead),
+            note: ChartNote(missingHistory: .init(reason: .notRead, shown: .lastHour)),
             caption: "Sight couldn't read its history, so only the last hour is shown.", spoken: nil,
             about: "history that could not be read"
         ),
@@ -101,7 +101,12 @@ struct ChartNoteTests {
 
     @Test func `breaks are kept oldest first and survive coding`() throws {
         let breaks = [Self.span(Self.at(5, 0), Self.at(6, 0)), Self.span(Self.at(1, 0), Self.at(2, 0))]
-        let note = ChartNote(recordedSince: Self.at(0, 30), missingHistory: .notRead, breaks: breaks)
+        let note = ChartNote(
+            recordedSince: Self.at(0, 30),
+            missingHistory: .init(reason: .notRead, shown: .since(Self.at(0, 30))),
+            breaks: breaks,
+            endsInBreak: true
+        )
         #expect(note.breaks == breaks.reversed())
         let decoded = try JSONDecoder().decode(ChartNote.self, from: JSONEncoder().encode(note))
         #expect(decoded == note)

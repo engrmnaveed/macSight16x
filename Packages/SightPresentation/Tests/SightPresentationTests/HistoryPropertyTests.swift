@@ -17,7 +17,13 @@ struct HistoryPropertyTests {
         for seed in 0 ..< 150 as Range<UInt64> {
             var random = SplitMix64(seed: seed &* 7919 &+ UInt64(range.duration))
             let world = RandomHistory(range: range, random: &random)
-            let history = HistorySeries(range: range, now: world.now, stored: world.stored, tail: world.tail)
+            let history = HistorySeries(
+                range: range,
+                now: world.now,
+                unit: .fraction,
+                stored: world.stored,
+                tail: world.tail
+            )
             let problems = world.problems(with: history)
             #expect(problems.isEmpty, "seed \(seed): \(problems.prefix(3).joined(separator: "; "))")
         }

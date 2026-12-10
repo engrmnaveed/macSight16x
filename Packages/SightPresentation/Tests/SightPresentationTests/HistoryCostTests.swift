@@ -26,13 +26,13 @@ struct HistoryCostTests {
         let day = Self.stored(.last24Hours, now: now)
         let rows = [
             Self.row("30 d: 2,882 quarter hours and an hour of one-second points into a series") {
-                HistorySeries(range: .last30Days, now: now, stored: month, tail: hourTail)
+                HistorySeries(range: .last30Days, now: now, unit: .fraction, stored: month, tail: hourTail)
             },
             Self.row("24 h: 1,442 minutes and an hour of one-second points into a series") {
-                HistorySeries(range: .last24Hours, now: now, stored: day, tail: hourTail)
+                HistorySeries(range: .last24Hours, now: now, unit: .fraction, stored: day, tail: hourTail)
             },
             Self.row("1 h: an hour of one-second points into a series") {
-                HistorySeries(range: .lastHour, now: now, stored: .notRead, tail: hourTail)
+                HistorySeries(range: .lastHour, now: now, unit: .fraction, stored: .notRead, tail: hourTail)
             },
             Self.row("Of which: putting 3,600 points in order (VitalSeries)") {
                 VitalSeries(readInterval: 1, points: hourTail.series.points, gaps: hourTail.series.gaps)
@@ -41,7 +41,8 @@ struct HistoryCostTests {
         let window = ChartRange.lastHour.window(endingAt: now)
         let metric = VitalMetric(unit: .fraction, availability: .available, series: hourTail.series)
         let lines = metric.lines(in: window)
-        let monthSeries = HistorySeries(range: .last30Days, now: now, stored: month, tail: hourTail).series
+        let monthSeries = HistorySeries(range: .last30Days, now: now, unit: .fraction, stored: month, tail: hourTail)
+            .series
         let monthMetric = VitalMetric(unit: .fraction, availability: .available, series: monthSeries)
         let monthWindow = ChartRange.last30Days.window(endingAt: now)
         let thinning = [
