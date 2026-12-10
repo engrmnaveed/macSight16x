@@ -105,6 +105,111 @@ struct ExecIntoAnotherAgentTests {
     }
 }
 
+@Suite("A process with a session of its own runs its parent's agent in its place")
+struct ExecIntoTheParentsAgentTests {
+    // Decision H1 of the 06a review: a process that remembers a session of its own never joins another session by
+    // `exec`. It starts a session of the agent it now runs, whose chain keeps what it was in, exactly as a child
+    // it started running that agent would be.
+
+    @Test func `an inner agent that runs its outer agent's program is a new session inside both`() {
+        // The review's smallest history: Q runs X; its child P runs Y; P replaces its program with X's.
+        var steps = Steps()
+        let outer = steps.tree.add(600, at: 10, parent: Tree.launchd, .agent)
+        let inner = steps.tree.add(700, at: 20, parent: outer, .otherAgent)
+        let before = steps.resolve(inner)
+
+        steps.tree.exec(inner, .agent)
+        let after = steps.resolve(inner)
+        let child = steps.tree.add(701, at: 21, parent: inner, .curl)
+        let childAnswer = steps.resolve(child)
+
+        let outerRoot = Fixture.root(outer)
+        let innerRoot = Fixture.root(inner, FixtureRecognizer.otherAgent)
+        #expect(before.enclosing == Fixture.inside(outerRoot))
+        #expect(after.session == Fixture.root(inner))
+        #expect(after.link == .itself)
+        #expect(after.enclosing == Fixture.inside(outerRoot, innerRoot))
+        #expect(childAnswer.session == Fixture.root(inner))
+        #expect(childAnswer.enclosing == Fixture.inside(outerRoot, innerRoot))
+    }
+
+    @Test func `it gets the chain a child it started running that agent would get`() {
+        var byExec = Steps()
+        let outer = byExec.tree.add(600, at: 10, parent: Tree.launchd, .agent)
+        let inner = byExec.tree.add(700, at: 20, parent: outer, .otherAgent)
+        _ = byExec.resolve(inner)
+        var byChild = byExec
+        let child = byChild.tree.add(701, at: 21, parent: inner, .agent)
+
+        byExec.tree.exec(inner, .agent)
+        let execAnswer = byExec.resolve(inner)
+        let childAnswer = byChild.resolve(child)
+
+        #expect(execAnswer.enclosing == childAnswer.enclosing)
+        #expect(execAnswer.session?.agent == childAnswer.session?.agent)
+    }
+
+    @Test func `through a shell in the outer session, the inner agent still keeps both`() {
+        var steps = Steps()
+        let outer = steps.tree.add(600, at: 10, parent: Tree.launchd, .agent)
+        let shell = steps.tree.add(601, at: 11, parent: outer, .zsh)
+        _ = steps.resolve(shell)
+        let inner = steps.tree.add(700, at: 20, parent: shell, .otherAgent)
+        _ = steps.resolve(inner)
+
+        steps.tree.exec(inner, .agent)
+        let after = steps.resolve(inner)
+
+        #expect(after.session == Fixture.root(inner))
+        #expect(after.enclosing == Fixture.inside(
+            Fixture.root(outer),
+            Fixture.root(inner, FixtureRecognizer.otherAgent)
+        ))
+    }
+
+    @Test func `a path-rule agent that runs its outer agent's program keeps its own session in the chain`() {
+        var steps = Steps()
+        let outer = steps.tree.add(600, at: 10, parent: Tree.launchd, .agent)
+        let inner = steps.tree.add(700, at: 20, parent: outer, .pathAgent)
+        _ = steps.resolve(inner)
+
+        steps.tree.exec(inner, .agent)
+        let after = steps.resolve(inner)
+
+        let pathRoot = Fixture.root(inner, FixtureRecognizer.pathAgent, rule: .executablePath)
+        #expect(after.session == Fixture.root(inner))
+        #expect(after.enclosing == Fixture.inside(Fixture.root(outer), pathRoot))
+    }
+
+    @Test func `when the parent changed agent too, the process joins neither and keeps its own session`() {
+        var steps = Steps()
+        let parent = steps.tree.add(600, at: 10, parent: Tree.launchd, .agent)
+        let inner = steps.tree.add(700, at: 20, parent: parent, .pathAgent)
+        _ = steps.resolve(inner)
+        steps.tree.exec(parent, .otherAgent)
+        _ = steps.resolve(parent)
+
+        steps.tree.exec(inner, .otherAgent)
+        let after = steps.resolve(inner)
+
+        let pathRoot = Fixture.root(inner, FixtureRecognizer.pathAgent, rule: .executablePath)
+        #expect(after.session == Fixture.root(inner, FixtureRecognizer.otherAgent))
+        #expect(after.enclosing == Fixture.inside(Fixture.root(parent), pathRoot))
+    }
+
+    @Test func `a process first seen running its parent's agent still joins its parent's session`() {
+        // Nothing is remembered for it, so it is a member: a child seen between fork and exec, or a copy.
+        var steps = Steps()
+        let agent = steps.tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let copy = steps.tree.add(701, at: 21, parent: agent, .agent)
+
+        let answer = steps.resolve(copy)
+
+        #expect(answer.session == Fixture.root(agent))
+        #expect(answer.link == .ancestor(depth: 1))
+    }
+}
+
 @Suite("A root that comes back to an agent it ran before")
 struct ExecBackToAnAgentTests {
     @Test(arguments: [false, true])

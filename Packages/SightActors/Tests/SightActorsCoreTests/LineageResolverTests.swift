@@ -224,8 +224,10 @@ struct ReplacingTheProgramTests {
         #expect(result.link == .remembered)
     }
 
-    @Test func `a member that leaves for another agent's session and runs its agent again rejoins its session`() {
-        // Left over from M2-04: membership follows the latest answer, and the memory moves with it.
+    @Test func `a member that left for another agent's session and runs its first agent again is inside both`() {
+        // Left over from M2-04: membership follows the latest answer, and the memory moves with it. A process that
+        // remembers a session of its own never joins another by `exec` (review H1): it does not rejoin its first
+        // session, it starts one of that agent inside the sessions it was in.
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
         let agent = tree.add(700, at: 20, parent: shell, .agent)
@@ -247,10 +249,10 @@ struct ReplacingTheProgramTests {
         #expect(before.session == session)
         #expect(away.session == other)
         #expect(away.enclosing == Fixture.inside(session))
-        #expect(back.session == session)
-        #expect(back.link == .ancestor(depth: 1))
-        #expect(back.enclosing == SessionChain.none)
-        #expect(memory.session(of: member) == session)
+        #expect(back.session == Fixture.root(member))
+        #expect(back.link == .itself)
+        #expect(back.enclosing == Fixture.inside(session, other))
+        #expect(memory.session(of: member) == Fixture.root(member))
         // What it started while away stays where it was started, and that session keeps its chain.
         #expect(childAfter.session == other)
         #expect(childAfter.link == .remembered)
@@ -258,7 +260,7 @@ struct ReplacingTheProgramTests {
         #expect(memory.chain(of: other) == Fixture.inside(session))
     }
 
-    @Test func `a member that rejoins with nothing else holding the session it left lets that session go`() {
+    @Test func `a member that runs its first agent again moves to the new session, and the memory moves with it`() {
         var tree = Tree()
         let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
         let member = tree.add(701, at: 21, parent: agent, .posixShell)
@@ -270,9 +272,11 @@ struct ReplacingTheProgramTests {
         tree.exec(member, .agent)
         let back = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
 
-        #expect(back.session == Fixture.root(agent))
-        #expect(memory.chain(of: Fixture.root(member, FixtureRecognizer.otherAgent)) == nil)
-        #expect(Set(memory.chains.keys) == [Fixture.root(agent)])
+        let other = Fixture.root(member, FixtureRecognizer.otherAgent)
+        #expect(back.session == Fixture.root(member))
+        #expect(memory.entries == [agent: Fixture.root(agent), member: Fixture.root(member)])
+        #expect(memory.chain(of: Fixture.root(agent)) == SessionChain.none)
+        #expect(memory.chain(of: Fixture.root(member)) == Fixture.inside(Fixture.root(agent), other))
     }
 }
 
