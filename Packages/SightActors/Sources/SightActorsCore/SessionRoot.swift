@@ -3,7 +3,8 @@
 import SightCore
 
 /// Identifies one agent session: the process that started it, the agent, and the kind of rule that recognized
-/// it. Two values are the same session exactly when these three are equal; key sessions on this value.
+/// it. Two values are the same session exactly when these three are equal; key sessions on this value. Agent
+/// keys are compared byte for byte, never as Swift compares text, which calls canonically equivalent keys equal.
 ///
 /// The sessions it was started inside are carried beside it, as a `SessionChain`, never inside it, so one
 /// session is always one value.
@@ -22,5 +23,18 @@ public struct SessionRoot: Sendable, Codable, Hashable {
         self.process = process
         self.agent = agent
         self.rule = rule
+    }
+
+    /// Whether two values are the same session: the same process, kind of rule and agent key bytes.
+    public static func == (lhs: SessionRoot, rhs: SessionRoot) -> Bool {
+        lhs.process == rhs.process && lhs.rule == rhs.rule
+            && ExactText(lhs.agent.rawValue) == ExactText(rhs.agent.rawValue)
+    }
+
+    /// Hashes the process, the kind of rule and the agent key's bytes.
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(process)
+        hasher.combine(rule)
+        hasher.combine(ExactText(agent.rawValue))
     }
 }
