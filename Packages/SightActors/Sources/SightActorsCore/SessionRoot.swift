@@ -27,14 +27,14 @@ public struct SessionRoot: Sendable, Codable, Hashable {
 
     /// Whether two values are the same session: the same process, kind of rule and agent key bytes.
     public static func == (lhs: SessionRoot, rhs: SessionRoot) -> Bool {
-        lhs.process == rhs.process && lhs.rule == rhs.rule
-            && ExactText(lhs.agent.rawValue) == ExactText(rhs.agent.rawValue)
+        lhs.process == rhs.process && lhs.rule == rhs.rule && lhs.agent.hasSameBytes(as: rhs.agent)
     }
 
-    /// Hashes the process, the kind of rule and the agent key's bytes.
+    /// Hashes the process, the kind of rule and the agent key as text. Equal bytes are equal text, so equal roots
+    /// hash alike; keys that only read alike share a hash and still compare unequal.
     public func hash(into hasher: inout Hasher) {
         hasher.combine(process)
         hasher.combine(rule)
-        hasher.combine(ExactText(agent.rawValue))
+        hasher.combine(agent)
     }
 }
