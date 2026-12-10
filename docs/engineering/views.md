@@ -337,3 +337,72 @@ With a person at a Mac, live and with `--demo` (for M1-17 where not before):
 - What closing releases: memory with the window closed, after opening and closing it, against never opening it (NFR-2, M1-17).
 
 To open the window in demo mode, from the repository root: `xcodegen generate`, then `xcodebuild -project Sight.xcodeproj -scheme Sight -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData build`, then `open ".build/DerivedData/Build/Products/Debug/16x Sight.app" --args --demo`. Then right-click the meter in the menu bar and choose "Open 16x Sight", or click it and press "Open 16x Sight" in Glance.
+
+## 8. Chart history and the shared range (M1-13)
+
+What the System section's charts are given, worked out before any chart is drawn: the range every chart in the section shares, the series each takes from the metrics store and the sampler, what a chart says about the history it cannot draw, and how its lines are thinned for drawing. The range, the note, the thinning and the legend key are in `SightUI` (`Vitals/`); turning history into a series is `HistorySeries` in `SightPresentation` (`History/`), because only that package may see the sampler's and the store's types (`architecture.md` §3). All of it is pure: "now" is passed in, nothing reads a clock, logs or touches a file.
+
+### 8.1 The range
+
+`ChartRange` is 1 h, 24 h, 7 d or 30 d (PRD VIT-8; the frames draw three, the PRD outranks them). A range is a length of time, not a stretch of the calendar: its window is exactly 3,600, 86,400, 604,800 or 2,592,000 seconds ending now, so across a change of clock a day is still 24 hours and its labels show the clock as it was ("11:00 AM", then "6:00 AM" after the clocks go forward). The control shows "1 h", "24 h", "7 d", "30 d" and reads "1 hour", "24 hours", "7 days", "30 days"; a chart's title is "Last hour", "Last 24 hours", "Last 7 days" or "Last 30 days", read after the chart's name in lowercase. Under a chart are five time labels evenly spaced from the window's start to "now": clock times for an hour and a day, the day for a week and thirty days ("Dec 3", "Yesterday", with the year when it is not this year), as copy guide §7 has them. The words are the M1-13 plan's proposals (§9), accepted for the copy guide.
+
+### 8.2 Which tier each range reads
+
+| Range | From the store | The sampler's tail |
+|---|---|---|
+| 1 h | Minutes, only for the part of the hour before the sampler's own readings begin (after a launch); nothing when they reach the window's start | Each reading, as read, with its gaps |
+| 24 h | Minutes: the window and one bucket before it, 1,441 or 1,442 buckets | Put into minutes |
+| 7 d | Quarter hours, 673 or 674 | Put into quarter hours |
+| 30 d | Quarter hours, 2,881 or 2,882 | Put into quarter hours |
+
+`HistorySeries.request(for:now:tails:)` says what to ask for, or nothing at 1 h when every tail reaches back to the window's start (its first reading no later than one read at the source's slowest interval, plus `VitalSeries.holdSlack`, after it). Every request fits one read (10,000 buckets). `read(_:of:using:)` asks again at the next coarser tier (minutes, quarter hours, hours) while the store refuses the range as too large; a refusal at every tier, a failed read, or a metric the store left out is `StoredHistory.readFailed`, and a store that is not open is `.unavailable`. The series follows the tier the history came back at, so a day read in quarter hours takes the tail in quarter hours too.
+
+One deviation from the plan: the plan read nothing from the store at 1 h. Right after a launch the sampler's hour is shorter than an hour, and the 24-hour chart would show the time before the launch while the hour did not; so the hour reads the store's minutes for that part only.
+
+### 8.3 From buckets to points
+
+- **A bucket with a summary** is a known point at its midpoint, its `average`. An average that is not a number is unknown.
+- **An unknown bucket** is an unknown point, so the line breaks there. It is never a value and never zero.
+- **A bucket in which no read was due** makes no point, and the line joins across it (`store.md` §5).
+- **A bucket still being recorded** (the store's quarter hour in progress) is drawn no later than where the store's record ends.
+- **The store's gaps are not drawn.** The buckets already break the line where nothing was known, and a gap starting in a bucket whose point sits at its midpoint could be taken as ended by that point. A gap shorter than a bucket inside a bucket the store holds as known does not break the line: at that tier, the bucket is known.
+- **The sampler's tail** covers what the store has not recorded yet: the first fifteen minutes after a start, when the store writes nothing (`store.md` §7), and the minute or two each pull lags. It takes over from the first bucket it covers whole; before that, the store's buckets are used. At 1 h it is drawn as read, with its own gaps. At longer ranges it is put into buckets as the store would (`TailBuckets`): a minute is the mean of its known readings; it is unknown when it was read and nothing known came, or a gap overlaps it; it had no read due when it lies between two reads less than twice the source's slowest interval apart with no gap between or touching them (`HistoryTail.slowestInterval`, from the source's `SamplingRule`), and is unknown otherwise; a minute after the newest reading is not due yet and makes nothing. A quarter hour is the mean of its known minutes' means. A whole bucket is drawn at its midpoint; **the newest bucket with a known reading is drawn at its newest reading**, so nothing is dated after now and the line reaches now while that reading is recent.
+- **At 1 h after a launch**, between the store's last minute and the sampler's first reading nothing was read, and the line breaks there.
+- **Nothing is dated after now.** Every point is at or before now; a stored bucket that would sit after now is drawn at now, and a reading dated after now is left out.
+- **The hold.** The series carries the source's read interval, so its newest point is held to now only while that reading is recent, as a sparkline's is (§2). A newest reading that gave nothing and a gap still open are kept in the series, so nothing is held across them.
+- **History younger than the range** starts where it begins: buckets before the first one that holds a record are left out, so nothing is drawn to its left, and the note says where it begins.
+- **No store** (it did not open, or demo mode has no history yet): the chart shows the sampler's tail at its right-hand end and the note says so.
+
+Proved by `HistorySeriesTests` (each kind of bucket and their orders, the tail stitched on, a slow source, a gap that starts inside a bucket, a gap that touches a read, history younger than the range, the store missing or failing, the clock set back), `HistoryRequestTests` (tiers, requests and the fall-back) and `HistoryPropertyTests`, which checks three rules over 150 seeded random stores and tails at each range: no point is dated after now; no known point comes from anything unknown; a drawn line never joins across a bucket the store holds as unknown where the sampler has nothing, across a bucket of the tail in which nothing known was read and a gap or a reading that gave nothing says why, across a gap or a reading that gave nothing in the hour, or across the time between the store and a late sampler, and is never held across a reading that gave nothing or an open gap.
+
+### 8.4 What a chart says about what it cannot draw
+
+`ChartNote` comes with each series:
+
+- **Where the record begins**, when that is inside the window: "Recorded since 9:14 AM" today, "Recorded since yesterday", "Recorded since Dec 9".
+- **History that could not be had**, at 24 h and longer when the window reaches back past the sampler's hour: "Sight couldn't open its history, so only the last hour is shown." (no store, or demo mode before it has history) or "Sight couldn't read its history, so only the last hour is shown." This takes the caption's place over "Recorded since".
+- **The breaks in the line**, each a stretch in which nothing known was read between the record's start and the next thing known, at bucket edges for buckets and at the readings' times for the hour; a stretch of buckets in which no read was due is not a break. The view shows "A break in a line is a time when nothing was read." once under the grid while any chart in view has a break, and VoiceOver reads the breaks after a chart's values: "No readings from 1:10 AM to 6:55 AM.", "No readings from yesterday at 11:10 PM to 6:55 AM.", "No readings since 9:55 AM." for one that lasts until now. Only the three newest are read with their times; the ones before them are counted first ("2 earlier breaks."), so a week with a break every night is not read out night by night.
+
+These words are proposals for the copy guide, with the plan's; "No readings since …", "Sight couldn't read its history …" and the count of earlier breaks are new here.
+
+### 8.5 Thinning for drawing
+
+`ChartDecimation` keeps, for each line in each pixel column, at most its first, lowest, highest and last reading, in time order; where readings tie for the lowest or highest, the first of them. A line drawn through those covers the same pixels as one drawn through every reading, so the chart looks the same at that width. Lines are thinned one by one, so a break is never joined, and a lone reading stays a dot. A time outside the window falls in the column at its nearer edge, so the value held at now is in the last column. `ChartDecimationTests` checks table cases and, at every width from 1 to 2,000 columns on seeded random lines, that each line keeps its ends, that no reading is made up or moved, and that each column keeps at most four readings with the data's first, lowest, highest and last.
+
+### 8.6 The dropdowns' three chart points, and the cost
+
+- **(a) A top in binary units.** A chart's top that rounds up to 1,000 of a unit of 1,024 is now one of the next unit, as the formatter writes it: a top of 1,000 MiB was labeled "1.0 GB" but drawn 2.4 percent short of a gigabyte (peaks from 720 to 900 MiB). Tested at 900, 1,000 and 1,023 MiB, and over a sweep of sizes in both bases (`ChartScaleTests`).
+- **(b) A legend key for a line that cannot be drawn** (`ChartKeyState`). Unavailable: the key keeps its name, draws no sample of the line and is followed by "unavailable" (`caption`, `ink-3`); VoiceOver reads only the source's cause ("Sent, not available on this Mac"). Not read yet (not answered, or no reading at or before now): a normal key, read "Sent, not read yet"; the chart has no line yet.
+- **(c) `capabilities(of:)` returning `nil` for two things** is the feed's (pull request C): `VitalsWiring` publishes the provider's list of sources, so a source not in it has no panel, and one in it with `nil` is not answered yet.
+
+**Cost.** Measured on 10 December 2026 on one Mac (Apple silicon, macOS 27.2, release build), each figure the median of 15 rounds of 40 runs, in two passes:
+
+| Work | Median, two passes |
+|---|---|
+| 30 d: 2,882 quarter hours and an hour of one-second readings into a series | 0.46, 0.44 ms |
+| 24 h: 1,442 minutes and the same hour into a series | 0.33, 0.30 ms |
+| 1 h: the hour into a series | 0.37, 0.35 ms, of which putting the points in order in `VitalSeries` 0.12, 0.11 ms |
+| The hour's lines (`VitalMetric.lines(in:)`, 3,547 readings), then thinned to 550 columns | 0.18, 0.17 ms, of which thinning 0.030, 0.031 ms; 1,153 readings kept |
+| 30 d: the series' lines (2,840 points), then thinned to 550 columns | 0.13, 0.14 ms |
+
+Against the plan's estimate of 0.1 to 0.3 percent of a core for drawing five charts of about 550 points once a second: B16 has seven lines (CPU, memory, two of network, two of disk, battery). Their lines, thinned, once a second cost about 1.3 ms a second, **0.13 percent of a core**, before SwiftUI strokes them (at most about 2,200 points a line, not measured here). Working out every series again each second would add about 2.1 to 3.2 ms a second, another 0.2 to 0.3 percent, which would put the drawing at or past the top of the estimate. So the feed should not: at 1 h, when the sampler covers the hour, the chart's series is the tail itself and the note can be worked out once a minute; at the longer ranges a series changes visibly only when the store is read again (once a minute, plan §2), since one column is 157 seconds at 24 h. To reproduce (seconds): `SIGHT_MEASURE=history swift test -c release -Xswiftc -enable-testing --package-path Packages/SightPresentation --filter HistoryCostTests`.
