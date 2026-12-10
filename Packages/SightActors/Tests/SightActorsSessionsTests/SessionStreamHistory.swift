@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+@testable import SightActorsSessions
+import SightCore
+
+/// A made-up process stream for the session engine, drawn from a seed, that keeps the contract of a provider with
+/// exact times: agents start under terminals, shells and each other, children start still running their parent's
+/// program, processes run other agents and path-rule files in their place, change folder and exit, pids go to new
+/// processes, parents exit before their children, the registry changes, and a 33-deep chain appears at one moment.
+struct SessionStreamHistory {
+    static let programs: [EngineProgram] = [
+        .agent, .agent, .otherAgent, .pathAgent, .bot, .shell, .shell, .curl, .node, .tmux, .terminal, .unreadable,
+    ]
+    static let folders: [String?] = [
+        "/Users/example/dev/acme-api", "/Users/example/dev/storefront", "/Users/example", "/", "/tmp/scratch", nil,
+    ]
+
+    let seed: UInt64
+    var random: SeededGenerator
+    var world = EngineWorld()
+    var running: [ProcessKey] = []
+    var exited: [ProcessKey] = []
+    /// When each process exited, on the world's clock.
+    var exitedAt: [ProcessKey: TimeInterval] = [:]
+    var programOf: [ProcessKey: EngineProgram] = [:]
+    var folderOf: [ProcessKey: String?] = [:]
+    /// The recognizer the engine changes to after the event at each index.
+    var registryChanges: [Int: AgentMatcher] = [:]
+    var sequence = 1
+    var limits = SessionEngineLimits()
+    var cases: Set<String> = []
+
+    init(seed: UInt64, steps: Int = 150) {
+        self.seed = seed
+        random = SeededGenerator(state: seed)
+        if random.chance(25) {
+            limits.memoryCapacity = 3 + random.below(10)
+        }
+        if random.chance(20) {
+            limits.exitedLimit = 2 + random.below(6)
+        }
+        if random.chance(30) {
+            limits.endedSessionLimit = random.below(4)
+        }
+        limits.keptAfterExit = .seconds(random.chance(50) ? 1 + random.below(20) : 60)
+        for _ in 0 ..< 2 + random.below(4) {
+            start()
+        }
+        world.events.append(.resynchronized)
+        for _ in 0 ..< steps {
+            step()
+        }
+    }
+
+    mutating func step() {
+        if random.chance(60) {
+            world.tick(Double(1 + random.below(40)) / 10)
+        }
+        let roll = random.below(100)
+        if roll < 34 || running.isEmpty {
+            start()
+        } else if roll < 52 {
+            exec(running[random.below(running.count)])
+        } else if roll < 57 {
+            chdir(running[random.below(running.count)])
+        } else if roll < 86 {
+            exit(leafOften())
+        } else if roll < 89 {
+            changeRegistry()
+        } else if roll < 90, seed % 3 == 0, !cases.contains("33-deep chain") {
+            // One in a third of the streams: every walk below it is long, which is slow to check.
+            deepChain(under: running[random.below(running.count)])
+        } else {
+            start()
+        }
+    }
+
+    /// A pid no running process holds: from a small pool most of the time, so that pids are often reused.
+    mutating func freePID() -> Int32 {
+        let held = Set(running.map(\.pid))
+        while true {
+            let pid = Int32(2 + (random.chance(80) ? random.below(30) : random.below(400)))
+            if !held.contains(pid) {
+                if exited.contains(where: { $0.pid == pid }) {
+                    cases.insert("pid reused")
+                }
+                return pid
+            }
+        }
+    }
+
+    mutating func start() {
+        let pid = freePID()
+        let roll = random.below(100)
+        var parent: ProcessKey?
+        var program = Self.programs[random.below(Self.programs.count)]
+        if roll < 70, !running.isEmpty {
+            let chosen = running[random.below(running.count)]
+            parent = chosen
+            if let parentProgram = programOf[chosen], random.chance(30) {
+                // Seen between fork and exec: still the parent's program.
+                program = parentProgram
+                cases.insert("child runs its parent's program")
+            }
+        } else if roll < 80, let gone = exited.last, let time = exitedAt[gone],
+                  world.now - time < Double(limits.keptAfterExit.components.seconds) - 0.5
+        {
+            // A parent that exited before the child was reported, as at one look: still in every table. One the
+            // table may have let go of would make the order of one moment's events matter to the table itself.
+            parent = gone
+            cases.insert("names an exited parent")
+        }
+        let folder = Self.folders[random.below(Self.folders.count)]
+        let key = world.start(pid, program, parent: parent, cwd: folder, unknownParent: roll >= 95)
+        running.append(key)
+        programOf[key] = program
+        folderOf[key] = folder
+    }
+
+    mutating func exec(_ key: ProcessKey) {
+        var program = Self.programs[random.below(Self.programs.count)]
+        if program == programOf[key] {
+            program = program == .shell ? .agent : .shell
+        }
+        if program == .otherAgent || program == .pathAgent, programOf[key] == .agent {
+            cases.insert("an agent runs another in its place")
+        }
+        let folder = random.chance(20) ? "/Users/example/dev/elsewhere" : nil
+        world.exec(key, program, cwd: folder)
+        programOf[key] = program
+    }
+
+    mutating func chdir(_ key: ProcessKey) {
+        let folder = Self.folders[random.below(Self.folders.count - 1)] ?? "/"
+        guard folderOf[key] != .some(folder) else { return }
+        world.chdir(key, folder)
+        folderOf[key] = folder
+        cases.insert("changed folder")
+    }
+
+    mutating func exit(_ key: ProcessKey) {
+        if running.contains(where: { world.records[$0]?.parent == .known(key) }) {
+            cases.insert("parent exits before its children")
+        }
+        world.exit(key)
+        running.removeAll { $0 == key }
+        exited.append(key)
+        exitedAt[key] = world.now
+    }
+
+    mutating func leafOften() -> ProcessKey {
+        let leaves = running.filter { key in !running.contains { world.records[$0]?.parent == .known(key) } }
+        if !leaves.isEmpty, random.chance(70) {
+            return leaves[random.below(leaves.count)]
+        }
+        return running[random.below(running.count)]
+    }
+
+    mutating func changeRegistry() {
+        if random.chance(70) {
+            sequence += 1
+        }
+        registryChanges[world.events.count - 1] = EngineRegistry.matcher(sequence: sequence, other: random.chance(50))
+        cases.insert("registry changed")
+        world.tick()
+    }
+
+    /// 33 shells in a chain and an agent below them, all at one moment.
+    mutating func deepChain(under top: ProcessKey) {
+        var parent = top
+        for _ in 0 ..< 33 {
+            parent = world.start(freePID(), .shell, parent: parent)
+            running.append(parent)
+            programOf[parent] = .shell
+            folderOf[parent] = "/Users/example/dev/acme-api"
+        }
+        let leaf = world.start(freePID(), .shell, parent: parent)
+        world.exec(leaf, .agent)
+        running.append(leaf)
+        programOf[leaf] = .agent
+        folderOf[leaf] = "/Users/example/dev/acme-api"
+        cases.insert("33-deep chain")
+    }
+
+    /// The events with those of each moment shuffled, each process's own events kept in order. A moment is never
+    /// split across a registry change.
+    func permuted(seed: UInt64) -> [ProcessEvent] {
+        var generator = SeededGenerator(state: seed)
+        guard let opening = world.events.firstIndex(of: .resynchronized) else { return world.events }
+        var result = Array(world.events[...opening])
+        var segment: [ProcessEvent] = []
+        func flush() {
+            var queues: [ProcessKey: [ProcessEvent]] = [:]
+            var order: [ProcessKey] = []
+            for event in segment {
+                let key = Self.key(of: event)
+                if queues[key] == nil {
+                    order.append(key)
+                }
+                queues[key, default: []].append(event)
+            }
+            order.shuffle(using: &generator)
+            result += order.flatMap { queues[$0] ?? [] }
+            segment = []
+        }
+        for index in world.events.indices.dropFirst(opening + 1) {
+            let event = world.events[index]
+            if let last = segment.last, Self.moment(of: last) != Self.moment(of: event) {
+                flush()
+            }
+            segment.append(event)
+            if registryChanges[index] != nil {
+                flush()
+            }
+        }
+        flush()
+        return result
+    }
+
+    static func key(of event: ProcessEvent) -> ProcessKey {
+        switch event {
+        case let .appeared(process), let .changed(process), let .exited(process): process.key
+        case .gap, .resynchronized: EngineWorld.launchd
+        }
+    }
+
+    static func moment(of event: ProcessEvent) -> Date? {
+        switch event {
+        case let .appeared(process), let .changed(process): process.lastSeen
+        case let .exited(process): process.exit?.time
+        case .gap, .resynchronized: nil
+        }
+    }
+}
+
+extension SeededGenerator {
+    /// True `percent` times in a hundred.
+    mutating func chance(_ percent: Int) -> Bool {
+        below(100) < percent
+    }
+}
