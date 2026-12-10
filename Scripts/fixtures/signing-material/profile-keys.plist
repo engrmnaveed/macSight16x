@@ -1,0 +1,19 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  A made-up fragment of a provisioning profile, for the self-test of Scripts/check-signing-material. A line that ends
+  with "expect: <rule>" must be reported under that rule, and every other line must pass.
+-->
+<plist version="1.0">
+<dict>
+	<key>Name</key>
+	<string>Fixture profile</string>
+	<key>ProvisionedDevices</key> <!-- expect: profile-content -->
+	<key>DeveloperCertificates</key> <!-- expect: profile-content -->
+	<key>TeamIdentifier</key> <!-- expect: profile-content -->
+	<key>TeamIdentifier</key><array/> <!-- expect: profile-content -->
+	<key> ProvisionedDevices </key> <!-- expect: profile-content -->
+	<key>TeamIdentifierPrefix</key>
+	<key>ProvisionsAllDevices</key>
+	<key>UUID</key>
+</dict>
+</plist>

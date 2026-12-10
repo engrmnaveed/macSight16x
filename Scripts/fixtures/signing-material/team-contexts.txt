@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The made-up team Z9Z9Z9Z9Z9 in the places a real Team ID turns up, for the self-test of Scripts/check-signing-material.
+# A line that ends with "expect: <rule>" must be reported under that rule, and every other line must pass. The check
+# accepts the made-up team only on a line marked like that, inside this folder.
+
+# After a signing keyword
+DEVELOPMENT_TEAM = Z9Z9Z9Z9Z9 expect: team-id
+DEVELOPMENT_TEAM: Z9Z9Z9Z9Z9 expect: team-id
+DEVELOPMENT_TEAM = "Z9Z9Z9Z9Z9"; expect: team-id
+development_team=Z9Z9Z9Z9Z9 expect: team-id
+SIGHT_LOCAL_TEAM = Z9Z9Z9Z9Z9 expect: team-id
+TeamIdentifier=Z9Z9Z9Z9Z9 expect: team-id
+TeamIdentifierPrefix = Z9Z9Z9Z9Z9. expect: team-id
+AppIdentifierPrefix = Z9Z9Z9Z9Z9. expect: team-id
+team-id: Z9Z9Z9Z9Z9 expect: team-id
+"teamID": "Z9Z9Z9Z9Z9", expect: team-id
+TEAM_ID="Z9Z9Z9Z9Z9" expect: team-id
+anchor apple generic and certificate leaf[subject.OU] = "Z9Z9Z9Z9Z9" expect: team-id
+<key>DEVELOPMENT_TEAM</key><string>Z9Z9Z9Z9Z9</string> expect: team-id
+
+# As the prefix of an identifier
+Z9Z9Z9Z9Z9.com.16xbrains.sight expect: team-id
+Z9Z9Z9Z9Z9.group.com.16xbrains.sight expect: team-id
+Z9Z9Z9Z9Z9.org.example expect: team-id
+Z9Z9Z9Z9Z9.net.example expect: team-id
+Z9Z9Z9Z9Z9.io.example expect: team-id
+
+# In the name of a certificate
+Developer ID Application: Fixture Person (Z9Z9Z9Z9Z9) expect: team-id
+Developer ID Installer: Fixture Person (Z9Z9Z9Z9Z9) expect: team-id
+Apple Development: Fixture Person (Z9Z9Z9Z9Z9) expect: team-id
+Apple Distribution: Fixture Person (Z9Z9Z9Z9Z9) expect: team-id
+Authority=Apple Development: Fixture Person (Z9Z9Z9Z9Z9) expect: team-id
+codesign --sign "Mac Developer: Fixture Person (Z9Z9Z9Z9Z9)" expect: team-id
+
+# What must pass: settings that derive the team, an empty team, placeholders, and the team with no context
+DEVELOPMENT_TEAM = $(SIGHT_TEAM_$(SIGHT_SIGN))
+DEVELOPMENT_TEAM = $(SIGHT_LOCAL_TEAM)
+DEVELOPMENT_TEAM =
+SIGHT_LOCAL_TEAM = <your Team ID>
+TeamIdentifier=not set
+TeamIdentifierPrefix = $(DEVELOPMENT_TEAM).
+$(TeamIdentifierPrefix)$(SIGHT_BUNDLE_ID_PREFIX)
+CODE_SIGN_IDENTITY = Apple Development
+Apple Development: <your name> (<your Team ID>)
+Developer ID Application: Example Name (not a team)
+team-id: UNAVAILABLE
+team-id: not-set
+DEVELOPMENT_TEAM = EXAMPLETM1
+Apple Development: Example Name (EXAMPLETM1)
+EXAMPLETM1.com.example.agent
+DEVELOPMENT_TEAM = EXAMPLE1234
+DEVELOPMENT_TEAM = ABCDEFGHIJK
+DEVELOPMENT_TEAM = ABCDEFGHI
+com.16xbrains.sight.filter
+Z9Z9Z9Z9Z9

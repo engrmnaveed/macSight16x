@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Made-up PEM headers, with nothing after them, for the self-test of Scripts/check-signing-material. A line that ends
+# with "expect: <rule>" must be reported under that rule, and every other line must pass.
+
+-----BEGIN CERTIFICATE----- expect: pem
+-----BEGIN CERTIFICATE REQUEST----- expect: pem
+-----BEGIN PRIVATE KEY----- expect: pem
+-----BEGIN RSA PRIVATE KEY----- expect: pem
+-----BEGIN EC PRIVATE KEY----- expect: pem
+-----BEGIN ENCRYPTED PRIVATE KEY----- expect: pem
+-----BEGIN PGP PRIVATE KEY BLOCK----- expect: pem
+-----BEGIN PUBLIC KEY-----
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+-----END CERTIFICATE-----
