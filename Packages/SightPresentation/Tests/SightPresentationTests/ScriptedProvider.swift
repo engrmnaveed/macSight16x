@@ -12,6 +12,8 @@ actor ScriptedProvider: VitalsProvider {
     private var recorded: [MetricID: [MetricPoint]] = [:]
     private var recordedGaps: [MetricSourceID: [ObservationGap]] = [:]
     private var streams: [AsyncStream<VitalsUpdate>.Continuation] = []
+    private var knownFacts: [MetricSourceID: any VitalsFacts] = [:]
+    private var unknownFacts: [MetricSourceID: UnknownReason] = [:]
 
     /// Every attention the provider was given, in order.
     private(set) var attentions: [VitalsAttention] = []
@@ -58,6 +60,18 @@ actor ScriptedProvider: VitalsProvider {
         return .capabilitiesChanged(source, capabilities)
     }
 
+    /// Sets a source's facts, as last read.
+    func set<Facts: VitalsFacts>(facts: Facts) {
+        knownFacts[Facts.source] = facts
+        unknownFacts[Facts.source] = nil
+    }
+
+    /// Says why a source's facts are not known. Facts never set are not covered.
+    func setFacts(of source: MetricSourceID, unknown reason: UnknownReason) {
+        knownFacts[source] = nil
+        unknownFacts[source] = reason
+    }
+
     /// Sends an update to every subscriber.
     func publish(_ update: VitalsUpdate) {
         for stream in streams {
@@ -96,7 +110,10 @@ actor ScriptedProvider: VitalsProvider {
     }
 
     func facts<Facts: VitalsFacts>(_: Facts.Type) -> Observed<Facts> {
-        .unknown(.notCovered)
+        if let facts = knownFacts[Facts.source] as? Facts {
+            return .known(facts)
+        }
+        return .unknown(unknownFacts[Facts.source] ?? .notCovered)
     }
 
     func updates() -> AsyncStream<VitalsUpdate> {

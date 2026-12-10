@@ -45,10 +45,17 @@ extension MeterReadings {
         let capabilities = await provider.capabilities()
         // The newest reading of a source read every few seconds and the slack it is held for; points older than that
         // cannot stand for now. The longest interval of the three sources' rules is used for all of them.
-        let longest = MeterSources.all.map { capabilities[$0].map(Self.slowest) ?? 0 }.max() ?? 0
+        let longest = MeterSources.all.map { capabilities[$0].map(SourceReader.slowest) ?? 0 }.max() ?? 0
         let since = now().addingTimeInterval(-(longest + VitalSeries.holdSlack + 1))
         let source = { (id: MetricSourceID) in
-            SourceReader(provider: provider, id: id, capabilities: capabilities[id], watch: watch, since: since)
+            SourceReader(
+                provider: provider,
+                id: id,
+                capabilities: capabilities[id],
+                isWatched: watch.isWatched,
+                watchedSince: watch.since,
+                since: since
+            )
         }
         let cpu = source(MeterSources.cpu)
         let memory = source(MeterSources.memory)
@@ -73,43 +80,6 @@ extension MeterReadings {
             ),
             received: received,
             sent: sent
-        )
-    }
-
-    /// The slower of a source's two intervals, in seconds.
-    private static func slowest(_ capabilities: SourceCapabilities) -> TimeInterval {
-        (capabilities.rule.otherwise ?? capabilities.rule.whileWatched) / .seconds(1)
-    }
-}
-
-/// Reads one source's metrics from a provider for the meter.
-private struct SourceReader {
-    let provider: any VitalsProvider
-    let id: MetricSourceID
-    let capabilities: SourceCapabilities?
-    let watch: MeterWatch
-    let since: Date
-
-    func gaps() async -> [ObservationGap] {
-        await provider.gaps(of: id, since: since)
-    }
-
-    /// A metric with its points since `since`, the source's gaps, availability and interval. The unit of a state such
-    /// as pressure is only a carrier: its series is mapped to words, never shown as a number.
-    func metric(_ name: MetricName, _ unit: VitalUnit, gaps: [ObservationGap]) async -> VitalMetric {
-        let points = await provider.points(of: MetricID(name), since: since)
-        let interval = capabilities.map {
-            VitalsMapping.readInterval(
-                rule: $0.rule,
-                isWatched: watch.isWatched,
-                newestReadAt: points.last?.time,
-                watchedSince: watch.since
-            )
-        }
-        return VitalMetric(
-            unit: unit,
-            availability: VitalsMapping.availability(of: name, in: capabilities),
-            series: VitalSeries(readInterval: interval, points: points.map(VitalsMapping.point), gaps: gaps)
         )
     }
 }
