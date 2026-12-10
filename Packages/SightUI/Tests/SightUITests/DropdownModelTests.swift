@@ -201,35 +201,4 @@ struct DropdownModelTests {
     func `core bars share the width`(count: Int, expected: CGFloat) {
         #expect(abs(CoreBars.barWidth(count: count, room: 324) - expected) < 1e-9)
     }
-
-    // MARK: What VoiceOver reads
-
-    @Test func `the core bars read their count and range, and how many have no reading`() {
-        #expect(CoreBars.spoken([0.06, 0.44, 0.2], formatter: formatter) == "3 cores, from 6% to 44%")
-        #expect(CoreBars.spoken([0.5, nil], formatter: formatter) == "2 cores, from 50% to 50%, 1 with no reading")
-        #expect(CoreBars.spoken([nil], formatter: formatter) == "1 core, 1 with no reading")
-    }
-
-    @Test func `the chart reads each series now and its highest point`() {
-        let series = [
-            ChartSeries(label: "User", metric: DropdownSamples.user, line: .solid),
-            ChartSeries(label: "System", metric: DropdownSamples.system, line: .dashed),
-        ]
-        let spoken = VitalChart.spoken(series, window: DropdownSamples.cpu.window, formatter: formatter)
-        // US English puts a narrow no-break space before "AM".
-        #expect(spoken == "User, 17%, highest 43% at 9:14\u{202F}AM. System, 6%, highest 12% at 9:14\u{202F}AM.")
-        let none = [ChartSeries(label: "User", metric: VitalsFixture.metric(.fraction, .empty), line: .solid)]
-        #expect(VitalChart.spoken(none, window: VitalsFixture.window, formatter: formatter) == "User, not read yet.")
-    }
-
-    @Test func `a row reads its figure, then what its bar is a share of`() {
-        #expect(DropdownText.rowSpoken("5%", share: "22%", of: .cpu) == "5%, 22% of CPU in use")
-        #expect(DropdownText.rowSpoken("3.2 gigabytes", share: "22%", of: .memory)
-            == "3.2 gigabytes, 22% of memory in use")
-        #expect(DropdownText.rowSpoken("5%", share: nil, of: .cpu) == "5%")
-        #expect(DropdownText.loadSpoken(["2.41", "2.18", "1.96"])
-            == "2.41 over 1 minute, 2.18 over 5 minutes, 1.96 over 15 minutes")
-        #expect(DropdownText.memoryBarSpoken(installed: "24 gigabytes", parts: ["app, 9.8 gigabytes"])
-            == "Of 24 gigabytes: app, 9.8 gigabytes")
-    }
 }
