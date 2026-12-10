@@ -27,16 +27,41 @@ extension SampledWorld {
                 began = max(change, scheduler.nextDue()?.milliseconds ?? change)
             }
             began += timerDelay()
+            if began > due.milliseconds, random.chance(50) {
+                // The timer fired late: attention may change after the slot, before the look begins.
+                let change = due.milliseconds + Int64(random.below(Int(began - due.milliseconds)))
+                mac.advance(to: change, busy: true)
+                changeAttention(at: change, place: "after the slot, before the look", always: random.chance(50))
+                began = max(began, scheduler.nextDue()?.milliseconds ?? began)
+            }
         }
         return began
     }
 
-    /// How late the timer fires: a little, or now and then by up to one and a half intervals.
+    /// With no change of attention since a look began, the next look is not due before the first slot of the look's
+    /// interval after its begin: no read follows a look at once (the third check's F3). After an overrun the next
+    /// look may come at once, but that is after its slot.
+    mutating func checkNoReadAtOnce(began: Int64, interval: Duration) {
+        guard plainSchedule.events.isEmpty, let due = scheduler.nextDue()?.milliseconds else { return }
+        let step = interval.milliseconds
+        if due < (began / step + 1) * step {
+            mismatches.append("seed \(seed), look \(looks): the next look is due before the next slot after this one")
+        }
+    }
+
+    /// How late the timer fires: a little; now and then up to the slot's tolerance; or by up to one and a half
+    /// intervals.
     mutating func timerDelay() -> Int64 {
-        guard random.chance(timerDelays) else { return Int64(random.below(150)) }
         let interval = connectionAttention.isWatched || processAttention.isWatched ? 1000 : 5000
-        cases.insert("the timer fired late")
-        return Int64(random.below(interval * 3 / 2))
+        if random.chance(timerDelays) {
+            cases.insert("the timer fired late")
+            return Int64(random.below(interval * 3 / 2))
+        }
+        if random.chance(10) {
+            cases.insert("the timer fired late, within the tolerance")
+            return Int64(random.below(interval / 4 + 1))
+        }
+        return Int64(random.below(150))
     }
 
     /// Both directions of the gap rule, for a look after the one before (not the first, not after being turned off):
@@ -72,9 +97,9 @@ extension SampledWorld {
         }
     }
 
-    /// Now and then one of the seams asks for something else at `time`.
-    mutating func changeAttention(at time: Int64, place: String) {
-        guard random.chance(attentionChanges) else { return }
+    /// Now and then, or `always`, one of the seams asks for something else at `time`.
+    mutating func changeAttention(at time: Int64, place: String, always: Bool = false) {
+        guard always || random.chance(attentionChanges) else { return }
         let attention = Attention(isWatched: random.chance(50), focus: random.chance(30) ? [Fixture.key(9)] : [])
         if random.chance(50) {
             connectionAttention = attention

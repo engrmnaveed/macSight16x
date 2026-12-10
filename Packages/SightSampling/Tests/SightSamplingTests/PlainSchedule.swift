@@ -18,7 +18,9 @@ import SightSampling
 /// A look is late if it began more than a quarter of its slot's interval after the slot, and more than that interval
 /// and a quarter after the look before it began (or after the provider was turned on). It is late because the look
 /// before was still running at the slot plus the quarter, or else because the provider did not get to run. A span in
-/// which the provider was turned off is that, whatever else. A provider's first look is never late.
+/// which the provider was turned off is that, whatever else. A provider's first look is never late. A look's own slot,
+/// from which the next is counted, is the later of the slot it was due for and the last multiple of the interval it
+/// began under at or before its begin.
 struct PlainSchedule {
     /// Something that happened between two looks. Times in milliseconds of the provider's continuous clock.
     enum Event {
@@ -106,8 +108,8 @@ struct PlainSchedule {
         if wasOff {
             judgement.reason = .switchedOff
         }
-        lastSlot = began <= judgement.slot + tolerance
-            ? judgement.slot : max(judgement.slot, began / asked * asked)
+        // The look's slot: the later of its slot and the last slot of the interval in force at or before it began.
+        lastSlot = max(judgement.slot, began / asked * asked)
         lastBegan = began
         askedAtLastLook = asked
         events = []
