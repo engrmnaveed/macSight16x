@@ -170,6 +170,31 @@ struct WindowFillTests {
         }
     }
 
+    // MARK: Toolbar items
+
+    /// The title in `ink`, the subtitle under it in `ink-2`, the back button's chevron in `ink` on no fill, on the
+    /// toolbar's `surface-0`.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `the title, its subtitle and the back button are their tokens`(scheme: ColorScheme) throws {
+        let view = WindowPreviewContent.toolbar(
+            route: .cpu,
+            depth: .inspect,
+            subtitle: WindowPreviewContent.demoSubtitle
+        )
+        let rects = WindowCheck.rects(of: view, scheme: scheme)
+        let pixels = try WindowCheck.pixels(of: view, scheme: scheme)
+        let surface = rgba(.surface0, scheme)
+        let parts: [(String, ColorToken)] = [("title.text", .ink), ("title.subtitle", .ink2), ("back", .ink)]
+        for (part, token) in parts {
+            let rect = try #require(rects[part])
+            let inked = mostInked(pixels, in: rect, background: surface)
+            expectPixel(pixels, column: inked.column, row: inked.row, rgba(token, scheme), part)
+        }
+        let back = try #require(rects["back"])
+        expectFill(pixels, at: CGPoint(x: back.minX + 2, y: back.minY + 2), surface, "the back button's quiet fill")
+        expectFill(pixels, at: CGPoint(x: 600, y: 26), surface, "the toolbar's surface")
+    }
+
     // MARK: Content area
 
     /// Solid `surface-0`, with the toolbar's 1 pt hairline in `line` along the top, at the first size and the minimum.
