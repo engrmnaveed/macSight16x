@@ -125,7 +125,12 @@ struct RegistryCostTests {
         }
         let table = tree.snapshot
         let resolvers: [(String, (ProcessKey, inout AttributionMemory) -> Attribution)] = [
-            ("fixture recognizer", { key, memory in Fixture.resolver.resolve(key, in: table, memory: &memory) }),
+            // Since M2-05 the fixture recognizer asks the matcher about every record too, so this row includes the
+            // matcher: it is not a baseline for the next one.
+            (
+                "fixture recognizer, with the matcher cross-check",
+                { key, memory in Fixture.resolver.resolve(key, in: table, memory: &memory) }
+            ),
             ("registry matcher", { key, memory in FixtureRegistry.resolver.resolve(key, in: table, memory: &memory) }),
         ]
         let answers = 200_000
