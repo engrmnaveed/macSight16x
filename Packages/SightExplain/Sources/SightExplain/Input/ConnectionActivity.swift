@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightNet
+import SightPolicy
+
+/// One connection as a sentence is built from it: who made it, through what, where it went, how much it carried, when,
+/// and what the policy did with it.
+///
+/// Its facts are those of `ObservedConnection` and the policy's verdict, joined by the adapter of M2-07. A fact that
+/// may
+/// not be known is `Observed`, never zero or empty, and `Optional` here means there is none: no tool, no end because
+/// the
+/// connection is still open as far as the provider knows, no verdict because no filter decided, no hold. Sizes are
+/// bytes
+/// and times are `Date`s, which `SightFormatter` takes, so the input holds no formatted text.
+///
+/// The parts must agree with each other, and `init` refuses any that do not (`InputRefusal`): a connection is not last
+/// seen before it is first seen; a direction or a byte count is known exactly where the provider's coverage of it
+/// says it can be (`Coverage.allows(_:)`); a reason has a verdict; a first contact for the Mac is one for the actor.
+///
+/// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent.
+public struct ConnectionActivity: Sendable, Equatable {
+    /// The connection. The same identifier across the events that report it.
+    public let id: ConnectionID
+
+    /// Who made it.
+    public let subject: Subject
+
+    /// The program that made it, when it is not the subject's own.
+    public let tool: Tool
+
+    /// Where it went.
+    public let destination: Destination
+
+    /// Which side opened it.
+    public let direction: Observed<Direction>
+
+    /// How much it has carried so far, as the provider counted it.
+    public let bytes: Observed<ByteCounts>
+
+    /// When the provider first saw it.
+    public let firstSeen: Date
+
+    /// Whether `firstSeen` is the moment it started. False when sampled: it had already started, so it is never called
+    /// a start.
+    public let firstSeenIsStart: Bool
+
+    /// When the provider last saw it open.
+    public let lastSeen: Date
+
+    /// How the provider learned it was over, or `nil` while it is open as far as the provider knows.
+    public let end: ConnectionEnd?
+
+    /// Whether this was the first contact for the actor and for the Mac.
+    public let firstContact: FirstContact
+
+    /// What the policy did with it, or `nil` when nothing decided: no filter ran.
+    public let verdict: Verdict?
+
+    /// Why it got that verdict, or `nil` when the reason is not given.
+    public let reason: ReasonCode?
+
+    /// The hold it was in, or `nil` when it was in none.
+    public let hold: HoldFacts?
+
+    /// How well the provider knows each fact of a connection.
+    public let coverage: ConnectionCoverage
+
+    /// The time between the provider's looks, or `nil` when the system tells it of every connection as it happens. An
+    /// open connection is read as "talking" only while its last sighting is within this interval of the watermark.
+    public let interval: Duration?
+
+    /// Makes a connection, or refuses parts that contradict each other.
+    public init(
+        id: ConnectionID,
+        subject: Subject,
+        tool: Tool,
+        destination: Destination,
+        direction: Observed<Direction>,
+        bytes: Observed<ByteCounts>,
+        firstSeen: Date,
+        firstSeenIsStart: Bool,
+        lastSeen: Date,
+        end: ConnectionEnd?,
+        firstContact: FirstContact,
+        verdict: Verdict?,
+        reason: ReasonCode?,
+        hold: HoldFacts?,
+        coverage: ConnectionCoverage,
+        interval: Duration?
+    ) throws(InputRefusal) {
+        // Written so that a time that is not a number is refused as well.
+        guard lastSeen >= firstSeen else { throw .lastSeenBeforeFirstSeen }
+        guard coverage.direction.allows(direction), coverage.bytes.allows(bytes) else {
+            throw .factDisagreesWithCoverage
+        }
+        guard reason == nil || verdict != nil else { throw .reasonWithoutVerdict }
+        self.id = id
+        self.subject = subject
+        self.tool = tool
+        self.destination = destination
+        self.direction = direction
+        self.bytes = bytes
+        self.firstSeen = firstSeen
+        self.firstSeenIsStart = firstSeenIsStart
+        self.lastSeen = lastSeen
+        self.end = end
+        self.firstContact = firstContact
+        self.verdict = verdict
+        self.reason = reason
+        self.hold = hold
+        self.coverage = coverage
+        self.interval = interval
+    }
+}
+
+extension ConnectionActivity: PlaceholderPrinting {
+    /// A fixed placeholder. The names and the address are never printed.
+    public static let placeholder = "<connection>"
+}
