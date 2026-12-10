@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+
+/// Keeps every agent session's life, members, project and host, from one process stream and the lineage resolver's
+/// answers (actors-and-agents §4, "The engine").
+///
+/// A pure value: it reads nothing but the events and the values it is given, no clock and no disk, and logs nothing.
+/// It owns the process table, the attribution memory and the resolver. Each event goes into the table at once; the
+/// processes it concerns are resolved when its moment ends (an event at another moment, a gap, a marker, or
+/// `settle()`), oldest start first, so that every process is resolved after its ancestors, and one that replaced its
+/// program before its descendants. The rules it applies are the session rules of this package; what it adds is when
+/// to ask them and what to pass.
+public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
+    /// How many ended sessions with no member still running are kept unless told otherwise; older ones are dropped.
+    public static var defaultEndedSessionLimit: Int {
+        256
+    }
+
+    /// The process table, as of the latest event.
+    public internal(set) var table: ProcessTableState
+
+    /// The attribution memory, as of the latest moment resolved.
+    public internal(set) var memory: AttributionMemory
+
+    /// Every session kept: each one going on, each ended one with a member still running, and the newest ended others.
+    public internal(set) var sessions: [SessionRoot: AgentSession] = [:]
+
+    /// How many ended sessions were dropped to stay within the limit. The store keeps the history.
+    public internal(set) var endedSessionsDropped = 0
+
+    var resolver: LineageResolver<Recognizer>
+    let home: ProjectRule
+    let startsAreExact: Bool
+    let endedSessionLimit: Int
+    var projectIDs: any ProjectIDSource
+    var ledger = ProjectLedger()
+    /// How many kept sessions have each project with an identifier, so that the ledger forgets a folder with its last.
+    var projectHolders: [ProjectFolder: Int] = [:]
+
+    /// The latest answer for each process the table holds that was resolved, and its place in a session.
+    var tracked: [ProcessKey: Tracked] = [:]
+    /// The running members of each kept session, its root left out.
+    var membership: [SessionRoot: Membership] = [:]
+    /// The kept sessions each process is root of.
+    var rootedAt: [ProcessKey: [SessionRoot]] = [:]
+    /// The latest exit of a process that held each session open: its root, or a member that runs its agent.
+    var holderExits: [SessionRoot: AgentSession.End] = [:]
+    /// Ended sessions in the order they ended, for dropping the oldest.
+    var endedOrder: [SessionRoot] = []
+
+    /// The processes with news at the moment not yet resolved, and what the news was.
+    var news: [ProcessKey: News] = [:]
+    /// The processes the table let go of since the last moment was resolved.
+    var released: [ProcessKey] = []
+    /// The moment of the latest event outside a run.
+    var moment: Date?
+    /// A run under way: the opening, until its marker, or a resync.
+    var run: Run? = .opening
+
+    /// Makes an engine for a stream from its first event, the start of its opening.
+    ///
+    /// - `began` is when its owner began resolving processes as they appear, on the wall clock that process start
+    ///   times come from: sessions whose root started no later read as possibly incomplete.
+    /// - `home` is the rule made with the account's real home folder.
+    /// - `startsAreExact` says whether the provider reports every start and exit as it happens.
+    /// - The memory holds `memoryCapacity` processes, by default every process a stream can still ask about: the most
+    ///   it holds running and the most exited records the table keeps.
+    public init(
+        recognizer: Recognizer,
+        began: Date,
+        home: ProjectRule,
+        startsAreExact: Bool,
+        projectIDs: some ProjectIDSource = RandomProjectIDs(),
+        limits: SessionEngineLimits = SessionEngineLimits()
+    ) {
+        resolver = LineageResolver(recognizer: recognizer)
+        table = ProcessTableState(exitedLimit: limits.exitedLimit, keptAfterExit: limits.keptAfterExit)
+        memory = AttributionMemory(
+            capacity: limits.memoryCapacity ?? ProviderStream.openRecordLimit + table.exitedLimit,
+            began: began
+        )
+        self.home = home
+        self.startsAreExact = startsAreExact
+        self.projectIDs = projectIDs
+        endedSessionLimit = max(0, limits.endedSessionLimit)
+    }
+
+    /// The recognizer in use.
+    public var recognizer: Recognizer {
+        resolver.recognizer
+    }
+
+    /// Whether a run is under way, the opening or a resync: nothing is resolved until its marker.
+    public var isInRun: Bool {
+        run != nil
+    }
+
+    /// The latest answer for a process, or `nil` if the engine has not resolved it or no longer holds it.
+    public func answer(for process: ProcessKey) -> ProcessAnswer? {
+        tracked[process].map { ProcessAnswer(attribution: $0.answer, mayHaveLostSession: $0.mayHaveLostSession) }
+    }
+
+    /// Whether a session going on is idle at the stream's latest moment, or `nil` when that is not asked: the session
+    /// is not kept or has ended, or a run is under way.
+    public func idleness(of root: SessionRoot) -> SessionIdleness? {
+        guard run == nil, let session = sessions[root], !session.life.isEnded,
+              let now = table.latest else { return nil }
+        return IdleRule.idleness(of: session.activity, firstSeen: session.firstSeen, latestGapEnd: nil, now: now)
+    }
+}
+
+/// The limits a session engine keeps to.
+public struct SessionEngineLimits: Sendable, Hashable {
+    /// The most exited records its table keeps.
+    public var exitedLimit = ProcessTableState.defaultExitedLimit
+
+    /// How long its table keeps an exited record that nothing names as a parent.
+    public var keptAfterExit = ProcessTableState.defaultKeptAfterExit
+
+    /// How many processes its memory holds, or `nil` for every process the stream can still ask about.
+    public var memoryCapacity: Int?
+
+    /// How many ended sessions with no member still running it keeps.
+    public var endedSessionLimit = 256
+
+    /// The defaults.
+    public init() {}
+}
+
+extension SessionEngine {
+    /// A run of the stream that restates what is known, resolved whole at its marker.
+    enum Run: Sendable, Hashable {
+        case opening
+        case resync
+    }
+
+    /// What happened to a process at the moment not yet resolved.
+    struct News: Sendable {
+        /// The stream reported it for the first time.
+        var started = false
+        /// Its program changed.
+        var replacedProgram = false
+        /// It exited.
+        var exited = false
+        /// Reported live, outside a run: a start, a change or an exit seen as it came.
+        var isLive = true
+        /// The moment of the latest event about it.
+        var moment: Date
+
+        /// Whether it is activity of the process kind: a start, a change of program or an exit, seen live.
+        var isActivity: Bool {
+            isLive && (started || replacedProgram || exited)
+        }
+    }
+
+    /// A resolved process: its latest answer and where it counts in a session.
+    struct Tracked: Sendable {
+        var answer: Attribution
+        /// The kept session it is a member of, never one it is root of.
+        var member: SessionRoot?
+        var runsTheAgent: Bool
+        var mayHaveLostSession: Bool
+    }
+
+    /// The running members of a session, its root left out.
+    struct Membership: Sendable {
+        var running: Set<ProcessKey> = []
+        var runningTheAgent: Set<ProcessKey> = []
+    }
+}

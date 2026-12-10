@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+
+/// One run of an agent, as the session engine keeps it (actors-and-agents §4).
+///
+/// Its identity is its root alone (decision #39 a); everything else is a fact about it. It holds a project's path and
+/// a host's process, so it is never encoded or logged: printing it gives no path or name. Times are on the stream's
+/// clock, except `rootStarted`, which is the kernel's wall clock and for display only.
+public struct AgentSession: Sendable, Hashable {
+    /// How a session ended: the window from the last sighting of the process whose exit ended it to the moment it was
+    /// found gone.
+    public struct End: Sendable, Hashable {
+        /// When that process was last seen running.
+        public let lastSeen: Date
+
+        /// When it was found gone: the moment it exited if `isExact`, else some time after.
+        public let foundGone: Date
+
+        /// Whether `foundGone` is the moment it exited.
+        public let isExact: Bool
+    }
+
+    /// How many processes are in the session besides its root.
+    public struct Counts: Sendable, Hashable {
+        /// Members running now.
+        public internal(set) var membersRunning = 0
+
+        /// Of those, members that run the session's agent. After the end, these are processes that run the agent in a
+        /// session that has ended, which an ended session never shows as itself going on again.
+        public internal(set) var agentMembersRunning = 0
+
+        /// How many times a process joined it.
+        public internal(set) var joined = 0
+    }
+
+    /// The session: its root process, its agent and the kind of rule that recognized it.
+    public let root: SessionRoot
+
+    /// What the registry said about the agent, or `nil` if it said nothing.
+    public let agent: SessionAgentFacts?
+
+    /// The registry file that recognized it.
+    public let registry: RegistryIdentity
+
+    /// The sessions it was started inside, as its answers gave them. Once any answer naming it said the chain may be
+    /// incomplete, or gave another chain, it says it may be incomplete for the rest of the session's life.
+    public internal(set) var chain: SessionChain
+
+    /// The session its root process was in before it ran this agent in its place, if the engine saw it in one.
+    public let replaced: SessionRoot?
+
+    /// The session its root process is in now, while that is another agent's: it ran that agent in its place.
+    public internal(set) var rootNowIn: SessionRoot?
+
+    /// How much the root's own latest answer rests on.
+    public internal(set) var strength: AttributionStrength
+
+    /// When the engine first found it: the root's last sighting in the record it was found from.
+    public let firstSeen: Date
+
+    /// Whether `firstSeen` is when it began: the provider sees every start exactly, and the engine saw this one live.
+    public let firstSeenIsStart: Bool
+
+    /// What it was started from, as its root's first sight showed. Never log or encode it.
+    public let host: HostApp
+
+    /// Its project: the root's first known working directory.
+    public internal(set) var project: SessionProject
+
+    /// Its project's identifier, once it has a project the ledger could name.
+    public internal(set) var projectID: ProjectID?
+
+    /// Whether it is going on.
+    public internal(set) var life: SessionLife
+
+    /// How it ended, once it has.
+    public internal(set) var end: End?
+
+    /// The latest activity of each kind noted in it.
+    public internal(set) var activity: SessionActivity
+
+    /// Its members.
+    public internal(set) var counts: Counts
+
+    /// When its root process started, from its key: the kernel's wall clock, for display only.
+    public var rootStarted: Date {
+        root.process.startDate
+    }
+
+    /// Every session that bounds it: the sessions it was started inside, and the one its root left for it.
+    public var bounds: [SessionRoot] {
+        guard let replaced, !chain.sessions.contains(replaced) else { return chain.sessions }
+        return chain.sessions + [replaced]
+    }
+
+    /// Whether `bounds` is known to be whole: the chain is complete, left nothing out, and holds the session the root
+    /// left. When it is not, the stricter reading applies.
+    public var boundsAreKnown: Bool {
+        chain.isComplete && chain.leftOut == 0 && bounds.count == chain.sessions.count
+    }
+
+    /// The evidence that it runs unattended, for a time `now` on the stream's clock, or `nil` when the registry said
+    /// nothing about its agent.
+    public func unattended(at now: Date) -> UnattendedEvidence? {
+        agent.map { UnattendedEvidence(host: host, surface: $0.surface, observedFor: now.timeIntervalSince(firstSeen)) }
+    }
+}
+
+extension AgentSession {
+    /// Takes in the chain of another answer that names this session. A chain that says it may be incomplete, or that
+    /// differs, makes this one say it may be incomplete; nothing makes it complete again.
+    mutating func take(_ other: SessionChain?) {
+        guard let other else {
+            chain.isComplete = false
+            return
+        }
+        if other.sessions != chain.sessions || other.leftOut != chain.leftOut || !other.isComplete {
+            chain.isComplete = false
+        }
+        chain.leftOut = max(chain.leftOut, other.leftOut)
+    }
+}

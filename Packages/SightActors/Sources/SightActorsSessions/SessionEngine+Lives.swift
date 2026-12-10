@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+
+extension SessionEngine {
+    /// Brings a session's life and counts up to date, by the end rule (`SessionEndRule`).
+    ///
+    /// The rule is given the root's state from the table and each running member once, root excluded. A session that
+    /// has ended stays ended: a process of its agent that joins it afterwards, under a member that outlived it, is
+    /// counted and never makes it go on again.
+    mutating func review(_ root: SessionRoot) {
+        let members = membership[root] ?? Membership()
+        let rootIsRunning = table.isRunning(root.process)
+        let latest = table.latest
+        let holderExit = holderExits[root]
+        var ended = false
+        change(root) { session in
+            session.counts.membersRunning = members.running.count
+            session.counts.agentMembersRunning = members.runningTheAgent.count
+            if session.life.isEnded {
+                session.life = .ended(stillRunning: members.running.count - members.runningTheAgent.count)
+                return
+            }
+            let running = members.running.lazy.map { key in
+                SessionMember(
+                    process: key,
+                    role: members.runningTheAgent.contains(key) ? .runsTheAgent : .runsSomethingElse,
+                    isRunning: true
+                )
+            }
+            session.life = SessionEndRule.life(of: root, rootIsRunning: rootIsRunning, members: running)
+            if session.life.isEnded {
+                let now = latest ?? session.firstSeen
+                session.end = holderExit ?? AgentSession.End(lastSeen: now, foundGone: now, isExact: false)
+                ended = true
+            }
+        }
+        if ended {
+            endedOrder.append(root)
+        }
+    }
+
+    /// Drops the ended sessions with no member running beyond the newest `endedSessionLimit`, and counts them.
+    mutating func dropEndedOverLimit() {
+        guard endedOrder.count > endedSessionLimit else { return }
+        let droppable = endedOrder.filter { membership[$0]?.running.isEmpty ?? true }
+        let excess = droppable.count - endedSessionLimit
+        guard excess > 0 else { return }
+        let dropping = Set(droppable.prefix(excess))
+        for root in dropping {
+            drop(root)
+        }
+        endedOrder.removeAll { dropping.contains($0) }
+    }
+
+    /// Lets go of a session everywhere: its maps, and its project in the ledger once no kept session has it.
+    mutating func drop(_ root: SessionRoot) {
+        guard let session = sessions.removeValue(forKey: root) else { return }
+        membership[root] = nil
+        holderExits[root] = nil
+        rootedAt[root.process]?.removeAll { $0 == root }
+        if rootedAt[root.process]?.isEmpty == true {
+            rootedAt[root.process] = nil
+        }
+        if session.projectID != nil, let folder = session.project.finding.folder {
+            let left = (projectHolders[folder] ?? 1) - 1
+            projectHolders[folder] = left > 0 ? left : nil
+            if left <= 0 {
+                ledger.forget(folder)
+            }
+        }
+        endedSessionsDropped += 1
+    }
+}
