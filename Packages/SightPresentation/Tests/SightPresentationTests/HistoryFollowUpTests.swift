@@ -17,13 +17,15 @@ struct HistoryFollowUpTests {
     // MARK: E1: the store's value is kept where the sampler knows nothing
 
     /// The relaunch case: the store knows 10:00 to 10:05 and has recorded through 10:05, and the sampler has one
-    /// reading since, at 10:13, that gave nothing. The store's quarter hour is drawn where its record ends, and the
-    /// break begins at the sampler's reading, not at 10:00.
-    @Test(arguments: [ChartRange.last7Days, .last30Days])
+    /// reading since, at 10:13, that gave nothing, or one that cannot be right, which counts for nothing known. The
+    /// store's quarter hour is drawn where its record ends, and the break begins at the sampler's reading, not at
+    /// 10:00.
+    @Test(arguments: [ChartRange.last7Days, .last30Days], [Observed<Double>.unknown(.notReported), .known(1.5)])
     func `a bucket the store holds in part keeps its value when the sampler knows nothing in it (E1)`(
-        range: ChartRange
+        range: ChartRange,
+        reading: Observed<Double>
     ) {
-        let tail = Fix.tail([Fix.unknownPoint(780)])
+        let tail = Fix.tail([VitalPoint(time: Fix.at(780), reading: reading)])
         let stored = Fix.storeOver(range, now: 785, tails: [tail], knownUntil: 900, through: 300)
         let history = Fix.history(range, now: 785, stored: stored, tail: tail)
         #expect(Array(Fix.points(history).suffix(2)) == [Point(300, 0.3), Point(780, nil)])
@@ -64,6 +66,22 @@ struct HistoryFollowUpTests {
         #expect(held.value == 0.8)
     }
 
+    /// A store's bucket drawn at the very time of the sampler's newest reading is not that reading: the store kept
+    /// the minute from 10:00, recorded whole with a mean of 0.5, at its midpoint, where a source read once a minute
+    /// last read 0.9. Its mean is not held to now.
+    @Test func `a store bucket at the newest reading's time is not held (E2)`() {
+        let tail = Fix.tail([Fix.point(30, 0.9)], interval: 60, slowest: 60)
+        let stored = Fix.stored(
+            .minute,
+            Fix.buckets(from: -60, .minute, [Fix.summary(0.4), Fix.summary(0.5)]),
+            through: 60
+        )
+        let history = Fix.history(.last24Hours, now: 70, stored: stored, tail: tail)
+        #expect(Fix.points(history).last == Point(30, 0.5))
+        #expect(history.series.readInterval == nil)
+        #expect(Fix.lines(history, .last24Hours, now: Fix.at(70)).last?.last == 30)
+    }
+
     // MARK: E3: no point before the first reading, nor inside a break
 
     /// Launched at 10:12, no store, seen at 7 d: the quarter hour's midpoint, 10:07:30, is before the first reading,
@@ -90,8 +108,8 @@ struct HistoryFollowUpTests {
     }
 
     /// The store recorded the quarter hour from 10:00 whole, and the sampler's newest reading in it, at 10:05, gave
-    /// nothing. The break goes on from 10:05, so the store's quarter hour is drawn there, not at its midpoint, 10:07:30,
-    /// inside the break.
+    /// nothing. The break goes on from 10:05, so the store's quarter hour is drawn there, not inside the break at its
+    /// midpoint, 10:07:30.
     @Test func `a store bucket is never drawn inside the break that follows it (E3)`() {
         let tail = Fix.tail(Fix.readings(from: 120, to: 299, 0.5) + [Fix.unknownPoint(300)])
         let stored = Fix.storeOver(.last7Days, now: 1000, tails: [tail], knownUntil: 900, through: 960)
