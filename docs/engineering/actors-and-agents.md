@@ -117,7 +117,7 @@ Each of these is assumed by the resolver or its fixtures, and is checked with th
 }
 ```
 
-Every `VERIFY` must be filled from a real installation, never guessed. Ticket M2-03 builds `Scripts/probe`, a small command-line tool that prints the path, signing ID, team ID, arguments and parent chain of running processes, for exactly this purpose.
+Every `VERIFY` must be filled from a real installation, never guessed. `Scripts/probe` (ticket M2-03) is a small command-line tool for exactly this purpose. Pointed at a process, it prints that process and the ones below it (and, if asked, the chain above): the executable path, signing identifier, team identifier, whether the program is a platform binary or ad hoc signed, how its code checks against `anchor apple generic`, and whether its file name is a known shell or interpreter. It reads no arguments, environment or working directory, and lists no process it was not pointed at. Its README says what to run on a real installation and which lines to paste into a pull request.
 
 Match rules, strongest first: code signature (team ID plus signing ID), then bundle ID, then executable name with a path constraint, then an argument pattern (for agents that run under `node` or `python`). A match on name alone is never enough to mark something an agent. The resolver (M2-04) knows only the two kinds in the example above (`MatchRule`); a bundle-ID or argument kind would be added with the registry (M2-05).
 
@@ -164,6 +164,6 @@ Remote tools that the model provider calls from its side never touch this Mac an
 
 ## 9. Testing
 
-- **Fixtures:** process tables built in Swift for each edge case in §2, with the expected attribution (`LineageFixtures.swift`). Every program, team and signing identifier in them is made up. Each rule of the resolver was taken out in turn, and fixtures failed each time (the M2-04 pull request lists which). `ProcessSnapshot` is `Codable`, so tables recorded with the probe (M2-03) can be added as JSON.
+- **Fixtures:** process tables built in Swift for each edge case in §2, with the expected attribution (`LineageFixtures.swift`). Every program, team and signing identifier in them is made up. Each rule of the resolver was taken out in turn, and fixtures failed each time (the M2-04 pull request lists which). `ProcessSnapshot` is `Codable`, but the probe's output is not a table that can be added to it: the probe prints neither process ids nor start times (it names a process by its place in the tree), so fixtures stay hand-built.
 - **Traffic lab** (`Scripts/traffic-lab`): starts a fake agent (a signed test binary registered in a test registry) that spawns shells, `curl`, a Node script and a long-lived child, against a local server. Integration tests assert that every flow lands in the right session.
 - **Soak:** one hour of the traffic lab at 50 process starts per second; attribution cache stays bounded and no flow is unattributed.

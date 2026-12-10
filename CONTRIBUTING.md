@@ -59,7 +59,7 @@ Contributions fall into five lanes. They differ in how they are reviewed and in 
 
 The agent registry and the service knowledge base decide how Sight describes software to the person at the Mac. That makes them the most valuable data in the project, and the easiest to poison.
 
-- An agent fingerprint comes from the output of the project's probe tool on a real installation, pasted into the pull request. Never from memory or guesswork. The probe tool is planned.
+- An agent fingerprint comes from the output of the project's probe tool on a real installation, pasted into the pull request. Never from memory or guesswork. The probe tool is [`Scripts/probe`](Scripts/probe/README.md); its README says what to run and which lines to paste.
 - A service entry needs a public source for who operates the domain.
 - A label cannot be bought. No payment, sponsorship or request from a vendor changes how a service or agent is described.
 - Contributed data is untrusted input until a maintainer has reviewed it. Data files are to be signed only by the release process, never in a pull request.
@@ -99,7 +99,7 @@ Xcode must be the selected developer directory, not the Command Line Tools: Swif
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/check
 ```
 
-From the repository root, `Scripts/check` runs everything a change must pass: formatting (`swiftformat --lint`), lint (`swiftlint --strict`), the import rules between packages, generating the Xcode project, a Debug build with no warnings, and `swift test` in every package. Logs go to `.build/check-logs/`. To fix formatting, run `swiftformat .`.
+From the repository root, `Scripts/check` runs everything a change must pass: formatting (`swiftformat --lint`), lint (`swiftlint --strict`), the import rules between packages, generating the Xcode project, a Debug build with no warnings, `swift test` in every package, and the build and tests of the probe tool (`Scripts/probe`). Logs go to `.build/check-logs/`. To fix formatting, run `swiftformat .`.
 
 CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, SwiftLint 0.65.1 and XcodeGen 2.49.0, set in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Homebrew installs the newest release of each tool, and a newer SwiftFormat or SwiftLint can format or lint differently. If formatting or lint passes on your Mac and fails in CI, or the other way round, compare the versions `Scripts/check` prints first with these.
 
