@@ -61,15 +61,15 @@ extension MeterReadings {
         let pressure = await memory.metric(MemoryMetric.pressure, .fraction, gaps: memoryGaps)
         let received = await network.metric(NetworkMetrics.receivedRate, .bytesPerSecond, gaps: networkGaps)
         let sent = await network.metric(NetworkMetrics.sentRate, .bytesPerSecond, gaps: networkGaps)
-        let at = now()
+        let readAt = now()
         return MeterReadings(
-            now: at,
+            now: readAt,
             cpu: usage,
             memory: share,
             memoryPressure: VitalsMapping.memoryPressure(
                 pressure.series,
                 availability: pressure.availability,
-                at: at
+                at: readAt
             ),
             received: received,
             sent: sent
