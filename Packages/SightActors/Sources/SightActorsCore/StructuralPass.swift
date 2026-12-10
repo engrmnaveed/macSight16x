@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// Reads JSON text strictly, as hostile input, before anything looks at what it means.
 ///
 /// It follows RFC 8259 and nothing looser: UTF-8 only, no byte order mark, no comments, no trailing commas, nothing
@@ -28,12 +30,14 @@ struct StructuralPass {
         text.reserveCapacity(RegistryLimits.stringBytes + 4)
     }
 
-    /// The one JSON value in `bytes`, or the reason it was refused.
+    /// The one JSON value in `bytes`, or the reason it was refused: the strict reader for data files in SightCore, with
+    /// the registry's limits, each of its refusals put as the registry's case of the same name.
     static func read(_ bytes: [UInt8]) throws(RegistryRefusal) -> JSONNode {
-        guard bytes.count <= RegistryLimits.fileBytes else { throw .tooLarge }
-        guard String(validating: bytes, as: UTF8.self) != nil else { throw .notUTF8 }
-        var pass = StructuralPass(bytes: bytes)
-        return try pass.run()
+        do throws(DataFileRefusal) {
+            return try DataFileReader.read(bytes, limits: RegistryLimits.structure)
+        } catch {
+            throw RegistryRefusal(error)
+        }
     }
 
     private enum Step {

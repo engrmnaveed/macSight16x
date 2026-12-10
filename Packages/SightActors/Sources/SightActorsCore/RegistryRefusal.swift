@@ -113,3 +113,19 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
         }
     }
 }
+
+extension RegistryRefusal {
+    /// The registry's refusal for a refusal of the strict reader for data files: the case of the same name. The
+    /// switch has no default, so a structural refusal added later has to be given a case here.
+    init(_ structural: DataFileRefusal) {
+        switch structural {
+        case .tooLarge: self = .tooLarge
+        case .notUTF8: self = .notUTF8
+        case .notJSON: self = .notJSON
+        case .nestedTooDeep: self = .nestedTooDeep
+        case .duplicateKey: self = .duplicateKey
+        case .tooManyMembers: self = .tooManyMembers
+        case .textTooLong: self = .textTooLong
+        }
+    }
+}

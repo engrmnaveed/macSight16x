@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// The most a registry file may hold. A file past any limit is refused whole.
 ///
-/// The first group bounds what reading the file can cost, whatever it holds; the second is the schema's.
+/// The first group bounds what reading the file can cost, whatever it holds, and is what the strict reader for data
+/// files is given (`structure`); the second is the schema's.
 public enum RegistryLimits {
+    /// The first group, as the strict reader for data files takes them.
+    static let structure = DataFileLimits(
+        fileBytes: fileBytes,
+        depth: depth,
+        stringBytes: stringBytes,
+        numberBytes: numberBytes,
+        objectMembers: objectMembers
+    )
+
     /// The largest file, in bytes: 256 KiB. Its size is checked before anything else is read.
     public static let fileBytes = 262_144
 
