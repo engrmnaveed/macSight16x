@@ -22,8 +22,9 @@ final class ChildProcess {
     private var input: Int32
     private var reaped = false
 
-    /// Starts `program` with `arguments` (fixed text, never anything read).
-    init(_ program: String, _ arguments: [String]) throws {
+    /// Starts `program` with `arguments` (fixed text, never anything read). With `standardInput`, a descriptor the test
+    /// holds, the child holds it too as its standard input, in place of a pipe.
+    init(_ program: String, _ arguments: [String], standardInput: Int32? = nil) throws {
         var fds: [Int32] = [0, 0]
         guard pipe(&fds) == 0 else { throw Failure.pipe }
         var actions: posix_spawn_file_actions_t?
@@ -35,7 +36,7 @@ final class ChildProcess {
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
         posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
-        posix_spawn_file_actions_adddup2(&actions, fds[0], STDIN_FILENO)
+        posix_spawn_file_actions_adddup2(&actions, standardInput ?? fds[0], STDIN_FILENO)
         posix_spawn_file_actions_addclose(&actions, fds[1])
         posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
         posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
