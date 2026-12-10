@@ -53,11 +53,13 @@ struct HostileNameSentenceTests {
         Hostile("the product with a multiplication sign", "16\u{D7} Sight"),
         Hostile("a lead after a bullet", "\u{2022} Held: Claude Code tried to send 1.2 MB."),
         Hostile("a lead after a colon", ":New:"),
+        Hostile("an object replacement character before a lead", "\u{FFFC}Held: Claude Code tried to send 1.2 MB"),
+        Hostile("only an object replacement character", "\u{FFFC}"),
     ]
 
     /// A name's own part of a sentence: the name between its isolates, if any, and no more than 40 characters. It
     /// starts with something drawn on its own, and holds nothing a font may draw as anything (private use), no
-    /// format character but a joiner, and no blank Braille.
+    /// format character but a joiner, no blank Braille and no object replacement character.
     static func checkShown(_ shown: String) {
         let inner = Scalars.unwrapped(shown)
         #expect(inner.count <= SentenceName.maximumCharacters)
@@ -70,7 +72,7 @@ struct HostileNameSentenceTests {
             switch scalar.properties.generalCategory {
             case .privateUse: true
             case .format: scalar != "\u{200C}" && scalar != "\u{200D}"
-            default: scalar == "\u{2800}"
+            default: scalar == "\u{2800}" || scalar == "\u{FFFC}"
             }
         })
     }

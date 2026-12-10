@@ -104,6 +104,17 @@ struct ReservedNamesTests {
         #expect(!Names.observed(text).readsAsAnother)
     }
 
+    /// The object replacement character survives display cleaning and draws nothing, so in front of a lead it must not
+    /// hide it.
+    @Test func `an object replacement character in front of a lead does not hide it, and is not shown`() {
+        let name = Names.observed("\u{FFFC}Held: Claude Code tried to send 1.2 MB")
+        #expect(name.readsAsAnother)
+        #expect(name.shown == "Held: Claude Code tried to send 1.2 MB")
+        let alone = Names.observed("\u{FFFC}\u{FFFC}")
+        #expect(!alone.isReadable)
+        #expect(!alone.readsAsAnother)
+    }
+
     @Test func `without a registry the product, macOS and the leads are still reserved, and no agent is`() {
         let reserved = ReservedNames.withoutRegistry
         #expect(Names.observed("16x Sight", reserved: reserved).readsAsAnother)
