@@ -28,6 +28,23 @@ public enum DataFileChooser {
         choose(type, bundled: bundled, refreshed: refreshed, accepted: accepted, keys: .compiled)
     }
 
+    /// The choice for one kind of data file, from the bundled copy's bytes as the app read them and the entry of
+    /// `CompiledDigests` for that file, with the public keys compiled into this build. An entry whose digest is not
+    /// 64 lower-case hex digits matches no bytes, so no copy is used, as for any other digest that differs.
+    public static func choose<File: SignedDataFile>(
+        _ type: File.Type,
+        bundledBytes: [UInt8],
+        compiledDigest: CompiledDigest,
+        refreshed: RefreshedDataFile?,
+        accepted: AcceptedDataFiles
+    ) -> DataFileChoice<File> {
+        guard let digest = compiledDigest.digest else {
+            return DataFileChoice(inUse: nil, outcome: .bundledDigestMismatch, accepted: accepted)
+        }
+        let bundled = BundledDataFile(bytes: bundledBytes, digest: digest)
+        return choose(type, bundled: bundled, refreshed: refreshed, accepted: accepted, keys: .compiled)
+    }
+
     /// The choice, with these keys. Only tests pass keys other than the compiled ones.
     static func choose<File: SignedDataFile>(
         _: File.Type,
