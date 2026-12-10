@@ -131,6 +131,13 @@ struct BurstState: Sendable {
         }
     }
 
+    /// Takes in a later record of a connection in the burst: its share as it was, then as it is.
+    mutating func replace(_ before: BurstShare, with after: BurstShare, from record: ConnectionActivity) {
+        count(before, -1)
+        count(after, 1)
+        note(record)
+    }
+
     /// Adds a connection's share (`step` 1) or takes it out (`step` -1).
     mutating func count(_ share: BurstShare, _ step: Int) {
         connections += step

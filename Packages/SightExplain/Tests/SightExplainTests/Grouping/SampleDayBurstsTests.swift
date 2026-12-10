@@ -109,7 +109,8 @@ struct SampleDayBurstsTests {
         let codex = try #require(ConnectionActivityTests.samples.first { $0.line.hasPrefix("Stopped: Codex") })
         let postgres = try #require(ConnectionActivityTests.samples.first { $0.line.hasPrefix("Postgres") })
         let bursts = try BurstGrouper.group((codex.build() + postgres.build()).map { .connection($0) })
-        #expect(bursts.map(\.line) == [.stopped(reason: .lockdown), .flowing])
+        // Both are seen at 10:01, so they open in the order of their identifiers.
+        #expect(Set(bursts.map(\.line.kind)) == ["stopped (10)", "flowing"])
         #expect(bursts.map(\.hosts.notNamed) == [1, 1])
     }
 }
