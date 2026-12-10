@@ -166,6 +166,36 @@ struct DNSAnswerFramingTests {
         #expect(readDNS(bytes).answer?.isTruncated == true)
     }
 
+    @Test func `with the truncation bit set, only a cut is forgiven, and any other error is still an error`() {
+        // A whole record that is fine, then one that is whole and breaks the format in the way its error names.
+        let wrongLength = Record(owner: .text("api.example.com"), type: 1, data: [1, 2, 3])
+        let bad: [(Record, DNSMalformation)] = [
+            (wrongLength, .addressLength),
+            (.address(.wire([0x40, 0x61, 0]), second), .reservedLabelType),
+            (.address(.pointer(4000), second), .pointerNotBackward),
+            (.address(.pointer(6), second), .pointerIntoHeader),
+            (Self.shortAlias(), .aliasLength),
+            (.address(.wire(Self.longName), second), .nameTooLong),
+        ]
+        for (record, error) in bad {
+            for isTruncated in [false, true] {
+                var message = plain([.address("api.example.com", first), record])
+                message.isTruncated = isTruncated
+                #expect(readDNS(message.bytes) == .malformed(error), "\(error), truncated: \(isTruncated)")
+            }
+        }
+    }
+
+    private static func shortAlias() -> Record {
+        var alias = Record.alias("api.example.com", to: "edge.example.net")
+        alias.data = []
+        alias.dataName = .wire(Message.labels("edge.example.net") + [0, 0])
+        return alias
+    }
+
+    /// A name of 257 bytes on the wire: four labels of 63 bytes, each after its length byte, and the final zero.
+    private static let longName: [UInt8] = (0 ..< 4).flatMap { _ in [63] + [UInt8](repeating: 0x61, count: 63) } + [0]
+
     @Test func `with the truncation bit clear, a cut answer section is malformed`() {
         let message = plain([.address("api.example.com", first), .address("api.example.com", second)])
         let bytes = message.bytes

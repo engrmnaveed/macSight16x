@@ -194,6 +194,28 @@ struct DNSAnswerAliasTests {
         #expect(answer.recordsSkipped == 4)
     }
 
+    @Test func `a CNAME of another class is not followed, and is skipped by its stated length`() throws {
+        var other = Record.alias("www.example.com", to: "edge.example.net")
+        other.recordClass = 3
+        let message = Message(asking: "www.example.com", [
+            other,
+            .address("edge.example.net", first),
+            .address("www.example.com", second),
+        ])
+        let answer = try #require(readDNS(message.bytes).answer)
+
+        #expect(answer.addressList == [second])
+        #expect(answer.aliasLinks == 0)
+        #expect(answer.recordsSkipped == 2)
+        #expect(answer.unusableNames == 0)
+
+        // Its data is not read at all, so data that is no name is not an error.
+        var noName = Record(owner: .text("www.example.com"), type: Message.typeCNAME, data: [0xFF, 0xFF, 0xFF])
+        noName.recordClass = 255
+        let skipped = Message(asking: "www.example.com", [noName, .address("www.example.com", second)])
+        #expect(readDNS(skipped.bytes).answer?.addressList == [second])
+    }
+
     @Test func `the time to live through links is the smallest on the way`() throws {
         let message = Message(asking: "www.example.com", [
             .alias("www.example.com", to: "edge.example.net", ttl: 30),

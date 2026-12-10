@@ -147,6 +147,24 @@ struct TLSClientHelloSummaryTests {
         #expect(summary.applicationProtocolsNotKept == 5)
     }
 
+    @Test func `a protocol name is kept only if every byte is 0x21 to 0x7E, so not the space or DEL`() throws {
+        var printable = 0
+        for value in 0 ... 255 {
+            let byte = UInt8(value)
+            let names: [[UInt8]] = [[UInt8(ascii: "h"), byte]]
+            let summary = try #require(readHello(hello(replacing: 16, with: .protocolList(names)).bytes).summary)
+            if (0x21 ... 0x7E).contains(value) {
+                printable += 1
+                #expect(summary.protocolTexts == ["h" + String(UnicodeScalar(byte))], "byte \(byte)")
+                #expect(summary.applicationProtocolsNotKept == 0, "byte \(byte)")
+            } else {
+                #expect(summary.protocolTexts.isEmpty, "byte \(byte)")
+                #expect(summary.applicationProtocolsNotKept == 1, "byte \(byte)")
+            }
+        }
+        #expect(printable == 94)
+    }
+
     @Test(arguments: [
         ([0x2A2A, 0x0304, 0x0303], TLSProtocolVersion.tls13),
         ([0x0303, 0x0302], .tls12),

@@ -190,9 +190,9 @@ There is no fuzzing toolchain, and none is added (`security-privacy.md` §5 item
 
 ### 6.5 Breaking each check
 
-Each check in the two parsers was broken once, in a copy, and the tests run: 100 changes in all, by a script kept out of the repository. The first run found checks no test caught; each got a test, or was removed where it could never fail, and is listed here as it stands now.
+Each check in the two parsers was broken once, in a copy, and the tests run: 106 changes in all, by a script kept out of the repository. The first run found checks no test caught; each got a test, or was removed where it could never fail, and is listed here as it stands now. A review then broke six parts of checks that the first run had broken only as a whole, and found six no test caught: the last letter of each case, one byte in the printable range, one part of the truncation rule, one part of the class rule and one bound of a jump. Each got a test, seen failing against its change.
 
-- **90 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
+- **96 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
 - **3 could never fail**, so the check was removed: the "usable owner" tests on addresses and on links (a name in the chain is always usable, so an owner equal to one is too), and a cap on where a record starts before the hello's length is known (the length is known within four bytes, and from then on every record is held to the limit).
 - **7 change no answer.** Four are backed by a later check that gives the same answer, and are kept because they say what is meant; one only saves work; two are the limit on addresses, which no message can reach since 64 records are read and each address is a record.
 
@@ -205,6 +205,8 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 100
 | Skipping bytes: what is left not checked | every TLS length field set to 0, 1, its largest value or one past what is left reads safely |
 | Letters not lowercased | the asked name is given in lowercase; the same CNAME record twice is one link |
 | Underscore refused | underscores and hyphens are part of a usable name; a name of letters, digits, hyphens, underscores and dots between labels is given |
+| Capital Z not lowercased | every byte in a DNS label is kept, lowercased, or makes the name unusable; every byte in a server name follows the same rule, and the dot separates labels |
+| Small z refused | every byte in a DNS label is kept, lowercased, or makes the name unusable; every byte in a server name follows the same rule, and the dot separates labels |
 | `*` accepted | a name with any other byte, an empty label or past DNS's lengths is counted, never given; an asked name with any other byte is not used |
 | Name over 253 bytes accepted | a name with any other byte, an empty label or past DNS's lengths is counted, never given |
 | Empty label accepted | a name with any other byte, an empty label or past DNS's lengths is counted, never given |
@@ -222,6 +224,7 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 100
 | Name's end set one byte early after a pointer | labels that end in a pointer join the name pointed to; two pointers that point at each other are malformed |
 | Labels a pointer leads to may run to the message's end | a pointer to labels that run into the name that points to them is malformed |
 | Such labels reported as the field's error | a pointer to labels that run into the name that points to them is malformed |
+| Labels after a jump held to the pointer's place, not to the start of the labels it ends | labels a pointer leads to may not run into the labels that point to them, even to a zero byte there |
 | Start of each run not moved on a jump | a pointer back to the labels it ends, after a first jump, is malformed |
 | Name of 256 bytes accepted | a name of 255 bytes on the wire is read, and one of 256 is malformed |
 | DNS label bytes not held to the name rule | an asked name with any other byte is not used; a CNAME target that breaks the name rule ends the chain and is counted |
@@ -237,9 +240,11 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 100
 | Asked name that breaks the rule used | the root as the asked name is not used; an asked name with any other byte is not used |
 | More than 64 records read | the record after the first 64 is not examined, and the limit is flagged |
 | Cut answer section accepted without the truncation bit | every DNS length field set to 0, 1, its largest value or one past what is left reads safely; with the truncation bit clear, a cut answer section is malformed |
+| Truncation bit forgives every error, not only a cut | with the truncation bit set, only a cut is forgiven, and any other error is still an error |
 | Record limit not flagged | the record after the first 64 is not examined, and the limit is flagged |
 | Time to live with its top bit kept | a time to live with its top bit set counts as zero; random and changed DNS messages never trap, read the same twice and give only usable names |
 | Records of another class used | an address of the wrong length in another class is skipped; a record of another class or type is skipped by its stated length |
+| CNAME of another class followed | a CNAME of another class is not followed, and is skipped by its stated length |
 | Address data of any length accepted | an address of the wrong length is malformed |
 | CNAME name shorter than its data accepted | a CNAME whose name does not fill its data is malformed |
 | CNAME name read past its data before the check | Survived. Equivalent: the check that the name ends where its data ends gives the same answer |
@@ -287,6 +292,7 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 100
 | Empty protocol name accepted | the ALPN extension is a list of non-empty names that fills it |
 | Ninth protocol name kept | printable protocol names are kept, at most eight, and the rest counted |
 | Protocol name with a space kept | printable protocol names are kept, at most eight, and the rest counted; random and changed hellos never trap, read the same twice, and a definite answer never changes |
+| Protocol name with DEL (0x7F) kept | a protocol name is kept only if every byte is 0x21 to 0x7E, so not the space or DEL |
 | Versions list over 254 bytes accepted | Survived. Equivalent: a one-byte length over 254 is 255, which is odd and refused |
 | Odd versions list length accepted | Survived. Equivalent: the two-byte reads that follow fail on an odd length |
 | Empty versions list accepted | the supported versions extension is a list of two-byte versions that fills it |
