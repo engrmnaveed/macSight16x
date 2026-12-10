@@ -4,75 +4,23 @@ import SightCore
 
 /// The rules for each kind of text in a registry file. Every rule reads bytes or scalars; none builds a pattern.
 enum RegistryText {
-    /// The placeholder for a value not yet read from a real installation.
-    static let placeholder = Array("VERIFY".utf8)
-
-    /// Whether the text contains the placeholder, byte for byte.
+    /// Whether the text contains the placeholder `VERIFY`, byte for byte: the rule every kind of data file shares
+    /// (`DataFileText.hasPlaceholder` in SightCore).
     static func hasPlaceholder(_ text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        guard bytes.count >= placeholder.count else { return false }
-        for start in 0 ... bytes.count - placeholder.count
-            where bytes[start ..< start + placeholder.count].elementsEqual(placeholder)
-        {
-            return true
-        }
-        return false
+        DataFileText.hasPlaceholder(text)
     }
 
-    /// An agent key: 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`.
+    /// An agent key: 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`. The rule for keys every kind of data file
+    /// shares (`DataFileText.isKey` in SightCore), with the registry's length.
     static func isKey(_ text: String) -> Bool {
-        (1 ... RegistryLimits.keyBytes).contains(text.utf8.count)
-            && text.utf8.allSatisfy { isLowerLetter($0) || isDigit($0) || $0 == hyphen }
+        DataFileText.isKey(text, maximumBytes: RegistryLimits.keyBytes)
     }
 
-    /// A name or vendor: 1 to 64 UTF-8 bytes that a reader sees as written. Refused are a space at either end, a
-    /// combining mark at the start (it would attach to whatever is drawn before the name) and any character that
-    /// may be drawn as nothing or as something else:
-    ///
-    /// - control, format (direction marks and overrides, joiners), line and paragraph separator and private-use
-    ///   characters (a font may draw one as anything, such as a company's logo), and noncharacters;
-    /// - default-ignorable characters: the ones Unicode says a renderer may leave out, such as the Hangul fillers,
-    ///   the variation selectors and the combining grapheme joiner. Some are letters or marks, not format
-    ///   characters, so the category alone does not catch them;
-    /// - any character newer than `newestUnicode`, or not assigned at all: one with no Unicode age.
-    ///
-    /// That is a list of kinds of character, not a promise that no name is drawn blank: a few assigned characters
-    /// draw as blank (the Braille blank, U+2800) and are not on it. A reviewer reads every name.
+    /// A name or vendor: 1 to 64 UTF-8 bytes that a reader sees as written, by the rule for text shown to people that
+    /// every kind of data file shares (`DataFileText.isDisplayText` in SightCore), with the registry's length. No
+    /// character newer than Unicode 15.0 (`DataFileText.newestUnicode`) is allowed.
     static func isDisplayText(_ text: String) -> Bool {
-        guard (1 ... RegistryLimits.displayBytes).contains(text.utf8.count),
-              let first = text.unicodeScalars.first, let last = text.unicodeScalars.last,
-              !first.properties.isWhitespace, !last.properties.isWhitespace, !isMark(first)
-        else { return false }
-        return text.unicodeScalars.allSatisfy(isShown)
-    }
-
-    /// Whether a scalar is a combining mark: nonspacing, spacing or enclosing.
-    private static func isMark(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.properties.generalCategory {
-        case .nonspacingMark, .spacingMark, .enclosingMark: true
-        default: false
-        }
-    }
-
-    /// The newest Unicode version a character in a name or vendor may come from.
-    ///
-    /// Whether a character is assigned depends on the Unicode tables of the system that reads the file: a character
-    /// newer than those tables has no age there. Refusing every character newer than one fixed version, no later than
-    /// the tables of the oldest macOS Sight runs on, makes a name mean the same on every supported system. macOS 26's
-    /// tables are at least 15.0 (**Verify** on the test Mac, actors-and-agents §3).
-    static let newestUnicode: Unicode.Version = (major: 15, minor: 0)
-
-    /// Whether a scalar may be part of a name: none of the kinds `isDisplayText` lists. A noncharacter has an age
-    /// (U+FFFF is from Unicode 1.1), so only its own test refuses it.
-    private static func isShown(_ scalar: Unicode.Scalar) -> Bool {
-        let properties = scalar.properties
-        guard let age = properties.age, (age.major, age.minor) <= (newestUnicode.major, newestUnicode.minor),
-              !properties.isDefaultIgnorableCodePoint, !properties.isNoncharacterCodePoint
-        else { return false }
-        switch properties.generalCategory {
-        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate: return false
-        default: return true
-        }
+        DataFileText.isDisplayText(text, maximumBytes: RegistryLimits.displayBytes)
     }
 
     /// A team identifier: exactly ten upper-case letters and digits, as Apple issues them.
