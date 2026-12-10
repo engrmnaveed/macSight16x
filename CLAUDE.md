@@ -89,7 +89,7 @@ Run `Scripts/check` before every pull request. If Xcode is not the selected tool
 11. **Watch software, never people.** Nothing that captures screen contents, keystrokes, messages or browsing history. No hidden mode.
 12. **No overclaiming.** Interface text and docs never say the product sees everything or makes abuse impossible, and never imitate a macOS system prompt.
 13. **The license is Apache-2.0.** Every source file starts with `// SPDX-License-Identifier: Apache-2.0`. `LICENSE` is the unmodified official text; never retype or edit it.
-14. **No GPL code, ever.** Do not copy, adapt or translate source from GPL-licensed projects, including LuLu, Flowlight and Wireshark. Work from documentation and observed behavior. Dependencies must be permissively licensed (MIT, BSD, ISC, Apache-2.0).
+14. **No GPL code, ever.** Do not copy, adapt or translate source from GPL-licensed projects, including LuLu, Flowlight and Wireshark. Work from documentation and observed behavior. Dependencies must be permissively licensed (MIT, BSD, ISC, Apache-2.0). The one exception is the unmodified public suffix list, a data file under MPL-2.0, bundled with its notice (`docs/decisions.md` #45).
 
 ## Human gates
 
