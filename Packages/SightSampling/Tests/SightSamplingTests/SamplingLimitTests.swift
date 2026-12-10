@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+import SightSampling
+import Testing
+
+/// Over the open-record limit a record waits, and is admitted at a later look, oldest first, with the admitting
+/// look's moment.
+struct SamplingLimitTests {
+    static func keys(_ count: Int, from pid: Int32 = 400) -> [ProcessKey] {
+        (0 ..< count).map { Fixture.key(pid + Int32($0), started: Int64(100 + $0)) }
+    }
+
+    @Test func `processes over the limit wait, and are counted as waiting at the latest look`() {
+        var run = Run(limit: 2)
+        let keys = Self.keys(4)
+        let outcome = run.look(0, Fixture.findings(keys.map { Fixture.facts($0) }))
+        #expect(outcome.processEvents.map(\.summary) == ["appeared 400", "appeared 401"])
+        #expect(outcome.counts?.processesOverLimit == 2)
+        #expect(run.state.processCapabilities(interval: .seconds(5)).processesOverLimit == .known(2))
+        #expect(run.state.processesWaiting.map(\.key) == Array(keys.suffix(2)))
+    }
+
+    @Test func `the room an exit frees is used at the next look, oldest first, stamped with that look's moment`() {
+        var run = Run(limit: 2)
+        let keys = Self.keys(4)
+        run.look(0, Fixture.findings(keys.map { Fixture.facts($0) }))
+        // One reported process exits; a newer process appears. Nothing is admitted in the look of the exit.
+        let newer = Fixture.key(500, started: 300)
+        let second = run.look(5, Fixture.findings([keys[1], keys[2], keys[3], newer].map { Fixture.facts($0) }))
+        #expect(second.processEvents.map(\.summary) == ["exited 400"])
+        #expect(second.counts?.processesOverLimit == 3)
+        // At the next look the oldest waiting process is admitted, first seen at 0, last seen at 10.
+        let third = run.look(10, Fixture.findings([keys[1], keys[2], keys[3], newer].map { Fixture.facts($0) }))
+        #expect(third.processEvents.map(\.summary) == ["appeared 402"])
+        guard case let .appeared(admitted) = third.processEvents.first else { return }
+        #expect(admitted.firstSeen == Fixture.at(0))
+        #expect(admitted.lastSeen == Fixture.at(10))
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `a record that ended while it waited is never reported`() {
+        var run = Run(limit: 1)
+        let keys = Self.keys(2)
+        run.look(0, Fixture.findings(keys.map { Fixture.facts($0) }))
+        // The waiting process exits, and later the reported one: nothing about the waiting one is ever sent.
+        run.look(5, Fixture.findings([Fixture.facts(keys[0])]))
+        run.look(10, Fixture.findings([]))
+        run.look(15, Fixture.findings([]))
+        #expect(!run.processEvents.contains { $0.summary.hasSuffix("401") })
+        #expect(run.state.processesWaiting.isEmpty)
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `a parent and its child seen together are admitted parent first`() {
+        var run = Run(limit: 1)
+        let parent = Fixture.key(600, started: 1)
+        let child = Fixture.key(599, started: 2)
+        run.look(0, Fixture.findings([Fixture.facts(child, parent: parent), Fixture.facts(parent)]))
+        #expect(run.processEvents.map(\.summary) == ["appeared 600"])
+    }
+
+    @Test func `connections over the limit wait, and are admitted at the next look after an end`() {
+        var run = Run(limit: 2)
+        let agent = Fixture.key(200, started: 20)
+        let three = (1 ... 3).map { Fixture.connected(
+            UInt64($0),
+            local: UInt16(50000 + $0),
+            to: Fixture.remote(UInt8($0))
+        ) }
+        let first = run.look(0, Fixture.findings([Fixture.facts(agent)], sockets: [agent: .complete(three)]))
+        #expect(first.connectionEvents.map(\.summary) == ["appeared 1", "appeared 2"])
+        #expect(first.counts?.connectionsOverLimit == 1)
+        #expect(run.state.connectionCapabilities(interval: .seconds(5)).connectionsOverLimit == .known(1))
+        let second = run.look(
+            5,
+            Fixture.findings([Fixture.facts(agent)], sockets: [agent: .complete(Array(three.dropFirst()))])
+        )
+        #expect(second.connectionEvents.map(\.summary) == ["ended 1"])
+        let third = run.look(
+            10,
+            Fixture.findings([Fixture.facts(agent)], sockets: [agent: .complete(Array(three.dropFirst()))])
+        )
+        #expect(third.connectionEvents.map(\.summary) == ["appeared 3"])
+        guard case let .appeared(admitted) = third.connectionEvents.first else { return }
+        #expect(admitted.firstSeen == Fixture.at(0))
+        #expect(admitted.lastSeen == Fixture.at(10))
+        #expect(run.state.connectionsWaiting.isEmpty)
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `at the stream's own limit, 8,190 processes are reported and the rest wait`() {
+        var run = Run()
+        let keys = Self.keys(ProviderStream.openRecordLimit + 10, from: 1000)
+        let outcome = run.look(0, LookFindings(
+            processes: Fixture.list(keys.map { Fixture.facts($0, owner: Fixture.other) }),
+            signing: [:],
+            sockets: [:]
+        ))
+        #expect(outcome.processEvents.count == 8190)
+        #expect(outcome.counts?.processesOverLimit == 10)
+        #expect(run.violations.isEmpty)
+    }
+}

@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// One look's process list, by pid: what the look can say about each process it knew before.
+struct ProcessCensus {
+    /// What a look can say about a process it knew before.
+    enum Status {
+        /// The look read it, with these facts.
+        case identified(ProcessFacts)
+        /// It is gone: its pid is not listed in a complete list, its pid went to another process, or it exited before
+        /// it could be read.
+        case gone
+        /// The look cannot tell: its pid is listed but could not be read, or the list stopped at its cap first.
+        case unread
+    }
+
+    /// The first reading of each pid, as listed.
+    private var byPID: [Int32: Result<ProcessFacts, ReadFailure>] = [:]
+
+    /// Every process the look identified, in the order listed, each pid once.
+    private(set) var identified: [ProcessFacts] = []
+
+    /// How many listed pids could not even be identified: refused or not supported.
+    private(set) var unidentified = 0
+
+    /// Whether the list holds every process.
+    let isComplete: Bool
+
+    init(_ list: ProcessList) {
+        isComplete = list.isComplete
+        for reading in list.processes where byPID[reading.pid] == nil {
+            byPID[reading.pid] = reading.facts
+            switch reading.facts {
+            case let .success(facts) where facts.key.pid != reading.pid:
+                // A reading whose key is not of the pid listed cannot be placed: it is not identified.
+                byPID[reading.pid] = .failure(.notSupported)
+                unidentified += 1
+            case let .success(facts):
+                identified.append(facts)
+            case .failure(.gone):
+                break
+            case .failure:
+                unidentified += 1
+            }
+        }
+    }
+
+    /// What this look says about a process known by its key.
+    func status(of key: ProcessKey) -> Status {
+        switch byPID[key.pid] {
+        case nil: isComplete ? .gone : .unread
+        case let .success(facts): facts.key == key ? .identified(facts) : .gone
+        case .failure(.gone): .gone
+        case .failure: .unread
+        }
+    }
+}

@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+
+/// The sampling provider's pass: what it knows after a look, and how the next look turns into the events of both
+/// streams (architecture §16.2).
+///
+/// Pure: given the state after the previous look, what the new look found, the look's moment and the causes the
+/// schedule saw, `look(at:causes:found:)` produces the look's process and connection events, the new state and the
+/// counts. It calls nothing and reads no clock. It keeps the stream contract:
+/// - every event of a look carries the look's one moment, the time the look began; a process's event comes before its
+///   descendants', exits included;
+/// - a process is identified by its `ProcessKey`, so a pid that went to a new process is the old key's exit and then
+///   the new key's report, in that order;
+/// - a record says only what a look saw: what a look could not read stays as it was, its facts ageing, and is ended
+///   only by a look that finds it, or its process, gone;
+/// - at most `SamplingConfiguration.openRecordLimit` records are open on each stream; a record over it waits, and is
+///   admitted at a later look, oldest first by first sighting, stamped with the admitting look's moment;
+/// - a connection's direction is inferred once, at first sight (`DirectionRule`);
+/// - the provider's own gaps follow `GapRules`, and no resync follows them.
+public struct SamplingState: Sendable, Equatable {
+    /// What the pass is set up with.
+    public let configuration: SamplingConfiguration
+
+    /// The process table the provider keeps from its own process stream: what the lineage resolver reads, and the
+    /// parent links the order of a look follows.
+    public private(set) var table: ProcessTableState
+
+    /// The moment of the last look that sent its events, capped or not. `nil` before the first.
+    public private(set) var lastCompletedLook: Date?
+
+    /// The counts of the last completed look, or `nil` before the first.
+    public private(set) var latestCounts: LookCounts?
+
+    /// The running processes the stream has reported, as they stand: `lastSeen` is the last look that saw each.
+    var running: [ProcessKey: ObservedProcess] = [:]
+    /// Running processes seen but not reported, waiting over the limit.
+    var waiting: [ProcessKey: ObservedProcess] = [:]
+    /// The open connections the stream has reported, as they stand.
+    var open: [ConnectionKey: OpenConnection] = [:]
+    /// Open connections seen but not reported, waiting over the limit.
+    var waitingConnections: [ConnectionKey: WaitingConnection] = [:]
+    var ids: ConnectionIDs
+    /// What went wrong since the last completed look that the next one must report, on each stream.
+    var pendingProcessCauses: SpanCauses = []
+    var pendingConnectionCauses: SpanCauses = []
+
+    /// A reported connection, with the order it was reported in.
+    struct OpenConnection: Sendable, Equatable {
+        var record: ObservedConnection
+        var sequence: UInt64
+    }
+
+    /// Makes the state of a provider that has not looked yet, keeping its processes in `table`.
+    public init(configuration: SamplingConfiguration, table: ProcessTableState = ProcessTableState()) {
+        self.configuration = configuration
+        self.table = table
+        ids = ConnectionIDs(base: configuration.connectionIDBase)
+    }
+
+    /// The running processes the stream has reported, as they stand, in order of pid and start time.
+    public var runningProcesses: [ObservedProcess] {
+        running.values.sorted(by: Self.processOrder)
+    }
+
+    /// The running processes waiting over the limit, not reported, in order of pid and start time.
+    public var processesWaiting: [ObservedProcess] {
+        waiting.values.sorted(by: Self.processOrder)
+    }
+
+    /// The open connections the stream has reported, as they stand, in the order they were reported.
+    public var openConnections: [ObservedConnection] {
+        open.values.sorted { $0.sequence < $1.sequence }.map(\.record)
+    }
+
+    /// The open connections waiting over the limit, not reported, in the order they would be admitted.
+    public var connectionsWaiting: [WaitingConnection] {
+        waitingConnections.values.sorted(by: Self.admissionOrder)
+    }
+
+    /// Turns one look into the events of both streams.
+    ///
+    /// `moment` is the look's one time, the moment it began, from `StreamTime`. `causes` is what the schedule saw go
+    /// wrong since the look before (`LookStart.causes`). A look whose process list failed sends nothing and does not
+    /// complete: the next completed look sends the gap, `sourceFailed`, from the last completed look to itself. A look
+    /// whose moment is not after the last completed look's is not a look of its own: it sends nothing, changes
+    /// nothing, and leaves its causes to the next, so the stream's times never go back and two looks never share a
+    /// moment.
+    public mutating func look(at moment: Date, causes: SpanCauses, found: LookFindings) -> LookOutcome {
+        if let lastCompletedLook, moment <= lastCompletedLook {
+            pendingProcessCauses.formUnion(causes)
+            pendingConnectionCauses.formUnion(causes)
+            return .notCompleted
+        }
+        guard case let .success(list) = found.processes else {
+            pendingProcessCauses.formUnion(causes.union(.sourceFailed))
+            pendingConnectionCauses.formUnion(causes.union(.sourceFailed))
+            return .notCompleted
+        }
+        let census = ProcessCensus(list)
+        let processGap = GapRules.gap(
+            lastCompletedLook: lastCompletedLook,
+            look: moment,
+            causes: pendingProcessCauses.union(causes)
+        )
+        let connectionGap = GapRules.gap(
+            lastCompletedLook: lastCompletedLook,
+            look: moment,
+            causes: pendingConnectionCauses.union(causes)
+        )
+        let processEvents = (processGap.map { [ProcessEvent.gap($0)] } ?? [])
+            + compareProcesses(census, signing: found.signing, at: moment)
+        var released: [ProcessKey] = []
+        for event in processEvents {
+            released += table.apply(event)
+        }
+        let connections = compareConnections(census, sockets: found.sockets, at: moment)
+        return LookOutcome(
+            processEvents: processEvents,
+            connectionEvents: (connectionGap.map { [ConnectionEvent.gap($0)] } ?? []) + connections.events,
+            isCompleted: true,
+            counts: complete(census, connections, at: moment),
+            released: released
+        )
+    }
+
+    /// Notes that the look at `moment` completed, and returns its counts.
+    private mutating func complete(
+        _ census: ProcessCensus,
+        _ connections: ConnectionLook,
+        at moment: Date
+    ) -> LookCounts {
+        let counts = LookCounts(
+            unreadableProcesses: connections.unreadable,
+            unidentifiedProcesses: UInt32(clamping: census.unidentified),
+            connectionsOverLimit: UInt32(clamping: waitingConnections.count),
+            processesOverLimit: UInt32(clamping: waiting.count),
+            processListHitCap: !census.isComplete,
+            socketsHitCap: connections.hitCap
+        )
+        lastCompletedLook = moment
+        latestCounts = counts
+        pendingProcessCauses = census.isComplete ? [] : .hitCap
+        pendingConnectionCauses = census.isComplete && !connections.hitCap ? [] : .hitCap
+        return counts
+    }
+}
+
+extension SamplingState {
+    /// Processes by pid, then start time.
+    static func processOrder(_ lhs: ObservedProcess, _ rhs: ObservedProcess) -> Bool {
+        keyOrder(lhs.key, rhs.key)
+    }
+
+    static func keyOrder(_ lhs: ProcessKey, _ rhs: ProcessKey) -> Bool {
+        (lhs.pid, lhs.startMicroseconds) < (rhs.pid, rhs.startMicroseconds)
+    }
+
+    /// The order waiting connections are admitted in: oldest first by first sighting, then by process and socket, so
+    /// that the choice does not depend on the order a reader listed them in.
+    static func admissionOrder(_ lhs: WaitingConnection, _ rhs: WaitingConnection) -> Bool {
+        if lhs.firstSeen != rhs.firstSeen {
+            return lhs.firstSeen < rhs.firstSeen
+        }
+        if lhs.process != rhs.process {
+            return keyOrder(lhs.process, rhs.process)
+        }
+        return SocketIdentity.precedes(lhs.socket, rhs.socket)
+    }
+}

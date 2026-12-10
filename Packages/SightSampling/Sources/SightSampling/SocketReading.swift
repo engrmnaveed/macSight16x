@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightNet
+
+/// The system's own handle for one socket, which tells two sockets with the same endpoints apart.
+///
+/// Kept in memory only, to identify a socket from one look to the next: never stored, sent or logged, and it prints
+/// as a placeholder.
+public struct SocketHandle: Sendable, Hashable, Comparable, CustomStringConvertible {
+    let value: UInt64
+
+    /// Wraps the handle the system reported.
+    public init(_ value: UInt64) {
+        self.value = value
+    }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.value < rhs.value
+    }
+
+    /// A fixed placeholder. The handle is never printed.
+    public var description: String {
+        "<socket handle>"
+    }
+}
+
+/// What a socket is doing, as far as the sampling provider needs to know.
+public enum SocketState: Sendable, Hashable {
+    /// Waiting for connections on its local endpoint.
+    case listening
+    /// Joined to another end: a TCP socket in any state from the first attempt to before it is closed, or a UDP
+    /// socket with a fixed peer. Only these are connections.
+    case connected(remote: Endpoint)
+    /// Anything else: an unconnected UDP socket, a closed one.
+    case other
+}
+
+/// One Internet socket a process holds, as one look read it.
+public struct SocketReading: Sendable, Hashable {
+    /// The system's handle for it.
+    public var handle: SocketHandle
+
+    /// The protocol it runs over.
+    public var transport: Transport
+
+    /// Its end on this Mac.
+    public var local: Endpoint
+
+    /// What it is doing.
+    public var state: SocketState
+
+    /// Makes a reading of one socket.
+    public init(handle: SocketHandle, transport: Transport, local: Endpoint, state: SocketState) {
+        self.handle = handle
+        self.transport = transport
+        self.local = local
+        self.state = state
+    }
+}
+
+/// What one look read of the sockets of one process.
+public enum SocketsReading: Sendable, Hashable {
+    /// Every socket the process holds.
+    case complete([SocketReading])
+    /// Those the reader read before it stopped at its cap: the process holds more.
+    case stoppedAtCap([SocketReading])
+    /// None, and why: refused, gone (the process exited before its sockets were read), or not supported.
+    case failed(ReadFailure)
+    /// The look stopped, at its cap, before it read this process.
+    case notRead
+}
