@@ -1,6 +1,6 @@
 # 16x Sight — backlog
 
-Work in order within a milestone. M0 to M2 are written as tickets. M3 to M6 are outlined and get the same treatment when the milestone before them is under way. As of December 2026, M0 has started and no ticket is complete.
+Work in order within a milestone. M0 to M2 are written as tickets. M3 to M6 are outlined and get the same treatment when the milestone before them is under way. As of 10 December 2026, M1 is well under way and M2 has started; each ticket carries its own state, and `../HANDOFF.md` §3 has the summary.
 
 Each ticket: what to build, **Refs** (requirements, artboards, docs), and **Done when** (checks that must pass). "Test Mac" means the dedicated machine or VM, never the development machine.
 
@@ -172,7 +172,7 @@ From the lineage resolver (M2-04, `../decisions.md` #39): the memory's capacity 
 **M2-02 XPC and health.** `FilterControl` and `FilterEvents` with peer validation, versioned payloads, batching, the bounded journal, health pings.
 Refs: architecture §5.3, §9; security-privacy §5.4. Done when: an unsigned client is refused; killing the app and restarting it loses no events below the journal bound.
 
-**M2-03 Probe tool and fingerprints.** `Scripts/probe` prints path, signature, arguments and parent chain for running processes. Use it on real installs to fill `agents.json` for the launch list.
+**M2-03 Probe tool and fingerprints.** `Scripts/probe` prints path, signature and parent chain for the processes it is pointed at. It never reads arguments or the environment (hard rule 5). Use it on real installs to fill `agents.json` for the launch list.
 Refs: actors-and-agents §3. Done when: no `VERIFY` remains for agents installed on the team's machines; the rest are marked unverified and excluded from the shipped file. Human gate.
 
 **M2-04 Lineage resolver.** Process identity, bounded ancestor walk, sticky attribution, fallbacks. Pure given a snapshot.
