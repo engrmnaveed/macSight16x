@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightCore
 @testable import SightPolicy
 import Testing
@@ -54,6 +55,15 @@ struct ObservedNameTests {
         let long = String(repeating: "a.", count: 2048) + "code.example"
         let observed = ObservedString(long)
         #expect(observed.isTruncated)
+        #expect(ObservedName(observed) == nil)
+    }
+
+    @Test func `a short name from a record that says it was cut is no name`() throws {
+        // A record decoded from storage or from another process carries its own mark.
+        let json = Data(#"{"text":"code.example","truncated":true}"#.utf8)
+        let observed = try JSONDecoder().decode(ObservedString.self, from: json)
+        #expect(observed.isTruncated)
+        #expect(observed.untrusted == "code.example")
         #expect(ObservedName(observed) == nil)
     }
 

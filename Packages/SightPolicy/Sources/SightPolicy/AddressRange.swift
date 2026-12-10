@@ -68,9 +68,10 @@ public struct AddressRange: Sendable, Hashable, Codable {
     }
 
     /// Whether the block holds an address: the families are equal and the first `length` bits are equal.
-    func contains(_: PolicyAddress) -> Bool {
-        // Written test-first: the comparison arrives in the next commit.
-        false
+    func contains(_ address: PolicyAddress) -> Bool {
+        address.family == family
+            && address.high & Self.highMask(family, length) == prefix.high
+            && address.low & Self.lowMask(family, length) == prefix.low
     }
 
     /// The bits of the high word a block of this length fixes.
