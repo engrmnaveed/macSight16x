@@ -121,7 +121,7 @@ struct HistoryReviewTests {
         let history = Fix.history(range, now: 600, stored: .readFailed, tail: tail)
         #expect(history.note.missingHistory == MissingHistory(reason: .notRead, shown: .since(Fix.at(0))))
         #expect(Fix.words(history, now: 600).caption
-            == "Sight couldn't read its history, so this chart shows only what Sight has read since 10:00\u{202F}AM.")
+            == "Sight couldn't read its history, so this chart shows only what it has read since 10:00\u{202F}AM.")
     }
 
     @Test func `missing history says the last hour only when the sampler holds it, and when nothing is read`() {
@@ -185,7 +185,7 @@ struct HistoryReviewTests {
         ))
         let history = Fix.history(.lastHour, now: 140, stored: .notRead, tail: tail)
         #expect(Fix.breaks(history) == [[60, 61]])
-        #expect(Fix.words(history, now: 140).spoken == "No readings for less than a minute at 10:01\u{202F}AM.")
+        #expect(Fix.words(history, now: 140).spoken == "No readings for 1 second at 10:01\u{202F}AM.")
         #expect(Fix.lines(history, .lastHour, now: Fix.at(140)).map(\.first) == [0, 61])
     }
 

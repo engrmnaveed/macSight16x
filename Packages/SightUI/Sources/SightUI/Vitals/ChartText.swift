@@ -115,10 +115,10 @@ enum ChartText {
     )
 
     /// No history, and the sampler has read less than the last hour: "Sight couldn't open its history, so this chart
-    /// shows only what Sight has read since 10:03 AM."
+    /// shows only what it has read since 10:03 AM." Sight is named once in the sentence (ruling E5).
     static func historyNotOpen(since moment: String) -> String {
         String(
-            localized: "Sight couldn't open its history, so this chart shows only what Sight has read since \(moment).",
+            localized: "Sight couldn't open its history, so this chart shows only what it has read since \(moment).",
             bundle: .module,
             comment: "Caption under a chart when the history of vitals could not be opened. The argument is a time."
         )
@@ -127,7 +127,7 @@ enum ChartText {
     /// A failed read of history, and the sampler has read less than the last hour.
     static func historyNotRead(since moment: String) -> String {
         String(
-            localized: "Sight couldn't read its history, so this chart shows only what Sight has read since \(moment).",
+            localized: "Sight couldn't read its history, so this chart shows only what it has read since \(moment).",
             bundle: .module,
             comment: "Caption under a chart when reading the history of vitals failed. The argument is a time."
         )
@@ -170,12 +170,13 @@ enum ChartText {
         )
     }
 
-    /// VoiceOver: a break too short for its two times to differ: "No readings for less than a minute at 6:51 PM."
-    static func noReadingsBriefly(at moment: String) -> String {
+    /// VoiceOver: a break shorter than a minute, or one whose two times read the same across a change of clock, said
+    /// with its length: "No readings for 12 seconds at 6:51 PM."
+    static func noReadings(for duration: String, at moment: String) -> String {
         String(
-            localized: "No readings for less than a minute at \(moment).",
+            localized: "No readings for \(duration) at \(moment).",
             bundle: .module,
-            comment: "VoiceOver: a break in a chart's line that began and ended within one minute. Formatted time."
+            comment: "VoiceOver: a short break in a chart's line. The arguments are a formatted length and time."
         )
     }
 
