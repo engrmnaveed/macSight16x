@@ -17,11 +17,15 @@ How the interface in `Packages/SightUI` takes its data, the rules its views keep
 | `VitalReadout` | what is drawn, what VoiceOver says, the trend | derived, with the formatter |
 | `MeterPicture` | four row levels from 0 to 4; `cells(multiple:)` maps them to sixteen rectangles, apart from any drawing | M1-10 quantizes values into levels, with damping (spike S5 §6), and draws the menu bar from the same cells |
 | `GlanceStatus` | the status sentence and its optional second line, as text | composed outside `SightUI` (`SightExplain`, from the copy guide's §4 patterns); the previews pass the copy guide's samples |
-| `GlanceVitalsTile`, `GlanceVitalsModel` | the tiles, and "now" | the app picks the tiles: battery, or disk on a Mac without one. The disk tile takes free space in bytes and, for its line, free space as a share of the disk |
+| `GlanceVitalsTile`, `GlanceVitalsModel` | the tiles, and "now" | the app picks the tiles: battery, or disk on a Mac without one. The disk tile takes free space in bytes and, for its line, free space as a share of the disk; free is `disk.space.available`, the figure Finder shows (`vitals/disk.md` §3) |
+| `CPUDropdown`, `MemoryDropdown`, `MetricDropdown` | a dropdown's metrics, facts and top users, "now" and the span its chart shows (`DropdownSpan`, one hour for now) | the CPU and memory sources' metrics as `VitalMetric`; the core count, boot time and installed memory from their facts (`VitalsProvider.facts(_:)`); memory pressure as `MemoryPressureState`, not read yet until its first change (`vitals/memory.md` §3.3) |
+| `ProcessList` | the top five apps and lone processes, up to four processes under each, whose processes the list covers, how many could not be read or have no figure yet, and for CPU the share no listed process accounts for | the per-process sampler's snapshot, ranked by the app (`topGroups`); CPU in cores divided by the core count, so a figure is a share of the whole Mac's CPU |
 
 The model types are `Sendable`, `Codable` and `Hashable`. Decoding keeps the initializers' rules: points and gaps in time order, meter levels from 0 to 4, at most four tiles.
 
 "Now" is passed in, never read from a clock in a view, so a preview, a test or demo mode shows exactly one moment.
+
+`VitalUnit` has two units more for the dropdowns: memory in binary units (`memoryBytes`) and a load average (`load`).
 
 The previews' sample data (`GlanceSamples`) and the previews are compiled into debug builds only (`#if DEBUG`); nothing in `Scripts/check` builds the tests in release.
 
@@ -40,6 +44,8 @@ The previews' sample data (`GlanceSamples`) and the previews are compiled into d
 - **A number is never cut.** The widest text each tile can show (the largest value of every unit, both network lines, every word and label) is measured against the narrowest tile's 70 pt in a test, so a change of font, padding or wording fails there instead of showing an ellipsis. Rates in tiles take the compact form (copy guide §7).
 - **Numbers go through `SightFormatter`.** `byteRateQuantity`, `byteSizeQuantity` and `memorySizeQuantity` give the number and the unit apart, with the unit in words for VoiceOver, from the same code as the one-string forms, so the text is identical.
 - **Observed text** (a volume or interface name, later a process or host) is shown through `ObservedString.displayText` (in `SightCore`, so notifications use it too) and `Text(verbatim:)` only: never formatted into a string that is then interpreted, never used as a key, a path or a pattern (CLAUDE.md, hard rule 4). `displayText` turns line breaks and tabs into spaces, takes out other control characters and every default-ignorable code point (zero-width spaces, U+FEFF, fillers, tag characters, the direction marks, embeddings, overrides and isolates), and keeps everything else. A zero-width joiner or non-joiner stays only between two non-ASCII scalars that are not white space, so "Claude", a joiner, " Code" equals "Claude Code"; a variation selector stays only after a scalar it can vary. Taking out tag characters shows the three flags built from tag sequences as a plain black flag; that cost is accepted. When nothing is left but white space, default-ignorable code points and U+2800 (the blank Braille pattern), it gives `nil`, not words: `SightUI`'s `ObservedText` shows "No readable name", and a notification will say it in its own text.
+- **A chart's scale** (the dropdowns, M1-12) follows the same rule for a share, 0 to 100 percent, whatever the frame's axis shows. Another unit runs from zero to the highest point of its lines, at least the rate floor, rounded up to 1, 2 or 5 times a power of ten in the unit it is written in, so the top reads as a round number ("10" with "GB" in the title).
+- **A bar beside a figure** (the top users) is the figure's share of the Mac's own figure where one exists (CPU in use, memory in use), and VoiceOver says so ("22% of CPU in use"). A figure is never cut: its column is 48 pt at the least and widens for a longer one.
 - **Nothing animates.** Values and lines change in place, so Reduce Motion has nothing to turn off. A view that adds motion later checks `accessibilityReduceMotion` and cuts instead.
 
 ## 3. Accessibility
@@ -48,6 +54,7 @@ The previews' sample data (`GlanceSamples`) and the previews are compiled into d
 - A tile becomes a button only when it has somewhere to go (the dropdowns, M1-12), so no tile is a button that does nothing. The mode control and "Pause agents" (M3) are slots only: nothing that does nothing is visible in the M1 popover.
 - The Glance header reads as one heading: the sentence and its second line. The meter beside it is hidden from VoiceOver, because the sentence says what it shows.
 - The first-run block is a named region, "Network visibility", with its title as a heading.
+- A dropdown's header reads as one heading: the metric's name, then its value and second line. A chart is one element: its name and span ("CPU, last hour"), then each series' value and highest point. The per-core bars, the user and system bar and the bar of installed memory are one element each, with every part in words. A top user's row reads its name, then its figure and what its bar is a share of; its chevron is a button of its own ("Show the processes behind Xcode"). The bars beside a number are hidden, and "Not in this list" carries its explanation as a hint. The back button reads "Back" and answers Command-[.
 - Increase Contrast: colors follow the asset catalog, unlit meter cells included (40 percent); quiet buttons gain an outline and sparklines take `stroke-sparkline-contrast`. How each is tested: the outline and the stroke width through Sight's own switch (`sightIncreasedContrast`), which a test can set, by the fill tests (§5.1); the colors by `ColorSetTests`, which checks each color set's high-contrast variants against `tokens.json`, because the compiled catalog gives them only to an app running with the setting on.
 
 ## 4. Sizes that are not tokens
@@ -62,6 +69,8 @@ Colors, type, spacing, radius and strokes come from the generated tokens; `strok
 | Network rate lines 16, as one block | Follows from the strip: 8 + 12 + 2 + 32 + 2 + 12 + 8 = 76 |
 | Placeholder block 36 × 10 | F1's skeleton |
 | Meter at twice the bar glyph | `size-bar-glyph`'s parts (3, 1, 0.5) in `MeterPicture.BarGlyph` |
+
+The dropdowns (M1-12) take the header and footer from `GlanceLayout` and the rest from `DropdownLayout`, each with its source in the frames A7a and A7b: the 640 pt limit (A7, A4), the chart 72 with its 30 pt column of axis labels, the per-core bars 32 and at most 16 wide, a bar beside a figure 6 and the bar of installed memory 10, the top users' columns (20 icon, 64 bar, 48 figure), the pressure label's 64, a legend key's 14 × 2 line, and the dots of a third series (1 on, 3 off) and stripes of a third bar part (2 and 2). The second series' dash and the second bar part's stripes are the stroke tokens.
 
 The 1 pt hairline is `HairlineDivider.width`. Letter spacing on `stat` (−0.01 em in `sight.css`) is not in `tokens.json` and is not applied; SF Pro's own tracking for its size applies.
 
@@ -81,7 +90,9 @@ The same render is sampled where a probed part has a solid fill (`GlanceFillTest
 
 Each of these was checked to fail when the view changes: no dash, a 3 on 3 off dash, the standard width under Increase Contrast, no outline, a label in `ink-2`, a second line in `ink-3`.
 
-To add a screen: give its regions and key parts a probe name, write the numbers from the frame into a test, say in the test's comment where each comes from, and sample its fills.
+To add a screen: give its regions and key parts a probe name, write the numbers from the frame into a test, say in the test's comment where each comes from, and sample its fills. The dropdowns do so in `DropdownGeometryTests` and `DropdownFillTests`, with the helpers both fill tests share in `FillCheck`.
+
+**A region that scrolls draws nothing into an image.** `ImageRenderer` leaves a SwiftUI `ScrollView` empty on macOS, so the dropdowns' previews, frame checks and references set `dropdownHeightLimit` to infinity and draw the whole content. One geometry test keeps the limit and checks that a tall dropdown stops at 640 pt with its header and footer in place.
 
 ### 5.2 Pixels: a guard against change
 
@@ -104,7 +115,9 @@ To add a screen: give its regions and key parts a probe name, write the numbers 
 - **Perceptual hashes.** Blind to a one-pixel line or a wrong token.
 - **Masking text as blocks.** Adds a test-only path through every text view, and still moves when a font's advance widths change.
 
-## 6. Where the build departs from the frames (M1-11)
+## 6. Where the build departs from the frames
+
+### 6.1 Glance (M1-11)
 
 For design to look at and object to:
 
@@ -119,3 +132,20 @@ For design to look at and object to:
 - **The mode control and "Pause agents"** are M3's. The view has their places; M1 shows neither.
 - **A3's actors** are M2's. Until then the calm view has no middle region: header, strip and footer meet, with one line between each, and no empty band. A strip with fewer than four tiles gives them equal columns, with no empty one.
 - **The glass rim, its radius and shadow** belong to the popover window (M1-10). This view is the solid content inside it.
+
+### 6.2 Metric dropdowns (M1-12, first part: A7a, A7b)
+
+For design to look at and object to:
+
+- **Drawn by no frame: the swap in Glance.** A3 §2 says a tile opens its dropdown in place, with a back arrow; the A7 frames show the dropdowns under separate menu bar items (A2, later). In Glance the caller swaps the popover's content for the dropdown: a quiet back button with a left chevron leads the header, 8 pt in, and the title starts at 48; the dropdown's footer takes Glance's place. What Escape does belongs to the popover's window (M1-10).
+- **No footer yet.** "Open System" appears only once the System section exists (M1-13): nothing that does nothing is visible.
+- **No range switch.** The 24 h and 7 d ranges need the metrics store, which no view reads yet; the chart shows the last hour and its title says so. Without the switch the title row is 14 pt, not 34, so a dropdown is 18 pt shorter.
+- **The CPU chart runs to 100%**, not the frame's 60%: a share is drawn on a fixed scale (§2).
+- **Gaps snapped to the scale.** Under the chart's title 8, not 6; between the chart and its axis labels 4, not 6; between two cores' bars 2, not 3.
+- **The section label** ("Top users", the frame's `.lbl`, 11/14 semibold) is set in `caption`, the nearest type token, in `ink-3`.
+- **Chart strokes** are the sparkline's width (`stroke-sparkline`, 1.25; 1.75 with Increase Contrast), not the frame's 1.5, and the second series' dash is the stroke tokens' 3 on and 2 off, not the frame's 4 and 3.
+- **A7a.** The bars are in the kernel's order under one label, "Cores", with no grouping by kind and no per-kind figure. Each bar has its own piece of baseline, so a core with no reading leaves a gap instead of reading as zero. The second line is the core count, not the chip's name. Uptime reads "6 days", as every duration does, not "6 days 4 h".
+- **A7b.** The pressure has no bar. The bar of installed memory has app, wired and compressed and leaves the rest unfilled and unlabeled; it is not drawn at all when a part is unknown or the parts would not fit. The second line reads "15 GB used of 24 GB": a size of 10 GB or more has no decimal (copy guide §7).
+- **Top users** are by app, not by actor (M2), five of them, with an app's largest four processes and "N more". A row's icon is a neutral glyph, one for an app and one for a process outside an app: an app's own icon would mean opening a file at a path read from the system. Under the rows, "Covers" and "Could not be read", "Not measured yet" when some have no figure, and for CPU "Not in this list" (decision #33). Percentages have no decimals ("3%", "<1%"), where the frame's processes show "6.1%".
+- **Height.** Five rows, one of them open, and the rows that say what the list covers make A7a 669 pt drawn whole: past 640 the middle scrolls between the fixed header and footer, as A4 does.
+- **Light.** Only A7a has a light frame. A7b's light image follows A7a's light parts and the tokens.

@@ -84,7 +84,7 @@ Measured again when the reader moved into the framework (M1-20), with a third ru
 
 **Used** is `total − free`, in whole bytes. It is what is taken now: on APFS that includes the other volumes in the same container (the system volume, the data volume, the VM volume) and purgeable files. So `used + free = total` always holds. It is not the same as `df`'s "Used" column, which counts one volume's own blocks (§5.1). It is unknown when either figure is, or when `free` is more than `total`.
 
-**Free and available differ by purgeable space.** `free` is space that can be written this moment. `available` (the Finder figure) adds what the system would free when a person needs it: purgeable files, caches it can rebuild, and local snapshots. On the measured Mac it was 12.5 GB more than `free` (§5.1). A screen that says "free" should say which one it shows.
+**Free and available differ by purgeable space.** `free` is space that can be written this moment. `available` (the Finder figure) adds what the system would free when a person needs it: purgeable files, caches it can rebuild, and local snapshots. On the measured Mac it was 12.5 GB more than `free` (§5.1). A screen that says "free" should say which one it shows. **The screens show `available`** (lead's ruling on M1-12): the Glance disk tile and the disk dropdown say "free" for the Finder figure, since Finder is what a person checks it against.
 
 ## 4. Drive activity
 
