@@ -208,12 +208,21 @@ struct SessionIdentityTests {
         #expect(fixture.memory.session(of: oldChild) != nil)
 
         let oldAgain = Fixture.resolver.resolve(oldChild, in: fixture.tree.snapshot, memory: &fixture.memory)
+        let innerAgain = Fixture.resolver.resolve(fixture.inner, in: fixture.tree.snapshot, memory: &fixture.memory)
         let newChild = fixture.tree.add(703, at: 60, parent: fixture.inner, .curl)
         let newAnswer = Fixture.resolver.resolve(newChild, in: fixture.tree.snapshot, memory: &fixture.memory)
 
+        #expect(innerAgain.session == oldAnswer.session)
+        #expect(innerAgain.enclosing == Fixture.inside(Fixture.root(fixture.agent)))
+        #expect(oldAgain.enclosing == innerAgain.enclosing)
+        // A member that joins after the drop may have been in a session the memory dropped (ruling J1): it names
+        // the same sessions, and says the chain may be incomplete.
         #expect(newAnswer.session == oldAnswer.session)
-        #expect(newAnswer.enclosing == Fixture.inside(Fixture.root(fixture.agent)))
-        #expect(oldAgain.enclosing == newAnswer.enclosing)
+        #expect(newAnswer.enclosing == SessionChain(
+            sessions: [Fixture.root(fixture.agent)],
+            leftOut: 0,
+            isComplete: false
+        ))
     }
 
     @Test func `once the memory has dropped anything, a session that seems to be inside none says it is not known`() {

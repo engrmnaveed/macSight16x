@@ -20,7 +20,8 @@ import SightCore
 ///
 /// It never claims what it could not have seen. It records when it `began`: a process that started no later than
 /// that may have run another agent in its place before the memory saw it, so a chain built for a session it is
-/// root of says it may be incomplete.
+/// root of says it may be incomplete. And once it may have lost sessions, a process it first remembers in another
+/// process's session may have been in one it dropped, so while the process stays there its chain says the same.
 ///
 /// The capacity is the owner's choice. A process still running can be dropped, and then read `incomplete`
 /// or lose its session, unless the owner forgets each process once nothing will ask about it again and the
@@ -77,6 +78,9 @@ public struct AttributionMemory: Sendable {
         /// The first of the sessions this process was root of whose chains are kept for it. The others follow
         /// through `HeldChain.nextOfRoot`.
         var rootOf: SessionRoot?
+        /// Whether the memory may already have lost sessions when it first remembered the process: the process may
+        /// have been in a session the memory dropped.
+        var rememberedAfterLoss: Bool
     }
 
     /// A session's chain, how many remembered processes are in that session, and whether it is kept for its
@@ -184,17 +188,19 @@ public struct AttributionMemory: Sendable {
             touch(slot)
             return
         }
+        // Read before any drop this entry causes: only a loss before the process was first remembered counts.
+        let afterLoss = mayHaveLostSessions
         let slot: Int
         if slots.count < capacity {
             slot = slots.count
-            slots.append(Slot(key: key, root: root, older: Self.none, newer: Self.none))
+            slots.append(Slot(key: key, root: root, older: Self.none, newer: Self.none, rememberedAfterLoss: afterLoss))
         } else {
             slot = oldest
             unlink(slot)
             slotOf[slots[slot].key] = nil
             releaseKeptForRoot(slot)
             release(slots[slot].root)
-            slots[slot] = Slot(key: key, root: root, older: Self.none, newer: Self.none)
+            slots[slot] = Slot(key: key, root: root, older: Self.none, newer: Self.none, rememberedAfterLoss: afterLoss)
             evictions += 1
         }
         hold(root, chain: chain, keptBy: root.process == key ? slot : nil)
@@ -208,6 +214,23 @@ extension AttributionMemory {
     /// place before the memory saw it.
     func mayHaveMissedEarlierSessions(of process: ProcessKey) -> Bool {
         process.startMicroseconds <= beganMicroseconds
+    }
+
+    /// The chain of the session remembered for a process, as that process's answer gives it.
+    ///
+    /// A process is first remembered in another process's session only when it joined that session with nothing
+    /// remembered for it. If the memory may already have lost sessions then, the process may have been in one it
+    /// dropped, so while the process is in that session, the chain says it may be incomplete. A session the process
+    /// is root of has a chain of its own.
+    func chain(of session: SessionRoot, rememberedFor process: ProcessKey) -> SessionChain {
+        var held = chain(of: session) ?? .notKnown
+        // No entry is marked until the memory may have lost sessions, so until then the lookup is skipped.
+        if session.process != process, mayHaveLostSessions, let slot = slotOf[process],
+           slots[slot].rememberedAfterLoss
+        {
+            held.isComplete = false
+        }
+        return held
     }
 
     /// A moment in whole microseconds since 1970, rounded up. A moment that is not a number counts as the latest

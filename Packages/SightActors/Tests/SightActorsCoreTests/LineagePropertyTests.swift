@@ -179,11 +179,18 @@ struct History {
             held = [:]
         }
         if let root = answer.session, let chain = answer.enclosing {
-            if let before = held[root], before != chain {
+            // Once the memory may have lost sessions, a member may have joined the session with nothing remembered
+            // for it, and then says the chain may be incomplete (ruling J1); none says it is complete where the
+            // session's chain does not.
+            let mayBeMarked = answer.process != root.process && memory.mayHaveLostSessions
+            if let before = held[root],
+               before.sessions != chain.sessions || before.leftOut != chain.leftOut
+               || (mayBeMarked ? chain.isComplete && !before.isComplete : chain.isComplete != before.isComplete)
+            {
                 chainChanges.append("seed \(seed): the chain of \(root.process.pid) changed while its entry was held")
             }
             forgetUnheld()
-            if memory.session(of: root.process) == root {
+            if memory.session(of: root.process) == root, !mayBeMarked || chain.isComplete {
                 held[root] = chain
             }
         } else {

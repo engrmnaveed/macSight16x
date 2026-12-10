@@ -51,11 +51,15 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
         let responsible = responsibleProcess(of: record, after: walk, in: table)
         if let responsible {
             let hop = self.walk(from: responsible.record, linkLimit: responsible.linkLimit, in: table, memory: &memory)
-            if let found = settle(hop, memory: &memory) {
+            if var found = settle(hop, memory: &memory) {
                 // Not remembered for this process: what the system holds responsible is not a parent link.
                 let link = found.link == .remembered
                     ? AttributionLink.remembered
                     : .responsibleProcess(responsible.key)
+                if memory.mayHaveLostSessions {
+                    // Nothing is remembered for this process, so it may have been in a session the memory dropped.
+                    found.chain.isComplete = false
+                }
                 return Attribution(
                     process: key,
                     actor: .session(found.root),
@@ -88,7 +92,7 @@ extension LineageResolver {
         return Attribution(
             process: key,
             actor: .session(kept),
-            enclosing: memory.chain(of: kept) ?? .notKnown,
+            enclosing: memory.chain(of: kept, rememberedFor: key),
             link: .remembered,
             walkEnd: .notInTable,
             responsibility: unread
@@ -198,12 +202,13 @@ extension LineageResolver {
     /// A process that runs an agent keeps a remembered session of that agent; if nothing is remembered for it,
     /// joins its parent's session of that agent; or else starts its own. So a process with a session of its own
     /// never joins another by `exec`. A new session carries the session the process was in, else its parent's,
-    /// as the one it was started inside, or none if the walk reached `launchd` with neither. Once the memory may
-    /// have lost sessions, a chain built afresh lists what is left and says it may be incomplete. Any other
-    /// process keeps what was remembered for it, or joins its parent's session. So only a process's own `exec`
-    /// into another agent moves it into a new session, and that session still carries the one it left, even
-    /// when the process was that session's root. A root that comes back to an agent it ran before is that
-    /// session again, with the chain it had.
+    /// as the one it was started inside, or none if the walk reached `launchd` with neither. Any other process
+    /// keeps what was remembered for it, or joins its parent's session. So only a process's own `exec` into
+    /// another agent moves it into a new session, and that session still carries the one it left, even when the
+    /// process was that session's root. A root that comes back to an agent it ran before is that session again,
+    /// with the chain it had. Once the memory may have lost sessions, a chain built afresh lists what is left and
+    /// says it may be incomplete; and a process that joins its parent's session with nothing remembered for it
+    /// may have been in a session the memory dropped, so its chain says so too, for as long as it stays there.
     static func decide(
         _ place: Place,
         above: FoundSession?,
@@ -214,7 +219,16 @@ extension LineageResolver {
         let kept = place.kept
         let reachedLaunchd = walkEnd == .launchd
         func keeping(_ kept: SessionRoot, _ link: AttributionLink) -> FoundSession {
-            FoundSession(root: kept, link: link, chain: memory.chain(of: kept) ?? .notKnown)
+            FoundSession(root: kept, link: link, chain: memory.chain(of: kept, rememberedFor: key))
+        }
+        // A process joins its parent's session only when nothing is remembered for it.
+        func joining(_ above: FoundSession) -> FoundSession {
+            var chain = above.chain
+            if memory.mayHaveLostSessions {
+                // It may have been in a session the memory dropped, which the parent's session need not lie in.
+                chain.isComplete = false
+            }
+            return FoundSession(root: above.root, link: above.link.oneFurther, chain: chain)
         }
 
         if let match = place.match {
@@ -223,7 +237,7 @@ extension LineageResolver {
             }
             // Only a process in no session joins: one in a session would shed the sessions it was in.
             if kept == nil, let above, above.root.agent.hasSameBytes(as: match.agent) {
-                return FoundSession(root: above.root, link: above.link.oneFurther, chain: above.chain)
+                return joining(above)
             }
             let root = SessionRoot(process: key, agent: match.agent, rule: match.rule)
             let held = memory.chain(of: root)
@@ -251,7 +265,7 @@ extension LineageResolver {
             return keeping(kept, link(to: kept, under: above))
         }
         if let above {
-            return FoundSession(root: above.root, link: above.link.oneFurther, chain: above.chain)
+            return joining(above)
         }
         return nil
     }
