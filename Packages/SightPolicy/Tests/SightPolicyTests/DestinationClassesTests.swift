@@ -65,6 +65,13 @@ struct DestinationClassesTests {
                 Self.service("one", blocks: ["192.0.2.0/24", "::ffff:192.0.2.0/120"]),
             ])
         } == .destinationListedTwice)
+        // A service is refused on its own too, before any knowledge base holds it.
+        #expect(throws: CompileRefusal.destinationListedTwice) {
+            try Self.service("one", domains: ["a.example"], shared: ["a.example"])
+        }
+        #expect(throws: CompileRefusal.destinationListedTwice) {
+            try Self.service("one", blocks: ["192.0.2.0/24", "::ffff:192.0.2.0/120"])
+        }
         // Nested domains and blocks are fine: the longest match wins.
         #expect(Self.refusal { () throws(CompileRefusal) in
             try DestinationClasses(identity: .none, services: [
