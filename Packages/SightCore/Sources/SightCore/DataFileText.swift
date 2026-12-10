@@ -87,9 +87,20 @@ public enum DataFileText {
     /// tables are at least 15.0 (**Verify** on the test Mac, actors-and-agents §3).
     public static let newestUnicode: Unicode.Version = (major: 15, minor: 0)
 
-    /// Whether a scalar may be part of text shown to people: none of the kinds `isDisplayText` lists. A noncharacter
-    /// has an age (U+FFFF is from Unicode 1.1), so only its own test refuses it.
+    /// Whether a scalar may be part of text shown to people: none of the kinds `isDisplayText` lists.
+    ///
+    /// An ASCII scalar is answered without looking up its properties, which is most of the cost of reading a file's
+    /// names: every ASCII scalar is from Unicode 1.1 and is neither default-ignorable nor a noncharacter, the printable
+    /// ones (U+0020 to U+007E) are of shown categories, and the others are controls. A test holds the two answers equal
+    /// for every ASCII scalar.
     private static func isShown(_ scalar: Unicode.Scalar) -> Bool {
+        guard scalar.isASCII else { return isShownByProperties(scalar) }
+        return (0x20 ... 0x7E).contains(scalar.value)
+    }
+
+    /// Whether a scalar may be part of text shown to people, from its Unicode properties. A noncharacter has an age
+    /// (U+FFFF is from Unicode 1.1), so only its own test refuses it.
+    static func isShownByProperties(_ scalar: Unicode.Scalar) -> Bool {
         let properties = scalar.properties
         guard let age = properties.age, (age.major, age.minor) <= (newestUnicode.major, newestUnicode.minor),
               !properties.isDefaultIgnorableCodePoint, !properties.isNoncharacterCodePoint
