@@ -6,11 +6,14 @@ import SightCore
 import Synchronization
 
 /// System calls read from a script, for the reading rules. Each pid's records are given in the order the calls ask
-/// for them; the last one repeats, and a pid with none has no process. Every value is made up.
+/// for them, first records and rechecks alike; the last one repeats, and a pid with none has no process. A recheck
+/// gives the record's start time unless its pid is in `rechecksWithoutStart`, as for another account's process. Every
+/// value is made up.
 final class ScriptedProcessCalls: ProcessCalls {
     struct Script {
         var pids: Result<PIDList, ReadFailure> = .success(PIDList(pids: [], isComplete: true))
         var records: [Int32: [Result<KernelProcessRecord, ReadFailure>]] = [:]
+        var rechecksWithoutStart: Set<Int32> = []
         var paths: [Int32: Result<[UInt8], ReadFailure>] = [:]
         var folders: [Int32: Result<[UInt8], ReadFailure>] = [:]
         var children: [Int32: Result<[Int32], ReadFailure>] = [:]
@@ -19,8 +22,23 @@ final class ScriptedProcessCalls: ProcessCalls {
     private struct State {
         var script: Script
         var recordReads: [Int32: Int] = [:]
+        var firstRecords: [Int32: Int] = [:]
         var folderAsks: [Int32] = []
         var calls = 0
+
+        /// The next record of a pid in the script.
+        mutating func next(_ pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
+            calls += 1
+            guard let records = script.records[pid], let last = records.last else { return .failure(.gone) }
+            let index = recordReads[pid, default: 0]
+            recordReads[pid] = index + 1
+            return index < records.count ? records[index] : last
+        }
+    }
+
+    /// How many times each pid's first record, the one with the key, was read.
+    var keyReads: [Int32: Int] {
+        state.withLock { $0.firstRecords }
     }
 
     private let state: Mutex<State>
@@ -53,11 +71,23 @@ final class ScriptedProcessCalls: ProcessCalls {
 
     func record(of pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
         state.withLock { state in
-            state.calls += 1
-            guard let records = state.script.records[pid], let last = records.last else { return .failure(.gone) }
-            let index = state.recordReads[pid, default: 0]
-            state.recordReads[pid] = index + 1
-            return index < records.count ? records[index] : last
+            state.firstRecords[pid, default: 0] += 1
+            return state.next(pid)
+        }
+    }
+
+    func recheck(of pid: Int32) -> Result<ProcessRecheck, ReadFailure> {
+        state.withLock { state in
+            let withStart = !state.script.rechecksWithoutStart.contains(pid)
+            return state.next(pid).map { record in
+                ProcessRecheck(
+                    startMicroseconds: withStart ? record.key.startMicroseconds : nil,
+                    parentPID: record.parentPID,
+                    ownerUserID: record.ownerUserID,
+                    name: record.name,
+                    hasExited: record.hasExited
+                )
+            }
         }
     }
 

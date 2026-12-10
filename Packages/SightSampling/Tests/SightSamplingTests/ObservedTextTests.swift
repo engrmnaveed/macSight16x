@@ -27,10 +27,10 @@ struct ObservedTextTests {
     }
 
     @Test func `a short name cut by the kernel in the middle of a character keeps what came before`() {
-        // Fourteen letters, then the first two bytes of a three-byte character: 16 bytes, as the kernel cuts them.
-        let cut = Array("example-tool-x".utf8) + [0xE2, 0x82]
+        // Thirteen letters, then the first two bytes of a three-byte character: 15 bytes, as every call gives them.
+        let cut = Array("example-tools".utf8) + [0xE2, 0x82]
         #expect(cut.count == ObservedText.shortNameLimit)
-        #expect(ObservedText.name(cut) == .known(ObservedString("example-tool-x")))
+        #expect(ObservedText.name(cut) == .known(ObservedString("example-tools")))
     }
 
     @Test func `a short name shorter than the limit was not cut, so bytes that are not UTF-8 make it not known`() {

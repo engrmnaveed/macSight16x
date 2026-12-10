@@ -4,33 +4,64 @@ import SightCore
 
 /// The rules that make one reading of a process from the system's calls (architecture §16.9).
 ///
-/// Pure: it calls only what `Calls` gives it. One reading of a process reads its kernel record (key, parent's pid,
-/// owner, short name), its program's path, its working folder if it is the person's, its parent's record, and its own
-/// record again, in that order:
-/// - **Gone only when it has exited.** A process is gone when no process holds its pid, when its record says it has
+/// Pure: it calls only what `Calls` gives it. One reading of a process reads its kernel record with its key (pid and
+/// start time, parent's pid, owner, short name), its program's path, its working folder if it is the person's, its
+/// parent's key, and last a cheaper record of it again (`recheck`), in that order:
+/// - **Gone only when it has exited.** A process is gone when no process holds its pid, when a record says it has
 ///   exited (a zombie, or one working on exiting: every read of such a process says gone, whichever call disagrees),
-///   or when the second record names another process. A call other than the record that fails for a process still
-///   there leaves only that fact unknown.
-/// - **Refused only when its key could not be read.** A process whose record was refused, or was not supported, is
-///   not identified (`refused` or `notSupported`). A process whose key was read is identified, and each other fact it
-///   could not read is `notReported` in its facts: a process read in part is never refused as a whole.
+///   or when the second record gives another start time. A call other than the records that fails for a process
+///   still there leaves only that fact unknown.
+/// - **Refused only when its key could not be read.** A process whose first record was refused, or was not
+///   supported, is not identified (`refused` or `notSupported`). A process whose key was read is identified, and each
+///   other fact it could not read is `notReported` in its facts: a process read in part is never refused as a whole.
 /// - **The owner is read with the key**, in the same record, so a process identified always has a known owner.
-/// - **The parent's key is read in one step**: the parent's pid from the first record, that pid's record, then the
-///   parent's pid from the second record. If both name the same pid, the parent lived throughout and its key is the
-///   one read; otherwise, or if the parent had exited or could not be read, the parent is `notReported`. That rests on
-///   a process whose parent exits being given to pid 1 at once (actors-and-agents §2, **Verify**).
+/// - **The parent's key is read inside the span the child's two records bracket**: the parent's pid from the first
+///   record, the parent's key, then the parent's pid from the second record. If both name the same pid, the parent
+///   lived throughout and its key is the one read; otherwise, or if the parent had exited or could not be read, the
+///   parent is `notReported`. That rests on a process whose parent exits being given to pid 1 at once
+///   (actors-and-agents §2, **Verify**; seen in this package's live tests).
 /// - **A program replaced during the read** shows as a change of owner or short name between the two records: the
 ///   path and the working folder are then `notReported` for this look, since either program may be the one read.
+///
+/// A list reads each listed process's key once: all first records, highest pid first, then for each process its
+/// path, folder and second record. A parent usually has a lower pid than its child, so its first record was read
+/// after the child's and before the child's second: its key is taken from it. A parent read before its child, or
+/// not listed, has its key read again just before the child's second record.
+///
+/// The second record gives a start time only for the person's own processes. For another account's process, a pid
+/// handed to a new process between its two records would go unseen; that needs the pid to come round again within
+/// one read, which the kernel's way of handing out pids in turn makes out of reach (**Verify**).
 struct ProcessRead<Calls: ProcessCalls>: Sendable {
     let calls: Calls
 
     /// The account the person's processes run as. Only their working folder is read.
     let personUserID: UInt32
 
-    /// Every process the system lists, each read as `process(_:)` reads it, or why the list could not be read.
+    /// Every process the system lists, each read once, or why the list could not be read.
     func list() -> Result<ProcessList, ReadFailure> {
         calls.processIDs().map { listed in
-            ProcessList(processes: listed.pids.map(process), isComplete: listed.isComplete)
+            let order = Array(Set(listed.pids)).sorted(by: >)
+            var firsts: [Int32: (record: Result<KernelProcessRecord, ReadFailure>, turn: Int)] = [:]
+            for (turn, pid) in order.enumerated() {
+                firsts[pid] = (living(pid), turn)
+            }
+            var facts: [Int32: Result<ProcessFacts, ReadFailure>] = [:]
+            for pid in order {
+                guard let first = firsts[pid] else { continue }
+                facts[pid] = first.record.flatMap { record in
+                    self.facts(after: record) {
+                        // The parent's first record, if it was read after the child's; otherwise its key again now.
+                        if let parent = firsts[record.parentPID], parent.turn > first.turn {
+                            return try? parent.record.get().key
+                        }
+                        return parentKey(of: record)
+                    }
+                }
+            }
+            return ProcessList(
+                processes: listed.pids.map { ProcessReading(pid: $0, facts: facts[$0] ?? .failure(.gone)) },
+                isComplete: listed.isComplete
+            )
         }
     }
 
@@ -41,34 +72,7 @@ struct ProcessRead<Calls: ProcessCalls>: Sendable {
 
     /// The facts of the process on `pid`, or why not even its key could be read.
     func facts(of pid: Int32) -> Result<ProcessFacts, ReadFailure> {
-        let first: KernelProcessRecord
-        switch living(pid) {
-        case let .success(record): first = record
-        case let .failure(failure): return .failure(failure)
-        }
-        let path = decodedPath(of: pid)
-        let folder = first.ownerUserID == personUserID ? workingDirectory(of: pid) : .unknown(.notCovered)
-        let parent = parentKey(of: first)
-        let second: KernelProcessRecord
-        switch living(pid) {
-        case let .success(record): second = record
-        case let .failure(failure): return .failure(failure)
-        }
-        guard second.key == first.key else { return .failure(.gone) }
-        let replaced = second.ownerUserID != first.ownerUserID || second.name != first.name
-        let parentFact: Observed<ProcessKey> = if let parent, second.parentPID == first.parentPID {
-            .known(parent)
-        } else {
-            .unknown(.notReported)
-        }
-        return .success(ProcessFacts(
-            key: first.key,
-            parent: parentFact,
-            ownerUserID: .known(second.ownerUserID),
-            executablePath: replaced ? .unknown(.notReported) : (try? path.get()) ?? .unknown(.notReported),
-            name: ObservedText.name(second.name),
-            workingDirectory: replaced ? .unknown(.notReported) : folder
-        ))
+        living(pid).flatMap { first in facts(after: first) { parentKey(of: first) } }
     }
 
     /// The pids of this very process's children, or why they could not be listed: `gone` when the pid no longer
@@ -91,6 +95,40 @@ struct ProcessRead<Calls: ProcessCalls>: Sendable {
 }
 
 extension ProcessRead {
+    /// The rest of a reading, after the first record: the path, the folder, the parent's key (`parent`, read between
+    /// the two records), and the second record.
+    func facts(after first: KernelProcessRecord, parent: () -> ProcessKey?) -> Result<ProcessFacts, ReadFailure> {
+        let pid = first.key.pid
+        let path = decodedPath(of: pid)
+        let folder = first.ownerUserID == personUserID ? workingDirectory(of: pid) : .unknown(.notCovered)
+        let parentKey = first.parentPID >= 0 && first.parentPID != pid ? parent() : nil
+        let second: ProcessRecheck
+        switch calls.recheck(of: pid) {
+        case let .success(record) where !record.hasExited: second = record
+        case .success: return .failure(.gone)
+        case let .failure(failure): return .failure(failure)
+        }
+        if let start = second.startMicroseconds, start != first.key.startMicroseconds {
+            return .failure(.gone)
+        }
+        // Short names compare on the bytes every call gives, whichever calls gave the two records.
+        let limit = ObservedText.shortNameLimit
+        let replaced = second.ownerUserID != first.ownerUserID || second.name.prefix(limit) != first.name.prefix(limit)
+        let parentFact: Observed<ProcessKey> = if let parentKey, second.parentPID == first.parentPID {
+            .known(parentKey)
+        } else {
+            .unknown(.notReported)
+        }
+        return .success(ProcessFacts(
+            key: first.key,
+            parent: parentFact,
+            ownerUserID: .known(second.ownerUserID),
+            executablePath: replaced ? .unknown(.notReported) : (try? path.get()) ?? .unknown(.notReported),
+            name: ObservedText.name(Array(second.name.prefix(limit))),
+            workingDirectory: replaced ? .unknown(.notReported) : folder
+        ))
+    }
+
     /// The kernel's record of the process on `pid`, if it has not exited: `gone` when no process holds the pid or the
     /// one that does has exited; `notSupported` for a record of another pid.
     func living(_ pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
@@ -119,11 +157,10 @@ extension ProcessRead {
         (try? calls.workingDirectory(of: pid).get()).map(ObservedText.path) ?? .unknown(.notReported)
     }
 
-    /// The parent's key from its record, read between the two records of the child: `nil` when the child names
-    /// itself or no pid, or the parent's record could not be read or says it has exited.
+    /// The parent's key from its record, read now: `nil` when the parent's record could not be read or says it has
+    /// exited.
     func parentKey(of child: KernelProcessRecord) -> ProcessKey? {
-        let pid = child.parentPID
-        guard pid >= 0, pid != child.key.pid, case let .success(parent) = living(pid) else { return nil }
+        guard case let .success(parent) = living(child.parentPID) else { return nil }
         return parent.key
     }
 }
