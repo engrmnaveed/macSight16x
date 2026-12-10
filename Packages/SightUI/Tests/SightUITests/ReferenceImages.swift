@@ -65,8 +65,17 @@ enum ReferenceImages {
 
     /// Checks a view in a theme against its reference, or records the reference.
     static func check(_ name: String, scheme: ColorScheme, sourceLocation: SourceLocation = #_sourceLocation) throws {
+        try check(name, image: render(name: name, scheme: scheme), scheme: scheme, sourceLocation: sourceLocation)
+    }
+
+    /// Checks an image already drawn against the reference of a name and theme, or records the reference.
+    static func check(
+        _ name: String,
+        image: CGImage,
+        scheme: ColorScheme,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
         let file = "\(name)-\(scheme == .dark ? "dark" : "light")"
-        let image = try render(name: name, scheme: scheme)
         let referenceURL = folder.appending(path: "\(file).png")
         if isRecording {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
