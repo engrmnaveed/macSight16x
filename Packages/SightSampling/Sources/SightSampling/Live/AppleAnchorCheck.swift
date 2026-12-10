@@ -11,10 +11,17 @@ import Security
 /// with anything but that literal. "Anchored to Apple" means the certificate chain ends at an Apple root: Developer
 /// ID, the App Store and Apple's own software all do. It does not mean that Apple made the program.
 ///
+/// What one check covers (`<Security/SecCode.h>`): the kernel's status of the running code, which says whether what
+/// runs still matches the code directory it was started with; and the file at the running code's path, matched to
+/// that code by the hash of its code directory. The requirement is evaluated on that file's certificates, and the
+/// identifiers and flags are read from the same file. So it is the signature of the file on disk, matched to what
+/// runs, not a reading of the process's memory.
+///
 /// - The process is found by pid (`SecCodeCopyGuestWithAttributes`, `kSecGuestAttributePid`), never by opening a path.
 /// - One `SecCodeCheckValidity` call against the requirement: success means valid and anchored; `errSecCSReqFailed`
-///   means valid but not anchored, since the signature is checked before the requirement (`<Security/SecCode.h>`);
-///   a failure of the signature itself means invalid; anything else means it was not checked.
+///   means valid but not anchored, since the signature is checked before the requirement; a failure of the signature
+///   itself, or a running code the kernel no longer holds valid, means invalid; anything else means it was not
+///   checked, among them a file on disk that no longer matches the running code (`errSecCSStaticCodeChanged`).
 /// - The check does no network work (`kSecCSNoNetworkAccess`, `<Security/CSCommon.h>`). Without it, validation may
 ///   check certificate revocation and notarization online, and Sight makes no network call but those hard rule 6
 ///   allows.
@@ -78,7 +85,8 @@ enum AppleAnchorCheck {
         }
     }
 
-    /// The identifiers and flags of the signature, read from the code on disk that the running code was loaded from.
+    /// The identifiers and flags of the signature, read from the file at the running code's path, the same file the
+    /// validity check matched to the running code.
     static func information(of guest: SecCode, validity: Validity) -> Result<Signature, Failure> {
         var staticCode: SecStaticCode?
         let copied = SecCodeCopyStaticCode(guest, [], &staticCode)
