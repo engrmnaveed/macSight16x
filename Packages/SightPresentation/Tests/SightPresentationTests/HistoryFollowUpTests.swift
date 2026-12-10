@@ -136,4 +136,41 @@ struct HistoryFollowUpTests {
         #expect(Fix.breaks(history) == [[101, 140]])
         #expect(history.series.points == readings)
     }
+
+    // MARK: E6: the first round's surviving mutations
+
+    /// C2 at 1 h: two readings exactly twice the slowest interval apart have a break between them; a little closer,
+    /// none. Pins the threshold, which three times the interval would pass unnoticed.
+    @Test func `two readings exactly twice the slowest interval apart break the hour`() {
+        let apart = Fix.tail(Fix.readings(from: -3500, to: 50, 0.5) + Fix.readings(from: 60, to: 139, 0.5))
+        #expect(Fix.breaks(Fix.history(.lastHour, now: 140, stored: .notRead, tail: apart)) == [[50, 60]])
+        let closer = Fix.tail(Fix.readings(from: -3500, to: 50, 0.5) + Fix.readings(from: 59.5, to: 139.5, 0.5))
+        #expect(Fix.breaks(Fix.history(.lastHour, now: 140, stored: .notRead, tail: closer)).isEmpty)
+    }
+
+    /// A newest reading at now that gave nothing opens a break of no length, which the window clips away. The line
+    /// does not end in a break then, so the earlier break is read with its length, never as "since".
+    @Test func `a break clipped to nothing at now is not the one the line ends in`() {
+        let tail = Fix.tail(
+            Fix.readings(from: -3500, to: 9, 0.5) + [Fix.unknownPoint(10)] + Fix.readings(from: 11, to: 139, 0.5)
+                + [Fix.unknownPoint(140)]
+        )
+        let history = Fix.history(.lastHour, now: 140, stored: .notRead, tail: tail)
+        #expect(Fix.breaks(history) == [[10, 11]])
+        #expect(history.note.endsInBreak == false)
+        #expect(Fix.words(history, now: 140).spoken == "No readings for 1 second at 10:00\u{202F}AM.")
+    }
+
+    /// At 24 h and longer, as at 1 h, a newest reading that is known but cannot be right is an unknown point: the line
+    /// is not held across it, and the break it opens goes on.
+    @Test(arguments: [ChartRange.last24Hours, .last7Days, .last30Days])
+    func `a newest reading that cannot be right is unknown at every range`(range: ChartRange) {
+        let tail = Fix.tail(Fix.readings(from: -3000, to: 138, 0.5) + [Fix.point(139, 1.5)])
+        let stored = Fix.storeOver(range, now: 140, tails: [tail], knownUntil: -3000, through: -3000)
+        let history = Fix.history(range, now: 140, stored: stored, tail: tail)
+        #expect(Fix.points(history).last == Point(139, nil))
+        #expect(history.note.endsInBreak)
+        #expect(Fix.words(history, now: 140).spoken == "No readings since 10:02\u{202F}AM.")
+        #expect(Fix.lines(history, range, now: Fix.at(140)).last?.last == 138)
+    }
 }
