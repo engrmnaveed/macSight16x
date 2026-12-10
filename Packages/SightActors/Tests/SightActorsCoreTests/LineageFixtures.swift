@@ -302,6 +302,20 @@ struct Tree {
     }
 }
 
+extension Tree {
+    /// When the fixtures' memories began: a second before the invented boot, so before every process a fixture
+    /// starts.
+    static let memoryBegan = Date(timeIntervalSince1970: Double(bootMicroseconds) / 1_000_000 - 1)
+}
+
+extension AttributionMemory {
+    /// A memory that began before every process a fixture starts, as an owner that resolves processes as they
+    /// appear from the first one would have. Tests about a memory made later pass `began` themselves.
+    init(capacity: Int = AttributionMemory.defaultCapacity) {
+        self.init(capacity: capacity, began: Tree.memoryBegan)
+    }
+}
+
 /// Short names for the tests.
 enum Fixture {
     static let resolver = LineageResolver(recognizer: FixtureRecognizer())

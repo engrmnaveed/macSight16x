@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightCore
 
 /// Which session each process was found in, kept so that a session outlasts the links that showed it.
@@ -17,6 +18,10 @@ import SightCore
 /// chains are kept only for their roots; past that, the chain of the session a root leaves is let go, and the
 /// memory says it may have lost sessions.
 ///
+/// It never claims what it could not have seen. It records when it `began`: a process that started no later than
+/// that may have run another agent in its place before the memory saw it, so a chain built for a session it is
+/// root of says it may be incomplete.
+///
 /// The capacity is the owner's choice. A process still running can be dropped, and then read `incomplete`
 /// or lose its session, unless the owner forgets each process once nothing will ask about it again and the
 /// capacity covers every process that can still be asked about: the running ones, and the exited ones whose
@@ -27,6 +32,12 @@ public struct AttributionMemory: Sendable {
 
     /// The most processes it holds.
     public let capacity: Int
+
+    /// When its owner began resolving processes as they appear. Emptying the memory does not change it.
+    public let began: Date
+
+    /// `began` in whole microseconds since 1970, rounded up, as process start times are kept.
+    private let beganMicroseconds: Int64
 
     /// How many processes it dropped to make room since it was made. Above zero, answers for processes that
     /// were dropped may have lost their session or read `incomplete`.
@@ -78,9 +89,12 @@ public struct AttributionMemory: Sendable {
         var nextOfRoot: SessionRoot?
     }
 
-    /// Makes an empty memory. A capacity below one is raised to one.
-    public init(capacity: Int = Self.defaultCapacity) {
+    /// Makes an empty memory whose owner began resolving processes as they appear at `began`. A capacity below
+    /// one is raised to one.
+    public init(capacity: Int = Self.defaultCapacity, began: Date) {
         self.capacity = max(1, capacity)
+        self.began = began
+        beganMicroseconds = Self.wholeMicroseconds(began)
         slotOf = Dictionary(minimumCapacity: self.capacity)
         // The sessions remembered processes are in, and as many again kept only for their roots.
         let chainLimit = self.capacity > Int.max / 2 ? self.capacity : self.capacity * 2
@@ -196,6 +210,26 @@ public struct AttributionMemory: Sendable {
 }
 
 extension AttributionMemory {
+    /// Whether a process started no later than the memory began, so that it may have run another agent in its
+    /// place before the memory saw it.
+    func mayHaveMissedEarlierSessions(of process: ProcessKey) -> Bool {
+        process.startMicroseconds <= beganMicroseconds
+    }
+
+    /// A moment in whole microseconds since 1970, rounded up. A moment that is not a number counts as the latest
+    /// possible, so that no process is taken to have started after it; one out of range is pinned to the nearer
+    /// end.
+    private static func wholeMicroseconds(_ moment: Date) -> Int64 {
+        let microseconds = (moment.timeIntervalSince1970 * 1_000_000).rounded(.up)
+        if microseconds.isNaN || microseconds >= Double(Int64.max) {
+            return Int64.max
+        }
+        if microseconds <= Double(Int64.min) {
+            return Int64.min
+        }
+        return Int64(microseconds)
+    }
+
     /// Counts one more remembered process in a session, keeping the chain it already has.
     private mutating func hold(_ root: SessionRoot, chain: SessionChain) {
         guard var held = chainOf[root] else {
