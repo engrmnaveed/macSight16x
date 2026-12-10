@@ -51,6 +51,8 @@ struct HostileNameSentenceTests {
         Hostile("a lead after a ratio sign", "Held\u{2236} Claude Code tried to send 1.2 MB."),
         Hostile("a status sentence", "Stopped 1 connection from Claude Code."),
         Hostile("the product with a multiplication sign", "16\u{D7} Sight"),
+        Hostile("a lead after a bullet", "\u{2022} Held: Claude Code tried to send 1.2 MB."),
+        Hostile("a lead after a colon", ":New:"),
     ]
 
     /// A name's own part of a sentence: the name between its isolates, if any, and no more than 40 characters. It
