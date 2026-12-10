@@ -11,6 +11,11 @@ import SightCore
 ///
 /// A directory the provider did not give is not "known" and fixes nothing: the finding only says why, until a known
 /// one comes.
+///
+/// **What the engine passes.** The root's working directory, each time its record reports one (`appeared` and
+/// `changed`), and a `ProjectRule` made with the account's real home folder. Nothing but the root's own directory: a
+/// child's folder is not the session's project. A session with no project, or whose project is not known, has only the
+/// agent's default scope, which can be looser than a project's own scope.
 public struct SessionProject: Sendable, Hashable {
     /// What is known of the project, so far.
     public private(set) var finding: ProjectFinding
