@@ -27,5 +27,7 @@ public extension ConnectionStreamAudit {
         case tooLarge
         /// A gap before a resync that does not start at the last moment the subscriber was given.
         case gapNotAtLastMoment
+        /// A run still under way where the stream must have ended it: its marker never came (`finish()`).
+        case runNotEnded
     }
 }

@@ -77,9 +77,14 @@ extension SampledWorld {
         let processes = ProcessStreamAudit.violations(
             in: processEvents,
             capabilities: .sampling,
-            personUserID: Fixture.person
+            personUserID: Fixture.person,
+            finished: true
         )
-        let connections = ConnectionStreamAudit.violations(in: connectionEvents, capabilities: .sampling)
+        let connections = ConnectionStreamAudit.violations(
+            in: connectionEvents,
+            capabilities: .sampling,
+            finished: true
+        )
         lateSubscribers += processes.map { "\(place): process event \($0.index): \($0.rule)" }
         lateSubscribers += connections.map { "\(place): connection event \($0.index): \($0.rule)" }
         if state.lastCompletedLook != nil {
@@ -98,6 +103,9 @@ extension SampledWorld {
             connectionAudit.check(event)
             checkConnectionEvent(event, at: moment)
         }
+        // The opening was delivered before the first look, and a look's events never leave a run under way.
+        processAudit.finish()
+        connectionAudit.finish()
         if let counts = outcome.counts {
             if counts.processesReadAfterExit > 0 {
                 cases.insert("read alive after its exit")

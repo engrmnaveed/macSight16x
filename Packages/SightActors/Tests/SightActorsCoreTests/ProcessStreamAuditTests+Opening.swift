@@ -87,4 +87,47 @@ extension ProcessStreamAuditTests {
         ]
         #expect(Self.rules(opening + run) == [.descendantFirst])
     }
+
+    // MARK: - A run that never ended (the second check's Q4)
+
+    @Test func `a stream that never sends the opening's marker is inside a run, and finishing it is a breach`() {
+        var audit = ProcessStreamAudit(capabilities: .sampling, personUserID: Self.person)
+        #expect(audit.isInsideRun)
+        audit.check(.appeared(Self.running(Self.root, last: 5)))
+        audit.check(.appeared(Self.running(Self.shell, parent: Self.root, last: 0)))
+        #expect(audit.violations.isEmpty)
+        let breach = audit.finish()
+        #expect(breach?.rule == .brokenResync(.runNotEnded))
+        #expect(breach?.index == 2)
+        #expect(audit.violations.map(\.rule) == [.brokenResync(.runNotEnded)])
+    }
+
+    @Test func `once the marker came, finishing is no breach; a resync left open is one`() {
+        var audit = ProcessStreamAudit(capabilities: .sampling, personUserID: Self.person)
+        for event: ProcessEvent in [.appeared(Self.running(Self.root, last: 0)), .resynchronized] {
+            audit.check(event)
+        }
+        #expect(!audit.isInsideRun)
+        #expect(audit.finish() == nil)
+        for event: ProcessEvent in [Self.fellBehind(0, 10), .appeared(Self.running(Self.root, last: 10))] {
+            audit.check(event)
+        }
+        #expect(audit.isInsideRun)
+        #expect(audit.finish()?.rule == .brokenResync(.runNotEnded))
+        audit.check(.resynchronized)
+        #expect(!audit.isInsideRun)
+    }
+
+    @Test func `a recorded stream is held to ending its runs only when asked`() {
+        let events: [ProcessEvent] = [.appeared(Self.running(Self.root, last: 0))]
+        let person = Self.person
+        #expect(ProcessStreamAudit.violations(in: events, capabilities: .sampling, personUserID: person).isEmpty)
+        let found = ProcessStreamAudit.violations(
+            in: events,
+            capabilities: .sampling,
+            personUserID: person,
+            finished: true
+        )
+        #expect(found.map(\.rule) == [.brokenResync(.runNotEnded)])
+    }
 }

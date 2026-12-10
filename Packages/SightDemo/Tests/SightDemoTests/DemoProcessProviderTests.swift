@@ -86,7 +86,8 @@ struct DemoProcessProviderTests {
     @Test func `every stream keeps the stream contract, wherever it starts`() async {
         let person = DemoScenario.personUserID
         let day = await Self.wholeDay()
-        #expect(ProcessStreamAudit.violations(in: day, capabilities: .demo, personUserID: person).isEmpty)
+        #expect(ProcessStreamAudit.violations(in: day, capabilities: .demo, personUserID: person, finished: true)
+            .isEmpty)
 
         for start in [Day.at(9, 26, 3), Day.at(9, 40, 7), Day.now] {
             let clock = DemoClock(start: start)
@@ -95,7 +96,8 @@ struct DemoProcessProviderTests {
             clock.finish()
             let events = await collect(stream)
             #expect(!events.isEmpty)
-            #expect(ProcessStreamAudit.violations(in: events, capabilities: .demo, personUserID: person).isEmpty)
+            #expect(ProcessStreamAudit.violations(in: events, capabilities: .demo, personUserID: person, finished: true)
+                .isEmpty)
         }
     }
 
@@ -124,7 +126,8 @@ struct DemoProcessProviderTests {
             let found = ProcessStreamAudit.violations(
                 in: events,
                 capabilities: .demo,
-                personUserID: DemoScenario.personUserID
+                personUserID: DemoScenario.personUserID,
+                finished: true
             )
             #expect(found.isEmpty, "from \(start)")
         }

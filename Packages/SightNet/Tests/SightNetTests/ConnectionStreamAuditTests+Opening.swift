@@ -55,4 +55,53 @@ extension ConnectionStreamAuditTests {
         let events: [ConnectionEvent] = [.appeared(flow), .resynchronized, .ended(Self.closed(flow, at: 30))]
         #expect(Self.rules(events, Self.filter).isEmpty)
     }
+
+    // MARK: - A run that never ended (the second check's Q4)
+
+    @Test func `a stream that never sends the opening's marker is inside a run, and finishing it is a breach`() {
+        // The second check's hole: without the marker, even records going back in time passed.
+        var audit = ConnectionStreamAudit(capabilities: .sampling)
+        #expect(audit.isInsideRun)
+        for last in [5.0, 1, 0] {
+            audit.check(.appeared(Self.sampled(UInt16(last) + 1, last: last)))
+        }
+        #expect(audit.violations.isEmpty)
+        #expect(audit.isInsideRun)
+        let breach = audit.finish()
+        #expect(breach?.rule == .brokenResync(.runNotEnded))
+        #expect(breach?.index == 3)
+        #expect(audit.violations.map(\.rule) == [.brokenResync(.runNotEnded)])
+    }
+
+    @Test func `once the marker came, finishing is no breach; a resync left open is one`() {
+        let open = Self.sampled(1, last: 0)
+        var audit = ConnectionStreamAudit(capabilities: .sampling)
+        for event: ConnectionEvent in [.appeared(open), .resynchronized] {
+            audit.check(event)
+        }
+        #expect(!audit.isInsideRun)
+        #expect(audit.finish() == nil)
+        for event: ConnectionEvent in [Self.fellBehind(0, 10), .appeared(Self.sampled(1, last: 10))] {
+            audit.check(event)
+        }
+        #expect(audit.isInsideRun)
+        #expect(audit.finish()?.rule == .brokenResync(.runNotEnded))
+        audit.check(.resynchronized)
+        #expect(!audit.isInsideRun)
+        #expect(audit.violations.map(\.rule) == [.brokenResync(.runNotEnded)])
+    }
+
+    @Test func `a recorded stream is held to ending its runs only when asked`() {
+        let events: [ConnectionEvent] = [.appeared(Self.sampled(1, last: 0))]
+        #expect(ConnectionStreamAudit.violations(in: events, capabilities: .sampling).isEmpty)
+        #expect(ConnectionStreamAudit.violations(in: events, capabilities: .sampling, finished: true).map(\.rule) == [
+            .brokenResync(.runNotEnded),
+        ])
+        #expect(ConnectionStreamAudit.violations(
+            in: events + [.resynchronized],
+            capabilities: .sampling,
+            finished: true
+        )
+        .isEmpty)
+    }
 }

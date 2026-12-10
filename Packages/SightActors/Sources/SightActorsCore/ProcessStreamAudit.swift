@@ -13,42 +13,6 @@ import SightCore
 /// a run the time rule does not apply, ancestry is checked across all of it whatever the moments, and what follows the
 /// marker is held to the latest moment the run carried.
 public struct ProcessStreamAudit: Sendable {
-    /// One rule of the stream contract (`ProcessProvider`, `docs/engineering/architecture.md` §16.2).
-    public enum Rule: Sendable, Hashable {
-        /// A change or an exit for a process the stream has not reported, or, in a resync, an exit for one the
-        /// subscriber did not hold.
-        case notAppeared
-        /// An event for a process after the stream reported its exit, or after a resync left it out.
-        case afterExit
-        /// A second `appeared` for a running process, other than its one report in a resync.
-        case appearedTwice
-        /// An `exited` whose record has no exit, or an `appeared` or `changed` whose record has one.
-        case exitMismatch
-        /// A record first seen after it was last seen, or last seen after it exited.
-        case timesOutOfOrder
-        /// A record last seen earlier than the stream already reported for the same process.
-        case lastSeenWentBack
-        /// A fact the process keeps from its first report changed: `firstSeen`, `source` or `parent`.
-        case firstSightChanged
-        /// A `changed` that changes nothing but `lastSeen`.
-        case heartbeat
-        /// A record that names another provider, or claims more than the provider's capabilities allow.
-        case contradictsCapabilities
-        /// A process that appeared on a pid another running process still holds.
-        case pidInUse
-        /// Within one look of a provider with an interval, or within a run (the opening or a resync) whatever its
-        /// moments, an event for a process after
-        /// one for a process it is an ancestor of.
-        case descendantFirst
-        /// Outside a run (the opening or a resync), a moment earlier than one the stream already reported, a gap's
-        /// start and end included, or the latest moment a run carried.
-        case timeWentBack(TimeCause)
-        /// More running processes than `ProviderStream.openRecordLimit`.
-        case tooManyRunning
-        /// A run, the opening or a resync, not as the contract has it.
-        case brokenResync(ResyncCause)
-    }
-
     /// One event that breaks one rule.
     public struct Violation: Sendable, Hashable {
         /// The event's position in the stream, counted from zero.
@@ -112,17 +76,40 @@ public struct ProcessStreamAudit: Sendable {
         self.personUserID = personUserID
     }
 
-    /// Every violation in a recorded stream, in stream order.
+    /// Every violation in a recorded stream, in stream order. With `finished`, the stream must have ended every run it
+    /// began (`finish()`).
     public static func violations(
         in events: some Sequence<ProcessEvent>,
         capabilities: ProcessCapabilities,
-        personUserID: UInt32
+        personUserID: UInt32,
+        finished: Bool = false
     ) -> [Violation] {
         var audit = ProcessStreamAudit(capabilities: capabilities, personUserID: personUserID)
         for event in events {
             audit.check(event)
         }
+        if finished {
+            audit.finish()
+        }
         return audit.violations
+    }
+
+    /// Whether a run, the opening or a resync, is under way: the stream has not yet sent the marker that ends it. A
+    /// stream starts inside its opening.
+    public var isInsideRun: Bool {
+        resync != nil
+    }
+
+    /// Notes that the stream must have ended every run it began by now. A run still under way is a breach,
+    /// `brokenResync(.runNotEnded)`, at the position of the next event: added to `violations` and returned. A stream
+    /// cut by its subscriber in the middle of a run is not a breach by itself; the caller decides where a run must
+    /// have ended.
+    @discardableResult
+    public mutating func finish() -> Violation? {
+        guard isInsideRun else { return nil }
+        let breach = Violation(index: index, rule: .brokenResync(.runNotEnded), process: nil)
+        violations.append(breach)
+        return breach
     }
 
     /// Checks the stream's next event, and adds what it breaks to `violations`.

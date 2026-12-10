@@ -22,12 +22,27 @@ struct ProcessProviderTests {
     ]
 
     @Test func `the script each shape plays keeps the stream contract`() {
-        #expect(ProcessStreamAudit.violations(in: Self.script, capabilities: .sampling, personUserID: 501).isEmpty)
+        let found = ProcessStreamAudit.violations(
+            in: Self.script,
+            capabilities: .sampling,
+            personUserID: 501,
+            finished: true
+        )
+        #expect(found.isEmpty)
     }
 
     @Test func `an actor that scans on a timer can be a provider`() async {
         let scanner = ScannerShaped(passes: [Array(Self.script[0 ... 1]), Array(Self.script[2...])])
-        #expect(await collect(from: scanner.events()) == Self.script)
+        let delivered = await collect(from: scanner.events())
+        #expect(delivered == Self.script)
+        // Every pass delivered, so the opening must have ended.
+        let found = ProcessStreamAudit.violations(
+            in: delivered,
+            capabilities: .sampling,
+            personUserID: 501,
+            finished: true
+        )
+        #expect(found.isEmpty)
         #expect(await scanner.capabilities() == .sampling)
     }
 

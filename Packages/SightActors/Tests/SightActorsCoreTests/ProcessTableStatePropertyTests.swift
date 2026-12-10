@@ -13,7 +13,12 @@ struct ProcessTableStatePropertyTests {
     @Test func `every generated stream keeps the contract`() {
         var broken: [String] = []
         for history in Self.histories {
-            let found = ProcessStreamAudit.violations(in: history.events, capabilities: .sampling, personUserID: 501)
+            let found = ProcessStreamAudit.violations(
+                in: history.events,
+                capabilities: .sampling,
+                personUserID: 501,
+                finished: true
+            )
             if let first = found.first {
                 broken.append("seed \(history.seed): \(first.rule) at \(first.index)")
             }
