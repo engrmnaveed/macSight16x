@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+import SightSampling
+import Testing
+
+/// The provider's own gaps, the opening a new subscriber gets, and the capabilities it reports.
+struct SamplingGapAndOpeningTests {
+    static let shell = Fixture.key(100, started: 10)
+    static let tool = Fixture.key(101, started: 11)
+
+    static var processes: [ProcessFacts] {
+        [Fixture.facts(tool, parent: shell), Fixture.facts(shell)]
+    }
+
+    static func gap(_ from: TimeInterval, _ to: TimeInterval, _ reason: GapReason) -> ObservationGap {
+        ObservationGap(from: Fixture.at(from), to: Fixture.at(to), reason: reason)!
+    }
+
+    @Test func `a late look sends the gap from the last completed look to itself, on both streams`() {
+        var run = Run()
+        run.look(0, Fixture.findings(Self.processes))
+        let late = run.look(63, Fixture.findings(Self.processes), causes: .wokeLate)
+        #expect(late.processEvents == [.gap(Self.gap(0, 63, .notRunning))])
+        #expect(late.connectionEvents == [.gap(Self.gap(0, 63, .notRunning))])
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `a failed list sends nothing; the next completed look sends one gap over every failed look`() {
+        var run = Run()
+        run.look(0, Fixture.findings(Self.processes))
+        let failed = LookFindings(processes: .failure(.refused), signing: [:], sockets: [:])
+        let first = run.look(5, failed)
+        #expect(!first.isCompleted)
+        #expect(first.processEvents.isEmpty && first.connectionEvents.isEmpty)
+        #expect(first.counts == nil)
+        run.look(10, failed, causes: .wokeLate)
+        let back = run.look(15, Fixture.findings(Array(Self.processes.prefix(1))))
+        #expect(back.processEvents.map(\.summary) == ["gap sourceFailed", "exited 100"])
+        #expect(back.processEvents.first == .gap(Self.gap(0, 15, .sourceFailed)))
+        #expect(run.state.lastCompletedLook == Fixture.at(15))
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `a look that overran or hit a cap but sent its events counts as completed`() {
+        var run = Run()
+        run.look(0, Fixture.findings(Self.processes))
+        let capped = run.look(5, Fixture.findings(Self.processes, sockets: [Self.shell: .notRead]))
+        #expect(capped.isCompleted)
+        #expect(run.state.lastCompletedLook == Fixture.at(5))
+        // The gap starts at the capped look, not the one before it.
+        let next = run.look(10, Fixture.findings(Self.processes))
+        #expect(next.connectionEvents == [.gap(Self.gap(5, 10, .fellBehind))])
+        let overran = run.look(20, Fixture.findings(Self.processes), causes: .overran)
+        #expect(overran.processEvents == [.gap(Self.gap(10, 20, .fellBehind))])
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `the first look sends no gap: nothing came before the stream to be missed`() {
+        var run = Run()
+        let failed = LookFindings(processes: .failure(.notSupported), signing: [:], sockets: [:])
+        run.look(0, failed)
+        let first = run.look(5, Fixture.findings(Self.processes), causes: .wokeLate)
+        #expect(first.processEvents.map(\.summary) == ["appeared 100", "appeared 101"])
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `a look not after the last completed one changes nothing, and keeps what went wrong for the next`() {
+        var run = Run()
+        run.look(10, Fixture.findings(Self.processes))
+        for moment in [4.0, 10] {
+            let early = run.look(moment, Fixture.findings(Array(Self.processes.prefix(1))), causes: .wokeLate)
+            #expect(!early.isCompleted)
+            #expect(early.processEvents.isEmpty && early.connectionEvents.isEmpty)
+        }
+        #expect(run.state.runningProcesses.count == 2)
+        let next = run.look(15, Fixture.findings(Self.processes))
+        #expect(next.processEvents == [.gap(Self.gap(10, 15, .notRunning))])
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `there is no opening before the first completed look`() {
+        let state = SamplingState(configuration: Fixture.configuration())
+        #expect(state.processOpening().isEmpty)
+        #expect(state.connectionOpening().isEmpty)
+    }
+
+    @Test func `the opening is the latest look, ancestors first, and a new subscriber's stream keeps the contract`() {
+        var run = Run()
+        let agent = Fixture.key(102, started: 12)
+        let sockets: [ProcessKey: SocketsReading] = [Self.tool: .complete([Fixture.connected(1)])]
+        run.look(0, Fixture.findings(Self.processes, sockets: sockets))
+        run.look(5, Fixture.findings(Self.processes + [Fixture.facts(agent, parent: Self.tool)], sockets: sockets))
+
+        let opening = run.state.processOpening()
+        let connectionOpening = run.state.connectionOpening()
+        #expect(opening.map(\.summary) == ["appeared 100", "appeared 101", "appeared 102"])
+        #expect(connectionOpening.map(\.summary) == ["appeared 10"])
+        for case let .appeared(process) in opening {
+            #expect(process.lastSeen == Fixture.at(5))
+        }
+        guard case let .appeared(tool) = opening[1] else { return }
+        #expect(tool.firstSeen == Fixture.at(0))
+
+        // A subscriber that joins now: the opening, then what the provider sends from the next look on.
+        var processAudit = ProcessStreamAudit(capabilities: .sampling, personUserID: Fixture.person)
+        var connectionAudit = ConnectionStreamAudit(capabilities: .sampling)
+        let next = run.state.look(
+            at: Fixture.at(10),
+            causes: [],
+            found: Fixture.findings(Array(Self.processes.prefix(1)))
+        )
+        for event in opening + next.processEvents {
+            processAudit.check(event)
+        }
+        for event in connectionOpening + next.connectionEvents {
+            connectionAudit.check(event)
+        }
+        #expect(processAudit.violations.isEmpty)
+        #expect(connectionAudit.violations.isEmpty)
+    }
+
+    @Test func `in the opening, what the latest look could not read keeps its last sighting and comes first`() throws {
+        var run = Run()
+        let sockets: [ProcessKey: SocketsReading] = [
+            Self.shell: .complete([Fixture.connected(1, to: Fixture.remote(1))]),
+            Self.tool: .complete([Fixture.connected(2, to: Fixture.remote(2))]),
+        ]
+        run.look(0, Fixture.findings(Self.processes, sockets: sockets))
+        try run.look(
+            5,
+            Fixture.findings(
+                Self.processes,
+                sockets: [Self.tool: .failed(.refused), Self.shell: #require(sockets[Self.shell])]
+            )
+        )
+        let opening = run.state.connectionOpening()
+        #expect(opening.map(\.summary) == ["appeared 2", "appeared 1"])
+        var audit = ConnectionStreamAudit(capabilities: .sampling)
+        for event in opening {
+            audit.check(event)
+        }
+        #expect(audit.violations.isEmpty)
+    }
+
+    @Test func `capabilities say "not known" until the first look, then carry its counts and the interval in force`() {
+        var run = Run()
+        let before = run.state.connectionCapabilities(interval: .seconds(5))
+        #expect(before.unreadableProcesses == .unknown(.notReported))
+        #expect(before.connectionsOverLimit == .unknown(.notReported))
+        #expect(run.state.processCapabilities(interval: .seconds(5)).processesOverLimit == .unknown(.notReported))
+        run.look(0, Fixture.findings(Self.processes, sockets: [Self.tool: .failed(.refused)]))
+        let after = run.state.connectionCapabilities(interval: .seconds(1))
+        #expect(after.unreadableProcesses == .known(1))
+        #expect(after.connectionsOverLimit == .known(0))
+        #expect(after.interval == .seconds(1))
+        #expect(after.provider == .sampling)
+        #expect(after.coverage == ProviderCapabilities.sampling.coverage)
+        #expect(run.state.processCapabilities(interval: .seconds(1)).interval == .seconds(1))
+    }
+}

@@ -13,9 +13,10 @@
 //   SwiftUI in SightUI, nothing anywhere else.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
 // Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
-// comments taken out, imports no system module but Foundation and Synchronization, names no type that SightVitals
-// declares as a source or a sampler, and uses nothing `import Foundation` brings in that reads the Mac or its clock
-// (`ProcessInfo`, `FileManager`, `sysctlbyname`, `Date()`, `TimeZone.current` and the like: see `DemoCheck.macReads`).
+// comments taken out, imports no system module but Foundation and Synchronization, and not SightSampling; names no type
+// that SightVitals declares as a source or a sampler; and uses nothing `import Foundation` brings in that reads the Mac
+// or its clock (`ProcessInfo`, `FileManager`, `sysctlbyname`, `Date()`, `TimeZone.current` and the like: see
+// `DemoCheck.macReads`).
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -52,6 +53,9 @@ enum ImportRules {
         // What the app shows, worked out from the vitals: the menu bar meter's quantizer and presenter. Only the app
         // imports it, and it imports no interface framework: SightUI's model types, not its views.
         "SightPresentation": ["SightCore", "SightVitals", "SightExplain", "SightUI"],
+        // The sampling provider (M2-00): only the app imports it. It is not a model package, so neither the store,
+        // the sentences nor demo mode may import it, and the network filter never links it.
+        "SightSampling": ["SightCore", "SightNet", "SightActorsCore"],
     ]
 
     /// Sight modules a test target may import beyond its own module's rule. SightPresentation's tests check the meter
@@ -403,7 +407,7 @@ enum OutsideDependencyCheck {
 
 /// Demo mode serves fixtures and reads nothing of the Mac it runs on, of its settings or of its clock (architecture
 /// §15.1). So SightDemo's own code, with its comments taken out:
-/// - imports no system module but Foundation and Synchronization;
+/// - imports no system module but Foundation and Synchronization, and not SightSampling, the sampling provider;
 /// - names neither `MetricSource` nor any type that SightVitals declares as a source, a sampler or a per-process
 ///   sampler: the types that read the Mac. Those types are found from their declarations, so a source added later is
 ///   covered without a change here;
@@ -412,6 +416,8 @@ enum DemoCheck {
     static let folder = "Packages/SightDemo/Sources"
     static let vitalsFolder = "Packages/SightVitals/Sources"
     static let systemImports: Set<String> = ["Foundation", "Synchronization"]
+    /// Sight modules that read the Mac, which demo mode may never import whatever the import rules above allow.
+    static let readerModules: Set<String> = ["SightSampling"]
     /// A type that conforms to one of these reads the Mac.
     static let readerProtocols = ["MetricSource", "VitalsProvider", "ProcessUsageProvider"]
 
@@ -486,7 +492,12 @@ enum DemoCheck {
         for match in pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
             guard let nameRange = Range(match.range(at: 1), in: code) else { continue }
             let module = String(code[nameRange])
-            if !module.hasPrefix("Sight"), !systemImports.contains(module) {
+            if readerModules.contains(module) {
+                violations.append(Violation(
+                    location: "\(path):\(line(of: nameRange.lowerBound, in: code))",
+                    message: "SightDemo may not import \(module), which reads the Mac: demo mode serves fixtures"
+                ))
+            } else if !module.hasPrefix("Sight"), !systemImports.contains(module) {
                 violations.append(Violation(
                     location: "\(path):\(line(of: nameRange.lowerBound, in: code))",
                     message: "SightDemo may not import \(module): demo mode reads nothing of the Mac"

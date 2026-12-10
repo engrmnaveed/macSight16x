@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+
+extension SamplingState {
+    /// What one look did to the connection stream.
+    struct ConnectionLook {
+        var events: [ConnectionEvent]
+        var unreadable: UInt32
+        var hitCap: Bool
+    }
+
+    /// Compares the sockets a look read with the connections the stream has reported, and returns the look's
+    /// connection events: the ends first, then the connections reported for the first time.
+    ///
+    /// A process counts as refused when the look was refused, or found not supported, any read of its sockets, even
+    /// if it read others: the look then uses nothing of it, since what it could not read may be a connection still
+    /// open or the listener that tells a connection's direction. It reports none of its new connections and ends none
+    /// of its open ones, which stay open, their facts ageing, until a look reads the process whole or finds it gone.
+    /// A process whose sockets the look read only up to a cap, or not at all, is kept the same way, and the span after
+    /// the look is a gap (`fellBehind`).
+    mutating func compareConnections(
+        _ processes: ProcessCensus,
+        sockets: [ProcessKey: SocketsReading],
+        at moment: Date
+    ) -> ConnectionLook {
+        let census = SocketCensus(processes, sockets: sockets, person: configuration.personUserID)
+        let room = max(0, configuration.openRecordLimit - open.count)
+        var events: [ConnectionEvent] = []
+        var nextOpen = carryOpen(census, at: moment, ends: &events)
+        var (candidates, nextWaiting) = carryWaiting(census, at: moment)
+        let known = Set(nextOpen.keys).union(nextWaiting.keys).union(candidates.keys)
+        for sighting in newSightings(in: census, known: known, at: moment) {
+            candidates[ConnectionKey(process: sighting.process, socket: sighting.socket)] = sighting
+        }
+        for (index, candidate) in candidates.values.sorted(by: Self.admissionOrder).enumerated() {
+            let key = ConnectionKey(process: candidate.process, socket: candidate.socket)
+            guard index < room else {
+                nextWaiting[key] = candidate
+                continue
+            }
+            let sequence = ids.issued
+            let record = honest(admitted(candidate, at: moment))
+            nextOpen[key] = OpenConnection(record: record, sequence: sequence)
+            events.append(.appeared(record))
+        }
+        open = nextOpen
+        waitingConnections = nextWaiting
+        return ConnectionLook(events: events, unreadable: census.unreadable, hitCap: census.hitCap)
+    }
+
+    /// The reported connections: still held and kept, not read and kept as they were, or ended.
+    private func carryOpen(
+        _ census: SocketCensus,
+        at moment: Date,
+        ends: inout [ConnectionEvent]
+    ) -> [ConnectionKey: OpenConnection] {
+        var nextOpen: [ConnectionKey: OpenConnection] = [:]
+        for (key, connection) in open.sorted(by: { $0.value.sequence < $1.value.sequence }) {
+            switch census.status(of: key.process) {
+            case let .read(sockets) where sockets.contains(key.socket):
+                var kept = connection
+                kept.record.lastSeen = moment
+                nextOpen[key] = kept
+            case .unread:
+                nextOpen[key] = connection
+            case .read, .gone:
+                var final = connection.record
+                final.end = ConnectionEnd(time: moment, isExact: false)
+                ends.append(.ended(honest(final)))
+            }
+        }
+        return nextOpen
+    }
+
+    /// The connections waiting over the limit: still held and a candidate for admission, not read and still waiting,
+    /// or ended while they waited and dropped, never reported.
+    private func carryWaiting(
+        _ census: SocketCensus,
+        at moment: Date
+    ) -> (candidates: [ConnectionKey: WaitingConnection], waiting: [ConnectionKey: WaitingConnection]) {
+        var candidates: [ConnectionKey: WaitingConnection] = [:]
+        var nextWaiting: [ConnectionKey: WaitingConnection] = [:]
+        for (key, waiting) in waitingConnections {
+            switch census.status(of: key.process) {
+            case let .read(sockets) where sockets.contains(key.socket):
+                var still = waiting
+                still.lastSeen = moment
+                candidates[key] = still
+            case .unread:
+                nextWaiting[key] = waiting
+            case .read, .gone:
+                break
+            }
+        }
+        return (candidates, nextWaiting)
+    }
+
+    /// The connections a look saw for the first time: one per socket, under the holder that started first, and none
+    /// for a socket an open or waiting connection already stands for.
+    func newSightings(in census: SocketCensus, known: Set<ConnectionKey>, at moment: Date) -> [WaitingConnection] {
+        let taken = Set(known.map(\.socket))
+        var chosen: [SocketIdentity: WaitingConnection] = [:]
+        for facts in census.processes.identified {
+            guard let list = census.lists[facts.key] else { continue }
+            let listeners = list.filter { $0.state == .listening }
+            for socket in list {
+                guard let identity = SocketIdentity(socket), !taken.contains(identity) else { continue }
+                if let other = chosen[identity], !Self.started(facts.key, before: other.process) {
+                    continue
+                }
+                chosen[identity] = WaitingConnection(
+                    process: facts.key,
+                    socket: identity,
+                    direction: DirectionRule.direction(
+                        transport: identity.transport,
+                        local: identity.local,
+                        listeners: listeners
+                    ),
+                    firstSeen: moment,
+                    lastSeen: moment
+                )
+            }
+        }
+        return Array(chosen.values)
+    }
+
+    /// The record of a connection reported for the first time at `moment`, from a new identifier.
+    mutating func admitted(_ candidate: WaitingConnection, at moment: Date) -> ObservedConnection {
+        ObservedConnection(
+            id: ids.next(),
+            source: configuration.connectionCapabilities.provider,
+            process: .known(candidate.process),
+            transport: candidate.socket.transport,
+            local: .known(candidate.socket.local),
+            remote: .known(candidate.socket.remote),
+            direction: .known(candidate.direction),
+            hostName: .unknown(.notCovered),
+            bytes: .unknown(.notCovered),
+            firstSeen: candidate.firstSeen,
+            firstSeenIsStart: false,
+            lastSeen: moment,
+            end: nil
+        )
+    }
+
+    /// A record held to the provider's connection table.
+    func honest(_ connection: ObservedConnection) -> ObservedConnection {
+        configuration.connectionCapabilities.honest(connection)
+    }
+
+    /// Whether one process started before another, by the start times in their keys, then by pid: which of several
+    /// holders of one socket reports it.
+    static func started(_ lhs: ProcessKey, before rhs: ProcessKey) -> Bool {
+        (lhs.startMicroseconds, lhs.pid) < (rhs.startMicroseconds, rhs.pid)
+    }
+}
+
+/// What one look read of the sockets of the person's processes, and what it can say about each process's sockets.
+struct SocketCensus {
+    /// What a look can say about the sockets of a process that holds, or held, a connection.
+    enum Status {
+        /// The look read every socket the process holds; these are its connected ones.
+        case read(Set<SocketIdentity>)
+        /// The process is gone.
+        case gone
+        /// The look did not read them all: refused, not supported, stopped at a cap, not the person's, or the process
+        /// itself could not be read.
+        case unread
+    }
+
+    let processes: ProcessCensus
+    /// Every socket of each process read whole.
+    private(set) var lists: [ProcessKey: [SocketReading]] = [:]
+    private var held: [ProcessKey: Set<SocketIdentity>] = [:]
+    private var goneAtRead: Set<ProcessKey> = []
+    /// The person's processes whose sockets were refused or not supported.
+    private(set) var unreadable: UInt32 = 0
+    /// Whether a cap kept the look from reading some of the person's processes whole.
+    private(set) var hitCap = false
+
+    init(_ processes: ProcessCensus, sockets: [ProcessKey: SocketsReading], person: UInt32) {
+        self.processes = processes
+        for facts in processes.identified where facts.ownerUserID == .known(person) {
+            switch sockets[facts.key] ?? .notRead {
+            case let .complete(list):
+                lists[facts.key] = list
+                held[facts.key] = Set(list.compactMap(SocketIdentity.init))
+            case .stoppedAtCap, .notRead:
+                hitCap = true
+            case .failed(.gone):
+                goneAtRead.insert(facts.key)
+            case .failed:
+                unreadable += 1
+            }
+        }
+    }
+
+    func status(of process: ProcessKey) -> Status {
+        if let sockets = held[process] {
+            return .read(sockets)
+        }
+        if goneAtRead.contains(process) {
+            return .gone
+        }
+        if case .gone = processes.status(of: process) {
+            return .gone
+        }
+        return .unread
+    }
+}
