@@ -36,10 +36,14 @@ public struct HistorySeries: Sendable, Hashable {
         let recorded = stored.recorded
         let resolution = recorded?.resolution ?? Self.resolution(for: range)
         let isRaw = range == .lastHour
-        let tailStart = tail.coverageStart(at: now).map { coverage in
-            // The tail takes over from the first bucket it covers whole; with no store, from where it begins.
-            isRaw ? coverage : recorded == nil
+        // The tail takes over from the first bucket it covers whole, or with no store from where it begins, and is put
+        // into buckets from one bucket before the window at the earliest, so a line still crosses the left edge.
+        let earliest = resolution.bucketStart(containing: window.start.addingTimeInterval(-resolution.interval))
+        let tailStart = tail.coverageStart(at: now).map { coverage -> Date in
+            guard !isRaw else { return coverage }
+            let first = recorded == nil
                 ? resolution.bucketStart(containing: coverage) : resolution.bucketStart(atOrAfter: coverage)
+            return max(first, earliest)
         }
         var steps: [HistoryStep] = []
         var gaps: [ObservationGap] = []

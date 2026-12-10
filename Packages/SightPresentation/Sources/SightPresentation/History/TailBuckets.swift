@@ -24,6 +24,19 @@ enum TailBuckets {
         case unknown
         case quiet
         case notDue
+
+        var isKnown: Bool {
+            if case .known = self {
+                return true
+            }
+            return false
+        }
+    }
+
+    /// A minute or a longer bucket: when it starts, and what it holds.
+    private struct Bucket {
+        let span: DateInterval
+        let content: Content
     }
 
     /// The tail's buckets from a bucket boundary to now, as steps.
@@ -34,26 +47,21 @@ enum TailBuckets {
         now: Date
     ) -> [HistoryStep] {
         let minutes = minutes(of: tail, from: start, now: now)
-        var buckets: [(span: DateInterval, content: Content)] = []
+        var buckets: [Bucket] = []
         var index = 0
         while index < minutes.count {
-            let bucketStart = resolution.bucketStart(containing: minutes[index].start)
+            let bucketStart = resolution.bucketStart(containing: minutes[index].span.start)
             var group: [Content] = []
-            while index < minutes.count, resolution.bucketStart(containing: minutes[index].start) == bucketStart {
+            while index < minutes.count, resolution.bucketStart(containing: minutes[index].span.start) == bucketStart {
                 group.append(minutes[index].content)
                 index += 1
             }
-            buckets.append((DateInterval(start: bucketStart, duration: resolution.interval), combined(group)))
+            let span = DateInterval(start: bucketStart, duration: resolution.interval)
+            buckets.append(Bucket(span: span, content: combined(group)))
         }
-        let newestKnown = buckets.lastIndex {
-            if case .known = $0.content {
-                true
-            } else {
-                false
-            }
-        }
+        let newestKnown = buckets.lastIndex { $0.content.isKnown }
         return buckets.indices.compactMap { index in
-            step(buckets[index].content, span: buckets[index].span, atNewest: index == newestKnown, now: now)
+            step(buckets[index], atNewest: index == newestKnown, now: now)
         }
     }
 
@@ -80,9 +88,10 @@ enum TailBuckets {
     }
 
     /// A bucket's step, or `nil` when nothing in it counts yet.
-    private static func step(_ content: Content, span: DateInterval, atNewest: Bool, now: Date) -> HistoryStep? {
+    private static func step(_ bucket: Bucket, atNewest: Bool, now: Date) -> HistoryStep? {
+        let span = bucket.span
         let midpoint = min(span.start.addingTimeInterval(span.duration / 2), now)
-        switch content {
+        switch bucket.content {
         case let .known(mean, newest): return .known(mean, at: atNewest ? newest : midpoint, span: span)
         case .unknown: return .unknown(.notReported, at: midpoint, span: span)
         case .quiet: return .quiet(span)
@@ -91,24 +100,21 @@ enum TailBuckets {
     }
 
     /// The tail's minutes from a minute boundary to the one that holds now.
-    private static func minutes(of tail: HistoryTail, from start: Date, now: Date) -> [(
-        start: Date,
-        content: Content
-    )] {
+    private static func minutes(of tail: HistoryTail, from start: Date, now: Date) -> [Bucket] {
         let points = tail.series.points.filter { $0.time <= now }
         let gaps = tail.series.gaps.filter { $0.from <= now }
         let lastMinute = HistoryResolution.minute.bucketStart(containing: now)
         var next = points.firstIndex { $0.time >= start } ?? points.endIndex
         var previous = next > points.startIndex ? points[next - 1].time : nil
-        var minutes: [(start: Date, content: Content)] = []
+        var minutes: [Bucket] = []
         var minuteStart = start
         while minuteStart <= lastMinute {
-            let end = minuteStart.addingTimeInterval(60)
+            let span = DateInterval(start: minuteStart, duration: 60)
             var sum = 0.0
             var known = 0
             var newest: Date?
             let first = next
-            while next < points.endIndex, points[next].time < end {
+            while next < points.endIndex, points[next].time < span.end {
                 if case let .known(value) = points[next].reading, value.isFinite {
                     sum += value
                     known += 1
@@ -119,13 +125,13 @@ enum TailBuckets {
             }
             let content: Content = if let newest, known > 0 {
                 .known(mean: sum / Double(known), newest: newest)
-            } else if next > first || gaps.contains(where: { $0.from < end && $0.to > minuteStart }) {
+            } else if next > first || gaps.contains(where: { $0.from < span.end && $0.to > span.start }) {
                 .unknown
             } else {
                 emptyMinute(after: previous, before: next < points.endIndex ? points[next].time : nil, tail, gaps)
             }
-            minutes.append((minuteStart, content))
-            minuteStart = end
+            minutes.append(Bucket(span: span, content: content))
+            minuteStart = span.end
         }
         return minutes
     }
