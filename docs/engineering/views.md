@@ -207,14 +207,14 @@ For design to look at and object to:
 
 For design to look at and object to:
 
-- **No first-run block and no footer in M1.** A5's "Turn on" has nothing to turn on until M2 and "Open 16x Sight" nothing to open until the main window (M1-13); a control with nothing to do is not shown (a lead's ruling), so Glance in M1 is the header and the strip, 145 pt tall with its rim. The block comes back with M2, the footer with M1-13.
+- **No first-run block in M1.** A5's "Turn on" has nothing to turn on until M2; a control with nothing to do is not shown (a lead's ruling), so the block comes back with M2. The footer, with "Open 16x Sight" at its right, came with the main window (M1-13, §7): Glance in M1 is the header, the strip and the footer, 190 pt tall with its rim (`GlanceChromeTests`). Pressing the button closes Glance (`GlanceToggle`'s `openingApp`) and opens the window.
 - **Centered under the item.** A5 draws the popover 40 px from its artboard's right edge; that places a mock-up, it does not say where Glance hangs. It hangs centered under the item, as the plan says, and moves in to stay on the display.
 - **The shadow is the window's own**, the one the system gives a floating window, following the rounded chrome. `shadow-2`'s numbers are not used: the shadow tokens are not generated (design system §11), and a window's shadow is drawn outside its frame.
 - **No 1 px edge of ink at 14% around the rim** in the standard look: on the frames it stands in for the glass's own edge, and the system's glass draws its own (`design-outcome.md` §4: `--glass` is a stand-in).
 - **Increase Contrast's outline is on the rim's outer point**, inside the 360 pt, where the frame's `box-shadow` draws it outside, so Glance keeps `size-popover`'s width.
 - **Corners are continuous**, the system's rounded corners, as every corner in `SightUI` is; the frames' CSS draws circular ones.
 
-**Accessibility.** As §3: the panel is "Glance"; VoiceOver reads the header as one heading and the tiles in order; Escape closes it. M1's Glance has no control, so there is nothing to Tab to and nothing takes focus; the hosting view takes the keyboard so Escape reaches it. The first control that arrives (the dropdowns' tiles, or "Open 16x Sight" in M1-13) must take focus when Glance opens.
+**Accessibility.** As §3: the panel is "Glance"; VoiceOver reads the header as one heading, the tiles in order, then "Open 16x Sight"; Escape closes it. The hosting view takes the keyboard when Glance opens, so Escape reaches it, and "Open 16x Sight", Glance's only control since M1-13, is the one that takes focus under full keyboard access. That it does is a **Verify** item (§7.8): if it does not, the fix is a default focus on that button in `GlanceFooter`.
 
 **Cost against NFR-1.** Measured on 10 December 2026 on one Mac (Apple silicon, release build), as §6.3's meter was: the live wiring's seven sources, the meter's feed with a counting display, and Glance's feed building its model once a second with the battery watched, ten minutes per run after ten seconds to settle, the Mac left as it was. CPU time and wakeups are the test process's own (`proc_pid_rusage`); each build is timed. The run with Glance closed is the meter alone, so the difference is Glance's:
 
@@ -238,3 +238,100 @@ For design to look at and object to:
 - That a change of Space, a display added or removed, and the displays sleeping close it; that it shows over an app in full screen.
 - With VoiceOver: that pressing the item opens Glance, VoiceOver moves into it and reads "Glance", the heading and the tiles in order, and Escape returns to the item. A non-activating panel may not take VoiceOver's focus by itself.
 - The bar's thickness: the gap is measured from the bottom of the item's button, which is taken to be the bar's full height.
+
+## 7. The main window (M1-13, first part: the shell)
+
+The window every section lives in (screen-spec B; B16, B17, X2), built by the first of M1-13's pull requests. The System screens themselves (B16, B17) come after it; until then System's area is empty. Where a choice follows one of the lead's rulings on the ticket's plan, the text says so.
+
+### 7.1 As built
+
+- **An AppKit window around SwiftUI.** `MainWindowController` (`App/`) owns one titled, resizable `NSWindow` with full-size content, whose content is `MainWindowView` (`SightUI`) in an `NSHostingController` with `sceneBridgingOptions = [.toolbars, .title]`: the SwiftUI toolbar items become the window's own toolbar, and the page's title and subtitle the window's title and subtitle. Everything inside is SwiftUI. Why AppKit, a departure from a SwiftUI scene that `architecture.md` §7 records: the window opens from AppKit (the status item, the Glance panel, the app opened again), switches the app's activation policy as it opens and closes, and keeps its frame, and a SwiftUI `Window` scene can be opened from AppKit only through a captured `OpenWindowAction`. Glance made the same call (`../decisions.md` #43 b).
+- **Never at launch.** The copy guide's E1: "No window opens." It opens three ways: "Open 16x Sight" in Glance's footer, which closes Glance first (`GlanceToggle.Event.openingApp`); "Open 16x Sight" in the status item's menu, between the demo mode line and Quit; and the app opened again while it runs (`applicationShouldHandleReopen`, from Finder, Spotlight or the Dock icon). Each makes Sight the active app and brings the window to the front, making it if it is closed.
+- **The Dock icon and the menu bar.** While the window is open Sight is a regular app: a Dock icon, a place in Command-Tab, and a menu bar, which M2-11's Command-+ and Command-− need. When it closes, Sight goes back to the menu bar only and stops being the active app. The rule is `WindowPresence` (`SightPresentation`), tested over every run of windows opening and closing (`WindowPresenceTests`); it is the owner's to confirm (the plan's O2), and a different answer changes that one type. Glance and the hold prompt are panels and never change it.
+- **Closing.** Command-W closes the window and never quits (the window answers it itself, so it does not depend on the menu bar's Close item; `applicationShouldTerminateAfterLastWindowClosed` is false). On close the controller lets the window go, and the window its hosting controller and the SwiftUI tree inside it, so nothing of the window is held while it is closed (NFR-2); only `MainWindowState`'s few values stay. Command-Q quits from the app menu while the window is open. The Settings item and Command-, are removed from the app menu until the Settings window exists (E1), so nothing opens an empty window.
+- **Where it opens.** The first open is 1180 × 760, or the screen's room when it has less (never below the minimum), centered. After that AppKit keeps the frame under the name `MainWindow` in the user's defaults and restores it; it keeps a titled window on a screen as it is shown. The window is not restored by the system at login (`isRestorable` is false): it never opens at launch. The minimum is 960 × 600 (`WindowLayout`): the spec's width, and a height that fits two rows of System's panels, a proposal for design.
+- **What it remembers.** `MainWindowState` lives as long as the app: the section shown, one depth per section, System's range and System's route. Each launch starts at 1× and an hour (PRD §2: every view opens in plain language). The section is kept in the user's defaults (`MainWindow.section`, the case's name) and comes back only if it is built (`MainSection.restored`). System always opens on its overview, never inside the CPU detail. Choosing a section in the sidebar opens its first page.
+- **The sidebar.** A native `List(selection:)` in the sidebar style, named "Sections", fixed at `size-sidebar` with no button to hide it. It lists only built sections, in the frames' order (a lead's ruling: nothing that does nothing is shown), so M1 lists System alone. `MainSection` is the frames' full ordered list with an `isBuilt` flag, so each later ticket flips its own section; the state refuses a section that is not built. A row is drawn from tokens (`SidebarRow`): the section's SF Symbol and name in `ink`; selected, `accent-soft` behind it with `radius-md` corners, the symbol in `accent` and the name at weight 500 (`control`); with Increase Contrast, a 1 pt inset `accent` line. The glass is the system's sidebar material; with Increase Contrast or Reduce Transparency the list is drawn on opaque `surface-0`.
+- **The toolbar.** Solid on `surface-0` with a hairline, as the frames draw it (X2, design-outcome §3: "the sidebar is the only glass in the window"); the design system's §6, which calls the toolbar glass, is to be corrected. Its items, in the frames' order: the back button on a detail page, read "Back to System" and answering Command-[ (`WindowBackButton`); the title in `heading` with the subtitle under it in `caption`, `ink-2` (`WindowTitle`); the section's range control (System's `SystemRangeControl`: 1 h, 24 h, 7 d and 30 d, one range for every chart in System; M2's sections fill the slot with their "Today" menu); and the depth dial (`DepthDial`). No search field and no Pause until there is something to search (M2) and something to pause (M3). The system's own title and sidebar button are removed, and the system's glass behind each item is turned off (`sharedBackgroundVisibility(.hidden)`). The hairline is the content area's own, in `line`, drawn over its first point, so the content starts 52 pt down as the frame's does; the system's titlebar separator is off.
+- **The depth dial.** `Depth` is 1×, 4× and 16× (`glance`, `detail`, `inspect`), its raw value the multiple and the number of cells in its glyph. The dial is the design system's segmented control (`SightSegmentedControl`, `.seg`): a `surface-2` well with a `line-strong` border, 34 pt tall; 28 pt segments; the selected one in `accent-soft` with an inset `accent` line; glyphs in `ink-3`, the selected in `accent`; labels in `ink-2`, the selected in `ink`. The glyphs are 11 pt squares of 1, 4 or 16 cells with 1 pt between (`DepthGlyph`). System offers all three depths (a lead's ruling: B17 puts the PID on process rows at 16×). `deepen()` and `shallow()` act on the current section within the depths it offers; M2-11 binds Command-+ and Command-− to them. The section's depth reaches its content as `\.sightDepth`.
+- **The content area.** Right of the sidebar and under the toolbar, solid `surface-0` (`WindowContentArea`). The app passes each section's content (`MainWindowView(state:subtitle:detail:)`); a section applies `WindowLayout.contentInsets` (20 above and below, 24 at the sides) itself, or runs to the edges as B10 does. Until pull requests D and E, System's content is `SectionPlaceholder`, which draws nothing and says nothing.
+- **Demo mode.** The window's subtitle reads "Demo mode: sample data, not this Mac" (copy guide §5: a notice wherever sample data could be taken for the person's own; a lead's ruling). The app passes it in (`StatusItemText.demoModeNotice`); live, there is no subtitle.
+
+### 7.2 For the screens that come next
+
+What pull requests D and E (B16, B17), C (the feed) and the M2 sections use:
+
+| Type | Use |
+|---|---|
+| `MainWindowState` | `section`, `depth`, `depth(of:)`, `setDepth(_:)`, `deepen()`, `shallow()`; `systemRange` (shared by B16 and B17); `systemRoute`, `showCPUDetail()` (the CPU panel, and Glance's "Open System"), `goBack()`; `title`, `backPage`; `prepareForOpening()` |
+| `MainWindowView(state:subtitle:detail:)` | The app passes a section's content in `detail`; it is laid out from the top left and fills the area |
+| `MainSection` | The ordered sections; flip `isBuilt` to add one to the sidebar; `depths`; `hasSystemRange` |
+| `SystemRange`, `SystemRoute` | The range's `seconds`, `shown` and `spoken`; the overview or the CPU detail |
+| `Depth`, `\.sightDepth` | What a view shows at 4× and 16× |
+| `WindowLayout` | `contentInsets`; `contentWidth(window:)` (924 at 1180, 704 at 960: D's columns are worked out from it); `detailSize(window:)`; `firstSize`, `minimumSize`, `sidebarWidth`, `toolbarHeight` |
+| `SectionPlaceholder` | A built section's area until its screen arrives |
+| `WindowPresence` | A window that later makes Sight a regular app (Settings, onboarding) adds a case |
+
+### 7.3 Sizes that are not tokens
+
+In `WindowLayout`, each with its source:
+
+| Value | Source |
+|---|---|
+| Window 1180 × 760 first, 960 × 600 at least | screen-spec B; the height is a proposal (§7.1) |
+| Toolbar 52, its hairline included | `.tbar` |
+| Sidebar row 30, symbol box 16 | `.nav`, `svg.ic` |
+| Segmented control 34, segment 28 (`size-hit`), inset 2 (`space-0.5`), corners 8 and 6 (8 − 2) | `.seg`; the concentric rule (`design-outcome.md` §4) |
+| Depth glyph 11, cells 11, 5 or 2 with 1 between | `.m1`, `.m4`, `.m16.dg` |
+
+### 7.4 Accessibility
+
+- The sidebar is a native list named "Sections"; VoiceOver reads "System, selected" and the arrow keys move between rows. The symbol is hidden; a row reads its name.
+- The dial reads as a native segmented control named "Depth", with the segments "Glance", "Detail" and "Inspect" and artboard 00's help tags ("Glance. Sentences.", "Detail. Rows.", "Inspect. The instrument.") on hover and as hints. The range control reads as one named "Range for every chart", with "1 hour", "24 hours", "7 days" and "30 days". Each segment is a button, so Tab reaches it under full keyboard access and Space chooses it.
+- The title reads as one heading, with the subtitle after it. The back button reads "Back to System" and answers Command-[.
+- Every word is in `WindowText` and every spoken element is built by `WindowSpoken`, pinned word for word by `WindowTextTests`; the key is pinned as `WindowKeys.back`. Whether each view attaches its words, and Tab's order, are for the accessibility pass (M1-17).
+- Nothing animates.
+
+### 7.5 Checked against the frames
+
+As §5, without launching the app. A render cannot draw the split view, the sidebar's glass or the system's toolbar, so the parts are checked on their own, at 2×, laid out at 2× so a rectangle and the pixels sampled from it agree:
+
+- **Geometry** (`WindowGeometryTests`), in light and dark, with Increase Contrast and without: the dial's and the range control's well and segments; each segment's glyph, label and padding; a sidebar row's height, symbol and name; the content area at 972 × 708 (the first size) and 752 × 548 (the minimum), its hairline and the content's insets (924 and 704 wide); and the toolbar's items laid out in the frames' order on a strip as wide as the detail area (`WindowPreviewContent.toolbar`, a picture of the items, not of the toolbar).
+- **Fills** (`WindowFillTests`), in light and dark: the well, its border and the gaps between segments; the selected segment's fill and inset line, and none on the others; each glyph's color, its cells and gaps; each label's color; a sidebar row's fill, symbol and name selected and not; the selected row's inset line with Increase Contrast; that every section's symbol draws; the title in `ink`, the subtitle in `ink-2` and the back button's chevron in `ink` on the toolbar's `surface-0`; the content area's surface and hairline at both sizes.
+- **References** (`WindowReferenceTests`): the dial, the range control, the sidebar rows (and with Increase Contrast), the content area at both sizes, and the toolbar's items on System's overview and on the CPU detail in demo mode, in light and dark, for the lead to compare with the frames 00, B16, B17 and X2.
+
+Each check was seen to fail on a broken rule, with no survivor: a step past 16×, one depth for every section, the CPU detail resetting the range, the window reopening inside the CPU detail, a section not built selectable, Now built, a minimum of 900, the range control's name, segment padding 10, a glyph 6 from its label, no inset line on the selected segment, the well in `surface-3`, glyphs in `ink-2`, the 16× glyph without gaps, no Increase Contrast line on the selected row, the selected row in `surface-3`, a misspelt symbol, a row's padding 10, content insets of 20 at the sides, no hairline, the subtitle in `ink-3` (at first caught only by the pixel layer, which skips on other releases; a fill check now catches it too), the Dock icon kept after the last window closes, a policy reported on every event, Glance left open as the window opens, and the menu item's words.
+
+### 7.6 Where the build departs from the frames
+
+For design to look at and object to:
+
+- **Only System in the sidebar**, where the frames list seven sections and a Scopes count; each section and the count arrive with their tickets.
+- **No search field and no Pause** in the toolbar until each has something to do (M2, M3).
+- **30 d beside 1 h, 24 h and 7 d**: PRD VIT-8 asks for it (a lead's ruling).
+- **A segment's padding across is 8 (`space-2`), not the CSS's 10, and its glyph sits 4 (`space-1`) from its label, not 6**: both off the spacing scale. A sidebar row's padding is 8, not 10; the toolbar's items are 8 apart where the system lays them out, not 10.
+- **The title is Sight's own, in `heading`, with the demo notice under it in `caption`.** The window's title and subtitle carry the same words but are not drawn: the system draws them in its own type.
+- **The toolbar's height and spacing, the sidebar's width inside the window's edge and its rows' spacing, are the system's**, where the frames fix 52, 2 and 10.
+- **The window's outline with Increase Contrast is the system's own edge**, where the rule asks for a 1 pt `line-strong` outline: the window's frame is drawn by the system.
+- **The glyph sits on a half point** (centered on the 34 pt control), sharp at 2× and not on a 1× display.
+
+### 7.7 If the toolbar bridging fails
+
+The bridged toolbar is a **Verify** item that only launching the app can settle. The toolbar's contents do not depend on how they are hosted: `WindowBackButton`, `WindowTitle`, `SystemRangeControl` and `DepthDial` are SwiftUI views that take a binding or a closure, and `MainWindowToolbar` only places them. If bridging fails on macOS 26 or 27, `MainWindowController` drops `.toolbars` from the bridging options and gives the window an `NSToolbar` whose delegate makes one `NSToolbarItem` per view, each holding the view in an `NSHostingView` bound to the same `MainWindowState` (the back button and range control added and removed as the state's route and section change). `MainWindowView` then leaves out its `.toolbar` content, one flag, so the items are not placed twice. Nothing in the item views changes.
+
+### 7.8 Verify
+
+With a person at a Mac, live and with `--demo` (for M1-17 where not before):
+
+- The window opens from the status item's menu, from Glance's footer (Glance closes, the window becomes key and Sight active, though Glance's panel is non-activating) and from opening the app again in Finder; it never opens at launch.
+- The Dock icon, Command-Tab and the menu bar appear while the window is open and go when it closes, and Sight stops being the active app; the menu bar has no Settings item and Command-, opens nothing.
+- Command-W closes the window and Sight keeps running in the menu bar; Command-Q quits with the window open.
+- The toolbar is bridged: the items stand in the toolbar in the frames' order, on solid `surface-0`, with no glass behind them, no system title and no sidebar button; the back button appears on the CPU detail and answers Command-[; the toolbar is 52 pt and the hairline under it is `line`, with no second separator.
+- The title and subtitle are the window's own as well (the Window menu, VoiceOver), and in demo mode the subtitle reads the notice.
+- The sidebar: its glass and its contrast at both ends of the system's glass setting (X2; design-outcome §7, engineering question 3), opaque `surface-0` with Increase Contrast and with Reduce Transparency; whether the system's own selection highlight shows around a row's `accent-soft`; "System, selected" in VoiceOver; the arrow keys.
+- The frame is kept and restored, on one display and after a display is removed; a first open on a small screen fits it; the window cannot be made smaller than 960 × 600.
+- Full keyboard access: Tab reaches every segment and Space chooses it; "Open 16x Sight" takes focus when Glance opens.
+- VoiceOver reads the dial as "Depth" with "Glance", "Detail" and "Inspect" and their help, and the range control as "Range for every chart".
+- What closing releases: memory with the window closed, after opening and closing it, against never opening it (NFR-2, M1-17).
+
+To open the window in demo mode, from the repository root: `xcodegen generate`, then `xcodebuild -project Sight.xcodeproj -scheme Sight -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData build`, then `open ".build/DerivedData/Build/Products/Debug/16x Sight.app" --args --demo`. Then right-click the meter in the menu bar and choose "Open 16x Sight", or click it and press "Open 16x Sight" in Glance.
