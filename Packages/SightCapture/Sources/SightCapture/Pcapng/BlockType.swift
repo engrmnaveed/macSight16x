@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// The block types this package reads or refuses to write, and the sizes of their fixed parts.
+enum BlockType {
+    static let sectionHeader: UInt32 = 0x0A0D_0D0A
+    static let interfaceDescription: UInt32 = 0x0000_0001
+    /// The obsolete packet block, which the specification says must not be written.
+    static let obsoletePacket: UInt32 = 0x0000_0002
+    static let enhancedPacket: UInt32 = 0x0000_0006
+    /// A decryption secrets block: keys. Never kept by the reader and never written (hard rule 5).
+    static let decryptionSecrets: UInt32 = 0x0000_000A
+
+    /// The block type and the length before the body.
+    static let headerBytes = 8
+    /// The length again after the body.
+    static let trailerBytes = 4
+    /// A block with an empty body.
+    static let minimumBytes = 12
+    /// A section header with no options: type, length, magic, versions, section length, length.
+    static let sectionMinimumBytes = 28
+    /// An interface description with no options: type, length, link type, reserved, snap length, length.
+    static let interfaceMinimumBytes = 20
+    /// An enhanced packet with no data and no options: type, length, interface, two timestamp halves, two lengths,
+    /// length.
+    static let packetMinimumBytes = 32
+
+    /// Whether the writer must not write this type as an other block: the types it writes itself, the obsolete
+    /// packet block, decryption secrets, type 0, and the patterns the specification reserves for spotting a file
+    /// damaged by a text-mode transfer.
+    static func isReservedForWriting(_ type: UInt32) -> Bool {
+        switch type {
+        case 0, sectionHeader, interfaceDescription, obsoletePacket, enhancedPacket, decryptionSecrets:
+            true
+        default:
+            type & 0xFFFF_FF00 == 0x0A0D_0A00
+                || type & 0x00FF_FFFF == 0x000A_0D0A
+                || type & 0x00FF_FFFF == 0x000A_0D0D
+                || type & 0xFFFF_FF00 == 0x0D0D_0A00
+        }
+    }
+}
