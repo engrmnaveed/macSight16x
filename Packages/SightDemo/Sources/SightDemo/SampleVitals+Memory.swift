@@ -8,14 +8,16 @@ extension SampleVitals {
 
     /// Memory in use: 61% of 24 GB at now (the guide), which the formatter prints "15 GB". It grows as Claude Code
     /// starts and npm installs.
-    static let memoryUsed = gibibytes(seed: 201, ripple: 0.02, [
+    static let memoryUsed = gibibytes(seed: 201, ripple: 0.02, shape: SampleHistory.memoryInUse, [
         (at(9, 2), 13.20), (at(9, 12), 13.30), (at(9, 12, 30), 13.55), (at(9, 14), 13.60), (at(9, 15), 14.10),
         (at(9, 16), 14.30), (at(9, 20), 14.00), (at(9, 26), 14.20), (at(9, 40), 14.40), (at(9, 58), 14.50),
         (now, 0.61 * 24),
     ])
 
     /// Free memory, made up: about 1 GB.
-    static let memoryFree = gibibytes(seed: 206, ripple: 0.03, [(at(9, 2), 1.50), (at(9, 14), 1.00), (now, 1.10)])
+    static let memoryFree = gibibytes(seed: 206, ripple: 0.03, shape: SampleHistory.memoryFree, [
+        (at(9, 2), 1.50), (at(9, 14), 1.00), (now, 1.10),
+    ])
 
     /// Purgeable memory, made up: 0.3 to 0.6% of installed memory, as vitals/memory.md measured on a live Mac (§3.1),
     /// which is 0.07 to 0.14 GB of 24 GB. The anchors and the ripple keep every second inside that.
@@ -23,11 +25,11 @@ extension SampleVitals {
 
     /// App memory, wired memory and compressed memory: 9.8, 3.1 and 1.7 GB at now (A7b), and free memory.
     static let memoryParts = [
-        (MemoryMetric.app, gibibytes(seed: 202, ripple: 0.015, [
+        (MemoryMetric.app, gibibytes(seed: 202, ripple: 0.015, shape: SampleHistory.memoryInUse, [
             (at(9, 2), 8.30), (at(9, 12, 30), 8.60), (at(9, 15), 9.00), (at(9, 40), 9.50), (now, 9.8),
         ])),
         (MemoryMetric.wired, gibibytes(seed: 203, ripple: 0.002, [(at(9, 2), 3.00), (at(9, 15), 3.05), (now, 3.1)])),
-        (MemoryMetric.compressed, gibibytes(seed: 204, ripple: 0.005, [
+        (MemoryMetric.compressed, gibibytes(seed: 204, ripple: 0.005, shape: SampleHistory.memoryCompressed, [
             (at(9, 2), 1.40), (at(9, 30), 1.60), (now, 1.7),
         ])),
         (MemoryMetric.free, memoryFree),
@@ -43,12 +45,18 @@ extension SampleVitals {
     }
 
     /// A curve of whole pages, from anchors and a ripple in gibibytes.
-    static func gibibytes(seed: UInt64, ripple: Double, _ anchors: [(Int, Double)]) -> VitalsCurve {
+    static func gibibytes(
+        seed: UInt64,
+        ripple: Double,
+        shape: HistoryShape? = nil,
+        _ anchors: [(Int, Double)]
+    ) -> VitalsCurve {
         VitalsCurve(
             seed: seed,
             ripple: .absolute(ripple * gibibyte),
             bounds: 0 ... installedMemory,
             step: .multiple(page),
+            shape: shape,
             anchors.map { ($0.0, $0.1 * gibibyte) }
         )
     }

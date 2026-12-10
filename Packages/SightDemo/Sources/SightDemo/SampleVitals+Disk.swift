@@ -26,10 +26,12 @@ extension SampleVitals {
         SampleVolume(
             volume: volume(1, "Macintosh HD", isStartup: true, isInternal: true),
             total: space(seed: 401, [(now, 994e9)]),
-            available: space(seed: 402, ripple: 2e6, [
+            available: space(seed: 402, ripple: 2e6, shape: SampleHistory.freeSpace, [
                 (at(9, 2), 413.8e9), (at(9, 14), 413.6e9), (at(9, 15), 413.5e9), (at(9, 40), 412.7e9), (now, 412e9),
             ]),
-            free: space(seed: 403, ripple: 2e6, [(at(9, 2), 406.9e9), (at(9, 15), 406.6e9), (now, 405.1e9)])
+            free: space(seed: 403, ripple: 2e6, shape: SampleHistory.freeSpace, [
+                (at(9, 2), 406.9e9), (at(9, 15), 406.6e9), (now, 405.1e9),
+            ])
         ),
         SampleVolume(
             volume: volume(2, "Backup", isStartup: false, isInternal: false),
@@ -44,17 +46,23 @@ extension SampleVitals {
     static let drives = [
         SampleDrive(
             drive: DiskDrive(name: ObservedString("disk0"), location: .known(.builtIn), isVirtual: .known(false)),
-            read: DemoCounter(1_834_212_655_104, rate: bytesPerSecond(seed: 411, ripple: 0.4, [
-                (at(9, 2), 900_000), (at(9, 12), 900_000), (at(9, 12, 4), 6_000_000), (at(9, 12, 15), 1_000_000),
-                (at(9, 14), 900_000), (at(9, 14, 3), 24_000_000), (at(9, 14, 30), 24_000_000),
-                (at(9, 14, 35), 1_100_000), (at(10, 1, 55), 1_000_000), (at(10, 1, 58), 18_000_000),
-                (now, 18_000_000),
-            ])),
-            written: DemoCounter(2_306_501_222_400, rate: bytesPerSecond(seed: 412, ripple: 0.4, [
-                (at(9, 2), 400_000), (at(9, 14), 400_000), (at(9, 14, 3), 38_000_000), (at(9, 14, 30), 38_000_000),
-                (at(9, 14, 35), 600_000), (at(9, 31), 500_000), (at(10, 1, 55), 500_000),
-                (at(10, 1, 58), 6_000_000), (now, 6_000_000),
-            ]))
+            read: DemoCounter(
+                1_834_212_655_104,
+                rate: bytesPerSecond(seed: 411, ripple: 0.4, shape: SampleHistory.driveRead, [
+                    (at(9, 2), 900_000), (at(9, 12), 900_000), (at(9, 12, 4), 6_000_000), (at(9, 12, 15), 1_000_000),
+                    (at(9, 14), 900_000), (at(9, 14, 3), 24_000_000), (at(9, 14, 30), 24_000_000),
+                    (at(9, 14, 35), 1_100_000), (at(10, 1, 55), 1_000_000), (at(10, 1, 58), 18_000_000),
+                    (now, 18_000_000),
+                ])
+            ),
+            written: DemoCounter(
+                2_306_501_222_400,
+                rate: bytesPerSecond(seed: 412, ripple: 0.4, shape: SampleHistory.driveWrite, [
+                    (at(9, 2), 400_000), (at(9, 14), 400_000), (at(9, 14, 3), 38_000_000), (at(9, 14, 30), 38_000_000),
+                    (at(9, 14, 35), 600_000), (at(9, 31), 500_000), (at(10, 1, 55), 500_000),
+                    (at(10, 1, 58), 6_000_000), (now, 6_000_000),
+                ])
+            )
         ),
         SampleDrive(
             drive: DiskDrive(name: ObservedString("disk4"), location: .known(.external), isVirtual: .known(false)),
@@ -76,8 +84,13 @@ extension SampleVitals {
     }
 
     /// A space in whole blocks, in decimal bytes as storage is counted.
-    static func space(seed: UInt64, ripple: Double = 0, _ anchors: [(Int, Double)]) -> VitalsCurve {
-        VitalsCurve(seed: seed, ripple: .absolute(ripple), step: .multiple(block), anchors)
+    static func space(
+        seed: UInt64,
+        ripple: Double = 0,
+        shape: HistoryShape? = nil,
+        _ anchors: [(Int, Double)]
+    ) -> VitalsCurve {
+        VitalsCurve(seed: seed, ripple: .absolute(ripple), step: .multiple(block), shape: shape, anchors)
     }
 
     /// The disk space source, read every ten seconds while watched, as the live source asks.
@@ -121,8 +134,8 @@ extension SampleVitals {
             series += [
                 DemoSeries(DiskIOMetrics.driveReadRate, instance, curve: read.rate),
                 DemoSeries(DiskIOMetrics.driveWriteRate, instance, curve: written.rate),
-                DemoSeries(DiskIOMetrics.driveRead, instance) { read.count(secondsBeforeNow: $0) },
-                DemoSeries(DiskIOMetrics.driveWrite, instance) { written.count(secondsBeforeNow: $0) },
+                DemoSeries(DiskIOMetrics.driveRead, instance, count: read),
+                DemoSeries(DiskIOMetrics.driveWrite, instance, count: written),
             ]
         }
         return DemoSourceVitals(

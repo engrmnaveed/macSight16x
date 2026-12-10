@@ -21,6 +21,10 @@ public struct DemoSession: Sendable {
     /// The sample day's vitals: the hour that ends at its "now".
     public let vitals: DemoVitalsProvider
 
+    /// The sample day's vitals history: thirty-one days that end at its "now", the last hour of them the hour `vitals`
+    /// serves.
+    public let history: DemoHistoryProvider
+
     /// Makes a session that plays `scenario`, waiting at the start of its day.
     public init(scenario: DemoScenario) {
         let clock = DemoClock(start: scenario.dayStart)
@@ -28,7 +32,10 @@ public struct DemoSession: Sendable {
         self.clock = clock
         connections = DemoConnectionProvider(scenario: scenario, clock: clock)
         processes = DemoProcessProvider(scenario: scenario, clock: clock)
-        vitals = DemoVitalsProvider(scenario: scenario, clock: clock)
+        // One table of sample vitals for both, so the history's last hour is the hour.
+        let sampleVitals = DemoVitals(now: scenario.now)
+        vitals = DemoVitalsProvider(vitals: sampleVitals, clock: clock)
+        history = DemoHistoryProvider(vitals: sampleVitals, clock: clock)
     }
 
     /// Plays the sample day up to its "now". Call it once the consumers are listening.
