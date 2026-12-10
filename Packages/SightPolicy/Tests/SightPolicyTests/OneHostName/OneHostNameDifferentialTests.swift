@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-@testable import SightActorsCore
+import SightActorsCore
 @testable import SightCore
 @testable import SightNet
 @testable import SightPolicy
@@ -94,18 +94,33 @@ struct OneHostNameDifferentialTests {
         #expect(problems.isEmpty, "\(problems)")
     }
 
-    @Test func `a model host reads exactly as the registry's old rule read it`() {
+    @Test func `a model host in a registry file reads exactly as the registry's old rule read it`() {
         var problems = Problems()
+        var read = 0
         for input in Self.inputs {
             let written = text(input.bytes)
             let old = FrozenRegistryText.isHost(written)
-            let new = RegistryText.isHost(written)
             let isWritten = (try? HostName(written: written)) != nil
-            if new != old || isWritten != old {
-                problems.add(input, "old \(old), new \(new), written form \(isWritten)")
+            let file = Self.registryFile(modelHost: written)
+            let new = Result { () throws(RegistryRefusal) in try AgentRegistry(decoding: file) }
+            switch new {
+            case let .success(registry):
+                read += 1
+                let hosts = registry.entries.first?.modelHosts.map { Array($0.untrusted.utf8) }
+                if !old || !isWritten || hosts != [Array(written.utf8)] {
+                    problems.add(input, "old \(old), written form \(isWritten), read")
+                }
+            case let .failure(refusal):
+                // Text past the reader's limit for any string is refused before any rule for hosts is applied.
+                let expected: RegistryRefusal =
+                    written.utf8.count > RegistryLimits.stringBytes ? .textTooLong : .badHost
+                if old || isWritten || refusal != expected {
+                    problems.add(input, "old \(old), written form \(isWritten), refused: \(refusal)")
+                }
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        #expect(read > 1000)
     }
 
     /// A server name is given as the old rule gave it, with two changes and no others. B1: a name the old rule gave
@@ -201,171 +216,4 @@ struct OneHostNameDifferentialTests {
         #expect(problems.isEmpty, "\(problems)")
         #expect(checked > 100_000)
     }
-
-    /// The policy's refusal for each of the rule's, written out here rather than taken from the code.
-    static func modelRefusal(_ refusal: HostNameRefusal) -> ModelRefusal {
-        switch refusal {
-        case .empty: .nameEmpty
-        case .notASCII: .nameNotASCII
-        case .tooLong: .nameTooLong
-        case .endsWithDot: .nameEndsWithDot
-        case .labelEmpty: .labelEmpty
-        case .labelTooLong: .labelTooLong
-        case .byteNotAllowed: .nameByteNotAllowed
-        case .labelHyphenAtEdge: .labelHyphenAtEdge
-        case .oneLabel: .nameHasOneLabel
-        case .lastLabelStartsWithDigit: .lastLabelStartsWithDigit
-        }
-    }
-
-    /// Whether a name's last label (or a label) starts with a digit: the one rule the parsers did not apply before.
-    static func lastLabelStartsWithDigit(_ name: [UInt8]) -> Bool {
-        let last = name.split(separator: FrozenBytes.dot, omittingEmptySubsequences: false).last ?? []
-        return last.first.map(FrozenBytes.isDigit) ?? false
-    }
-
-    // MARK: What the old DNS rule gave
-
-    /// The reading of `NameWireMessages.dnsAsking(labels)` under the old rule, where `usable` is what it said of the
-    /// name.
-    static func oldAsked(_ labels: [[UInt8]], usable: Bool) -> DNSAnswerReading {
-        guard NameWireMessages.wire(labels).count <= 255 else { return .malformed(.nameTooLong) }
-        guard usable else { return .notUsed(.askedNameUnusable) }
-        return .answer(DNSAnswer(
-            askedName: ObservedString(dotted(labels)),
-            addresses: [DNSAnswer.Address(address: NameWireMessages.address, timeToLive: 3600)],
-            aliasLinks: 0,
-            recordsExamined: 1,
-            recordsSkipped: 0,
-            unusableNames: 0,
-            isTruncated: false,
-            limitsReached: []
-        ))
-    }
-
-    /// The reading of `NameWireMessages.dnsAlias(to: labels)` under the old rule, where `usable` is what it said of
-    /// the target.
-    static func oldAlias(_ labels: [[UInt8]], usable: Bool) -> DNSAnswerReading {
-        guard NameWireMessages.wire(labels).count <= 255 else { return .malformed(.nameTooLong) }
-        if usable, dotted(labels) == "start.example" {
-            return .malformed(.aliasLoop)
-        }
-        return .answer(DNSAnswer(
-            askedName: ObservedString("start.example"),
-            addresses: usable ? [DNSAnswer.Address(address: NameWireMessages.address, timeToLive: 3600)] : [],
-            aliasLinks: usable ? 1 : 0,
-            recordsExamined: 2,
-            recordsSkipped: usable ? 0 : 1,
-            unusableNames: usable ? 0 : 2,
-            isTruncated: false,
-            limitsReached: []
-        ))
-    }
-
-    static func dotted(_ labels: [[UInt8]]) -> String {
-        text(Array(labels.map { $0.map(FrozenBytes.folded) }.joined(separator: [FrozenBytes.dot])))
-    }
-}
-
-/// Text from bytes as a provider would hold it: where the bytes are not UTF-8, each byte of 0x80 or above is replaced,
-/// and every rule refuses them.
-func text(_ bytes: [UInt8]) -> String {
-    String(validating: bytes, as: UTF8.self)
-        ?? String(String.UnicodeScalarView(bytes.map { $0 < 0x80 ? Unicode.Scalar($0) : "\u{FFFD}" }))
-}
-
-func describe(_ bytes: [UInt8]?) -> String {
-    bytes.map { "\"\(escaped($0))\"" } ?? "no name"
-}
-
-func escaped(_ bytes: [UInt8]) -> String {
-    var shown = ""
-    for byte in bytes.prefix(48) {
-        if (0x21 ... 0x7E).contains(byte), byte != UInt8(ascii: "\\") {
-            shown.append(Character(Unicode.Scalar(byte)))
-        } else {
-            shown += "\\x" + String(byte, radix: 16)
-        }
-    }
-    return bytes.count > 48 ? shown + "…(\(bytes.count) bytes)" : shown
-}
-
-/// The first few disagreements, each with the input and where it came from.
-struct Problems: CustomStringConvertible {
-    private(set) var count = 0
-    private var first: [String] = []
-
-    var isEmpty: Bool {
-        first.isEmpty
-    }
-
-    mutating func add(_ input: NameRuleInputs.Input, _ what: String) {
-        count += 1
-        if first.count < 5 {
-            first.append("\(input.origin) \"\(escaped(input.bytes))\": \(what)")
-        }
-    }
-
-    var description: String {
-        "\(count) disagreements, the first: \(first.joined(separator: "; "))"
-    }
-}
-
-/// Addresses to try: every first byte of IPv4 with chosen others, each also as an IPv4-mapped, an IPv4-compatible
-/// and a NAT64 IPv6 address; every bit flipped and every byte value in every place of the IPv6 addresses that
-/// matter; and seeded random addresses. The probe behind the plan ran all of 0.0.0.0/8 and 127.0.0.0/8 as well.
-enum AddressSample {
-    static let all: [InternetAddress] = {
-        var addresses: [InternetAddress] = []
-        let picks: [UInt8] = [0, 1, 127, 255]
-        for first in UInt8.min ... UInt8.max {
-            for second in picks {
-                for third in picks {
-                    for fourth in picks {
-                        addresses.append(.ipv4(first, second, third, fourth))
-                        let bits = UInt64(first) << 24 | UInt64(second) << 16 | UInt64(third) << 8 | UInt64(fourth)
-                        addresses.append(.ipv6(high: 0, low: 0xFFFF_0000_0000 | bits))
-                        addresses.append(.ipv6(high: 0, low: bits))
-                        addresses.append(.ipv6(high: 0x0064_FF9B_0000_0000, low: bits))
-                    }
-                }
-            }
-        }
-        let bases: [(UInt64, UInt64)] = [
-            (0, 0), (0, 1), (0, 0xFFFF_0000_0000), (0, 0xFFFF_7F00_0001), (0, 0x7F00_0001),
-            (0x0064_FF9B_0000_0000, 0x7F00_0001), (0x0064_FF9B_0000_0000, 0), (0xFE80_0000_0000_0000, 1),
-        ]
-        for (high, low) in bases {
-            addresses.append(.ipv6(high: high, low: low))
-            for bit in UInt64(0) ..< 64 {
-                addresses.append(.ipv6(high: high ^ (1 << bit), low: low))
-                addresses.append(.ipv6(high: high, low: low ^ (1 << bit)))
-            }
-            for place in 0 ..< 16 {
-                for value in UInt8.min ... UInt8.max {
-                    var octets = InternetAddress.ipv6(high: high, low: low).octets
-                    octets[place] = value
-                    if let address = InternetAddress(octets: octets) {
-                        addresses.append(address)
-                    }
-                }
-            }
-        }
-        var random = SeededRandom(seed: 0xADD5)
-        for _ in 0 ..< 10000 {
-            let value = random.next()
-            addresses.append(.ipv4(
-                UInt8(truncatingIfNeeded: value >> 24),
-                UInt8(truncatingIfNeeded: value >> 16),
-                UInt8(truncatingIfNeeded: value >> 8),
-                UInt8(truncatingIfNeeded: value)
-            ))
-            let high = random.below(4) == 0 ? random.next() : 0
-            let low = random.below(2) == 0
-                ? random.next()
-                : (random.next() & 0xFFFF_FFFF) | (random.below(2) == 0 ? 0xFFFF_0000_0000 : 0)
-            addresses.append(.ipv6(high: high, low: low))
-        }
-        return addresses
-    }()
 }

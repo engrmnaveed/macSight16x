@@ -158,13 +158,20 @@ extension AgentRegistry {
         )
     }
 
-    /// An entry's model hosts, each a plain host name and none twice.
+    /// An entry's model hosts, each a host name in the written form of the one host-name rule (`HostName` in
+    /// `SightCore`), and none twice. The written form keeps out a last label that starts with a digit, as the end of an
+    /// IPv4 address does; it does not make a host a name for sure: `localhost.localdomain` and a name that resolves to
+    /// a local address read.
     private static func modelHosts(_ list: [JSONNode]) throws(RegistryRefusal) -> [ObservedString] {
         guard list.count <= RegistryLimits.modelHosts else { throw .tooManyHosts }
         var hosts: [String] = []
         for node in list {
             guard case let .string(host) = node else { throw .wrongType }
-            guard RegistryText.isHost(host) else { throw .badHost }
+            do {
+                _ = try HostName(written: host)
+            } catch {
+                throw .badHost
+            }
             guard !hosts.contains(where: { $0.utf8.elementsEqual(host.utf8) }) else { throw .repeatedHost }
             hosts.append(host)
         }
