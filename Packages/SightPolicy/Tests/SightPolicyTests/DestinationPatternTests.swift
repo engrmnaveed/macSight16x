@@ -184,7 +184,7 @@ struct DestinationPatternTests {
     ])
     func `this Mac is loopback and the unspecified addresses, in every form`(_ address: String, isThisMac: Bool) {
         let destination = Fixture.at(Address.any(address))
-        let hit = AddressRange.thisMac
+        let hit = AddressRange.thisMacAsDestination
             .contains { DestinationPattern.range($0).match(destination, effect: .loosens) != nil }
         #expect(hit == isThisMac, "\(address)")
     }
@@ -214,9 +214,18 @@ struct DestinationPatternTests {
         #expect(pattern.match(destination, effect: .tightens) == tightening, "\(block) holding \(address)")
     }
 
-    @Test func `a block does not match a destination whose address is unknown`() {
-        let pattern = DestinationPattern.range(Address.range("0.0.0.0/0"))
-        #expect(pattern
-            .match(Fixture.destination([Fixture.name("code.example")], address: nil), effect: .tightens) == nil)
+    @Test func `an unknown address matches a block only for an entry that tightens, and unconfirmed`() {
+        // A program must not escape a Never block by making its destination unreadable.
+        let unknown = Fixture.destination([Fixture.name("code.example")], address: nil)
+        for block in ["0.0.0.0/0", "203.0.113.0/24", "2001:db8::7/128"] {
+            let pattern = DestinationPattern.range(Address.range(block))
+            #expect(pattern.match(unknown, effect: .loosens) == nil, "\(block)")
+            #expect(pattern.match(unknown, effect: .tightens) == .unconfirmed, "\(block)")
+        }
+        let never = ScopeEntry(.address(Address.v4("203.0.113.7")))
+        let expansion = StandInExpansion()
+        #expect(never.use(for: unknown, verdict: .stop, agent: nil, expansion: expansion) == .decides)
+        #expect(never.use(for: unknown, verdict: .hold, agent: nil, expansion: expansion) == .floor)
+        #expect(never.use(for: unknown, verdict: .pass, agent: nil, expansion: expansion) == nil)
     }
 }

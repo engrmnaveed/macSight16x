@@ -57,9 +57,7 @@ struct PresetTests {
                 ScopeEntry(.ownModelProvider),
                 ScopeEntry(.connectedServices),
                 ScopeEntry(.range(Address.range("127.0.0.0/8")), direction: .inbound),
-                ScopeEntry(.range(Address.range("0.0.0.0/32")), direction: .inbound),
                 ScopeEntry(.range(Address.range("::1/128")), direction: .inbound),
-                ScopeEntry(.range(Address.range("::/128")), direction: .inbound),
             ],
             .hold
         ),
@@ -115,5 +113,57 @@ struct PresetTests {
         #expect(!reaches(Fixture.named("paste.example")))
         #expect(!reaches(Fixture.destination([Fixture.name("api.code.example", .tlsClientHello)])))
         #expect(!reaches(Fixture.destination(address: Address.v4("127.0.0.1"), direction: .known(.inbound))))
+    }
+
+    /// The review's probe: under the Assistant bot preset, an inbound flow from 0.0.0.0 port 68 (a DHCP client's
+    /// source) is outside the scope, as one from any other address on the network is.
+    @Test func `inbound from this Mac is loopback alone, never the unspecified address`() {
+        let scope = Preset.assistantBot.scope(
+            id: ScopeID(rawValue: Fixture.id(3)),
+            owner: Fixture.agentActor,
+            project: nil
+        )
+        func inbound(_ address: String, port: UInt16) -> MatchUse? {
+            let flow = Fixture.destination(address: Address.any(address), port: port, direction: .known(.inbound))
+            return scope.use(.mayReach, for: flow, expansion: StandInExpansion())
+        }
+        #expect(inbound("0.0.0.0", port: 68) == nil)
+        #expect(inbound("::", port: 546) == nil)
+        #expect(inbound("192.0.2.50", port: 68) == nil)
+        #expect(scope.onNew == .hold)
+        #expect(inbound("127.0.0.1", port: 50000) == .decides)
+        #expect(inbound("::1", port: 50000) == .decides)
+        // Outbound, the unspecified address is this Mac.
+        let modelOnly = Preset.modelOnly.scope(
+            id: ScopeID(rawValue: Fixture.id(4)),
+            owner: Fixture.agentActor,
+            project: nil
+        )
+        let outbound = Fixture.destination(address: Address.v4("0.0.0.0"), port: 8080)
+        #expect(modelOnly.use(.mayReach, for: outbound, expansion: StandInExpansion()) == .decides)
+    }
+
+    /// A scope and a rule pass their agent on, so an entry for the agent's own model provider matches through them.
+    @Test func `the agent's own model provider matches through a scope and through a rule`() {
+        let scope = Preset.modelOnly.scope(
+            id: ScopeID(rawValue: Fixture.id(5)),
+            owner: Fixture.agentActor,
+            project: nil
+        )
+        let flow = Fixture.named("api.model.example")
+        #expect(scope.use(.mayReach, for: flow, expansion: StandInExpansion()) == .decides)
+        let rule = Rule(
+            id: RuleID(rawValue: Fixture.id(6)),
+            subject: .actor(Fixture.agentActor),
+            destination: ScopeEntry(.ownModelProvider),
+            verdict: .stop
+        )
+        #expect(rule.use(for: flow, expansion: StandInExpansion()) == .decides)
+        let forOther = Preset.modelOnly.scope(
+            id: ScopeID(rawValue: Fixture.id(7)),
+            owner: Fixture.otherAgentActor,
+            project: nil
+        )
+        #expect(forOther.use(.mayReach, for: flow, expansion: StandInExpansion()) == nil)
     }
 }

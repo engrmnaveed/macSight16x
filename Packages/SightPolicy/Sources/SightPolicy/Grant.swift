@@ -12,12 +12,83 @@ import SightNet
 /// A grant lets flows through, so it matches only a name bound to the address or the address itself, and only
 /// outbound flows.
 public struct Grant: Sendable, Hashable, Codable {
-    /// Whose flows a grant covers.
-    public enum Subject: Sendable, Hashable, Codable {
-        /// One session of an agent.
-        case session(root: SessionRoot)
+    /// Whose flows a grant covers, made only through factories that check the agent key of a session.
+    public struct Subject: Sendable, Hashable, Codable {
+        /// Which kind of subject, and what names it.
+        public enum Kind: Sendable {
+            /// One session of an agent.
+            case session(SessionRoot)
+            /// Every flow of one actor.
+            case actor(ActorRef)
+        }
+
+        /// Which kind of subject, and what names it.
+        public let kind: Kind
+
+        private init(kind: Kind) {
+            self.kind = kind
+        }
+
+        /// One session of an agent, refusing a session whose agent key is not of the registry's form.
+        public static func session(root: SessionRoot) throws(ModelRefusal) -> Subject {
+            try PolicyText.check(root.agent)
+            return Subject(kind: .session(root))
+        }
+
         /// Every flow of one actor.
-        case actor(ActorRef)
+        public static func actor(_ actor: ActorRef) -> Subject {
+            Subject(kind: .actor(actor))
+        }
+
+        /// Compares the session root or the actor, agent keys byte for byte.
+        public static func == (lhs: Subject, rhs: Subject) -> Bool {
+            switch (lhs.kind, rhs.kind) {
+            case let (.session(left), .session(right)): PolicyText.same(left, right)
+            case let (.actor(left), .actor(right)): left == right
+            default: false
+            }
+        }
+
+        /// Hashes the kind and its bytes.
+        public func hash(into hasher: inout Hasher) {
+            switch kind {
+            case let .session(root):
+                hasher.combine(0)
+                PolicyText.hash(root, into: &hasher)
+            case let .actor(actor):
+                hasher.combine(1)
+                hasher.combine(actor)
+            }
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case session
+            case actor
+        }
+
+        /// Decodes `{"session": root}` or `{"actor": actor}`, and checks the agent key again.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            guard container.allKeys.count == 1, let key = container.allKeys.first else {
+                throw DecodingError.dataCorrupted(DecodingError.Context(
+                    codingPath: container.codingPath,
+                    debugDescription: "A grant's subject is coded under exactly one key."
+                ))
+            }
+            switch key {
+            case .session: self = try Self.session(root: container.decode(SessionRoot.self, forKey: .session))
+            case .actor: self = try Self.actor(container.decode(ActorRef.self, forKey: .actor))
+            }
+        }
+
+        /// Encodes the subject under one key.
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            switch kind {
+            case let .session(root): try container.encode(root, forKey: .session)
+            case let .actor(actor): try container.encode(actor, forKey: .actor)
+            }
+        }
     }
 
     /// The one destination a grant covers.
@@ -30,15 +101,16 @@ public struct Grant: Sendable, Hashable, Codable {
 
     /// How long a grant lasts.
     public enum Kind: String, Sendable, Codable, Hashable, CaseIterable {
-        /// For the rest of one session. The app ends it when the session ends; until then `sessionBackstop` bounds it.
+        /// For the rest of one session. The app ends it when the session ends; until then `longest` bounds it.
         case session
         /// Until a time, such as one hour after it was given.
         case untilTime
     }
 
-    /// The longest a session grant lasts, in microseconds: 24 hours, for an app that never says the session ended
-    /// (ruling L5).
-    public static let sessionBackstop: Int64 = 24 * 60 * 60 * PolicyTime.microsecondsPerSecond
+    /// The longest any grant lasts, in microseconds: 24 hours. A grant is temporary by definition; a permission that
+    /// lasts longer is a rule or a scope entry. It also bounds a session grant for an app that never says the session
+    /// ended (ruling L5).
+    public static let longest: Int64 = 24 * 60 * 60 * PolicyTime.microsecondsPerSecond
 
     /// Identifies the grant.
     public let id: GrantID
@@ -58,8 +130,8 @@ public struct Grant: Sendable, Hashable, Codable {
     /// When it ends. It is no longer live at this moment.
     public let expires: PolicyTime
 
-    /// Makes a grant, refusing one that does not expire after it was issued, and a session grant that names no
-    /// session or lasts longer than `sessionBackstop`.
+    /// Makes a grant, refusing one that does not expire after it was issued or lasts longer than `longest`, and a
+    /// session grant that names no session.
     public init(
         id: GrantID,
         subject: Subject,
@@ -70,10 +142,11 @@ public struct Grant: Sendable, Hashable, Codable {
     ) throws(ModelRefusal) {
         guard issued < expires else { throw .grantEndsBeforeItStarts }
         if kind == .session {
-            if case .actor = subject {
+            if case .actor = subject.kind {
                 throw .sessionGrantWithoutSession
             }
-            guard expires <= issued.adding(microseconds: Self.sessionBackstop) else { throw .sessionGrantTooLong }
+            // Written test-first: the limit for every grant arrives in the next commit.
+            guard expires <= issued.adding(microseconds: Self.longest) else { throw .grantTooLong }
         }
         self.id = id
         self.subject = subject
@@ -83,7 +156,7 @@ public struct Grant: Sendable, Hashable, Codable {
         self.expires = expires
     }
 
-    /// A grant for the rest of a session, ending `sessionBackstop` after it was issued at the latest.
+    /// A grant for the rest of a session, ending `longest` after it was issued at the latest.
     public static func forSession(
         id: GrantID,
         root: SessionRoot,
@@ -92,11 +165,11 @@ public struct Grant: Sendable, Hashable, Codable {
     ) throws(ModelRefusal) -> Grant {
         try Grant(
             id: id,
-            subject: .session(root: root),
+            subject: Subject.session(root: root),
             destination: destination,
             kind: .session,
             issued: issued,
-            expires: issued.adding(microseconds: sessionBackstop)
+            expires: issued.adding(microseconds: longest)
         )
     }
 

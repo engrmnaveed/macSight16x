@@ -27,12 +27,40 @@ public enum FlowActor: Sendable, Hashable, Codable {
         /// The project it works in, if known.
         public var project: Observed<ProjectID>
 
-        /// Makes a session as the evaluator reads it.
-        public init(root: SessionRoot, kind: AgentKind, chain: SessionChain, project: Observed<ProjectID>) {
+        /// Makes a session as the evaluator reads it, refusing one whose agent key, or the key of any session it was
+        /// started inside, is not of the registry's form.
+        public init(
+            root: SessionRoot,
+            kind: AgentKind,
+            chain: SessionChain,
+            project: Observed<ProjectID>
+        ) throws(ModelRefusal) {
+            try PolicyText.check(root.agent)
+            for outer in chain.sessions {
+                try PolicyText.check(outer.agent)
+            }
             self.root = root
             self.kind = kind
             self.chain = chain
             self.project = project
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case root
+            case kind
+            case chain
+            case project
+        }
+
+        /// Decodes a session and checks its agent keys again.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            try self.init(
+                root: container.decode(SessionRoot.self, forKey: .root),
+                kind: container.decode(AgentKind.self, forKey: .kind),
+                chain: container.decode(SessionChain.self, forKey: .chain),
+                project: container.decode(Observed<ProjectID>.self, forKey: .project)
+            )
         }
     }
 

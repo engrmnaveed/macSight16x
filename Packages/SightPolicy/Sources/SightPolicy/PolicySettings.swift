@@ -39,6 +39,7 @@ public struct PolicySettings: Sendable, Hashable, Codable {
     ) throws(ModelRefusal) {
         guard noteFrom <= holdFrom else { throw .noteAboveHold }
         guard holdTimeoutSeconds > 0, holdCapSeconds > 0 else { throw .holdTimeZero }
+        // Written test-first: refusing a timeout above its cap arrives in the next commit.
         self.init(
             checked: noteFrom,
             holdFrom,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightCore
 import SightNet
 import SightPolicy
@@ -61,7 +62,7 @@ struct GrantTests {
             issued: Self.issued
         )
         #expect(grant.kind == .session)
-        #expect(grant.subject == .session(root: Fixture.root))
+        #expect(grant.subject == Fixture.grantSession)
         #expect(grant.expires.microseconds - grant.issued.microseconds == 86_400_000_000)
         #expect(throws: ModelRefusal.sessionGrantWithoutSession) {
             try Grant(
@@ -83,12 +84,12 @@ struct GrantTests {
         }
     }
 
-    @Test func `a session grant lasts 24 hours at most, however it is made`() throws {
-        let day = Grant.sessionBackstop
+    @Test func `every grant lasts 24 hours at most, however it is made`() throws {
+        let day = Grant.longest
         func session(lasting length: Int64) throws -> Grant {
             try Grant(
                 id: GrantID(rawValue: Fixture.id(5)),
-                subject: .session(root: Fixture.root),
+                subject: Fixture.grantSession,
                 destination: .address(Fixture.documentationAddress),
                 kind: .session,
                 issued: Self.issued,
@@ -96,26 +97,30 @@ struct GrantTests {
             )
         }
         #expect(try session(lasting: day).expires == Self.issued.adding(microseconds: day))
-        #expect(throws: ModelRefusal.sessionGrantTooLong) { try session(lasting: day + 1) }
+        #expect(throws: ModelRefusal.grantTooLong) { try session(lasting: day + 1) }
         // The review's case: ten years, which decoding refuses too.
         let tenYears: Int64 = 10 * 365 * day
-        #expect(throws: ModelRefusal.sessionGrantTooLong) { try session(lasting: tenYears) }
+        #expect(throws: ModelRefusal.grantTooLong) { try session(lasting: tenYears) }
         var object = try #require(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(session(lasting: day))) as? [String: Any]
         )
         object["expires"] = Self.issued.adding(microseconds: tenYears).microseconds
         let long = try JSONSerialization.data(withJSONObject: object)
-        #expect(throws: ModelRefusal.sessionGrantTooLong) { try JSONDecoder().decode(Grant.self, from: long) }
-        // A grant until a time has no such limit.
-        let untilLater = try Grant(
-            id: GrantID(rawValue: Fixture.id(6)),
-            subject: .actor(Fixture.agentActor),
-            destination: .address(Fixture.documentationAddress),
-            kind: .untilTime,
-            issued: Self.issued,
-            expires: Self.issued.adding(microseconds: tenYears)
-        )
-        #expect(untilLater.isLive(at: Self.issued.adding(microseconds: 5 * 365 * day)))
+        #expect(throws: ModelRefusal.grantTooLong) { try JSONDecoder().decode(Grant.self, from: long) }
+        // A grant until a time has the same limit: a permission that lasts longer is a rule.
+        func untilTime(lasting length: Int64) throws -> Grant {
+            try Grant(
+                id: GrantID(rawValue: Fixture.id(6)),
+                subject: .actor(Fixture.agentActor),
+                destination: .address(Fixture.documentationAddress),
+                kind: .untilTime,
+                issued: Self.issued,
+                expires: Self.issued.adding(microseconds: length)
+            )
+        }
+        #expect(try untilTime(lasting: day).expires == Self.issued.adding(microseconds: day))
+        #expect(throws: ModelRefusal.grantTooLong) { try untilTime(lasting: day + 1) }
+        #expect(throws: ModelRefusal.grantTooLong) { try untilTime(lasting: tenYears) }
     }
 
     /// A grant's destination, the flow, and whether the grant covers it.
@@ -219,5 +224,16 @@ struct GrantTests {
         object["expires"] = object["issued"]
         let backwards = try JSONSerialization.data(withJSONObject: object)
         #expect(throws: ModelRefusal.grantEndsBeforeItStarts) { try JSONDecoder().decode(Grant.self, from: backwards) }
+    }
+
+    @Test func `a grant never names a session with an agent key the registry would refuse`() throws {
+        var root = Fixture.root
+        root.agent = AgentKey(rawValue: "")
+        #expect(throws: ModelRefusal.keyNotAllowed) { try Grant.Subject.session(root: root) }
+        let json = try #require(String(data: JSONEncoder().encode(Fixture.grantSession), encoding: .utf8))
+        let bad = json.replacingOccurrences(of: "example-agent", with: "Example")
+        #expect(throws: (any Error).self) { try Coding.decode(Grant.Subject.self, json: bad) }
+        let subjects = [Fixture.grantSession, Grant.Subject.actor(.system)]
+        #expect(try Coding.throughJSON(subjects) == subjects)
     }
 }
