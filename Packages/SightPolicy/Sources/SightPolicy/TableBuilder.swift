@@ -49,11 +49,59 @@ struct TableBuilder {
             rules: rules,
             grants: grants.map(numbering.grant).sorted { $0.order < $1.order },
             sessions: sessions.map(numbering.session).sorted { $0.order < $1.order },
-            known: known.map(numbering.known).sorted { $0.order < $1.order },
+            knownNames: known.compactMap(numbering.knownName).sorted { $0.order < $1.order },
+            knownAddresses: known.compactMap(numbering.knownAddress).sorted { $0.order < $1.order },
             usualUpload: usualUpload.map { TableUsualUpload(actor: numbering.actor($0.key), bytes: $0.value) }
                 .sorted { $0.order < $1.order },
             paused: paused.map(numbering.actor).sorted()
         )
+    }
+
+    /// What the table would hold, without numbering or building anything: each section's count, its strings and its
+    /// actors, and its size once encoded. It counts as `build` does: entries once each within their list.
+    struct Measure {
+        let counts: [TableSection: Int]
+        let strings: Set<TableString>
+        let actors: Set<ActorName>
+
+        func count(_ section: TableSection) -> Int {
+            counts[section, default: 0]
+        }
+
+        var encodedByteCount: Int {
+            TableSection.allCases.reduce(TableLimits.firstSectionOffset) { $0 + count($1) * $1.recordBytes }
+        }
+    }
+
+    func measure() -> Measure {
+        let strings = collectStrings()
+        let actors = collectActors()
+        var counts: [TableSection: Int] = [
+            .strings: strings.reduce(0) { $0 + 2 + $1.bytes.count },
+            .actors: actors.count,
+            .services: services.count,
+            .classes: classes.count,
+            .scopes: scopes.count,
+            .rules: rules.count,
+            .grants: grants.count,
+            .sessions: sessions.count,
+            .usualUpload: usualUpload.count,
+            .paused: paused.count,
+        ]
+        for list in scopes.flatMap(\.lists) + rules.map(\.entries) {
+            for entry in Set(list) {
+                let section: TableSection = switch entry.target {
+                case .name: .nameEntries
+                case .block: .addressEntries
+                case .group: .groupEntries
+                }
+                counts[section, default: 0] += 1
+            }
+        }
+        for item in known {
+            counts[item.section, default: 0] += 1
+        }
+        return Measure(counts: counts, strings: strings, actors: actors)
     }
 
     /// Every string a record names.
@@ -206,13 +254,25 @@ private struct TableNumbering {
         )
     }
 
-    func known(_ name: KnownName) -> TableKnown {
-        let destination: TableKnown.Destination = switch name.destination {
-        case let .service(key): .service(string(key))
-        case let .name(host): .name(self.name(host))
-        case let .address(address): .address(address)
+    /// The record of a known service or name, or `nil` for an address.
+    func knownName(_ name: KnownName) -> TableKnownName? {
+        let actor = name.actor.map(actor) ?? TableLimits.wholeMac
+        return switch name.destination {
+        case let .service(key): TableKnownName(actor: actor, kind: .service, string: string(key))
+        case let .registrableDomain(domain): TableKnownName(
+                actor: actor,
+                kind: .registrableDomain,
+                string: string(domain)
+            )
+        case let .host(host): TableKnownName(actor: actor, kind: .host, string: string(host))
+        case .address: nil
         }
-        return TableKnown(actor: name.actor.map(actor) ?? TableLimits.wholeMac, destination: destination)
+    }
+
+    /// The record of a known address, or `nil` for a service or a name.
+    func knownAddress(_ name: KnownName) -> TableKnownAddress? {
+        guard case let .address(address) = name.destination else { return nil }
+        return TableKnownAddress(actor: name.actor.map(actor) ?? TableLimits.wholeMac, address: address)
     }
 }
 

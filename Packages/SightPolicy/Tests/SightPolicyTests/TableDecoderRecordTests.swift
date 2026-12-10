@@ -21,7 +21,8 @@ struct TableDecoderRecordTests {
         #expect(Patch.sealed { $0.copy(.rules, from: 0, to: 1) } == .recordsOutOfOrder(.rules))
         #expect(Patch.sealed { $0.swap(.grants, 0, 1) } == .recordsOutOfOrder(.grants))
         #expect(Patch.sealed { $0.swap(.sessions, 0, 1) } == .recordsOutOfOrder(.sessions))
-        #expect(Patch.sealed { $0.swap(.known, 0, 1) } == .recordsOutOfOrder(.known))
+        #expect(Patch.sealed { $0.swap(.knownNames, 0, 1) } == .recordsOutOfOrder(.knownNames))
+        #expect(Patch.sealed { $0.swap(.knownAddresses, 0, 1) } == .recordsOutOfOrder(.knownAddresses))
         #expect(Patch.sealed { $0.swap(.usualUpload, 0, 1) } == .recordsOutOfOrder(.usualUpload))
         #expect(Patch.sealed { $0.swap(.paused, 0, 1) } == .recordsOutOfOrder(.paused))
         // Within one list of a scope.
@@ -54,7 +55,8 @@ struct TableDecoderRecordTests {
         #expect(Patch.sealed { $0.set8(name + 4, 3) } == .unknownValue(.nameEntries))
         #expect(Patch.sealed { $0.set8(name + 5, 0) } == .unknownValue(.nameEntries))
         #expect(Patch.sealed { $0.set8(name + 6, 3) } == .unknownValue(.nameEntries))
-        #expect(Patch.sealed { $0.set8(name + 7, $0.u8(name + 7) | 0x10) } == .unknownValue(.nameEntries))
+        #expect(Patch.sealed { $0.set8(name + 7, $0.u8(name + 7) | 0x20) } == .unknownValue(.nameEntries))
+        #expect(Patch.sealed { $0.set8(name + 7, $0.u8(name + 7) | 0x80) } == .unknownValue(.nameEntries))
         #expect(Patch.sealed { $0.set8(address, 5) } == .unknownValue(.addressEntries))
         #expect(Patch.sealed { $0.set8(group + 4, 0) } == .unknownValue(.groupEntries))
         #expect(Patch.sealed { $0.set8($0.record(.services, 0) + 8, 0x80) } == .unknownValue(.services))
@@ -71,7 +73,9 @@ struct TableDecoderRecordTests {
         #expect(Patch.sealed { $0.set8($0.record(.sessions, 0) + 16, 3) } == .unknownValue(.sessions))
         #expect(Patch.sealed { $0.set8($0.record(.sessions, 0) + 20, 3) } == .unknownValue(.sessions))
         #expect(Patch.sealed { $0.set8($0.record(.sessions, 0) + 21, 4) } == .unknownValue(.sessions))
-        #expect(Patch.sealed { $0.set8($0.record(.known, 0) + 4, 4) } == .unknownValue(.known))
+        #expect(Patch.sealed { $0.set8($0.record(.knownNames, 0) + 4, 4) } == .unknownValue(.knownNames))
+        #expect(Patch.sealed { $0.set8($0.record(.knownNames, 0) + 4, 0) } == .unknownValue(.knownNames))
+        #expect(Patch.sealed { $0.set8($0.record(.knownAddresses, 0) + 4, 5) } == .unknownValue(.knownAddresses))
     }
 
     @Test func `a padding byte, or a field a record's kind does not use, must be zero`() throws {
@@ -98,8 +102,9 @@ struct TableDecoderRecordTests {
         #expect(Patch.sealed { $0.set8($0.record(.grants, 0) + 60, 1) } == .paddingNotZero(.grants))
         #expect(Patch.sealed { $0.set8($0.record(.sessions, 0) + 17, 1) } == .paddingNotZero(.sessions))
         #expect(Patch.sealed { $0.set8($0.record(.sessions, 0) + 127, 1) } == .paddingNotZero(.sessions))
-        #expect(Patch.sealed { $0.set8($0.record(.known, 0) + 6, 1) } == .paddingNotZero(.known))
-        #expect(Patch.sealed { $0.set8($0.record(.known, 0) + 23, 1) } == .paddingNotZero(.known))
+        #expect(Patch.sealed { $0.set8($0.record(.knownNames, 0) + 5, 1) } == .paddingNotZero(.knownNames))
+        #expect(Patch.sealed { $0.set8($0.record(.knownNames, 0) + 7, 1) } == .paddingNotZero(.knownNames))
+        #expect(Patch.sealed { $0.set8($0.record(.knownAddresses, 0) + 7, 1) } == .paddingNotZero(.knownAddresses))
         #expect(Patch.sealed { $0.set8($0.record(.usualUpload, 0) + 4, 1) } == .paddingNotZero(.usualUpload))
     }
 
@@ -127,14 +132,15 @@ struct TableDecoderRecordTests {
         #expect(Patch.sealed { $0.set32($0.record(.rules, sessionRule) + 20, UInt32(app)) }
             == .referenceNotValid(.rules))
         // A service or a name that is the last of its actor and kind, so a larger reference keeps the order.
-        let knownCount = patch.section(.known).count
+        let knownCount = patch.section(.knownNames).count
         func known(_ index: Int) -> (actor: UInt32, kind: UInt8) {
-            (patch.u32(patch.record(.known, index)), patch.u8(patch.record(.known, index) + 4))
+            (patch.u32(patch.record(.knownNames, index)), patch.u8(patch.record(.knownNames, index) + 4))
         }
         let lastOfKind = try #require((0 ..< knownCount).first { index in
-            known(index).kind != 3 && (index == knownCount - 1 || known(index + 1) != known(index))
+            index == knownCount - 1 || known(index + 1) != known(index)
         })
-        #expect(Patch.sealed { $0.set32($0.record(.known, lastOfKind) + 8, 0xFFFF) } == .referenceNotValid(.known))
+        #expect(Patch.sealed { $0.set32($0.record(.knownNames, lastOfKind) + 8, 0xFFFF) }
+            == .referenceNotValid(.knownNames))
         let lastPaused = patch.section(.paused).count - 1
         #expect(Patch.sealed { $0.set32($0.record(.paused, lastPaused), 0xFFFF) } == .referenceNotValid(.paused))
         let lastUpload = patch.section(.usualUpload).count - 1
@@ -148,6 +154,32 @@ struct TableDecoderRecordTests {
         let serviceKey = try #require(patch.place(of: .serviceKey, "example-docs"))
         #expect(Patch.sealed { $0.set32($0.record(.services, 0) + 4, UInt32(serviceKey)) }
             == .referenceNotValid(.services))
+    }
+
+    @Test func `a reference one past the last actor or string, or a registrable domain of one label, is refused`()
+        throws
+    {
+        let patch = Patch()
+        let knownCount = patch.section(.knownNames).count
+        func known(_ index: Int) -> (actor: UInt32, kind: UInt8) {
+            (patch.u32(patch.record(.knownNames, index)), patch.u8(patch.record(.knownNames, index) + 4))
+        }
+        let lastOfKind = try #require((0 ..< knownCount).first { index in
+            index == knownCount - 1 || known(index + 1) != known(index)
+        })
+        let lastPaused = patch.section(.paused).count - 1
+        // The first place past the end: one more than the last actor, one more than the last string.
+        let actorCount = UInt32(patch.section(.actors).count)
+        #expect(Patch.sealed { $0.set32($0.record(.paused, lastPaused), actorCount) } == .referenceNotValid(.paused))
+        let stringCount = UInt32(patch.strings.count)
+        #expect(Patch.sealed { $0.set32($0.record(.knownNames, lastOfKind) + 8, stringCount) }
+            == .referenceNotValid(.knownNames))
+        // A registrable domain of one label: every registrable domain is a public suffix and one label more.
+        let localhost = try UInt32(#require(patch.place(of: .name, "localhost")))
+        let host = try #require((0 ..< knownCount).first { patch.u32(patch.record(.knownNames, $0) + 8) == localhost })
+        try #require(patch.u8(patch.record(.knownNames, host) + 4) == TableKnownName.Kind.host.rawValue)
+        let domain = TableKnownName.Kind.registrableDomain.rawValue
+        #expect(Patch.sealed { $0.set8($0.record(.knownNames, host) + 4, domain) } == .referenceNotValid(.knownNames))
     }
 
     @Test func `an actor no record refers to is refused`() throws {

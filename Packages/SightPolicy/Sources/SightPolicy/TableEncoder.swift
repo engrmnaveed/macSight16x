@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Writes a decision table as the bytes the filter reads: format version 1, little-endian, a 64-byte header, a
-/// directory of every section, then the sections one after another with no gap (policy-engine §8.1).
+/// Writes a decision table as the bytes the filter reads: format version 1, little-endian, an 80-byte header, a
+/// directory of every section, then the sections one after another with no gap (policy-engine §8.1). Records are not
+/// aligned: every field is read byte by byte.
 ///
 /// The same table always gives the same bytes: every section is in its one order, and nothing depends on a hash
 /// seed, a clock or the process.
@@ -35,7 +36,8 @@ public enum TableEncoder {
         table.rules.forEach { $0.write(to: &writer) }
         table.grants.forEach { $0.write(to: &writer) }
         table.sessions.forEach { $0.write(to: &writer) }
-        table.known.forEach { $0.write(to: &writer) }
+        table.knownNames.forEach { $0.write(to: &writer) }
+        table.knownAddresses.forEach { $0.write(to: &writer) }
         table.usualUpload.forEach { $0.write(to: &writer) }
         table.paused.forEach { writer.u32($0) }
         writer.patch(TableChecksum.crc32(writer.bytes, from: checksumStart), at: checksumOffset)
@@ -57,16 +59,17 @@ public enum TableEncoder {
         writer.u64(header.generation)
         writer.u64(header.knowledgeBase.sequence)
         writer.append(header.knowledgeBase.digestPrefix)
+        writer.u64(header.registry.sequence)
+        writer.append(header.registry.digestPrefix)
         writer.u8(header.mode.tableCode)
         writer.u8(header.settings.agentTimeout.tableCode)
         writer.u8(header.settings.appTimeout.tableCode)
-        writer.u8((header.allAgentsPaused ? TableHeader.allAgentsPausedFlag : 0)
-            | (header.suffixListNotKnown ? TableHeader.suffixListNotKnownFlag : 0))
+        writer.u8(header.flags)
         writer.i16(header.settings.noteFrom)
         writer.i16(header.settings.holdFrom)
         writer.u16(header.settings.holdTimeoutSeconds)
         writer.u16(header.settings.holdCapSeconds)
         writer.u16(UInt16(TableSection.allCases.count))
-        writer.zeros(TableLimits.headerBytes - 54)
+        writer.zeros(TableLimits.headerBytes - TableHeader.spareOffset)
     }
 }

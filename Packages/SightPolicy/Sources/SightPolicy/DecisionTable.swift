@@ -22,7 +22,8 @@ public struct DecisionTable: Sendable, Equatable {
     let rules: [TableRule]
     let grants: [TableGrant]
     let sessions: [TableSession]
-    let known: [TableKnown]
+    let knownNames: [TableKnownName]
+    let knownAddresses: [TableKnownAddress]
     let usualUpload: [TableUsualUpload]
     let paused: [UInt32]
 
@@ -36,7 +37,7 @@ public struct DecisionTable: Sendable, Equatable {
         [
             strings.reduce(0) { $0 + 2 + $1.bytes.count }, actors.count, services.count, classes.count, scopes.count,
             nameEntries.count, addressEntries.count, groupEntries.count, rules.count, grants.count, sessions.count,
-            known.count, usualUpload.count, paused.count,
+            knownNames.count, knownAddresses.count, usualUpload.count, paused.count,
         ]
     }
 

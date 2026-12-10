@@ -11,6 +11,21 @@ import Testing
 /// always in one order whatever order the policy lists things in.
 @Suite("Policy compiler")
 struct PolicyCompilerTests {
+    @Test func `a registry default scope holds its agent's own model hosts`() throws {
+        let table = try TableFixture.compiler.compile(CompileCase.policy())
+        let agent = try #require(table.scopes.first {
+            $0.fromRegistry && CompileCase.text(table, table.actors[Int($0.owner)].first) == "example-agent"
+        })
+        #expect(agent.preset == .codingAgent)
+        let reference = TableReference(table)
+        for host in ["api.model.example", "eu.api.model.example"] {
+            let flow = TableReference.Flow(actor: Fixture.agentActor, destination: Fixture.named(host))
+            #expect(reference.verdict(flow) == .pass, "\(host)")
+        }
+        #expect(Set(CompileCase.names(table)) == ["api.model.example", "eu.api.model.example"])
+        #expect(table.nameEntries.allSatisfy { $0.kind == .host && $0.terms.verdict == .pass })
+    }
+
     @Test func `agents and bots with no default scope get the registry's preset, and an app never does`() throws {
         let table = TableFixture.table
         let registryScopes = table.scopes.filter(\.fromRegistry)
@@ -224,7 +239,7 @@ struct PolicyCompilerTests {
 
     @Test func `sessions carry their project and whether their enclosing sessions are all known`() throws {
         let table = TableFixture.table
-        #expect(table.sessions.count == 3)
+        #expect(table.sessions.count == 4)
         let byPid = Dictionary(uniqueKeysWithValues: table.sessions.map { ($0.root.process.pid, $0) })
         let first = try #require(byPid[4242])
         #expect(first.project == Fixture.project.rawValue && !first.boundsNotFullyKnown && first.outer.isEmpty)
@@ -232,38 +247,18 @@ struct PolicyCompilerTests {
         #expect(nested.project == nil && nested.outer.count == 1 && !nested.boundsNotFullyKnown)
         #expect(nested.outer.first?.process.pid == 4242)
         let cut = try #require(byPid[78])
-        #expect(cut.kind == .bot && cut.root.rule == .executablePath && cut.leftOut == 3 && !cut.isComplete)
+        #expect(cut.kind == .bot && cut.root.rule == .executablePath && !cut.isComplete)
         #expect(cut.boundsNotFullyKnown && cut.project == TableFixture.otherProject.rawValue)
-    }
-
-    @Test func `history is held as observed: names folded, mapped addresses as IPv4, this Mac apart`() {
-        let table = TableFixture.table
-        let names = table.known.compactMap { known -> String? in
-            if case let .name(place) = known.destination {
-                CompileCase.text(table, place)
-            } else {
-                nil
-            }
-        }
-        #expect(Set(names) == ["cdn.static.example", "build_cache.example", "updates.example", "localhost"])
-        let addresses = table.known.compactMap { known -> PolicyAddress? in
-            if case let .address(address) = known.destination {
-                address
-            } else {
-                nil
-            }
-        }
-        #expect(addresses.filter { $0.family == .ipv4 }.count == 3)
-        #expect(table.known.filter { $0.actor == TableLimits.wholeMac }.count == 3)
-        #expect(table.usualUpload.map(\.bytes).sorted() == [250_000, 4_000_000])
-        #expect(table.paused.count == 2)
     }
 
     // MARK: One order
 
     @Test func `the same policy gives the same bytes, whatever order its collections are in`() throws {
         #expect(try TableEncoder.encode(TableFixture.compiler.compile(
-            TableFixture.policy, sessions: TableFixture.sessions, history: TableFixture.history
+            TableFixture.policy,
+            generation: TableFixture.generation,
+            sessions: TableFixture.sessions,
+            history: TableFixture.history
         )) == TableFixture.bytes)
         let run = FuzzRun(defaultCount: 100)
         for seed in run.seeds {

@@ -116,11 +116,16 @@ struct RandomDraw {
             let root = RandomInputs.root(&random)
             guard !roots.contains(where: { PolicyText.same($0, root) }) else { continue }
             roots.append(root)
-            let chain = SessionChain(
-                sessions: (0 ..< random.below(5)).map { _ in RandomInputs.root(&random) },
-                leftOut: random.below(3),
-                isComplete: random.chance(2)
-            )
+            // A chain never lists its own session or one session twice; it may say sessions were left out with
+            // fewer than four listed, as a chain cut short does.
+            var outer: [SessionRoot] = []
+            for _ in 0 ..< random.below(5) {
+                let candidate = RandomInputs.root(&random)
+                if !PolicyText.same(candidate, root), !outer.contains(where: { PolicyText.same($0, candidate) }) {
+                    outer.append(candidate)
+                }
+            }
+            let chain = SessionChain(sessions: outer, leftOut: random.below(3), isComplete: random.chance(2))
             sessions.append(try! FlowSession(
                 root: root,
                 kind: random.chance(3) ? .bot : .agent,

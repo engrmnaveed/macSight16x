@@ -2,8 +2,9 @@
 
 import Foundation
 
-/// One pass over the sections, in the order the table holds them, so that a reference always points at a section
-/// already read.
+/// One pass over the sections, so that a reference always points at a section already read. The checks that need
+/// only the directory's counts come before anything is allocated for a record, and the scopes and rules, which are
+/// small, are read before the entry sections, so that the entry counts are checked before the entries are read.
 struct TableDecoding {
     struct Place {
         let offset: Int
@@ -12,24 +13,30 @@ struct TableDecoding {
 
     let reader: ByteReader
     let places: [Place]
+    let header: TableHeader
 
-    private var strings: [TableString] = []
+    private(set) var strings: [TableString] = []
     private var uses: [TableString.Use] = []
     private var stringUsed: [Bool] = []
-    private var actors: [TableActor] = []
+    private(set) var actors: [TableActor] = []
     private var actorUsed: [Bool] = []
 
-    init(reader: ByteReader, places: [Place]) {
+    init(reader: ByteReader, places: [Place], header: TableHeader) {
         self.reader = reader
         self.places = places
+        self.header = header
     }
 
-    private func place(_ section: TableSection) -> Place {
+    func place(_ section: TableSection) -> Place {
         places[Int(section.rawValue) - 1]
     }
 
+    func count(_ section: TableSection) -> Int {
+        place(section).count
+    }
+
     /// Reads every record of a section, each at its place, after reserving room for exactly its count.
-    private func records<Record>(
+    func records<Record>(
         _ section: TableSection,
         _ read: (ByteReader, Int) throws(TableRefusal) -> Record
     ) throws(TableRefusal) -> [Record] {
@@ -43,12 +50,12 @@ struct TableDecoding {
     }
 
     /// Refuses a section whose records are not in strictly ascending order.
-    private static func ascending(_ section: TableSection, _ keys: some Sequence<TableOrder>) throws(TableRefusal) {
+    static func ascending(_ section: TableSection, _ keys: some Sequence<TableOrder>) throws(TableRefusal) {
         guard TableOrder.isStrictlyAscending(keys) else { throw .recordsOutOfOrder(section) }
     }
 
     /// Checks a reference to a string of `kind` that may be used as `use`, and marks the string used.
-    private mutating func string(
+    mutating func string(
         _ place: UInt32,
         _ kind: TableString.Kind,
         _ use: TableString.Use = .key,
@@ -62,7 +69,7 @@ struct TableDecoding {
     }
 
     /// Checks a reference to an actor, of `kind` if one is named, and marks the actor used.
-    private mutating func actor(
+    mutating func actor(
         _ place: UInt32,
         _ kind: TableActor.Kind? = nil,
         from section: TableSection
@@ -74,31 +81,37 @@ struct TableDecoding {
         actorUsed[index] = true
     }
 
-    private mutating func root(_ root: TableRoot, from section: TableSection) throws(TableRefusal) {
+    mutating func root(_ root: TableRoot, from section: TableSection) throws(TableRefusal) {
         try actor(root.agent, .agent, from: section)
     }
 
-    mutating func table(header: TableHeader) throws(TableRefusal) -> DecisionTable {
+    mutating func table() throws(TableRefusal) -> DecisionTable {
+        try checkCounts()
         try readStrings()
         try readActors()
         let (services, classes) = try readServicesAndClasses()
         let scopes = try readScopes()
-        let entries = try readEntries()
         let rules = try readRules()
-        try Self.checkLists(scopes: scopes, rules: rules, entries: entries)
+        try Self.checkEntryTotals(
+            scopes: scopes,
+            rules: rules,
+            names: count(.nameEntries),
+            addresses: count(.addressEntries),
+            groups: count(.groupEntries)
+        )
+        let entries = try readEntries()
+        try Self.checkLists(
+            scopes: scopes,
+            rules: rules,
+            entries: entries,
+            suffixListNotKnown: header.suffixListNotKnown
+        )
         let grants = try readGrants()
         let sessions = try readSessions()
-        let known = try readKnown()
-        let usualUpload = try records(.usualUpload, TableUsualUpload.read)
-        for item in usualUpload {
-            try actor(item.actor, from: .usualUpload)
-        }
-        try Self.ascending(.usualUpload, usualUpload.map(\.order))
-        let paused = try records(.paused) { reader, offset throws(TableRefusal) in try reader.u32(offset) }
-        for item in paused {
-            try actor(item, from: .paused)
-        }
-        try Self.ascending(.paused, paused.map { TableOrder(first: UInt64($0)) })
+        let knownNames = try readKnownNames()
+        let knownAddresses = try readKnownAddresses()
+        let usualUpload = try readUsualUpload()
+        let paused = try readPaused()
         guard stringUsed.allSatisfy(\.self) else { throw .notReferenced(.strings) }
         guard actorUsed.allSatisfy(\.self) else { throw .notReferenced(.actors) }
         return DecisionTable(
@@ -114,10 +127,41 @@ struct TableDecoding {
             rules: rules,
             grants: grants,
             sessions: sessions,
-            known: known,
+            knownNames: knownNames,
+            knownAddresses: knownAddresses,
             usualUpload: usualUpload,
             paused: paused
         )
+    }
+
+    /// What the directory's counts alone show, before anything is allocated: every service needs a class that names
+    /// it, and there cannot be more actors or strings than records that may refer to one. The string pool is walked
+    /// once without allocating to count its strings.
+    private func checkCounts() throws(TableRefusal) {
+        guard count(.services) <= count(.classes) else { throw .notReferenced(.services) }
+        let actorReferences = count(.scopes) + count(.rules) + count(.grants)
+            + count(.sessions) * (1 + TableLimits.sessionsInChain) + count(.knownNames) + count(.knownAddresses)
+            + count(.usualUpload) + count(.paused)
+        guard count(.actors) <= actorReferences else { throw .notReferenced(.actors) }
+        let stringReferences = 2 * count(.actors) + 2 * count(.services) + count(.classes) + count(.nameEntries)
+            + count(.groupEntries) + count(.grants) + count(.knownNames)
+        guard try countStrings() <= stringReferences else { throw .notReferenced(.strings) }
+    }
+
+    /// The number of strings in the pool, from each one's length, with the same checks on lengths as reading it.
+    private func countStrings() throws(TableRefusal) -> Int {
+        let place = place(.strings)
+        let end = place.offset + place.count
+        var offset = place.offset
+        var count = 0
+        while offset < end {
+            guard end - offset >= 3 else { throw .stringNotValid }
+            let length = try Int(reader.u8(offset + 1))
+            guard length >= 1, length <= end - offset - 2 else { throw .stringNotValid }
+            offset += 2 + length
+            count += 1
+        }
+        return count
     }
 
     private mutating func readActors() throws(TableRefusal) {
@@ -165,12 +209,17 @@ struct TableDecoding {
     }
 
     private mutating func readEntries() throws(TableRefusal) -> Entries {
-        let names = try records(.nameEntries, TableNameEntry.read)
+        let listNotKnown = header.suffixListNotKnown
+        let names = try records(.nameEntries) { reader, offset throws(TableRefusal) in
+            try TableNameEntry.read(reader, at: offset, suffixListNotKnown: listNotKnown)
+        }
         for entry in names {
             try string(entry.name, .name, .writtenName, from: .nameEntries)
         }
         let addresses = try records(.addressEntries, TableAddressEntry.read)
-        let groups = try records(.groupEntries, TableGroupEntry.read)
+        let groups = try records(.groupEntries) { reader, offset throws(TableRefusal) in
+            try TableGroupEntry.read(reader, at: offset, suffixListNotKnown: listNotKnown)
+        }
         for entry in groups {
             switch entry.kind {
             case .anywhere: break
@@ -179,34 +228,6 @@ struct TableDecoding {
             }
         }
         return Entries(names: names, addresses: addresses, groups: groups)
-    }
-
-    private mutating func readSessions() throws(TableRefusal) -> [TableSession] {
-        let sessions = try records(.sessions, TableSession.read)
-        for session in sessions {
-            try root(session.root, from: .sessions)
-            for outer in session.outer {
-                try root(outer, from: .sessions)
-            }
-        }
-        try Self.ascending(.sessions, sessions.map(\.order))
-        return sessions
-    }
-
-    private mutating func readKnown() throws(TableRefusal) -> [TableKnown] {
-        let known = try records(.known, TableKnown.read)
-        for item in known {
-            if item.actor != TableLimits.wholeMac {
-                try actor(item.actor, from: .known)
-            }
-            switch item.destination {
-            case let .service(key): try string(key, .serviceKey, from: .known)
-            case let .name(name): try string(name, .name, .observedName, from: .known)
-            case .address: break
-            }
-        }
-        try Self.ascending(.known, known.map(\.order))
-        return known
     }
 
     /// Walks the pool: each string's kind, length and bytes, checked by its kind's rule and against the one before it.
@@ -232,107 +253,5 @@ struct TableDecoding {
             offset += 2 + length
         }
         stringUsed = [Bool](repeating: false, count: strings.count)
-    }
-
-    private mutating func readScopes() throws(TableRefusal) -> [TableScope] {
-        let scopes = try records(.scopes, TableScope.read)
-        for scope in scopes {
-            try actor(scope.owner, from: .scopes)
-            let ownerKind = actors[Int(scope.owner)].kind
-            guard scope.project == nil || ownerKind == .agent else { throw .scopeNotValid }
-            if scope.fromRegistry {
-                // A registry default: an agent's or bot's, for no project, with no identifier of its own, from a
-                // preset a registry may name.
-                let fromFile = [PresetKey.codingAgent, .modelOnly, .assistantBot].contains(scope.preset)
-                guard ownerKind == .agent, scope.project == nil, scope.id == UUIDWords.zero, fromFile else {
-                    throw .scopeNotValid
-                }
-            }
-        }
-        try Self.ascending(.scopes, scopes.map(\.order))
-        let ids = scopes.filter { !$0.fromRegistry }.map(\.id)
-        guard Set(ids).count == ids.count else { throw .repeatedIdentifier(.scopes) }
-        return scopes
-    }
-
-    private mutating func readRules() throws(TableRefusal) -> [TableRule] {
-        let rules = try records(.rules, TableRule.read)
-        for rule in rules {
-            switch rule.subject {
-            case let .session(root): try self.root(root, from: .rules)
-            case let .agentInProject(agent, _): try actor(agent, .agent, from: .rules)
-            case let .actor(index): try actor(index, from: .rules)
-            case .everyone: break
-            }
-        }
-        try Self.ascending(.rules, rules.map(\.order))
-        guard Set(rules.map(\.id)).count == rules.count else { throw .repeatedIdentifier(.rules) }
-        return rules
-    }
-
-    private mutating func readGrants() throws(TableRefusal) -> [TableGrant] {
-        let grants = try records(.grants, TableGrant.read)
-        for grant in grants {
-            switch grant.subject {
-            case let .session(root): try self.root(root, from: .grants)
-            case let .actor(index): try actor(index, from: .grants)
-            }
-            if case let .host(name) = grant.destination {
-                try string(name, .name, .writtenName, from: .grants)
-            }
-        }
-        try Self.ascending(.grants, grants.map(\.order))
-        guard Set(grants.map(\.id)).count == grants.count else { throw .repeatedIdentifier(.grants) }
-        return grants
-    }
-}
-
-extension TableDecoding {
-    /// The entries of every list of every scope, then of every rule, follow one another; the counts must add up to
-    /// each entry section exactly, each entry must carry its list's or rule's verdict, and each list's entries must
-    /// be in strictly ascending order.
-    static func checkLists(
-        scopes: [TableScope],
-        rules: [TableRule],
-        entries: Entries
-    ) throws(TableRefusal) {
-        let names = entries.names
-        let addresses = entries.addresses
-        let groups = entries.groups
-        var lists: [(TableCounts, Verdict)] = []
-        for scope in scopes {
-            for (list, counts) in zip(ScopeList.allCases, scope.lists) {
-                lists.append((counts, list.verdict))
-            }
-        }
-        for rule in rules {
-            lists.append((rule.counts, rule.verdict))
-        }
-        // Totals in 64 bits: at most 16,384 lists of at most 2^32 - 1 each, so no sum can overflow.
-        let totals = lists.reduce((0, 0, 0)) { sum, list in
-            (sum.0 + Int(list.0.names), sum.1 + Int(list.0.addresses), sum.2 + Int(list.0.groups))
-        }
-        guard totals == (names.count, addresses.count, groups.count) else { throw .entryCountsWrong }
-        var start = (0, 0, 0)
-        for (counts, verdict) in lists {
-            let end = (start.0 + Int(counts.names), start.1 + Int(counts.addresses), start.2 + Int(counts.groups))
-            try check(names[start.0 ..< end.0], verdict, .nameEntries, \.terms, \.order)
-            try check(addresses[start.1 ..< end.1], verdict, .addressEntries, \.terms, \.order)
-            try check(groups[start.2 ..< end.2], verdict, .groupEntries, \.terms, \.order)
-            start = end
-        }
-    }
-
-    static func check<Entry>(
-        _ entries: ArraySlice<Entry>,
-        _ verdict: Verdict,
-        _ section: TableSection,
-        _ terms: KeyPath<Entry, TableEntryTerms>,
-        _ order: KeyPath<Entry, TableOrder>
-    ) throws(TableRefusal) {
-        for entry in entries where entry[keyPath: terms].verdict != verdict {
-            throw .entryNotOfItsList(section)
-        }
-        try ascending(section, entries.map { $0[keyPath: order] })
     }
 }

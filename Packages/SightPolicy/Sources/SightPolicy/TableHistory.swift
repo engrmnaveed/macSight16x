@@ -2,80 +2,81 @@
 
 import SightNet
 
-/// One destination an actor, or this Mac as a whole, has already reached: what the signals "new for this actor" and
-/// "new for this Mac" read (policy-engine §4). The app compiles it in; the filter keeps no history of its own.
+/// A service or a name that an actor, or this Mac as a whole, has already reached: what the signals "new for this
+/// actor" and "new for this Mac" read (policy-engine §4, §8.2). The app gives what it has seen; the compiler keeps the
+/// registrable domain of each name, so the table holds no host an app reached unless the name has no registrable
+/// domain or the suffix list was not known.
 ///
-/// 24 bytes: the actor's place, or `TableLimits.wholeMac` for this Mac; kind (1 a service, 2 a host name, 3 an
-/// address); the address's family (0 otherwise); 2 zero bytes; then 16 bytes: the service's or name's string
-/// reference in the first 4 and zeros, or the address. Sorted by actor, kind and value.
-struct TableKnown: Hashable {
-    enum Destination: Hashable {
-        case service(UInt32)
-        case name(UInt32)
-        case address(PolicyAddress)
+/// 12 bytes: the actor's place, or `TableLimits.wholeMac` for this Mac; kind (1 a service; 2 a registrable domain,
+/// which covers every name under it; 3 an exact host, which covers only itself); 3 zero bytes; the string reference
+/// of the service's key or of the name. Sorted by actor, kind and string.
+struct TableKnownName: Hashable {
+    enum Kind: UInt8 {
+        /// A service of the knowledge base.
+        case service = 1
+        /// A registrable domain, which covers every name under it.
+        case registrableDomain = 2
+        /// One host name, which covers only itself: a name with no registrable domain, or any name while the suffix
+        /// list is not known.
+        case host = 3
     }
 
     let actor: UInt32
-    let destination: Destination
+    let kind: Kind
+    let string: UInt32
 
     var order: TableOrder {
-        switch destination {
-        case let .service(key): TableOrder(first: UInt64(actor), second: 1, third: UInt64(key))
-        case let .name(name): TableOrder(first: UInt64(actor), second: 2, third: UInt64(name))
-        case let .address(address):
-            TableOrder(
-                first: UInt64(actor),
-                second: 3,
-                third: UInt64(address.family.tableCode),
-                fourth: address.high,
-                fifth: address.low
-            )
-        }
+        TableOrder(first: UInt64(actor), second: UInt64(kind.rawValue), third: UInt64(string))
     }
 
     func write(to writer: inout ByteWriter) {
         writer.u32(actor)
-        switch destination {
-        case let .service(key):
-            writer.u8(1)
-            writer.zeros(3)
-            writer.u32(key)
-            writer.zeros(12)
-        case let .name(name):
-            writer.u8(2)
-            writer.zeros(3)
-            writer.u32(name)
-            writer.zeros(12)
-        case let .address(address):
-            writer.u8(3)
-            writer.u8(address.family.tableCode)
-            writer.zeros(2)
-            writer.address(address)
-        }
+        writer.u8(kind.rawValue)
+        writer.zeros(3)
+        writer.u32(string)
     }
 
-    static func read(_ reader: ByteReader, at offset: Int) throws(TableRefusal) -> TableKnown {
-        let actor = try reader.u32(offset)
-        guard try reader.isZero(offset + 6, 2) else { throw .paddingNotZero(.known) }
-        let kind = try reader.u8(offset + 4)
-        switch kind {
-        case 1, 2:
-            guard try reader.u8(offset + 5) == 0, try reader.isZero(offset + 12, 12) else {
-                throw .paddingNotZero(.known)
-            }
-            let place = try reader.u32(offset + 8)
-            return TableKnown(actor: actor, destination: kind == 1 ? .service(place) : .name(place))
-        case 3:
-            guard let family = try InternetAddress.Family(tableCode: reader.u8(offset + 5)) else {
-                throw .unknownValue(.known)
-            }
-            guard let address = try reader.address(offset + 8, family: family), address.isCanonical else {
-                throw .addressNotValid(.known)
-            }
-            return TableKnown(actor: actor, destination: .address(address))
-        default:
-            throw .unknownValue(.known)
+    static func read(_ reader: ByteReader, at offset: Int) throws(TableRefusal) -> TableKnownName {
+        guard let kind = try Kind(rawValue: reader.u8(offset + 4)) else { throw .unknownValue(.knownNames) }
+        guard try reader.isZero(offset + 5, 3) else { throw .paddingNotZero(.knownNames) }
+        return try TableKnownName(actor: reader.u32(offset), kind: kind, string: reader.u32(offset + 8))
+    }
+}
+
+/// An address that an actor, or this Mac as a whole, has already reached. An IPv4-mapped address is held as its IPv4
+/// address.
+///
+/// 24 bytes: the actor's place, or `TableLimits.wholeMac` for this Mac; the address's family (4 or 6); 3 zero bytes;
+/// the address in 16 bytes. Sorted by actor, family and address.
+struct TableKnownAddress: Hashable {
+    let actor: UInt32
+    let address: PolicyAddress
+
+    var order: TableOrder {
+        TableOrder(
+            first: UInt64(actor),
+            second: UInt64(address.family.tableCode),
+            third: address.high,
+            fourth: address.low
+        )
+    }
+
+    func write(to writer: inout ByteWriter) {
+        writer.u32(actor)
+        writer.u8(address.family.tableCode)
+        writer.zeros(3)
+        writer.address(address)
+    }
+
+    static func read(_ reader: ByteReader, at offset: Int) throws(TableRefusal) -> TableKnownAddress {
+        guard let family = try InternetAddress.Family(tableCode: reader.u8(offset + 4)) else {
+            throw .unknownValue(.knownAddresses)
         }
+        guard try reader.isZero(offset + 5, 3) else { throw .paddingNotZero(.knownAddresses) }
+        guard let address = try reader.address(offset + 8, family: family), address.isCanonical else {
+            throw .addressNotValid(.knownAddresses)
+        }
+        return try TableKnownAddress(actor: reader.u32(offset), address: address)
     }
 }
 

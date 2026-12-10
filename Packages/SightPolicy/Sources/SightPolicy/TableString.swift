@@ -54,15 +54,29 @@ struct TableString: Hashable {
 
     /// The labels of a dotted name in reverse order. It is its own inverse.
     static func reversedLabels(_ bytes: [UInt8]) -> [UInt8] {
-        let labels = bytes.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
-        return Array(labels.reversed().joined(separator: [UInt8(ascii: ".")]))
+        // One pass from the end, copying each label once into an array of the same size; empty labels are kept.
+        let dot = UInt8(ascii: ".")
+        var reversed: [UInt8] = []
+        reversed.reserveCapacity(bytes.count)
+        var end = bytes.count
+        var index = bytes.count
+        while index > 0 {
+            index -= 1
+            if bytes[index] == dot {
+                reversed.append(contentsOf: bytes[index + 1 ..< end])
+                reversed.append(dot)
+                end = index
+            }
+        }
+        reversed.append(contentsOf: bytes[0 ..< end])
+        return reversed
     }
 
     /// What a string of the pool may be used as once its bytes are checked.
     struct Use: OptionSet {
         let rawValue: UInt8
 
-        /// A name in the observed form: what `known` may refer to.
+        /// A name in the observed form: what `knownNames` may refer to.
         static let observedName = Use(rawValue: 1)
         /// A name in the written form as well: what an entry, a grant or a class may refer to.
         static let writtenName = Use(rawValue: 2)

@@ -27,12 +27,14 @@ public enum TableSection: UInt16, Sendable, Hashable, CaseIterable, PubliclyLogg
     case grants = 10
     /// The sessions the app knows: project and enclosing sessions.
     case sessions = 11
-    /// What each actor, and this Mac, has already reached.
-    case known = 12
+    /// The services and names each actor, and this Mac, has already reached.
+    case knownNames = 12
+    /// The addresses each actor, and this Mac, has already reached.
+    case knownAddresses = 13
     /// Each actor's usual upload.
-    case usualUpload = 13
+    case usualUpload = 14
     /// The actors paused one by one.
-    case paused = 14
+    case paused = 15
 
     /// The bytes of one record in format version 1. The string pool's records are single bytes.
     public var recordBytes: Int {
@@ -48,7 +50,8 @@ public enum TableSection: UInt16, Sendable, Hashable, CaseIterable, PubliclyLogg
         case .rules: 64
         case .grants: 80
         case .sessions: 128
-        case .known: 24
+        case .knownNames: 12
+        case .knownAddresses: 24
         case .usualUpload: 16
         case .paused: 4
         }
@@ -66,7 +69,7 @@ public enum TableSection: UInt16, Sendable, Hashable, CaseIterable, PubliclyLogg
         case .rules: 4096
         case .grants: 4096
         case .sessions: 1024
-        case .known: 65536
+        case .knownNames, .knownAddresses: 65536
         case .usualUpload, .paused: 1024
         }
     }

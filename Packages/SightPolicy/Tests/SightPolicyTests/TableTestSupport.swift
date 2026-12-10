@@ -97,7 +97,15 @@ enum TableFixture {
         service("example-analytics", "analytics", domains: ["api.code.example"]),
     ])
 
-    static let compiler = PolicyCompiler(registry: registry, classes: classes, suffixes: suffixes)
+    /// The registry file's identity, as the header carries it: the fixture's sequence and a made-up digest.
+    static let registryIdentity = DataIdentity(sequence: 7, digest: (101 ... 132).map { UInt8($0) })!
+
+    static let compiler = PolicyCompiler(
+        registry: registry,
+        registryIdentity: registryIdentity,
+        classes: classes,
+        suffixes: suffixes
+    )
 
     static let app = try! AppSignature(team: "EXAMPLETM9", signingIdentifier: "com.example.editor")
     static let appActor = ActorRef.app(signature: app)
@@ -211,7 +219,7 @@ enum TableFixture {
             ),
         ]
         return Policy(
-            generation: 42,
+            generation: 3,
             mode: .guard,
             scopes: [codingScope, defaultScope, appScope, trusted],
             rules: rules,
@@ -228,7 +236,23 @@ enum TableFixture {
         )
     }()
 
-    /// A session in a project, inside another agent's session, and one whose enclosing sessions are not all known.
+    /// The fixture table's generation, which is not the policy's.
+    static let generation: UInt64 = 42
+
+    static let table: DecisionTable = try! compiler.compile(
+        policy,
+        generation: generation,
+        sessions: sessions,
+        history: history
+    )
+
+    /// The fixture policy's table as bytes.
+    static let bytes: [UInt8] = TableEncoder.encode(table)
+}
+
+extension TableFixture {
+    /// A session in a project, inside another agent's session, one cut short when its process came back to an agent
+    /// it ran before (sessions left out, fewer than four listed), and one whose chain is full with sessions left out.
     static let sessions: [FlowSession] = [
         try! FlowSession(root: Fixture.root, kind: .agent, chain: .none, project: .known(Fixture.project)),
         try! FlowSession(
@@ -243,11 +267,23 @@ enum TableFixture {
             chain: SessionChain(sessions: [root(pid: 5), root(pid: 6)], leftOut: 3, isComplete: false),
             project: .known(otherProject)
         ),
+        try! FlowSession(
+            root: root(pid: 79, agent: Fixture.otherAgent),
+            kind: .agent,
+            chain: SessionChain(sessions: (11 ... 14).map { root(pid: $0) }, leftOut: 2, isComplete: true),
+            project: .unknown(.notReported)
+        ),
     ]
 
     static func observed(_ text: String) -> HostName {
         HostName(ObservedString(text))!
     }
+
+    /// An app the policy gives no scope: it is never scored, so what it reached is not kept.
+    static let unscoredApp = ActorRef.app(signature: try! AppSignature(
+        team: "EXAMPLETM7",
+        signingIdentifier: "com.example.viewer"
+    ))
 
     static let history = DestinationHistory(
         byActor: [
@@ -255,22 +291,87 @@ enum TableFixture {
                 .service(try! ServiceKey("example-code-host")),
                 .name(observed("cdn.static.example")),
                 .name(observed("build_cache.example")),
+                .name(observed("www.example.github.io")),
                 .address(Address.v4("192.0.2.33")),
                 .address(Address.v6("::ffff:192.0.2.34")),
             ],
             appActor: [.name(observed("Updates.Example.")), .address(Address.v6("2001:db8::33"))],
+            unscoredApp: [.name(observed("viewer.example")), .address(Address.v4("192.0.2.99"))],
         ],
         onThisMac: [
             .service(try! ServiceKey("example-docs")),
             .name(observed("localhost")),
+            .name(observed("co.uk")),
+            .name(observed("a.b.static.example")),
             .address(Address.v4("192.0.2.35")),
         ],
-        usualUpload: [Fixture.agentActor: 250_000, appActor: 4_000_000]
+        usualUpload: [Fixture.agentActor: 250_000, appActor: 4_000_000, unscoredApp: 9_000_000]
     )
+}
 
-    /// The fixture policy's table.
-    static let table: DecisionTable = try! compiler.compile(policy, sessions: sessions, history: history)
+extension PolicyCompiler {
+    /// A compiler with the fixture registry's identity, for tests that do not look at it.
+    init(registry: AgentRegistry, classes: DestinationClasses, suffixes: PublicSuffixList) {
+        self.init(
+            registry: registry,
+            registryIdentity: TableFixture.registryIdentity,
+            classes: classes,
+            suffixes: suffixes
+        )
+    }
 
-    /// The fixture policy's table as bytes.
-    static let bytes: [UInt8] = TableEncoder.encode(table)
+    /// The table at generation 1, for tests that do not look at the generation.
+    func compile(
+        _ policy: Policy,
+        sessions: [FlowSession] = [],
+        history: DestinationHistory = .none
+    ) throws(CompileRefusal) -> DecisionTable {
+        try compile(policy, generation: 1, sessions: sessions, history: history)
+    }
+}
+
+extension DecisionTable {
+    /// The same table with another header or other rules, for tests of checks on what a table says.
+    func with(header: TableHeader? = nil, rules: [TableRule]? = nil) -> DecisionTable {
+        DecisionTable(
+            header: header ?? self.header,
+            strings: strings,
+            actors: actors,
+            services: services,
+            classes: classes,
+            scopes: scopes,
+            nameEntries: nameEntries,
+            addressEntries: addressEntries,
+            groupEntries: groupEntries,
+            rules: rules ?? self.rules,
+            grants: grants,
+            sessions: sessions,
+            knownNames: knownNames,
+            knownAddresses: knownAddresses,
+            usualUpload: usualUpload,
+            paused: paused
+        )
+    }
+
+    /// A table that holds only macOS, paused: the smallest a table can be, for tests that build bytes by hand.
+    static func onlyMacOSPaused(header: TableHeader = TableFixture.table.header) -> DecisionTable {
+        DecisionTable(
+            header: header,
+            strings: [],
+            actors: [TableActor(kind: .system, first: 0, second: 0)],
+            services: [],
+            classes: [],
+            scopes: [],
+            nameEntries: [],
+            addressEntries: [],
+            groupEntries: [],
+            rules: [],
+            grants: [],
+            sessions: [],
+            knownNames: [],
+            knownAddresses: [],
+            usualUpload: [],
+            paused: [0]
+        )
+    }
 }

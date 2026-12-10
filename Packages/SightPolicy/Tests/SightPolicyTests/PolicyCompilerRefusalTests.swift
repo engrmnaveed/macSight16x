@@ -12,23 +12,34 @@ import Testing
 /// table's caps or its 4 MiB.
 @Suite("Policy compiler: refusals")
 struct PolicyCompilerRefusalTests {
-    @Test func `a public suffix as a domain is refused, in either section of the list and in any entry`() {
+    @Test func `a public suffix as a domain is refused unless the entry stops, in either section of the list`() throws {
         for suffix in ["co.uk", "github.io"] {
             let domain = ScopeEntry(.domain(Fixture.domain(suffix)))
+            var ask = CompileCase.scope(1)
+            ask.alwaysAsk = [domain]
             #expect(
-                CompileCase
-                    .refusal(CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: [domain])])) ==
-                    .domainIsPublicSuffix,
+                CompileCase.refusal(CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: [domain])]))
+                    == .domainIsPublicSuffix,
                 "\(suffix)"
             )
-            #expect(
-                CompileCase
-                    .refusal(CompileCase.policy(scopes: [CompileCase.scope(1, never: [domain])])) ==
-                    .domainIsPublicSuffix,
-                "\(suffix)"
-            )
-            let rule = Rule(id: TableFixture.ruleID(1), subject: .everyone, destination: domain, verdict: .stop)
-            #expect(CompileCase.refusal(CompileCase.policy(rules: [rule])) == .domainIsPublicSuffix, "\(suffix)")
+            #expect(CompileCase.refusal(CompileCase.policy(scopes: [ask])) == .domainIsPublicSuffix, "\(suffix)")
+            for verdict in [Verdict.pass, .note, .hold] {
+                let rule = Rule(id: TableFixture.ruleID(1), subject: .everyone, destination: domain, verdict: verdict)
+                #expect(CompileCase.refusal(CompileCase.policy(rules: [rule])) == .domainIsPublicSuffix, "\(suffix)")
+            }
+            // A Never entry and a Stop rule may name it: they cover the suffix and every name under it.
+            let stop = Rule(id: TableFixture.ruleID(1), subject: .everyone, destination: domain, verdict: .stop)
+            let never = CompileCase.scope(1, owner: TableFixture.appActor, never: [domain])
+            #expect(CompileCase.refusal(CompileCase.policy(rules: [stop])) == nil, "\(suffix)")
+            #expect(CompileCase.refusal(CompileCase.policy(scopes: [never])) == nil, "\(suffix)")
+            let table = try TableFixture.compiler.compile(CompileCase.policy(scopes: [never], rules: [stop]))
+            let entries = table.nameEntries.filter { CompileCase.text(table, $0.name) == suffix }
+            #expect(entries.count == 2 && entries.allSatisfy { $0.kind == .domain && $0.terms.verdict == .stop })
+            let reference = TableReference(table)
+            for name in [suffix, "anyone." + suffix, "a.b." + suffix] {
+                let flow = TableReference.Flow(actor: TableFixture.appActor, destination: Fixture.named(name))
+                #expect(reference.verdict(flow) == .stop, "\(name)")
+            }
             // As an exact host it covers only itself, so it is not refused.
             let host = ScopeEntry(.host(Fixture.domain(suffix)))
             #expect(
@@ -221,12 +232,7 @@ struct PolicyCompilerRefusalTests {
             .refusal(CompileCase.policy(scopes: [CompileCase.scope(1, mayReach: hosts)])) ==
             .tooManyRecords(.nameEntries))
 
-        let known = Set((0 ... TableSection.known.maximumCount).map {
-            KnownDestination.address(.ipv6(high: 0x2001_0DB8 << 32, low: UInt64($0)))
-        })
-        let history = DestinationHistory(byActor: [:], onThisMac: known, usualUpload: [:])
-        #expect(CompileCase.refusal(CompileCase.policy(), history: history) == .tooManyRecords(.known))
-
+        // History past its caps is left out instead: `TableHistoryTests`.
         let blocks = (0 ... TableSection.classes.maximumCount).map {
             try! AddressRange(prefix: .ipv6(high: 0x2001_0DB8 << 32, low: UInt64($0)), length: 128)
         }
