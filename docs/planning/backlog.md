@@ -79,6 +79,7 @@ For M1-02 to M1-07, from its review (`../decisions.md` #28): a source reads thro
 Also waiting on the same decision (spike S2 §7), found while building M1-02 to M1-06 and listed in `../engineering/vitals/README.md`: CPU usage by kind of core, memory pressure at launch, battery cycle count and power draw, Bluetooth accessory batteries, and disk health through the NVMe S.M.A.R.T. header (which needs a small C module target in `SightVitals`).
 Done when (each of M1-02 to M1-07): values agree with Activity Monitor or the relevant system tool within a stated tolerance on the test Mac; the source reports "unavailable" cleanly when its interface is missing.
 From the build of M1-02 to M1-06 (`../decisions.md` #29 to #32): every source follows the rules in `../engineering/vitals/README.md`. Each was compared with its system tool on the development Mac; repeating the comparison on the test Mac is a Verify item in each source's notes. M1-04 reads the interface MIB, not the route `sysctl`. M1-06 is two sources, `battery` and `power`.
+M1-07 is unblocked (`../decisions.md` #42): the owner said yes to spike S2 §7 A to D and no to E. Of the other items waiting above, A covers the battery's power draw; the rest are not among A to D.
 
 **M1-08 Per-process sampler.** CPU, memory, disk I/O and energy per process from `libproc`, top-N by each. Processes grouped by app bundle for now (actors arrive in M2).
 Refs: VIT-1, VIT-2, VIT-3, `../decisions.md` #33. Done when: the figures agree with `top -U` for the same user within the tolerance its notes state, and a person confirms the top five against Activity Monitor's "My Processes" on a loaded machine.
@@ -94,6 +95,8 @@ Settled (`../decisions.md` #34, #35): the store reads the sampler's hour once a 
 Refs: BAR-1, BAR-5, A1. Done when: all vitals-related states render as designed; snapshot tests cover them; cost is inside NFR-1.
 The ticket that first starts the sampler in the app also opens the metrics store (M1-09) in the app's Application Support folder, off the main actor. A control that erases history must also clear the sampler's hour in memory, or say that the last hour stays until the app quits.
 From the Glance popover (M1-11, `../decisions.md` #37, `../engineering/views.md` §1): the app does not show the popover yet, so this ticket hosts it. The header takes its status sentence and its second line as text, so they are composed outside `SightUI` and passed in. "Now" comes from the same clock that stamps the points, and every series is passed with the interval its source is read at, or the line cannot tell a current value from an old one. The glass rim, its radius and shadow belong to the popover's window.
+Plan accepted (`../decisions.md` #43): built to spike S5's recommendations, in three pull requests: the glyph and its logic; the meter in the bar; Glance. Value text beside the meter moves to M1-15. From demo vitals (M1-19, #41): in demo mode no sampler is started and no live source is made, and "now" is the demo clock's (`DemoSession.clock.now`).
+For design: the meter's cell boundaries, which are provisional, and the look of a row with no current value, which is drawn unlit; and whether the meter's rows are read aloud.
 
 **M1-11 Glance popover, vitals.** Header with status sentence, vitals strip with sparklines, footer. First-run card in place of actors.
 Refs: BAR-3, A3 (vitals regions), A5. Done when: matches the frames in light and dark; VoiceOver reads each tile as label, value, trend.
@@ -103,10 +106,13 @@ State (`../decisions.md` #37): done, as views in `SightUI` that the app does not
 Refs: BAR-2, A2, A7. Done when: each dropdown matches its frame; separate items can be turned on and off live.
 From the per-process sampler (`../decisions.md` #33): a list of processes says that it covers the person's own processes, and how many it could not read. The processor time the listed processes do not account for is one figure whose label names no owner, because it also holds the person's own short-lived processes; it can be unknown, and it is never spread over the rows.
 From the sources (`../decisions.md` #32, `../engineering/vitals/README.md`): in A7b, used is not the sum of app, wired and compressed, and the difference can be below zero, so decide how the bar shows the rest; the Mac's installed memory needs a formatter that prints whole gigabytes ("8 GB"). In A7a, bars cannot be grouped by kind of core until the decision from spike S2 §7; until then they are in the kernel's order.
+State (`../decisions.md` #40): first part merged, A7a and A7b, as views in `SightUI`. The second part is A7c, A7d and A7e. A7f follows M1-07, and the separate status items (A2) follow M1-10.
+For design: the frames A7a, A7b and A7d print numbers in forms copy guide §7 does not have ("6 days 4 h", "14.6 GB", "2 TB"); and what a list covers sets its values in `data`, the monospaced style (`../engineering/views.md` §6.2).
 
 **M1-13 System section.** Main window shell (sidebar, toolbar with depth dial present but only 1× and 4× meaningful here) and B16, B17.
 Refs: B16, B17. Done when: panels reflow at minimum window size; charts share one range control.
 From the store (M1-09): `SightUI` may import only `SightCore`, so a chart cannot take a `VitalsHistoryProvider` itself; the app passes history in. A stretch when the Mac slept is stored as a gap whose reason reads "fell behind"; decide here whether sleep gets a reason of its own before a chart explains a gap in words. A point inside a gap ends the gap (architecture §6.3, decision #36): a chart draws again from that point.
+From the dropdowns (M1-12, `../decisions.md` #40): the chart's top label for memory in binary units at 1000 of a unit; a legend entry for a line that is unavailable; and `capabilities(of:)` returns `nil` both for a source that has not answered yet and for a source the provider does not have.
 
 **M1-14 Alerts.** Threshold rules with duration, evaluated on the sampler stream, delivered as notifications with the permission asked at first use.
 Refs: VIT-9. Done when: each rule type fires once on entry, not repeatedly, and clears on exit.
@@ -121,6 +127,7 @@ Carried here by the reviews of M1-09 and M1-20 (`../decisions.md` #34, #35): a d
 Done when: figures are recorded in `docs/engineering/measurements.md`.
 Also from the review of M1-01: measure memory (NFR-2) with every source running, and cap the metrics one source may add if needed; give a read that never returns a deadline, so a hung source shows as a gap instead of nothing.
 From the sources: on a Mac with 29 interfaces the network source makes about 120 metrics, and the CPU source makes three per core; if memory is tight, read only interfaces that are up or counted in the totals.
+From M1-12 and M1-10 (`../decisions.md` #40, #43): the accessibility harness, which also checks that a dropdown's back button answers Command-[ and that "Load average" is read once; the Audio Graph descriptor; dash gaps under Increase Contrast; the wording "no valid reading"; the statement in `../engineering/views.md` §5.2 that a view drawn twice gives identical pixels, where a later recording differed by 1 of 255 in two light images; M1-10's **Verify** items (occlusion of a status item, the drawing handler at each display scale and with Increase Contrast, a non-activating panel becoming key from a status item click, the screen a mirrored item reports, the bar's thickness, glass in the panel, Command-Q while the panel is key); and launch time with the store's check of the whole file (`../engineering/store.md`).
 
 **M1-18 Public README and build guide.** Write the public README to the blueprint, with screenshots from demo mode, the permissions table, the limits section and a build-from-source guide that says what works without an Apple developer account. The pre-alpha README written before the first push is the starting point; this pack's index already lives in `docs/README.md`.
 Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen the project builds and runs demo mode from a clean clone by following it, and every claim in the README is true of the Alpha build.
@@ -129,6 +136,7 @@ Refs: open-source.md §6, §7, §9; OSS-6. Done when: someone who has never seen
 Refs: OSS-2, architecture §6 and §15.1, decisions #27 and #28. Done when: a test checks the fixtures against the copy guide's vitals line, and the app in demo mode reads no sensor or counter of the Mac it runs on.
 Needs M1-20 first: facts such as uptime, core counts, installed memory and the list of volumes reach a screen through the provider, so demo mode can supply them.
 Demo mode also implements `VitalsHistoryProvider` (M1-09), with fixtures for the ranges longer than an hour. M1-20 is done (#36), so this ticket can start: the facts that carry observed names can be loaded from a fixture but not encoded, so demo mode loads its facts and never writes them.
+State (`../decisions.md` #41): first part merged, the hour of vitals (architecture §15.1). The second part is seven days of history (`VitalsHistoryProvider`). Per-process figures are M1-23.
 
 **M1-20 Sampler framework, second pass.** What the five sources needed and each had to work around. (a) One shared helper for a read off the shared pool: it answers a cancelled caller at once, lets an ordinary overlapping caller wait its turn, fails fast once a call has been stuck longer than a stated time, and holds at most one thread. Lift it from the disk source and use it in the power, battery and network sources; two sources that share a reader must not block each other for good. (b) Capabilities are asked again after wake, and at a slow rate for a source that answered "unavailable", so a wrong first answer does not last the whole run; a source can say its coverage changed (a key that appears later). The sampler drops a reading that the table it has applied does not allow, so a reading can never contradict the published capabilities. (c) A source can ask for a read on a system event: the power source changed, memory pressure changed, the network path changed. (d) Facts that are not metrics (uptime, core counts, installed memory, volumes, interfaces, the adapter) reach screens and demo mode through `VitalsProvider`. (e) Consider a coverage word for a metric that is exact only after its first change (memory pressure).
 Refs: architecture §6, decisions #28 and #30, `../engineering/vitals/README.md`. Done when: each of (a) to (d) has tests; a plug or unplug is read at the next whole second, so it shows at most one second plus the read's own time after the event; a source whose first read failed appears without a relaunch; M1-19 can supply every fact a vitals screen reads.
@@ -141,6 +149,10 @@ State (`../decisions.md` #38): done. An interface that comes or goes outside the
 **M1-22 String Catalog for `SightUI`.** Give the package a default localization and a String Catalog that holds every fixed label in the views' text enums, so the interface can be translated.
 Refs: `../engineering/views.md`, the copy guide. Done when: every fixed label in `SightUI` is in the catalog, and a check fails when a new one is not.
 From M1-11: `swift build` with Xcode 27.2 compiles a catalog but does not add new keys to it, so say how the catalog is kept complete.
+From M1-12 (`../decisions.md` #40): also the hard-coded "less than " in `SightFormatter.spokenPercent` (in `SightCore`), and the joins built in code (`VitalsText.listing` and the like).
+
+**M1-23 Per-process figures in demo mode.** `SightDemo` serves per-process figures, so the dropdowns' top users run in demo mode.
+Refs: M1-08, M1-12, architecture §15.1, `../decisions.md` #41.
 
 ---
 
@@ -151,9 +163,11 @@ Spike S7 changes this milestone's order: a first tier that needs nothing from Ap
 **M2-00 Sampling connection provider.** `libproc` passes and kqueue child tracking behind the provider seam, with its capabilities report: the person's own software, addresses without names or sizes, watch-only. Its tests run every record through `contradictions(in:)`.
 Refs: S7 §4, §7, §8; decisions #15. Done when: the S7 gap and fork-watch loads reproduce inside stated floors, every gap in observation is recorded as an event, and the cost is inside NFR-1.
 Settle first, from what the demo provider met (M0-13): an `.ended` event carries no byte counts, so a provider has to send `.updated` before every close; and a subscriber that joins late gets no earlier history, which the store has to supply.
+From the lineage resolver (M2-04, `../decisions.md` #39): a process that detaches and disclaims responsibility reads as macOS, `observed`, until process starts are seen (Endpoint Security, M5).
 
 **M2-01 Filter extension, watch-only.** Production target from the S1 spike. Activation and deactivation flow in the app, state machine for every activation outcome. Compiled with `SIGHT_WATCH_ONLY=1`.
 Refs: NET-1, ONB-2, architecture §5. Done when: a clean install on the test Mac reaches "watching" through the guided flow, and every failure path shows a specific message.
+From the lineage resolver (M2-04, `../decisions.md` #39): the memory's capacity is the system's limit on processes plus the exited records the provider keeps.
 
 **M2-02 XPC and health.** `FilterControl` and `FilterEvents` with peer validation, versioned payloads, batching, the bounded journal, health pings.
 Refs: architecture §5.3, §9; security-privacy §5.4. Done when: an unsigned client is refused; killing the app and restarting it loses no events below the journal bound.
@@ -163,12 +177,14 @@ Refs: actors-and-agents §3. Done when: no `VERIFY` remains for agents installed
 
 **M2-04 Lineage resolver.** Process identity, bounded ancestor walk, sticky attribution, fallbacks. Pure given a snapshot.
 Refs: ACT-1, ACT-4, actors-and-agents §2. Done when: fixture tests cover every row of the "what makes lineage hard" table.
+State (`../decisions.md` #39): done, in `SightActorsCore`. What it leaves to the components around it is noted under M2-00, M2-01, M2-06 and M2-17.
 
 **M2-05 Registry.** Model, matcher with rule strength order, signed-file verification, bundled copy.
 Refs: ACT-2. Done when: a tampered file is rejected and the bundled copy is used; name-only matches never classify an agent.
 
 **M2-06 Sessions.** Start, end, project, host app, idle, concurrent sessions.
 Refs: ACT-3, actors-and-agents §4.
+From the lineage resolver (M2-04, `../decisions.md` #39): key sessions on `SessionRoot`, the identity of decision #39; resolve a process that has run `exec` before its descendants; forget a process (`AttributionMemory.forget`) once its record has left the table, since nothing can ask about it after that; add tests for a process that rejoins a session and for a cut walk whose top is its only remembered process; and a session recognized by a path rule inside another agent's session never gets a looser scope than the outer one.
 
 **M2-07 Flow pipeline.** `FlowStart` and `FlowClose` into the store, joined to process, session, actor and destination; per-minute roll-ups.
 Refs: NET-1, architecture §8. Done when: one hour of traffic-lab load is ingested with bounded memory and no dropped records.
@@ -178,6 +194,7 @@ Refs: NET-5, NET-7. Done when: fuzzing runs for the agreed budget without a cras
 
 **M2-09 Destination knowledge base.** `destinations.json` schema, registrable-domain logic with a bundled public suffix list, first version covering the categories in the copy guide with at least 300 common services.
 Refs: NET-2. Done when: every destination in the sample data resolves as specified; unknowns return "not recognized" without error.
+Decided (`../decisions.md` #45): the public suffix list is bundled unmodified, under MPL-2.0, with its license notice in `NOTICE`. It is the one named exception to the license rule; no MPL-licensed code is used.
 
 **M2-10 Sentences.** Burst grouping and templates for every pattern in `copy-guide.md` §3, with vocabulary by depth.
 Refs: NET-3, EXP-1, EXP-2. Done when: a golden-file test reproduces the copy guide's timeline from fixture events, character for character.
@@ -188,6 +205,7 @@ Refs: EXP-3.
 
 **M2-12 Agents.** B6, B7, B8 with the Files lane in its "off" form. C5 for possible agents.
 Refs: ACT-5 to ACT-8.
+Settle first, from the dropdowns (M1-12, `../decisions.md` #40): a ruling on loading an app's icon from a path read from the system. Until then a neutral glyph stands for it (`../engineering/views.md` §6.2).
 
 **M2-13 Network.** B9 and the parts of B10 available without capture.
 Refs: NET-4.
@@ -202,6 +220,7 @@ Refs: ONB-2, ONB-3, SCP-11, NFR-4. Done when: forcing three filter crashes in fi
 
 **M2-17 Traffic lab and soak.** `Scripts/traffic-lab` and the integration suite from actors-and-agents §9.
 Done when: milestone exit criteria in roadmap §2 pass.
+**Verify** (`../decisions.md` #39): on real installs, no agent starts below more than 32 processes in no session (actors-and-agents §2, the one limit).
 
 **M2-18 Listening sockets.** Collect listening sockets per process with their bind scope. Data only; the screen is M5.
 Refs: NET-6.

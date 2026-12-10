@@ -51,10 +51,10 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 
 | Gate | Who | When |
 |---|---|---|
-| Apple Developer Program membership, team ID, bundle identifiers | Owner | Not yet. The plan does not wait on it (decision #4); M0-01 builds with a working bundle identifier (decision #13). Needed before S1 and anything signed |
+| Apple Developer Program membership, team ID, bundle identifiers | Owner | Under way: the owner is enrolling as an individual, and the membership is not active yet (decision #47). The plan does not wait on it (decision #4); M0-01 builds with a working bundle identifier (decision #13). Needed before S1 and anything signed |
 | Enable Network Extension and System Extension capabilities on the App IDs; create Developer ID certificates and profiles | Owner | Before S1 |
 | File the Endpoint Security entitlement request, with a written justification | Owner | As soon as the developer account exists |
-| A dedicated test Mac or macOS virtual machine for anything involving the filter | Owner | Before S1 |
+| A dedicated test Mac or macOS virtual machine for anything involving the filter | Owner | Done: a dedicated Apple silicon test Mac is available (decision #47). A macOS virtual machine will be evaluated in S1 for the tests it can carry. The filter never runs on a development machine |
 | Approving the system extension, the filter and the helper in System Settings during testing | Whoever is at the test Mac | Every clean install |
 | Collecting real fingerprints of installed agents with the probe tool | Engineer | M2-03 |
 | Signing keys for app updates and registry files, kept outside the repository | Owner | Before M6 |
@@ -62,7 +62,7 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 | Have the name checked for trademark conflicts | Owner | Open. The name is used publicly before the check, as an accepted risk (decision #3) |
 | Legal name of the copyright holder | Owner | Done: "Copyright 2026 Muhammad Naveed" (decision #2) |
 | GitHub organization, security and conduct contact addresses, funding channel | Owner | The repository is under the owner's account for now (decision #8). Security reports go through GitHub's private vulnerability reporting (decision #14). The conduct contact is due by the end of M1 (decision #1). Funding channel open |
-| Remaining decisions in PRD §12 | Owner | Before M3 |
+| Remaining decisions in PRD §12 | Owner | Minimum system and distribution are decided (decision #46). Only the Endpoint Security request (row 9) remains, and it waits on the developer account |
 | Usability sessions with non-technical participants (the five-second and Owner tests) | Design | After M2 and after M3 |
 
 ## 5. Working with Claude Code

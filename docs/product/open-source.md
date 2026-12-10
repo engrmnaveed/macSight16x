@@ -48,7 +48,7 @@ What follows from the choice:
 - **A fork can go closed.** The license allows it. What protects users is the name, which a fork may not use, and signed official releases (§10). The project's standing has to come from being the version people can inspect.
 - **No code from GPL projects.** LuLu, Flowlight and Wireshark are GPL-licensed. Their code cannot be copied or adapted into this repository. Learn from their documentation and behavior, never from their source while writing ours. This is a hard rule in `CLAUDE.md`.
 - **Dependencies must be compatible**: MIT, BSD, ISC, Apache-2.0 and similar permissive licenses. Nothing GPL or LGPL. GRDB and Sparkle are MIT-licensed. Check every new dependency.
-- **One license for the whole repository**: code, data files (`agents.json`, `destinations.json`) and documentation. Simple for contributors and for anyone reusing the data.
+- **One license for the whole repository**: code, data files (`agents.json`, `destinations.json`) and documentation. Simple for contributors and for anyone reusing the data. One data file is a named exception (`../decisions.md` #45): the destinations knowledge base (M2-09) bundles the unmodified public suffix list, which is under MPL-2.0, with its license notice in `NOTICE`, and no MPL-licensed code is used.
 
 Files to add (ticket M0-12):
 
