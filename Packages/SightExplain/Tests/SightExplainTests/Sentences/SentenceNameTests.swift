@@ -35,6 +35,14 @@ struct SentenceNameTests {
         Case("runs of white space", "  Claude \u{A0}\u{3000}  Code  ", "Claude Code"),
         Case("a combining mark at the start", "\u{301}\u{300}acme", "acme"),
         Case("a combining mark after leading space", " \u{301}acme", "acme"),
+        Case("an enclosing mark at the start", "\u{20DD}x", "x"),
+        Case("a spacing mark at the start", "\u{903}x", "x"),
+        Case("a joiner after a mark at the start", "\u{301}\u{200D}\u{301}x", "x"),
+        Case("a non-joiner after a mark at the start", "\u{301}\u{200C}\u{301}x", "x"),
+        Case("private use, which a font may draw as a logo", "\u{F8FF} Software Update", "Software Update"),
+        Case("private use in the supplementary planes", "a\u{F0000}b\u{10FFFD}c", "abc"),
+        Case("blank Braille, counted as a space", "x" + String(repeating: "\u{2800}", count: 60) + "y", "x y"),
+        Case("blank Braille at the start", String(repeating: "\u{2800}", count: 39) + "xy", "xy"),
         Case("format text", "%@ %n %1$@ %% %s %d %{public}@", "%@ %n %1$@ %% %s %d %{public}@"),
         Case("markdown", "**Claude** [Code](https://e.example)", "**Claude** [Code](https://e.example)"),
         Case("markup", "<b>Claude</b> &amp; `x`", "<b>Claude</b> &amp; `x`"),
@@ -46,6 +54,21 @@ struct SentenceNameTests {
         #expect(Names.observed(test.input).shown == test.shown)
     }
 
+    /// Format characters that display cleaning keeps, because they are not default-ignorable: the Arabic and Syriac
+    /// marks that join to the number after them, Kaithi's number sign, the interlinear annotation marks, and the
+    /// Egyptian hieroglyph joiner. A sentence name drops them, as the registry's own rule refuses them.
+    static let formatCharacters: [UInt32] = [
+        0x600, 0x601, 0x602, 0x603, 0x604, 0x605, 0x6DD, 0x70F, 0x8E2, 0x110BD, 0xFFF9, 0xFFFA, 0xFFFB, 0x13430,
+    ]
+
+    @Test(arguments: formatCharacters)
+    func `a format character display cleaning keeps is removed from a sentence name`(_ value: UInt32) throws {
+        let scalar = try #require(Unicode.Scalar(value))
+        #expect(scalar.properties.generalCategory == .format)
+        #expect(Names.observed("a\(scalar)b").shown == "ab")
+        #expect(Names.observed("\(scalar)").shown == nil)
+    }
+
     static let unreadable: [Case] = [
         Case("empty", "", nil),
         Case("only spaces", "   \u{A0}\u{3000}", nil),
@@ -53,6 +76,10 @@ struct SentenceNameTests {
         Case("only direction characters", "\u{202E}\u{2066}\u{2069}\u{200F}", nil),
         Case("only control characters", "\u{00}\u{07}\u{1B}\n\t", nil),
         Case("only combining marks", "\u{301}\u{300}\u{308}", nil),
+        Case("a mark, a joiner and a mark", "\u{301}\u{200D}\u{301}", nil),
+        Case("a mark and blank Braille", "\u{301}\u{2800}", nil),
+        Case("only private use", "\u{F8FF}\u{E000}", nil),
+        Case("only blank Braille", String(repeating: "\u{2800}", count: 10), nil),
     ]
 
     @Test(arguments: unreadable)
@@ -106,11 +133,12 @@ struct SentenceNameTests {
         #expect(Names.observed(within).shown == "\u{2068}" + within + "\u{2069}")
     }
 
-    @Test func `a cut leaves no joiner at the end of the name`() throws {
+    @Test(arguments: ["\u{200D}", "\u{200C}"])
+    func `a cut leaves no joiner or non-joiner at the end of the name`(_ joiner: String) throws {
         // A joiner between two letters is kept by display cleaning, and joins to the letter before it.
-        let name = String(repeating: "ש", count: 38) + "ש\u{200D}ש" + String(repeating: "ש", count: 10)
+        let name = String(repeating: "ש", count: 38) + "ש\(joiner)ש" + String(repeating: "ש", count: 10)
         let shown = try #require(Names.observed(name).shown)
-        #expect(!shown.unicodeScalars.contains("\u{200D}"))
+        #expect(!shown.contains(joiner))
         #expect(shown == "\u{2068}" + String(repeating: "ש", count: 39) + "…\u{2069}")
     }
 
@@ -121,6 +149,13 @@ struct SentenceNameTests {
         Case("an accented letter", "Café", "\u{2068}Café\u{2069}"),
         Case("an emoji", "🚀 launcher", "\u{2068}🚀 launcher\u{2069}"),
         Case("an override around right-to-left text", "\u{202E}שלום\u{202C}", "\u{2068}שלום\u{2069}"),
+        // The two joiners are format characters a script or an emoji needs, so they are kept between letters.
+        Case("a non-joiner Persian needs", "می\u{200C}خواهم", "\u{2068}می\u{200C}خواهم\u{2069}"),
+        Case(
+            "a joiner inside an emoji",
+            "\u{1F468}\u{200D}\u{1F4BB} dev",
+            "\u{2068}\u{1F468}\u{200D}\u{1F4BB} dev\u{2069}"
+        ),
     ]
 
     @Test(arguments: isolated)
@@ -155,5 +190,12 @@ struct SentenceNameTests {
         #expect(String(reflecting: name) == "<sentence name>")
         #expect(!"\(name)".contains("secret"))
         #expect(Mirror(reflecting: name).children.isEmpty)
+    }
+
+    /// Its text is cleaned and cut, so two names can show alike: "Claude\u{200B}Code" and "ClaudeCode", or two long
+    /// names that differ past the cut. Nothing may key, group or sort by it.
+    @Test func `a name cannot be compared or hashed`() {
+        #expect(!(Names.claudeCode as Any is any Hashable))
+        #expect(!(Names.claudeCode as Any is any Equatable))
     }
 }

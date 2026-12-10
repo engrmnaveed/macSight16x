@@ -76,6 +76,20 @@ enum Registry {
     }
 }
 
+/// The fixed names and the copy guide's sample agents (§8) with a vendor each where a test needs one, made without a
+/// registry file, so that no made-up identifier stands beside a real product's name.
+enum Samples {
+    static let reserved = ReservedNames(names: ReservedNames.fixed + [
+        ReservedNames.Name("Claude Code", vendor: "Anthropic"),
+        ReservedNames.Name("Codex", vendor: "OpenAI"),
+        ReservedNames.Name("Cursor", vendor: nil),
+    ])
+
+    static func observed(_ text: String) -> SentenceName {
+        Names.observed(text, reserved: reserved)
+    }
+}
+
 /// The bundled public suffix list, read from this checkout with its digest.
 enum Suffixes {
     static let bundled: PublicSuffixList = {

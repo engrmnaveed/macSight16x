@@ -34,7 +34,7 @@ struct OngoingSentenceTests {
     /// readable name.
     @Test func `an actor named like another, or names with nothing readable, are said so`() {
         #expect(Sentence.ongoing(actor: Names.observed("Example Agent"), destination: Names.anthropic, depth: .glance)
-            .text == "An app named Example Agent is talking to Anthropic.")
+            .text == "A program named Example Agent is talking to Anthropic.")
         #expect(Sentence.ongoing(actor: Names.observed(""), destination: Names.anthropic, depth: .glance).text
             == "A program with no readable name is talking to Anthropic.")
         #expect(Sentence.ongoing(actor: Names.claudeCode, destination: Names.validated("\u{2800}"), depth: .glance)
@@ -46,5 +46,15 @@ struct OngoingSentenceTests {
     @Test func `an observed app's own name stands as it is`() {
         #expect(Sentence.ongoing(actor: Names.observed("Zoom"), destination: Names.anthropic, depth: .glance).text
             == "Zoom is talking to Anthropic.")
+    }
+
+    /// A destination does not act, so its mark is not said; pull request D gives destinations a role of their own.
+    @Test func `a destination is never said with a mark`() {
+        let destination = Names.observed("macOS")
+        #expect(destination.readsAsAnother)
+        #expect(Sentence.ongoing(actor: Names.claudeCode, destination: destination, depth: .glance).text
+            == "Claude Code is talking to macOS.")
+        #expect(Sentence.ongoing(actor: Names.claudeCode, destination: destination, depth: .detail).text
+            == "Talking to macOS")
     }
 }

@@ -4,69 +4,180 @@ import Foundation
 import SightActorsCore
 import SightCore
 
-/// The names an observed name must not pass for: the product's, macOS, the leads of the timeline and the status
-/// sentences, and every name in the agent registry.
+/// The names an observed name must not pass for: the product's, macOS, every name in the agent registry, and the leads
+/// of the timeline and the status sentences.
 ///
-/// A name reads as a reserved one when, read as words, it is that name or starts with that name's words: the words
-/// are the runs of letters and digits once compatibility forms (full-width and circled letters among them), letter
-/// case and accents are folded, so spacing and punctuation do not count. "mac os", "MacOS", "ｍａｃＯＳ" and "ⓂacOS"
-/// read as macOS; "Example Agent Helper" and
-/// "Stopped: …" read as the registry's "Example Agent" and the lead "Stopped:"; "Sightseeing" does not read as Sight.
+/// **Reserved names.** A name is read as words: runs of letters and digits, split again where the case changes (a
+/// lower-case letter before a capital, and a run of capitals before a capital and a lower-case letter, so
+/// "ChatGPTHelper" is "Chat GPT Helper"), once compatibility forms (full-width and circled letters among them) and
+/// accents are folded and the multiplication sign is read as x; then case is folded. A name is marked when a leading
+/// run of its words, joined, is a reserved name's words joined: "Mac OS Software Update", "mac os helper",
+/// "ExampleAgent Helper", "16× Sight" and "SightHelper" are marked, and "Sightseeing" and "Mouse Cursor" are not. The
+/// same holds after the name's vendor as leading words ("Apple macOS", or a registry entry's vendor). A word in
+/// capitals
+/// alone may end part-way, since its case changes are not written: "macOSX" reads as macOS, and so, past what a person
+/// would read, does "SIGHTSEEING".
+///
+/// **Lead words.** A name is marked when it is "New", "Held", "Stopped" or "Busy" alone, or one of them followed, past
+/// any white space, by something that is not a letter: "Held: …", "Held - …", "Stopped 1 connection from …". "New York
+/// Times", "New Relic" and "Busy Bee" are not.
+///
 /// This is wider than the registry's own test for two entries with one name (canonical equivalence, actors-and-agents
 /// §3), on purpose: a mark never hides a name and is always true of the program, so marking too many costs words,
 /// and marking too few could let a sentence say who did something falsely.
 ///
-/// Stated limits: a letter of another script that looks like a Latin one (a Cyrillic "а"), a letter with no
-/// decomposition (ø is not o and a mark), digits for letters, and a reserved name inside a longer one are not caught.
-/// Such a name is still cleaned, cut and, if it is not ASCII, isolated.
+/// Stated limits: look-alike letters from other scripts (a Cyrillic "а"), letters with no decomposition (ø is not o and
+/// a mark), digits for letters, and a reserved name inside a longer word or after other words are not caught. Such a
+/// name is still cleaned, cut and, if it is not ASCII, isolated.
 public struct ReservedNames: Sendable {
-    /// Each reserved name as the words it reads as.
-    let names: [[String]]
+    /// A reserved name, and the vendor that may stand before it.
+    struct Name {
+        let name: String
+        let vendor: String?
 
-    init(names: [String]) {
-        self.names = names.map(Self.words).filter { !$0.isEmpty }
+        init(_ name: String, vendor: String?) {
+            self.name = name
+            self.vendor = vendor
+        }
     }
 
-    /// The fixed names, and the name of every entry of `registry`: agents, bots and apps alike.
+    /// A reserved name read as words and joined, and its vendor the same way.
+    struct Joined {
+        let name: String
+        let vendor: String?
+    }
+
+    /// Every reserved name, joined.
+    let names: [Joined]
+
+    init(names: [Name]) {
+        self.names = names.compactMap { entry in
+            let name = Self.words(entry.name).map(\.text).joined()
+            guard !name.isEmpty else { return nil }
+            let vendor = entry.vendor.map { Self.words($0).map(\.text).joined() }
+            return Joined(name: name, vendor: vendor?.isEmpty == false ? vendor : nil)
+        }
+    }
+
+    /// The fixed names, and the name of every entry of `registry`, agents, bots and apps alike, with its vendor.
     public init(registry: AgentRegistry) {
-        self.init(names: Self.fixed + registry.entries.map(\.name.untrusted))
+        self.init(names: Self.fixed + registry.entries.map { Name($0.name.untrusted, vendor: $0.vendor.untrusted) })
     }
 
     /// The fixed names alone, for when no registry could be read.
     public static let withoutRegistry = ReservedNames(names: fixed)
 
-    /// The product's two names, macOS, and the leads of the copy guide's §3 and §4 ("New:", "Held:", "Stopped:",
-    /// "Busy:"), so that a name cannot start a sentence as a lead does.
-    static let fixed = [SightProduct.name, SightProduct.shortName, "macOS", "New", "Held", "Stopped", "Busy"]
+    /// The product's two names, and macOS after its maker.
+    static let fixed = [
+        Name(SightProduct.name, vendor: nil), Name(SightProduct.shortName, vendor: nil), Name("macOS", vendor: "Apple"),
+    ]
 
-    /// Whether `text` reads as a reserved name: the same words run together, or that name's words and then more.
+    /// The leads of the copy guide's §3 and §4 ("New:", "Held:", "Stopped:", "Busy:") as their words alone, folded.
+    static let leads = ["new", "held", "stopped", "busy"]
+
+    /// Whether `text` reads as a reserved name or starts as a lead does.
     func isReadAs(_ text: String) -> Bool {
+        if Self.startsAsLead(text) {
+            return true
+        }
         let words = Self.words(text)
-        guard !words.isEmpty else { return false }
-        let joined = words.joined()
-        return names.contains { name in
-            name.joined() == joined || words.starts(with: name)
+        return names.contains { reserved in
+            if Self.leadingRun(of: words, from: 0, is: reserved.name) {
+                return true
+            }
+            guard let vendor = reserved.vendor else { return false }
+            var joined = ""
+            for index in words.indices {
+                joined += words[index].text
+                if joined == vendor {
+                    return Self.leadingRun(of: words, from: index + 1, is: reserved.name)
+                }
+                guard vendor.hasPrefix(joined) else { return false }
+            }
+            return false
         }
     }
 
-    /// The words a name reads as: runs of letters and digits, folded for compatibility forms, which include width,
-    /// then for case and accents.
-    static func words(_ text: String) -> [String] {
-        let folded = text.precomposedStringWithCompatibilityMapping
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        var words: [String] = []
-        var word = String.UnicodeScalarView()
-        for scalar in folded.unicodeScalars {
+    /// Whether a leading run of `words` from `start`, joined, is `name`; a word in capitals alone may end part-way.
+    static func leadingRun(of words: [Word], from start: Int, is name: String) -> Bool {
+        var joined = ""
+        for word in words[start...] {
+            if word.isCapitals, (joined + word.text).hasPrefix(name) {
+                return true
+            }
+            joined += word.text
+            if joined == name {
+                return true
+            }
+            guard name.hasPrefix(joined) else { return false }
+        }
+        return false
+    }
+
+    /// Whether `text`, folded, is a lead word alone, or a lead word followed, past any white space, by something that
+    /// is not a letter.
+    static func startsAsLead(_ text: String) -> Bool {
+        let folded = Array(folded(text).folding(options: [.caseInsensitive], locale: nil).unicodeScalars)
+        return leads.contains { lead in
+            let word = Array(lead.unicodeScalars)
+            guard folded.starts(with: word) else { return false }
+            var index = word.count
+            while index < folded.count, folded[index].properties.isWhitespace {
+                index += 1
+            }
+            return index == folded.count || !folded[index].properties.isAlphabetic
+        }
+    }
+}
+
+extension ReservedNames {
+    /// A word of a name, folded, and whether it was written in capitals alone.
+    struct Word {
+        let text: String
+        let isCapitals: Bool
+    }
+
+    /// The words a name reads as.
+    static func words(_ text: String) -> [Word] {
+        var words: [Word] = []
+        var run: [Unicode.Scalar] = []
+        for scalar in folded(text).unicodeScalars {
             if scalar.properties.isAlphabetic || scalar.properties.numericType != nil {
-                word.append(scalar)
-            } else if !word.isEmpty {
-                words.append(String(word))
-                word = String.UnicodeScalarView()
+                run.append(scalar)
+            } else {
+                words += split(run)
+                run = []
             }
         }
-        if !word.isEmpty {
-            words.append(String(word))
+        return words + split(run)
+    }
+
+    /// The text with compatibility forms and accents folded and the multiplication sign read as x. Case is kept, so
+    /// that a run can be split where it changes.
+    static func folded(_ text: String) -> String {
+        let crossed = String(String.UnicodeScalarView(text.unicodeScalars.map { $0 == "\u{D7}" ? "x" : $0 }))
+        return crossed.precomposedStringWithCompatibilityMapping.folding(options: [.diacriticInsensitive], locale: nil)
+    }
+
+    /// A run of letters and digits split where its case changes, each part with its case folded.
+    static func split(_ run: [Unicode.Scalar]) -> [Word] {
+        guard !run.isEmpty else { return [] }
+        var starts = [0]
+        for index in run.indices.dropFirst() {
+            let before = run[index - 1].properties
+            let here = run[index].properties
+            let after = index + 1 < run.count ? run[index + 1].properties : nil
+            if before.isLowercase, here.isUppercase {
+                starts.append(index)
+            } else if before.isUppercase, here.isUppercase, after?.isLowercase == true {
+                starts.append(index)
+            }
         }
-        return words
+        return zip(starts, starts.dropFirst() + [run.count]).map { start, end in
+            let part = run[start ..< end]
+            let capitals = part.count { $0.properties.isUppercase }
+            let text = String(String.UnicodeScalarView(part)).folding(options: [.caseInsensitive], locale: nil)
+            return Word(text: text, isCapitals: capitals >= 2 && !part.contains { $0.properties.isLowercase })
+        }
     }
 }

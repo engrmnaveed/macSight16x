@@ -44,15 +44,33 @@ struct HostileNameSentenceTests {
         Hostile("a registry entry", "Example Agent"),
         Hostile("a combining mark first", "\u{301}\u{20DD}x"),
         Hostile("emoji joined", "\u{1F468}\u{200D}\u{1F4BB} dev"),
+        Hostile("a joiner shielding a mark", "\u{301}\u{200D}\u{301}"),
+        Hostile("a format character kept by display cleaning", "\u{6DD}"),
+        Hostile("blank Braille between letters", "x" + String(repeating: "\u{2800}", count: 60) + "y"),
+        Hostile("the Apple logo", "\u{F8FF} Software Update"),
+        Hostile("a lead after a ratio sign", "Held\u{2236} Claude Code tried to send 1.2 MB."),
+        Hostile("a status sentence", "Stopped 1 connection from Claude Code."),
+        Hostile("the product with a multiplication sign", "16\u{D7} Sight"),
     ]
 
-    /// A name's own part of a sentence: the name between its isolates, if any, and no more than 40 characters.
+    /// A name's own part of a sentence: the name between its isolates, if any, and no more than 40 characters. It
+    /// starts with something drawn on its own, and holds nothing a font may draw as anything (private use), no
+    /// format character but a joiner, and no blank Braille.
     static func checkShown(_ shown: String) {
         let inner = Scalars.unwrapped(shown)
         #expect(inner.count <= SentenceName.maximumCharacters)
         #expect(!inner.unicodeScalars.contains { Scalars.direction.contains($0.value) })
         #expect(!Scalars.hasControlOrBreak(inner))
         #expect(inner == shown || shown.unicodeScalars.contains { !$0.isASCII })
+        let first = inner.unicodeScalars.first?.properties.generalCategory
+        #expect(![.nonspacingMark, .spacingMark, .enclosingMark, .format].contains(first))
+        #expect(!inner.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .privateUse: true
+            case .format: scalar != "\u{200C}" && scalar != "\u{200D}"
+            default: scalar == "\u{2800}"
+            }
+        })
     }
 
     /// The phrase a template puts where the actor goes.
@@ -61,7 +79,7 @@ struct HostileNameSentenceTests {
             return atStart ? "A program with no readable name" : "a program with no readable name"
         }
         checkShown(shown)
-        guard !name.readsAsAnother else { return (atStart ? "An app named " : "an app named ") + shown }
+        guard !name.readsAsAnother else { return (atStart ? "A program named " : "a program named ") + shown }
         return shown
     }
 
@@ -124,7 +142,7 @@ struct HostileNameSentenceTests {
 
     @Test func `a name that starts like a lead does not start the sentence`() {
         let sentence = Sentence.ongoing(actor: Names.observed("Stopped:"), destination: Names.anthropic, depth: .glance)
-        #expect(sentence.text == "An app named Stopped: is talking to Anthropic.")
+        #expect(sentence.text == "A program named Stopped: is talking to Anthropic.")
         #expect(sentence.lead == nil)
     }
 }

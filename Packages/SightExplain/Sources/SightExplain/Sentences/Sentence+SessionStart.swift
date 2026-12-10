@@ -11,7 +11,7 @@ public extension Sentence {
     ///
     /// With a project that is not known or has no readable name: "Claude Code started working." and "Started
     /// working". Proposals: the guide has no form without a project. A project is a place, not an actor, so its name
-    /// is shown even when it reads as another; an agent whose name does reads "An app named …".
+    /// is shown even when it reads as another; an agent whose name does reads "A program named …".
     static func sessionStart(agent: SentenceName, project: Observed<SentenceName>, depth: Depth) -> Sentence {
         var projectName: String?
         if case let .known(name) = project {

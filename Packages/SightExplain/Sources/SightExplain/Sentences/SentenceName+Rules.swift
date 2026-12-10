@@ -12,10 +12,13 @@ extension SentenceName {
     /// What a cut name ends with.
     static let ellipsis = "\u{2026}"
 
-    /// Steps 1 to 3: the text cleaned for display, with single spaces and no combining mark first, or `nil` when
-    /// nothing readable is left.
+    /// The blank Braille pattern: it draws as a space, and is neither white space nor default-ignorable.
+    static let blankBraille: UInt32 = 0x2800
+
+    /// Steps 1 to 3: the text cleaned for display, with single spaces and no combining mark or joiner first, or `nil`
+    /// when nothing readable is left.
     static func readable(_ text: ObservedString) -> String? {
-        guard let cleaned = text.displayText else { return nil }
+        guard let cleaned = ObservedString(forSentence(text.untrusted)).displayText else { return nil }
         var scalars = String.UnicodeScalarView()
         var spaceWaiting = false
         for scalar in cleaned.unicodeScalars {
@@ -23,8 +26,9 @@ extension SentenceName {
                 spaceWaiting = true
                 continue
             }
-            if scalars.isEmpty, isMark(scalar) {
-                // A mark first would attach to whatever the sentence draws before the name.
+            if scalars.isEmpty, isMark(scalar) || isJoiner(scalar) {
+                // A mark or a joiner first would attach to whatever the sentence draws before the name. A variation
+                // selector is a mark too.
                 continue
             }
             if spaceWaiting, !scalars.isEmpty {
@@ -33,7 +37,31 @@ extension SentenceName {
             spaceWaiting = false
             scalars.append(scalar)
         }
-        return scalars.contains(where: isReadable) ? String(scalars) : nil
+        // Display cleaning left no default-ignorable character but joiners and variation selectors, and neither can
+        // come first, so whatever comes first is readable.
+        return scalars.isEmpty ? nil : String(scalars)
+    }
+
+    /// Step 1's additions for a sentence, before display cleaning: private-use characters, which a font may draw as
+    /// anything (Apple's fonts draw U+F8FF as the Apple logo), and every format character but the two joiners are
+    /// taken out, as the registry's rule for names refuses them (actors-and-agents §3). Display cleaning already takes
+    /// out the format characters that are default-ignorable; these are the rest, such as the Arabic number signs
+    /// (U+0600 to U+0605, U+06DD), U+070F, U+08E2, U+110BD, the interlinear annotation marks (U+FFF9 to U+FFFB) and
+    /// U+13430. The blank Braille pattern, which draws as a space, becomes one. `SightCore`'s cleaning, which other
+    /// views use, is not changed.
+    static func forSentence(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .privateUse:
+                continue
+            case .format where !isJoiner(scalar):
+                continue
+            default:
+                scalars.append(scalar.value == blankBraille ? " " : scalar)
+            }
+        }
+        return String(scalars)
     }
 
     /// Step 4: what is kept of a readable name, without its ellipsis, and whether it was cut; `nil` when nothing
@@ -55,7 +83,9 @@ extension SentenceName {
         while let last = scalars.last, last.properties.isWhitespace || isJoiner(last) {
             scalars.removeLast()
         }
-        guard scalars.contains(where: isReadable) else { return (nil, true) }
+        // The name's first scalar is readable (`readable(_:)`), so only a name cut before its first character, by a
+        // stack of marks, is left with nothing.
+        guard !scalars.isEmpty else { return (nil, true) }
         return (String(String.UnicodeScalarView(scalars)), true)
     }
 
@@ -83,11 +113,5 @@ extension SentenceName {
     /// Whether a scalar is the zero-width joiner or non-joiner.
     static func isJoiner(_ scalar: Unicode.Scalar) -> Bool {
         scalar.value == 0x200C || scalar.value == 0x200D
-    }
-
-    /// Whether a scalar shows something to read, as display cleaning decides it: not white space, not
-    /// default-ignorable, and not the blank Braille pattern.
-    static func isReadable(_ scalar: Unicode.Scalar) -> Bool {
-        !scalar.properties.isWhitespace && !scalar.properties.isDefaultIgnorableCodePoint && scalar.value != 0x2800
     }
 }
