@@ -79,7 +79,12 @@ targets:
       - path: App
     dependencies:
       - package: SightCore
+      - package: SightVitals
+      - package: SightStore
+      - package: SightExplain
+      - package: SightUI
       - package: SightDemo
+      - package: SightPresentation
     settings:
       base:
         PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)

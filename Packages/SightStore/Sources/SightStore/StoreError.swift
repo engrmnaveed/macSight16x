@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// Why the store could not do what it was asked. The database file is never deleted or replaced because of one.
 public enum StoreError: Error, Sendable, Equatable {
     /// The file could not be created or opened: a missing folder that cannot be made, or no permission.
@@ -14,3 +16,7 @@ public enum StoreError: Error, Sendable, Equatable {
     /// The store has been closed.
     case closed
 }
+
+/// Each case is one of the store's own fixed words, with nothing observed in it, so the app can log which failure it
+/// was in the clear (`SightLog`).
+extension StoreError: PubliclyLoggable {}
