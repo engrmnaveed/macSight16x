@@ -15,10 +15,13 @@ struct GlanceReferenceTests {
         try ReferenceImages.check(name, scheme: scheme)
     }
 
+    /// Nothing in the view depends on the time, an animation, the pointer or a load that ends later. Drawn by Core
+    /// Graphics: on the GPU, two drawings differ when the GPU's warm-up ends between them (`ReferenceImages.Drawing`).
     @Test func `drawing the same view twice gives the same pixels`() throws {
-        let first = try ReferenceImages.render(name: "glance-first-run", scheme: .dark)
-        let second = try ReferenceImages.render(name: "glance-first-run", scheme: .dark)
+        let first = try ReferenceImages.render(name: "glance-first-run", scheme: .dark, drawing: .coreGraphics)
+        let second = try ReferenceImages.render(name: "glance-first-run", scheme: .dark, drawing: .coreGraphics)
         let comparison = Comparison(first, second)
+        #expect(try !#require(Pixels(first)).isUniform, "nothing was drawn")
         #expect(comparison.sameSize)
         #expect(comparison.largestDifference == 0)
     }

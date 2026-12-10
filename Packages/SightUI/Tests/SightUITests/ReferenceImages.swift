@@ -96,8 +96,23 @@ enum ReferenceImages {
         }
     }
 
+    /// What draws a view into an image.
+    enum Drawing {
+        /// `ImageRenderer.cgImage`, which draws on the GPU. The references are drawn this way.
+        ///
+        /// The GPU's first drawings of each kind of shape in a process differ from its later ones by 1 of 255 at
+        /// anti-aliased edges (views.md §5.2), and when the change comes depends on how busy the machine is.
+        /// `channelTolerance` covers it.
+        case gpu
+
+        /// `ImageRenderer.render` into a bitmap of the test's own, which Core Graphics draws without the GPU. It
+        /// draws the same from the first time, so it shows whether a view draws the same each time. Its text edges
+        /// differ from the GPU's, so it is never compared with a reference.
+        case coreGraphics
+    }
+
     /// The previews the references are of.
-    static func render(name: String, scheme: ColorScheme) throws -> CGImage {
+    static func render(name: String, scheme: ColorScheme, drawing: Drawing = .gpu) throws -> CGImage {
         let content = switch name {
         case "glance-first-run": AnyView(GlancePreviewContent.firstRun())
         case "glance-calm": AnyView(GlancePreviewContent.calm())
@@ -110,14 +125,41 @@ enum ReferenceImages {
         default: AnyView(EmptyView())
         }
         // A dropdown is drawn whole, as its preview is: a region that scrolls does not render into an image.
-        return try render(content.environment(\.dropdownHeightLimit, .infinity), scheme: scheme)
+        return try render(content.environment(\.dropdownHeightLimit, .infinity), scheme: scheme, drawing: drawing)
     }
 
     /// Any view in the preview frame, at the references' scale.
-    static func render(_ view: some View, scheme: ColorScheme) throws -> CGImage {
-        let renderer = ImageRenderer(content: GlancePreviewFrame(scheme: scheme) { view })
+    static func render(_ view: some View, scheme: ColorScheme, drawing: Drawing = .gpu) throws -> CGImage {
+        try image(of: GlancePreviewFrame(scheme: scheme) { view }, drawing: drawing)
+    }
+
+    /// A view as it is, at the references' scale.
+    static func image(of view: some View, drawing: Drawing) throws -> CGImage {
+        let renderer = ImageRenderer(content: view)
         renderer.scale = scale
-        return try #require(renderer.cgImage)
+        switch drawing {
+        case .gpu:
+            return try #require(renderer.cgImage)
+        case .coreGraphics:
+            var drawn: CGImage?
+            renderer.render(rasterizationScale: scale) { size, draw in
+                guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+                      let context = CGContext(
+                          data: nil,
+                          width: Int((size.width * scale).rounded(.up)),
+                          height: Int((size.height * scale).rounded(.up)),
+                          bitsPerComponent: 8,
+                          bytesPerRow: 0,
+                          space: colorSpace,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                      )
+                else { return }
+                context.scaleBy(x: scale, y: scale)
+                draw(context)
+                drawn = context.makeImage()
+            }
+            return try #require(drawn)
+        }
     }
 
     // MARK: Files
@@ -196,6 +238,11 @@ struct Pixels {
         guard (0 ..< width).contains(column), (0 ..< height).contains(row) else { return nil }
         let start = (row * width + column) * 4
         return bytes[start ..< start + 4].map(Int.init)
+    }
+
+    /// Whether every pixel has one color, as when nothing was drawn.
+    var isUniform: Bool {
+        stride(from: 4, to: bytes.count, by: 4).allSatisfy { bytes[$0 ..< $0 + 4].elementsEqual(bytes[0 ..< 4]) }
     }
 
     /// A difference image: red where a pixel differs past `tolerance`, clear elsewhere.

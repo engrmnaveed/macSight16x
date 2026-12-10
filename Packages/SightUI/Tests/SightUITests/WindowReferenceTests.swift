@@ -15,27 +15,38 @@ import Testing
 @MainActor
 struct WindowReferenceTests {
     /// The parts, by reference name.
-    static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {
+    static func render(
+        _ name: String,
+        scheme: ColorScheme,
+        drawing: ReferenceImages.Drawing = .gpu
+    ) throws -> CGImage {
         switch name {
         case "window-dial":
-            try WindowCheck.image(of: WindowPreviewContent.dials(), scheme: scheme)
+            try WindowCheck.image(of: WindowPreviewContent.dials(), scheme: scheme, drawing: drawing)
         case "window-range":
-            try WindowCheck.image(of: WindowPreviewContent.ranges(), scheme: scheme)
+            try WindowCheck.image(of: WindowPreviewContent.ranges(), scheme: scheme, drawing: drawing)
         case "window-sidebar-rows":
-            try WindowCheck.image(of: WindowPreviewContent.sidebarRows(), scheme: scheme)
+            try WindowCheck.image(of: WindowPreviewContent.sidebarRows(), scheme: scheme, drawing: drawing)
         case "window-sidebar-rows-contrast":
-            try WindowCheck.image(of: WindowPreviewContent.sidebarRows(), scheme: scheme, increasedContrast: true)
+            try WindowCheck.image(
+                of: WindowPreviewContent.sidebarRows(),
+                scheme: scheme,
+                increasedContrast: true,
+                drawing: drawing
+            )
         case "window-content":
-            try WindowCheck.image(of: WindowPreviewContent.contentArea(), scheme: scheme)
+            try WindowCheck.image(of: WindowPreviewContent.contentArea(), scheme: scheme, drawing: drawing)
         case "window-content-minimum":
             try WindowCheck.image(
                 of: WindowPreviewContent.contentArea(window: WindowLayout.minimumSize),
-                scheme: scheme
+                scheme: scheme,
+                drawing: drawing
             )
         case "window-toolbar-system":
             try WindowCheck.image(
                 of: WindowPreviewContent.toolbar(route: .overview, depth: .detail, subtitle: nil),
-                scheme: scheme
+                scheme: scheme,
+                drawing: drawing
             )
         case "window-toolbar-cpu-demo":
             try WindowCheck.image(
@@ -44,7 +55,8 @@ struct WindowReferenceTests {
                     depth: .inspect,
                     subtitle: WindowPreviewContent.demoSubtitle
                 ),
-                scheme: scheme
+                scheme: scheme,
+                drawing: drawing
             )
         default:
             try #require(nil as CGImage?, "No window part named \(name)")
@@ -64,10 +76,13 @@ struct WindowReferenceTests {
         try ReferenceImages.check(name, image: Self.render(name, scheme: scheme), scheme: scheme)
     }
 
+    /// Nothing in the part depends on the time, an animation, the pointer or a load that ends later. Drawn by Core
+    /// Graphics, as Glance's is (`GlanceReferenceTests`).
     @Test func `drawing the same part twice gives the same pixels`() throws {
-        let first = try Self.render("window-toolbar-cpu-demo", scheme: .dark)
-        let second = try Self.render("window-toolbar-cpu-demo", scheme: .dark)
+        let first = try Self.render("window-toolbar-cpu-demo", scheme: .dark, drawing: .coreGraphics)
+        let second = try Self.render("window-toolbar-cpu-demo", scheme: .dark, drawing: .coreGraphics)
         let comparison = Comparison(first, second)
+        #expect(try !#require(Pixels(first)).isUniform, "nothing was drawn")
         #expect(comparison.sameSize)
         #expect(comparison.largestDifference == 0)
     }
