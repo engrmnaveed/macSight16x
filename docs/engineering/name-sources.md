@@ -39,7 +39,7 @@ The one copy a parser makes is the ClientHello's handshake message, put together
 
 A name leaves either parser only if it follows the observed form of the one host-name rule, `HostName` in `SightCore` (`destinations.md` §2): every byte an ASCII letter, digit, hyphen or underscore, with dots between labels; no label empty or longer than 63 bytes; at most 253 bytes once one final dot is dropped, the lengths DNS allows, so a name that breaks them cannot be looked up; and a last label that does not start with a digit, since a URL parser reads such a label as the end of an IPv4 address and no top-level domain starts with one. ASCII letters are lowercased and one final dot is dropped; nothing else is changed. A name that breaks the rule is counted as unusable, and is never escaped, repaired or cut to fit. Whether a name is internationalized belongs to the layer that matches names: an `xn--` label is plain ASCII here.
 
-In a DNS message each label carries its own length, so a dot inside a label is a byte like any other and makes the name unusable; the labels are then joined by dots and the rule is applied to the whole, without a copy (`HostName.isObservedName`). A server name in TLS is dotted text: RFC 6066 §3 writes a host name without a trailing dot, and one final dot is dropped as the rule drops it; an empty label anywhere else breaks the rule.
+In a DNS message each label carries its own length, so a dot inside a label is a byte like any other and makes the name unusable; the labels are then joined by dots and the rule is applied to the whole, with no copy beyond the one the joining makes (`HostName.isObservedName`). A server name in TLS is dotted text: RFC 6066 §3 writes a host name without a trailing dot, and one final dot is dropped as the rule drops it; an empty label anywhere else breaks the rule.
 
 Each name leaves as an `ObservedString` that passed the rule when it was read. A consumer makes a `HostName` from it, which checks it again, so a reading that was decoded, or crossed a process boundary, is checked where it is used.
 
@@ -246,8 +246,6 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 106
 | DNS name: length byte read past the field | The span's own bounds check stopped the process, in: with the truncation bit set, the records that arrived whole are given |
 | DNS name: the root counted as usable | the root as the asked name is not used; random and changed DNS messages never trap, read the same twice and give only usable names |
 | DNS name: label read one byte past the field | The span's own bounds check stopped the process, in: with the truncation bit set, the records that arrived whole are given |
-
-The rows on names were found against the parsers' own copy of the name rule, which M2-09 replaced with `HostName` (§2.3); two of the tests named here changed with it ("the server name is lowercased and its final dot is dropped", and the unusable names now include one read as an address). Breaking each check of the single rule is recorded with it (`destinations.md` §2). A dot let into a DNS label, the one check the DNS parser keeps for itself, is caught by "an asked name with any other byte is not used" and by the seeded random test.
 | DNS name: pointer's second byte not checked | The span's own bounds check stopped the process, in: every valid DNS answer reads, and every cut of one is cut short or, if truncated, a smaller answer |
 | Pointer may point anywhere before itself | a pointer back to the labels it ends is malformed, so a loop through a label cannot form |
 | Pointer into the header accepted | a pointer in the question can only point into the header; a pointer into the header is malformed |
@@ -335,6 +333,8 @@ The rows on names were found against the parsers' own copy of the name rule, whi
 | ECH fixed fields one byte short | a hello with Encrypted Client Hello and no server name is still flagged; a repeated server name, ALPN, supported versions or ECH extension is malformed |
 | Legacy version used over supported versions | the highest version comes from supported versions, outside the TLS 1.x family ignored |
 | Extension running past the block reported as the block's error | an extension whose data runs past the block is malformed; random and changed hellos never trap, read the same twice, and a definite answer never changes |
+
+The rows on names were found against the parsers' own copy of the name rule, which M2-09 replaced with `HostName` (§2.3); two of the tests named here changed with it ("the server name is lowercased and its final dot is dropped", and the unusable names now include one read as an address). Breaking each check of the single rule is recorded with it (`destinations.md` §2). A dot let into a DNS label, the one check the DNS parser keeps for itself, is caught by "an asked name with any other byte is not used" and by the seeded random test.
 
 ### 6.6 How many more bytes
 

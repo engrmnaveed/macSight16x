@@ -18,7 +18,7 @@ private func given(_ byte: UInt8) -> UInt8? {
 }
 
 @Suite("Name rule: every byte")
-struct NameSourceTextTests {
+struct WireNameRuleTests {
     @Test func `every byte in a DNS label is kept, lowercased, or makes the name unusable`() {
         var usable = 0
         for value in 0 ... 255 {
