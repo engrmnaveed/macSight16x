@@ -87,7 +87,7 @@ Each of these is assumed by the resolver or its fixtures, and is checked with th
 
 ## 3. Registry
 
-`Resources/Registry/agents.json`, bundled, and refreshable as a signed file (architecture §11). It is data, not code, so new agents do not need an app release. The model, the reading of a file and the matcher are built (M2-05, in `SightActorsCore`, which imports only Foundation, so the filter can check a file's structure itself). Checking a refreshed file's signature, choosing which copy to use and reading files from disk are the app's, and are planned (M2-05's second and third pull requests). Until a person has run the probe (M2-03) on real installs, the bundled file lists no agents, so a live build recognizes none and says so.
+`Resources/Registry/agents.json`, bundled, and refreshable as a signed file (architecture §11). It is data, not code, so new agents do not need an app release. The model, the reading of a file and the matcher are built (M2-05, in `SightActorsCore`, which imports only Foundation, so the filter can check a file's structure itself). Checking the bundled copy against its compiled digest and a refreshed copy's signature, and choosing which copy to use, are built in the app-only `SightActorsSessions` (architecture §11.1). The bundled file, its compiled digest and reading the files from disk are M2-05's third pull request. Until a person has run the probe (M2-03) on real installs, the bundled file lists no agents, so a live build recognizes none and says so.
 
 ```json
 {
@@ -122,7 +122,7 @@ Every value above is made up. A real entry's identifiers come from a real instal
 |---|---|
 | `schema` | `1`. A file with a larger number needs a newer Sight and is refused as that. It is read before any other field |
 | `kind` | `agents`, so that a file made for another purpose, such as `destinations.json`, is refused |
-| `sequence` | A whole number of at least 1, raised with every signed release. The only field that orders files (rollback is M2-05's second pull request) |
+| `sequence` | A whole number of at least 1, raised with every signed release. The only field that orders files: a refreshed file is used only if it is newer than the bundled copy and not older than the newest file used before (architecture §11.1) |
 | `updated` | A day written `YYYY-MM-DD`, shown to people and never compared with a clock |
 | `agents` | 0 to 256 entries |
 | `key` | 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, unique in the file. It becomes the `AgentKey` |
@@ -169,7 +169,7 @@ Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothi
 - Observed text that was cut, or that is not ASCII, matches nothing. Every match is decided byte for byte: Swift's `==` on text calls canonically equivalent text equal, and would call the Kelvin sign (U+212A) the letter `K`.
 - An entry with a signature rule does not match by its path a program validly signed by another team.
 
-`sessionRoot` gives the agent of an entry that starts sessions. `recognize` names an entry of any kind and the rule that matched, so that an app the registry knows, such as a local model runtime, can be named from its signature. A matcher carries its file's identity, the sequence and the SHA-256 digest of the file's bytes (`RegistryIdentity`); the code that reads the file computes the digest, since `SightActorsCore` has no cryptography. When the identity in use changes, the owner of the attribution memory empties it (§2, Memory).
+`sessionRoot` gives the agent of an entry that starts sessions. `recognize` names an entry of any kind and the rule that matched, so that an app the registry knows, such as a local model runtime, can be named from its signature. A matcher carries its file's identity, the sequence and the SHA-256 digest of the file's bytes (`RegistryIdentity`); the app-only code that checks the file computes the digest with CryptoKit, since `SightActorsCore` has no cryptography. When the identity in use changes, the owner of the attribution memory empties it (§2, Memory). When no registry file can be used (the bundled copy fails its check), the app uses `AgentMatcher.empty`, which recognizes nothing; its identity has sequence 0, which no file's has.
 
 **What schema 1 cannot recognize.**
 
