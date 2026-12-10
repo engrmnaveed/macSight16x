@@ -20,6 +20,16 @@ struct MeterFeedTests {
         let display: CountingDisplay
         let provider: ScriptedProvider
         let clock: TestNow
+        let board: AttentionBoard
+
+        /// Tells the feed and the board whether the meter can be seen, as the app does, and waits until the provider
+        /// has been told.
+        @MainActor
+        func setVisibility(_ visibility: MeterVisibility) async {
+            feed.setVisibility(visibility)
+            board.setVisibility(visibility)
+            await board.settle()
+        }
     }
 
     /// A feed over a scripted provider with the calm sample read at `Fix.start`.
@@ -31,8 +41,9 @@ struct MeterFeedTests {
         let clock = TestNow(Fix.start.addingTimeInterval(0.01))
         let display = CountingDisplay()
         let presenter = MeterPresenter(display: display, isDemo: false, increasedContrast: false)
-        let feed = MeterFeed(provider: provider, now: clock.closure, presenter: presenter)
-        return CalmFeed(feed: feed, display: display, provider: provider, clock: clock)
+        let board = AttentionBoard(provider: provider, processes: nil, now: clock.closure)
+        let feed = MeterFeed(provider: provider, now: clock.closure, presenter: presenter, board: board)
+        return CalmFeed(feed: feed, display: display, provider: provider, clock: clock, board: board)
     }
 
     @Test func `the first picture is worked out when the feed begins`() async {
@@ -83,12 +94,9 @@ struct MeterFeedTests {
         let feed = calm.feed
         let provider = calm.provider
         _ = await feed.begin()
-        feed.setVisibility(MeterVisibility(screensAreAwake: false))
-        await feed.applyAttention()
-        feed.setVisibility(MeterVisibility())
-        await feed.applyAttention()
-        feed.setVisibility(MeterVisibility(sessionIsActive: false))
-        await feed.applyAttention()
+        await calm.setVisibility(MeterVisibility(screensAreAwake: false))
+        await calm.setVisibility(MeterVisibility())
+        await calm.setVisibility(MeterVisibility(sessionIsActive: false))
         let watched = VitalsAttention(watched: [MeterSources.cpu, MeterSources.memory, MeterSources.network])
         #expect(await provider.attentions == [watched, .background, watched, .background])
     }
@@ -98,8 +106,7 @@ struct MeterFeedTests {
         let feed = calm.feed
         let provider = calm.provider
         _ = await feed.begin()
-        feed.setVisibility(MeterVisibility())
-        await feed.applyAttention()
+        await calm.setVisibility(MeterVisibility())
         #expect(await provider.attentions.count == 1)
     }
 
@@ -112,8 +119,7 @@ struct MeterFeedTests {
         let provider = calm.provider
         let clock = calm.clock
         _ = await feed.begin()
-        feed.setVisibility(MeterVisibility(screensAreAwake: false))
-        await feed.applyAttention()
+        await calm.setVisibility(MeterVisibility(screensAreAwake: false))
         for second in 1 ... 10 {
             let time = Fix.at(second * 5)
             let updates = await [

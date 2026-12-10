@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SightUI
+import SightVitals
+
+/// Whether a page of the System section can be seen, from what AppKit says of the main window, and what that page
+/// claims on the attention board (M1-13 plan §4).
+///
+/// A page can be seen while the window is open and on screen (its occlusion state says it is visible: not on another
+/// Space, not covered), not minimized, the app not hidden, and the System section selected. The displays sleeping and
+/// the session switched out are the board's to judge, for every consumer at once (`AttentionBoard.setVisibility`).
+/// The app reports each change; this says what follows, so the rule is tested without a window.
+public struct SystemPresence: Sendable, Equatable {
+    /// Whether the main window exists and has been shown.
+    public var windowIsOpen: Bool
+
+    /// Whether any part of the window is visible on screen, as its occlusion state says.
+    public var windowIsOnScreen: Bool
+
+    /// Whether the window is minimized to the Dock.
+    public var windowIsMinimized: Bool
+
+    /// Whether the app is hidden.
+    public var appIsHidden: Bool
+
+    /// The section the window shows.
+    public var section: MainSection
+
+    /// The page of the System section the window shows.
+    public var route: SystemRoute
+
+    /// Makes a presence. By default the window is closed.
+    public init(
+        windowIsOpen: Bool = false,
+        windowIsOnScreen: Bool = true,
+        windowIsMinimized: Bool = false,
+        appIsHidden: Bool = false,
+        section: MainSection = .system,
+        route: SystemRoute = .overview
+    ) {
+        self.windowIsOpen = windowIsOpen
+        self.windowIsOnScreen = windowIsOnScreen
+        self.windowIsMinimized = windowIsMinimized
+        self.appIsHidden = appIsHidden
+        self.section = section
+        self.route = route
+    }
+
+    /// The System page that can be seen now, or `nil` when none can.
+    public var page: SystemRoute? {
+        guard windowIsOpen, windowIsOnScreen, !windowIsMinimized, !appIsHidden, section == .system else { return nil }
+        return route
+    }
+
+    /// The sources System's overview shows (B16): CPU, memory, network, disk activity, disk space and the battery.
+    public static let overviewSources: Set<MetricSourceID> = [
+        CPUFacts.source, MemoryFacts.source, NetworkMetrics.source, DiskIOMetrics.source, DiskSpaceMetrics.source,
+        BatteryMetric.source,
+    ]
+
+    /// The sources the CPU detail shows (B17).
+    public static let cpuDetailSources: Set<MetricSourceID> = [CPUFacts.source]
+
+    /// What a page claims while it can be seen: its sources and the process list, which both pages show; nothing
+    /// when no page can be seen.
+    public static func claim(for page: SystemRoute?) -> AttentionBoard.Claim {
+        switch page {
+        case .overview: AttentionBoard.Claim(sources: overviewSources, processes: true)
+        case .cpu: AttentionBoard.Claim(sources: cpuDetailSources, processes: true)
+        case nil: .none
+        }
+    }
+}

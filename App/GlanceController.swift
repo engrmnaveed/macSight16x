@@ -35,18 +35,18 @@ final class GlanceController {
     }
 
     /// Glance in the app, live or demo: the feed reads the wiring's provider at its "now", draws the presenter's
-    /// picture in its header, and asks the meter's feed to watch its fourth tile's source.
+    /// picture in its header, and claims its fourth tile's source on the attention board while open.
     convenience init(
         wiring: VitalsWiring,
         presenter: MeterPresenter<StatusItemController>,
-        meter: MeterFeed<StatusItemController>,
+        board: AttentionBoard,
         statusItem: StatusItemController
     ) {
         let feed = GlanceFeed(
             provider: wiring.provider,
             now: wiring.now,
             meter: { [weak presenter] in presenter?.picture },
-            watch: { [weak meter] in meter?.setGlanceSources($0) }
+            watch: { [weak board] in board?.claim(AttentionBoard.Claim(sources: $0), for: .glance) }
         )
         self.init(feed: feed, statusItem: statusItem)
     }
