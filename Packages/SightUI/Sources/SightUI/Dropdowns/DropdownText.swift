@@ -98,6 +98,16 @@ enum DropdownText {
         comment: "Memory pressure: the system's warning level. Never 'warning' (copy guide §1)."
     )
     static let high = String(localized: "High", bundle: .module, comment: "Memory pressure: the critical level.")
+    static let notReportedYet = String(
+        localized: "Not reported yet",
+        bundle: .module,
+        comment: "Memory pressure before the system first reports a level, which can take a whole session (A7b)."
+    )
+    static let notReportedYetSpoken = String(
+        localized: "not reported yet",
+        bundle: .module,
+        comment: "VoiceOver: memory pressure before the system first reports a level, after 'Pressure'."
+    )
     static let app = String(localized: "App", bundle: .module, comment: "App memory (A7b).")
     static let wired = String(localized: "Wired", bundle: .module, comment: "Wired memory (A7b).")
     static let compressed = String(localized: "Compressed", bundle: .module, comment: "Compressed memory (A7b).")

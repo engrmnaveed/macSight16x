@@ -228,8 +228,9 @@ import SightCore
 
         static let memoryOpen: Set<ProcessList.RowID> = [app("Xcode")]
 
-        /// The states without a value: pressure not read yet (it is reported only when it changes), compressed
-        /// unavailable, so no bar is drawn; swap set up and in use; the top users not read yet.
+        /// The states without a value: pressure not reported yet (it is reported only when it changes); compressed
+        /// unavailable, so the bar of installed memory and its row are left out; swap set up and in use; the top users
+        /// not read yet.
         static let memoryStates = MemoryDropdown(
             usedShare: memory.usedShare,
             used: memory.used,
