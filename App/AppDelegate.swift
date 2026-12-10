@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
 
     /// The sample day and its providers when the app was started in demo mode, otherwise `nil`. Screens read
-    /// connections and processes from here; outside demo mode there is no provider yet (M2).
+    /// connections, processes and vitals from here; outside demo mode there is no provider yet (M1-10, M2).
     private(set) var demo: DemoSession?
 
     func applicationDidFinishLaunching(_: Notification) {

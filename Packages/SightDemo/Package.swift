@@ -42,6 +42,7 @@ let package = Package(
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightActorsCore", package: "SightActors"),
                 .product(name: "SightNet", package: "SightNet"),
+                .product(name: "SightVitals", package: "SightVitals"),
             ],
             swiftSettings: strictSettings
         ),

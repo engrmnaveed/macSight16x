@@ -9,6 +9,7 @@ enum DemoIdentifier {
         case connection = 1
         case actor = 2
         case destination = 3
+        case volume = 4
     }
 
     /// A UUID made from a kind and a position. Version 8 (custom) with the RFC 9562 variant, so it reads as a
