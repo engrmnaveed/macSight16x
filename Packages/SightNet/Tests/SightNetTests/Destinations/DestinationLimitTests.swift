@@ -144,7 +144,10 @@ struct DestinationLimitTests {
         ),
         RefusalCase("something after the value", .raw(KnowledgeFile.file().text + "{}"), .notJSON),
         RefusalCase("a byte order mark", .raw("\u{FEFF}" + KnowledgeFile.file().text), .notJSON),
-        RefusalCase("nesting nine deep", KnowledgeFile.file().with([("x", [[[[[[[[[]]]]]]]]])]), .nestedTooDeep),
+        // The file's object and eight arrays are nine deep; with seven arrays the strict reader passes it, and the
+        // field it does not define is refused next.
+        RefusalCase("nesting nine deep", KnowledgeFile.file().with([("x", [[[[[[[[]]]]]]]])]), .nestedTooDeep),
+        RefusalCase("nesting eight deep", KnowledgeFile.file().with([("x", [[[[[[[]]]]]]])]), .unknownField),
         RefusalCase("a key named twice in the file", .raw("{\"schema\":1,\"schema\":1}"), .duplicateKey),
         RefusalCase(
             "a key named twice in a service",
@@ -160,6 +163,11 @@ struct DestinationLimitTests {
             .tooManyMembers
         ),
         RefusalCase(
+            "32 members in the file, read past the strict reader",
+            KnowledgeFile.file().with((0 ..< 27).map { ("extra\($0)", 1) }),
+            .unknownField
+        ),
+        RefusalCase(
             "a string of 257 bytes",
             KnowledgeFile.with(KnowledgeFile.service(description: .string(String(repeating: "d", count: 257)))),
             .textTooLong
@@ -168,6 +176,16 @@ struct DestinationLimitTests {
             "a number of 33 characters",
             KnowledgeFile.file(sequence: .number(String(repeating: "1", count: 33))),
             .textTooLong
+        ),
+        RefusalCase(
+            "a number of 32 characters, read past the strict reader",
+            KnowledgeFile.file(sequence: .number(String(repeating: "1", count: 32))),
+            .badSequence
+        ),
+        RefusalCase(
+            "a string of 256 bytes, read past the strict reader",
+            KnowledgeFile.with(KnowledgeFile.service(description: .string(String(repeating: "d", count: 256)))),
+            .badDisplayText
         ),
     ]
 
