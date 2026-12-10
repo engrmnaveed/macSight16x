@@ -119,6 +119,8 @@ struct SamplingGapAndOpeningTests {
         for event in connectionOpening + next.connectionEvents {
             connectionAudit.check(event)
         }
+        processAudit.finish()
+        connectionAudit.finish()
         #expect(processAudit.violations.isEmpty)
         #expect(connectionAudit.violations.isEmpty)
     }
@@ -162,6 +164,7 @@ struct SamplingGapAndOpeningTests {
         for event in opening + next.processEvents {
             audit.check(event)
         }
+        #expect(audit.finish() == nil)
         #expect(audit.violations.isEmpty)
     }
 
@@ -187,6 +190,7 @@ struct SamplingGapAndOpeningTests {
         for event in opening {
             audit.check(event)
         }
+        #expect(audit.finish() == nil)
         #expect(audit.violations.isEmpty)
     }
 

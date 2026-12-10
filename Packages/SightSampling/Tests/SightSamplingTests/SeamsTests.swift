@@ -134,6 +134,8 @@ struct SeamsTests {
             let outcome = state.look(at: time.moment(afterElapsed: start.elapsed), causes: start.causes, found: found)
             outcome.processEvents.forEach { processAudit.check($0) }
             outcome.connectionEvents.forEach { connectionAudit.check($0) }
+            processAudit.finish()
+            connectionAudit.finish()
             scheduler.endLook(at: time.elapsed(at: clock.continuousTime()))
         }
         #expect(state.lastCompletedLook == Fixture.at(10))

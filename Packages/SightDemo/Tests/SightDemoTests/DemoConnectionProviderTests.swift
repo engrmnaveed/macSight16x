@@ -107,7 +107,8 @@ struct DemoConnectionProviderTests {
     }
 
     @Test func `every stream keeps the stream contract, wherever it starts`() async {
-        #expect(await ConnectionStreamAudit.violations(in: Self.wholeDay(), capabilities: .demo).isEmpty)
+        #expect(await ConnectionStreamAudit.violations(in: Self.wholeDay(), capabilities: .demo, finished: true)
+            .isEmpty)
 
         for start in [Day.at(9, 0), Day.at(9, 40, 7), Day.now] {
             let clock = DemoClock(start: start)
@@ -116,7 +117,7 @@ struct DemoConnectionProviderTests {
             clock.finish()
             let events = await collect(stream)
             #expect(!events.isEmpty)
-            #expect(ConnectionStreamAudit.violations(in: events, capabilities: .demo).isEmpty)
+            #expect(ConnectionStreamAudit.violations(in: events, capabilities: .demo, finished: true).isEmpty)
         }
     }
 
@@ -143,7 +144,10 @@ struct DemoConnectionProviderTests {
             // change.
             let events = scenario.connectionsOpen(at: start) + [.resynchronized]
                 + scenario.connectionChanges.filter { $0.time > start }.map(\.event)
-            #expect(ConnectionStreamAudit.violations(in: events, capabilities: .demo).isEmpty, "from \(start)")
+            #expect(
+                ConnectionStreamAudit.violations(in: events, capabilities: .demo, finished: true).isEmpty,
+                "from \(start)"
+            )
         }
     }
 

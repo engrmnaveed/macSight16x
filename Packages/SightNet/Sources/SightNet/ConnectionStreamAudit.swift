@@ -88,16 +88,39 @@ public struct ConnectionStreamAudit: Sendable {
         self.capabilities = capabilities
     }
 
-    /// Every violation in a recorded stream, in stream order.
+    /// Every violation in a recorded stream, in stream order. With `finished`, the stream must have ended every run it
+    /// began (`finish()`).
     public static func violations(
         in events: some Sequence<ConnectionEvent>,
-        capabilities: ProviderCapabilities
+        capabilities: ProviderCapabilities,
+        finished: Bool = false
     ) -> [Violation] {
         var audit = ConnectionStreamAudit(capabilities: capabilities)
         for event in events {
             audit.check(event)
         }
+        if finished {
+            audit.finish()
+        }
         return audit.violations
+    }
+
+    /// Whether a run, the opening or a resync, is under way: the stream has not yet sent the marker that ends it. A
+    /// stream starts inside its opening.
+    public var isInsideRun: Bool {
+        resync != nil
+    }
+
+    /// Notes that the stream must have ended every run it began by now. A run still under way is a breach,
+    /// `brokenResync(.runNotEnded)`, at the position of the next event: added to `violations` and returned. A stream
+    /// cut by its subscriber in the middle of a run is not a breach by itself; the caller decides where a run must
+    /// have ended.
+    @discardableResult
+    public mutating func finish() -> Violation? {
+        guard isInsideRun else { return nil }
+        let breach = Violation(index: index, rule: .brokenResync(.runNotEnded), connection: nil)
+        violations.append(breach)
+        return breach
     }
 
     /// Checks the stream's next event, and adds what it breaks to `violations`.

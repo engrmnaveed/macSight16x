@@ -22,12 +22,15 @@ struct ConnectionProviderTests {
     ]
 
     @Test func `the script each shape plays keeps the stream contract`() {
-        #expect(ConnectionStreamAudit.violations(in: Self.script, capabilities: .sampling).isEmpty)
+        #expect(ConnectionStreamAudit.violations(in: Self.script, capabilities: .sampling, finished: true).isEmpty)
     }
 
     @Test func `an actor that looks on a timer can be a provider`() async {
         let sampler = SamplerShaped(looks: [Array(Self.script[0 ... 1]), [], Array(Self.script[2...])])
-        #expect(await collect(from: sampler.events()) == Self.script)
+        let delivered = await collect(from: sampler.events())
+        #expect(delivered == Self.script)
+        // Every look delivered, so the opening must have ended.
+        #expect(ConnectionStreamAudit.violations(in: delivered, capabilities: .sampling, finished: true).isEmpty)
         #expect(await sampler.capabilities().interval == .seconds(5))
         #expect(await sampler.capabilities().canEnforce == false)
     }

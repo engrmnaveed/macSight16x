@@ -156,6 +156,9 @@ struct Run {
         for event in outcome.connectionEvents {
             connectionAudit.check(event)
         }
+        // A look's events never leave a run under way.
+        processAudit.finish()
+        connectionAudit.finish()
         processEvents += outcome.processEvents
         connectionEvents += outcome.connectionEvents
         return outcome
