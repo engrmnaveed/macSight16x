@@ -14,6 +14,36 @@ struct HistoryFollowUpTests {
     typealias Fix = History
     typealias Point = History.Point
 
+    // MARK: E1: the store's value is kept where the sampler knows nothing
+
+    /// The relaunch case: the store knows 10:00 to 10:05 and has recorded through 10:05, and the sampler has one
+    /// reading since, at 10:13, that gave nothing. The store's quarter hour is drawn where its record ends, and the
+    /// break begins at the sampler's reading, not at 10:00.
+    @Test(arguments: [ChartRange.last7Days, .last30Days])
+    func `a bucket the store holds in part keeps its value when the sampler knows nothing in it (E1)`(
+        range: ChartRange
+    ) {
+        let tail = Fix.tail([Fix.unknownPoint(780)])
+        let stored = Fix.storeOver(range, now: 785, tails: [tail], knownUntil: 900, through: 300)
+        let history = Fix.history(range, now: 785, stored: stored, tail: tail)
+        #expect(Array(Fix.points(history).suffix(2)) == [Point(300, 0.3), Point(780, nil)])
+        #expect(Fix.breaks(history) == [[780, 785]])
+        #expect(history.note.endsInBreak)
+        #expect(Fix.words(history, now: 785).spoken == "No readings since 10:13\u{202F}AM.")
+    }
+
+    /// Where the rulings pull against each other: the store's value is kept (E1), and the sampler read nothing known
+    /// from 10:02 and stopped at 10:06, so a break begins there. The store's quarter hour would sit at its midpoint,
+    /// 10:07:30, inside that break; it is drawn where the break begins instead (E3), so the line and the words agree.
+    @Test func `the store's kept value is never drawn inside the break that follows it (E1)`() {
+        let tail = Fix.tail((120 ... 360).map { Fix.unknownPoint(Double($0)) })
+        let stored = Fix.storeOver(.last7Days, now: 840, tails: [tail], knownUntil: 900, through: 600)
+        let history = Fix.history(.last7Days, now: 840, stored: stored, tail: tail)
+        #expect(Array(Fix.points(history).suffix(2)) == [Point(360, 0.3), Point(360, nil)])
+        #expect(Fix.breaks(history) == [[360, 840]])
+        #expect(Fix.words(history, now: 840).spoken == "No readings since 10:06\u{202F}AM.")
+    }
+
     // MARK: E3: no point before the first reading, nor inside a break
 
     /// Launched at 10:12, no store, seen at 7 d: the quarter hour's midpoint, 10:07:30, is before the first reading,

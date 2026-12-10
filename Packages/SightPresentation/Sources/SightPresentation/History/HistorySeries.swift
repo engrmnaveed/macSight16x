@@ -47,8 +47,13 @@ public struct HistorySeries: Sendable, Hashable {
         let tailStart = tail.coverageStart(at: now).map { coverage -> Date in
             guard !isRaw else { return coverage }
             let first = resolution.bucketStart(containing: coverage)
-            let storeKeeps = first < coverage && grid?.knowsWhole(first) == true
-            return max(storeKeeps ? first.addingTimeInterval(resolution.interval) : first, earliest)
+            // The store keeps the bucket the sampler's record begins in when it recorded it whole, or when the sampler
+            // read nothing known in it (ruling E1): the sampler would draw no value there, and the store has one.
+            let span = DateInterval(start: first, duration: resolution.interval)
+            let storeKeeps = first < coverage && grid.map { grid in
+                grid.knowsWhole(first) || grid.knows(first) && !tail.hasKnownReading(in: span, unit: unit, at: now)
+            } == true
+            return max(storeKeeps ? span.end : first, earliest)
         }
         var steps = grid?.steps(until: tailStart ?? .distantFuture, now: now) ?? []
         if isRaw, grid != nil, let tailStart, resolution.bucketStart(containing: tailStart) < tailStart {
