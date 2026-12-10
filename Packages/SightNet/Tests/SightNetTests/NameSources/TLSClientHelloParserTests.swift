@@ -103,10 +103,10 @@ struct TLSClientHelloSummaryTests {
     }
 
     static let usableNames = [
-        "example", "_acme-challenge.example.com", "a-b_c.example", "192.0.2.1", "x",
+        "example", "_acme-challenge.example.com", "a-b_c.example", "192.0.2.1", "x.example",
         String(repeating: "a", count: 63) + ".example",
         [String](repeating: String(repeating: "a", count: 63), count: 3).joined(separator: ".") + "."
-            + String(repeating: "b", count: 61),
+            + String(repeating: "b", count: 53) + ".example",
     ]
 
     @Test(arguments: usableNames)
@@ -123,7 +123,7 @@ struct TLSClientHelloSummaryTests {
         Array("a/b.example".utf8), Array("xn--caf-dma.example\u{7F}".utf8),
         Array((String(repeating: "a", count: 64) + ".example").utf8),
         Array(([String](repeating: String(repeating: "a", count: 63), count: 3).joined(separator: ".") + "."
-                + String(repeating: "b", count: 62)).utf8),
+                + String(repeating: "b", count: 54) + ".example").utf8),
     ]
 
     @Test(arguments: unusableNames)
