@@ -26,7 +26,8 @@ public struct ObservedName: Sendable, Hashable {
     /// - it is over 253 bytes once one final dot is dropped;
     /// - it has an empty label, or a label over 63 bytes;
     /// - it has a byte other than letters, digits, `-` and `_`, besides the dots between labels;
-    /// - it reads as an address: its last label is all digits. A colon is already refused above.
+    /// - it reads as an address: its last label starts with a digit, as `DomainName` refuses. That covers
+    ///   `203.0.113.7`, `0x7f000001` and `1.2.3.0x4`; a colon is already refused above.
     public init?(_ observed: ObservedString) {
         guard !observed.isTruncated else { return nil }
         var bytes = Array(observed.untrusted.utf8)
@@ -35,22 +36,23 @@ public struct ObservedName: Sendable, Hashable {
         }
         guard !bytes.isEmpty, bytes.count <= Self.maximumBytes else { return nil }
         var labelLength = 0
-        var lastLabelAllDigits = true
+        var lastLabelStartsWithDigit = false
         for index in bytes.indices {
             let byte = bytes[index]
             if byte == PolicyText.dot {
                 guard labelLength > 0 else { return nil }
                 labelLength = 0
-                lastLabelAllDigits = true
                 continue
             }
             guard byte < 0x80, Self.isNameByte(byte) else { return nil }
+            if labelLength == 0 {
+                lastLabelStartsWithDigit = PolicyText.isDigit(byte)
+            }
             labelLength += 1
             guard labelLength <= Self.maximumLabelBytes else { return nil }
-            lastLabelAllDigits = lastLabelAllDigits && PolicyText.isDigit(byte)
             bytes[index] = PolicyText.folded(byte)
         }
-        guard labelLength > 0, !lastLabelAllDigits else { return nil }
+        guard labelLength > 0, !lastLabelStartsWithDigit else { return nil }
         self.bytes = bytes
     }
 

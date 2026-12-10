@@ -52,9 +52,12 @@ struct PolicyAddress: Sendable, Hashable {
     /// The IPv4 address an IPv6 address in the well-known NAT64 prefix `64:ff9b::/96` carries, or `nil`. A network's
     /// own NAT64 prefix is not known here and is not read.
     var nat64: PolicyAddress? {
-        // Written test-first: the reading arrives in the next commit.
-        nil
+        guard family == .ipv6, high == Self.nat64High, low >> 32 == 0 else { return nil }
+        return PolicyAddress(family: .ipv4, high: 0, low: low)
     }
+
+    /// The first 64 bits of the well-known NAT64 prefix `64:ff9b::/96` (RFC 6052); the next 32 bits are zero.
+    private static let nat64High: UInt64 = 0x0064_FF9B_0000_0000
 
     /// The address as a provider would report it: IPv4 as four bytes, IPv6 as sixteen.
     var internetAddress: InternetAddress {

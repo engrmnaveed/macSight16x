@@ -48,9 +48,10 @@ public struct AddressRange: Sendable, Hashable, Codable {
     /// This Mac: loopback (`127.0.0.0/8`, `::1/128`) and the unspecified addresses (`0.0.0.0`, `::`), which also
     /// reach this Mac when a program connects to them.
     public static let thisMac: [AddressRange] = [
-        // Written test-first: the unspecified addresses arrive in the next commit.
         AddressRange(checked: .ipv4, length: 8, high: 0, low: 0x7F00_0000),
+        AddressRange(checked: .ipv4, length: 32, high: 0, low: 0),
         AddressRange(checked: .ipv6, length: 128, high: 0, low: 1),
+        AddressRange(checked: .ipv6, length: 128, high: 0, low: 0),
     ]
 
     private init(checked family: InternetAddress.Family, length: UInt8, high: UInt64, low: UInt64) {

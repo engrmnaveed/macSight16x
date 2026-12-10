@@ -75,12 +75,19 @@ public struct ScopeEntry: Sendable, Hashable, Codable {
     /// An entry covers flows of its own direction only, and an entry with a port range covers remote ports inside it
     /// only. Where the direction or the port is not known, an entry that tightens admits the flow unconfirmed and an
     /// entry that loosens does not admit it.
-    public func admission(_ destination: FlowDestination, effect _: EntryEffect) -> MatchBasis? {
-        // Written test-first: the ruling on unknown facts arrives in the next commit.
-        guard destination.direction == .known(direction) else { return nil }
-        guard let ports else { return .confirmed }
-        guard let port = destination.port else { return nil }
-        return ports.contains(port) ? .confirmed : nil
+    public func admission(_ destination: FlowDestination, effect: EntryEffect) -> MatchBasis? {
+        let unknown: MatchBasis? = effect == .tightens ? .unconfirmed : nil
+        var basis = MatchBasis.confirmed
+        switch destination.direction {
+        case let .known(flowDirection):
+            guard flowDirection == direction else { return nil }
+        case .unknown:
+            guard let unknown else { return nil }
+            basis = unknown
+        }
+        guard let ports else { return basis }
+        guard let port = destination.port else { return unknown }
+        return ports.contains(port) ? basis : nil
     }
 
     /// What a match of the entry with the destination rests on, or `nil` if they do not match for an entry of this
