@@ -93,9 +93,8 @@ public struct BurstGrouper: Sendable {
             case let .connection(record):
                 receive(record)
             case let .gap(gap):
-                if gap.stream == .connections {
-                    startGap(gap.gap)
-                }
+                // Only a gap of the connection stream has a moment (`Input.moment`), so only one comes here.
+                startGap(gap.gap)
             case .watermark:
                 sweep(until: arrival.moment, inclusive: true)
             }
