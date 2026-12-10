@@ -84,6 +84,33 @@ struct MeterCellTests {
         #expect(large.map(\.rect.maxX).max() == 31)
     }
 
+    /// Spike S5 §1, finding 1: the inset is rounded down to the device pixel grid, so at 1× the cells start at 0.
+    @Test func `on a 1× display the menu bar glyph's inset is 0, on a 2× display 0.5 pt`() {
+        let picture = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3)
+        let oneX = picture.cells(multiple: 1, scale: 1)
+        #expect(oneX.map(\.rect.minX).prefix(4) == [0, 4, 8, 12])
+        #expect(oneX.map(\.rect.minY).enumerated().allSatisfy { $1 == CGFloat($0 / 4) * 4 })
+        #expect(oneX.allSatisfy { $0.rect.width == 3 && $0.rect.height == 3 })
+        #expect(oneX.map(\.isLit) == picture.cells(multiple: 1).map(\.isLit))
+        #expect(picture.cells(multiple: 1, scale: 2) == picture.cells(multiple: 1))
+    }
+
+    /// The header meter's references (M1-11) were drawn with a 1 pt inset, which is already on the grid.
+    @Test func `the 32 pt header meter keeps its 1 pt inset at every scale`() {
+        let picture = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3)
+        for scale: CGFloat in [1, 2, 3] {
+            #expect(picture.cells(multiple: 2, scale: scale) == picture.cells(multiple: 2))
+        }
+        #expect(picture.cells(multiple: 2).first?.rect.origin == CGPoint(x: 1, y: 1))
+    }
+
+    @Test func `a scale below 1 or not finite is taken as 1`() {
+        let picture = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3)
+        for scale: CGFloat in [0, 0.5, -2, .infinity, .nan] {
+            #expect(picture.cells(multiple: 1, scale: scale) == picture.cells(multiple: 1, scale: 1))
+        }
+    }
+
     @Test func `cells are lit from the left to each row's level, row by row`() {
         let cells = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3).cells(multiple: 2)
         let lit = cells.filter(\.isLit).map { [$0.row, $0.column] }
