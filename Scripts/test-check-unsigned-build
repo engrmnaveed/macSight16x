@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/check-unsigned-build on made-up apps.
+
+Usage:
+  Scripts/test-check-unsigned-build
+
+Each app is made in a temporary folder from a copy of a system program, and signed ad hoc, which needs no identity and
+no keychain, or not signed at all. The test checks that an unsigned build passes, and that an app with an entitlement
+that Apple grants, with a profile, with no signature, or with such a thing in a bundle inside it, fails.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library, and the system's `codesign` tool.
+"""
+
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+TOOL = os.path.join(HERE, "check-unsigned-build")
+PROGRAM = "/usr/bin/true"
+GET_TASK_ALLOW = "com.apple.security.get-task-allow"
+SYSTEM_EXTENSION = "com.apple.developer.system-extension.install"
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def make_bundle(path, identifier, entitlements=None, profile=False, sign=True, inside=()):
+    """A bundle with one program, made from a copy of a system program, signed ad hoc with the entitlements given."""
+    os.makedirs(os.path.join(path, "Contents", "MacOS"))
+    with open(os.path.join(path, "Contents", "Info.plist"), "wb") as handle:
+        plistlib.dump({"CFBundleExecutable": "program", "CFBundleIdentifier": identifier,
+                       "CFBundlePackageType": "APPL"}, handle)
+    executable = os.path.join(path, "Contents", "MacOS", "program")
+    shutil.copyfile(PROGRAM, executable)
+    os.chmod(executable, 0o755)
+    subprocess.run(["codesign", "--remove-signature", executable], capture_output=True, check=True)
+    if profile:
+        with open(os.path.join(path, "Contents", "embedded.provisionprofile"), "wb") as handle:
+            handle.write(b"made up, and not a profile")
+    for nested in inside:
+        nested(os.path.join(path, "Contents", "Library", "Nested.app"))
+    if sign:
+        command = ["codesign", "--force", "--sign", "-"]
+        if entitlements is not None:
+            plist = path + ".entitlements.plist"
+            with open(plist, "wb") as handle:
+                plistlib.dump({key: True for key in entitlements}, handle)
+            command += ["--entitlements", plist]
+        result = subprocess.run(command + [path], capture_output=True)
+        if result.returncode != 0:
+            raise RuntimeError("codesign could not sign the made-up app: " + result.stderr.decode(errors="replace"))
+
+
+def run(app):
+    result = subprocess.run([sys.executable, "-I", TOOL, app], capture_output=True)
+    return result.returncode, result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace")
+
+
+def case(name, wanted_status, includes=(), **options):
+    with tempfile.TemporaryDirectory() as folder:
+        app = os.path.join(folder, "Made Up.app")
+        nested = options.pop("nested", None)
+        if nested is not None:
+            options["inside"] = [lambda path: make_bundle(path, "com.example.nested", **nested)]
+        make_bundle(app, "com.example.made-up", **options)
+        status, output = run(app)
+    problems = []
+    if status != wanted_status:
+        problems.append("exit {} instead of {}".format(status, wanted_status))
+    problems += ["missing: " + text for text in includes if text not in output]
+    expect(name, not problems, "; ".join(problems) + " | " + output.strip().replace("\n", " | ")[:300])
+
+
+def main():
+    if not os.path.isfile(PROGRAM) or shutil.which("codesign") is None:
+        print("skip: there is no codesign or no {} here".format(PROGRAM))
+        return 0
+    case("an ad hoc app with no entitlements passes", 0, ["The build is unsigned"])
+    case("an ad hoc app with only get-task-allow passes", 0, ["The build is unsigned"], entitlements=[GET_TASK_ALLOW])
+    case("an app with an entitlement that Apple grants fails", 1,
+         ["no entitlement beyond the one Xcode adds to a Debug build: no"], entitlements=[SYSTEM_EXTENSION])
+    case("an app with get-task-allow and another entitlement fails", 1,
+         ["no entitlement beyond the one Xcode adds to a Debug build: no"],
+         entitlements=[GET_TASK_ALLOW, SYSTEM_EXTENSION])
+    case("an app with a profile embedded fails", 1, ["no provisioning profile embedded: no"], profile=True)
+    case("an app with no signature fails", 1, ["signed ad hoc, by no identity: no", "no team: no"], sign=False)
+    case("a bundle inside the app that claims an entitlement fails", 1,
+         ["Contents/Library/Nested.app: no entitlement beyond the one Xcode adds to a Debug build: no"],
+         nested={"entitlements": [SYSTEM_EXTENSION]})
+    case("a bundle inside the app with a profile fails", 1,
+         ["Contents/Library/Nested.app: no provisioning profile embedded: no"], nested={"profile": True})
+    case("a clean bundle inside the app passes", 0, ["2 bundle(s)"], nested={})
+
+    code, output = run(os.path.join(tempfile.gettempdir(), "there-is-no-app-here.app"))
+    expect("a missing app exits 2", code == 2, output[:200])
+    print()
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("All cases passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

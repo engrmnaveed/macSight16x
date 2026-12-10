@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check that a build made with no request to sign is signed to run locally, and nothing more.
+
+Usage:
+  Scripts/check-unsigned-build APP
+
+APP is a built app. The check looks at it and at every bundle inside it (an app, an extension, a framework, a service),
+and for each prints four lines, each a yes or a no:
+
+  - signed ad hoc (to run on this Mac only), by no identity;
+  - no team (the signature names none);
+  - no entitlement beyond `com.apple.security.get-task-allow`, which Xcode adds to a Debug build by itself;
+  - no provisioning profile embedded.
+
+That is what a build is with no local settings or without SIGHT_SIGN=YES on the command line (Config/Signing.xcconfig),
+and what Scripts/check builds. A build that is signed with a team, claims an entitlement that Apple grants, or carries a
+profile is not one a fresh clone, CI or a contributor with no Apple developer account can make, and the check fails
+for it. It shows no value from the signature, such as a team or an identity: only the answers.
+
+Exit status: 0 when every answer is yes, 1 when any is no, 2 when the check could not run.
+
+Uses only the Python 3 standard library, and the system's `codesign` tool, which only reads.
+"""
+
+import os
+import plistlib
+import subprocess
+import sys
+
+# Bundles that hold code. A resource bundle (.bundle) holds data only, and Xcode does not sign it.
+BUNDLE_ENDINGS = (".app", ".appex", ".systemextension", ".xpc", ".framework")
+ALLOWED_ENTITLEMENTS = {"com.apple.security.get-task-allow"}
+
+
+class CouldNotRun(Exception):
+    pass
+
+
+def codesign(arguments):
+    try:
+        result = subprocess.run(["codesign", *arguments], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        raise CouldNotRun("cannot run codesign")
+    return result
+
+
+def bundles(app):
+    """The app, then every bundle inside it that holds code, as paths."""
+    found = [app]
+    for folder, names, _ in os.walk(app):
+        for name in sorted(names):
+            if name.endswith(BUNDLE_ENDINGS):
+                found.append(os.path.join(folder, name))
+    return found
+
+
+def signature_lines(path):
+    """What `codesign -dv` says about a bundle, or None when it has no signature at all."""
+    result = codesign(["-dv", "--verbose=4", path])
+    text = result.stderr.decode("utf-8", errors="replace")
+    if result.returncode != 0 or "code object is not signed at all" in text:
+        return None
+    return text.splitlines()
+
+
+def entitlement_keys(path):
+    """The keys of a bundle's entitlements: an empty list when it has none, None when they cannot be read."""
+    result = codesign(["-d", "--entitlements", ":-", path])
+    data = result.stdout
+    if not data.strip():
+        return []
+    try:
+        document = plistlib.loads(data)
+    except (plistlib.InvalidFileException, ValueError, OverflowError):
+        return None
+    return sorted(document) if isinstance(document, dict) else None
+
+
+def has_profile(path):
+    for name in ("embedded.provisionprofile", "embedded.mobileprovision"):
+        if os.path.exists(os.path.join(path, "Contents", name)) or os.path.exists(os.path.join(path, name)):
+            return True
+    return False
+
+
+def answers(path):
+    lines = signature_lines(path)
+    keys = entitlement_keys(path) if lines is not None else None
+    return [
+        ("signed ad hoc, by no identity", lines is not None and "Signature=adhoc" in lines),
+        ("no team", lines is not None and "TeamIdentifier=not set" in lines),
+        ("no entitlement beyond the one Xcode adds to a Debug build",
+         keys is not None and set(keys) <= ALLOWED_ENTITLEMENTS),
+        ("no provisioning profile embedded", not has_profile(path)),
+    ]
+
+
+def main(argv):
+    if any(arg in ("-h", "--help") for arg in argv):
+        print(__doc__.strip())
+        return 0
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print("usage: Scripts/check-unsigned-build APP", file=sys.stderr)
+        return 2
+    app = os.path.abspath(argv[0])
+    if not os.path.isdir(app):
+        print("check-unsigned-build: there is no app there", file=sys.stderr)
+        return 2
+    try:
+        found = bundles(app)
+        failed = 0
+        for path in found:
+            label = "the app" if path == app else os.path.relpath(path, app)
+            for question, answer in answers(path):
+                print("{}: {}: {}".format(label, question, "yes" if answer else "no"))
+                failed += 0 if answer else 1
+    except CouldNotRun as problem:
+        print("check-unsigned-build: {}".format(problem), file=sys.stderr)
+        return 2
+    if failed:
+        print("The build is not the unsigned build a fresh clone makes: {} answer(s) are no.".format(failed))
+        return 1
+    print("The build is unsigned: ad hoc, no team, no entitlement of ours, no profile ({} bundle(s)).".format(
+        len(found)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

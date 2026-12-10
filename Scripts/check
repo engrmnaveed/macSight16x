@@ -16,8 +16,11 @@
 #   9. design tokens    Scripts/gen-tokens --check
 #  10. generate         xcodegen generate
 #  11. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
-#  12. package tests    swift test in every folder under Packages/
-#  13. probe tool       swift build and swift test in Scripts/probe, with no warnings
+#  12. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
+#                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
+#                       of Scripts/build-app
+#  13. package tests    swift test in every folder under Packages/
+#  14. probe tool       swift build and swift test in Scripts/probe, with no warnings
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -42,6 +45,8 @@ log_dir="$build_dir/check-logs"
 mkdir -p "$log_dir"
 
 failed=""
+# The folder that holds the built app, once the build has succeeded.
+built_products=""
 
 step() {
     printf '\n==> %s\n' "$1"
@@ -127,6 +132,7 @@ if xcodegen generate --quiet; then
         -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath "$build_dir/DerivedData" \
         build "${build_settings[@]}" >"$build_log" 2>&1; then
+        built_products="$build_dir/DerivedData/Build/Products/Debug"
         if grep -E "$warning_pattern" "$build_log"; then
             fail "build has warnings (full log: $build_log)"
         else
@@ -138,6 +144,25 @@ if xcodegen generate --quiet; then
     fi
 else
     fail "generate"
+fi
+
+step "Unsigned build (signed ad hoc: no team, no entitlement of ours, no profile)"
+Scripts/test-check-unsigned-build || fail "unsigned build: the tests of the check (Scripts/test-check-unsigned-build)"
+Scripts/test-build-app || fail "unsigned build: the tests of Scripts/build-app --signed (Scripts/test-build-app)"
+if [ -n "$built_products" ]; then
+    built_apps=()
+    for candidate in "$built_products"/*.app; do
+        if [ -d "$candidate" ]; then
+            built_apps+=("$candidate")
+        fi
+    done
+    if [ "${#built_apps[@]}" -ne 1 ]; then
+        fail "unsigned build: expected one app in $built_products, found ${#built_apps[@]}"
+    else
+        Scripts/check-unsigned-build "${built_apps[0]}" || fail "unsigned build: the built app is signed with more than a fresh clone's build (see above)"
+    fi
+else
+    echo "Skipped: there is no built app to look at."
 fi
 
 step "Package tests"
