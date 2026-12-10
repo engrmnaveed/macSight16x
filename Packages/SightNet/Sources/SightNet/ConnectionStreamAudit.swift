@@ -8,6 +8,10 @@ import SightCore
 /// Pure: it reads only the events it is given and the capabilities of the provider that sent them. Every
 /// provider's tests run its streams through it. It keeps the identifier of every connection the stream has
 /// reported, so it is meant for tests and measurements, not for a stream that runs for days.
+///
+/// A stream starts inside its opening, which like a resync is a run that ends with the `resynchronized` marker. Inside
+/// a run the time rule does not apply, and what follows the
+/// marker is held to the latest moment the run carried.
 public struct ConnectionStreamAudit: Sendable {
     /// One rule of the stream contract (`ConnectionProvider`, `docs/engineering/architecture.md` §16.2).
     public enum Rule: Sendable, Hashable {
@@ -31,11 +35,12 @@ public struct ConnectionStreamAudit: Sendable {
         case heartbeat
         /// A record that names another provider, or claims more than the provider's capabilities allow.
         case contradictsCapabilities
-        /// Outside a resync, a moment earlier than one the stream already reported, a gap's start and end included.
+        /// Outside a run (the opening or a resync), a moment earlier than one the stream already reported, a gap's
+        /// start and end included, or the latest moment a run carried.
         case timeWentBack(TimeCause)
         /// More open connections than `ProviderStream.openRecordLimit`.
         case tooManyOpen
-        /// A resync not as the contract has it.
+        /// A run, the opening or a resync, not as the contract has it.
         case brokenResync(ResyncCause)
     }
 
@@ -49,10 +54,14 @@ public struct ConnectionStreamAudit: Sendable {
         public let connection: ConnectionID?
     }
 
-    /// A resync under way: what it has reported so far, against what the subscriber held before its gap.
+    /// A run under way, the stream's opening or a resync: what it has reported so far, against what the subscriber
+    /// held before it.
     private struct Resync: Sendable {
-        /// The moment it describes: the end of the gap before it.
-        let moment: Date
+        /// The moment a resync describes, the end of the gap before it, which no record in it may report a moment
+        /// after; `nil` for the opening, which has no such bound.
+        let moment: Date?
+        /// The latest moment the run has carried: what follows its marker is no earlier.
+        var latest: Date?
         var reported: [ConnectionID: ObservedConnection] = [:]
         var ended: Set<ConnectionID> = []
         var count = 0
@@ -66,8 +75,10 @@ public struct ConnectionStreamAudit: Sendable {
     private var open: [ConnectionID: ObservedConnection] = [:]
     /// Every connection the stream has ended, or a resync left out.
     private var finished: Set<ConnectionID> = []
-    private var resync: Resync?
-    /// The latest moment the stream reported outside a resync, gap ends included, and whether it was a gap's end.
+    /// The run under way. A stream starts inside its opening, a run from nothing, until the marker.
+    private var resync: Resync? = Resync(moment: nil)
+    /// The latest moment the stream reported outside a run, gap ends and the latest moment a run carried included, and
+    /// whether it was a gap's end.
     private var latest: Date?
     private var latestIsGapEnd = false
     private var index = 0
@@ -111,7 +122,7 @@ private extension ConnectionStreamAudit {
         }
     }
 
-    /// Inside a resync only reports, ends of what the subscriber held, a new fall behind and the marker belong.
+    /// Inside a run only reports, ends of what the subscriber held, a new fall behind and the marker belong.
     mutating func checkInResync(_ event: ConnectionEvent) {
         switch event {
         case let .appeared(connection): reportedAgain(connection)
@@ -274,12 +285,16 @@ private extension ConnectionStreamAudit {
         resync?.ended.insert(id)
     }
 
-    /// A record in a resync reports a moment no later than the resync's, and the resync stays within one buffer.
+    /// A record in a run reports a moment no later than a resync's (the time rule does not apply otherwise inside a
+    /// run), and the run stays within one buffer.
     mutating func checkResyncRecord(at time: Date, _ id: ConnectionID) {
         guard var current = resync else { return }
         current.count += 1
-        if time > current.moment {
+        if let moment = current.moment, time > moment {
             report(.brokenResync(.momentAfterResync), id)
+        }
+        if current.latest.map({ time > $0 }) ?? true {
+            current.latest = time
         }
         if current.count == ProviderStream.openRecordLimit + 1 {
             report(.brokenResync(.tooLarge), id)
@@ -287,10 +302,13 @@ private extension ConnectionStreamAudit {
         resync = current
     }
 
-    /// The marker: what the resync reported is open, what it ended is over, and what it left out ended inside the
-    /// gap, its final counts not known.
+    /// The marker: what the run reported is open, what it ended is over, and what a resync left out ended inside its
+    /// gap, its final counts not known. What follows reports no moment earlier than the latest the run carried.
     mutating func finishResync() {
         guard let finishing = resync else { return }
+        if let carried = finishing.latest {
+            advance(to: carried, isGapEnd: false)
+        }
         for id in open.keys where finishing.reported[id] == nil {
             open[id] = nil
             finished.insert(id)

@@ -120,6 +120,8 @@ struct SeamsTests {
         var state = SamplingState(configuration: Fixture.configuration())
         var processAudit = ProcessStreamAudit(capabilities: .sampling, personUserID: Fixture.person)
         var connectionAudit = ConnectionStreamAudit(capabilities: .sampling)
+        state.processOpening().forEach { processAudit.check($0) }
+        state.connectionOpening().forEach { connectionAudit.check($0) }
         for _ in 0 ..< 3 {
             let elapsed = time.elapsed(at: clock.continuousTime())
             guard let due = scheduler.nextDue() else { break }

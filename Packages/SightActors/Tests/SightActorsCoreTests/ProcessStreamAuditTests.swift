@@ -90,8 +90,8 @@ struct ProcessStreamAuditTests {
         let reused = Self.running(Self.key(300, started: 15_000_000), parent: Self.root, first: 20, last: 20)
         let late = Self.running(Self.key(500, started: 30_000_000), parent: Self.shell, first: 40, last: 40)
         let events: [ProcessEvent] = [
-            // The first pass, ancestors first.
-            .appeared(root), .appeared(shell), .appeared(tool),
+            // The opening, ancestors first, and its marker.
+            .appeared(root), .appeared(shell), .appeared(tool), .resynchronized,
             // The shell runs another program before its new child is reported; the tool is gone.
             .changed(Self.execed(shell, last: 5)), .appeared(child), .exited(Self.gone(tool, at: 5)),
             // Asleep until 20 s; the tool's pid has gone to a new process.
@@ -108,14 +108,15 @@ struct ProcessStreamAuditTests {
 
     @Test func `after a span the provider itself lost, processes running before it are still running`() {
         let open = Self.running(Self.tool, last: 0)
-        #expect(Self.rules([.appeared(open), Self.gap(5, 10, .fellBehind), .changed(Self.execed(open, last: 10))])
-            .isEmpty)
+        #expect(Self.rules([
+            .appeared(open), .resynchronized, Self.gap(5, 10, .fellBehind), .changed(Self.execed(open, last: 10)),
+        ]).isEmpty)
     }
 
     @Test func `a resync may end, with its final record, a process it held that exited in the lost span`() {
         let kept = Self.running(Self.root, last: 0)
         let ended = Self.running(Self.tool, last: 0)
-        let opening: [ProcessEvent] = [.appeared(kept), .appeared(ended), Self.fellBehind(0, 20)]
+        let opening: [ProcessEvent] = [.appeared(kept), .appeared(ended), .resynchronized, Self.fellBehind(0, 20)]
         let either = [
             [.appeared(Self.running(Self.root, last: 20)), .exited(Self.gone(ended, at: 9)), .resynchronized],
             [.exited(Self.gone(ended, at: 9)), .appeared(Self.running(Self.root, last: 20)), .resynchronized],
@@ -130,7 +131,7 @@ struct ProcessStreamAuditTests {
         let first = Self.running(Self.root, last: 0)
         let second = Self.running(Self.tool, last: 0)
         let events: [ProcessEvent] = [
-            .appeared(first), .appeared(second),
+            .appeared(first), .appeared(second), .resynchronized,
             Self.fellBehind(0, 10), .appeared(Self.running(Self.root, last: 10)),
             Self.fellBehind(10, 20), .appeared(Self.running(Self.root, last: 20)),
             .appeared(Self.running(Self.tool, last: 20)), .resynchronized,
@@ -143,8 +144,8 @@ struct ProcessStreamAuditTests {
         let kept = Self.running(Self.root, last: 0)
         let lost = Self.running(Self.tool, last: 0)
         let resynced: [ProcessEvent] = [
-            .appeared(kept), .appeared(lost), Self.fellBehind(0, 10), .appeared(Self.running(Self.root, last: 10)),
-            .resynchronized,
+            .appeared(kept), .appeared(lost), .resynchronized, Self.fellBehind(0, 10),
+            .appeared(Self.running(Self.root, last: 10)), .resynchronized,
         ]
         #expect(Self.rules(resynced).isEmpty)
         #expect(Self.rules(resynced + [.exited(Self.gone(lost, at: 20))]) == [.afterExit])
@@ -153,11 +154,13 @@ struct ProcessStreamAuditTests {
     @Test func `a pid that went to a new process while the subscriber was behind is not in use twice`() {
         let old = Self.running(Self.tool, last: 0)
         let new = Self.running(Self.key(300, started: 9_000_000), first: 9, last: 10)
-        let events: [ProcessEvent] = [.appeared(old), Self.fellBehind(0, 10), .appeared(new), .resynchronized]
+        let events: [ProcessEvent] = [
+            .appeared(old), .resynchronized, Self.fellBehind(0, 10), .appeared(new), .resynchronized,
+        ]
         #expect(Self.rules(events).isEmpty)
         let both: [ProcessEvent] = [
-            .appeared(old), Self.fellBehind(0, 10), .appeared(new), .appeared(Self.running(Self.tool, last: 10)),
-            .resynchronized,
+            .appeared(old), .resynchronized, Self.fellBehind(0, 10), .appeared(new),
+            .appeared(Self.running(Self.tool, last: 10)), .resynchronized,
         ]
         #expect(Self.rules(both) == [.pidInUse])
     }
@@ -165,7 +168,13 @@ struct ProcessStreamAuditTests {
     @Test func `the same stream checked event by event finds the same violations`() {
         let open = Self.running(Self.tool, last: 10)
         let earlier = Self.gone(Self.running(Self.tool, last: 8), at: 15)
-        let events: [ProcessEvent] = [.appeared(open), Self.gap(5, 20), .appeared(open), .exited(earlier)]
+        let events: [ProcessEvent] = [
+            .appeared(open),
+            .resynchronized,
+            Self.gap(5, 20),
+            .appeared(open),
+            .exited(earlier),
+        ]
         var audit = ProcessStreamAudit(capabilities: .sampling, personUserID: Self.person)
         for event in events {
             audit.check(event)
@@ -178,11 +187,11 @@ struct ProcessStreamAuditTests {
     @Test func `a violation says where it is, which rule it breaks and which process it reports`() {
         let open = Self.running(Self.tool, last: 0)
         let found = ProcessStreamAudit.violations(
-            in: [.appeared(open), .appeared(open), Self.gap(0, 10), Self.gap(5, 20)],
+            in: [.appeared(open), .appeared(open), .resynchronized, Self.gap(0, 10), Self.gap(5, 20)],
             capabilities: .sampling,
             personUserID: Self.person
         )
-        #expect(found.map(\.index) == [1, 3])
+        #expect(found.map(\.index) == [1, 4])
         #expect(found.map(\.rule) == [.appearedTwice, .timeWentBack(.gapBeforeEarlierMoment)])
         #expect(found.map(\.process) == [Self.tool, nil])
     }
@@ -190,8 +199,10 @@ struct ProcessStreamAuditTests {
     // MARK: - One life per key
 
     @Test func `a change or an exit before the process appeared breaks a rule`() {
-        #expect(Self.rules([.changed(Self.running(Self.tool, last: 0))]) == [.notAppeared])
-        #expect(Self.rules([.exited(Self.gone(Self.running(Self.tool, last: 0), at: 5))]) == [.notAppeared])
+        #expect(Self.rules([.resynchronized, .changed(Self.running(Self.tool, last: 0))]) == [.notAppeared])
+        #expect(Self.rules([.resynchronized, .exited(Self.gone(Self.running(Self.tool, last: 0), at: 5))]) == [
+            .notAppeared,
+        ])
         let stranger = Self.gone(Self.running(Self.tool, last: 0), at: 5)
         #expect(Self.rules([Self.fellBehind(0, 10), .exited(stranger), .resynchronized]) == [.notAppeared])
     }
@@ -199,26 +210,31 @@ struct ProcessStreamAuditTests {
     @Test func `anything reported for a process after its exit breaks a rule, and does not bring it back`() {
         let open = Self.running(Self.tool, last: 0)
         let exited = ProcessEvent.exited(Self.gone(open, at: 5))
-        #expect(Self.rules([.appeared(open), exited, .changed(Self.execed(open, last: 6))]) == [.afterExit])
+        #expect(Self.rules([.appeared(open), .resynchronized, exited, .changed(Self.execed(open, last: 6))]) == [
+            .afterExit,
+        ])
         let again: [ProcessEvent] = [
-            .appeared(open), exited, .appeared(Self.running(Self.tool, last: 6)), .changed(Self.execed(open, last: 7)),
+            .appeared(open), .resynchronized, exited, .appeared(Self.running(Self.tool, last: 6)),
+            .changed(Self.execed(open, last: 7)),
         ]
         #expect(Self.rules(again) == [.afterExit, .afterExit])
     }
 
     @Test func `a second appearance of a running process breaks a rule, after a gap that starts no resync too`() {
         let open = Self.running(Self.tool, last: 0)
-        #expect(Self.rules([.appeared(open), .appeared(Self.running(Self.tool, last: 5))]) == [.appearedTwice])
+        #expect(Self.rules([.appeared(open), .resynchronized, .appeared(Self.running(Self.tool, last: 5))]) == [
+            .appearedTwice,
+        ])
         for reason in GapReason.allCases where !reason.startsResync {
             let events: [ProcessEvent] = [
-                .appeared(open),
+                .appeared(open), .resynchronized,
                 Self.gap(1, 5, reason),
                 .appeared(Self.running(Self.tool, last: 5)),
             ]
             #expect(Self.rules(events) == [.appearedTwice])
         }
         let twiceInRun: [ProcessEvent] = [
-            .appeared(open), Self.fellBehind(0, 5), .appeared(open), .appeared(open), .resynchronized,
+            .appeared(open), .resynchronized, Self.fellBehind(0, 5), .appeared(open), .appeared(open), .resynchronized,
         ]
         #expect(Self.rules(twiceInRun) == [.appearedTwice])
     }
@@ -227,19 +243,20 @@ struct ProcessStreamAuditTests {
         let old = Self.running(Self.tool, last: 0)
         let new = Self.running(Self.key(300, started: 9_000_000), first: 9, last: 9)
         #expect(Self.rules([.appeared(old), .appeared(new)]) == [.pidInUse])
-        #expect(Self.rules([.appeared(old), .exited(Self.gone(old, at: 9)), .appeared(new)]).isEmpty)
+        #expect(Self.rules([.appeared(old), .resynchronized, .appeared(new)]) == [.pidInUse])
+        #expect(Self.rules([.appeared(old), .resynchronized, .exited(Self.gone(old, at: 9)), .appeared(new)]).isEmpty)
     }
 
     @Test func `more running processes than one stream may report breaks a rule`() {
         let limit = ProviderStream.openRecordLimit
         let atLimit = (0 ..< limit).map { ProcessEvent.appeared(Self.running(Self.key(Int32(1000 + $0)), last: 0)) }
-        #expect(Self.rules(atLimit).isEmpty)
+        #expect(Self.rules(atLimit + [.resynchronized]).isEmpty)
         let found = ProcessStreamAudit.violations(
-            in: atLimit + [.appeared(Self.running(Self.key(Int32(1000 + limit)), last: 0))],
+            in: atLimit + [.resynchronized, .appeared(Self.running(Self.key(Int32(1000 + limit)), first: 5, last: 5))],
             capabilities: .sampling,
             personUserID: Self.person
         )
         #expect(found.map(\.rule) == [.tooManyRunning])
-        #expect(found.map(\.index) == [limit])
+        #expect(found.map(\.index) == [limit + 1])
     }
 }

@@ -82,10 +82,10 @@ struct SamplingGapAndOpeningTests {
         #expect(run.violations.isEmpty)
     }
 
-    @Test func `there is no opening before the first completed look`() {
+    @Test func `before the first completed look the opening is the marker alone`() {
         let state = SamplingState(configuration: Fixture.configuration())
-        #expect(state.processOpening().isEmpty)
-        #expect(state.connectionOpening().isEmpty)
+        #expect(state.processOpening() == [.resynchronized])
+        #expect(state.connectionOpening() == [.resynchronized])
     }
 
     @Test func `the opening is the latest look, ancestors first, and a new subscriber's stream keeps the contract`() {
@@ -97,8 +97,8 @@ struct SamplingGapAndOpeningTests {
 
         let opening = run.state.processOpening()
         let connectionOpening = run.state.connectionOpening()
-        #expect(opening.map(\.summary) == ["appeared 100", "appeared 101", "appeared 102"])
-        #expect(connectionOpening.map(\.summary) == ["appeared 10"])
+        #expect(opening.map(\.summary) == ["appeared 100", "appeared 101", "appeared 102", "resynchronized"])
+        #expect(connectionOpening.map(\.summary) == ["appeared 10", "resynchronized"])
         for case let .appeared(process) in opening {
             #expect(process.lastSeen == Fixture.at(5))
         }
@@ -131,10 +131,41 @@ struct SamplingGapAndOpeningTests {
         run.look(0, Fixture.findings([
             Fixture.facts(grandchild, parent: child), Fixture.facts(child, parent: parent), Fixture.facts(parent),
         ]))
-        #expect(run.state.processOpening().map(\.summary) == ["appeared 900", "appeared 30", "appeared 20"])
+        #expect(run.state.processOpening().map(\.summary) == [
+            "appeared 900", "appeared 30", "appeared 20", "resynchronized",
+        ])
     }
 
-    @Test func `in the opening, what the latest look could not read keeps its last sighting and comes first`() throws {
+    @Test func `a process the latest look could not read keeps its sighting, and still comes after its ancestors`() {
+        // The review's S2: the child's key cannot be read at the latest look; its parent and launchd's child are read.
+        var run = Run()
+        let child = Fixture.key(5, started: 30)
+        run.look(0, Fixture.findings([Fixture.facts(child, parent: Self.shell), Fixture.facts(Self.shell)]))
+        let unread = LookFindings(
+            processes: .success(ProcessList(
+                processes: [
+                    ProcessReading(pid: 5, facts: .failure(.refused)),
+                    ProcessReading(pid: 100, facts: .success(Fixture.facts(Self.shell))),
+                ],
+                isComplete: true
+            )),
+            signing: [:],
+            sockets: [Self.shell: .complete([])]
+        )
+        run.look(5, unread)
+        let opening = run.state.processOpening()
+        #expect(opening.map(\.summary) == ["appeared 100", "appeared 5", "resynchronized"])
+        guard case let .appeared(aged) = opening[1] else { return }
+        #expect(aged.lastSeen == Fixture.at(0))
+        var audit = ProcessStreamAudit(capabilities: .sampling, personUserID: Fixture.person)
+        let next = run.state.look(at: Fixture.at(10), causes: [], found: unread)
+        for event in opening + next.processEvents {
+            audit.check(event)
+        }
+        #expect(audit.violations.isEmpty)
+    }
+
+    @Test func `in the opening, a connection the latest look could not read keeps its own last sighting`() throws {
         var run = Run()
         let sockets: [ProcessKey: SocketsReading] = [
             Self.shell: .complete([Fixture.connected(1, to: Fixture.remote(1))]),
@@ -149,7 +180,9 @@ struct SamplingGapAndOpeningTests {
             )
         )
         let opening = run.state.connectionOpening()
-        #expect(opening.map(\.summary) == ["appeared 2", "appeared 1"])
+        #expect(opening.map(\.summary) == ["appeared 1", "appeared 2", "resynchronized"])
+        guard case let .appeared(aged) = opening[1] else { return }
+        #expect(aged.lastSeen == Fixture.at(0))
         var audit = ConnectionStreamAudit(capabilities: .sampling)
         for event in opening {
             audit.check(event)

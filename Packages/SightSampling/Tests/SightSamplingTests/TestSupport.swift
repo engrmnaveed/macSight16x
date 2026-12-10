@@ -119,7 +119,8 @@ enum Fixture {
     }
 }
 
-/// Runs a sequence of looks through a state and both audits.
+/// Runs a sequence of looks through a state and both audits, as a subscriber that joined before the first look sees
+/// them: the opening, which is the marker alone, then every look's events.
 struct Run {
     var state: SamplingState
     var processAudit: ProcessStreamAudit
@@ -131,6 +132,12 @@ struct Run {
         state = SamplingState(configuration: Fixture.configuration(limit: limit))
         processAudit = ProcessStreamAudit(capabilities: .sampling, personUserID: Fixture.person)
         connectionAudit = ConnectionStreamAudit(capabilities: .sampling)
+        for event in state.processOpening() {
+            processAudit.check(event)
+        }
+        for event in state.connectionOpening() {
+            connectionAudit.check(event)
+        }
     }
 
     @discardableResult

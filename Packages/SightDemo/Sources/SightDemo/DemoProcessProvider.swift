@@ -5,8 +5,9 @@ import SightCore
 
 /// Processes from the sample day, reported as a provider reports what it sees, on a clock the caller moves.
 ///
-/// Each stream starts with every process running at the clock's time, then reports each later start and exit
-/// once the clock reaches it. It never reads the processes of the Mac it runs on.
+/// Each stream starts with an opening, every process running at the clock's time ended by the `resynchronized`
+/// marker, then reports each later start and exit once the clock reaches it. It never reads the processes of the Mac
+/// it runs on.
 public struct DemoProcessProvider: ProcessProvider {
     private let scenario: DemoScenario
     private let clock: DemoClock
@@ -26,7 +27,7 @@ public struct DemoProcessProvider: ProcessProvider {
     public func events() -> AsyncStream<ProcessEvent> {
         let start = clock.now
         return DemoReplay.stream(
-            opening: scenario.processesRunning(at: start),
+            opening: scenario.processesRunning(at: start) + [.resynchronized],
             changes: scenario.processChanges.filter { $0.time > start },
             clock: clock
         )

@@ -11,13 +11,13 @@ public extension ProcessStreamAudit {
         case gapBeforeEarlierMoment
     }
 
-    /// Which part of a resync is not as the contract has it.
+    /// Which part of a run, the opening or a resync, is not as the contract has it.
     enum ResyncCause: String, Sendable, Hashable, CaseIterable {
-        /// A `resynchronized` marker with no resync to end.
+        /// A `resynchronized` marker with no run to end.
         case markerWithoutResync
-        /// A `changed` inside a resync.
+        /// A `changed` inside a run: in the opening, before its marker.
         case changeInResync
-        /// A gap of another reason than `subscriberFellBehind` inside a resync.
+        /// A gap of another reason than `subscriberFellBehind` inside a run.
         case otherGapInResync
         /// A process reported running and exited in the same resync.
         case openAndEnded

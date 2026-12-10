@@ -35,7 +35,8 @@ struct DemoProcessProviderTests {
         let running = Day.scenario.processes.filter { $0.firstSeen <= Day.scenario.dayStart }
         #expect(!running.isEmpty)
         #expect(events.compactMap(\.record).map(\.key) == running.map(\.key))
-        #expect(events.allSatisfy { $0.isAppeared })
+        #expect(events.dropLast().allSatisfy { $0.isAppeared })
+        #expect(events.last == .resynchronized)
     }
 
     @Test func `the day reports each start and exit once, exits exactly`() async {
@@ -53,7 +54,11 @@ struct DemoProcessProviderTests {
                 #expect(process.exit?.isExact == true)
                 // The exit carries the final record.
                 #expect(Day.scenario.processes.contains(process))
-            case .gap, .resynchronized:
+            case .resynchronized:
+                // The opening's marker, after what was running at midnight and before anything else.
+                let atMidnight = Day.scenario.processes.filter { $0.firstSeen <= Day.scenario.dayStart }.map(\.key)
+                #expect(running == Set(atMidnight) && exited.isEmpty)
+            case .gap:
                 Issue.record("The sample day has no gaps, and no subscriber falls behind")
             }
         }
@@ -94,6 +99,18 @@ struct DemoProcessProviderTests {
         }
     }
 
+    @Test func `the marker is all a stream gained: what is running, the marker, then each later change`() async {
+        for start in [Day.scenario.dayStart, Day.at(9, 26, 3), Day.now] {
+            let clock = DemoClock(start: start)
+            let stream = DemoProcessProvider(scenario: Day.scenario, clock: clock).events()
+            clock.advance(to: Day.now)
+            clock.finish()
+            let records = Day.scenario.processesRunning(at: start)
+            let changes = Day.scenario.processChanges.filter { $0.time > start }.map(\.event)
+            #expect(await collect(stream) == records + [.resynchronized] + changes)
+        }
+    }
+
     @Test func `a stream that starts at any moment of the day keeps the stream contract`() {
         let scenario = Day.scenario
         let moments = Set(scenario.processChanges.map(\.time)).flatMap { time in
@@ -102,7 +119,7 @@ struct DemoProcessProviderTests {
         #expect(moments.count > 30)
         for start in moments {
             // What a stream made at `start` reports, without the clock: what is running, then each later change.
-            let events = scenario.processesRunning(at: start)
+            let events = scenario.processesRunning(at: start) + [.resynchronized]
                 + scenario.processChanges.filter { $0.time > start }.map(\.event)
             let found = ProcessStreamAudit.violations(
                 in: events,

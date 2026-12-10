@@ -11,13 +11,13 @@ public extension ConnectionStreamAudit {
         case gapBeforeEarlierMoment
     }
 
-    /// Which part of a resync is not as the contract has it.
+    /// Which part of a run, the opening or a resync, is not as the contract has it.
     enum ResyncCause: String, Sendable, Hashable, CaseIterable {
-        /// A `resynchronized` marker with no resync to end.
+        /// A `resynchronized` marker with no run to end.
         case markerWithoutResync
-        /// An `updated` inside a resync.
+        /// An `updated` inside a run: in the opening, before its marker.
         case changeInResync
-        /// A gap of another reason than `subscriberFellBehind` inside a resync.
+        /// A gap of another reason than `subscriberFellBehind` inside a run.
         case otherGapInResync
         /// A connection reported open and ended in the same resync.
         case openAndEnded

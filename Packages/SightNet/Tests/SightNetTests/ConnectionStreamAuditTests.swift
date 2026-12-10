@@ -68,7 +68,7 @@ struct ConnectionStreamAuditTests {
         let fourth = Self.sampled(4, first: 70, last: 70)
         let secondAgain = Self.sampled(2, last: 70)
         let events: [ConnectionEvent] = [
-            .appeared(first), .appeared(second),
+            .appeared(first), .appeared(second), .resynchronized,
             // Asleep from the look due at 5 s until 30 s; the first connection was gone at the look that resumed.
             Self.gap(5, 30), .ended(Self.gone(first, at: 30)),
             // The provider itself lost a span: the stream simply continues.
@@ -82,7 +82,7 @@ struct ConnectionStreamAuditTests {
 
     @Test func `a filtered stream that updates a count and ends exactly breaks no rule`() {
         let events: [ConnectionEvent] = [
-            .appeared(Self.flow(last: 0, received: 0)),
+            .appeared(Self.flow(last: 0, received: 0)), .resynchronized,
             .updated(Self.flow(last: 4, received: 16000)),
             .ended(Self.closed(Self.flow(last: 4, received: 48000), at: 12)),
         ]
@@ -91,11 +91,13 @@ struct ConnectionStreamAuditTests {
 
     @Test func `after a span the provider itself lost, records open before it stay open`() {
         let open = Self.sampled(1, last: 0)
-        #expect(Self.rules([.appeared(open), Self.gap(5, 10, .fellBehind), .ended(Self.gone(open, at: 10))]).isEmpty)
+        #expect(Self.rules([
+            .appeared(open), .resynchronized, Self.gap(5, 10, .fellBehind), .ended(Self.gone(open, at: 10)),
+        ]).isEmpty)
 
         let flow = Self.flow(last: 0, received: 0)
         let events: [ConnectionEvent] = [
-            .appeared(flow), Self.gap(1, 3, .fellBehind), .updated(Self.flow(last: 3, received: 900)),
+            .appeared(flow), .resynchronized, Self.gap(1, 3, .fellBehind), .updated(Self.flow(last: 3, received: 900)),
         ]
         #expect(Self.rules(events, Self.filter).isEmpty)
     }
@@ -110,7 +112,7 @@ struct ConnectionStreamAuditTests {
         closedOther.id = other.id
         var endedAgain = Self.closed(Self.flow(last: 8, received: 7000), at: 25)
         endedAgain.id = other.id
-        let opening: [ConnectionEvent] = [.appeared(kept), .appeared(other), Self.fellBehind(0, 20)]
+        let opening: [ConnectionEvent] = [.appeared(kept), .appeared(other), .resynchronized, Self.fellBehind(0, 20)]
         let either = [
             [.appeared(keptAgain), .ended(closedOther), .resynchronized],
             [.ended(closedOther), .appeared(keptAgain), .resynchronized],
@@ -123,7 +125,9 @@ struct ConnectionStreamAuditTests {
 
     @Test func `a record reported again in a resync restates what is known, even from before the gap ended`() {
         let flow = Self.flow(last: 0, received: 0)
-        let events: [ConnectionEvent] = [.appeared(flow), Self.fellBehind(0, 20), .appeared(flow), .resynchronized]
+        let events: [ConnectionEvent] = [
+            .appeared(flow), .resynchronized, Self.fellBehind(0, 20), .appeared(flow), .resynchronized,
+        ]
         #expect(Self.rules(events, Self.filter).isEmpty)
     }
 
@@ -131,7 +135,7 @@ struct ConnectionStreamAuditTests {
         let first = Self.sampled(1, last: 0)
         let second = Self.sampled(2, last: 0)
         let events: [ConnectionEvent] = [
-            .appeared(first), .appeared(second),
+            .appeared(first), .appeared(second), .resynchronized,
             Self.fellBehind(0, 10), .appeared(Self.sampled(1, last: 10)),
             Self.fellBehind(10, 20), .appeared(Self.sampled(1, last: 20)), .appeared(Self.sampled(2, last: 20)),
             .resynchronized, .ended(Self.gone(Self.sampled(2, last: 20), at: 25)),
@@ -144,7 +148,8 @@ struct ConnectionStreamAuditTests {
         let lost = Self.sampled(2, last: 0)
         let keptAgain = Self.sampled(1, last: 10)
         let resynced: [ConnectionEvent] = [
-            .appeared(kept), .appeared(lost), Self.fellBehind(0, 10), .appeared(keptAgain), .resynchronized,
+            .appeared(kept), .appeared(lost), .resynchronized, Self.fellBehind(0, 10), .appeared(keptAgain),
+            .resynchronized,
         ]
         #expect(Self.rules(resynced).isEmpty)
         #expect(Self.rules(resynced + [.ended(Self.gone(lost, at: 20))]) == [.afterEnd])
@@ -154,7 +159,8 @@ struct ConnectionStreamAuditTests {
     @Test func `the same stream checked event by event finds the same violations`() {
         let open = Self.sampled(1, last: 10)
         let events: [ConnectionEvent] = [
-            .appeared(open), Self.gap(5, 20), .appeared(open), .ended(Self.gone(Self.sampled(1, last: 8), at: 15)),
+            .appeared(open), .resynchronized, Self.gap(5, 20), .appeared(open),
+            .ended(Self.gone(Self.sampled(1, last: 8), at: 15)),
         ]
         var audit = ConnectionStreamAudit(capabilities: .sampling)
         for event in events {
@@ -168,10 +174,10 @@ struct ConnectionStreamAuditTests {
     @Test func `a violation says where it is, which rule it breaks and which connection it reports`() {
         let open = Self.sampled(1, last: 0)
         let found = ConnectionStreamAudit.violations(
-            in: [.appeared(open), .appeared(open), Self.gap(0, 10), Self.gap(5, 20)],
+            in: [.appeared(open), .appeared(open), .resynchronized, Self.gap(0, 10), Self.gap(5, 20)],
             capabilities: .sampling
         )
-        #expect(found.map(\.index) == [1, 3])
+        #expect(found.map(\.index) == [1, 4])
         #expect(found.map(\.rule) == [.appearedTwice, .timeWentBack(.gapBeforeEarlierMoment)])
         #expect(found.map(\.connection) == [open.id, nil])
     }
@@ -179,8 +185,10 @@ struct ConnectionStreamAuditTests {
     // MARK: - One life per identifier
 
     @Test func `an update or an end before the connection appeared breaks a rule`() {
-        #expect(Self.rules([.ended(Self.gone(Self.sampled(1, last: 0), at: 5))]) == [.notAppeared])
-        #expect(Self.rules([.updated(Self.flow(last: 4, received: 1))], Self.filter) == [.notAppeared])
+        #expect(Self.rules([.resynchronized, .ended(Self.gone(Self.sampled(1, last: 0), at: 5))]) == [.notAppeared])
+        #expect(Self.rules([.resynchronized, .updated(Self.flow(last: 4, received: 1))], Self.filter) == [
+            .notAppeared,
+        ])
         // A resync ends only what the subscriber held.
         let stranger = Self.gone(Self.sampled(9, last: 0), at: 5)
         #expect(Self.rules([Self.fellBehind(0, 10), .ended(stranger), .resynchronized]) == [.notAppeared])
@@ -189,13 +197,15 @@ struct ConnectionStreamAuditTests {
     @Test func `anything reported for a connection after its end breaks a rule, and does not reopen it`() {
         let open = Self.sampled(1, last: 0)
         let ended = ConnectionEvent.ended(Self.gone(open, at: 5))
-        #expect(Self.rules([.appeared(open), ended, .appeared(Self.sampled(1, last: 10))]) == [.afterEnd])
-        #expect(Self.rules([.appeared(open), ended, .ended(Self.gone(open, at: 10))]) == [.afterEnd])
+        #expect(Self.rules([.appeared(open), .resynchronized, ended, .appeared(Self.sampled(1, last: 10))]) == [
+            .afterEnd,
+        ])
+        #expect(Self.rules([.appeared(open), .resynchronized, ended, .ended(Self.gone(open, at: 10))]) == [.afterEnd])
 
         let flow = Self.flow(last: 0, received: 0)
         let closed = ConnectionEvent.ended(Self.closed(flow, at: 5))
         let again: [ConnectionEvent] = [
-            .appeared(flow), closed, .appeared(Self.flow(last: 6, received: 0)), .updated(Self.flow(
+            .appeared(flow), .resynchronized, closed, .appeared(Self.flow(last: 6, received: 0)), .updated(Self.flow(
                 last: 7,
                 received: 9
             )),
@@ -205,17 +215,17 @@ struct ConnectionStreamAuditTests {
 
     @Test func `a second appearance of an open connection breaks a rule, after a gap that starts no resync too`() {
         let open = Self.sampled(1, last: 0)
-        #expect(Self.rules([.appeared(open), .appeared(Self.sampled(1, last: 5))]) == [.appearedTwice])
+        #expect(Self.rules([.appeared(open), .resynchronized, .appeared(Self.sampled(1, last: 5))]) == [.appearedTwice])
         for reason in GapReason.allCases where !reason.startsResync {
             let events: [ConnectionEvent] = [
-                .appeared(open),
+                .appeared(open), .resynchronized,
                 Self.gap(1, 5, reason),
                 .appeared(Self.sampled(1, last: 5)),
             ]
             #expect(Self.rules(events) == [.appearedTwice])
         }
         let twiceInRun: [ConnectionEvent] = [
-            .appeared(open), Self.fellBehind(0, 5), .appeared(open), .appeared(open), .resynchronized,
+            .appeared(open), .resynchronized, Self.fellBehind(0, 5), .appeared(open), .appeared(open), .resynchronized,
         ]
         #expect(Self.rules(twiceInRun) == [.appearedTwice])
     }
@@ -223,12 +233,16 @@ struct ConnectionStreamAuditTests {
     @Test func `more open connections than one stream may report breaks a rule`() {
         let limit = ProviderStream.openRecordLimit
         let atLimit = (0 ..< limit).map { ConnectionEvent.appeared(Self.sampled(UInt16($0), last: 0)) }
-        #expect(Self.rules(atLimit).isEmpty)
+        #expect(Self.rules(atLimit + [.resynchronized]).isEmpty)
         let found = ConnectionStreamAudit.violations(
-            in: atLimit + [.appeared(Self.sampled(UInt16(limit), last: 0))],
+            in: atLimit + [.resynchronized, .appeared(Self.sampled(UInt16(limit), first: 5, last: 5))],
             capabilities: .sampling
         )
         #expect(found.map(\.rule) == [.tooManyOpen])
-        #expect(found.map(\.index) == [limit])
+        #expect(found.map(\.index) == [limit + 1])
+        // An opening too long for one buffer breaks the run's own limit.
+        #expect(Self.rules(atLimit + [.appeared(Self.sampled(UInt16(limit), last: 0)), .resynchronized]) == [
+            .brokenResync(.tooLarge),
+        ])
     }
 }
