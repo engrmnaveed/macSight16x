@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Deliberate mistakes for the SightSampling rule in Scripts/check-imports.swift, which fails unless it refuses exactly
-// the lines marked `expect` below. This file is never built: no target or package includes Scripts/. Unmarked lines
-// must pass: the modules the pass may import, and imports only in comments or strings.
+// Deliberate mistakes for the SightSampling rule in Scripts/check-imports.swift, read as the pass's pure code, which
+// fails unless it refuses exactly the lines marked `expect` below. This file is never built: no target or package
+// includes Scripts/. Unmarked lines must pass: the modules the pass may import, what it may use, and imports and calls
+// only in comments or strings.
 
 import Darwin // expect: refused
 @preconcurrency import Dispatch // expect: refused
@@ -21,3 +22,22 @@ import struct Synchronization.Mutex // expect: refused
 let example = """
 import Darwin
 """
+
+// `import Foundation` reaches all of these; the pass may use none of them.
+let pids = proc_listpids(1, 0, nil, 0) // expect: refused
+let now = Date() // expect: refused
+let later = Date.now // expect: refused
+let clock = ContinuousClock() // expect: refused
+let limit = sysctl(nil, 0, nil, nil, nil, 0) // expect: refused
+let own = getpid() // expect: refused
+let events = kqueue() // expect: refused
+let queue = DispatchQueue(label: "example") // expect: refused
+let id = UUID() // expect: refused
+let roll = Int.random(in: 0 ... 9) // expect: refused
+let files = FileManager.default // expect: refused
+
+// What the pass may use: values given to it, and Foundation's plain types.
+let base = UUID(uuidString: "5A3F0000-0000-4000-8000-000000000000")
+let moment = Date(timeIntervalSince1970: 0)
+let span: Duration = .seconds(5)
+let words = "proc_listpids(), Date() and getpid() in a string are not calls"
