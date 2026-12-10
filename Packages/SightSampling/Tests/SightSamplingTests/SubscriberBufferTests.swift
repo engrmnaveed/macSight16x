@@ -174,4 +174,50 @@ struct SubscriberBufferTests {
         #expect(subscriber.audit.violations.isEmpty)
         #expect(subscriber.audit.finish() == nil)
     }
+
+    /// A review's schedule: a chain 6, 7, 14; the subscriber takes 7's exit at 55 s and stops; 14 exits at 70 s and 6
+    /// at 120 s; it asks at 135 s, after the table would have let 7 go. Another process runs a new program at each
+    /// look, so the stream's time moves and the buffer fills. With a table that keeps an exit no time at all, the
+    /// look that reports 14's exit would let 7 go at once.
+    @Test(arguments: [ProcessTableState(), ProcessTableState(keptAfterExit: .zero)])
+    func `a process resync keeps ancestor order when a process between two it reports has left the table`(
+        table: ProcessTableState
+    ) {
+        var driver = CoreDriver(limit: 4, table: table)
+        var subscriber = ProcessSubscriber(1, in: &driver)
+        let top = Fixture.key(6)
+        let middle = Fixture.key(7, started: 2)
+        let bottom = Fixture.key(14, started: 3)
+        let busy = Fixture.key(20, started: 4)
+        func look(at seconds: Int) {
+            var facts = [Fixture.facts(busy, program: "example-\(seconds)")]
+            if seconds < 120 {
+                facts.append(Fixture.facts(top))
+            }
+            if seconds < 55 {
+                facts.append(Fixture.facts(middle, parent: top))
+            }
+            if seconds < 70 {
+                facts.append(Fixture.facts(bottom, parent: middle))
+            }
+            driver.look(at: Double(seconds), facts)
+        }
+        for seconds in stride(from: 0, through: 55, by: 5) {
+            look(at: seconds)
+            subscriber.take(from: &driver)
+        }
+        #expect(subscriber.held == [top, bottom, busy])
+        for seconds in stride(from: 60, through: 135, by: 5) {
+            look(at: seconds)
+        }
+        #expect(driver.core.timesFellBehind(1) == 1)
+        let told = subscriber.take(from: &driver).map(\.summary)
+        #expect(told.first == "gap subscriberFellBehind")
+        let parentExit = told.firstIndex(of: "exited 6")
+        let childExit = told.firstIndex(of: "exited 14")
+        #expect(parentExit != nil && childExit != nil)
+        #expect((parentExit ?? .max) < (childExit ?? .min), "\(told)")
+        #expect(subscriber.audit.violations.isEmpty, "\(subscriber.audit.violations)")
+        #expect(subscriber.audit.finish() == nil)
+    }
 }
