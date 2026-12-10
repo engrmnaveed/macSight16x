@@ -19,7 +19,7 @@ struct DemoSourceVitals: Sendable {
 
     /// What one read a number of seconds before "now" returns.
     func readings(secondsBeforeNow seconds: Int) -> MetricReadings {
-        Dictionary(uniqueKeysWithValues: series.map { ($0.id, $0.reading(seconds)) })
+        Dictionary(series.map { ($0.id, $0.reading(seconds)) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
