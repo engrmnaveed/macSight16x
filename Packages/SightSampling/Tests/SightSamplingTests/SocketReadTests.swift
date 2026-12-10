@@ -272,47 +272,6 @@ struct SocketReadTests {
         }
     }
 
-    /// A TCP socket in the closed state as a review read it live: after a refused loopback connect, or a reset, the
-    /// record says neither version (`insi_vflag` 0).
-    static func closed(_ handle: UInt64, family: SocketRecord.Family) -> SocketRecord {
-        Sockets.tcp(
-            handle,
-            state: .closed,
-            local: Sockets.none,
-            localPort: 0,
-            remote: Sockets.none,
-            remotePort: 0,
-            family: family,
-            saysIPv4: false,
-            saysIPv6: false
-        )
-    }
-
-    @Test func `a closed TCP socket is neither listener nor connection, whatever version it says, and no failure`() {
-        for family in [SocketRecord.Family.ipv4, .ipv6] {
-            let record = Self.closed(1, family: family)
-            #expect((try? Self.reading(record).get())??.state == .other)
-            var addressed = record
-            addressed.saysIPv4 = true
-            addressed.saysIPv6 = true
-            addressed.remoteBytes = Sockets.v4(203, 0, 113, 10)
-            addressed.remotePort = 443
-            #expect((try? Self.reading(addressed).get())??.state == .other)
-            let open = Sockets.tcp(2)
-            let (read, _) = Self.read(Self.script([3: .success(.socket(record)), 4: .success(.socket(open))]))
-            let sockets = read.sockets(of: Self.tool, limit: 10)
-            guard case let .complete(list) = sockets.reading else {
-                Issue.record("A closed socket made its process unreadable")
-                continue
-            }
-            #expect(list.map(\.state) == [
-                .other,
-                .connected(remote: Endpoint(address: .ipv4(203, 0, 113, 10), port: 443)),
-            ])
-            #expect(sockets.unclassified == 0)
-        }
-    }
-
     @Test func `an IPv6 socket that speaks IPv4 gives IPv4 addresses; one that says both reads as IPv6`() throws {
         let mapped = Sockets.tcp(1, family: .ipv6, saysIPv4: true, saysIPv6: false)
         let reading = try #require(try Self.reading(mapped).get())

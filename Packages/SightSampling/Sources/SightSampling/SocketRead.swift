@@ -111,7 +111,8 @@ package struct SocketRead<Calls: SocketCalls, Processes: ProcessCalls>: Sendable
             handle: SocketHandle(record.handle),
             transport: transport,
             local: Endpoint(address: local, port: record.localPort),
-            state: state
+            state: state,
+            isDualStack: !isClosed && record.family == .ipv6 && record.saysIPv4 && record.saysIPv6
         ))
     }
 

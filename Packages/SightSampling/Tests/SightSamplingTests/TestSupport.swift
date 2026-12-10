@@ -88,13 +88,19 @@ enum Fixture {
         )
     }
 
-    /// A listening socket.
-    static func listening(_ handle: UInt64, port: UInt16, on address: InternetAddress = wildcard) -> SocketReading {
+    /// A listening socket; `isDualStack` for an IPv6 one that speaks IPv4 too.
+    static func listening(
+        _ handle: UInt64,
+        port: UInt16,
+        on address: InternetAddress = wildcard,
+        isDualStack: Bool = false
+    ) -> SocketReading {
         SocketReading(
             handle: SocketHandle(handle),
             transport: .tcp,
             local: Endpoint(address: address, port: port),
-            state: .listening
+            state: .listening,
+            isDualStack: isDualStack
         )
     }
 
