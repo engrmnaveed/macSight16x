@@ -12,9 +12,9 @@ extension BurstGrouper {
         }
         while let entry = spanQueue.first, isDue(entry.time) {
             spanQueue.popFirst()
-            let due = states.read(entry.burst) { state in
-                state.seal == nil && state.spanDeadline(configuration) == entry.time ? state
-                    .dueSeal(configuration) : nil
+            let due = states.read(entry.burst) { state -> Burst.Seal? in
+                guard state.seal == nil, state.spanDeadline(configuration) == entry.time else { return nil }
+                return state.dueSeal(configuration)
             }
             if let due = due.flatMap(\.self) {
                 seal(entry.burst, due)
