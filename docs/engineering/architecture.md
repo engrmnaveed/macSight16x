@@ -54,7 +54,7 @@ Swift packages under `Packages/`. Everything testable with `swift test` and no e
 
 | Package | Contents | May import |
 |---|---|---|
-| `SightCore` | IDs, units, time, byte formatting, `Result` types, logging facade, the words the provider seam shares (§16) | Foundation |
+| `SightCore` | IDs, units, time, byte formatting, `Result` types, logging facade, the words the provider seam shares (§16), the strict reader for data files (`DataFileReader`: strict JSON with each kind's limits passed in, and its structural refusals; §11.1) | Foundation |
 | `SightIPC` | XPC protocols and Codable payloads, peer validation helpers | SightCore |
 | `SightActors` | The process side of the provider seam (§16), process identity, lineage walk, registry model and matcher, session model. Split into `Core` (pure plus `libproc`) and `Sessions` (app only: sessions, and the signature check and choice of copy for signed data files, §11.1, with CryptoKit) | SightCore |
 | `SightNet` | The connection side of the provider seam (§16), flow model, endpoint parsing, registrable-domain logic, destination knowledge base, name-source tracking, TLS ClientHello and DNS answer parsers | SightCore |
@@ -439,7 +439,7 @@ For the registry the message starts with these 30 bytes, in hexadecimal: `64 61 
 
 1. The size, before anything else.
 2. The signature, against each compiled key, with CryptoKit (`Curve25519.Signing`), before anything parses the file. A signature of any length but 64 bytes, over other bytes, by another key or for another kind does not verify.
-3. The strict reader (actors-and-agents §3): the whole file, or nothing.
+3. The strict reader (actors-and-agents §3): the whole file, or nothing. Its structural pass is `SightCore`'s `DataFileReader`, the one strict JSON reader every kind of data file shares, given that kind's limits; the kind's own reader then checks its fields.
 4. The sequence. It must be higher than the bundled copy's: another file with the bundled copy's sequence is refused, and the bundled copy itself, offered again, is just the bundled copy. It must not be lower than the newest file of its kind used before, and with that same sequence it must be that same file, byte for byte.
 
 If any of these fails, the bundled copy is used.
