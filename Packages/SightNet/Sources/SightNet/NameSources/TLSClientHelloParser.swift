@@ -78,7 +78,9 @@ public enum TLSClientHelloParser {
 
     /// Reads a record header at `position` and gives its length. A first record that is not a 3.x handshake
     /// record, or whose first byte is not a client hello, is not TLS; a later record that is not a 3.x handshake
-    /// record is malformed (RFC 8446 §5.1: handshake messages are not interleaved with other records).
+    /// record is malformed (RFC 8446 §5.1: handshake messages are not interleaved with other records). RFC 8446 §5.1
+    /// also says a receiver ignores the record version; only its major version is read here, so a later record whose
+    /// major version is not 3 is malformed. The result is no name, never a false one.
     private static func recordLength(_ bytes: Span<UInt8>, at position: Int) throws(TLSStop) -> Int {
         let isFirst = position == 0
         let left = bytes.count - position

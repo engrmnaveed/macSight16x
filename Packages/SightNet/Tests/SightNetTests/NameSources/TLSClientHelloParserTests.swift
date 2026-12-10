@@ -56,8 +56,9 @@ struct TLSClientHelloSummaryTests {
         #expect(summary.highestVersion == .tls13)
     }
 
-    /// The parser cannot tell a real encrypted hello's cover name from a real name sent beside a GREASE extension
-    /// (RFC 9849 §6.2, §10.10.4), so it gives the name as it is on the wire and says only that ECH is offered.
+    /// Real ECH is designed to be hard to tell from a GREASE extension (RFC 9849 §6.2, §10.10.4), and the parser draws
+    /// no conclusion about whether a name beside the extension is a cover name or a real one. It gives the name as it
+    /// is on the wire, and says only that ECH is offered.
     @Test func `the name on the wire is given as it is, with Encrypted Client Hello or without`() throws {
         let with = try #require(readHello(hello(adding: Hello.typicalECH).bytes).summary)
         let without = try #require(readHello(Hello().bytes).summary)

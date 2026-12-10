@@ -167,8 +167,10 @@ struct TLSHelloExtensions {
         supportedVersions = versions
     }
 
-    /// ECHClientHello (RFC 9849 §5). Only an outer one may be sent in the clear (§7); its cipher suite (4 bytes),
-    /// config_id (1), enc<0..2^16-1> and payload<1..2^16-1> must fill it. None of it is kept.
+    /// ECHClientHello (RFC 9849 §5). A client-facing server expects an outer one from a client (§7); its cipher suite
+    /// (4 bytes), config_id (1), enc<0..2^16-1> and payload<1..2^16-1> must fill it. None of it is kept. An inner one
+    /// is what a client-facing server forwards to its backend server in split mode (§3.1, §3.2, §7.1, §7.2), so it
+    /// can be met in the clear between the two. A hello with one is malformed here, and has no name.
     private mutating func readEncryptedHello(_ data: Span<UInt8>) throws(TLSStop) {
         let failure = TLSStop.malformed(.encryptedClientHello)
         var offset = 0
