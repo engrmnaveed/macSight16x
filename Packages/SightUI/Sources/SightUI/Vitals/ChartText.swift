@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 
 /// The words of the System section's charts, in US English, the base localization: the range control, chart titles
-/// and their spoken names. They are the M1-13 plan's proposals (§9), accepted for the copy guide by the lead's ruling,
+/// and their spoken names, a legend key that cannot draw its line, and what a chart says about history it cannot
+/// draw. They are the M1-13 plan's proposals (§9), accepted for the copy guide by the lead's ruling,
 /// and go into the copy guide with the records pull request.
 enum ChartText {
     // MARK: Ranges, as the control shows them
@@ -89,4 +91,80 @@ enum ChartText {
         bundle: .module,
         comment: "After a chart legend key's name, for a line this Mac cannot read. Lowercase: it follows the name."
     )
+
+    // MARK: History the chart cannot draw
+
+    /// Where a chart's record begins: "Recorded since 9:14 AM", "Recorded since yesterday", "Recorded since Dec 9".
+    static func recordedSince(_ moment: String) -> String {
+        String(
+            localized: "Recorded since \(moment)",
+            bundle: .module,
+            comment: "Caption under a chart whose history begins inside its range. The argument is a time or a day."
+        )
+    }
+
+    static let historyNotOpen = String(
+        localized: "Sight couldn't open its history, so only the last hour is shown.",
+        bundle: .module,
+        comment: "Caption under a chart when the history of vitals could not be opened (or demo mode has none)."
+    )
+    static let historyNotRead = String(
+        localized: "Sight couldn't read its history, so only the last hour is shown.",
+        bundle: .module,
+        comment: "Caption under a chart when reading the history of vitals failed."
+    )
+
+    // MARK: Breaks in a line
+
+    static let breakExplanation = String(
+        localized: "A break in a line is a time when nothing was read.",
+        bundle: .module,
+        comment: "Shown once under the charts while any of them has a break in its line."
+    )
+
+    /// VoiceOver: one break in a line, with its times: "No readings from 1:10 AM to 6:55 AM."
+    static func noReadings(from: String, to: String) -> String {
+        String(
+            localized: "No readings from \(from) to \(to).",
+            bundle: .module,
+            comment: "VoiceOver: a break in a chart's line. The arguments are formatted times, with a day if not today."
+        )
+    }
+
+    /// VoiceOver: a break that lasts until now: "No readings since 9:55 AM."
+    static func noReadingsSince(_ from: String) -> String {
+        String(
+            localized: "No readings since \(from).",
+            bundle: .module,
+            comment: "VoiceOver: a break in a chart's line that lasts until now. The argument is a formatted time."
+        )
+    }
+
+    /// VoiceOver: how many breaks come before the ones read with their times: "2 earlier breaks."
+    static func earlierBreaks(_ count: String, isOne: Bool) -> String {
+        isOne
+            ? String(
+                localized: "\(count) earlier break.",
+                bundle: .module,
+                comment: "VoiceOver: one more break in a chart's line before the ones read out. Formatted count."
+            )
+            : String(
+                localized: "\(count) earlier breaks.",
+                bundle: .module,
+                comment: "VoiceOver: more breaks in a chart's line before the ones read out. Formatted count."
+            )
+    }
+
+    /// A time with its day when that is not today: "1:10 AM", "yesterday at 11:10 PM", "Dec 3 at 1:10 AM" (copy guide
+    /// §7, in a sentence).
+    static func moment(_ date: Date, now: Date, formatter: SightFormatter) -> String {
+        let time = formatter.clockTime(date)
+        guard !formatter.calendar.isDate(date, inSameDayAs: now) else { return time }
+        let day = formatter.day(date, now: now, context: .middleOfSentence)
+        return String(
+            localized: "\(day) at \(time)",
+            bundle: .module,
+            comment: "A day and a time inside a sentence: 'yesterday at 11:10 PM'. The arguments are formatted."
+        )
+    }
 }
