@@ -162,6 +162,7 @@ public struct DataFileReader {
     private mutating func readString() throws(DataFileRefusal) -> String {
         index += 1
         text.removeAll(keepingCapacity: true)
+        let longest = limits.stringBytes
         while true {
             guard index < bytes.count else { throw .notJSON }
             let byte = bytes[index]
@@ -176,7 +177,7 @@ public struct DataFileReader {
                 text.append(byte)
                 index += 1
             }
-            guard text.count <= limits.stringBytes else { throw .textTooLong }
+            guard text.count <= longest else { throw .textTooLong }
         }
         guard let string = String(validating: text, as: UTF8.self) else { throw .notUTF8 }
         return string
