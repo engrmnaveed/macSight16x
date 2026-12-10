@@ -27,7 +27,7 @@ enum NameSourceText {
     }
 
     /// The host name written as dotted text in `text`, lowercased, if it follows the name rule. A final dot is
-    /// kept as sent.
+    /// kept as sent, though RFC 6066 §3 writes host names without one; the layer that compares names drops one.
     static func hostName(_ text: Span<UInt8>) -> [UInt8]? {
         var end = text.count
         if end > 0, text[end - 1] == dot {
