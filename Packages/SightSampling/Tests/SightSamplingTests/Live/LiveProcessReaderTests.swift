@@ -108,9 +108,11 @@ struct LiveProcessReaderTests {
         let key = try #require(await Self.readable(child.pid))
         child.send("go")
         await expectQuietly(child.waitUntilExitedNotReaped(), "the child exited and was not reaped")
-        // The kernel's record is still there, and says it exited.
-        let record = LiveProcessCalls().record(of: child.pid)
-        expectQuietly((try? record.get())?.hasExited == true, "the record of a zombie says it exited")
+        // The calls disagree: sysctl still finds the record, which says it exited; the others find no process.
+        let record = LiveProcessCalls().kernelRecord(of: child.pid)
+        expectQuietly((try? record.get())?.hasExited == true, "the sysctl record of a zombie says it exited")
+        let recheck = LiveProcessCalls().recheck(of: child.pid)
+        expectQuietly(recheck == .failure(.gone) || (try? recheck.get())?.hasExited == true, "the recheck says gone")
         for _ in 0 ..< 5 {
             expectQuietly(Self.reader.readProcess(child.pid).facts == .failure(.gone), "a zombie reads gone")
             expectQuietly(Self.reader.readChildren(of: key) == .failure(.gone), "a zombie has no children to list")

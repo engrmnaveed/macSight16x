@@ -5,7 +5,9 @@ import SightCore
 
 /// The process reader's system calls on this Mac, through documented interfaces only, needing no privilege:
 /// - `proc_listpids` (`PROC_ALL_PIDS`), `proc_listchildpids`, `proc_pidpath` and `proc_pidinfo` with
-///   `PROC_PIDVNODEPATHINFO` (`struct proc_vnodepathinfo`), declared in `<libproc.h>` and `<sys/proc_info.h>`;
+///   `PROC_PIDTBSDINFO` (`struct proc_bsdinfo`, the person's processes only), `PROC_PIDT_SHORTBSDINFO`
+///   (`struct proc_bsdshortinfo`) and `PROC_PIDVNODEPATHINFO` (`struct proc_vnodepathinfo`), declared in
+///   `<libproc.h>` and `<sys/proc_info.h>`;
 /// - `sysctl` with `KERN_PROC_PID` (`struct kinfo_proc`, whose `p_stat` and `p_flag` are described in `<sys/proc.h>`)
 ///   and `KERN_MAXPROC`, sysctl(3) and `<sys/sysctl.h>`.
 ///
@@ -43,7 +45,78 @@ struct LiveProcessCalls: ProcessCalls {
         return .failure(.notSupported)
     }
 
+    /// The long record (`PROC_PIDTBSDINFO`, about 0.3 µs), which the system gives for the person's own processes, or
+    /// else the kernel's record through `sysctl` (`KERN_PROC_PID`, about 10 µs), which it gives for every account's.
+    /// Both give the same start time for a process both can read.
     func record(of pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
+        switch longRecord(of: pid) {
+        case let .success(info):
+            .success(KernelProcessRecord(
+                key: ProcessKey(
+                    pid: Int32(bitPattern: info.pbi_pid),
+                    startSeconds: Int64(clamping: info.pbi_start_tvsec),
+                    microseconds: Int32(clamping: info.pbi_start_tvusec)
+                ),
+                parentPID: Int32(bitPattern: info.pbi_ppid),
+                ownerUserID: info.pbi_uid,
+                name: Self.bytes(of: info.pbi_comm),
+                hasExited: Self.hasExited(status: info.pbi_status, flags: info.pbi_flags)
+            ))
+        case .failure(.refused):
+            kernelRecord(of: pid)
+        case let .failure(failure):
+            .failure(failure)
+        }
+    }
+
+    /// The long record again where the system gives it, with the start time, or else the short record
+    /// (`PROC_PIDT_SHORTBSDINFO`, about 0.2 µs), which it gives for every account's processes, without one.
+    func recheck(of pid: Int32) -> Result<ProcessRecheck, ReadFailure> {
+        switch longRecord(of: pid) {
+        case let .success(info):
+            return .success(ProcessRecheck(
+                startMicroseconds: ProcessKey(
+                    pid: pid,
+                    startSeconds: Int64(clamping: info.pbi_start_tvsec),
+                    microseconds: Int32(clamping: info.pbi_start_tvusec)
+                ).startMicroseconds,
+                parentPID: Int32(bitPattern: info.pbi_ppid),
+                ownerUserID: info.pbi_uid,
+                name: Self.bytes(of: info.pbi_comm),
+                hasExited: Self.hasExited(status: info.pbi_status, flags: info.pbi_flags)
+            ))
+        case .failure(.refused):
+            break
+        case let .failure(failure):
+            return .failure(failure)
+        }
+        var info = proc_bsdshortinfo()
+        let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+        errno = 0
+        let filled = proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size)
+        guard filled == size else { return .failure(filled > 0 ? .notSupported : Self.failure(errno)) }
+        guard Int32(bitPattern: info.pbsi_pid) == pid else { return .failure(.notSupported) }
+        return .success(ProcessRecheck(
+            startMicroseconds: nil,
+            parentPID: Int32(bitPattern: info.pbsi_ppid),
+            ownerUserID: info.pbsi_uid,
+            name: Self.bytes(of: info.pbsi_comm),
+            hasExited: Self.hasExited(status: info.pbsi_status, flags: info.pbsi_flags)
+        ))
+    }
+
+    /// `PROC_PIDTBSDINFO`: refused (`EPERM`) for another account's process.
+    func longRecord(of pid: Int32) -> Result<proc_bsdinfo, ReadFailure> {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        errno = 0
+        let filled = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size)
+        guard filled == size else { return .failure(filled > 0 ? .notSupported : Self.failure(errno)) }
+        return .success(info)
+    }
+
+    /// The kernel's record through `sysctl`, for any account's process.
+    func kernelRecord(of pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
@@ -57,19 +130,29 @@ struct LiveProcessCalls: ProcessCalls {
         guard size != 0 else { return .failure(.gone) }
         guard size == MemoryLayout<kinfo_proc>.stride else { return .failure(.notSupported) }
         let start = info.kp_proc.p_un.__p_starttime
-        // The short name is a fixed array of 17 bytes; the read stays inside it and stops at its first zero.
-        let shortName = withUnsafeBytes(of: info.kp_proc.p_comm) { bytes in
-            Array(bytes.prefix { $0 != 0 }.prefix(ObservedText.shortNameLimit))
-        }
         let isZombie = Int32(info.kp_proc.p_stat) == SZOMB
         let isExiting = info.kp_proc.p_flag & P_WEXIT != 0
         return .success(KernelProcessRecord(
             key: ProcessKey(pid: info.kp_proc.p_pid, startSeconds: Int64(start.tv_sec), microseconds: start.tv_usec),
             parentPID: info.kp_eproc.e_ppid,
             ownerUserID: info.kp_eproc.e_ucred.cr_uid,
-            name: shortName,
+            name: Self.bytes(of: info.kp_proc.p_comm),
             hasExited: isZombie || isExiting
         ))
+    }
+
+    /// The bytes of a fixed-size short-name field, up to its first zero and at most `ObservedText.shortNameLimit`.
+    /// The read stays inside the field.
+    static func bytes(of field: some Any) -> [UInt8] {
+        withUnsafeBytes(of: field) { bytes in
+            Array(bytes.prefix { $0 != 0 }.prefix(ObservedText.shortNameLimit))
+        }
+    }
+
+    /// Whether a record says the process has exited: a zombie (`SZOMB` in `<sys/proc.h>`), or working its way out
+    /// (`PROC_FLAG_INEXIT` in `<sys/proc_info.h>`).
+    static func hasExited(status: UInt32, flags: UInt32) -> Bool {
+        status == UInt32(SZOMB) || flags & UInt32(PROC_FLAG_INEXIT) != 0
     }
 
     func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure> {
