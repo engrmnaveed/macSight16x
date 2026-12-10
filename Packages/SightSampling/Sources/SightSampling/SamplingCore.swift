@@ -140,6 +140,8 @@ public struct LookReport: Sendable, Equatable {
     public var unchanged: Int
     /// How many socket records of every family it read.
     public var socketsRead: Int
+    /// How many of them did not check out and were passed over.
+    public var socketsUnclassified: Int
     /// How many events it gave each stream.
     public var processEvents: Int
     public var connectionEvents: Int
@@ -183,6 +185,7 @@ public extension SamplingCore {
                 readWhole: scan.readWhole,
                 unchanged: scan.unchanged,
                 socketsRead: read.socketsRead,
+                socketsUnclassified: read.socketsUnclassified,
                 processEvents: outcome.processEvents.count,
                 connectionEvents: outcome.connectionEvents.count,
                 signingRequests: requests.count,

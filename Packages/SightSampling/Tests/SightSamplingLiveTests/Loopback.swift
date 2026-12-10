@@ -70,6 +70,30 @@ enum Loopback {
         return descriptor
     }
 
+    /// A port on 127.0.0.1 that nothing holds now: one the system picked for a listener of the test's, which is closed.
+    static func freePort() throws -> UInt16 {
+        let (descriptor, port) = try listener()
+        close(descriptor)
+        return port
+    }
+
+    /// A TCP socket whose connection to `port` on 127.0.0.1 was refused, kept open: a socket in the closed state.
+    static func refused(to port: UInt16) throws -> Int32 {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { throw Failure.call("socket", errno) }
+        var address = ipv4(port: port)
+        let result = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard result != 0, errno == ECONNREFUSED else {
+            close(descriptor)
+            throw Failure.call("connect, which was to be refused", errno)
+        }
+        return descriptor
+    }
+
     /// The next connection the listener has waiting.
     static func accept(_ listener: Int32) throws -> Int32 {
         let descriptor = Darwin.accept(listener, nil, nil)

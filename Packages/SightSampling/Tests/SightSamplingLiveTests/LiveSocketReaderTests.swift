@@ -133,6 +133,27 @@ struct LiveSocketReaderTests {
         expectQuietly(violations.isEmpty, "the look keeps the stream contract")
     }
 
+    @Test func `a socket whose loopback connect was refused is no connection, and its process stays readable`() throws {
+        let port = try Loopback.freePort()
+        let refused = try Loopback.refused(to: port)
+        defer { Darwin.close(refused) }
+        guard let own = Self.key(getpid()) else {
+            Issue.record("The test process could not be read")
+            return
+        }
+        let read = Self.reader.readSockets(of: own, limit: .max)
+        guard case let .complete(list) = read.reading else {
+            Issue.record("A closed socket made the test process's sockets unreadable")
+            return
+        }
+        expectQuietly(read.unclassified == 0, "every socket record of the test process checks out")
+        let target = Endpoint(address: Self.loopback, port: port)
+        expectQuietly(
+            !list.contains { ($0.local == target && $0.state != .other) || $0.state == .connected(remote: target) },
+            "the refused socket is neither a listener nor a connection"
+        )
+    }
+
     @Test func `an IPv6 socket that speaks IPv4 is read with IPv4 addresses (Verify: insi_vflag)`() throws {
         let pair = try Pair(fromIPv6: true)
         defer { pair.close() }

@@ -9,12 +9,18 @@ import SightNet
 /// - **The list.** The process's descriptors are listed, at most `descriptorLimit` of them; the socket descriptors
 ///   among them are read one at a time, at most `limit` for the look. A list that stopped at its limit, or a look that
 ///   ran out of sockets to read, gives what was read as stopped at the cap, never as whole.
-/// - **Each record** must come back at exactly its size (the live calls check that) and check out: an Internet family
-///   whose detail and protocol agree (TCP details for TCP, plain Internet details for UDP and the rest), whose
-///   addresses the system says are of a version the family allows, and sixteen bytes each. A record that does not
-///   check out makes the whole process not supported for the look: what it could not read may be a connection still
-///   open, or the listener that tells a connection's direction. A socket of another family (a local socket) is passed
-///   over, and so is a descriptor that was closed, or no longer holds a socket, by the time it was read.
+/// - **Each record** must come back at exactly its size (the live calls check that: a record of another size, or a
+///   call that fails, makes the whole process unreadable for the look) and check out: an Internet family whose detail
+///   and protocol agree (TCP details for TCP, plain Internet details for UDP and the rest), a TCP state the header
+///   names, addresses the system says are of a version the family allows, and sixteen bytes each.
+/// - **The state is decided before the version.** A closed TCP socket is neither listener nor connection whatever its
+///   addresses say, and says no version (`insi_vflag` 0, seen on every closed socket a review read live: after a
+///   refused connect, or a reset), so its own family names its address and no version is checked.
+/// - **One socket never makes its process unreadable.** A record that does not check out is passed over and counted
+///   (`SocketsRead.unclassified`): the process's other sockets are read as usual. If it stood for a connection already
+///   reported, that connection ends at the look, not exactly; if it was the listener that tells a connection's
+///   direction, the connection reads outbound. A socket of another family (a local socket) is passed over, and so is a
+///   descriptor that was closed, or no longer holds a socket, by the time it was read.
 /// - **Addresses** are taken from the bytes the version names: the last four of the sixteen for IPv4, which is how an
 ///   IPv6 socket that speaks IPv4 gives its addresses (**Verify**), all sixteen for IPv6. A link-local IPv6 address
 ///   loses the scope the system writes into its third and fourth bytes (**Verify**), so the same address reads the
@@ -50,47 +56,56 @@ package struct SocketRead<Calls: SocketCalls, Processes: ProcessCalls>: Sendable
         }
         var readings: [SocketReading] = []
         var spent = 0
+        var unclassified = 0
         for descriptor in listed.sockets.prefix(max(0, limit)) {
             spent += 1
-            switch read(descriptor, of: key.pid) {
-            case let .success(reading?): readings.append(reading)
-            case .success(nil): continue
-            case let .failure(failure): return SocketsRead(reading: .failed(failure), socketsRead: spent)
+            switch calls.socket(of: key.pid, descriptor: descriptor) {
+            case let .failure(failure):
+                return SocketsRead(reading: .failed(failure), socketsRead: spent, unclassified: unclassified)
+            case .success(.closed):
+                continue
+            case let .success(.socket(record)):
+                switch Self.reading(of: record) {
+                case let .success(reading?): readings.append(reading)
+                case .success(nil): continue
+                case .failure: unclassified += 1
+                }
             }
         }
         if case let .failure(failure) = process.confirm(key) {
-            return SocketsRead(reading: .failed(failure), socketsRead: spent)
+            return SocketsRead(reading: .failed(failure), socketsRead: spent, unclassified: unclassified)
         }
         let isCut = !listed.isComplete || listed.sockets.count > spent
-        return SocketsRead(reading: isCut ? .stoppedAtCap(readings) : .complete(readings), socketsRead: spent)
-    }
-
-    /// The reading of the socket on one descriptor: `nil` when it is closed or not an Internet socket.
-    func read(_ descriptor: Int32, of pid: Int32) -> Result<SocketReading?, ReadFailure> {
-        calls.socket(of: pid, descriptor: descriptor).flatMap { lookup in
-            guard case let .socket(record) = lookup else { return .success(nil) }
-            return Self.reading(of: record)
-        }
+        return SocketsRead(
+            reading: isCut ? .stoppedAtCap(readings) : .complete(readings),
+            socketsRead: spent,
+            unclassified: unclassified
+        )
     }
 
     /// The reading of one socket's record: `nil` for a socket that is not an Internet socket, `notSupported` for a
     /// record that does not check out.
     package static func reading(of record: SocketRecord) -> Result<SocketReading?, ReadFailure> {
         guard record.family != .other else { return .success(nil) }
-        guard record.localBytes.count == 16, record.remoteBytes.count == 16,
-              let (transport, tcpState) = protocols(of: record),
-              let isIPv4 = isIPv4(record),
-              let local = address(record.localBytes, isIPv4: isIPv4),
-              let remote = address(record.remoteBytes, isIPv4: isIPv4)
+        guard let (transport, tcpState) = protocols(of: record), tcpState != .unrecognized else {
+            return .failure(.notSupported)
+        }
+        // A closed TCP socket says no version: its family names its address.
+        let isClosed = tcpState == .closed
+        guard let isIPv4 = isClosed ? record.family == .ipv4 : isIPv4(record),
+              let local = address(record.localBytes, isIPv4: isIPv4)
         else { return .failure(.notSupported) }
-        let remoteEnd = Endpoint(address: remote, port: record.remotePort)
-        let hasRemote = record.remotePort != 0 && !remote.isWildcard
         let state: SocketState
-        switch tcpState {
-        case .listening?: state = .listening
-        case .unrecognized?: return .failure(.notSupported)
-        case .closed?: state = .other
-        case .open?, nil: state = hasRemote ? .connected(remote: remoteEnd) : .other
+        if isClosed {
+            state = .other
+        } else {
+            guard let remote = address(record.remoteBytes, isIPv4: isIPv4) else { return .failure(.notSupported) }
+            let hasRemote = record.remotePort != 0 && !remote.isWildcard
+            if tcpState == .listening {
+                state = .listening
+            } else {
+                state = hasRemote ? .connected(remote: Endpoint(address: remote, port: record.remotePort)) : .other
+            }
         }
         return .success(SocketReading(
             handle: SocketHandle(record.handle),

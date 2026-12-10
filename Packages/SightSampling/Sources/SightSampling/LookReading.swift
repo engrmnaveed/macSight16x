@@ -47,11 +47,20 @@ public struct LookRead: Sendable, Equatable {
     /// How many socket records of every family the look read.
     public var socketsRead: Int
 
+    /// How many of them did not check out and were passed over.
+    public var socketsUnclassified: Int
+
     /// Makes what a look read.
-    public init(processes: Result<ProcessScan, ReadFailure>, sockets: [ProcessKey: SocketsReading], socketsRead: Int) {
+    public init(
+        processes: Result<ProcessScan, ReadFailure>,
+        sockets: [ProcessKey: SocketsReading],
+        socketsRead: Int,
+        socketsUnclassified: Int = 0
+    ) {
         self.processes = processes
         self.sockets = sockets
         self.socketsRead = socketsRead
+        self.socketsUnclassified = socketsUnclassified
     }
 }
 
@@ -71,6 +80,7 @@ public enum LookReading {
         }
         var read: [ProcessKey: SocketsReading] = [:]
         var left = max(0, plan.socketLimit)
+        var unclassified = 0
         for reading in found.list.processes {
             guard case let .success(facts) = reading.facts, facts.ownerUserID == .known(plan.personUserID),
                   read[facts.key] == nil
@@ -80,7 +90,13 @@ public enum LookReading {
             let result = sockets.readSockets(of: facts.key, limit: left)
             read[facts.key] = result.reading
             left -= min(left, max(0, result.socketsRead))
+            unclassified += max(0, result.unclassified)
         }
-        return LookRead(processes: scan, sockets: read, socketsRead: max(0, plan.socketLimit) - left)
+        return LookRead(
+            processes: scan,
+            sockets: read,
+            socketsRead: max(0, plan.socketLimit) - left,
+            socketsUnclassified: unclassified
+        )
     }
 }

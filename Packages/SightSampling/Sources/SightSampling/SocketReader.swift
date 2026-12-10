@@ -23,9 +23,13 @@ public struct SocketsRead: Sendable, Hashable {
     /// How many socket records the reader read.
     public var socketsRead: Int
 
+    /// How many of them did not check out and were passed over.
+    public var unclassified: Int
+
     /// Makes what one read gave.
-    public init(reading: SocketsReading, socketsRead: Int) {
+    public init(reading: SocketsReading, socketsRead: Int, unclassified: Int = 0) {
         self.reading = reading
         self.socketsRead = socketsRead
+        self.unclassified = unclassified
     }
 }

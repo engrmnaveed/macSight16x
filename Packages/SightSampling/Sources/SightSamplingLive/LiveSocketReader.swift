@@ -6,9 +6,10 @@ import SightSampling
 /// The sampling provider's socket reader on this Mac: every Internet socket one of the person's processes holds, with
 /// the system's handle, the transport, both ends and the state (architecture §16.9).
 ///
-/// The rules are `SocketRead`'s: the descriptor list is capped, each record must come back at its exact size and
-/// check out, a record that does not makes the process not supported for the look, and the sockets belong to the
-/// process only if it still holds its pid once they are read. The handle is kept in memory only, and nothing is logged.
+/// The rules are `SocketRead`'s: the descriptor list is capped, a record that does not come back at its exact size
+/// makes the process not supported for the look, the state is decided before the version, a record that does not
+/// check out is passed over and counted, and the sockets belong to the process only if it still holds its pid once they
+/// are read. The handle is kept in memory only, and nothing is logged.
 public struct LiveSocketReader: SocketReader {
     let read: SocketRead<LiveSocketCalls, LiveProcessCalls>
 
