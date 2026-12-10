@@ -2,7 +2,7 @@
 
 How 16x Sight turns a host name into a service and a category ("GitHub, code hosting"). Ticket M2-09. This document describes the parts that exist today and grows as the ticket's pull requests land.
 
-**Status:** `SightNet` reads the bundled public suffix list (§1), works out registrable domains (§3) and says from an address alone whether a connection stays on this Mac (§4). The one rule host names are read by (§2) is `HostName` in `SightCore`, which the policy, the registry and the name parsers use too. Nothing in the app calls this code yet, and the app does not ship the file yet. The knowledge base of services (`destinations.json`) and its lookup arrive with a later pull request of M2-09.
+**Status:** `SightNet` reads the bundled public suffix list (§1), works out registrable domains (§3), says from an address alone whether a connection stays on this Mac (§4), and reads a knowledge base of services (`destinations.json`, schema 1) and looks a host or an address up in it (§6). The one rule host names are read by (§2) is `HostName` in `SightCore`, which the policy, the registry and the name parsers use too. Nothing in the app calls this code yet. The app ships neither file yet, and there is no `destinations.json` in the repository: its first entries come in later pull requests of M2-09, each with its sources, and the choice of a signed refreshed copy (architecture §11.1) takes the kind `destinations` in another.
 
 ## 1. The public suffix list
 
@@ -69,7 +69,7 @@ The file is under the Mozilla Public License 2.0, as its own header says. Everyt
   - Rules against each other: a rule twice, in one section or across both, or as a plain rule and an exception; an exception without its wildcard in its own section; an exception under another exception, since the Format page does not say which of two matching exceptions prevails.
 - **Unicode labels are encoded once, at load,** by our own RFC 3492 encoder (`Punycode`), written from the RFC's prose with every overflow checked and its output bounded. There is no decoder. Each encoded label gets the `xn--` prefix, the form observed host names arrive in.
 - **No Unicode tables at run time.** Whether the list's Unicode labels are NFC, lower case, and made only of letters, marks, digits and hyphens is checked by a test on the bundled file, not by the app, so the same bytes give the same rules on every macOS. The same test target checks the encoder against the publisher's own notes of the Punycode form above 167 of the list's internationalized rules. So the reader itself would read a list with a Unicode space (such as U+00A0) or an upper-case Unicode letter in a rule: the rule is encoded as it stands, and no observed name, which arrives in lower-case A-labels, can match it. The test on the bundled file is what keeps such a list out.
-- **A refused list does not stop the app.** Services are still named from the knowledge base; only registrable domains are then `.notKnown`, and are shown as unknown, never as none. `PublicSuffixList.notRead` stands for a file that could not be read at all, with the same effect.
+- **A refused list does not stop the app.** Services are still named from the knowledge base, though every such match is then shared, because no domain could be checked (§6.5); registrable domains are then `.notKnown`, and are shown as unknown, never as none. `PublicSuffixList.notRead` stands for a file that could not be read at all, with the same effect.
 
 ### 1.5 Updating the file
 
@@ -118,7 +118,7 @@ A `HostName` is still untrusted text. It is reached only through `untrusted` and
 
 - **The algorithm is the publisher's** (the Format page, "Formal algorithm"): the rules that match the host; an exception prevails, with its leftmost label removed; otherwise the matching rule with the most labels; with no match, the default rule `*`, one label. Rules are compared byte for byte, in their encoded form. One departure: the publisher's steps take the host as given, a final dot included, where a `HostName` has already dropped one final dot (§2), so `example.co.uk.` and `example.co.uk` have one registrable domain here.
 - **One pass.** The index is one table from a rule's encoded name to what it is (a plain rule, the base of a wildcard, or an exception, in which section). A lookup tries each suffix of the host once, shortest first, and allocates only its answer. Because the reader refuses an exception under another, at most one exception can match a host.
-- **The two sections are kept apart.** A lookup names the sections it uses: `.icann` alone, or `.icannAndPrivate`. Under the ICANN section `example.github.io` has the registrable domain `github.io`; under both, `example.github.io`. Unrecognized hosts are grouped under both sections. A name a company's customers share (a private-section suffix) is what the knowledge base's shared domains are for (M2-09, a later pull request).
+- **The two sections are kept apart.** A lookup names the sections it uses: `.icann` alone, or `.icannAndPrivate`. Under the ICANN section `example.github.io` has the registrable domain `github.io`; under both, `example.github.io`. Unrecognized hosts are grouped under both sections. A name a company's customers share (a private-section suffix) is what the knowledge base's shared domains are for (§6.1).
 - **Proved against the publisher's algorithm written out literally.** A reference in the test target reads the list's text apart from the product's reader and applies the seven steps to every rule. The fast lookup agrees with it, in both sections, on every rule of the bundled list with none, one and two labels put in front (31,725 hosts), on 4,000 random hosts made from the list's labels, and on 300 random lists with nested wildcards and exceptions in both sections. A registrable domain always ends the host at a label boundary and is one label longer than the public suffix.
 
 ## 4. Addresses: This Mac only
@@ -147,7 +147,7 @@ Measured again on 10 December 2026, with the one host-name rule (§2), on one Ma
 | Loading the costliest list inside the limits: one wildcard over 125 one-byte labels and 4,110 exceptions under it, 1 MiB, every rule read, encoded, checked against the others and indexed, no digest | 68.5 to 69.0 ms median of 10, 71.0 ms at most (158.7 ms before the check of nested exceptions looked up slices of each rule instead of copies) | none; the test holds it under 100 ms |
 | Memory kept by the loaded list | 0.68 MB | 2 MB |
 | Peak memory while loading, above the heap before | 1.6 MB, sampled from a second thread about 150 times during the load | 32 MB |
-| A lookup, over every rule of the list under one or two labels (10,580 hosts, both sections) | median 82 to 90 ns, 99th percentile 248 to 287 ns | 2 µs median, with the knowledge base's lookup (a later pull request) |
+| A lookup, over every rule of the list under one or two labels (10,580 hosts, both sections) | median 82 to 90 ns, 99th percentile 248 to 287 ns | 2 µs median, with the knowledge base's lookup (§5.1) |
 | The costliest host there is, 127 one-byte labels, with the bundled list | 9.3 to 10.0 µs | none |
 | Heap blocks in use over a million lookups | did not grow (3,148 before, 2,147 after) | does not grow |
 | Making a `HostName` from observed text | 41 to 57 ns for a 15 to 18 byte name; 282 to 289 ns for 253 bytes | none |
@@ -156,3 +156,118 @@ Measured again on 10 December 2026, with the one host-name rule (§2), on one Ma
 Each host's time is the average of 50 lookups in a row, the fastest of three such runs. A lookup allocates only its answer. To reproduce: `SIGHT_MEASURE=suffixes`, release build with `-enable-testing`, filter `PublicSuffixCostTests/.loading the bundled` (then `.loading the costliest`, `.a lookup`, `.the heap` and `.normalizing`).
 
 Hostile input, in the debug build the tests run in (`SuffixHostileInputTests`): 60 seeded mutations of the bundled file (cut, bytes changed, a byte order mark, a carriage return, NUL, a high byte, U+FEFF, a long line, a repeated rule, a marker removed, runs of dots) were each read or refused without a trap, the slowest in 0.23 to 0.31 s. Files built to be costly are refused fast: 64 MiB in microseconds, a 1 MiB line after its first 1,025 bytes, a million line feeds in 0.03 to 0.06 s.
+
+### 5.1 The knowledge base
+
+Measured on 11 December 2026 on the same Mac (Apple M5 Pro, macOS 27.2.1, release build, other work running), with `DestinationCostTests`, each test alone in its process, in two passes; the range covers both. The file is the plan's large one: 2,048 services of 8 domains each, the most domains a file may list, with descriptions long enough to bring it to 1,046,689 bytes. Lookups use the bundled public suffix list. Targets are the M2-09 plan's.
+
+| Measure | Measured | Target |
+|---|---|---|
+| Loading the file: the strict reader, every rule, each domain checked against the bundled list, and the index | 18.2 to 18.5 ms median of 10, 18.9 ms at most; the first load 17.9 to 20.4 ms | 30 ms |
+| Memory kept by the index | 1.27 MB | 2 MB |
+| Memory kept by the whole knowledge base (services, their texts and domains, and the index) | 3.18 MB | none |
+| Peak memory while loading, above the heap before | 5.7 MB, sampled from a second thread about 600 times during the load | 32 MB |
+| A lookup of a recognized host, one to four labels under one of the file's domains (4,000 hosts) | median 81 to 87 ns, 99th percentile 131 to 132 ns | 1 µs median, 5 µs at the 99th percentile |
+| A lookup of a host no service names, the knowledge base and the suffix list together (4,000 hosts under real and reserved endings) | median 119 to 129 ns, 99th percentile 262 to 268 ns | 2 µs median |
+| Working out 100,000 stored hosts again, half of them recognized | 17.1 to 19.3 ms median of 5 | 0.5 s |
+| The costliest host there is, 127 one-byte labels, and a host of 121 labels under a domain | 18.1 to 19.4 µs | none; the test holds it under 50 µs |
+| Heap blocks in use over a million lookups | did not grow (25,736 before, 24,735 after) | does not grow |
+| A 4 KiB host of one-byte labels | not a host name, so never looked up (§2) | refused before any lookup |
+
+Most of a load used to be spent looking up the Unicode properties of each character of the names and descriptions: about 42 ms. The rule for text shown to people now answers an ASCII character from its code alone (`DataFileText`), with a test that holds both answers equal for all 128, and the load fell to about 17 ms; no answer changed. To reproduce: `SIGHT_MEASURE=destinations`, release build with `-enable-testing`, filter `DestinationCostTests/.loading` (then `.a lookup`, `.working out`, `.the heap` and `.the costliest`).
+
+## 6. The knowledge base
+
+`DestinationKnowledgeBase` in `SightNet`, from `Packages/SightNet/Sources/SightNet/Destinations/`, reads `destinations.json` and says where a host or an address goes: a service and its category, This Mac only, or not recognized. As in §1.4, the rules are written out here so that the file and the code can be reviewed against the same text. It reads nothing from disk, checks no digest or signature and logs nothing: the caller hands it bytes it has already vouched for (architecture §11.1), and the public suffix list (§1) to check the domains against.
+
+### 6.1 Schema 1
+
+The file is one JSON object. Every field is required, and no other field is allowed, in the file or in a service.
+
+| Field | Rule |
+|---|---|
+| `schema` | `1`: a whole number of at least 1. A higher one means the file needs a newer Sight |
+| `kind` | `destinations`, byte for byte. The agent registry (`agents`) is refused here, and this file by the registry's reader |
+| `sequence` | A whole number of at least 1, at most 18 digits, raised with every signed release: the only field that orders files |
+| `updated` | The day, `YYYY-MM-DD`, for display only |
+| `services` | 0 to 2,048 services |
+
+Each service:
+
+| Field | Rule |
+|---|---|
+| `key` | 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, the rule for an agent key; unique in the file. Scopes and stored records keep it, so a released key is never given to another service (M2-19 compares a file with the last release) |
+| `name` | Text shown to people, by the rule the registry's names follow (`DataFileText.isDisplayText`: no space at either end, no mark first, nothing that may be drawn as nothing or as something else, nothing newer than Unicode 15.0), 1 to 64 bytes. No two services' names are equal under canonical equivalence, so two names that a person would see as one are refused |
+| `owner` | Who runs the service, by the same rule, 1 to 64 bytes. Required: an operator with no public source stays out |
+| `category` | One of the fixed list (§6.3), byte for byte |
+| `description` | One line on what the service is, by the same rule, 1 to 160 bytes. It describes the service, never what an actor does with it: "Claude Code sends…" is the sentence templates' (M2-10) |
+| `domains` | 1 to 32 domains. Each covers itself and every name under it |
+| `sharedDomains` | 0 to 8 names under which many customers' content is served, such as one company's ending for its customers' pages (§6.4) |
+| `sources` | 1 to 4 addresses of the operator's own pages that state the domains: `https://`, a host before any `/`, `?` or `#`, printable ASCII with no space, at most 256 bytes. For reviewers only: the reader checks them and then drops them, so the app has no way to open, show or log one |
+
+A file lists at most 16,384 domains, shared ones included. The strict reader is given these limits: the file 1 MiB, checked before anything else is read; nesting 8 deep (a schema 1 file nests 4 deep); strings 256 bytes once their escapes are read; numbers 32 characters; 32 members in an object.
+
+**A domain**, in either list, is refused unless it is:
+
+- a host name in the written form of the one rule (§2): lower-case letters, digits and inner hyphens; at least two labels of 1 to 63 bytes; at most 253 bytes; no wildcard, port or final dot; and a last label that does not start with a digit, which keeps out `192.0.2.7`, `api.0x7f` and every other way of writing an address;
+- free of any label whose third and fourth bytes are `--`: `xn--` and the other forms reserved for encodings. Schema 1 holds no internationalized name, so a look-alike can never be listed;
+- not a name reserved for special use, nor under one: a last label of `localhost`, `local`, `internal`, `invalid`, `onion` or `arpa`;
+- in the file once, in one list of one service;
+- not under another domain of its own service, in either list: it would add nothing;
+- in `domains`, not a public suffix under either section of the list (§3: its registrable domain under `.icannAndPrivate` is not `.none`). So `github.io` may only be shared, and `co.uk` not even that;
+- in `sharedDomains`, not a public suffix of the ICANN section (`.icann`). A private-section ending such as `github.io`, or a registrable name, may be shared.
+
+Domains of different services may nest, such as `cloud.example` for one service and `models.cloud.example` for another: the longer one wins (§6.4). The reader allows `example` and `test`, because fixtures need them; the test on the shipped file refuses them.
+
+Schema 1 is frozen at the first signed release (M6). Until then a new category is a change to the docs and the code, not a new schema number.
+
+### 6.2 Reading a file
+
+In this order, stopping at the first refusal:
+
+1. The size, before anything else.
+2. The strict reader for data files (`DataFileReader` in `SightCore`, architecture §11.1), with the limits above.
+3. The schema, before any other field, so that a newer file is told apart.
+4. The text `VERIFY` anywhere, in a key or a value.
+5. The kind, before the other fields, so that an agent registry is refused as another kind of file and not for its fields.
+6. The file's fields, its sequence and day, and the number of services.
+7. Each service, in order: its fields, key, name, owner and description, category, the numbers of domains and shared domains and the file's running count, each domain's rules and its check against the suffix list, its sources; then whether its key or its name came before.
+8. The index (§6.4): a domain listed twice in the file, then a domain under another of its own service.
+
+The whole file is read, or none of it. Each refusal is one case of `DestinationRefusal`, a fixed list that carries nothing from the file, so that tests and a contributor can tell which rule refused it. A person is told one of three things, the same three as for the agent registry (`kind`): the file is too large, it needs a newer Sight, or it could not be checked. The words belong to the copy guide, never come from the file, and never say that the file was tampered with or that every service is recognized. `DestinationKnowledgeBase.listingNothing(suffixes:)` stands for a file that could not be used: every host is then not recognized.
+
+### 6.3 Categories
+
+`DestinationCategory`, in the copy guide's order (§5 there): `model-providers`, `code-hosting`, `package-registries`, `documentation`, `messaging`, `analytics`, `content-delivery`. Each key is the copy guide's words in lower case with hyphens for spaces, and three are the keys the policy's Coding agent preset already names (`CategoryKey`: `code-hosting`, `package-registries`, `documentation`), so a scope on a category and the knowledge base use one key for it. The words shown to people are the copy guide's and are never in the code. Three things a person sees beside them are not categories, because no file may state them: Your own services (the person's own label, M2-22), Unrecognized (no service matches) and This Mac only (from the address alone, §4). A test reads the copy guide's line of categories and checks that the seven, with Your own services and Unrecognized, are its list in its order.
+
+There is no "Other services" category and no class for services "often used to move data out": both are the owner's questions (`../decisions.md` 56 e), and until he answers neither exists.
+
+### 6.4 Looking a host up
+
+- **A host name** (`lookUp(_: HostName)`): the longest domain, among every service's domains and shared domains, that the host equals or ends with after a dot, compared byte for byte. The answer is `.service`, with the service, the domain that matched and whether it is shared. No domain is listed twice and none is under another of its own service, so the answer never depends on the order of the services in the file.
+- **No match** is an answer of its own, never an error: `.notRecognized` with the host's registrable domain under both sections (§3), for grouping and for "Owner not known"; `.none` for a host that is a public suffix or has one label, and `.notKnown`, never `.none`, when the list was refused or not read.
+- **Observed text** (`lookUp(_: ObservedString)`) is read by the observed form of the rule (§2) and compared only as a `HostName`. Text that is not a host name gives `.notAHostName` and is never looked up: cut text even when the part kept ends in a known name; a byte of 0x80 or above (a Cyrillic letter, the dotless i, the Kelvin sign, a full-width dot); an empty label; a space, NUL, `:`, `/`, `@`, `%`, `\` or `*`; a last label that starts with a digit. Capitals are folded and one final dot is dropped; an `xn--` label is compared as plain ASCII, so a look-alike is simply another name.
+- **An address** (`lookUp(farEnd:name:direction:)`): if the far end is this Mac for a flow in that direction (§4), the answer is `.thisMacOnly`, whatever name came with it: the address wins, and the caller keeps the name to show at 16×. Otherwise the name is looked up, and with no name the answer is `.bareAddress`.
+- **A shared match** (`DestinationMatch.isShared`) says who serves the host, not whose content it is. Screens show the host at every depth, and a scope on a category never reaches a shared domain: M3-01's compiler must not expand a category into one.
+- **A category's services** (`services(in:)`), in the file's order, are what a scope on that category stands for.
+- **How.** One table maps each domain's bytes to the service's place, the domain's place and whether it is shared, eight bytes in all. A lookup tries each suffix of the host that starts at a label and has at least two labels, longest first, and the first the table holds is the answer: at most 126 tries for the longest host there can be, since a host is at most 253 bytes. It allocates nothing but its answer, builds no pattern and compares no text as `String`.
+
+### 6.5 When the public suffix list is not known
+
+A list that was refused or not read cannot say whether a domain is a public suffix, and `.notKnown` never passes as "not a suffix". The rulings keep the knowledge base in use when the list cannot be (`../decisions.md` 56 a), so the reader does not refuse the file for it. Instead, what never widens a match:
+
+- `suffixCheck` is `.notChecked` with the list's refusal, for the app's one diagnostics line;
+- every match is shared, through any domain: services are still named, but no scope reaches a domain that could not be checked, and screens show the host;
+- a host no service names has a registrable domain that is `.notKnown`;
+- every rule that needs no list still refuses.
+
+A public suffix is kept out of a released file by the test on the shipped file, which checks it against the bundled list.
+
+### 6.6 Tests
+
+- **Refusals.** At least one case for each of the 33 refusals, each seen failing before its rule was written (`DestinationRefusalTests`, `DestinationRefusalCases`, `DestinationDomainRefusalCases`), and every limit at and one past its edge (`DestinationLimitTests`), the four structural ones included.
+- **Lookup.** Tables of look-alikes, label boundaries, nested and shared domains, cut and long text, and addresses (`DestinationLookupTests`, `DestinationAddressTests`); copy guide §8's invented hosts through a fixture (`telemetry.toolchain.example` resolves, `files.drop.example` is not recognized, `127.0.0.1:5432` is This Mac only); `github.io` and `co.uk` on the bundled list.
+- **Against a reference.** `DestinationPropertyTests` holds the lookup to a plain reference that compares the host with every listed domain, over seeded random files with domains nested across services and shared ones, and hosts built from their labels with changes of case, final dots, look-alikes, addresses and text that is no name; the same file with its services shuffled gives the same answers. 400 files of 120 hosts by default.
+- **Hostile input.** `DestinationHostileInputTests`: the valid file cut at every byte, every byte of it changed to each of seven others, and 6,000 seeded files by default with bytes changed, cut, a key repeated, bytes that are not UTF-8, services repeated, counts at and past their limits, deep nesting, and look-alike, Unicode, suffix, one-label and address text where a domain goes. Nothing traps, and whatever reads holds every rule of §6.1, checked again by rules written in the test.
+- Both seeded tests name the seed of a failure and take `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT`. A long run on 11 December 2026, release build, from seed 1,000,000: 200,000 hostile files, of which 18,054 read and the rest were refused under 22 different rules, none trapped and none read in breach of a rule, the slowest in 24 ms; and 10,000 random files with 1.2 million hosts, every answer equal to the reference's (524,788 named, 86,338 through a shared domain, 419,329 not recognized, 169,545 not a host name).
+- **Mutations.** Each rule of the reader and the lookup, each limit and the ASCII answer of `DataFileText` was broken once, 78 changes in all; each made at least one test fail, or the tests trap, except three. Two change no answer: a reserved label checked only from five bytes (a four-byte label with `--` as its third and fourth bytes ends in a hyphen, which the written form refuses first), and the knowledge base's own size check made one byte looser (the strict reader checks the same limit; the early check only saves copying a larger file). The third, comparing service keys as Swift text, now fails a test of its own: a key read from a file is ASCII, so only a key made directly can show it.
