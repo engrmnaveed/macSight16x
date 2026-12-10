@@ -126,7 +126,7 @@ Every value above is made up. A real entry's identifiers come from a real instal
 | `updated` | A day written `YYYY-MM-DD`, shown to people and never compared with a clock |
 | `agents` | 0 to 256 entries |
 | `key` | 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, unique in the file. It becomes the `AgentKey` |
-| `name`, `vendor` | Shown to people. 1 to 64 UTF-8 bytes, with no space at either end, no combining mark at the start and none of these characters: control, format (direction marks and overrides, joiners, zero-width characters), default-ignorable (such as the Hangul fillers and the variation selectors, which draw nothing), unassigned (by the Unicode version of the system that checks the file), noncharacter, line or paragraph separator and private-use. That is a list of kinds of character, not a promise that no name is drawn blank (the Braille blank is not on it), so a reviewer reads every name. No two entries have the same `name`, byte for byte |
+| `name`, `vendor` | Shown to people. 1 to 64 UTF-8 bytes, with no space at either end, no combining mark at the start and none of these characters: control, format (direction marks and overrides, joiners, zero-width characters), default-ignorable (such as the Hangul fillers and the variation selectors, which draw nothing), noncharacter, line or paragraph separator and private-use, and no character newer than Unicode 15.0 or not assigned at all. Whether a character is assigned depends on the Unicode tables of the system that reads the file, so a name may use only characters from Unicode 15.0 or before, which every supported macOS knows: a name then means the same on each, and no system refuses a file another system reads. That is a list of kinds of character, not a promise that no name is drawn blank (the Braille blank is not on it), so a reviewer reads every name. No two entries have the same `name`, byte for byte |
 | `kind` | `agent`, `bot` or `app`. Never `system`, which only the resolver decides. An `app` has no sessions |
 | `surface` | `cli`, `desktop`, `ide`, `browser` or `service` |
 | `sessionRoot` | Whether a process the entry recognizes starts a session. An agent's helper can be an entry that does not |
@@ -202,6 +202,7 @@ Each of these is assumed by the matcher or its fixtures, and is checked on the t
 - A provider reports a program's path in the form the rules use: symlinks and firmlinks resolved, and, on a volume that ignores letter case, in the letter case of the folders on disk.
 - Signing and team identifiers stay the same across an agent's versions and install methods (M2-03).
 - Team identifiers are ten upper-case letters and digits.
+- macOS 26's Unicode tables are at least version 15.0, so that every character a name may use has an age there (`Unicode.Scalar.Properties.age`) and a file that reads on one supported macOS reads on all. The development Mac (macOS 27.2) has 17.0.
 
 ## 4. Sessions
 

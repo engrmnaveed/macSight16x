@@ -29,15 +29,15 @@ enum RegistryText {
     /// combining mark at the start (it would attach to whatever is drawn before the name) and any character that
     /// may be drawn as nothing or as something else:
     ///
-    /// - control, format (direction marks and overrides, joiners), line and paragraph separator, private-use (a font
-    ///   may draw one as anything, such as a company's logo) and unassigned characters, and noncharacters;
+    /// - control, format (direction marks and overrides, joiners), line and paragraph separator and private-use
+    ///   characters (a font may draw one as anything, such as a company's logo), and noncharacters;
     /// - default-ignorable characters: the ones Unicode says a renderer may leave out, such as the Hangul fillers,
     ///   the variation selectors and the combining grapheme joiner. Some are letters or marks, not format
-    ///   characters, so the category alone does not catch them.
+    ///   characters, so the category alone does not catch them;
+    /// - any character newer than `newestUnicode`, or not assigned at all: one with no Unicode age.
     ///
     /// That is a list of kinds of character, not a promise that no name is drawn blank: a few assigned characters
-    /// draw as blank (the Braille blank, U+2800) and are not on it. A reviewer reads every name. "Unassigned" is
-    /// decided by the Unicode version of the system the check runs on.
+    /// draw as blank (the Braille blank, U+2800) and are not on it. A reviewer reads every name.
     static func isDisplayText(_ text: String) -> Bool {
         guard (1 ... RegistryLimits.displayBytes).contains(text.utf8.count),
               let first = text.unicodeScalars.first, let last = text.unicodeScalars.last,
@@ -54,14 +54,23 @@ enum RegistryText {
         }
     }
 
-    /// Whether a scalar may be part of a name: none of the kinds `isDisplayText` lists. Noncharacters are unassigned
-    /// too (Unicode gives them the category `Cn`), so they are refused by either test; both are written so that a
-    /// reader sees each kind named.
+    /// The newest Unicode version a character in a name or vendor may come from.
+    ///
+    /// Whether a character is assigned depends on the Unicode tables of the system that reads the file: a character
+    /// newer than those tables has no age there. Refusing every character newer than one fixed version, no later than
+    /// the tables of the oldest macOS Sight runs on, makes a name mean the same on every supported system. macOS 26's
+    /// tables are at least 15.0 (**Verify** on the test Mac, actors-and-agents §3).
+    static let newestUnicode: Unicode.Version = (major: 15, minor: 0)
+
+    /// Whether a scalar may be part of a name: none of the kinds `isDisplayText` lists. A noncharacter has an age
+    /// (U+FFFF is from Unicode 1.1), so only its own test refuses it.
     private static func isShown(_ scalar: Unicode.Scalar) -> Bool {
         let properties = scalar.properties
-        guard !properties.isDefaultIgnorableCodePoint, !properties.isNoncharacterCodePoint else { return false }
+        guard let age = properties.age, (age.major, age.minor) <= (newestUnicode.major, newestUnicode.minor),
+              !properties.isDefaultIgnorableCodePoint, !properties.isNoncharacterCodePoint
+        else { return false }
         switch properties.generalCategory {
-        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned: return false
+        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate: return false
         default: return true
         }
     }
