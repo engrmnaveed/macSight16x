@@ -17,7 +17,7 @@ extension PlainSampler {
 
     func readSockets(_ list: ProcessList, sockets: [ProcessKey: SocketsReading], table _: ProcessTableState) -> Read {
         var read = Read()
-        let holders = Set(open.keys.map(\.process))
+        let holders = mayHold.values.reduce(into: Set(open.keys.map(\.process))) { $0.formUnion($1) }
         for reading in Self.firstReadings(list) {
             guard case let .success(facts) = reading.facts, facts.key.pid == reading.pid,
                   !readAfterExit.contains(facts.key)
@@ -58,6 +58,45 @@ extension PlainSampler {
         return false
     }
 
+    /// Whether the look could not say whether the process holds a socket: not read whole, and not gone.
+    static func unread(_ process: ProcessKey, _ read: Read, _ list: ProcessList) -> Bool {
+        connected(process, read) == nil && !isGone(process, read, list)
+    }
+
+    /// The reported connections after a look: kept, handed on, kept for a holder that could not be read, or ended.
+    mutating func carryOpen(
+        _ read: Read,
+        _ list: ProcessList,
+        at moment: Date
+    ) -> (open: [Open: ObservedConnection], events: [ConnectionEvent]) {
+        let earliest = { (keys: [ProcessKey]) in
+            keys.min { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }
+        }
+        var stillOpen: [Open: ObservedConnection] = [:]
+        var events: [ConnectionEvent] = []
+        for (key, record) in open {
+            let readHolding = read.whole.keys.filter { Self.connected($0, read)?.contains(key.socket) == true }
+            let unreadHolders = (mayHold[key.socket] ?? []).filter { Self.unread($0, read, list) }
+            var kept = record
+            kept.lastSeen = moment
+            if readHolding.contains(key.process) {
+                stillOpen[key] = kept
+            } else if Self.unread(key.process, read, list) {
+                stillOpen[key] = record
+            } else if let holder = earliest(readHolding) {
+                // Held by another holder: the one that started first.
+                stillOpen[Open(process: holder, socket: key.socket)] = kept
+            } else if let holder = earliest(Array(unreadHolders)) {
+                // A process known to hold it could not be read: the look cannot tell it ended.
+                stillOpen[Open(process: holder, socket: key.socket)] = record
+                keptForUnreadHolder += 1
+            } else {
+                events.append(.ended(Self.ended(record, at: moment)))
+            }
+        }
+        return (stillOpen, events)
+    }
+
     mutating func connections(
         _ list: ProcessList,
         sockets: [ProcessKey: SocketsReading],
@@ -66,26 +105,7 @@ extension PlainSampler {
     ) -> (events: [ConnectionEvent], read: Read) {
         let read = readSockets(list, sockets: sockets, table: table)
         let room = max(0, limit - open.count)
-        var events: [ConnectionEvent] = []
-        var stillOpen: [Open: ObservedConnection] = [:]
-        for (key, record) in open {
-            let holds = Self.connected(key.process, read)?.contains(key.socket)
-            if holds == nil, !Self.isGone(key.process, read, list) {
-                stillOpen[key] = record
-                continue
-            }
-            // Held still, or by another holder: the one that started first.
-            let holder = holds == true ? key.process : read.whole.keys.filter { process in
-                Self.connected(process, read)?.contains(key.socket) == true
-            }.min { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }
-            if let holder {
-                var kept = record
-                kept.lastSeen = moment
-                stillOpen[Open(process: holder, socket: key.socket)] = kept
-            } else {
-                events.append(.ended(Self.ended(record, at: moment)))
-            }
-        }
+        var (stillOpen, events) = carryOpen(read, list, at: moment)
         var candidates: [WaitingConnection] = []
         var stillWaiting: [Open: WaitingConnection] = [:]
         for (key, waiting) in waitingConnections {
@@ -112,6 +132,10 @@ extension PlainSampler {
                 stillWaiting[key] = candidate
             }
         }
+        mayHold = Dictionary(uniqueKeysWithValues: stillOpen.keys.map { key in
+            let readHolding = read.whole.keys.filter { Self.connected($0, read)?.contains(key.socket) == true }
+            return (key.socket, (mayHold[key.socket] ?? []).filter { Self.unread($0, read, list) }.union(readHolding))
+        })
         open = stillOpen
         waitingConnections = stillWaiting
         return (events, read)

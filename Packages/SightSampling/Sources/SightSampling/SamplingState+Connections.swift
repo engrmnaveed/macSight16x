@@ -33,7 +33,7 @@ extension SamplingState {
             sockets: sockets,
             person: configuration.personUserID,
             readAfterExit: readAfterExit,
-            holders: Set(open.keys.map(\.process))
+            holders: socketHolders.values.reduce(into: Set(open.keys.map(\.process))) { $0.formUnion($1) }
         )
         let room = max(0, configuration.openRecordLimit - open.count)
         var events: [ConnectionEvent] = []
@@ -54,6 +54,12 @@ extension SamplingState {
             nextOpen[key] = OpenConnection(record: record, sequence: sequence)
             events.append(.appeared(record))
         }
+        // Who may hold each open connection's socket now: whoever this look saw holding it, and whoever was known to
+        // hold it and was not read.
+        socketHolders = nextOpen.keys.reduce(into: [:]) { holders, key in
+            let unread = (socketHolders[key.socket] ?? []).filter { census.isUnread($0) }
+            holders[key.socket] = unread.union(census.holders(of: key.socket))
+        }
         open = nextOpen
         waitingConnections = nextWaiting
         return ConnectionLook(events: events, unreadable: census.unreadable, hitCap: census.hitCap)
@@ -65,6 +71,10 @@ extension SamplingState {
     /// When that holder lets go (it is gone, or read whole without the socket) and another process is seen holding the
     /// socket, the connection continues under that holder, the one that started first: it neither ends nor begins
     /// again, and its record keeps the process that opened or accepted it and its first sighting.
+    ///
+    /// A connection ends only when a look could tell: while a process known to hold its socket (seen holding it, and
+    /// not read since) is not read, the connection is kept under it, its record unchanged and ageing. It ends at the
+    /// first look that read every such process and found none holding it.
     private func carryOpen(
         _ census: SocketCensus,
         at moment: Date,
@@ -84,6 +94,11 @@ extension SamplingState {
                     var kept = connection
                     kept.record.lastSeen = moment
                     nextOpen[ConnectionKey(process: holder, socket: key.socket)] = kept
+                    continue
+                }
+                let unread = (socketHolders[key.socket] ?? []).filter { census.isUnread($0) }
+                if let holder = unread.min(by: Self.started) {
+                    nextOpen[ConnectionKey(process: holder, socket: key.socket)] = connection
                     continue
                 }
                 var final = connection.record
@@ -196,6 +211,8 @@ struct SocketCensus {
     private var held: [ProcessKey: Set<SocketIdentity>] = [:]
     /// For each socket read, the holder that started first.
     private var firstHolders: [SocketIdentity: ProcessKey] = [:]
+    /// For each socket read, every process read whole holding it.
+    private var readHolders: [SocketIdentity: Set<ProcessKey>] = [:]
     private var goneAtRead: Set<ProcessKey> = []
     /// The processes the look could not use: the person's whose sockets were refused or not supported, those whose
     /// owner could not be read, and those of another account that hold connections the stream has reported.
@@ -228,6 +245,7 @@ struct SocketCensus {
         }
         for (process, sockets) in held {
             for socket in sockets {
+                readHolders[socket, default: []].insert(process)
                 if let other = firstHolders[socket], SamplingState.started(other, before: process) {
                     continue
                 }
@@ -239,6 +257,19 @@ struct SocketCensus {
     /// The process seen holding a socket that started first, if the look saw any.
     func holder(of socket: SocketIdentity) -> ProcessKey? {
         firstHolders[socket]
+    }
+
+    /// Every process the look read whole holding a socket.
+    func holders(of socket: SocketIdentity) -> Set<ProcessKey> {
+        readHolders[socket] ?? []
+    }
+
+    /// Whether the look could not say whether the process holds a socket: not read whole, and not gone.
+    func isUnread(_ process: ProcessKey) -> Bool {
+        if case .unread = status(of: process) {
+            return true
+        }
+        return false
     }
 
     /// Notes what the look read of one of the person's processes' sockets.

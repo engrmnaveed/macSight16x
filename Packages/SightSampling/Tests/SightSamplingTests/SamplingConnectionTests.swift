@@ -210,6 +210,43 @@ struct SamplingConnectionTests {
         #expect(again.violations.isEmpty)
     }
 
+    @Test func `a connection ends only when a look could tell: not while a holder seen with it is unread`() {
+        // The second check's case: the reporting holder closes its copy while the other holder, seen holding the
+        // socket the look before, is refused. The connection is kept, its record unchanged and ageing, and ends at
+        // the look that reads the other holder without it.
+        var run = Run()
+        let shared = Fixture.connected(7)
+        run.look(0, Self.look([Self.agent: .complete([shared]), Self.helper: .complete([shared])]))
+        let refused = run.look(5, Self.look([Self.agent: .complete([]), Self.helper: .failed(.refused)]))
+        #expect(refused.connectionEvents.isEmpty)
+        #expect(run.state.openConnections.first?.lastSeen == Fixture.at(0))
+        // Still unread: still kept, even with the reporting holder gone.
+        let stillRefused = run.look(10, Self.look([Self.helper: .failed(.refused)], processes: [Self.processes()[1]]))
+        #expect(stillRefused.connectionEvents.isEmpty)
+        let read = run.look(15, Self.look([Self.helper: .complete([])], processes: [Self.processes()[1]]))
+        #expect(read.connectionEvents.map(\.summary) == ["ended 10"])
+        guard case let .ended(record) = read.connectionEvents.first else { return }
+        #expect(record.process == .known(Self.agent))
+        #expect(record.lastSeen == Fixture.at(0))
+        #expect(record.end == ConnectionEnd(time: Fixture.at(15), isExact: false))
+        #expect(run.violations.isEmpty)
+    }
+
+    @Test func `a holder cut at a cap or not reached keeps a connection the same way`() {
+        var run = Run()
+        let shared = Fixture.connected(7)
+        run.look(0, Self.look([Self.agent: .complete([shared]), Self.helper: .complete([shared])]))
+        let capped = run.look(5, Self.look([Self.agent: .complete([]), Self.helper: .stoppedAtCap([])]))
+        #expect(capped.connectionEvents.isEmpty)
+        // Each look after one that did not read everything says so with a gap, and nothing ends.
+        let notReached = run.look(10, Self.look([Self.agent: .complete([]), Self.helper: .notRead]))
+        #expect(notReached.connectionEvents.map(\.summary) == ["gap fellBehind"])
+        let read = run.look(15, Self.look([Self.agent: .complete([]), Self.helper: .complete([shared])]))
+        #expect(read.connectionEvents.map(\.summary) == ["gap fellBehind"])
+        #expect(run.state.openConnections.first?.lastSeen == Fixture.at(15))
+        #expect(run.violations.isEmpty)
+    }
+
     @Test func `a holder that cannot be read keeps the socket: another holder does not report it again`() {
         var run = Run()
         let shared = Fixture.connected(7)
