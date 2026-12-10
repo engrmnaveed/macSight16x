@@ -141,6 +141,48 @@ struct LookSchedulerTests {
         #expect(Self.look(&scheduler, at: 40).causes.isEmpty)
     }
 
+    // MARK: - A change of attention never erases lateness (the review's finding 1)
+
+    @Test func `asleep, attention set on waking, a look a millisecond later: the lost span is still a gap`() {
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        scheduler.setConnectionAttention(Self.watched, at: Self.at(3600))
+        #expect(scheduler.nextDue() == Self.at(3600))
+        #expect(Self.look(&scheduler, at: 3600.001).causes == .wokeLate)
+    }
+
+    @Test func `a look that overran, with focus changed at its end: the lost slots are still a gap`() {
+        var scheduler = LookScheduler()
+        _ = scheduler.beginLook(at: .zero)
+        scheduler.endLook(at: Self.at(12))
+        scheduler.setProcessAttention(Attention(isWatched: false, focus: [Fixture.key(7)]), at: Self.at(12))
+        #expect(scheduler.nextDue() == Self.at(15))
+        #expect(Self.look(&scheduler, at: 15).causes == .overran)
+    }
+
+    @Test func `a change made while a look overruns its slot notes the overrun`() {
+        var scheduler = LookScheduler()
+        _ = scheduler.beginLook(at: .zero)
+        scheduler.setConnectionAttention(Attention(isWatched: false, focus: [Fixture.key(7)]), at: Self.at(11))
+        scheduler.endLook(at: Self.at(11.5))
+        #expect(scheduler.nextDue() == Self.at(15))
+        #expect(Self.look(&scheduler, at: 15).causes == .overran)
+    }
+
+    @Test func `a change made before the slot is due reschedules, faster or slower, and costs no gap`() {
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        scheduler.setConnectionAttention(Self.watched, at: Self.at(4))
+        #expect(Self.look(&scheduler, at: 4).causes.isEmpty)
+        scheduler.setConnectionAttention(.background, at: Self.at(4.5))
+        #expect(scheduler.nextDue() == Self.at(5))
+        #expect(Self.look(&scheduler, at: 5).causes.isEmpty)
+        scheduler.setConnectionAttention(Self.watched, at: Self.at(5.2))
+        scheduler.setConnectionAttention(.background, at: Self.at(5.4))
+        #expect(scheduler.nextDue() == Self.at(10))
+        #expect(Self.look(&scheduler, at: 10).causes.isEmpty)
+    }
+
     @Test func `the interval is one second watched and five otherwise`() {
         #expect(LookScheduler.interval(for: Self.watched) == .seconds(1))
         #expect(LookScheduler.interval(for: .background) == .seconds(5))

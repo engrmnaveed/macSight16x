@@ -8,7 +8,9 @@ import SightCore
 /// a clock. Looks fall on a grid of slots, whole multiples of the interval from the start: every five seconds, or
 /// every second while either seam is watched. A change of attention takes effect from the next look, never in the
 /// middle of one, and so does the interval: the next look is the first slot of the new interval after the last
-/// look's slot and not before the change, so from five seconds to one it comes within a second. The scheduler never
+/// look's slot and not before the change, so from five seconds to one it comes within a second. A change never erases
+/// lateness: one that comes after the slot that was due before it, and that slot's tolerance, have passed notes then
+/// why that slot was lost, and the next look reports it. The scheduler never
 /// looks several times to catch up: a look that overran, or a wakeup that came late, moves the next look to the
 /// grid's next slot, and the look that follows says why the span before it was lost (`GapRules`).
 public struct LookScheduler: Sendable, Equatable {
@@ -43,6 +45,8 @@ public struct LookScheduler: Sendable, Equatable {
     /// The time of a change the next look must not come before: a change of attention, or turning on again.
     private var notBefore: Duration?
     private var wasSwitchedOff = false
+    /// Why a slot was lost before a change of attention moved the schedule: reported by the next look.
+    private var lostBeforeChange: SpanCauses = []
 
     /// Makes a scheduler for a provider that has just started: its first look is due at once.
     public init() {}
@@ -57,14 +61,17 @@ public struct LookScheduler: Sendable, Equatable {
         Self.interval(for: attentionInForce)
     }
 
-    /// Notes what the connection seam asks for now. It takes effect from the next look.
+    /// Notes what the connection seam asks for now. It takes effect from the next look; a slot already lost stays
+    /// lost.
     public mutating func setConnectionAttention(_ attention: Attention, at now: Duration) {
+        noteLateness(at: now)
         connectionAttention = attention
         notBefore = now
     }
 
-    /// Notes what the process seam asks for now. It takes effect from the next look.
+    /// Notes what the process seam asks for now. It takes effect from the next look; a slot already lost stays lost.
     public mutating func setProcessAttention(_ attention: Attention, at now: Duration) {
+        noteLateness(at: now)
         processAttention = attention
         notBefore = now
     }
@@ -97,6 +104,8 @@ public struct LookScheduler: Sendable, Equatable {
         if lastSlot != nil {
             causes = GapRules.lateness(slot: slot, began: now, previousEnded: lastEnded, tolerance: tolerance)
         }
+        causes.formUnion(lostBeforeChange)
+        lostBeforeChange = []
         if wasSwitchedOff || isSwitchedOff {
             causes.insert(.switchedOff)
         }
@@ -127,6 +136,23 @@ public struct LookScheduler: Sendable, Equatable {
 }
 
 private extension LookScheduler {
+    /// Before a change of attention moves the schedule, notes whether the slot due until then was already lost: its
+    /// tolerance has passed with no look. Lost because a look was still running, or because the provider did not get
+    /// to run. Nothing is noted before the first look or while the provider is turned off.
+    mutating func noteLateness(at now: Duration) {
+        guard lastSlot != nil, !isSwitchedOff, !wasSwitchedOff else { return }
+        let slot = scheduledSlot
+        let tolerance = GapRules.wakeTolerance(for: Self.interval(for: requestedAttention))
+        guard now > slot + tolerance else { return }
+        if isLooking {
+            lostBeforeChange.insert(.overran)
+        } else {
+            lostBeforeChange.formUnion(
+                GapRules.lateness(slot: slot, began: now, previousEnded: lastEnded, tolerance: tolerance)
+            )
+        }
+    }
+
     /// The slot the next look belongs to: the first slot of the interval asked for after the last look's slot, and
     /// not before a change still to take effect. The first look's slot is the start.
     var scheduledSlot: Duration {
