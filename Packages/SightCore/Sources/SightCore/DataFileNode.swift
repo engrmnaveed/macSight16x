@@ -5,7 +5,8 @@
 ///
 /// Its text is the file's, and untrusted. The reader of a kind of file checks each string against a rule, or puts it
 /// in an `ObservedString`, before it goes anywhere else. Printing or interpolating a value gives a fixed placeholder,
-/// never the text. A value is never deeper than the `DataFileLimits.depth` it was read with.
+/// never the text. A value is never deeper than the `DataFileLimits.depth` it was read with, which is never more than
+/// `DataFileLimits.maximumDepth`.
 public enum DataFileNode: Sendable, Equatable {
     /// An object's members, in the order the file gives them. No two have the same key, compared byte for byte.
     case object([DataFileMember])
