@@ -76,15 +76,19 @@ public enum VitalsMapping {
             case .unknown(.notReported):
                 return .notReadYet
             case let .known(value):
-                guard series.isRecent(current, at: now), let level = state(value, as: MemoryPressure.self) else {
-                    return .noReading
-                }
-                switch level {
-                case .normal: return .normal
-                case .warning: return .elevated
-                case .critical: return .high
-                }
+                guard series.isRecent(current, at: now) else { return .noReading }
+                return pressure(value)
             }
+        }
+    }
+
+    /// Pressure in the views' words from its reading: one of the three levels, or no reading.
+    private static func pressure(_ value: Double) -> MemoryPressureState {
+        switch state(value, as: MemoryPressure.self) {
+        case .normal: .normal
+        case .warning: .elevated
+        case .critical: .high
+        case nil: .noReading
         }
     }
 

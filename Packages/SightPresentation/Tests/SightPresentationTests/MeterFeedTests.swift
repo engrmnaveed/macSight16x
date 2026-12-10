@@ -14,8 +14,16 @@ import Testing
 struct MeterFeedTests {
     typealias Fix = Meter
 
-    /// A feed over a scripted provider with the calm sample read at `Fix.start`, its counting display, and its clock.
-    static func calmFeed() async -> (MeterFeed<CountingDisplay>, CountingDisplay, ScriptedProvider, TestNow) {
+    /// A feed over a scripted provider, with its counting display and its clock.
+    struct CalmFeed {
+        let feed: MeterFeed<CountingDisplay>
+        let display: CountingDisplay
+        let provider: ScriptedProvider
+        let clock: TestNow
+    }
+
+    /// A feed over a scripted provider with the calm sample read at `Fix.start`.
+    static func calmFeed() async -> CalmFeed {
         let provider = ScriptedProvider()
         await provider.record(MeterSample.cpu(0.23, at: Fix.start))
         await provider.record(MeterSample.memory(0.61, pressure: .normal, at: Fix.start))
@@ -24,11 +32,13 @@ struct MeterFeedTests {
         let display = CountingDisplay()
         let presenter = MeterPresenter(display: display, isDemo: false, increasedContrast: false)
         let feed = MeterFeed(provider: provider, now: clock.closure, presenter: presenter)
-        return (feed, display, provider, clock)
+        return CalmFeed(feed: feed, display: display, provider: provider, clock: clock)
     }
 
     @Test func `the first picture is worked out when the feed begins`() async {
-        let (feed, display, _, _) = await Self.calmFeed()
+        let calm = await Self.calmFeed()
+        let feed = calm.feed
+        let display = calm.display
         _ = await feed.begin()
         #expect(feed.picturesWorkedOut == 1)
         #expect(display.shown.map(\.image.picture) == [MeterPicture(cpu: 1, memory: 2, network: 2, agents: 0)])
@@ -36,7 +46,11 @@ struct MeterFeedTests {
 
     /// Each row changes at the wakeup, so a picture per source would touch the item three times.
     @Test func `a wakeup in which every row changes is one picture and one assignment`() async {
-        let (feed, display, provider, clock) = await Self.calmFeed()
+        let calm = await Self.calmFeed()
+        let feed = calm.feed
+        let display = calm.display
+        let provider = calm.provider
+        let clock = calm.clock
         _ = await feed.begin()
         let second = Fix.at(1)
         let updates = await [
@@ -54,7 +68,9 @@ struct MeterFeedTests {
     }
 
     @Test func `updates of other sources work nothing out`() async {
-        let (feed, display, _, _) = await Self.calmFeed()
+        let calm = await Self.calmFeed()
+        let feed = calm.feed
+        let display = calm.display
         _ = await feed.begin()
         await feed.take(.sampled(MetricSample(source: "disk.io", time: Fix.at(1), readings: [:])))
         await feed.take(.factsChanged(MeterSources.network))
@@ -63,7 +79,9 @@ struct MeterFeedTests {
     }
 
     @Test func `the sampler is told to read the meter's sources every second while the meter can be seen`() async {
-        let (feed, _, provider, _) = await Self.calmFeed()
+        let calm = await Self.calmFeed()
+        let feed = calm.feed
+        let provider = calm.provider
         _ = await feed.begin()
         feed.setVisibility(MeterVisibility(screensAreAwake: false))
         await feed.applyAttention()
@@ -76,7 +94,9 @@ struct MeterFeedTests {
     }
 
     @Test func `the same visibility again tells the sampler nothing`() async {
-        let (feed, _, provider, _) = await Self.calmFeed()
+        let calm = await Self.calmFeed()
+        let feed = calm.feed
+        let provider = calm.provider
         _ = await feed.begin()
         feed.setVisibility(MeterVisibility())
         await feed.applyAttention()
@@ -86,7 +106,11 @@ struct MeterFeedTests {
     /// Spike S5 §6.7: while nobody can see the meter, the item is left alone; once it can be seen, it shows what the
     /// readings say now.
     @Test func `the item is left alone while the screens sleep, and shown when they wake`() async {
-        let (feed, display, provider, clock) = await Self.calmFeed()
+        let calm = await Self.calmFeed()
+        let feed = calm.feed
+        let display = calm.display
+        let provider = calm.provider
+        let clock = calm.clock
         _ = await feed.begin()
         feed.setVisibility(MeterVisibility(screensAreAwake: false))
         await feed.applyAttention()
