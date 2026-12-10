@@ -9,8 +9,8 @@ public extension ConnectionActivity {
         /// (actors-and-agents §2).
         case subjectItself
 
-        /// A program the subject ran made it, named as observed. Copy guide §2: a tool's name starts at 4×, and the
-        /// helper form of a sentence names it at 1× (the lead's ruling L2). It is marked against the reserved names
+        /// A program the subject ran made it, named as observed. A tool's name starts at 4× (copy guide §2), but the
+        /// helper form of a sentence names it at 1× (§3, Through a helper). It is marked against the reserved names
         /// when a sentence is built.
         case named(ObservedString)
 

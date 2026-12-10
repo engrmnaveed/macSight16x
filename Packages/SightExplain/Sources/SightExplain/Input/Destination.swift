@@ -5,14 +5,14 @@ import SightPolicy
 /// Where a connection went, as a sentence may name it.
 ///
 /// An actor and a destination are separate types, so a host cannot be passed where an actor goes. A destination holds
-/// no `SentenceName`, which is made only when a sentence is built. How it reads follows the copy guide's one rule (§2,
-/// and the lead's ruling L1 on M2-10): a recognized service reads as the service, an unrecognized host with a name
-/// tied to its address reads as the host, and anything else reads as "an address Sight doesn't recognize" with the
-/// address.
+/// no `SentenceName`, which is made only when a sentence is built. How it reads follows the copy guide (§2): a
+/// recognized service reads as the service, an unrecognized host with a name tied to its address reads as the host, and
+/// anything else reads as "an address Sight doesn't recognize" with the address.
 ///
 /// A name the connecting program supplied (a TLS server name, a DNS answer, by `NameBinding`) is never the
-/// destination's name, in any class of line (ruling L7). It is carried apart as `claim`, which the type system keeps
-/// out of `naming`: `Naming` takes a name only as a `BoundName`, which refuses a claimed source.
+/// destination's name, in any class of line: a program can name any service it likes (policy-engine §3.1). It is
+/// carried apart as `claim`, which the type system keeps out of `naming`: `Naming` takes a name only as a `BoundName`,
+/// which refuses a claimed source.
 ///
 /// It is not `Codable`: a destination is made again from each ticket's own records and is neither stored nor sent.
 public struct Destination: Sendable, Equatable {

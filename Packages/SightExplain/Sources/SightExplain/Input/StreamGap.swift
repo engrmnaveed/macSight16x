@@ -2,7 +2,7 @@
 
 import SightCore
 
-/// A stretch of time in which a stream could not observe, and which stream it was (plan for M2-10, part 5).
+/// A stretch of time in which a stream could not observe, and which stream it was.
 ///
 /// Records may have been missed between its two times, so nothing that was quiet then is said to have been: a line that
 /// would say "nothing new" says so only when no gap lies since. It is not `Codable`: it is made again from the

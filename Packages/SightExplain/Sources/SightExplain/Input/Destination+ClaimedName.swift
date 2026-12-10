@@ -6,7 +6,7 @@ import SightPolicy
 
 public extension Destination {
     /// A host name the connecting program supplied, which nothing ties to the address. A sentence never states it as
-    /// where the connection went (ruling L7); from 4× it may show it as what the connection says.
+    /// where the connection went (policy-engine §3.1); from 4× it may show it as what the connection says.
     struct ClaimedName: Sendable, Equatable {
         /// The host name. Untrusted text that passed the one host-name rule.
         public let host: HostName
