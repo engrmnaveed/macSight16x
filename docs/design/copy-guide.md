@@ -41,6 +41,8 @@ This guide holds the patterns, the vocabulary and the strings that recur. The ar
 
 Kinds of actor are always called **app**, **agent**, **bot** and **system**. Do not introduce "process", "service" (for local things), "daemon" or "client" as labels.
 
+Two entries in the list of agents for one product, such as an agent and its helper, have names a person can tell apart: "Example Agent" and "Example Agent helper" (`../engineering/actors-and-agents.md` §3: no two entries share a name).
+
 ## 3. Sentence patterns
 
 | Event | Pattern | Example |
@@ -87,9 +89,11 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 
 **Modes:**
 
-- **Watch** — Sight watches and learns. Nothing is stopped.
+- **Watch** — Sight watches and learns. Nothing is stopped unless you pause it or set a rule.
 - **Guard** — Agents stay within their scopes. Anything unusual is noted or held.
 - **Lockdown** — Only what scopes allow gets through. Everything else is stopped.
+
+The Watch line is the owner's (`../decisions.md` #51): a pause and the person's own Stop rules work in Watch, and Watch never holds. Lockdown stops agents, bots and any actor the person has given a scope, and lets other apps and macOS through (#51), so its line says more than Lockdown does, and needs new words before a screen shows it.
 
 **The hold choices** each state their consequence under the label (C1):
 
@@ -122,7 +126,7 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 - **Sees use**: Sight can see when the permission is used. (B12, B18)
 - **Grant only**: Sight can see that the app holds the permission, not when it is used. (B12, B18) In the Last used column such a permission reads "Not visible" (B12); in B18's Granted row it reads "use is not visible to Sight".
 
-**Signal strength.** In the inspector's Decision section the signals are listed under "Signals, strongest first", each with its strength as a word: **Strong**, **Medium** or **Light** (P13). Never a number: numbers read as a threat score (decision #6b in `../decisions.md`).
+**Signal strength.** In the inspector's Decision section the signals are listed under "Signals, strongest first", each with its strength as a word: **Strong**, **Medium** or **Light** (P13). Never a number: numbers read as a threat score (decision #6b in `../decisions.md`). Strong is a signal of 4 points or more, Medium 2 or 3, Light 1 (#50); the points are never shown.
 
 **An agent's tools at 4×:** "Tools it ran and what each one contacted" and "Connected tools (MCP servers)" (B8). The resources heading at 1× is "Claude Code and the tools it ran" (B7). In top-users tables, an agent's process count reads "4 it ran" (B17).
 
@@ -134,7 +138,9 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 - Option: "Also freeze their programs", with "Pausing stops their network and leaves their programs running. Freezing stops the programs too, until you resume." (C4)
 - A possible agent: "Not paused. Sight pauses it once you say it is an agent." (C4)
 
-**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files, mostly for Safari. Opens grouped by owner." (X5; decision #6c). A service whose owner is unknown shows "Owner not known" (B9).
+**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Documentation, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files, mostly for Safari. Opens grouped by owner." (X5; decision #6c). Documentation is the ninth, added for the Coding agent preset, which names it (decision #50); the frames do not draw it yet, for design. A service whose owner is unknown shows "Owner not known" (B9).
+
+**This Mac only** is a class of address, not a category: it comes from the address alone, never from a name, so a connection to loopback reads "This Mac only" whatever name it carries (`../engineering/destinations.md` §4, decision #56).
 
 **"What is this?" examples:**
 
@@ -144,11 +150,29 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 - *Held* — Sight paused this connection before any data left. It's waiting for your decision.
 - *Scope* — The list of services an agent may reach. Anything outside it is noted, held or stopped, depending on your settings.
 - *Encrypted* — Sight shows who is talking and how much, not what is said.
-- *Name hidden* — This connection hides the name of the site it's going to. Sight can only show the address.
+- *Name hidden* — Sight couldn't see which site this connection goes to. It can only show the address.
 - *Not visible* — macOS gives no signal when this permission is used. Sight can show that the app has it, not what the app does with it.
 - *Through Terminal* — Programs started from an app share its permissions. Anything you run in Terminal can do what Terminal is allowed to do.
 - *Agent* — A program that carries out tasks on its own once you've asked, including running other tools.
 - *Bot* — An agent that keeps running without you, often for days.
+
+**Why a name is hidden** (NET-7; for the second part of M2-08, `../decisions.md` #61, accepted as proposals the owner may object to). The first reason that applies is given, in one line, and never carries text from the connection.
+
+| Reason | When | Line |
+|---|---|---|
+| Encrypted Client Hello | The connection offers Encrypted Client Hello and sends no server name | It uses Encrypted Client Hello, which hides the site's name. |
+| A name Sight can't read | The server name breaks the name rule | It named the site in a form Sight can't read. |
+| Not a standard start | The first message is a ClientHello that breaks its format | Its encrypted connection didn't start in the standard way, so Sight read no name. |
+| Too large | The first message is longer than Sight reads | Its encrypted connection started with more than Sight reads, so Sight read no name. |
+| Address only | It connected to an address and named no site, and no lookup named the address | It connected to an address and didn't name the site. |
+| Not encryption Sight can read | It does not start with TLS: unencrypted, encryption that starts later, or a proxy | It doesn't start with encryption Sight can read. It may be unencrypted, start encryption later, or go through a proxy. |
+| Maybe QUIC | UDP to port 443 | It may use QUIC, which Sight can't read names from yet. |
+| Closed first | It closed before sending anything | It closed before sending anything. |
+| Start not seen | Sight did not see its first bytes | Sight didn't see this connection start, so it read no name. |
+| No lookup seen | None of the above, and lookups are visible | Sight saw no lookup for this address. It may have been encrypted, or made before Sight started. |
+| Lookups not visible | The same, where lookups cannot be seen | Sight can't see lookups on this Mac, so it has no name for this address. |
+
+Not hidden, and said otherwise: a connection still waiting for its first bytes reads "Not named yet."; where names are not covered at all, "Names are not available until network visibility is turned on."; a name sent beside Encrypted Client Hello is shown with "It sent this name with Encrypted Client Hello, so it may stand in for the real one." Words about Encrypted Client Hello always say "may". Under "Name from" (B5, B10), a name the connection itself carried reads "Connection", beside "DNS answer" and "TLS server name".
 
 **Empty and unavailable states:**
 
@@ -187,6 +211,7 @@ A name read from the system (a volume, an interface, later a process) is shown w
 | A7e, while charging | "Until full", where discharging reads "Time left" (A7e) |
 | A7c, the public address | "Hidden until you ask" and "Show" (A7c); if the lookup fails, "Lookup failed" with "Try again" |
 | In Glance | "Back" (Command-[) returns from a dropdown to Glance; "Open System" opens the System section, once it exists (M1-13) |
+| Energy, in A7e and System's top users | "Power", in watts. Never "Energy impact", Activity Monitor's own score, which has no unit and no documented formula (`../decisions.md` #58) |
 
 VoiceOver reads each of these as one element, its label and then its value, in these words (A7; examples from the sample data). A value that is not read yet, unavailable, without a reading or cannot be right reads as in "A vital without a value" above.
 
@@ -243,7 +268,19 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | System (F7) | Unavailable | This Mac doesn't report fan speed. Temperatures still work. · Protection is off, so top users are listed by app, not by agent. · Turn on · Top users by app |
 | System (F7) | Offline | This Mac is offline. Vitals keep running. · No connection since 10:01 |
 
-**Demo mode.** When the app is started on the sample data of section 8, it says so wherever a person could take the data for their own. The first line of the menu bar item's menu: "Demo mode: sample data, not this Mac". VoiceOver reads the menu bar item as "16x Sight, demo mode".
+**Demo mode.** When the app is started on the sample data of section 8, it says so wherever a person could take the data for their own. The first line of the menu bar item's menu: "Demo mode: sample data, not this Mac". The main window's subtitle reads the same (M1-13, `../decisions.md` #57). VoiceOver reads the menu bar item as "16x Sight, demo mode".
+
+**The menu bar item and the main window** (M1-10, M1-13; `../decisions.md` #48, #57; `../engineering/views.md` §6.3 and §7):
+
+| Where | Words |
+|---|---|
+| The item's menu | The demo mode line above (in demo mode only), then "Open 16x Sight", which opens the main window, then "Quit 16x Sight" |
+| The item, for VoiceOver | "16x Sight, vitals only" (A5), or "16x Sight, demo mode"; its two actions, "Show menu" and "Quit 16x Sight". The meter's rows are not read aloud yet |
+| Glance's footer | "Open 16x Sight" |
+| The window's sidebar | Named "Sections"; each row reads its section's name ("System, selected") |
+| The depth dial | Named "Depth"; its segments "Glance", "Detail" and "Inspect", with artboard 00's help tags: "Glance. Sentences.", "Detail. Rows.", "Inspect. The instrument." |
+| The range control | "1 h", "24 h", "7 d", "30 d"; read "1 hour", "24 hours", "7 days", "30 days"; named "Range for every chart" |
+| The back button | "Back to System", read the same; it answers Command-[ |
 
 ## 6. Notifications
 
