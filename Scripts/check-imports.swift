@@ -22,7 +22,8 @@
 // code, with its comments taken out, imports no module but Foundation and the Sight modules §3 allows it. First that
 // rule runs on Scripts/fixtures/sampling-imports-violations.swift, a file of deliberate mistakes that is never built,
 // and fails unless it refuses exactly the lines marked there (`SamplingCheck`). It also fails if the folder the rule
-// names does not exist or holds no Swift file, and proves that on a folder that does not exist.
+// names does not exist or holds no Swift file, and proves that on a folder that does not exist and on one that holds
+// no Swift file (Scripts/fixtures/sampling-imports-no-swift).
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -752,6 +753,8 @@ enum SamplingCheck {
     static let fixture = "Scripts/fixtures/sampling-imports-violations.swift"
     /// A folder that must not exist: the rule pointed at it must fail, not pass having scanned nothing.
     static let missingFixture = "Scripts/fixtures/sampling-imports-no-such-folder"
+    /// A folder that exists and holds no Swift file: the rule pointed at it must fail too.
+    static let noSwiftFixture = "Scripts/fixtures/sampling-imports-no-swift"
     static let allowedImports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore"]
     /// How the fixture marks a line the rule must refuse.
     static let mark = "// expect: refused"
@@ -794,7 +797,7 @@ enum SamplingCheck {
         return nil
     }
 
-    /// Checks that the rule fails on a folder that does not exist.
+    /// Checks that the rule fails on a folder that does not exist, and on one that exists and holds no Swift file.
     static func missingFolderSelfTest(root: URL) -> [Violation] {
         guard !FileManager.default.fileExists(atPath: root.appending(path: missingFixture).path) else {
             return [Violation(
@@ -806,6 +809,22 @@ enum SamplingCheck {
             return [Violation(
                 location: missingFixture,
                 message: "the SightSampling rule passed on a folder that does not exist"
+            )]
+        }
+        var isFolder: ObjCBool = false
+        let noSwift = root.appending(path: noSwiftFixture)
+        guard FileManager.default.fileExists(atPath: noSwift.path, isDirectory: &isFolder), isFolder.boolValue,
+              !((try? FileManager.default.contentsOfDirectory(atPath: noSwift.path)) ?? []).isEmpty
+        else {
+            return [Violation(
+                location: noSwiftFixture,
+                message: "this folder must exist and hold a file that is not Swift: the check uses it"
+            )]
+        }
+        guard missingFolder(noSwiftFixture, root: root) != nil else {
+            return [Violation(
+                location: noSwiftFixture,
+                message: "the SightSampling rule passed on a folder that holds no Swift file"
             )]
         }
         return []
