@@ -273,6 +273,22 @@ enum FaultCases {
             .repeatedName
         ),
         FaultCase(
+            "one name with an accent written as one character and as a letter and a combining mark",
+            File.file(agents: [
+                File.entry(name: "Caf\u{E9} Agent"),
+                File.entry(key: "other-agent", name: "Cafe\u{301} Agent", match: [File.signature(id: "com.example.b")]),
+            ]),
+            .repeatedName
+        ),
+        FaultCase(
+            "one name with the letter K and with the Kelvin sign",
+            File.file(agents: [
+                File.entry(name: "Kit Agent"),
+                File.entry(key: "other-agent", name: "\u{212A}it Agent", match: [File.signature(id: "com.example.b")]),
+            ]),
+            .repeatedName
+        ),
+        FaultCase(
             "one model host twice",
             withEntry(File.entry(modelHosts: ["api.agent.example", "api.agent.example"])),
             .repeatedHost
@@ -314,11 +330,15 @@ struct RegistryRefusalTests {
         #expect(File.refusal(withEntry(File.entry(name: .string(name), vendor: .string(name)))) == nil)
     }
 
-    @Test func `names compared byte for byte: one that differs in letter case or in a space is another name`() {
+    /// Names are compared under canonical equivalence only: a name in other letter case, with another space, or with
+    /// a compatibility form such as the "fi" ligature is another name.
+    @Test func `a name that differs in letter case, in a space or in a compatibility form is another name`() {
         let file = File.file(agents: [
             File.entry(name: "Example Agent"),
             File.entry(key: "second", name: "example agent", match: [File.signature(id: "com.example.second")]),
             File.entry(key: "third", name: "Example  Agent", match: [File.signature(id: "com.example.third")]),
+            File.entry(key: "fourth", name: "file Agent", match: [File.signature(id: "com.example.fourth")]),
+            File.entry(key: "fifth", name: "\u{FB01}le Agent", match: [File.signature(id: "com.example.fifth")]),
         ])
 
         #expect(File.refusal(file) == nil)

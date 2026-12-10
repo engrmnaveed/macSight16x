@@ -91,12 +91,14 @@ extension AgentRegistry {
         guard list.count <= RegistryLimits.entries else { throw .tooManyEntries }
         var entries: [RegistryEntry] = []
         var keys: Set<[UInt8]> = []
-        var names: Set<[UInt8]> = []
+        // Names are shown, so two that a person sees as one are one: Swift's own `String` equality, which calls
+        // canonically equivalent text equal, is the right test here and only here. Keys and rules stay byte for byte.
+        var names: Set<String> = []
         var index = RegistryIndex()
         for node in list {
             let entry = try entry(node)
             guard keys.insert(Array(entry.key.rawValue.utf8)).inserted else { throw .repeatedKey }
-            guard names.insert(Array(entry.name.untrusted.utf8)).inserted else { throw .repeatedName }
+            guard names.insert(entry.name.untrusted).inserted else { throw .repeatedName }
             try index.add(entry.rules)
             entries.append(entry)
         }
