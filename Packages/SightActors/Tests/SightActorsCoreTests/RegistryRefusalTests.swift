@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import Testing
+
+/// A file with one thing wrong, and the refusal it must get.
+struct FaultCase: Sendable, CustomTestStringConvertible {
+    var name: String
+    var file: JSONValue
+    var refusal: RegistryRefusal
+
+    init(_ name: String, _ file: JSONValue, _ refusal: RegistryRefusal) {
+        self.name = name
+        self.file = file
+        self.refusal = refusal
+    }
+
+    var testDescription: String {
+        name
+    }
+}
+
+/// A file whose one entry is this.
+func withEntry(_ entry: JSONValue) -> JSONValue {
+    File.file(agents: [entry])
+}
+
+/// A file whose one entry has this one rule.
+func withRule(_ rule: JSONValue) -> JSONValue {
+    File.file(agents: [File.entry(match: [rule])])
+}
+
+enum FaultCases {
+    static let schema: [FaultCase] = [
+        FaultCase("a newer schema", File.file(schema: 2), .newerSchema),
+        FaultCase("a newer schema with unknown fields", File.file(schema: 2).with([("extra", 1)]), .newerSchema),
+        FaultCase("a newer schema with a placeholder", File.file(schema: 2, kind: "VERIFY"), .newerSchema),
+        FaultCase("schema 0", File.file(schema: 0), .unsupportedSchema),
+        FaultCase("a negative schema", File.file(schema: .number("-1")), .unsupportedSchema),
+        FaultCase("a schema with a fraction", File.file(schema: .number("1.0")), .unsupportedSchema),
+        FaultCase("a schema with an exponent", File.file(schema: .number("1e0")), .unsupportedSchema),
+        FaultCase("a schema as text", File.file(schema: "1"), .wrongType),
+        FaultCase("no schema", File.file().with(without: ["schema"]), .missingField),
+        FaultCase("a file of another kind", File.file(kind: "destinations"), .wrongFileKind),
+        FaultCase("a kind in other letters", File.file(kind: "Agents"), .wrongFileKind),
+        FaultCase("no kind", File.file().with(without: ["kind"]), .missingField),
+        FaultCase("a field the schema does not define", File.file().with([("signature", "x")]), .unknownField),
+        FaultCase("the top level as an array", [File.file()], .wrongType),
+        FaultCase("the top level as text", "agents", .wrongType),
+    ]
+
+    static let file: [FaultCase] = [
+        FaultCase("sequence 0", File.file(sequence: 0), .badSequence),
+        FaultCase("a negative sequence", File.file(sequence: .number("-3")), .badSequence),
+        FaultCase("a sequence with a fraction", File.file(sequence: .number("2.5")), .badSequence),
+        FaultCase("a sequence with an exponent", File.file(sequence: .number("1e3")), .badSequence),
+        FaultCase("a sequence of 19 digits", File.file(sequence: .number("1234567890123456789")), .badSequence),
+        FaultCase("a sequence as text", File.file(sequence: "1"), .wrongType),
+        FaultCase("a sequence of null", File.file(sequence: .null), .wrongType),
+        FaultCase("no sequence", File.file().with(without: ["sequence"]), .missingField),
+        FaultCase("a day that does not exist", File.file(updated: "2026-02-29"), .badDate),
+        FaultCase("a month that does not exist", File.file(updated: "2026-13-01"), .badDate),
+        FaultCase("day zero", File.file(updated: "2026-12-00"), .badDate),
+        FaultCase("a two-digit year", File.file(updated: "26-12-10"), .badDate),
+        FaultCase("slashes in a date", File.file(updated: "2026/12/10"), .badDate),
+        FaultCase("a date with a time", File.file(updated: "2026-12-10T00:00:00Z"), .badDate),
+        FaultCase("a year before 1970", File.file(updated: "1969-12-31"), .badDate),
+        FaultCase("an empty date", File.file(updated: ""), .badDate),
+        FaultCase("a date as a number", File.file(updated: 20_261_210), .wrongType),
+        FaultCase("agents as an object", File.file(agents: ["example-agent": File.entry()]), .wrongType),
+        FaultCase("an entry that is not an object", File.file(agents: ["example-agent"]), .wrongType),
+        FaultCase("no agents", File.file().with(without: ["agents"]), .missingField),
+    ]
+
+    static let placeholder: [FaultCase] = [
+        FaultCase("a team still to be read", withRule(File.signature(team: "VERIFY")), .placeholder),
+        FaultCase("an identifier still to be read", withRule(File.signature(id: "VERIFY")), .placeholder),
+        FaultCase("a path still to be read", withRule(File.path(directory: "/opt/VERIFY")), .placeholder),
+        FaultCase("a placeholder inside a name", withEntry(File.entry(name: "Example VERIFY Agent")), .placeholder),
+        FaultCase("a placeholder as a host", withEntry(File.entry(modelHosts: ["VERIFY"])), .placeholder),
+        FaultCase("a placeholder in a key of the file", File.file().with([("VERIFY", 1)]), .placeholder),
+        FaultCase(
+            "a placeholder written with an escape",
+            withEntry(File.entry(vendor: .raw("\"\\u0056ERIFY\""))),
+            .placeholder
+        ),
+    ]
+
+    static let entry: [FaultCase] = [
+        FaultCase("an empty key", withEntry(File.entry(key: "")), .badKey),
+        FaultCase("a key with capitals", withEntry(File.entry(key: "Example-Agent")), .badKey),
+        FaultCase("a key with an underscore", withEntry(File.entry(key: "example_agent")), .badKey),
+        FaultCase("a key with a space", withEntry(File.entry(key: "example agent")), .badKey),
+        FaultCase("a key with a Cyrillic letter", withEntry(File.entry(key: "ex\u{0430}mple")), .badKey),
+        FaultCase("a key as a number", withEntry(File.entry(key: 7)), .wrongType),
+        FaultCase(
+            "a repeated key",
+            File.file(agents: [File.entry(), File.entry(match: [File.signature(id: "com.example.b")])]),
+            .repeatedKey
+        ),
+        FaultCase("an empty name", withEntry(File.entry(name: "")), .badDisplayText),
+        FaultCase("a right-to-left override", withEntry(File.entry(name: "Example \u{202E}tnegA")), .badDisplayText),
+        FaultCase("a direction isolate", withEntry(File.entry(name: "Example \u{2067}Agent")), .badDisplayText),
+        FaultCase("a zero-width space", withEntry(File.entry(name: "Example\u{200B}Agent")), .badDisplayText),
+        FaultCase("a line feed", withEntry(File.entry(name: "Example\nAgent")), .badDisplayText),
+        FaultCase("a NUL", withEntry(File.entry(name: "Example\u{0}")), .badDisplayText),
+        FaultCase("a line separator", withEntry(File.entry(name: "Example\u{2028}Agent")), .badDisplayText),
+        FaultCase("a private-use character", withEntry(File.entry(name: "\u{F8FF} Example")), .badDisplayText),
+        FaultCase("a name starting with a space", withEntry(File.entry(name: " Example Agent")), .badDisplayText),
+        FaultCase("a trailing no-break space", withEntry(File.entry(name: "Example Agent\u{A0}")), .badDisplayText),
+        FaultCase("a byte order mark", withEntry(File.entry(vendor: "\u{FEFF}Example Vendor")), .badDisplayText),
+        FaultCase("kind system, which only the resolver decides", withEntry(File.entry(kind: "system")), .unknownValue),
+        FaultCase("a kind in other letters", withEntry(File.entry(kind: "Agent")), .unknownValue),
+        FaultCase("an unknown surface", withEntry(File.entry(surface: "terminal")), .unknownValue),
+        FaultCase("sessionRoot as text", withEntry(File.entry(sessionRoot: "true")), .wrongType),
+        FaultCase("an app that starts sessions", withEntry(File.entry(kind: "app")), .appStartsSessions),
+        FaultCase("the scope that reaches everything", withEntry(File.entry(defaultScope: "trusted")), .unknownValue),
+        FaultCase("the person's own scope", withEntry(File.entry(defaultScope: "custom")), .unknownValue),
+        FaultCase("a scope by its shown name", withEntry(File.entry(defaultScope: "Coding agent")), .unknownValue),
+        FaultCase("match as an object", withEntry(File.entry(match: File.signature())), .wrongType),
+        FaultCase("a field the entry does not define", withEntry(File.entry().with([("config", [])])), .unknownField),
+    ] + ["key", "name", "vendor", "kind", "surface", "sessionRoot", "match", "modelHosts", "defaultScope"].map {
+        FaultCase("an entry with no \($0)", withEntry(File.entry().with(without: [$0])), .missingField)
+    }
+
+    static let rule: [FaultCase] = [
+        FaultCase(
+            "a bundle identifier rule",
+            withRule(["kind": "bundleIdentifier", "bundleId": "com.example.agent"]),
+            .unknownValue
+        ),
+        FaultCase("an argument rule", withRule(["kind": "argumentPattern", "pattern": "agent"]), .unknownValue),
+        FaultCase("a rule with no kind", withRule(File.signature().with(without: ["kind"])), .missingField),
+        FaultCase("a rule that is not an object", withRule("codeSignature"), .wrongType),
+        FaultCase("a signature rule with no team", withRule(File.signature().with(without: ["teamId"])), .missingField),
+        FaultCase(
+            "a signature rule with no signing identifier",
+            withRule(File.signature().with(without: ["signingId"])),
+            .missingField
+        ),
+        FaultCase(
+            "a signature rule with a folder",
+            withRule(File.signature().with([("directory", "/opt/example/bin")])),
+            .unknownField
+        ),
+        FaultCase("a team of nine characters", withRule(File.signature(team: "EXAMPLETM")), .badTeam),
+        FaultCase("a team in lower case", withRule(File.signature(team: "exampletm1")), .badTeam),
+        FaultCase("an empty team", withRule(File.signature(team: "")), .badTeam),
+        FaultCase("a team with a Kelvin sign", withRule(File.signature(team: "EXAMPLET\u{212A}1")), .badTeam),
+        FaultCase("a team of null", withRule(File.signature(team: .null)), .wrongType),
+        FaultCase("an empty signing identifier", withRule(File.signature(id: "")), .badSigningIdentifier),
+        FaultCase(
+            "an identifier with a space",
+            withRule(File.signature(id: "com.example agent")),
+            .badSigningIdentifier
+        ),
+        FaultCase(
+            "an identifier with an accent",
+            withRule(File.signature(id: "com.example.agént")),
+            .badSigningIdentifier
+        ),
+        FaultCase(
+            "an identifier with a trailing NUL",
+            withRule(File.signature(id: "com.example.agent\u{0}")),
+            .badSigningIdentifier
+        ),
+        FaultCase("a path rule with a team", withRule(File.path().with([("teamId", "EXAMPLETM1")])), .unknownField),
+        FaultCase("a path rule with no folder", withRule(File.path().with(without: ["directory"])), .missingField),
+        FaultCase("a path rule with no name", withRule(File.path().with(without: ["name"])), .missingField),
+    ]
+
+    static let repeated: [FaultCase] = [
+        FaultCase(
+            "one signature in two entries",
+            File.file(agents: [File.entry(), File.entry(key: "other-agent")]),
+            .repeatedSignature
+        ),
+        FaultCase(
+            "one signature twice in an entry",
+            withEntry(File.entry(match: [File.signature(), File.signature()])),
+            .repeatedSignature
+        ),
+        FaultCase(
+            "one path in two entries",
+            File.file(agents: [File.entry(match: [File.path()]), File.entry(key: "other-agent", match: [File.path()])]),
+            .repeatedPath
+        ),
+        FaultCase(
+            "one path twice in an entry",
+            withEntry(File.entry(match: [File.path(), File.path()])),
+            .repeatedPath
+        ),
+        FaultCase(
+            "one path in other letters, the same file on the usual volume",
+            File.file(agents: [
+                File.entry(match: [File.path(directory: "/opt/example/bin")]),
+                File.entry(key: "other-agent", match: [File.path(directory: "/opt/Example/bin")]),
+            ]),
+            .repeatedPath
+        ),
+        FaultCase(
+            "one model host twice",
+            withEntry(File.entry(modelHosts: ["api.agent.example", "api.agent.example"])),
+            .repeatedHost
+        ),
+    ]
+}
+
+@Suite("Refusals of a registry file")
+struct RegistryRefusalTests {
+    @Test(arguments: FaultCases.schema + FaultCases.file + FaultCases.placeholder)
+    func `each fault in a file is refused with its own reason`(_ fault: FaultCase) {
+        #expect(File.refusal(fault.file) == fault.refusal, "\(fault.name)")
+    }
+
+    @Test(arguments: FaultCases.entry + FaultCases.rule + FaultCases.repeated)
+    func `each fault in an entry is refused with its own reason`(_ fault: FaultCase) {
+        #expect(File.refusal(fault.file) == fault.refusal, "\(fault.name)")
+    }
+
+    @Test func `the placeholder is the upper-case word only`() {
+        #expect(File.refusal(withEntry(File.entry(name: "Example Verify Agent"))) == nil)
+    }
+
+    @Test func `one team with two signing identifiers reads`() {
+        let file = File.file(agents: [
+            File.entry(),
+            File.entry(key: "other-agent", match: [File.signature(id: "com.example.other-agent")]),
+        ])
+
+        #expect(File.refusal(file) == nil)
+    }
+
+    @Test func `every refusal a file can get is reached by a case`() {
+        let reached = Set((FaultCases.schema + FaultCases.file + FaultCases.placeholder + FaultCases.entry
+                + FaultCases.rule + FaultCases.repeated).map(\.refusal))
+        // The rest are reached in the structural pass's tests, the limits and the path and host rules.
+        let elsewhere: Set<RegistryRefusal> = [
+            .tooLarge, .notUTF8, .notJSON, .nestedTooDeep, .duplicateKey, .tooManyMembers, .textTooLong,
+            .tooManyEntries, .badRuleCount, .badPath, .systemFolder, .interpreter, .badHost, .tooManyHosts,
+        ]
+
+        #expect(reached.union(elsewhere) == Set(RegistryRefusal.allCases))
+    }
+}

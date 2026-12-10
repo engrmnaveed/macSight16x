@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// Recognizes the programs a registry knows. An immutable value, safe to share between threads.
+///
+/// It reads only a process's signature and the path of its program: never its name (anyone can name a file
+/// anything), its working folder, its parent (lineage is the resolver's) or its arguments. It builds nothing from
+/// observed text, and matches byte for byte: observed text that is not whole ASCII matches nothing.
+///
+/// - Signature rules come first, then path rules, and the first hit is the answer, so a weaker kind never outranks
+///   a stronger one. No two rules claim one signature or one path, so the answer never depends on the order of the
+///   entries.
+/// - A signature counts only when its check was anchored to Apple, it is not ad hoc and it names a team.
+/// - A platform program matches nothing: no entry may claim a part of macOS.
+/// - An entry with a signature rule does not match by its path a program validly signed by another team.
+///
+/// A lookup is at most one scan of the observed path and two lookups in tables built when the file was read.
+public struct AgentMatcher: SessionRootRecognizer {
+    /// The registry it matches against.
+    public let registry: AgentRegistry
+
+    /// Which registry file it is.
+    public let identity: RegistryIdentity
+
+    /// Makes a matcher for a registry read from bytes whose SHA-256 digest is `digest`.
+    public init(_ registry: AgentRegistry, digest: RegistryDigest) {
+        self.registry = registry
+        identity = RegistryIdentity(sequence: registry.sequence, digest: digest)
+    }
+
+    /// The agent this process starts a session of, if the registry recognizes it and its entry starts sessions.
+    public func sessionRoot(_ process: ObservedProcess) -> AgentMatch? {
+        guard let found = recognize(process), found.entry.isSessionRoot else { return nil }
+        return AgentMatch(agent: found.entry.key, rule: found.rule)
+    }
+
+    /// The entry of any kind this process runs, and the kind of rule that recognized it, so that an app the
+    /// registry knows can be named from its signature.
+    public func recognize(_ process: ObservedProcess) -> RegistryMatch? {
+        var signedTeam: ObservedString?
+        if case let .known(signing) = process.signing {
+            guard !signing.isPlatformBinary else { return nil }
+            if signing.validity == .anchoredToApple, !signing.isAdHoc,
+               let team = signing.teamIdentifier, !team.untrusted.isEmpty
+            {
+                signedTeam = team
+                if let entry = signatureEntry(team: team, signingIdentifier: signing.signingIdentifier) {
+                    return RegistryMatch(entry: registry.entries[entry], rule: .codeSignature)
+                }
+            }
+        }
+        guard case let .known(path) = process.executablePath,
+              path.untrusted.utf8.count <= registry.index.longestPath,
+              RegistryText.isMatchable(path),
+              let entry = registry.index.byPath[ExactText(path.untrusted)]
+        else { return nil }
+        let teams = registry.index.teams[entry]
+        if let signedTeam, !teams.isEmpty {
+            // Validly signed by a team, and the entry knows its own teams: another team's program is not this one.
+            guard RegistryText.isMatchable(signedTeam), teams.contains(ExactText(signedTeam.untrusted)) else {
+                return nil
+            }
+        }
+        return RegistryMatch(entry: registry.entries[entry], rule: .executablePath)
+    }
+
+    private func signatureEntry(team: ObservedString, signingIdentifier: ObservedString) -> Int? {
+        guard RegistryText.isMatchable(team), RegistryText.isMatchable(signingIdentifier) else { return nil }
+        let key = SignatureKey(
+            team: ExactText(team.untrusted),
+            signingIdentifier: ExactText(signingIdentifier.untrusted)
+        )
+        return registry.index.bySignature[key]
+    }
+}

@@ -3,6 +3,7 @@
 import Foundation
 import SightActorsCore
 import SightCore
+import Testing
 
 // Fixtures for the lineage resolver. Every program, path, team and signing identifier here is made up.
 // Nothing was observed on a real machine, and nothing claims to be a real agent's fingerprint: the agents
@@ -176,9 +177,20 @@ struct FixtureRecognizer: SessionRootRecognizer {
     ]
 
     func sessionRoot(_ process: ObservedProcess) -> AgentMatch? {
+        let answer = Self.answer(process)
+        // Every record a fixture puts to this recognizer is put to the registry file that states the same agents
+        // too (M2-05, `RegistryEquivalenceTests`). The resolver reads a recognizer only through this answer, so
+        // where the two agree on every record, the resolver gives every fixture the same answer with either.
+        if FixtureRegistry.matcher.sessionRoot(process) != answer {
+            Issue.record("The registry file stating the fixture's agents answers this record differently.")
+        }
+        return answer
+    }
+
+    private static func answer(_ process: ObservedProcess) -> AgentMatch? {
         // The weaker kind: a name with a path constraint, which anything at that path satisfies.
         if case let .known(path) = process.executablePath, path.untrusted == Self.pathAgentPath {
-            return AgentMatch(agent: Self.pathAgent, rule: .executablePath)
+            return AgentMatch(agent: pathAgent, rule: .executablePath)
         }
         guard case let .known(signing) = process.signing,
               let team = signing.teamIdentifier,
