@@ -7,6 +7,11 @@ import SightCore
 /// A3 and A5: labels, buttons and the first-run block's copy. Sentences that say what is happening are inputs
 /// (`GlanceStatus`).
 enum GlanceText {
+    static let panel = String(
+        localized: "Glance",
+        bundle: .module,
+        comment: "VoiceOver name of the panel that opens from the menu bar item (A5)."
+    )
     static let networkVisibilityTitle = String(
         localized: "See who your Mac is talking to",
         bundle: .module,

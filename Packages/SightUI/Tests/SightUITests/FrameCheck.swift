@@ -8,10 +8,15 @@ import Testing
 /// Renders a view as the previews draw it and reports where its named parts were laid out.
 @MainActor
 enum FrameCheck {
-    /// The rectangles of the parts named with `frameProbe(_:)`, in the content's coordinates, after one render.
-    static func rects(of view: some View, scheme: ColorScheme = .light) -> [String: CGRect] {
+    /// The rectangles of the parts named with `frameProbe(_:)`, in the content's coordinates, after one render. The
+    /// width is the content's, or Glance's whole width for the chrome.
+    static func rects(
+        of view: some View,
+        scheme: ColorScheme = .light,
+        width: CGFloat = GlanceLayout.contentWidth
+    ) -> [String: CGRect] {
         let box = RectBox()
-        let probed = GlancePreviewFrame(scheme: scheme) { view }
+        let probed = GlancePreviewFrame(scheme: scheme, width: width) { view }
             .environment(\.frameProbesEnabled, true)
             .onPreferenceChange(FrameProbe.Key.self) { box.set($0) }
         let renderer = ImageRenderer(content: probed)
@@ -20,8 +25,12 @@ enum FrameCheck {
     }
 
     /// The whole rendered size of a view, in points.
-    static func size(of view: some View, scheme: ColorScheme = .light) -> CGSize {
-        let renderer = ImageRenderer(content: GlancePreviewFrame(scheme: scheme) { view })
+    static func size(
+        of view: some View,
+        scheme: ColorScheme = .light,
+        width: CGFloat = GlanceLayout.contentWidth
+    ) -> CGSize {
+        let renderer = ImageRenderer(content: GlancePreviewFrame(scheme: scheme, width: width) { view })
         renderer.scale = 1
         guard let image = renderer.cgImage else { return .zero }
         return CGSize(width: image.width, height: image.height)

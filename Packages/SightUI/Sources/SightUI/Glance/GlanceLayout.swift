@@ -8,8 +8,11 @@ import CoreGraphics
 /// scale, was snapped to the scale (lead's ruling on M1-11); each such difference is listed in
 /// `docs/engineering/views.md` §6.
 enum GlanceLayout {
-    /// The glass rim around the solid content (`design-outcome.md` §3). The window draws it (M1-10).
+    /// The glass rim around the solid content (`design-outcome.md` §3). `GlanceChrome` draws it (M1-10).
     static let rim: CGFloat = 6
+
+    /// The space between the bottom of the menu bar item and the top of Glance (A5: the frame's 6 px).
+    static let gapBelowItem: CGFloat = 6
 
     /// The width of the solid content: the popover (`size-popover`, 360, A3) less its rim on each side.
     static var contentWidth: CGFloat {

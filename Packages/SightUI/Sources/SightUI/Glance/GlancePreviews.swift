@@ -5,14 +5,16 @@ import SwiftUI
 // Sample data and previews are for debug builds: previews and tests. A release build has neither.
 #if DEBUG
 
-    /// The Glance content at its frame size, for previews and the frame checks.
+    /// The Glance content at its frame size, for previews and the frame checks: the content's 348 pt, or Glance's
+    /// whole 360 pt for the chrome.
     struct GlancePreviewFrame<Content: View>: View {
         let scheme: ColorScheme
+        var width = GlanceLayout.contentWidth
         @ViewBuilder let content: Content
 
         var body: some View {
             content
-                .frame(width: GlanceLayout.contentWidth)
+                .frame(width: width)
                 .fixedSize(horizontal: false, vertical: true)
                 .coordinateSpace(.named(FrameProbe.space))
                 .modifier(FixedRendering(scheme: scheme))
@@ -41,6 +43,29 @@ import SwiftUI
         static func desktop() -> some View {
             GlanceVitalsView(firstRun: GlanceSamples.desktop, onTurnOn: {}, onOpenApp: {})
         }
+
+        /// Glance as the app shows it in M1, in its chrome: the header and the strip. The first-run block and the
+        /// footer have nothing to do yet (M2, M1-13), so they are left out.
+        static func inApp() -> some View {
+            GlanceChrome { GlanceVitalsView(firstRun: GlanceSamples.firstRun) }
+        }
+
+        /// A5 whole, in its chrome.
+        static func firstRunInChrome() -> some View {
+            GlanceChrome { firstRun() }
+        }
+    }
+
+    #Preview("Glance in the app, M1 · light") {
+        GlancePreviewFrame(scheme: .light, width: GlanceWindow.width) { GlancePreviewContent.inApp() }
+    }
+
+    #Preview("Glance in the app, M1 · dark") {
+        GlancePreviewFrame(scheme: .dark, width: GlanceWindow.width) { GlancePreviewContent.inApp() }
+    }
+
+    #Preview("A5 Glance in its chrome · dark") {
+        GlancePreviewFrame(scheme: .dark, width: GlanceWindow.width) { GlancePreviewContent.firstRunInChrome() }
     }
 
     #Preview("A5 Glance, first run · light") {
