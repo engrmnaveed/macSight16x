@@ -4,9 +4,10 @@ import SightCore
 
 /// The seam behind which the sampling provider lists processes and reads their facts.
 ///
-/// The live reader (`libproc` and `sysctl`) is M2-00's third part; tests use scripted readers. Each call returns
-/// plain values and says, in its result, what it could not read and why. A reader never reads a process's arguments
-/// or environment, and never logs what it read.
+/// The live reader is `LiveProcessReader` (`libproc` and `sysctl`); tests use scripted readers. Each call returns
+/// plain values and says, in its result, what it could not read and why: `gone` only when the process has exited,
+/// `refused` only when its key could not be read. A reader never reads a process's arguments or environment, and
+/// never logs what it read.
 public protocol ProcessReader: Sendable {
     /// Every process the system lists now, each with what could be read of it, or why the list could not be read.
     func readProcessList() -> Result<ProcessList, ReadFailure>

@@ -48,6 +48,15 @@ public struct SigningBudget: Sendable, Hashable {
         self.rest = max(0, rest)
         self.total = max(0, total)
     }
+
+    /// The budget proposed from `SIGHT_MEASURE=signing` (architecture §16.9), for a look at `interval`: one check of
+    /// the rest and four in all for each second of the interval, so its share of a core stays the same at every
+    /// interval. A check took about 0.5 to 0.7 ms of CPU, so the rest cost about 0.07% of a core and the most a look
+    /// may spend about 0.26%. A figure for the lead to set; at least one check of each kind a look.
+    public static func proposed(for interval: Duration) -> SigningBudget {
+        let seconds = max(1, Int(interval.components.seconds))
+        return SigningBudget(rest: seconds, total: 4 * seconds)
+    }
 }
 
 /// What one look's plan asks the signing queue to check, and how many wanted checks it left for a later look.

@@ -83,6 +83,12 @@ struct SigningBookTests {
         #expect(capped.deferred == 2)
     }
 
+    @Test func `the proposed budget keeps the same share of a core at each interval`() {
+        #expect(SigningBudget.proposed(for: .seconds(5)) == SigningBudget(rest: 5, total: 20))
+        #expect(SigningBudget.proposed(for: .seconds(1)) == SigningBudget(rest: 1, total: 4))
+        #expect(SigningBudget.proposed(for: .milliseconds(10)) == SigningBudget(rest: 1, total: 4))
+    }
+
     @Test func `forgetting a process drops its signature and its failure`() {
         var book = SigningBook()
         let tool = Self.request(10)

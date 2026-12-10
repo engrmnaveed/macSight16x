@@ -80,13 +80,13 @@ Each row has fixtures in `Packages/SightActors/Tests/SightActorsCoreTests`, name
 
 Each of these is assumed by the resolver or its fixtures, and is checked with the probe (M2-03) or in the traffic lab (M2-17).
 
-- A parent's start time, in microseconds, is always strictly earlier than its child's.
-- `exec` keeps the start time, so a process keeps its key when it replaces its program.
-- When a parent exits, its children's parent becomes pid 1 at once.
+- A parent's start time, in microseconds, is always strictly earlier than its child's. Seen on a development Mac for the test process's chain and its children; `SightSampling`'s live tests check it on every run (architecture §16.9).
+- `exec` keeps the start time, so a process keeps its key when it replaces its program. Seen the same way.
+- When a parent exits, its children's parent becomes pid 1 at once. Seen the same way: pid 1 is the parent by the time the old parent is a zombie.
 - A child seen between `fork` and `exec` still carries its parent's program and signature, so it is a member and not a second root. Whether a provider sees this state, and which signature it reports.
 - 32 links is enough: the deepest chain in the traffic lab, and no agent there is started below more than 32 processes in no session (the one limit in §2 step 3).
 - 2,048 remembered processes is enough: the drops in the soak test.
-- The system's limit on processes on real Macs, and how much memory a capacity that large costs (M2-01).
+- The system's limit on processes on real Macs, and how much memory a capacity that large costs (M2-01). It was 12,000 on a development Mac (`KERN_MAXPROC`, architecture §16.9).
 - The recognizer needs the signature of each process on the walk. Whether the filter can afford that at flow start (M2-01).
 - `proc_pid_rusage` reports a start time on a clock that is not set back (`ri_proc_start_abstime`) for the person's own processes, which M2-00 could use to order processes.
 - The path a quarantined app runs from.
@@ -234,7 +234,7 @@ Candidate list for launch, to confirm each is current and to fingerprint: Claude
 Each of these is assumed by the matcher or its fixtures, and is checked on the test Mac or with the probe (M2-03).
 
 - A copy of a program re-signed with a self-made certificate that claims another team's identifier passes a check with no requirement and fails `anchor apple generic`, so a provider reports it as valid without an Apple anchor. Making that certificate changes a keychain, so a person does it on the test Mac, never on a development Mac.
-- Apple's own programs pass `anchor apple generic`, so a platform program reports as anchored to Apple and the macOS fallback (§2 step 5) holds.
+- Apple's own programs pass `anchor apple generic`, so a platform program reports as anchored to Apple and the macOS fallback (§2 step 5) holds. Seen on a development Mac: all 911 programs that were part of macOS passed (architecture §16.9).
 - A provider reports a program's path in the form the rules use: symlinks and firmlinks resolved, and, on a volume that ignores letter case, in the letter case of the folders on disk.
 - Signing and team identifiers stay the same across an agent's versions and install methods (M2-03).
 - Team identifiers are ten upper-case letters and digits.
