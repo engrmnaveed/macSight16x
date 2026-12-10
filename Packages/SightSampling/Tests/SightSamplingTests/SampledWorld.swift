@@ -25,7 +25,7 @@ struct SampledWorld {
     var connectionAudit = ConnectionStreamAudit(capabilities: .sampling)
     let streamTime = StreamTime(base: Fixture.start, origin: .zero)
     /// The program each process's signature was read for, as a signing queue would have it.
-    var signed: [ProcessKey: String] = [:]
+    var signed: [ProcessKey: Int] = [:]
     var mismatches: [String] = []
     /// What both audits found in the streams of subscribers that joined between two looks.
     var lateSubscribers: [String] = []
@@ -146,7 +146,7 @@ struct SampledWorld {
         }
         var readings: [ProcessReading] = []
         var sockets: [ProcessKey: SocketsReading] = [:]
-        var signing: [ProcessKey: SigningIdentity] = [:]
+        var signing: [ProcessKey: SignatureReading] = [:]
         var exiting: [SimulatedMac.Process] = []
         for pid in mac.alive.keys.sorted().shuffled(using: &random) {
             guard let process = mac.alive[pid] else { continue }
@@ -172,10 +172,7 @@ struct SampledWorld {
                 continue
             }
             readings.append(ProcessReading(pid: pid, facts: .success(facts(of: process))))
-            let program = SimulatedMac.path(process.program)
-            if signed[process.key] == program {
-                signing[process.key] = SimulatedMac.signing(process.program)
-            }
+            signing[process.key] = signature(of: process)
             if process.owner == Fixture.person {
                 sockets[process.key] = socketsReading(of: process, gone: socketsGone)
             }
@@ -209,6 +206,19 @@ struct SampledWorld {
         )
     }
 
+    /// The signing queue's answer, read for the program the process ran then: after an exec it is stale, and the pass
+    /// must not use it for the new program.
+    mutating func signature(of process: SimulatedMac.Process) -> SignatureReading? {
+        guard let program = signed[process.key] else { return nil }
+        if program != process.program {
+            cases.insert("a signature read for the program before an exec")
+        }
+        return SignatureReading(
+            identity: SimulatedMac.signing(program),
+            path: ObservedString(SimulatedMac.path(program))
+        )
+    }
+
     /// What the look reads of one of the person's processes' sockets: whole, refused, cut at a cap, or not at all.
     mutating func socketsReading(of process: SimulatedMac.Process, gone: Bool) -> SocketsReading? {
         if gone {
@@ -239,7 +249,7 @@ struct SampledWorld {
     mutating func signQueued() {
         for pid in mac.alive.keys.sorted() {
             guard let process = mac.alive[pid], random.chance(50) else { continue }
-            signed[process.key] = SimulatedMac.path(process.program)
+            signed[process.key] = process.program
         }
     }
 }

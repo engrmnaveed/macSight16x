@@ -187,6 +187,47 @@ struct SamplingProcessTests {
         #expect(run.violations.isEmpty)
     }
 
+    @Test func `a signature counts only for the program it was read for`() {
+        // The review's S6: after an exec, the old program's signature is still passed in.
+        var run = Run()
+        let signature = Fixture.signing("tool")
+        let first = SignatureReading(identity: signature, path: ObservedString("/opt/example/bin/example-tool"))
+        let found: (String) -> LookFindings = { program in
+            LookFindings(
+                processes: Fixture.list([Fixture.facts(Self.tool, program: program)]),
+                signing: [Self.tool: first],
+                sockets: [Self.tool: .complete([])]
+            )
+        }
+        run.look(0, found("example-tool"))
+        #expect(run.state.runningProcesses.first?.signing == .known(signature))
+        let execed = run.look(5, found("example-other"))
+        guard case let .changed(record) = execed.processEvents.first else {
+            Issue.record("The exec was not reported")
+            return
+        }
+        #expect(record.executablePath == Fixture.path("example-other"))
+        #expect(record.signing == .unknown(.notReported))
+        // The new program's signature, once read, is used.
+        let other = Fixture.signing("other")
+        let read = LookFindings(
+            processes: Fixture.list([Fixture.facts(Self.tool, program: "example-other")]),
+            signing: [Self.tool: SignatureReading(
+                identity: other,
+                path: ObservedString("/opt/example/bin/example-other")
+            )],
+            sockets: [Self.tool: .complete([])]
+        )
+        #expect(run.look(10, read).processEvents.map(\.summary) == ["changed 101"])
+        #expect(run.state.runningProcesses.first?.signing == .known(other))
+        // A path that could not be read gives no signature either.
+        var unread = Fixture.facts(Self.tool, program: "example-other")
+        unread.executablePath = .unknown(.notReported)
+        _ = run.look(15, LookFindings(processes: Fixture.list([unread]), signing: read.signing, sockets: read.sockets))
+        #expect(run.state.runningProcesses.first?.signing == .unknown(.notReported))
+        #expect(run.violations.isEmpty)
+    }
+
     @Test func `a key the table holds as exited is never reported again: it is counted instead`() {
         // The review's S1: a reading says gone, and the same key is read alive at the next look.
         var run = Run()

@@ -106,7 +106,7 @@ struct PlainSampler {
     func reread(
         _ record: ObservedProcess,
         _ facts: ProcessFacts,
-        _ signing: [ProcessKey: SigningIdentity],
+        _ signing: [ProcessKey: SignatureReading],
         _ moment: Date
     ) -> ObservedProcess {
         var again = record
@@ -114,14 +114,14 @@ struct PlainSampler {
         again.executablePath = facts.executablePath
         again.name = facts.name
         again.workingDirectory = facts.workingDirectory
-        again.signing = signing[facts.key].map { .known($0) } ?? .unknown(.notReported)
+        again.signing = Self.signature(signing[facts.key], path: facts.executablePath)
         again.lastSeen = moment
         return clamp(again)
     }
 
     mutating func processes(
         _ list: ProcessList,
-        signing: [ProcessKey: SigningIdentity],
+        signing: [ProcessKey: SignatureReading],
         at moment: Date,
         table: ProcessTableState
     ) -> [ProcessEvent] {
@@ -177,7 +177,7 @@ struct PlainSampler {
     /// The waiting processes still there, as candidates, and those the look could not read, still waiting.
     func waitingStill(
         _ list: ProcessList,
-        signing: [ProcessKey: SigningIdentity],
+        signing: [ProcessKey: SignatureReading],
         at moment: Date
     ) -> ([ObservedProcess], [ProcessKey: ObservedProcess]) {
         var candidates: [ObservedProcess] = []
@@ -195,7 +195,7 @@ struct PlainSampler {
     /// The processes the look identified for the first time.
     func firstSightings(
         _ list: ProcessList,
-        signing: [ProcessKey: SigningIdentity],
+        signing: [ProcessKey: SignatureReading],
         at moment: Date,
         table _: ProcessTableState
     ) -> [ObservedProcess] {
@@ -210,7 +210,7 @@ struct PlainSampler {
                 ownerUserID: facts.ownerUserID,
                 executablePath: facts.executablePath,
                 name: facts.name,
-                signing: signing[facts.key].map { .known($0) } ?? .unknown(.notReported),
+                signing: Self.signature(signing[facts.key], path: facts.executablePath),
                 workingDirectory: facts.workingDirectory,
                 responsible: .unknown(.notCovered),
                 firstSeen: moment,
@@ -236,6 +236,13 @@ struct PlainSampler {
 }
 
 extension PlainSampler {
+    /// A signature counts only for the path it was read for.
+    static func signature(_ reading: SignatureReading?, path: Observed<ObservedString>) -> Observed<SigningIdentity> {
+        guard let reading, case let .known(current) = path,
+              current == reading.path else { return .unknown(.notReported) }
+        return .known(reading.identity)
+    }
+
     static func gap(from last: Date?, to moment: Date, causes: SpanCauses) -> ObservationGap? {
         guard let last, moment > last else { return nil }
         let reason: GapReason? = if causes.contains(.switchedOff) {

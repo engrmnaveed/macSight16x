@@ -111,11 +111,18 @@ enum Fixture {
         sockets: [ProcessKey: SocketsReading] = [:],
         signing: [ProcessKey: SigningIdentity] = [:]
     ) -> LookFindings {
+        // Each signature read for the program the process runs now.
+        var readings: [ProcessKey: SignatureReading] = [:]
+        for process in facts {
+            if let identity = signing[process.key], case let .known(path) = process.executablePath {
+                readings[process.key] = SignatureReading(identity: identity, path: path)
+            }
+        }
         var all = sockets
         for process in facts where process.ownerUserID == .known(person) && all[process.key] == nil {
             all[process.key] = .complete([])
         }
-        return LookFindings(processes: list(facts), signing: signing, sockets: all)
+        return LookFindings(processes: list(facts), signing: readings, sockets: all)
     }
 }
 

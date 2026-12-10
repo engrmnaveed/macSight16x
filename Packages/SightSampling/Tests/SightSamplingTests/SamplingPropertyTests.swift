@@ -48,7 +48,9 @@ struct SamplingPropertyTests {
             "woke late", "switched off and on", "socket shared after a fork", "inbound connection reported",
             "gap: fellBehind", "gap: notRunning", "gap: sourceFailed", "gap: switchedOff",
             "a subscriber joined between looks", "a reading says gone, the process lives on",
-            "read alive after its exit", "attention changed on waking", "attention changed during a look",
+            "read alive after its exit", "a signature read for the program before an exec",
+            "attention changed on waking",
+            "attention changed during a look",
             "attention changed right after an overrun", "attention changed while the look is awaited",
         ]
         for name in needed {

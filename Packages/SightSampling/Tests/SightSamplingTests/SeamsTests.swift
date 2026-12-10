@@ -35,13 +35,13 @@ struct ScriptedProcesses: ProcessReader {
 /// Sockets and signatures read from a script.
 struct ScriptedSockets: SocketReader, SigningReader {
     var sockets: [ProcessKey: SocketsReading]
-    var signatures: [ProcessKey: SigningIdentity]
+    var signatures: [ProcessKey: SignatureReading]
 
     func readSockets(of process: ProcessKey) -> SocketsReading {
         sockets[process] ?? .failed(.gone)
     }
 
-    func readSigning(of process: ProcessKey) -> Result<SigningIdentity, ReadFailure> {
+    func readSigning(of process: ProcessKey) -> Result<SignatureReading, ReadFailure> {
         signatures[process].map { .success($0) } ?? .failure(.refused)
     }
 }
@@ -90,7 +90,7 @@ struct SeamsTests {
             return LookFindings(processes: list, signing: [:], sockets: [:])
         }
         var socketsRead: [ProcessKey: SocketsReading] = [:]
-        var signed: [ProcessKey: SigningIdentity] = [:]
+        var signed: [ProcessKey: SignatureReading] = [:]
         for reading in found.processes {
             guard case let .success(facts) = reading.facts else { continue }
             if facts.ownerUserID == .known(Fixture.person) {
@@ -114,7 +114,10 @@ struct SeamsTests {
         ]))
         let readers = ScriptedSockets(
             sockets: [shell: .complete([]), tool: .complete([Fixture.connected(1)])],
-            signatures: [shell: Fixture.signing("shell")]
+            signatures: [shell: SignatureReading(
+                identity: Fixture.signing("shell"),
+                path: ObservedString("/opt/example/bin/example-tool")
+            )]
         )
         var scheduler = LookScheduler()
         var state = SamplingState(configuration: Fixture.configuration())

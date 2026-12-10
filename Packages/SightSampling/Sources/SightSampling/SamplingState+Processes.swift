@@ -22,7 +22,7 @@ extension SamplingState {
     ///   waiting process that is gone is dropped, never reported.
     mutating func compareProcesses(
         _ census: ProcessCensus,
-        signing: [ProcessKey: SigningIdentity],
+        signing: [ProcessKey: SignatureReading],
         at moment: Date
     ) -> [ProcessEvent] {
         let room = max(0, configuration.openRecordLimit - running.count)
@@ -43,7 +43,7 @@ extension SamplingState {
     /// The reported processes: read again, found gone, or not read.
     private func carryRunning(
         _ census: ProcessCensus,
-        signing: [ProcessKey: SigningIdentity],
+        signing: [ProcessKey: SignatureReading],
         at moment: Date,
         into pass: inout ProcessPass
     ) {
@@ -72,7 +72,7 @@ extension SamplingState {
     /// and still waiting.
     private func carryWaiting(
         _ census: ProcessCensus,
-        signing: [ProcessKey: SigningIdentity],
+        signing: [ProcessKey: SignatureReading],
         at moment: Date,
         into pass: inout ProcessPass
     ) {
@@ -94,7 +94,7 @@ extension SamplingState {
     /// holds as exited is never reported again: an earlier reading said it was gone, and it is counted instead.
     private func addFirstSightings(
         _ census: ProcessCensus,
-        signing: [ProcessKey: SigningIdentity],
+        signing: [ProcessKey: SignatureReading],
         at moment: Date,
         into pass: inout ProcessPass
     ) {
@@ -120,7 +120,7 @@ extension SamplingState {
     }
 
     /// The record of a process seen for the first time at `moment`.
-    func firstSighting(of facts: ProcessFacts, signing: SigningIdentity?, at moment: Date) -> ObservedProcess {
+    func firstSighting(of facts: ProcessFacts, signing: SignatureReading?, at moment: Date) -> ObservedProcess {
         ObservedProcess(
             key: facts.key,
             source: configuration.processCapabilities.provider,
@@ -128,7 +128,7 @@ extension SamplingState {
             ownerUserID: facts.ownerUserID,
             executablePath: facts.executablePath,
             name: facts.name,
-            signing: signing.map { .known($0) } ?? .unknown(.notReported),
+            signing: signing?.identity(forPath: facts.executablePath).map { .known($0) } ?? .unknown(.notReported),
             workingDirectory: facts.workingDirectory,
             // No documented call reports it (decision #15).
             responsible: .unknown(.notCovered),
@@ -226,13 +226,13 @@ struct ProcessPass {
 extension ObservedProcess {
     /// The record as a look read it again: the facts of the look, the signature known now, and the look's moment as
     /// its last sighting. The key, the parent and the first sighting stay.
-    func updated(with facts: ProcessFacts, signing: SigningIdentity?, at moment: Date) -> ObservedProcess {
+    func updated(with facts: ProcessFacts, signing: SignatureReading?, at moment: Date) -> ObservedProcess {
         var record = self
         record.ownerUserID = facts.ownerUserID
         record.executablePath = facts.executablePath
         record.name = facts.name
         record.workingDirectory = facts.workingDirectory
-        record.signing = signing.map { .known($0) } ?? .unknown(.notReported)
+        record.signing = signing?.identity(forPath: facts.executablePath).map { .known($0) } ?? .unknown(.notReported)
         record.lastSeen = moment
         return record
     }
