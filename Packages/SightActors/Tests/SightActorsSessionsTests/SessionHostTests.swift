@@ -71,6 +71,18 @@ struct SessionHostTests {
         #expect(SessionHost.appName(ofBundleAt: cut) == nil)
     }
 
+    @Test func `a bundle path that was cut gives no name even where the cut leaves it ending in .app`() {
+        let name = String(
+            repeating: "a",
+            count: ObservedString.byteLimit - "/Applications/".utf8.count - ".app".utf8.count
+        )
+        let cut = ObservedString("/Applications/\(name).app/Contents/MacOS/example")
+
+        #expect(cut.isTruncated)
+        #expect(cut.untrusted.hasSuffix(".app"))
+        #expect(SessionHost.appName(ofBundleAt: cut) == nil)
+    }
+
     @Test func `a name of the longest size is given whole`() {
         let long = String(repeating: "n", count: ObservedString.byteLimit - "/.app".utf8.count)
 

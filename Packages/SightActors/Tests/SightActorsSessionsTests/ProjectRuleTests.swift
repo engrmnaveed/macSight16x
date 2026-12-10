@@ -41,11 +41,12 @@ struct ProjectRuleTests {
         #expect(ProjectFixture.finding("/Users/example/dev").folder != nil)
     }
 
-    @Test func `the home folder is compared byte for byte, wherever it is`() throws {
+    @Test func `the home folder is recognized wherever it is, with letter case folded`() throws {
         let rule = try #require(ProjectRule(home: "/opt/people/Ada"))
 
         #expect(rule.finding(for: ProjectFixture.observed("/opt/people/Ada")) == .noProject(.home))
-        #expect(rule.finding(for: ProjectFixture.observed("/opt/people/ada")).folder != nil)
+        #expect(rule.finding(for: ProjectFixture.observed("/opt/people/ada")) == .noProject(.home))
+        #expect(rule.finding(for: ProjectFixture.observed("/OPT/People/ADA")) == .noProject(.home))
         #expect(rule.finding(for: ProjectFixture.observed("/opt/people/Ada2")).folder != nil)
         #expect(rule.finding(for: ProjectFixture.observed("/opt/people")).folder != nil)
     }
@@ -57,7 +58,7 @@ struct ProjectRuleTests {
         "/Applications", "/Applications/Example.app/Contents/MacOS", "/private", "/private/tmp/scratch",
         "/private/var/folders/aa/bbbb/T", "/var", "/var/root", "/etc", "/dev", "/cores", "/tmp", "/tmp/scratch",
         // The places accounts and disks are kept, but not what a person puts inside them.
-        "/Users", "/Users/Shared", "/Users/someone-else", "/Volumes", "/Volumes/Work",
+        "/Users", "/Users/Shared", "/Volumes", "/Volumes/Work",
         // What macOS makes inside an account's home folder.
         "/Users/example/Library", "/Users/example/Library/Application Support/Example",
         "/Users/example/Applications", "/Users/example/Applications/Example.app",

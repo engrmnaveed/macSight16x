@@ -100,18 +100,29 @@ struct ConcurrentSessionsTests {
 
     @Test func `projects of one name are ordered by parent, and one with no parent comes first`() {
         let sessions = [
-            session(pid: 100, project: ProjectLabel(name: "acme-api", parent: "other")),
-            session(pid: 200, project: ProjectLabel(name: "acme-api", parent: "dev")),
+            session(pid: 100, project: ProjectLabel(name: "acme-api", parent: .named("other"))),
+            session(pid: 200, project: ProjectLabel(name: "acme-api", parent: .named("dev"))),
             session(pid: 300, project: ProjectLabel(name: "acme-api", parent: nil)),
         ]
 
         #expect(pids(sessions) == [300, 200, 100])
     }
 
+    @Test func `in one project name, none comes first, then the home folder, then the others by name`() {
+        let sessions = [
+            session(pid: 100, project: ProjectLabel(name: "acme-api", parent: .named("dev"))),
+            session(pid: 200, project: ProjectLabel(name: "acme-api", parent: .homeFolder)),
+            session(pid: 300, project: ProjectLabel(name: "acme-api", parent: nil)),
+            session(pid: 400, project: ProjectLabel(name: "acme-api", parent: .named("Archive"))),
+        ]
+
+        #expect(pids(sessions) == [300, 200, 400, 100])
+    }
+
     @Test func `sessions with a project come first, then one with no readable name, then one with no project`() {
         let sessions = [
             session(pid: 100, project: nil),
-            session(pid: 200, project: ProjectLabel(name: nil, parent: "dev")),
+            session(pid: 200, project: ProjectLabel(name: nil, parent: .named("dev"))),
             session(pid: 300, project: ProjectLabel(name: "acme-api", parent: nil)),
         ]
 
@@ -151,8 +162,8 @@ struct ConcurrentSessionsTests {
     @Test func `every order the sessions arrive in gives the one order`() {
         let sessions = [
             session(pid: 400, project: nil),
-            session(pid: 100, project: ProjectLabel(name: "acme-api", parent: "dev"), host: app("Terminal")),
-            session(pid: 300, project: ProjectLabel(name: "acme-api", parent: "dev"), host: .launchd),
+            session(pid: 100, project: ProjectLabel(name: "acme-api", parent: .named("dev")), host: app("Terminal")),
+            session(pid: 300, project: ProjectLabel(name: "acme-api", parent: .named("dev")), host: .launchd),
             session(pid: 200, project: ProjectLabel(name: "web", parent: nil)),
         ]
         let expected = sessions.sorted()
@@ -176,7 +187,7 @@ struct ConcurrentSessionsTests {
     @Test func `what tells sessions apart prints no name and no path`() {
         let tell = session(
             pid: 100,
-            project: ProjectLabel(name: "canary-q7z", parent: "canary-parent"),
+            project: ProjectLabel(name: "canary-q7z", parent: .named("canary-parent")),
             host: .app(
                 process: SessionFixture.key(1),
                 bundle: ObservedString("/Applications/Canary-Q7Z.app"),

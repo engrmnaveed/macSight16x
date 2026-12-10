@@ -37,12 +37,18 @@ public struct SessionTellApart: Sendable, Hashable, Comparable {
     /// What decides the order, most important first: the project, the start, the host, and then everything that makes
     /// up the root, so that two different sessions are never in no order.
     private var order: [OrderPart] {
-        [
+        let parentName: String? = if case let .named(name) = project?.parent {
+            name
+        } else {
+            nil
+        }
+        return [
             .flag(project == nil),
             .flag(project?.name == nil),
             .text(project?.name?.lowercased() ?? ""),
             .flag(project?.parent != nil),
-            .text(project?.parent?.lowercased() ?? ""),
+            .flag(parentName != nil),
+            .text(parentName?.lowercased() ?? ""),
             .number(root.process.startMicroseconds),
             .flag(host.name == nil),
             .text(host.name?.lowercased() ?? ""),
