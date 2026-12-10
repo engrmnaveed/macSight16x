@@ -6,10 +6,12 @@ import SightCore
 import SightUI
 import SightVitals
 
-/// A seeded random store and tail for one range, made to hold what the review found the blocking cases with: launches
-/// while the store writes nothing, a first run with an empty store, a store that did not open or could not be read, a
-/// source not read for a while with no gap, slow sources, readings that gave nothing or cannot be right, the clock set
-/// back, and buckets the store left out or gave twice. Its rules are in `RandomHistory+Rules`.
+/// One line of a seeded random chart over one range: the store's answer and the sampler's tail, made to hold what the
+/// review found the blocking cases with: launches while the store writes nothing, a first run with an empty store, a
+/// store that did not open or could not be read, a source not read for a while with no gap, slow sources, readings
+/// that gave nothing or cannot be right, the clock set back, and buckets the store left out or gave twice. With the
+/// second check's additions: "now" anywhere in a quarter of an hour, and charts of two lines whose store is read for
+/// both, so a line the sampler covers is given buckets it must not use. Its rules are in `RandomHistory+Rules`.
 struct RandomHistory {
     typealias Fix = History
 
@@ -27,18 +29,34 @@ struct RandomHistory {
     /// The lowest and highest value any valid reading or bucket has, so an average of them stays inside.
     static let values = 0.1 ... 1.0
 
-    init(range: ChartRange, random: inout SplitMix64) {
-        let now = Fix.at(100 + random.unit() * 60)
-        let (tail, tailKind) = Self.makeTail(now: now, random: &random)
-        let (stored, storeKind) = Self.makeStore(range: range, now: now, tail: tail, random: &random)
+    init(range: ChartRange, now: Date, stored: StoredHistory, tail: HistoryTail, kind: String) {
         self.range = range
         self.now = now
-        self.tail = tail
         self.stored = stored
+        self.tail = tail
+        self.kind = kind
         window = range.window(endingAt: now)
-        kind = tailKind + ", " + storeKind
         knownTimes = tail.series.points.filter { $0.time <= now && Self.isValid($0) }.map(\.time)
         unknownTimes = tail.series.points.filter { !Self.isValid($0) }.map(\.time)
+    }
+
+    /// The lines of one random chart: one, or two whose store is read for both. "Now" is anywhere from 10:01:40 to
+    /// 10:16:40, across a whole quarter of an hour.
+    static func chart(range: ChartRange, random: inout SplitMix64) -> [RandomHistory] {
+        let now = Fix.at(100 + random.unit() * 900)
+        let count = random.unit() < 0.3 ? 2 : 1
+        let tails = (0 ..< count).map { _ in makeTail(now: now, random: &random) }
+        let stores = makeStores(range: range, now: now, tails: tails.map(\.0), random: &random)
+        return zip(tails, stores).enumerated().map { index, line in
+            let which = count == 1 ? "" : "line \(index + 1) of \(count): "
+            return RandomHistory(
+                range: range,
+                now: now,
+                stored: line.1.0,
+                tail: line.0.0,
+                kind: which + line.0.1 + ", " + line.1.1
+            )
+        }
     }
 
     /// Whether a reading is a value that can be right in a share.
@@ -101,50 +119,58 @@ struct RandomHistory {
 
     // MARK: The store
 
-    private static func makeStore(
+    /// What one read of the store gives each line of a chart: the same refusal for all of them, or each metric's
+    /// buckets over the range that all the chart's tails need.
+    private static func makeStores(
         range: ChartRange,
         now: Date,
-        tail: HistoryTail,
+        tails: [HistoryTail],
         random: inout SplitMix64
-    ) -> (StoredHistory, String) {
+    ) -> [(StoredHistory, String)] {
         let draw = random.unit()
-        guard let request = HistorySeries.request(for: range, now: now, tails: [tail]) else {
-            return (.notRead, "store not read")
+        guard let request = HistorySeries.request(for: range, now: now, tails: tails) else {
+            return tails.map { _ in (.notRead, "store not read") }
         }
-        guard draw < 0.88 else { return draw < 0.96 ? (.unavailable, "no store") : (.readFailed, "failed read") }
-        let coverage = tail.coverageStart(at: now) ?? now
+        guard draw < 0.88 else {
+            return tails.map { _ in draw < 0.96 ? (.unavailable, "no store") : (.readFailed, "failed read") }
+        }
+        let coverage = tails.compactMap { $0.coverageStart(at: now) }.min() ?? now
         let launched = coverage > now.addingTimeInterval(-3000)
-        let firstRun = random.unit() < 0.1
         let quiet = launched && (random.unit() < 0.5 || coverage > now.addingTimeInterval(-900))
         // In its quiet fifteen minutes after a launch the store ends where the previous run did; otherwise it is a
-        // minute or two behind now. A first run's store has nothing.
-        let through: Date? = firstRun ? nil : quiet
+        // minute or two behind now.
+        let recorded = quiet
             ? HistoryResolution.minute.bucketStart(containing: coverage.addingTimeInterval(-random.unit() * 3000))
             : HistoryResolution.minute.bucketStart(containing: now.addingTimeInterval(-60 - random.unit() * 70))
-        let installed = random.unit() < 0.3
-            ? request.range.start.addingTimeInterval(random.unit() * request.range.duration) : .distantPast
-        var buckets = request.resolution.bucketStarts(covering: request.range).map { start in
-            HistoryBucket(start: start, content: Self.content(
-                start: start,
-                length: request.resolution.interval,
-                through: start >= installed ? through : nil,
-                random: &random
-            ))
+        return tails.map { _ in
+            // A first run's store, or one new to the metric, has nothing for it.
+            let firstRun = random.unit() < 0.1
+            let through: Date? = firstRun ? nil : recorded
+            let installed = random.unit() < 0.3
+                ? request.range.start.addingTimeInterval(random.unit() * request.range.duration) : .distantPast
+            var buckets = request.resolution.bucketStarts(covering: request.range).map { start in
+                HistoryBucket(start: start, content: content(
+                    start: start,
+                    length: request.resolution.interval,
+                    through: start >= installed ? through : nil,
+                    random: &random
+                ))
+            }
+            let kind = (firstRun ? "first run" : quiet ? "store in its quiet minutes" : "store") + damage(
+                &buckets,
+                &random
+            )
+            return (
+                .recorded(RecordedHistory(
+                    metric: Fix.metric,
+                    resolution: request.resolution,
+                    buckets: buckets,
+                    gaps: [],
+                    recordedThrough: through
+                )),
+                kind
+            )
         }
-        let kind = (firstRun ? "first run" : quiet ? "store in its quiet minutes" : "store") + Self.damage(
-            &buckets,
-            &random
-        )
-        return (
-            .recorded(RecordedHistory(
-                metric: Fix.metric,
-                resolution: request.resolution,
-                buckets: buckets,
-                gaps: [],
-                recordedThrough: through
-            )),
-            kind
-        )
     }
 
     /// A stored bucket: unknown where the store has not written; otherwise mostly known, sometimes unknown, with no

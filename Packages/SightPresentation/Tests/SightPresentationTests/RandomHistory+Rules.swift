@@ -27,6 +27,10 @@ extension RandomHistory {
         problems += noteProblems(history.note)
         problems += readingProblems(history)
         problems += orderProblems(history)
+        problems += storeProblems(history)
+        problems += placementProblems(history)
+        problems += silenceProblems(history.note)
+        problems += coveredProblems(history)
         return problems
     }
 
@@ -215,6 +219,105 @@ extension RandomHistory {
         )
         let again = HistorySeries(range: range, now: now, unit: .fraction, stored: reversed, tail: tail)
         return again == history ? [] : ["the order of the store's buckets changes the result"]
+    }
+
+    // MARK: The second check's rules
+
+    /// A known bucket of the store's is drawn, its value at a time inside it, wherever the sampler cannot speak for
+    /// it: it ends by the sampler's first record (at 1 h, for a line the sampler does not cover), or, at longer
+    /// ranges, it holds that record and the store recorded it whole or the sampler read nothing known in it (E1).
+    private func storeProblems(_ history: HistorySeries) -> [String] {
+        guard case let .recorded(recorded) = stored,
+              range != .lastHour || !tail.reaches(window.start, at: now)
+        else { return [] }
+        let length = recorded.resolution.interval
+        let earliest = recorded.resolution.bucketStart(containing: window.start.addingTimeInterval(-length))
+        let coverage = tail.coverageStart(at: now)
+        // The known points in time order, so one search finds those inside a bucket.
+        let known = history.series.points.compactMap { point -> (time: Date, value: Double)? in
+            if case let .known(value) = point.reading {
+                return (point.time, value)
+            }
+            return nil
+        }
+        let times = known.map(\.time)
+        for (start, buckets) in Dictionary(grouping: recorded.buckets, by: \.start) where start >= earliest {
+            guard start <= now, let value = Self.knownValue(of: buckets) else { continue }
+            let end = start.addingTimeInterval(length)
+            if let coverage, end > coverage {
+                let whole = recorded.recordedThrough.map { end <= $0 } ?? false
+                guard range != .lastHour, start < coverage,
+                      whole || !hasValidReading(in: DateInterval(start: start, end: end))
+                else { continue }
+            }
+            var index = Self.firstIndex(in: times, atOrAfter: start)
+            while index < known.endIndex, known[index].time <= end, known[index].value != value {
+                index += 1
+            }
+            if index == known.endIndex || known[index].time > end {
+                return ["the store's known bucket at \(Fix.seconds(start)) is not drawn"]
+            }
+        }
+        return []
+    }
+
+    /// The value buckets given for one start say, when they all say the same known value that can be right.
+    private static func knownValue(of buckets: [HistoryBucket]) -> Double? {
+        let values = buckets.map { bucket -> Double? in
+            guard let summary = bucket.summary,
+                  [summary.average, summary.minimum, summary.maximum]
+                      .allSatisfy({ VitalUnit.fraction.value(of: $0) != nil })
+            else { return nil }
+            return summary.average
+        }
+        guard let first = values.first, let value = first, values.allSatisfy({ $0 == value }) else { return nil }
+        return value
+    }
+
+    /// No point is drawn before where the note says the record begins, nor a known one inside a break (E3).
+    private func placementProblems(_ history: HistorySeries) -> [String] {
+        let note = history.note
+        var since = note.recordedSince
+        if case let .since(time)? = note.missingHistory?.shown {
+            since = time
+        }
+        let lines = VitalMetric(unit: .fraction, availability: .available, series: history.series).lines(in: window)
+        if let since, let first = lines.first?.first, first.time < since {
+            return ["a point at \(Fix.seconds(first.time)) is drawn before since \(Fix.seconds(since))"]
+        }
+        // Points and breaks are both in time order, so one walk finds the break each point could be inside.
+        var next = note.breaks.startIndex
+        for point in history.series.points where point.time >= window.start {
+            while next < note.breaks.endIndex, note.breaks[next].end <= point.time {
+                next += 1
+            }
+            guard case .known = point.reading, next < note.breaks.endIndex,
+                  note.breaks[next].start < point.time
+            else { continue }
+            let gap = note.breaks[next]
+            return ["a point at \(Fix.seconds(point.time)) is inside a break \(Fix.seconds(gap.start))–"
+                + "\(Fix.seconds(gap.end))"]
+        }
+        return []
+    }
+
+    /// A source not read for twice its slowest interval or more before now, with no gap since, ends in a break that
+    /// began by its last reading (E4).
+    private func silenceProblems(_ note: ChartNote) -> [String] {
+        guard let last = tail.series.current(at: now), now.timeIntervalSince(last.time) >= 2 * tail.slowestInterval,
+              !tail.series.gaps.contains(where: { $0.from > last.time && $0.from <= now })
+        else { return [] }
+        guard note.endsInBreak, let open = note.breaks.last, open.start <= max(last.time, window.start) else {
+            return ["not read since \(Fix.seconds(last.time)), and the line does not end in a break that says so"]
+        }
+        return []
+    }
+
+    /// At 1 h, a line the sampler covers takes nothing from the store, whatever the store gave for the chart (C4).
+    private func coveredProblems(_ history: HistorySeries) -> [String] {
+        guard range == .lastHour, tail.reaches(window.start, at: now), stored != .notRead else { return [] }
+        let alone = HistorySeries(range: range, now: now, unit: .fraction, stored: .notRead, tail: tail)
+        return alone == history ? [] : ["a line the sampler covers used what the store gave"]
     }
 
     // MARK: Searching
