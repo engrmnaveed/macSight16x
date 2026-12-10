@@ -170,13 +170,28 @@ struct ClassName {
     let service: TableString
 }
 
-struct SessionName {
+struct SessionName: Hashable {
     let root: RootName
     let kind: FlowActor.AgentKind
     let project: UUID?
     let outer: [RootName]
     let leftOut: UInt32
     let isComplete: Bool
+
+    /// The actors the session's record names: its agent and the agent of each session it was started inside.
+    var actors: [ActorName] {
+        [.agent(root.agent)] + outer.map { .agent($0.agent) }
+    }
+
+    /// Where the session comes in the order sessions are kept in when some must be left out: the table's order of
+    /// its root (agent, pid, start time, rule), as bytes. Sessions are left out from the end of it.
+    var keepKey: [UInt8] {
+        func bytes(_ word: UInt64) -> [UInt8] {
+            (0 ..< 8).map { UInt8(truncatingIfNeeded: word >> UInt64(56 - 8 * $0)) }
+        }
+        return ActorName.agent(root.agent).orderBytes + bytes(TableOrder.word(root.process.pid))
+            + bytes(TableOrder.word(root.process.startMicroseconds)) + [root.rule.tableCode]
+    }
 }
 
 struct KnownName: Hashable {
@@ -289,13 +304,17 @@ extension GrantName {
 }
 
 extension SessionName {
-    /// The session as the table holds it. The compiler has already refused a chain longer than the table holds, a
-    /// negative count left out, and a chain that lists the session itself or one session twice.
+    /// The session as the table holds it, its chain in the one form the decoder takes. The chain comes from
+    /// observing, so nothing in it refuses a compile (policy-engine §8.2):
+    /// - an enclosing session that is the session itself, or one listed again, is dropped and counted as left out,
+    ///   and the chain is then not complete;
+    /// - past the most a chain lists, the outermost is kept with the nearest ones and the rest counted as left out,
+    ///   as `SessionChain` does;
+    /// - a negative count left out is no count: the chain is then not complete;
+    /// - sessions left out while fewer than the most are listed, as a chain cut short when a process came back to an
+    ///   agent it ran before says, is held as not complete with none left out.
     ///
-    /// A chain cut short when a process came back to an agent it ran before can say that sessions were left out while
-    /// listing fewer than the most a chain lists (`SessionChain`). The table holds that as a chain that is not
-    /// complete with none left out: the same for the evaluator, which treats both as bounds not fully known, in the
-    /// one form the decoder takes.
+    /// Each leaves the bounds not fully known, the stricter case for the evaluator.
     init(_ session: FlowSession) {
         root = RootName(session.root)
         kind = session.kind
@@ -304,13 +323,28 @@ extension SessionName {
         } else {
             project = nil
         }
-        outer = session.chain.sessions.map(RootName.init)
-        if session.chain.leftOut > 0, outer.count < TableLimits.sessionsInChain {
+        var outer: [RootName] = []
+        var dropped = 0
+        for enclosing in session.chain.sessions.map(RootName.init) {
+            if enclosing == root || outer.contains(enclosing) {
+                dropped += 1
+            } else {
+                outer.append(enclosing)
+            }
+        }
+        let limit = TableLimits.sessionsInChain
+        var leftOut = max(0, session.chain.leftOut) + dropped
+        var isComplete = session.chain.isComplete && dropped == 0 && session.chain.leftOut >= 0
+        if outer.count > limit {
+            leftOut += outer.count - limit
+            outer.removeSubrange(1 ..< 1 + outer.count - limit)
+        }
+        if leftOut > 0, outer.count < limit {
             leftOut = 0
             isComplete = false
-        } else {
-            leftOut = UInt32(clamping: session.chain.leftOut)
-            isComplete = session.chain.isComplete
         }
+        self.outer = outer
+        self.leftOut = UInt32(clamping: leftOut)
+        self.isComplete = isComplete
     }
 }

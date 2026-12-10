@@ -89,7 +89,8 @@ public enum TableDecoder {
             allAgentsPaused: flags & TableHeader.allAgentsPausedFlag != 0,
             suffixListNotKnown: flags & TableHeader.suffixListNotKnownFlag != 0,
             knownShed: flags & TableHeader.knownShedFlag != 0,
-            usualUploadsShed: flags & TableHeader.usualUploadsShedFlag != 0
+            usualUploadsShed: flags & TableHeader.usualUploadsShedFlag != 0,
+            sessionsShed: flags & TableHeader.sessionsShedFlag != 0
         )
     }
 

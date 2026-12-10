@@ -37,33 +37,6 @@ struct PolicyCompilerTableTests {
         #expect(full.outer.count == 4 && full.leftOut == 2 && full.isComplete && full.boundsNotFullyKnown)
     }
 
-    @Test func `a chain that lists its own session or one session twice is refused, and a chain cut short is not`()
-        throws
-    {
-        func session(_ outer: [SessionRoot], leftOut: Int = 0, complete: Bool = true) throws -> FlowSession {
-            try FlowSession(
-                root: Fixture.root,
-                kind: .agent,
-                chain: SessionChain(sessions: outer, leftOut: leftOut, isComplete: complete),
-                project: .unknown(.notReported)
-            )
-        }
-        let other = TableFixture.root(pid: 9)
-        #expect(try CompileCase.refusal(CompileCase.policy(), sessions: [session([other, Fixture.root])])
-            == .sessionChainNotValid)
-        #expect(try CompileCase.refusal(CompileCase.policy(), sessions: [session([other, other])])
-            == .sessionChainNotValid)
-        // Sessions left out with fewer than four listed, as a chain cut short says: held as not complete.
-        for complete in [false, true] {
-            let table = try TableFixture.compiler.compile(
-                CompileCase.policy(),
-                sessions: [session([other], leftOut: 2, complete: complete)]
-            )
-            let held = try #require(table.sessions.first)
-            #expect(held.leftOut == 0 && !held.isComplete && held.boundsNotFullyKnown)
-        }
-    }
-
     @Test func `the compiler refuses a table it made whose rules or suffix flag do not agree, as a backstop`() throws {
         let table = TableFixture.table
         try PolicyCompiler.requireConsistent(table)
@@ -91,7 +64,8 @@ struct PolicyCompilerTableTests {
             allAgentsPaused: header.allAgentsPaused,
             suffixListNotKnown: true,
             knownShed: header.knownShed,
-            usualUploadsShed: header.usualUploadsShed
+            usualUploadsShed: header.usualUploadsShed,
+            sessionsShed: header.sessionsShed
         )
         #expect(throws: CompileRefusal.passingDomainWithSuffixListNotKnown) {
             try PolicyCompiler.requireConsistent(table.with(header: unknown))

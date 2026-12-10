@@ -8,8 +8,7 @@ import SightNet
 import Testing
 
 /// What the compiler refuses: a public suffix as a domain, repeated identifiers, two scopes for one actor and project,
-/// a project scope with no agent, a session twice or with a chain the table cannot hold, and anything past the
-/// table's caps or its 4 MiB.
+/// a project scope with no agent, and a policy past the table's caps or its 4 MiB. Nothing observed is refused.
 @Suite("Policy compiler: refusals")
 struct PolicyCompilerRefusalTests {
     @Test func `a public suffix as a domain is refused unless the entry stops, in either section of the list`() throws {
@@ -145,35 +144,7 @@ struct PolicyCompilerRefusalTests {
             == .projectScopeWithoutAgent)
     }
 
-    @Test func `one session listed twice is refused`() throws {
-        let first = try FlowSession(root: Fixture.root, kind: .agent, chain: .none, project: .known(Fixture.project))
-        let again = try FlowSession(root: Fixture.root, kind: .agent, chain: .notKnown, project: .unknown(.notReported))
-        #expect(CompileCase.refusal(CompileCase.policy(), sessions: [first, again]) == .sessionListedTwice)
-        #expect(CompileCase.refusal(CompileCase.policy(), sessions: [first, first]) == .sessionListedTwice)
-    }
-
-    @Test func `a chain of more than four enclosing sessions, or a negative count left out, is refused`() throws {
-        let five = try FlowSession(
-            root: Fixture.root,
-            kind: .agent,
-            chain: SessionChain(
-                sessions: (1 ... 5).map { TableFixture.root(pid: Int32($0)) },
-                leftOut: 0,
-                isComplete: true
-            ),
-            project: .unknown(.notReported)
-        )
-        #expect(CompileCase.refusal(CompileCase.policy(), sessions: [five]) == .sessionChainNotValid)
-        let negative = try FlowSession(
-            root: Fixture.root,
-            kind: .agent,
-            chain: SessionChain(sessions: [], leftOut: -1, isComplete: true),
-            project: .unknown(.notReported)
-        )
-        #expect(CompileCase.refusal(CompileCase.policy(), sessions: [negative]) == .sessionChainNotValid)
-    }
-
-    @Test func `more actors, scopes, rules, grants or sessions than the table holds are refused`() throws {
+    @Test func `more actors, scopes, rules or grants than the table holds are refused`() throws {
         let apps = try (0 ... 1024).map { index throws(ModelRefusal) in
             try ActorRef.app(signature: AppSignature(team: "EXAMPLETM0", signingIdentifier: "com.example.a\(index)"))
         }
@@ -196,15 +167,7 @@ struct PolicyCompilerRefusalTests {
             )
         }
         #expect(CompileCase.refusal(CompileCase.policy(grants: grants)) == .tooManyRecords(.grants))
-        let sessions = try (0 ... TableSection.sessions.maximumCount).map { index throws(ModelRefusal) in
-            try FlowSession(
-                root: TableFixture.root(pid: Int32(index)),
-                kind: .agent,
-                chain: .none,
-                project: .unknown(.notReported)
-            )
-        }
-        #expect(CompileCase.refusal(CompileCase.policy(), sessions: sessions) == .tooManyRecords(.sessions))
+        // Sessions past their cap are left out instead: `PolicyCompilerSessionTests`.
     }
 
     @Test func `more entries, classes, history or string bytes than the table holds are refused`() throws {

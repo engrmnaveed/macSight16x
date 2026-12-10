@@ -21,11 +21,6 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     case twoScopesForOneActorAndProject
     /// A scope names a project but its owner is not an agent: only an agent's sessions have a project.
     case projectScopeWithoutAgent
-    /// One session is listed twice.
-    case sessionListedTwice
-    /// A session lists more enclosing sessions than `TableLimits.sessionsInChain`, a negative number left out, itself,
-    /// or one enclosing session twice.
-    case sessionChainNotValid
 
     // MARK: The knowledge base
 
@@ -52,9 +47,9 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
 
     // MARK: Size
 
-    /// A section would hold more records than its cap, without any history: history is left out to fit, never
-    /// refused.
+    /// A section would hold more records than its cap, without any session or history: what the app observed is
+    /// left out to fit, never refused.
     case tooManyRecords(TableSection)
-    /// The table would be larger than `TableLimits.totalBytes`, without any history.
+    /// The table would be larger than `TableLimits.totalBytes`, without any session or history.
     case tooLarge
 }
