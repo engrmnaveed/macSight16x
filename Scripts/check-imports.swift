@@ -12,10 +12,15 @@
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
 //   SwiftUI in SightUI, nothing anywhere else.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
+// Demo mode reads nothing of the Mac (architecture §15.1): SightDemo's own code imports no system module but
+// Foundation and Synchronization, and names no type that SightVitals declares as a source or a sampler.
 //
 // A test target may import its module under test and whatever that module may import.
-// System modules other than the interface frameworks are not restricted here.
+// Outside SightDemo, system modules other than the interface frameworks are not restricted here.
 // Prints one line per violation and exits with status 1 if there is any.
+
+// `swift` runs a script from a single file, so this one is longer than SwiftLint's file length limit.
+// swiftlint:disable file_length
 
 import Foundation
 
@@ -386,8 +391,104 @@ enum OutsideDependencyCheck {
     }
 }
 
+/// Demo mode serves fixtures and reads nothing of the Mac it runs on (architecture §15.1). So SightDemo's own code
+/// imports no system module but Foundation and Synchronization, and names neither `MetricSource` nor any type that
+/// SightVitals declares as a source, a sampler or a per-process sampler: the types that read the Mac. Those types are
+/// found from their declarations, so a source added later is covered without a change here.
+enum DemoCheck {
+    static let folder = "Packages/SightDemo/Sources"
+    static let vitalsFolder = "Packages/SightVitals/Sources"
+    static let systemImports: Set<String> = ["Foundation", "Synchronization"]
+    /// A type that conforms to one of these reads the Mac.
+    static let readerProtocols = ["MetricSource", "VitalsProvider", "ProcessUsageProvider"]
+
+    static let declarationPattern: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"^[ \t]*(?:public[ \t]+|package[ \t]+)?(?:final[ \t]+)?(?:actor|class|struct|enum)[ \t]+"#
+            + #"([A-Z][A-Za-z0-9_]*)(?:<[^>{]*>)?[ \t]*:([^{]*)\{"#,
+        options: [.anchorsMatchLines]
+    )
+
+    static func run(root: URL) -> [Violation] {
+        let readers = readerTypes(in: root.appending(path: vitalsFolder))
+        guard !readers.isEmpty, let importPattern = ImportCheck.importPattern else {
+            return [Violation(
+                location: "Scripts/check-imports.swift",
+                message: "found no type in SightVitals that reads the Mac; the demo check is out of date"
+            )]
+        }
+        let forbidden = readers.union(["MetricSource"])
+        var violations: [Violation] = []
+        for file in ImportCheck.swiftFiles(in: root.appending(path: folder)) {
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            let path = ImportCheck.relativePath(of: file, root: root)
+            for (number, line) in text.components(separatedBy: "\n").enumerated() {
+                let code = line.components(separatedBy: "//").first ?? ""
+                let range = NSRange(code.startIndex..., in: code)
+                if let match = importPattern.firstMatch(in: code, range: range),
+                   let nameRange = Range(match.range(at: 1), in: code)
+                {
+                    let module = String(code[nameRange])
+                    if !module.hasPrefix("Sight"), !systemImports.contains(module) {
+                        violations.append(Violation(
+                            location: "\(path):\(number + 1)",
+                            message: "SightDemo may not import \(module): demo mode reads nothing of the Mac"
+                        ))
+                    }
+                }
+                for name in forbidden.sorted() where mentions(name, in: code) {
+                    violations.append(Violation(
+                        location: "\(path):\(number + 1)",
+                        message: "SightDemo may not name \(name), which reads the Mac: demo mode serves fixtures"
+                    ))
+                }
+            }
+        }
+        return violations
+    }
+
+    /// The types declared in SightVitals that conform to a reader protocol.
+    static func readerTypes(in folder: URL) -> Set<String> {
+        guard let pattern = declarationPattern else { return [] }
+        var readers: Set<String> = []
+        for file in ImportCheck.swiftFiles(in: folder) {
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let nameRange = Range(match.range(at: 1), in: text),
+                      let conformanceRange = Range(match.range(at: 2), in: text)
+                else { continue }
+                let conformances = text[conformanceRange].split(separator: ",").map {
+                    $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                if conformances.contains(where: readerProtocols.contains) {
+                    readers.insert(String(text[nameRange]))
+                }
+            }
+        }
+        return readers
+    }
+
+    /// Whether code names an identifier as a whole word.
+    static func mentions(_ name: String, in code: String) -> Bool {
+        var searchRange = code.startIndex ..< code.endIndex
+        while let found = code.range(of: name, range: searchRange) {
+            let before = found.lowerBound == code.startIndex ? nil : code[code.index(before: found.lowerBound)]
+            let after = found.upperBound == code.endIndex ? nil : code[found.upperBound]
+            if !isIdentifierCharacter(before), !isIdentifierCharacter(after) {
+                return true
+            }
+            searchRange = found.upperBound ..< code.endIndex
+        }
+        return false
+    }
+
+    static func isIdentifierCharacter(_ character: Character?) -> Bool {
+        guard let character else { return false }
+        return character.isLetter || character.isNumber || character == "_"
+    }
+}
+
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-let violations = ImportCheck.run(root: root)
+let violations = (ImportCheck.run(root: root) + DemoCheck.run(root: root)).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
 }
@@ -395,6 +496,6 @@ for violation in violations {
 if violations.isEmpty {
     print("Import rules hold.")
 } else {
-    print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md §3.")
+    print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md §3, §15.1.")
     exit(1)
 }
