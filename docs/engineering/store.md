@@ -2,7 +2,7 @@
 
 `Packages/SightStore` keeps vitals history beyond the sampler's hour in memory, so charts can show 1 h, 24 h, 7 d and 30 d (VIT-8), and keeps a year of it (NFR-5). This file is the store's design and its measurements. Ticket M1-09; the decisions behind it are in the M1-09 review (`../decisions.md`, once recorded).
 
-The store is not wired into the app yet. The app does not run the sampler yet either, and the ticket that starts the sampler in the app also opens the store, under Application Support.
+**In the app** (M1-10), live only: demo mode opens no store. The app opens the store at launch, off the main actor, at `Sight.sqlite` in a folder named for the app's bundle identifier in Application Support (`VitalsWiring.storeLocation`, from the `SightProduct` constants), feeds it from the sampler with `run(reading:)`, and closes it when the app quits, waiting for it at most two seconds ([architecture.md](architecture.md) §7). If the store cannot be opened, one log line names the failure's case (`StoreError`, which may be logged in the clear) and nothing else, and the app runs without history; the meter and the sampler's hour do not need it. Nothing in the app reads history yet, and there is no control to erase it (E5).
 
 ## 1. Shape
 
@@ -264,7 +264,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 - A clock wrong when the app starts, and not corrected within fifteen minutes, has the three costs in §7, until a start with the right clock is taken. A jump of the clock while the app runs drops the readings since the last minute taken, about 70 seconds, and reads can place a value up to half a bucket from its true time while the clocks disagree (§7).
 - **Verify** on the test Mac: setting the wall clock by hand does not move `CLOCK_MONOTONIC_RAW` (§7).
 - A sleep longer than the sampler's hour is stored as `fellBehind`, the word the sampler uses for skipped slots. No `GapReason` says the Mac was asleep; that question is in the backlog.
-- Opening checks the whole file: 1.27 s at full size (§11).
+- Opening checks the whole file: 1.27 s at full size (§11). The app opens it off the main actor and the meter shows without waiting for it, so this does not hold the launch; how long launch takes with a full file is M1-17's to measure.
 - Erasing cannot reach blocks an SSD keeps after they are freed (§6).
 - The size figures assume 250 series always awake; a real Mac with dozens of temperature sensors (M1-07, not built) scales them by the per-series figure.
 - The store does not judge a counter's increase per bucket; a reader works it out from `last` (§4).
