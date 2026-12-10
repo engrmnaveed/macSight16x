@@ -8,7 +8,8 @@
 /// letter case, and with white space folded (white space at either end is dropped, and a run of it, a no-break space
 /// or a tab each read as one space). Names that look alike but are spelled with different characters are not found:
 /// nothing here knows which characters look alike. A parent that is a home folder is shown as the home folder, never by
-/// the account's name.
+/// the account's name, so two projects of one name under two different accounts' home folders both show the home folder
+/// as their parent and still look alike.
 public enum ProjectNaming {
     /// A label for each folder in `folders`. Pass the projects that are shown together: a name collides only with a
     /// name in this list.

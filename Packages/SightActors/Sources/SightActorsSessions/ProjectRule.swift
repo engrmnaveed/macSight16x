@@ -9,7 +9,8 @@ import SightCore
 /// except `Library`, `Applications` and the trash, and the folders macOS makes (`Desktop`, `Documents` and the like)
 /// taken as folders. Below the root of a cloud provider's or container's folder in `Library`, a folder is a project.
 /// What is macOS's or a home folder's is decided with ASCII letter case folded, and a project's identity stays the
-/// exact bytes of its path.
+/// exact bytes of its path. A home folder that itself sits inside one of macOS's folders, such as a network home under
+/// `/Network/Servers/…` or `/var/root`, gives no project for anything below it.
 ///
 /// A path that cannot name a folder identifies nothing: one that was cut, is not absolute, has a NUL, or has an empty,
 /// `.` or `..` component. It is `notKnown`, with the reason `notReported`, which is the nearest reason there is:
