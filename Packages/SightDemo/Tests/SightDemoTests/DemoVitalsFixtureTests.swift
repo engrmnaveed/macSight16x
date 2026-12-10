@@ -107,6 +107,24 @@ struct DemoVitalsFixtureTests {
             .allSatisfy { $0 == Double(MemoryPressure.normal.rawValue) })
     }
 
+    @Test func `used, free and cached memory are the installed memory and its purgeable pages at every second`()
+        async throws
+    {
+        // Purgeable pages are counted in both used and cached memory, so the three together are the installed memory
+        // and the purgeable pages: never less than installed memory (vitals/memory.md §3). Live Macs held 0.3 to
+        // 0.6% of installed memory in purgeable pages.
+        let installed = try await Double(Hour.facts(MemoryFacts.self).physicalMemory)
+        let used = try await Self.values(MemoryMetric.used)
+        let free = try await Self.values(MemoryMetric.free)
+        let cached = try await Self.values(MemoryMetric.cached)
+        #expect(used.count == Hour.seconds)
+        #expect(free.count == Hour.seconds)
+        #expect(cached.count == Hour.seconds)
+        let purgeable = used.indices.map { used[$0] + free[$0] + cached[$0] - installed }
+        let outside = purgeable.filter { !(0.003 * installed ... 0.006 * installed).contains($0) }
+        #expect(outside.isEmpty, "\(outside.count) seconds hold purgeable pages outside 0.3 to 0.6% of installed")
+    }
+
     @Test func `the network totals are the Wi-Fi interface's, and each counter moves by its rate`() async throws {
         for (counter, rate, total, totalRate) in [
             (

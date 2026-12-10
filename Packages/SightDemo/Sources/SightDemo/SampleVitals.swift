@@ -19,8 +19,8 @@ import SightVitals
 ///   (Claude Code starts at 09:12, npm installs at 09:14, npx at 09:26, an upload to GitHub at 09:31, Cursor receives
 ///   4.1 MB at 09:58), with a fixed ripple on top (`VitalsCurve`).
 /// - **Figures the guide does not give are made up** and are written here: core kinds, boot time beyond the uptime,
-///   counters, cached and free memory, the loopback interface, IPv6 addresses (documentation and link-local ranges),
-///   volume identifiers, drives.
+///   counters, free and purgeable memory (cached memory is what those and used memory leave of the installed memory),
+///   the loopback interface, IPv6 addresses (documentation and link-local ranges), volume identifiers, drives.
 /// - Nothing here is read from a Mac.
 enum SampleVitals {
     /// Bytes in a gibibyte, the unit macOS shows memory in.

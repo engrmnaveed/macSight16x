@@ -56,7 +56,7 @@ struct DemoVitalsNoMacTests {
     /// The sum of every known value each source serves in the hour, in a fixed order.
     static let sums: [MetricSourceID: Double] = [
         "cpu": 41804.812638826785,
-        "memory": 144_359_396_051_012.4,
+        "memory": 146_854_774_458_436.4,
         "network": 352_202_274_368_516,
         "disk.space": 2_736_342_005_338_112,
         "disk.io": 1.5130845085335734e16,

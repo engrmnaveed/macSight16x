@@ -14,7 +14,14 @@ extension SampleVitals {
         (now, 0.61 * 24),
     ])
 
-    /// App memory, wired memory and compressed memory: 9.8, 3.1 and 1.7 GB at now (A7b).
+    /// Free memory, made up: about 1 GB.
+    static let memoryFree = gibibytes(seed: 206, ripple: 0.03, [(at(9, 2), 1.50), (at(9, 14), 1.00), (now, 1.10)])
+
+    /// Purgeable memory, made up: 0.3 to 0.6% of installed memory, as vitals/memory.md measured on a live Mac (§3.1),
+    /// which is 0.07 to 0.14 GB of 24 GB. The anchors and the ripple keep every second inside that.
+    static let memoryPurgeable = gibibytes(seed: 207, ripple: 0.008, [(at(9, 2), 0.09), (at(9, 15), 0.12), (now, 0.10)])
+
+    /// App memory, wired memory and compressed memory: 9.8, 3.1 and 1.7 GB at now (A7b), and free memory.
     static let memoryParts = [
         (MemoryMetric.app, gibibytes(seed: 202, ripple: 0.015, [
             (at(9, 2), 8.30), (at(9, 12, 30), 8.60), (at(9, 15), 9.00), (at(9, 40), 9.50), (now, 9.8),
@@ -23,12 +30,17 @@ extension SampleVitals {
         (MemoryMetric.compressed, gibibytes(seed: 204, ripple: 0.005, [
             (at(9, 2), 1.40), (at(9, 30), 1.60), (now, 1.7),
         ])),
-        // Cached files and free memory are made up; with what is in use they stay within the installed 24 GB.
-        (MemoryMetric.cached, gibibytes(seed: 205, ripple: 0.02, [
-            (at(9, 2), 8.90), (at(9, 14), 8.40), (now, 7.90),
-        ])),
-        (MemoryMetric.free, gibibytes(seed: 206, ripple: 0.03, [(at(9, 2), 1.50), (at(9, 14), 1.00), (now, 1.10)])),
+        (MemoryMetric.free, memoryFree),
     ]
+
+    /// Cached files, as the live source's figures relate (vitals/memory.md §3): used, free and cached memory together
+    /// are the installed memory plus the purgeable pages, which are counted in both used and cached. So cached
+    /// memory is what is left of that sum once used and free memory are taken, at every second. It is about 8 GB at
+    /// now, and a whole number of pages like the figures it is worked out from.
+    static func memoryCached(secondsBeforeNow seconds: Int) -> Double {
+        installedMemory + memoryPurgeable.value(secondsBeforeNow: seconds)
+            - memoryUsed.value(secondsBeforeNow: seconds) - memoryFree.value(secondsBeforeNow: seconds)
+    }
 
     /// A curve of whole pages, from anchors and a ripple in gibibytes.
     static func gibibytes(seed: UInt64, ripple: Double, _ anchors: [(Int, Double)]) -> VitalsCurve {
@@ -52,6 +64,7 @@ extension SampleVitals {
             DemoSeries(MemoryMetric.swapUsed, constant: 0),
             DemoSeries(MemoryMetric.swapTotal, constant: 0),
             DemoSeries(MemoryMetric.pressure, constant: Double(MemoryPressure.normal.rawValue)),
+            DemoSeries(MemoryMetric.cached, value: memoryCached),
         ] + memoryParts.map { DemoSeries($0.0, curve: $0.1) }
         return DemoSourceVitals(
             id: MemoryFacts.source,
