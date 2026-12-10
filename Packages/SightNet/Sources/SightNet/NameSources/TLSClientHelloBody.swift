@@ -186,10 +186,9 @@ struct TLSHelloExtensions {
     /// The summary. The highest version comes from supported_versions when the hello has it, since then the
     /// legacy version is not used for negotiation (RFC 8446 §4.2.1), and from the legacy version otherwise.
     func summary(legacyVersion: Int) -> TLSClientHelloSummary {
-        let name = serverName.map { ObservedString(NameSourceWire.text($0)) }
         let highest = supportedVersions.map { $0.max() } ?? TLSProtocolVersion(rawValue: UInt16(legacyVersion))
         return TLSClientHelloSummary(
-            serverName: name.map { hasEncryptedHello ? .coverName($0) : .destination($0) },
+            serverName: serverName.map { ObservedString(NameSourceWire.text($0)) },
             hasUnusableServerName: hasUnusableServerName,
             offersEncryptedClientHello: hasEncryptedHello,
             applicationProtocols: protocols,

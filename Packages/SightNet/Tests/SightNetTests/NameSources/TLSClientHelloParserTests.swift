@@ -39,8 +39,7 @@ struct TLSClientHelloSummaryTests {
     @Test func `a plain hello gives its server name, protocols and version`() throws {
         let summary = try #require(readHello(Hello().bytes).summary)
 
-        #expect(summary.serverName == .destination(ObservedString("www.example.com")))
-        #expect(summary.serverName?.destination?.untrusted == "www.example.com")
+        #expect(summary.serverName == ObservedString("www.example.com"))
         #expect(!summary.hasUnusableServerName)
         #expect(!summary.offersEncryptedClientHello)
         #expect(summary.protocolTexts == ["h2", "http/1.1"])
@@ -51,20 +50,22 @@ struct TLSClientHelloSummaryTests {
     @Test func `a browser-like hello with GREASE and a large key share is read`() throws {
         let summary = try #require(readHello(Hello.browserLike().bytes).summary)
 
-        #expect(summary.serverName == .coverName(ObservedString("www.example.com")))
-        #expect(summary.serverName?.destination == nil)
+        #expect(summary.serverName == ObservedString("www.example.com"))
         #expect(summary.offersEncryptedClientHello)
         #expect(summary.protocolTexts == ["h2", "http/1.1"])
         #expect(summary.highestVersion == .tls13)
     }
 
-    @Test func `with Encrypted Client Hello the name is a cover name, and without it the destination`() throws {
+    /// The parser cannot tell a real encrypted hello's cover name from a real name sent beside a GREASE extension
+    /// (RFC 9849 §6.2, §10.10.4), so it gives the name as it is on the wire and says only that ECH is offered.
+    @Test func `the name on the wire is given as it is, with Encrypted Client Hello or without`() throws {
         let with = try #require(readHello(hello(adding: Hello.typicalECH).bytes).summary)
         let without = try #require(readHello(Hello().bytes).summary)
 
-        #expect(with.serverName == .coverName(ObservedString("www.example.com")))
+        #expect(with.serverName == ObservedString("www.example.com"))
         #expect(with.offersEncryptedClientHello)
-        #expect(without.serverName == .destination(ObservedString("www.example.com")))
+        #expect(without.serverName == ObservedString("www.example.com"))
+        #expect(!without.offersEncryptedClientHello)
     }
 
     @Test func `a hello with Encrypted Client Hello and no server name is still flagged`() throws {

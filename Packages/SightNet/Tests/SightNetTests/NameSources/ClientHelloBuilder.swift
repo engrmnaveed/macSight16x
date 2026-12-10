@@ -229,9 +229,9 @@ extension TLSClientHelloReading {
 }
 
 extension TLSClientHelloSummary {
-    /// The server name's text, whichever kind it is.
+    /// The server name's text.
     var nameText: String? {
-        serverName?.name.untrusted
+        serverName?.untrusted
     }
 
     var protocolTexts: [String] {

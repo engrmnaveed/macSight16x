@@ -214,7 +214,7 @@ enum TLSFuzzInput {
 
     /// What is wrong with a summary, if anything: a name or protocol that should not have left the parser.
     static func problem(with summary: TLSClientHelloSummary) -> String? {
-        if let name = summary.serverName?.name.untrusted, !NameRuleReference.isUsable(name, finalDot: true) {
+        if let name = summary.serverName?.untrusted, !NameRuleReference.isUsable(name, finalDot: true) {
             return "the server name breaks the name rule"
         }
         if summary.serverName != nil, summary.hasUnusableServerName {
@@ -224,12 +224,6 @@ enum TLSFuzzInput {
             || summary.protocolTexts.contains(where: { $0.isEmpty || $0.utf8.contains { $0 < 0x21 || $0 > 0x7E } })
         {
             return "a protocol name kept that should not be"
-        }
-        if case .coverName = summary.serverName, !summary.offersEncryptedClientHello {
-            return "a cover name with no Encrypted Client Hello"
-        }
-        if case .destination = summary.serverName, summary.offersEncryptedClientHello {
-            return "a destination name beside Encrypted Client Hello"
         }
         return nil
     }
