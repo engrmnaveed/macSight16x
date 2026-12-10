@@ -20,10 +20,10 @@ public struct SessionTellApart: Sendable, Hashable, Comparable {
     public let project: ProjectLabel?
 
     /// The host the session was started from.
-    public let host: SessionHost
+    public let host: HostApp
 
     /// Makes what tells a session apart.
-    public init(root: SessionRoot, project: ProjectLabel?, host: SessionHost) {
+    public init(root: SessionRoot, project: ProjectLabel?, host: HostApp) {
         self.root = root
         self.project = project
         self.host = host
@@ -50,8 +50,8 @@ public struct SessionTellApart: Sendable, Hashable, Comparable {
             .flag(parentName != nil),
             .text(parentName?.lowercased() ?? ""),
             .number(root.process.startMicroseconds),
-            .flag(host.name == nil),
-            .text(host.name?.lowercased() ?? ""),
+            .flag(host.displayName == nil),
+            .text(host.displayName?.lowercased() ?? ""),
             .number(Int64(root.process.pid)),
             .text(root.agent.rawValue),
             .text(root.rule.rawValue),

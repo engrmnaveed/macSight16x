@@ -13,7 +13,7 @@ struct ConcurrentSessionsTests {
     private func session(
         pid: Int32,
         project: ProjectLabel? = ProjectLabel(name: "acme-api", parent: nil),
-        host: SessionHost = .launchd,
+        host: HostApp = .launchd,
         start: Int64? = nil,
         agent: String = "example-agent",
         rule: MatchRule = .codeSignature
@@ -26,12 +26,8 @@ struct ConcurrentSessionsTests {
         )
     }
 
-    private func app(_ name: String) -> SessionHost {
-        .app(
-            process: SessionFixture.key(1),
-            bundle: ObservedString("/Applications/\(name).app"),
-            signing: .unknown(.notReported)
-        )
+    private func app(_ name: String) -> HostApp {
+        .app(SessionFixture.hostProcess(1), bundlePath: ObservedString("/Applications/\(name).app"))
     }
 
     private func pids(_ sessions: [SessionTellApart]) -> [Int32] {
@@ -188,11 +184,7 @@ struct ConcurrentSessionsTests {
         let tell = session(
             pid: 100,
             project: ProjectLabel(name: "canary-q7z", parent: .named("canary-parent")),
-            host: .app(
-                process: SessionFixture.key(1),
-                bundle: ObservedString("/Applications/Canary-Q7Z.app"),
-                signing: .unknown(.notReported)
-            )
+            host: .app(SessionFixture.hostProcess(1), bundlePath: ObservedString("/Applications/Canary-Q7Z.app"))
         )
 
         for text in ProjectFixture.representations(of: tell) {
