@@ -236,6 +236,10 @@ struct HostAppNameTests {
         ("/Users/Shared/Ëxample Tööl.app/Contents/MacOS/Example", "Ëxample Tööl"),
         // A name of one space is what was observed.
         ("/opt/example/ .app/Contents/MacOS/Example", " "),
+        // Names that read as path components, or hold control characters, are kept as observed (review H7).
+        ("/opt/example/..app/Contents/MacOS/Example", "."),
+        ("/opt/example/...app/Contents/MacOS/Example", ".."),
+        ("/opt/example/Ex\nam\u{0}ple.app/Contents/MacOS/Example", "Ex\nam\u{0}ple"),
     ])
     func `the app is named by its bundle folder's name without the extension`(path: String, name: String) {
         #expect(Self.name(ofAppAt: path) == ObservedString(name))

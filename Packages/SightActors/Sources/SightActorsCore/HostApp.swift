@@ -24,8 +24,10 @@ public enum HostApp: Sendable, Codable, Hashable {
     case notKnown(WalkEnd)
 
     /// The app's name, when the host is an app: its bundle folder's name without the extension, as observed.
-    /// Untrusted text, which may hold anything a folder name can, and never an identity. No file is opened for
-    /// it. `nil` when the host is not an app.
+    /// Untrusted text, which may hold anything a folder name can: it can be `.` or `..` (from folders named
+    /// `..app` and `...app`), or hold control characters, newlines and direction marks. It is never an identity
+    /// and never used to build a path; show it only through the display function for observed names. No file is
+    /// opened for it. `nil` when the host is not an app.
     public var appName: ObservedString? {
         guard case let .app(_, bundlePath) = self else { return nil }
         return AppBundle.name(of: bundlePath)
