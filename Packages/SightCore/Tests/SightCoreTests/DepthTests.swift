@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-@testable import SightUI
-import SwiftUI
+import SightCore
 import Testing
 
-/// The depth dial's three depths (artboard 00, S1; architecture §7): 1×, 4× and 16×, in that order, each one step
-/// from its neighbors, and what a section that allows only some of them does with a step.
+/// The three depths (copy guide §2): 1×, 4× and 16×, in that order, each one step from its neighbors, and what a view
+/// that allows only some of them does with a step.
 struct DepthTests {
-    @Test func `the depths are 1, 4 and 16, in order, and the glyph has that many cells`() {
+    @Test func `the depths are 1, 4 and 16, in order`() {
         #expect(Depth.allCases == [.glance, .detail, .inspect])
         #expect(Depth.allCases.map(\.rawValue) == [1, 4, 16])
-        #expect(Depth.allCases.map(\.cells) == [1, 4, 16])
         #expect(Depth.glance < .detail && Depth.detail < .inspect)
         #expect(Depth.allCases.sorted() == Depth.allCases)
     }
@@ -51,16 +49,5 @@ struct DepthTests {
         #expect(Depth.inspect.clamped(to: [.glance, .detail]) == .detail)
         #expect(Depth.glance.clamped(to: [.detail, .inspect]) == .detail)
         #expect(Depth.detail.clamped(to: []) == .detail)
-    }
-
-    @Test func `the environment starts at 1×`() {
-        #expect(EnvironmentValues().sightDepth == .glance)
-    }
-
-    /// The words are artboard 00's: the multiple shown, the name read, and the help tag.
-    @Test func `each depth's words are artboard 00's`() {
-        #expect(Depth.allCases.map(\.shown) == ["1×", "4×", "16×"])
-        #expect(Depth.allCases.map(\.name) == ["Glance", "Detail", "Inspect"])
-        #expect(Depth.allCases.map(\.help) == ["Glance. Sentences.", "Detail. Rows.", "Inspect. The instrument."])
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CoreGraphics
+import SightCore
 @testable import SightUI
 import SwiftUI
 import Testing

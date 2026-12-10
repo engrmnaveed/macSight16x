@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
 import SwiftUI
 
 /// The depth dial in the window's toolbar (artboard 00, S1; B-frames' `.seg` labelled "Depth"): 1×, 4× and 16×, each
