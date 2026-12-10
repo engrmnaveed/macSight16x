@@ -2,7 +2,7 @@
 
 How 16x Sight will decide who is behind a process, a connection or a file read. Everything else (sentences, scopes, the ledger) depends on it. Requirements: ACT-1 to ACT-9.
 
-The lineage resolver in §2 is built (M2-04, in `SightActorsCore`). The providers that feed it, the registry and sessions are planned.
+The lineage resolver in §2 is built (M2-04), and so are the registry's model and matcher in §3 (M2-05), both in `SightActorsCore`. The providers that feed them, the signed registry file and sessions are planned.
 
 ## 1. Model
 
@@ -33,12 +33,12 @@ The resolver (`LineageResolver`) answers one question: given a process key, a pr
    **Order at the anchor.** The process a cut walk is anchored at is decided without its parent, which the walk did not read. If that process has run `exec` into an agent's program since its entry was written, and has not been resolved since, the walk makes it the root of a new session of that agent, where a walk from the process itself would have joined its parent's session of that agent. The agent named for each process is the same either way, but one session is counted as two, and the answer is remembered. It takes a process with descendants 32 links below it that changes its program and is resolved after one of them. So the owner resolves a process whose program has changed before it resolves that process's descendants; this is proposed to M2-06.
 4. **Responsible process.** If the process is in no session and a provider reports a responsible process that started before it, the resolver walks up from that one with the links left. A session found there is the answer, with that walk's end, but it is not remembered for this process.
    The responsible process is an optional input. Without the content filter or Endpoint Security, the system reports it only through an undocumented call, and only for the person's own processes. That call is not used (decision #15). In spike S7 (§4.9), 116 of 709 same-user processes were linked to their app by nothing else. Almost all were helpers that are part of macOS, and none held a connection to another machine when measured. The known case where it matters is an app that shows web content through the system's web engine: **Verify** in the traffic lab (M2-17). The content filter and Endpoint Security report the link through documented fields.
-5. **No session.** In this order: the app bundle that holds the process's own program; the responsible process's app, or else its program; the nearest app on the walked chain (a tool that a terminal or an editor ran is that app); macOS, when the walk reached `launchd` and every process on it runs a platform program with a valid signature; the program itself; not known.
+5. **No session.** In this order: the app bundle that holds the process's own program; the responsible process's app, or else its program; the nearest app on the walked chain (a tool that a terminal or an editor ran is that app); macOS, when the walk reached `launchd` and every process on it runs a platform program with a signature anchored to Apple (§3); the program itself; not known.
 6. **Record** path, name, signing ID, team ID, parent and start time on first sight. This is the provider's work (M2-00).
 
 **Sessions inside sessions.** A process that runs an agent other than its session's starts a new session. A session is identified by its root process, its agent and the kind of rule that recognized it (`SessionRoot`). Sessions compare and hash by these three alone, and M2-06 should key sessions on them. The sessions one was started inside travel beside it, as a `SessionChain` on the answer: outermost first, each with its root, agent and kind of rule, never naming the root's own process. A chain lists at most four; past that, the outermost is kept with the nearest three and the rest are counted. The memory keeps one chain per session for as long as any remembered process is in that session. A chain says whether it is complete. It is not known when the walk stopped before `launchd` with no session above. It may be incomplete once the memory has dropped a process or been emptied, since a session the memory alone held may then be gone without a trace. So nothing that reads the inner session loses the outer agent while the memory holds the inner root's entry, or any other entry in that session. Outside the one limit in step 3, that is always the case when the owner forgets each process once nothing will ask about it again, and the capacity covers every process that can still be asked about (see Memory). A command-line agent started in an agentic editor's terminal is the common case. A session recognized only by a path rule inside another agent's session is the case to watch, since anything placed at that path satisfies the rule.
 
-**Recognizing an agent.** The recognizer says which agent a process runs and by which kind of rule (§3). The resolver refuses a claim the record cannot carry: a signature rule needs a valid signature with a team that is not ad hoc, and a path rule needs a known path. A match on a name alone cannot be expressed.
+**Recognizing an agent.** The recognizer says which agent a process runs and by which kind of rule (§3). The resolver refuses a claim the record cannot carry: a signature rule needs a signature anchored to Apple, with a team, that is not ad hoc, and a path rule needs a known path. A match on a name alone cannot be expressed.
 
 **How strong an answer is.** Each answer says how it reaches the process (the process itself, an ancestor at some depth, the memory, or the responsible process) and why the walk stopped. A session is `observed` when every link was read from the table and `remembered` when one rests on the memory. What lies above its root does not weaken it, with one exception: a session found by a cut walk that met no remembered process is `incomplete`, since an ancestor past the cut might have put it in another session. Any other answer is `observed` only when the walk reached `launchd`, and otherwise `incomplete`, since a missing ancestor might have been an agent. macOS needs more: it is `observed` only when the provider reports that the process is responsible for itself. When the provider does not report it, or names another process, the answer is `incomplete` and says the process may have been detached from another. Not known is `none`. `observed` describes the table, not history: a process re-parented before anyone saw it looks like one that `launchd` started.
 
@@ -87,41 +87,102 @@ Each of these is assumed by the resolver or its fixtures, and is checked with th
 
 ## 3. Registry
 
-`Resources/Registry/agents.json`, signed, bundled, refreshable (architecture §11). It is data, not code, so new agents do not need an app release.
+`Resources/Registry/agents.json`, bundled, and refreshable as a signed file (architecture §11). It is data, not code, so new agents do not need an app release. The model, the reading of a file and the matcher are built (M2-05, in `SightActorsCore`, which imports only Foundation, so the filter can check a file's structure itself). Checking a refreshed file's signature, choosing which copy to use and reading files from disk are the app's, and are planned (M2-05's second and third pull requests). Until a person has run the probe (M2-03) on real installs, the bundled file lists no agents, so a live build recognizes none and says so.
 
 ```json
 {
   "schema": 1,
-  "updated": "2026-12-02",
+  "kind": "agents",
+  "sequence": 1,
+  "updated": "2026-12-10",
   "agents": [
     {
-      "key": "claude-code",
-      "name": "Claude Code",
-      "vendor": "Anthropic",
+      "key": "example-agent",
+      "name": "Example Agent",
+      "vendor": "Example Vendor",
       "kind": "agent",
       "surface": "cli",
       "sessionRoot": true,
-      "match": {
-        "any": [
-          { "teamId": "VERIFY", "signingId": "VERIFY" },
-          { "executableName": ["claude"], "pathContains": ["VERIFY"] }
-        ]
-      },
-      "modelHosts": ["api.anthropic.com"],
-      "config": [
-        { "purpose": "connected-tools", "paths": ["VERIFY"], "format": "VERIFY" }
+      "match": [
+        { "kind": "codeSignature", "teamId": "EXAMPLETM1", "signingId": "com.example.agent" },
+        { "kind": "executablePath", "directory": "/opt/example/bin", "name": "example-agent" }
       ],
+      "modelHosts": ["api.agent.example"],
       "defaultScope": "coding-agent"
     }
   ]
 }
 ```
 
-Every `VERIFY` must be filled from a real installation, never guessed. `Scripts/probe` (ticket M2-03) is a small command-line tool for exactly this purpose. Pointed at a process, it prints that process and the ones below it (and, if asked, the chain above): the executable path, signing identifier, team identifier, whether the program is a platform binary or ad hoc signed, how its code checks against `anchor apple generic`, and whether its file name is a known shell or interpreter. It reads no arguments, environment or working directory, and lists no process it was not pointed at. Its README says what to run on a real installation and which lines to paste into a pull request.
+Every value above is made up. A real entry's identifiers come from a real installation, never a guess (hard rule 8). `Scripts/probe` (ticket M2-03) is a small command-line tool for exactly this purpose. Pointed at a process, it prints that process and the ones below it (and, if asked, the chain above): the executable path, signing identifier, team identifier, whether the program is a platform binary or ad hoc signed, how its code checks against `anchor apple generic`, and whether its file name is a known shell or interpreter. It reads no arguments, environment or working directory (hard rule 5), and lists no process it was not pointed at. Its README says what to run on a real installation and which lines to paste into a pull request. A value still to be read is written `VERIFY`, and a file that contains that text anywhere is refused.
 
-Match rules, strongest first: code signature (team ID plus signing ID), then bundle ID, then executable name with a path constraint, then an argument pattern (for agents that run under `node` or `python`). A match on name alone is never enough to mark something an agent. The resolver (M2-04) knows only the two kinds in the example above (`MatchRule`); a bundle-ID or argument kind would be added with the registry (M2-05).
+### Schema 1
+
+| Field | What it holds |
+|---|---|
+| `schema` | `1`. A file with a larger number needs a newer Sight and is refused as that. It is read before any other field |
+| `kind` | `agents`, so that a file made for another purpose, such as `destinations.json`, is refused |
+| `sequence` | A whole number of at least 1, raised with every signed release. The only field that orders files (rollback is M2-05's second pull request) |
+| `updated` | A day written `YYYY-MM-DD`, shown to people and never compared with a clock |
+| `agents` | 0 to 256 entries |
+| `key` | 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, unique in the file. It becomes the `AgentKey` |
+| `name`, `vendor` | Shown to people. 1 to 64 UTF-8 bytes, with no control, format (direction marks and overrides, zero-width characters), line or paragraph separator or private-use character, and no space at either end |
+| `kind` | `agent`, `bot` or `app`. Never `system`, which only the resolver decides. An `app` has no sessions |
+| `surface` | `cli`, `desktop`, `ide`, `browser` or `service` |
+| `sessionRoot` | Whether a process the entry recognizes starts a session. An agent's helper can be an entry that does not |
+| `match` | 1 to 8 rules, each with its `kind` (below) |
+| `modelHosts` | 0 to 16 plain lower-case host names of at least two labels: no wildcard, port, address or final dot. M2-09 decides how they meet `destinations.json` |
+| `defaultScope` | `coding-agent`, `model-only` or `assistant-bot` (policy-engine §3). A data file cannot start an agent on `Trusted`, which reaches everything, or on `Custom`, which is the person's |
+
+There is no `config` field: a data file that tells the app which files to open gets a review of its own (ACT-6). Every field is required, and a field the schema does not define is refused, so a new field means a new schema number; the update host serves one file per schema (M6).
+
+**Rules.** Two kinds, strongest first. They are the two cases of `MatchRule`, which the resolver already knows.
+
+- `codeSignature`: `teamId` (ten upper-case letters and digits) and `signingId` (letters, digits, `.`, `-` and `_`), both required. It matches only a signature the provider checked against the fixed requirement `anchor apple generic`, that is not ad hoc and that names a team (`SignatureValidity.anchoredToApple`). A check with no requirement also passes a signature made with a certificate anyone can create, and such a signature can claim any team. The requirement is fixed text, never built from observed text.
+- `executablePath`: the program's exact `directory` and exact file `name`, compared byte for byte: no substring, no pattern, no letter case ignored. The folder is absolute and printable ASCII, with no empty, `.` or `..` component, and is not one macOS owns (`/System`, `/bin`, `/sbin`, `/usr` other than `/usr/local`, `/Library/Apple`, in any letter case). The name is not a shell, an interpreter or a launcher such as `env`, since those run whatever they are given. A path proves only that a file sits there, and many install folders can be written by the person's own account without administrator rights, so this is the weaker kind.
+
+There is no bundle-identifier kind: under a signature anchored to Apple the bundle identifier is in practice the signing identifier, and without one any program can claim it. There is no argument kind: a process record carries no arguments, by design (hard rule 5). A name alone matches nothing.
+
+**What "valid" means.** A file is valid when every rule above holds. The first rule it breaks refuses the whole file, and no entry is ever dropped, so what is used is exactly what was reviewed and signed. The steps, in order:
+
+1. The size: at most 256 KiB, checked before anything is read.
+2. A structural pass that reads strict JSON (RFC 8259, UTF-8, no byte order mark, nothing after the one value) without recursion. It refuses nesting deeper than 8, an object that names a key twice (compared byte for byte once escapes are read, since JSON readers differ on which of two equal keys counts and a reviewer may have read the other), a string over 256 bytes, a number over 32 characters and an object of more than 32 members. So reading costs time and memory in proportion to the file's size and no more.
+3. The schema number, before any other field, so that a newer file is told apart.
+4. The text `VERIFY` anywhere, in a key or a value.
+5. Every field and rule of the schema.
+6. The lookups the matcher uses. Two rules that claim one signature, or one path ignoring the letter case of ASCII letters (one file on the Mac's usual volume), refuse the file, so the answer never depends on the order of the entries.
+
+Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothing from the file, and a person is told one of three things: the file is too large, it needs a newer Sight, or it could not be checked. The words belong to the copy guide, never come from the file, and never say the file was tampered with or that every agent is recognized. M2-19's validation in CI is meant to call this same code, so CI and the app read a file one way.
+
+**The matcher.** `AgentMatcher` is an immutable value that conforms to `SessionRootRecognizer`. It reads a process's signature and the path of its program, and nothing else: not its name (anyone can name a file anything), its working folder, its parent (lineage is the resolver's) or its arguments. It builds nothing from observed text.
+
+- Signature rules are looked up first, then path rules, and the first hit is the answer, so a weaker kind never outranks a stronger one.
+- A platform program matches nothing: no entry may claim a part of macOS.
+- Observed text that was cut, or that is not ASCII, matches nothing. Every match is decided byte for byte: Swift's `==` on text calls canonically equivalent text equal, and would call the Kelvin sign (U+212A) the letter `K`.
+- An entry with a signature rule does not match by its path a program validly signed by another team.
+
+`sessionRoot` gives the agent of an entry that starts sessions. `recognize` names an entry of any kind and the rule that matched, so that an app the registry knows, such as a local model runtime, can be named from its signature. A matcher carries its file's identity, the sequence and the SHA-256 digest of the file's bytes (`RegistryIdentity`); the code that reads the file computes the digest, since `SightActorsCore` has no cryptography. When the identity in use changes, the owner of the attribution memory empties it (§2, Memory).
+
+**What schema 1 cannot recognize.**
+
+- An agent run by an interpreter, such as a script run by `node` or `python`. Its program is the interpreter, which neither kind of rule may name. Whether a provider ever reports a shortened script path depends on what M2-03 finds on real installs, and touches hard rule 5, so it is the owner's ruling.
+- An agent installed under a person's home folder, which would need a rule relative to each home folder. It is added only if M2-03 shows the need.
+
+A session recognized by a path rule inside another agent's session can take on the identity of the agent whose path it uses, just by placing a file there. Proposed to M2-06 and M3: such a session never gets a wider scope than the session it was started in.
+
+**Cost.** Measured in a release build on an Apple silicon development Mac (`RegistryCostTests`), with the most a file may hold, 256 entries of 8 rules each. A lookup took 120 to 220 ns when a rule matched or the path was refused for another team, 80 ns when nothing matched, and under 20 ns for text that is not ASCII, a platform program or a path longer than any rule. Heap blocks in use did not grow over a million lookups. An answer of the resolver over a table of 600 processes took about 2.3 µs at 7 links and 4.3 µs at 32 with the matcher, close to the same with the fixture recognizer (2.7 and 3.7 µs on the same run); these figures move by a few tenths between runs. Reading the largest valid file, 213 KB, took about 6 ms, of which the structural pass took 1.9 ms; 256 KiB of `[` was refused in 6 µs, and a 10 MB file in under a microsecond.
 
 Candidate list for launch, to confirm each is current and to fingerprint: Claude Code, the Claude desktop app, Codex CLI, the Codex and ChatGPT desktop apps, Cursor, Windsurf, VS Code with Copilot agent mode, Gemini CLI, Aider, OpenCode, Cline, Goose, pi, OpenClaw, and the local model runtimes Ollama and LM Studio (kind `app`, flagged as model hosts).
+
+### Verify
+
+Each of these is assumed by the matcher or its fixtures, and is checked on the test Mac or with the probe (M2-03).
+
+- A copy of a program re-signed with a self-made certificate that claims another team's identifier passes a check with no requirement and fails `anchor apple generic`, so a provider reports it as valid without an Apple anchor. Making that certificate changes a keychain, so a person does it on the test Mac, never on a development Mac.
+- Apple's own programs pass `anchor apple generic`, so a platform program reports as anchored to Apple and the macOS fallback (§2 step 5) holds.
+- A provider reports a program's path in the form the rules use: symlinks and firmlinks resolved, and, on a volume that ignores letter case, in the letter case of the folders on disk.
+- Signing and team identifiers stay the same across an agent's versions and install methods (M2-03).
+- Team identifiers are ten upper-case letters and digits.
 
 ## 4. Sessions
 
@@ -164,6 +225,7 @@ Remote tools that the model provider calls from its side never touch this Mac an
 
 ## 9. Testing
 
+- **Registry:** every refusal of a file has a case of its own. The matcher is held to a slow reference over random registries and records (`RegistryPropertyTests`). A registry file that states the fixture recognizer's agents gives every M2-04 fixture the same answer through the resolver: the fixture recognizer puts every record it is asked about to that file too, and `RegistryEquivalenceTests` resolves every fixture program in many trees and random histories both ways. A seeded random test feeds the structural pass cut, changed, huge and deeply nested files, and checks that whatever it reads, Foundation's reader reads the same (`RandomHostileInputTests`).
 - **Fixtures:** process tables built in Swift for each edge case in §2, with the expected attribution (`LineageFixtures.swift`). Every program, team and signing identifier in them is made up. Each rule of the resolver was taken out in turn, and fixtures failed each time (the M2-04 pull request lists which). `ProcessSnapshot` is `Codable`, but the probe's output is not a table that can be added to it: the probe prints neither process ids nor start times (it names a process by its place in the tree), so fixtures stay hand-built.
 - **Traffic lab** (`Scripts/traffic-lab`): starts a fake agent (a signed test binary registered in a test registry) that spawns shells, `curl`, a Node script and a long-lived child, against a local server. Integration tests assert that every flow lands in the right session.
 - **Soak:** one hour of the traffic lab at 50 process starts per second; attribution cache stays bounded and no flow is unattributed.
