@@ -228,6 +228,10 @@ final class CountingCalls: ProcessCalls {
         timed("second record") { calls.recheck(of: pid) }
     }
 
+    func shortRecord(of pid: Int32) -> Result<ProcessRecheck, ReadFailure> {
+        timed("short record") { calls.shortRecord(of: pid) }
+    }
+
     func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure> {
         timed("path (proc_pidpath)") { calls.executablePath(of: pid) }
     }

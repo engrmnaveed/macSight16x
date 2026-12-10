@@ -53,24 +53,35 @@ package struct ProcessRead<Calls: ProcessCalls>: Sendable {
     /// the process reading it, as an empty one, is not a list of what runs: read as whole, it would end every process,
     /// so it is a failed read (`notSupported`), cut or not.
     package func list() -> Result<ProcessList, ReadFailure> {
+        scan(comparedWith: nil).map(\.list)
+    }
+
+    /// Every process the system lists, or why the list could not be read: each read whole, or, with a `baseline`,
+    /// compared with it and read whole only if new or changed (`compare(_:with:)`). The list is held to the rule
+    /// `list()` states.
+    package func scan(comparedWith baseline: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
         calls.processIDs().flatMap { listed in
             guard listed.pids.contains(calls.readerPID()) else { return .failure(.notSupported) }
+            if let baseline {
+                return .success(compare(listed, with: baseline))
+            }
             return .success(read(listed))
         }
     }
 
-    /// Reads each listed process once.
-    func read(_ listed: PIDList) -> ProcessList {
+    /// Reads each listed process once, whole.
+    func read(_ listed: PIDList) -> ProcessScan {
         let order = Array(Set(listed.pids)).sorted(by: >)
         var firsts: [Int32: (record: Result<KernelProcessRecord, ReadFailure>, turn: Int)] = [:]
         for (turn, pid) in order.enumerated() {
             firsts[pid] = (living(pid), turn)
         }
         var facts: [Int32: Result<ProcessFacts, ReadFailure>] = [:]
+        var baseline = ProcessBaseline()
         for pid in order {
             guard let first = firsts[pid] else { continue }
-            facts[pid] = first.record.flatMap { record in
-                self.facts(after: record) {
+            let reading = first.record.flatMap { record in
+                self.reading(after: record) {
                     // The parent's first record, if it was read after the child's; otherwise its key again now.
                     if let parent = firsts[record.parentPID], parent.turn > first.turn {
                         return try? parent.record.get().key
@@ -78,11 +89,81 @@ package struct ProcessRead<Calls: ProcessCalls>: Sendable {
                     return parentKey(of: record)
                 }
             }
+            facts[pid] = reading.map(\.facts)
+            baseline.entries[pid] = (try? reading.get()).flatMap { $0.isWhole ? $0 : nil }
         }
-        return ProcessList(
-            processes: listed.pids.map { ProcessReading(pid: $0, facts: facts[$0] ?? .failure(.gone)) },
-            isComplete: listed.isComplete
+        return ProcessScan(
+            list: ProcessList(
+                processes: listed.pids.map { ProcessReading(pid: $0, facts: facts[$0] ?? .failure(.gone)) },
+                isComplete: listed.isComplete
+            ),
+            baseline: baseline,
+            readWhole: order.count,
+            unchanged: 0
         )
+    }
+
+    /// Compares each listed process with its last whole read, through the cheapest record that says whether it
+    /// changed: for the person's processes the long record, with the start time; for other accounts' the short
+    /// record, without one. A process whose record agrees with the one that confirmed its last whole read (the same
+    /// parent's pid, owner and short name, and the same start time where both have one) keeps that read's facts; one
+    /// that is new, changed, or whose record could not be read is read whole, and one whose record says it has exited,
+    /// or that is gone, is gone.
+    ///
+    /// **A stated limit**, on top of the whole read's: between two whole scans, what the cheap record does not show
+    /// goes unseen until the next whole scan. Another account's process has no start time in its short record, so a
+    /// pid handed to a new process of the same account, with the same parent's pid and short name, is taken for the
+    /// old process; a process that runs another program of the same short name, or changes its working folder, keeps
+    /// its old path or folder.
+    func compare(_ listed: PIDList, with baseline: ProcessBaseline) -> ProcessScan {
+        var facts: [Int32: Result<ProcessFacts, ReadFailure>] = [:]
+        var next = ProcessBaseline()
+        var whole: [Int32] = []
+        var unchanged = 0
+        for pid in Set(listed.pids) {
+            guard let entry = baseline.entries[pid] else {
+                whole.append(pid)
+                continue
+            }
+            let isPersons = entry.facts.ownerUserID == .known(personUserID)
+            switch isPersons ? calls.recheck(of: pid) : calls.shortRecord(of: pid) {
+            case let .success(record) where record.hasExited:
+                facts[pid] = .failure(.gone)
+            case let .success(record) where Self.agrees(record, with: entry.record):
+                facts[pid] = .success(entry.facts)
+                next.entries[pid] = entry
+                unchanged += 1
+            case .failure(.gone):
+                facts[pid] = .failure(.gone)
+            case .success, .failure:
+                whole.append(pid)
+            }
+        }
+        // New and changed processes, highest pid first, as a whole scan reads them.
+        for pid in whole.sorted(by: >) {
+            let reading = living(pid).flatMap { first in self.reading(after: first) { parentKey(of: first) } }
+            facts[pid] = reading.map(\.facts)
+            next.entries[pid] = (try? reading.get()).flatMap { $0.isWhole ? $0 : nil }
+        }
+        return ProcessScan(
+            list: ProcessList(
+                processes: listed.pids.map { ProcessReading(pid: $0, facts: facts[$0] ?? .failure(.gone)) },
+                isComplete: listed.isComplete
+            ),
+            baseline: next,
+            readWhole: whole.count,
+            unchanged: unchanged
+        )
+    }
+
+    /// Whether a cheap record says the same as the one that confirmed a whole read: the same parent's pid, owner and
+    /// short name, and the same start time where both give one.
+    static func agrees(_ record: ProcessRecheck, with confirmed: ProcessRecheck) -> Bool {
+        let limit = ObservedText.shortNameLimit
+        let sameStart = record.startMicroseconds == nil || confirmed.startMicroseconds == nil
+            || record.startMicroseconds == confirmed.startMicroseconds
+        return sameStart && record.parentPID == confirmed.parentPID && record.ownerUserID == confirmed.ownerUserID
+            && record.name.prefix(limit) == confirmed.name.prefix(limit)
     }
 
     /// One process, read on its own.
@@ -118,6 +199,14 @@ extension ProcessRead {
     /// The rest of a reading, after the first record: the path, the folder, the parent's key (`parent`, read between
     /// the two records), and the second record.
     func facts(after first: KernelProcessRecord, parent: () -> ProcessKey?) -> Result<ProcessFacts, ReadFailure> {
+        reading(after: first, parent: parent).map(\.facts)
+    }
+
+    /// The rest of a reading, after the first record, with the second record that confirmed it.
+    func reading(
+        after first: KernelProcessRecord,
+        parent: () -> ProcessKey?
+    ) -> Result<ProcessBaseline.Entry, ReadFailure> {
         let pid = first.key.pid
         let path = decodedPath(of: pid)
         let folder = first.ownerUserID == personUserID ? workingDirectory(of: pid) : .unknown(.notCovered)
@@ -157,14 +246,15 @@ extension ProcessRead {
         } else {
             .unknown(.notReported)
         }
-        return .success(ProcessFacts(
+        let facts = ProcessFacts(
             key: first.key,
             parent: parentFact,
             ownerUserID: .known(second.ownerUserID),
             executablePath: replaced ? .unknown(.notReported) : (try? path.get()) ?? .unknown(.notReported),
             name: ObservedText.name(Array(second.name.prefix(limit))),
             workingDirectory: replaced ? .unknown(.notReported) : folder
-        ))
+        )
+        return .success(ProcessBaseline.Entry(facts: facts, record: second))
     }
 
     /// The kernel's record of the process on `pid`, if it has not exited: `gone` when no process holds the pid or the

@@ -28,6 +28,10 @@ public struct LiveProcessReader: ProcessReader {
         read.list()
     }
 
+    public func scanProcesses(comparedWith baseline: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
+        read.scan(comparedWith: baseline)
+    }
+
     public func readProcess(_ pid: Int32) -> ProcessReading {
         read.process(pid)
     }

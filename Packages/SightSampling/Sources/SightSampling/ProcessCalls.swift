@@ -21,6 +21,10 @@ package protocol ProcessCalls: Sendable {
     /// it to this process, its parent's pid, owner and short name, and whether it has exited.
     func recheck(of pid: Int32) -> Result<ProcessRecheck, ReadFailure>
 
+    /// The cheapest record of the process on `pid` now, which the system gives for every account's processes: its
+    /// parent's pid, owner and short name, and whether it has exited, with no start time.
+    func shortRecord(of pid: Int32) -> Result<ProcessRecheck, ReadFailure>
+
     /// The bytes of the path of the program the process on `pid` runs, as the system gives them.
     func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure>
 
