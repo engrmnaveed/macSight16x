@@ -247,6 +247,10 @@ Illustrative values for design only. They are not measurements, and details abou
 
 **Vitals:** CPU 23% (performance cores 31%, efficiency cores 9%), load 2.41 · Memory 61% of 24 GB, pressure normal, no swap · Network ↓ 4.2 MB/s ↑ 310 KB/s on Wi-Fi "Studio-5G" · Disk 412 GB free of 994 GB · Battery 78%, 5 h 12 min left, drawing 14.2 W · CPU 58 °C · Fans 1,450 rpm · GPU 12%.
 
+**Vitals in detail:** CPU 12 cores, user 17%, system 6%, load averages 2.41, 2.18 and 1.96, uptime 6 days · Memory 15 GB used: app 9.8 GB, wired 3.1 GB, compressed 1.7 GB · Network private address 192.168.1.24 · Disk read 18 MB/s, write 6.0 MB/s · Volumes Macintosh HD, 412 GB free of 994 GB; Backup, external, 1.2 TB free of 2.0 TB.
+
+The second line takes its figures from the dropdown frames (A7a to A7d), with numbers as §7 prints them. Demo mode serves both lines, except what the live product cannot show yet: usage by kind of core, the Wi-Fi network's name, power draw, temperatures, fans and the GPU (`../engineering/architecture.md` §15.1). A test checks the demo fixtures against both lines.
+
 **Actors today:**
 
 | Actor | Kind | State | Project | Active since | Services | New | Sent | Received |
