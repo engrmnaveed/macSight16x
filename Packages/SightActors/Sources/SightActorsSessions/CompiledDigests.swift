@@ -12,7 +12,7 @@ public enum CompiledDigests {
     /// The agent registry bundled with the app.
     public static let agents = CompiledDigest(
         file: "Resources/Registry/agents.json",
-        sha256: "07136a4dc82d6e568f06ba8038f5b3691865f820132ba20b8111a9b6d2e9c34f"
+        sha256: "238d7d5690bbdb8ee34ea8317981abad9819ea37fec6f287b1e4bdef11b60d6f"
     )
 
     /// Every entry.

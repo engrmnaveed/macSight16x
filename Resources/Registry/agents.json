@@ -1,7 +1,132 @@
 {
   "schema": 1,
   "kind": "agents",
-  "sequence": 1,
+  "sequence": 2,
   "updated": "2026-12-10",
-  "agents": []
+  "agents": [
+    {
+      "key": "chatgpt-desktop",
+      "name": "ChatGPT",
+      "vendor": "OpenAI",
+      "kind": "app",
+      "surface": "desktop",
+      "sessionRoot": false,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "2DC432GLL2",
+          "signingId": "com.openai.codex"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "model-only"
+    },
+    {
+      "key": "claude-code",
+      "name": "Claude Code",
+      "vendor": "Anthropic",
+      "kind": "agent",
+      "surface": "cli",
+      "sessionRoot": true,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "Q6L2SF6YDW",
+          "signingId": "com.anthropic.claude-code"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "coding-agent"
+    },
+    {
+      "key": "claude-desktop",
+      "name": "Claude",
+      "vendor": "Anthropic",
+      "kind": "app",
+      "surface": "desktop",
+      "sessionRoot": false,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "Q6L2SF6YDW",
+          "signingId": "com.anthropic.claudefordesktop"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "model-only"
+    },
+    {
+      "key": "codex",
+      "name": "Codex",
+      "vendor": "OpenAI",
+      "kind": "agent",
+      "surface": "cli",
+      "sessionRoot": true,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "2DC432GLL2",
+          "signingId": "codex"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "coding-agent"
+    },
+    {
+      "key": "cursor",
+      "name": "Cursor",
+      "vendor": "Anysphere",
+      "kind": "app",
+      "surface": "ide",
+      "sessionRoot": false,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "VDXQ22DGB9",
+          "signingId": "com.todesktop.230313mzl4w4u92"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "model-only"
+    },
+    {
+      "key": "ollama",
+      "name": "Ollama",
+      "vendor": "Ollama",
+      "kind": "app",
+      "surface": "desktop",
+      "sessionRoot": false,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "3MU9H2V9Y9",
+          "signingId": "com.electron.ollama"
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "3MU9H2V9Y9",
+          "signingId": "ai.ollama.ollama"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "model-only"
+    },
+    {
+      "key": "vscode",
+      "name": "Visual Studio Code",
+      "vendor": "Microsoft",
+      "kind": "app",
+      "surface": "ide",
+      "sessionRoot": false,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "UBF8T346G9",
+          "signingId": "com.microsoft.VSCode"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "model-only"
+    }
+  ]
 }
