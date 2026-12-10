@@ -46,6 +46,16 @@ public struct HistoryTail: Sendable, Hashable {
         }
     }
 
+    /// Whether the tail holds a reading in a stretch, at or before now, that is a value that can be right in a unit.
+    func hasKnownReading(in span: DateInterval, unit: VitalUnit, at now: Date) -> Bool {
+        series.points.contains { point in
+            guard point.time >= span.start, point.time < span.end, point.time <= now,
+                  case let .known(value) = point.reading
+            else { return false }
+            return unit.value(of: value) != nil
+        }
+    }
+
     /// Whether the tail's record reaches back to a time: it begins no later than `startTolerance` after it.
     func reaches(_ start: Date, at now: Date) -> Bool {
         coverageStart(at: now).map { $0 <= start.addingTimeInterval(startTolerance) } ?? false

@@ -66,9 +66,14 @@ struct StoredGrid {
 
     /// Whether the store recorded a bucket of the grid whole and knows its value: its record reaches the bucket's end.
     func knowsWhole(_ start: Date) -> Bool {
-        guard let recordedThrough, start.addingTimeInterval(resolution.interval) <= recordedThrough,
-              let first = starts.first
+        guard let recordedThrough, start.addingTimeInterval(resolution.interval) <= recordedThrough
         else { return false }
+        return knows(start)
+    }
+
+    /// Whether the store knows a bucket of the grid's value, recorded whole or in part.
+    func knows(_ start: Date) -> Bool {
+        guard let first = starts.first else { return false }
         let position = (start.timeIntervalSince(first) / resolution.interval).rounded()
         guard position >= 0, position < Double(starts.count), starts[Int(position)] == start else { return false }
         if case .known = contents[Int(position)] {
