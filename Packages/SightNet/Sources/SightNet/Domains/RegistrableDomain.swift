@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// The registrable domain of a host: the part of the name its owner registered.
 public enum RegistrableDomain: Sendable, Hashable {
     /// The host's public suffix and one label more. It may be the host itself.

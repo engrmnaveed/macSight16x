@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import SightCore
-@testable import SightNet
+@testable import SightCore
 import Testing
 
 /// Which observed text is a host name at all. Text that is not one is never looked up.

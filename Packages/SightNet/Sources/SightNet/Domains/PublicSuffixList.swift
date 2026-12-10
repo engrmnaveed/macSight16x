@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// The public suffix list: which endings of a host name are open for anyone to register under, so that the
 /// registrable domain of a host can be worked out (destinations.md §1 and §3).
 ///
@@ -62,17 +64,13 @@ public struct PublicSuffixList: Sendable {
         guard case let .rules(index) = state else { return .notKnown }
         // Step 7: "The registered or registrable domain is the public suffix plus one additional label."
         let labels = index.publicSuffixLabels(of: host, in: sections) + 1
-        let hostLabels = host.labelCount
-        guard labels <= hostLabels else { return .none }
-        guard labels < hostLabels else { return .domain(host) }
-        let start = SuffixIndex.start(ofLast: labels, in: host)
-        return .domain(HostName(checkedBytes: Array(host.bytes[start...])))
+        guard let domain = host.lastLabels(labels) else { return .none }
+        return .domain(domain)
     }
 
     /// The host's public suffix under the rules of `sections`, or `nil` if the list was refused.
     func publicSuffix(of host: HostName, in sections: PublicSuffixSections) -> HostName? {
         guard case let .rules(index) = state else { return nil }
-        let start = SuffixIndex.start(ofLast: index.publicSuffixLabels(of: host, in: sections), in: host)
-        return HostName(checkedBytes: Array(host.bytes[start...]))
+        return host.lastLabels(index.publicSuffixLabels(of: host, in: sections))
     }
 }
