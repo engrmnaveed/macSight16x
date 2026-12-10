@@ -38,6 +38,19 @@ enum AppBundle {
         return ObservedString(String(text[..<bundleEnd]))
     }
 
+    /// The name of a bundle: its folder's name without the `.app` extension, as observed. A path whose last
+    /// component does not end in `.app` after a name keeps that whole component. Untrusted, and never an
+    /// identity.
+    static func name(of bundle: ObservedString) -> ObservedString {
+        let text = bundle.untrusted
+        let utf8 = text.utf8
+        let start = utf8.lastIndex(of: slash).map { utf8.index(after: $0) } ?? utf8.startIndex
+        let component = utf8[start...]
+        // The extension is four ASCII bytes, so cutting before it never splits a character's encoding.
+        let end = isAppName(component) ? utf8.index(utf8.endIndex, offsetBy: -4) : utf8.endIndex
+        return ObservedString(String(text[start ..< end]))
+    }
+
     private static let slash = UInt8(ascii: "/")
     private static let dot = UInt8(ascii: ".")
 

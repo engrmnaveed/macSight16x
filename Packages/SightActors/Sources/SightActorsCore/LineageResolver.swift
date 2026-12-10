@@ -135,20 +135,13 @@ extension LineageResolver {
             walk.matches[walk.count] = acceptedMatch(for: current)
             walk.count += 1
 
-            guard case let .known(parent) = current.parent else {
-                walk.end = .parentUnknown(current.parent.unknownReason ?? .notReported)
+            let parent: ProcessKey
+            switch Walk.parentLink(of: current, in: table) {
+            case let .end(end):
+                walk.end = end
                 return walk
-            }
-            // launchd is known by its pid, never by a name. Only launchd itself has pid 0 above it; any other
-            // parent below 2 is not one the walk can follow.
-            guard parent.pid > 1 else {
-                let reachedLaunchd = parent.pid == 1 || (parent.pid == 0 && current.key.pid == 1)
-                walk.end = reachedLaunchd ? .launchd : .parentUnknown(.notReported)
-                return walk
-            }
-            guard table.started(parent, before: current.key) else {
-                walk.end = .parentNotOlder
-                return walk
+            case let .parent(key):
+                parent = key
             }
             guard walk.links < linkLimit else {
                 // Cut short. A session remembered for any process on the walk anchors what lies below it.
