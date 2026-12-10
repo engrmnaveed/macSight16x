@@ -194,29 +194,26 @@ struct PcapngReaderTests {
     }
 
     @Test(arguments: unreadableVersions)
-    func `a section of a version this reader does not read is skipped by its stated length when it states one`(
-        _ major: UInt16,
-        minor: UInt16
-    ) {
-        // Eight bytes that are not blocks: the stated length passes over them.
+    func `the length a section of another version states is never used to skip it`(_ major: UInt16, minor: UInt16) {
+        // Eight bytes that are not blocks: whatever length the header states, the walk meets them and stops.
         let garbage: [UInt8] = [9, 9, 9, 9, 9, 9, 9, 9]
-        func file(_ stated: UInt64, then rest: [UInt8] = Raw.headerAndInterface) -> [UInt8] {
-            Raw.sectionHeader(major: major, minor: minor, sectionLength: stated) + garbage + rest
+        for stated: UInt64 in [8, 4, 0, UInt64.max, UInt64(bitPattern: -2), 1 << 62] {
+            let file = Raw.sectionHeader(major: major, minor: minor, sectionLength: stated) + garbage
+                + Raw.headerAndInterface
+            let read = readAll(file)
+            #expect(read.error == .unreadableSection, "stated \(stated)")
+            #expect(read.report.stop == PcapngReadReport.Stop(offset: 28, reason: .unreadableSection))
         }
-        let read = readAll(file(8))
-        #expect(read.error == nil)
-        #expect(read.blocks.count == 3)
-        #expect(read.report.unreadableSectionBytes == 28 + 8)
-        #expect(readAll(file(8, then: [])).error == nil)
-        // Past what is left, or not followed by a section header or the end: unreadable.
-        #expect(readAll(file(8 + UInt64(Raw.headerAndInterface.count) + 1)).error == .unreadableSection)
-        #expect(readAll(file(4)).error == .unreadableSection)
-        #expect(readAll(file(8, then: Raw.interface())).error == .unreadableSection)
-        #expect(readAll(file(8, then: [1, 2, 3, 4])).error == .unreadableSection)
-        // A negative length other than -1 states nothing, so the blocks are walked, and here cannot be.
-        #expect(readAll(file(UInt64(bitPattern: -2))).error == .unreadableSection)
-        let stop = readAll(file(4)).report.stop
-        #expect(stop == PcapngReadReport.Stop(offset: 28 + 4, reason: .unreadableSection))
+        // Blocks are walked by their own lengths, whatever the header states.
+        let walkable = Raw.interface() + Raw.packet(data: [1])
+        for stated: UInt64 in [0, 4, UInt64(walkable.count), 1 << 62] {
+            let file = Raw.sectionHeader(major: major, minor: minor, sectionLength: stated) + walkable
+                + Raw.headerAndInterface
+            let read = readAll(file)
+            #expect(read.error == nil, "stated \(stated)")
+            #expect(read.blocks.count == 5)
+            #expect(read.report.unreadableSectionBytes == 28 + walkable.count)
+        }
     }
 
     @Test func `a section's stated length must be its length`() {

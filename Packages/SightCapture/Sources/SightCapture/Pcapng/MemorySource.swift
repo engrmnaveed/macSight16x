@@ -25,5 +25,8 @@ struct MemorySource: ByteSource {
     }
 
     /// Nothing to do: the bytes are the caller's, and the reader never copied them.
-    mutating func clear(_: Int) {}
+    mutating func clear(from _: Int, count _: Int?) {}
+
+    /// Nothing to do: the bytes are the caller's, and the reader never copied them.
+    mutating func clearAll() {}
 }
