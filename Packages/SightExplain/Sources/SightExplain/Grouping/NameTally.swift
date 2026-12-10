@@ -15,6 +15,8 @@ struct NameTally<Key: Hashable & Sendable, Name: Equatable & Sendable>: Equatabl
 
     let limit: Int
     private(set) var kept: [Entry] = []
+    /// How many connections in the burst have a key that is not kept: a count of connections, not of distinct names,
+    /// since keeping the names left out would let a burst's names grow without bound (the lead's ruling W7).
     private(set) var leftOut = 0
 
     mutating func add(_ key: Key, _ name: Name) {
