@@ -2,8 +2,8 @@
 #
 # Runs Scripts/check, the same command a contributor runs before a pull request:
 # formatting, lint, import rules, project generation, a Debug build with no
-# warnings, and the tests of every package. Any failure fails the run, and so does
-# any compiler warning.
+# warnings, the tests of every package, and the build and tests of the probe tool
+# (Scripts/probe). Any failure fails the run, and so does any compiler warning.
 #
 # Safe for pull requests from forks: it runs on `pull_request` (never
 # `pull_request_target`), with a read-only token and no secrets.

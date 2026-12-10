@@ -12,6 +12,7 @@
 #   7. generate         xcodegen generate
 #   8. build            the Sight app, Debug, with no warnings
 #   9. package tests    swift test in every folder under Packages/
+#  10. probe tool       swift build and swift test in Scripts/probe, with no warnings
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -130,6 +131,19 @@ for package in Packages/*/; do
         fail "tests: $name has warnings (full log: $test_log)"
     fi
 done
+
+step "Probe tool (Scripts/probe: build and tests)"
+probe_log="$log_dir/probe.log"
+if swift build --package-path Scripts/probe >"$probe_log" 2>&1 \
+    && swift test --package-path Scripts/probe >>"$probe_log" 2>&1; then
+    grep -E 'Test run with' "$probe_log" | sed 's/^/probe: /' || echo "probe: no test summary"
+    if grep -E "$warning_pattern" "$probe_log"; then
+        fail "probe tool has warnings (full log: $probe_log)"
+    fi
+else
+    grep -E '(^|: )error: |✘' "$probe_log" || tail -n 40 "$probe_log"
+    fail "probe tool: build or tests (full log: $probe_log)"
+fi
 
 echo
 if [ -z "$failed" ]; then
