@@ -36,7 +36,7 @@ public enum DNSMalformation: String, Sendable, Codable, Hashable, CaseIterable {
     case reservedLabelType
     /// A name is longer than 255 bytes on the wire.
     case nameTooLong
-    /// A compression pointer does not point strictly before the labels it ends.
+    /// A compression pointer does not lead to labels that lie wholly before the labels it ends.
     case pointerNotBackward
     /// A compression pointer points into the twelve-byte header.
     case pointerIntoHeader

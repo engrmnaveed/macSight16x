@@ -39,9 +39,9 @@ struct DNSName: Equatable {
     /// `offset` past the name as it is written there.
     ///
     /// The part written in place may not run past `end`; if it does, the reading stops with `pastEnd`. A pointer
-    /// must point strictly before the start of the run of labels it ends, so every jump goes back and no loop can
-    /// form, and into the message after its header. A name is at most 255 bytes on the wire (RFC 1035 §3.1), each
-    /// label's length byte uses only the two types RFC 1035 defines, and one name follows at most
+    /// must lead to labels that lie wholly before the run of labels it ends, and after the header, so every jump
+    /// goes back and no loop can form. A name is at most 255 bytes on the wire (RFC 1035 §3.1), each label's length
+    /// byte uses only the two types RFC 1035 defines, and one name follows at most
     /// `NameSourceLimits.dnsPointerJumps` pointers.
     static func read(
         _ message: Span<UInt8>,
@@ -112,6 +112,10 @@ private struct DNSNameWalk {
 
     /// Follows the compression pointer at `position` (RFC 1035 §4.1.4). On the first jump, `offset` is moved past
     /// the pointer, where the name ends as it is written in place.
+    ///
+    /// A pointer stands for a name written earlier, so the labels it leads to must lie wholly before the run of
+    /// labels it ends: the target is before that run's start, and so is every byte read from there on. Each run is
+    /// then before the one that pointed to it, and no byte is read twice.
     mutating func jump(_ message: Span<UInt8>, offset: inout Int) throws(DNSStop) {
         guard limit - position >= 2 else { throw .malformed(failure) }
         let target = (Int(message[position]) & 0x3F) << 8 | Int(message[position + 1])
@@ -121,10 +125,9 @@ private struct DNSNameWalk {
         guard jumps <= NameSourceLimits.dnsPointerJumps else { throw .malformed(.tooManyPointerJumps) }
         if jumps == 1 {
             offset = position + 2
-            // Past the first jump the name lies earlier in the message, so only the message's end bounds it.
-            limit = message.count
-            failure = .cutShort
         }
+        limit = runStart
+        failure = .pointerNotBackward
         position = target
         runStart = target
     }

@@ -71,6 +71,28 @@ struct DNSCompressionTests {
         #expect(readDNS(message.bytes) == .malformed(.pointerNotBackward))
     }
 
+    @Test func `a pointer back to the labels it ends, after a first jump, is malformed`() {
+        // The owner points into a skipped record whose data is "a" and then a pointer back to that "a".
+        var message = Message(asking: "api.example.com", [
+            Record(owner: .pointer(questionName), type: 16, data: [0, 0, 0, 0]),
+            .address(.pointer(questionName), first),
+        ])
+        let start = message.layout().data[0]
+        message.answers[0].data = [1, UInt8(ascii: "a")] + Message.pointer(start)
+        message.answers[1].owner = .pointer(start)
+        #expect(readDNS(message.bytes) == .malformed(.pointerNotBackward))
+    }
+
+    @Test func `a pointer to labels that run into the name that points to them is malformed`() {
+        // A skipped record's data ends in a length byte whose label would take in the next record's owner.
+        var message = Message(asking: "api.example.com", [
+            Record(owner: .pointer(questionName), type: 16, data: [5]),
+            .address(.pointer(questionName), first),
+        ])
+        message.answers[1].owner = .pointer(message.layout().data[0])
+        #expect(readDNS(message.bytes) == .malformed(.pointerNotBackward))
+    }
+
     @Test(arguments: [0, 1, 6, 11])
     func `a pointer into the header is malformed`(offset: Int) {
         let message = Message(asking: "api.example.com", [.address(.pointer(offset), first)])
