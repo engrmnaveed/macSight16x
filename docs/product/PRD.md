@@ -315,8 +315,8 @@ Full register in `../planning/roadmap.md` §6.
 | 4 | License | **Decided: Apache-2.0** for the whole repository (`open-source.md` §3) |
 | 5 | When the repository opens | **Decided: public from the start**, as a pre-alpha (`../decisions.md` #1) |
 | 6 | Contribution terms | **Decided: Developer Certificate of Origin** sign-off on every commit, no separate agreement (`../decisions.md` #12) |
-| 7 | Minimum system | Recommended: macOS 26, Apple silicon only |
-| 8 | Distribution | Recommended: signed direct download, plus build from source |
+| 7 | Minimum system | **Decided: macOS 26 and later, Apple silicon only** (`../decisions.md` #46) |
+| 8 | Distribution | **Decided: a signed, notarized direct download, plus build from source.** No Mac App Store edition (`../decisions.md` #46) |
 | 9 | Endpoint Security entitlement request | File as soon as a developer account exists. The permission watch depends on it |
 | 10 | Telemetry | **Decided: none.** Optional crash reports, off by default, are the only exception to consider |
 | 11 | Claims and conduct | **Decided:** a helper that gives better oversight; never claims abuse is impossible; nothing hidden; watches software, never people; no paid tier or paid labels |

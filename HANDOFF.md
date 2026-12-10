@@ -50,13 +50,13 @@ Rules of order:
 
 ## 3. Where things stand
 
-Last updated: 9 December 2026.
+Last updated: 10 December 2026.
 
 | Area | State |
 |---|---|
 | Documentation pack | Written and reviewed for a public reader. Not yet reviewed line by line by the owner |
 | Design | Closed 3 December 2026. Record in `docs/design/handoff/design-outcome.md`; spec, copy guide and tokens updated to match (P15) |
-| Code | The skeleton builds and is checked by `Scripts/check`, which continuous integration runs on every pull request (M0-02). Merged so far in M0: the provider seam (M0-16, M0-17), the token pipeline (M0-06), core types and formatting (M0-07), the logging facade (M0-08) and demo mode for connections and processes (M0-13). Spikes S2, S5 and S7 are done. The M0 tickets still open wait on the test Mac or the developer account, so M1 has started (`docs/decisions.md` #24): the sampler framework (M1-01) and the five documented vitals sources (M1-02 to M1-06: CPU, memory, network, disk, battery and power) are merged. What only an undocumented interface gives is left out and listed in `docs/engineering/vitals/README.md`; it waits, with the sensor sources (M1-07), on the decision from spike S2 §7. Merged since: the per-process sampler (M1-08), which covers the person's own processes until the helper exists (`docs/decisions.md` #33); the metrics store (M1-09, #34), which nothing in the app opens yet; and the sampler framework's second pass (M1-20, #35 and #36): one reader for reads that can block, capabilities asked again, reads on system events for the power, battery and memory sources, and facts that are not metrics. Merged on 10 December: the Glance popover's vitals regions (M1-11, #37), as views in `SightUI` that the app does not show until the menu bar meter exists (M1-10), with `docs/engineering/views.md` as the method every later screen follows; and reads on system events for the network and disk sources (M1-21, #38). Open now: the lineage resolver (M2-04, started early under #24), demo mode for vitals (M1-19) and the metric dropdowns (M1-12, the six dropdown views first; separate menu bar items wait for M1-10) |
+| Code | The skeleton builds and is checked by `Scripts/check`, which continuous integration runs on every pull request (M0-02). Merged so far in M0: the provider seam (M0-16, M0-17), the token pipeline (M0-06), core types and formatting (M0-07), the logging facade (M0-08) and demo mode for connections and processes (M0-13). Spikes S2, S5 and S7 are done. The M0 tickets still open wait on the test Mac or the developer account, so M1 has started (`docs/decisions.md` #24): the sampler framework (M1-01) and the five documented vitals sources (M1-02 to M1-06: CPU, memory, network, disk, battery and power) are merged. What only an undocumented interface gives is left out and listed in `docs/engineering/vitals/README.md`. The owner decided spike S2 §7 on 10 December (`docs/decisions.md` #42: A to D yes, E no), which unblocks the sensor sources (M1-07). Merged since: the per-process sampler (M1-08), which covers the person's own processes until the helper exists (`docs/decisions.md` #33); the metrics store (M1-09, #34), which nothing in the app opens yet; and the sampler framework's second pass (M1-20, #35 and #36): one reader for reads that can block, capabilities asked again, reads on system events for the power, battery and memory sources, and facts that are not metrics. Merged on 10 December: the Glance popover's vitals regions (M1-11, #37), as views in `SightUI` that the app does not show until the menu bar meter exists (M1-10), with `docs/engineering/views.md` as the method every later screen follows; reads on system events for the network and disk sources (M1-21, #38); the lineage resolver (M2-04, #39, started early under #24); the CPU and memory dropdowns, the first part of M1-12 (#40); and the hour of vitals in demo mode, the first part of M1-19 (#41). In progress: the menu bar meter (M1-10, the first of three pull requests, #43), and the plans for the registry (M2-05) and the sensor sources (M1-07). Next: sessions (M2-06), the sampling connection provider (M2-00), the second part of M1-12 (A7c, A7d, A7e), the second part of M1-19 (seven days of history), and the System section (M1-13) |
 | Repository | `github.com/engrmnaveed/macSight16x`, public. First push 4 December 2026. `main` is protected: pull requests only, linear history, license-header check required (`docs/decisions.md` #16) |
 | Rule files | In `.claude/rules/` |
 | Decisions | Recorded in `docs/decisions.md` |
@@ -66,10 +66,10 @@ Human gates (detail in roadmap §4):
 
 | Gate | State |
 |---|---|
-| Apple Developer account, team ID, bundle identifiers | **Not yet.** The plan does not wait on it (`docs/decisions.md` #4). Blocks S1 and anything signed |
+| Apple Developer account, team ID, bundle identifiers | **Under way, not active yet.** The owner is enrolling as an individual (`docs/decisions.md` #47). The plan does not wait on it (#4). Blocks S1 and anything signed |
 | Network Extension and System Extension capabilities, Developer ID profiles | Open. Needs the account |
 | Endpoint Security entitlement request filed | Open. Needs the account. The lead drafts the justification (M0-09) |
-| Dedicated test Mac or VM for the network filter | **Available** |
+| Dedicated test Mac or VM for the network filter | **Available:** a dedicated Apple silicon test Mac. A macOS virtual machine will be evaluated in spike S1 for the tests it can carry (`docs/decisions.md` #47) |
 | Trademark check on "16x Sight" | Open. Public use accepted with that risk (`docs/decisions.md` #3) |
 | Legal name of the copyright holder, for `NOTICE` and file headers | **Decided:** Muhammad Naveed, credited as a 16xBrains project |
 | GitHub organization, security and conduct contacts, funding channel | Repository is under the owner's account for now. Security reports: private vulnerability reporting is on, handled as `docs/decisions.md` #17 says. Conduct contact and funding channel open |
@@ -87,8 +87,8 @@ Owner decisions:
 | When the repository opens | **Decided: now**, as a pre-alpha, after a readiness pass |
 | Capability order | **Decided:** what needs nothing from Apple first; gated capabilities behind a provider seam |
 | Contribution terms | **Decided:** Developer Certificate of Origin sign-off, no separate agreement (`docs/decisions.md` #12). The owner may reverse it before outside contributions arrive |
-| Minimum system: macOS 26, Apple silicon only | Recommended, not confirmed |
-| Distribution: direct, Developer ID, plus build from source | Recommended, not confirmed |
+| Minimum system | **Decided: macOS 26 and later, Apple silicon only** (`docs/decisions.md` #46) |
+| Distribution | **Decided: a signed, notarized direct download, plus build from source.** No Mac App Store edition (`docs/decisions.md` #46) |
 | Telemetry: none | **Decided** |
 
 ## 4. Design outcomes
@@ -128,7 +128,7 @@ For each ticket:
 1. **Pick** the next ticket in backlog order whose gates and dependencies are met.
 2. **Check** what it references. If a referenced doc is marked **Verify** on a point the ticket relies on, settle that first.
 3. **Brief** a worker agent using the template below. Require a plan first for anything touching the network filter, the policy evaluator, XPC interfaces or the database schema, and review the plan yourself.
-4. **Review** what comes back against the checklist below. Run the checks. Do not accept a report in place of evidence.
+4. **Review** what comes back against the checklist below. Run the checks. Do not accept a report in place of evidence. How deep the review goes follows the risk (`docs/decisions.md` #44): security-relevant and model code (the registry, sessions, parsers, XPC, the network filter, policy, code that loads private functions) also gets a full independent review; screens, fixtures and documents get your own read and CI.
 5. **Record**: update the ticket's state, write decisions to `docs/decisions.md`, update any doc the work proved wrong.
 
 Worker brief:
