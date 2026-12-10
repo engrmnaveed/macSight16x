@@ -73,7 +73,7 @@ struct ChartNoteTests {
             about: "a break on an earlier day"
         ),
         Case(
-            note: ChartNote(breaks: [span(at(9, 55), now)]),
+            note: ChartNote(breaks: [span(at(9, 55), now)], endsInBreak: true),
             caption: nil, spoken: "No readings since 9:55\u{202F}AM.", about: "a break that lasts until now"
         ),
     ])
@@ -81,6 +81,74 @@ struct ChartNoteTests {
         #expect(test.note.caption(now: Self.now, formatter: Self.formatter) == test.caption)
         #expect(test.note.spokenBreaks(now: Self.now, formatter: Self.formatter) == test.spoken)
         #expect(test.note.hasBreaks == (test.spoken != nil))
+    }
+
+    // MARK: The review's rulings (C3, C5)
+
+    /// Ruling C3: when history could not be had, the caption says what the chart shows: the last hour only when the
+    /// sampler holds it, otherwise since when it has read, and that it has read nothing when it has not.
+    @Test(arguments: [
+        Case(
+            note: ChartNote(missingHistory: .init(reason: .notOpen, shown: .since(at(9, 53)))),
+            caption: "Sight couldn't open its history, so this chart shows only what Sight has read since"
+                + " 9:53\u{202F}AM.",
+            spoken: nil, about: "no store, ten minutes read"
+        ),
+        Case(
+            note: ChartNote(missingHistory: .init(reason: .notRead, shown: .since(at(23, 58, daysBefore: 1)))),
+            caption: "Sight couldn't read its history, so this chart shows only what Sight has read since yesterday"
+                + " at 11:58\u{202F}PM.",
+            spoken: nil, about: "a failed read, read since before midnight"
+        ),
+        Case(
+            note: ChartNote(missingHistory: .init(reason: .notOpen, shown: .nothing)),
+            caption: "Sight couldn't open its history, and has read nothing for this chart yet.",
+            spoken: nil, about: "no store, nothing read"
+        ),
+        Case(
+            note: ChartNote(missingHistory: .init(reason: .notRead, shown: .nothing)),
+            caption: "Sight couldn't read its history, and has read nothing for this chart yet.",
+            spoken: nil, about: "a failed read, nothing read"
+        ),
+    ])
+    func `missing history says what the chart shows`(test: Case) {
+        #expect(test.note.caption(now: Self.now, formatter: Self.formatter) == test.caption)
+    }
+
+    /// Ruling C5: a break a reading has ended reads "from … to …" even when that reading is under a second old; one
+    /// with nothing known after it reads "since …" however long ago it began; and one too short for its two times to
+    /// differ is read as less than a minute, never "from 6:51 PM to 6:51 PM".
+    @Test(arguments: [
+        Case(
+            note: ChartNote(breaks: [span(at(10, 0), now.addingTimeInterval(-0.4))]),
+            caption: nil, spoken: "No readings from 10:00\u{202F}AM to 10:01\u{202F}AM.",
+            about: "ended by a reading under a second old"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(9, 53), at(9, 54))], endsInBreak: true),
+            caption: nil, spoken: "No readings since 9:53\u{202F}AM.", about: "nothing known after it"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(9, 51).addingTimeInterval(10), at(9, 51).addingTimeInterval(40))]),
+            caption: nil, spoken: "No readings for less than a minute at 9:51\u{202F}AM.", about: "a short break"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(10, 1).addingTimeInterval(30), now)], endsInBreak: true),
+            caption: nil, spoken: "No readings since 10:01\u{202F}AM.", about: "a short break that goes on"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(9, 0), at(9, 10)), span(at(9, 50), now)], endsInBreak: true),
+            caption: nil,
+            spoken: "No readings from 9:00\u{202F}AM to 9:10\u{202F}AM. No readings since 9:50\u{202F}AM.",
+            about: "only the newest break goes on"
+        ),
+    ])
+    func `a break's words are true however it ends`(test: Case) {
+        #expect(test.note.spokenBreaks(now: Self.now, formatter: Self.formatter) == test.spoken)
+    }
+
+    @Test func `a note with no break does not end in one`() {
+        #expect(ChartNote(endsInBreak: true).endsInBreak == false)
     }
 
     /// VoiceOver reads the three newest breaks with their times and counts the rest, so a week with a break every

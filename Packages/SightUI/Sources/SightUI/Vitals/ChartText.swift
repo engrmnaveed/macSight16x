@@ -114,6 +114,36 @@ enum ChartText {
         comment: "Caption under a chart when reading the history of vitals failed."
     )
 
+    /// No history, and the sampler has read less than the last hour: "Sight couldn't open its history, so this chart
+    /// shows only what Sight has read since 10:03 AM."
+    static func historyNotOpen(since moment: String) -> String {
+        String(
+            localized: "Sight couldn't open its history, so this chart shows only what Sight has read since \(moment).",
+            bundle: .module,
+            comment: "Caption under a chart when the history of vitals could not be opened. The argument is a time."
+        )
+    }
+
+    /// A failed read of history, and the sampler has read less than the last hour.
+    static func historyNotRead(since moment: String) -> String {
+        String(
+            localized: "Sight couldn't read its history, so this chart shows only what Sight has read since \(moment).",
+            bundle: .module,
+            comment: "Caption under a chart when reading the history of vitals failed. The argument is a time."
+        )
+    }
+
+    static let historyNotOpenNothingRead = String(
+        localized: "Sight couldn't open its history, and has read nothing for this chart yet.",
+        bundle: .module,
+        comment: "Caption under a chart when the history of vitals could not be opened and nothing has been read."
+    )
+    static let historyNotReadNothingRead = String(
+        localized: "Sight couldn't read its history, and has read nothing for this chart yet.",
+        bundle: .module,
+        comment: "Caption under a chart when reading the history of vitals failed and nothing has been read."
+    )
+
     // MARK: Breaks in a line
 
     static let breakExplanation = String(
@@ -137,6 +167,15 @@ enum ChartText {
             localized: "No readings since \(from).",
             bundle: .module,
             comment: "VoiceOver: a break in a chart's line that lasts until now. The argument is a formatted time."
+        )
+    }
+
+    /// VoiceOver: a break too short for its two times to differ: "No readings for less than a minute at 6:51 PM."
+    static func noReadingsBriefly(at moment: String) -> String {
+        String(
+            localized: "No readings for less than a minute at \(moment).",
+            bundle: .module,
+            comment: "VoiceOver: a break in a chart's line that began and ended within one minute. Formatted time."
         )
     }
 
