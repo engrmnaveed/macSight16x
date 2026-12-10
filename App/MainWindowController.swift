@@ -42,12 +42,15 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Shows the window and makes Sight the active app: opens it if it is closed, brings it to the front if it is
-    /// open.
+    /// open, and out of the Dock if it was minimized.
     func show() {
         let window = window ?? makeWindow()
         self.window = window
         apply(presence.handle(.opened(.main)))
         NSApplication.shared.activate()
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -57,10 +60,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_: Notification) {
         defaults.set(state.section.rawValue, forKey: Self.sectionKey)
         let closing = window
+        closing?.saveFrame(usingName: Self.frameName)
         window = nil
         apply(presence.handle(.closed(.main)))
-        // Once the close has finished, the window lets its content go, so nothing of it is kept while it is closed.
+        // Once the close has finished, the window lets its content go, so nothing of it is kept while it is closed,
+        // and gives up the frame's name, so the window made at the next opening can take it.
         Task { @MainActor in
+            closing?.setFrameAutosaveName("")
             closing?.delegate = nil
             closing?.contentViewController = nil
         }
