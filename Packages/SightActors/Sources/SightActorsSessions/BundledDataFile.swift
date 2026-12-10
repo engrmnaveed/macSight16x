@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+
+/// The copy of a data file bundled with the app, and the SHA-256 digest of it that the build compiled into the app.
+///
+/// A file among the app's resources is not checked when the app runs the way its executable is, so the compiled
+/// digest is what vouches for it. The app reads the bytes; nothing here reads a file.
+public struct BundledDataFile: Sendable {
+    /// The file's bytes, as the app read them from its resources.
+    public let bytes: [UInt8]
+
+    /// The digest compiled into the app for this file.
+    public let digest: RegistryDigest
+
+    /// A bundled copy and its compiled digest.
+    public init(bytes: [UInt8], digest: RegistryDigest) {
+        self.bytes = bytes
+        self.digest = digest
+    }
+}

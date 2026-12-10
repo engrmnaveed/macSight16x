@@ -45,7 +45,11 @@ let package = Package(
         ),
         .testTarget(
             name: "SightActorsSessionsTests",
-            dependencies: ["SightActorsSessions"],
+            dependencies: [
+                "SightActorsSessions",
+                "SightActorsCore",
+                .product(name: "SightCore", package: "SightCore"),
+            ],
             swiftSettings: strictSettings
         ),
     ],
