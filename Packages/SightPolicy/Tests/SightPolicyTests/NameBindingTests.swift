@@ -168,6 +168,27 @@ struct NameBindingTests {
         #expect(scope.use(.alwaysAsk, for: bound, expansion: Self.expansion) == .decides)
     }
 
+    @Test func `a list decides when any of its entries decides, whatever their order`() {
+        // Always ask holds a host named only in TLS (a floor) and, after it, the block the flow goes to (an answer).
+        var scope = Preset.modelOnly.scope(
+            id: ScopeID(rawValue: Fixture.id(2)),
+            owner: Fixture.agentActor,
+            project: nil
+        )
+        let host = ScopeEntry(.host(Fixture.domain("code.example")))
+        let block = ScopeEntry(.range(Address.range("203.0.113.0/24")))
+        let flow = Fixture.destination(
+            [Fixture.name("code.example", .tlsClientHello)],
+            address: Address.v4("203.0.113.7")
+        )
+        for order in [[host, block], [block, host]] {
+            scope.alwaysAsk = order
+            #expect(scope.use(.alwaysAsk, for: flow, expansion: Self.expansion) == .decides)
+        }
+        scope.alwaysAsk = [host]
+        #expect(scope.use(.alwaysAsk, for: flow, expansion: Self.expansion) == .floor)
+    }
+
     /// The review's second reproduction. For one subject, a Hold rule on the host code.example and a Stop rule on
     /// 203.0.113.0/24; the host rule comes first, as the narrower destination.
     @Test func `a server name in a Hold rule does not stand in place of a Stop rule on the address`() {
