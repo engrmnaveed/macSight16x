@@ -1,0 +1,3 @@
+# The public suffix list is bundled exactly as its publisher provides it (docs/engineering/destinations.md).
+# -text keeps git from ever changing its line endings or treating it as text to normalize.
+Resources/Registry/public_suffix_list.dat -text
