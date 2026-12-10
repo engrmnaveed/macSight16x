@@ -223,6 +223,20 @@ struct SamplingCoreTests {
         #expect(next?.outcome.connectionEvents.first.map(\.summary) == "gap fellBehind")
     }
 
+    @Test func `a look reads the sockets of the person's processes only, never another account's`() {
+        let daemon = Fixture.key(5)
+        let facts = [Fixture.facts(daemon, owner: Fixture.other)] + Self.processes
+        let processes = ScriptedProcesses(list: Fixture.list(facts))
+        let sockets = LimitedSockets([daemon: [Fixture.connected(50)], Self.shell: [Fixture.connected(10)]])
+        var driver = CoreDriver()
+        guard let plan = driver.core.beginLook(at: .zero) else { return }
+        let read = LookReading.read(plan, processes: processes, sockets: sockets)
+        #expect(!sockets.askedAbout.contains(daemon))
+        #expect(sockets.askedAbout == Self.processes.map(\.key))
+        #expect(read.sockets[daemon] == nil)
+        #expect(read.socketsRead == 1)
+    }
+
     @Test func `the capabilities carry the interval in force and the latest look's counts`() {
         var driver = CoreDriver()
         #expect(driver.core.connectionCapabilities.unreadableProcesses == .unknown(.notReported))
