@@ -18,11 +18,17 @@ public enum DestinationPattern: Sendable, Hashable, Codable {
     /// A name pattern is tried against the bound names first, then against the claimed ones. Comparing allocates
     /// nothing.
     public func match(_ destination: FlowDestination) -> MatchBasis? {
-        // Written test-first: the comparison arrives in the next commit.
         switch self {
-        case let .domain(name), let .host(name):
-            let names = destination.boundNames + destination.claimedNames
-            return names.contains { $0.bytes == name.bytes } ? .boundNameOrAddress : nil
+        case let .domain(domain):
+            if destination.boundNames.contains(where: { $0.isWithin(domain) }) {
+                return .boundNameOrAddress
+            }
+            return destination.claimedNames.contains { $0.isWithin(domain) } ? .claimedName : nil
+        case let .host(host):
+            if destination.boundNames.contains(where: { $0.isExactly(host) }) {
+                return .boundNameOrAddress
+            }
+            return destination.claimedNames.contains { $0.isExactly(host) } ? .claimedName : nil
         case let .range(range):
             guard let address = destination.address, range.contains(address) else { return nil }
             return .boundNameOrAddress

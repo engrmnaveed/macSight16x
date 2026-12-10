@@ -74,9 +74,11 @@ public struct ScopeEntry: Sendable, Hashable, Codable {
     ///
     /// An entry covers only flows of its own direction, and an unknown direction is covered by none. An entry with a
     /// port range covers only a known remote port inside it, and an unknown port is covered by no port range.
-    public func admits(_: FlowDestination) -> Bool {
-        // Written test-first: the checks arrive in the next commit.
-        true
+    public func admits(_ destination: FlowDestination) -> Bool {
+        guard destination.direction == .known(direction) else { return false }
+        guard let ports else { return true }
+        guard let port = destination.port else { return false }
+        return ports.contains(port)
     }
 
     /// What a match of the entry with the destination rests on, the strongest basis of any of its patterns, or `nil`

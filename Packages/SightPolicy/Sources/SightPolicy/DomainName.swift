@@ -42,8 +42,30 @@ public struct DomainName: Sendable, Hashable, Codable {
 
     /// Checks canonical bytes and returns them, or throws the first rule they break.
     private static func parse(_ bytes: [UInt8]) throws(ModelRefusal) -> [UInt8] {
-        // Written test-first: the rules arrive in the next commit.
-        bytes
+        guard !bytes.isEmpty else { throw .nameEmpty }
+        guard bytes.allSatisfy({ $0 < 0x80 }) else { throw .nameNotASCII }
+        guard bytes.count <= maximumBytes else { throw .nameTooLong }
+        guard bytes.last != PolicyText.dot else { throw .nameEndsWithDot }
+        let labels = bytes.split(separator: PolicyText.dot, omittingEmptySubsequences: false)
+        for label in labels {
+            try check(label)
+        }
+        guard labels.count >= 2 else { throw .nameHasOneLabel }
+        // A URL parser reads a last label that is a number, or `0x` and hex digits, as the end of an IPv4 address.
+        // No top-level domain starts with a digit, so refusing that keeps every form of an address out.
+        guard let lastLabel = labels.last, let start = lastLabel.first, !PolicyText.isDigit(start) else {
+            throw .lastLabelStartsWithDigit
+        }
+        return bytes
+    }
+
+    /// Checks one label: 1 to 63 bytes of lower-case letters, digits and inner hyphens.
+    private static func check(_ label: ArraySlice<UInt8>) throws(ModelRefusal) {
+        guard let first = label.first, let last = label.last else { throw .labelEmpty }
+        guard label.count <= maximumLabelBytes else { throw .labelTooLong }
+        guard label.allSatisfy({ PolicyText.isLowerLetter($0) || PolicyText.isDigit($0) || $0 == PolicyText.hyphen })
+        else { throw .nameByteNotAllowed }
+        guard first != PolicyText.hyphen, last != PolicyText.hyphen else { throw .labelHyphenAtEdge }
     }
 
     /// Decodes a name from its text, refusing text that is not canonical.
