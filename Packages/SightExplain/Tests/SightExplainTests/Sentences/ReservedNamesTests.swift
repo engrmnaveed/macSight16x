@@ -20,7 +20,7 @@ struct ReservedNamesTests {
         "Exämple Bøt", "Examplé Bøt", "exa\u{0308}mple bøt", "ExampleAgent Helper", "Example Agent Helper",
         "Example Agent (2)", "Example Agent" + String(repeating: ".", count: 40) + "tail",
         "Example Vendor Example Agent", "ExampleVendor: ExampleAgent",
-        // A name that reads as one only past the cut: the mark is decided on the whole name.
+        // A name that reads as one only past the cut is marked by its whole text.
         "E" + String(repeating: ".", count: 35) + "xampleAgent",
     ]
 
@@ -90,13 +90,33 @@ struct ReservedNamesTests {
         #expect(!name.readsAsAnother)
     }
 
+    /// A name is marked when its whole cleaned text reads as a reserved name, or when the text left after the cut does:
+    /// the cut text is what a sentence shows, and padding that draws as something can push the rest of a word past it.
+    static let markedByCutText: [String] = [
+        "Example" + String(repeating: ".", count: 27) + "Agentness",
+        String(repeating: ".", count: 34) + "Sightseeing",
+        "Mac" + String(repeating: ".", count: 34) + "OSes",
+    ]
+
+    @Test(arguments: markedByCutText)
+    func `a name whose cut text reads as a reserved name is marked, though its whole text does not`(_ text: String) {
+        let reserved = Registry.reserved
+        #expect(!reserved.isReadAs(text), "the whole name must not read as a reserved name for this test")
+        let name = Names.observed(text)
+        #expect(name.isReadable)
+        #expect(name.readsAsAnother)
+    }
+
+    @Test func `the text a cut name shows is what is checked, so the same name uncut is not marked`() {
+        #expect(!Names.observed("Sightseeing").readsAsAnother)
+        #expect(!Names.observed("Example" + String(repeating: ".", count: 20) + "Agentness").readsAsAnother)
+    }
+
     /// Stated limits, pinned so that a change to them is seen: a letter of another script that looks like a Latin one,
     /// a letter with no decomposition (ø is not o with a mark), digits for letters, and a reserved name inside another
-    /// word or after other words. A name that reads as a reserved one only once it is cut is not marked either, since
-    /// the mark is decided on the whole name. Such a name is still cleaned, cut and, if it is not ASCII, isolated.
+    /// word or after other words. Such a name is still cleaned, cut and, if it is not ASCII, isolated.
     static let notCaught: [String] = [
         "m\u{430}c\u{41E}S", "Example Bot", "Ex4mple Agent", "My Example Agent",
-        "Example" + String(repeating: ".", count: 27) + "Agentness",
     ]
 
     @Test(arguments: notCaught)

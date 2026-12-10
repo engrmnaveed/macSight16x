@@ -25,8 +25,8 @@ import SightNet
 ///    that it cannot reorder the sentence around it. Step 1 took every direction character out of the name, so the
 ///    name cannot break the pair. An ASCII name is left as it is.
 /// 6. An observed name that reads as the product, macOS, a lead of the timeline or a registry entry it is not is
-///    marked (`readsAsAnother`), so that a template can say "a program named …" (`ReservedNames`). The mark is decided
-///    on the whole cleaned name, after step 2 and before the cut.
+///    marked (`readsAsAnother`), so that a template can say "a program named …" (`ReservedNames`). A name is marked
+///    when either its whole cleaned name (after step 2) or the text the cut leaves reads as one.
 ///
 /// It is not `Codable`: decoding would make a name from any text, past these steps. It is not `Equatable` or
 /// `Hashable` either: its text is cleaned and cut, so two different names can show alike ("Claude\u{200B}Code" and
@@ -66,8 +66,10 @@ public extension SentenceName {
             self.init(shown: nil, readsAsAnother: false)
             return
         }
-        let readsAsAnother = reserved.isReadAs(readable)
         let (kept, isCut) = Self.cut(readable)
+        // The whole cleaned name and the text the cut leaves are both checked: padding that draws as something can push
+        // the rest of a word past the cut, and the sentence shows only what is left.
+        let readsAsAnother = reserved.isReadAs(readable) || kept.map(reserved.isReadAs) == true
         self.init(shown: kept.map { Self.isolated($0, isCut: isCut) }, readsAsAnother: readsAsAnother)
     }
 
