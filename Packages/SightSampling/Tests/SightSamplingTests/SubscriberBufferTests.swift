@@ -46,6 +46,40 @@ struct SubscriberBufferTests {
         #expect(driver.core.timesFellBehind(1) == 0)
     }
 
+    /// A connection opens and the one before it ends at every look, for `looks` looks: two events a look. After each
+    /// look the subscriber takes all but `leaving` of what waits. Returns the most events its buffer ever stored, and
+    /// how many it stores at the end.
+    static func churn(looks: Int, leaving: Int) -> Storage {
+        var driver = CoreDriver(limit: 6)
+        var subscriber = ConnectionSubscriber(1, in: &driver)
+        var most = 0
+        for look in 0 ..< looks {
+            let handle = UInt64(look % 200 + 1)
+            driver.look(at: Double(look) * 5, processes, sockets: holding([handle]))
+            subscriber.take(max(0, driver.core.pendingEvents(for: 1) - leaving), from: &driver)
+            most = max(most, driver.core.storedEvents(for: 1))
+        }
+        #expect(driver.core.timesFellBehind(1) == 0)
+        #expect(subscriber.audit.violations.isEmpty)
+        return Storage(most: most, last: driver.core.storedEvents(for: 1), limit: driver.core.bufferLimit)
+    }
+
+    /// What a buffer stored over a run: the most at once, at the end, and its limit.
+    struct Storage {
+        var most: Int
+        var last: Int
+        var limit: Int
+    }
+
+    @Test func `a subscriber that keeps up holds its buffer flat, and one that has taken everything stores nothing`() {
+        let fast = Self.churn(looks: 2000, leaving: 0)
+        #expect(fast.most <= 2)
+        #expect(fast.last == 0)
+        // One that leaves an event each time never falls behind, and its buffer stays within twice its limit.
+        let lagging = Self.churn(looks: 2000, leaving: 1)
+        #expect(lagging.most <= 2 * lagging.limit)
+    }
+
     @Test func `a full buffer is emptied, never only its oldest, and the subscriber is told what it lost`() {
         var (driver, subscriber) = Self.behind()
         // Eight events wait, the most a buffer of eight holds.
