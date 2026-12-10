@@ -12,7 +12,7 @@ public extension Burst {
         /// The tools named, at most `Configuration.tools`, in the order they first came. Untrusted text.
         public let named: [ObservedString]
 
-        /// Connections through a named tool that is not in `named`.
+        /// Connections through a named tool that is not in `named`: a count of connections, not of tools.
         public let namedLeftOut: Int
 
         /// Connections the subject's own program made.
@@ -30,7 +30,7 @@ public extension Burst {
         /// The hosts named, at most `Configuration.hosts`, in the order they first came. Untrusted text.
         public let named: [HostName]
 
-        /// Connections to a host that is not in `named`.
+        /// Connections to a host that is not in `named`: a count of connections, not of hosts.
         public let leftOut: Int
 
         /// Connections with no host tied to their address: to a service found by its address alone, to an address

@@ -70,6 +70,20 @@ struct BurstFactsTests {
         #expect(tools.notKnown == 1)
     }
 
+    @Test func `a tool's name that was cut is another tool than the same text whole`() throws {
+        let (app, code) = try Self.parts()
+        let long = String(repeating: "x", count: ObservedString.byteLimit + 10)
+        let cut = ObservedString(long)
+        let whole = ObservedString(String(long.prefix(ObservedString.byteLimit)))
+        #expect(cut.untrusted == whole.untrusted && cut.isTruncated && !whole.isTruncated)
+        let tools = try #require(BurstGrouper.group([
+            Flow.ended(app, code, from: 0, to: 1, tool: .named(cut)),
+            Flow.ended(app, code, from: 2, to: 3, tool: .named(whole)),
+        ]).first?.tools)
+        #expect(tools.named.map(\.isTruncated) == [true, false])
+        #expect(tools.namedLeftOut == 0)
+    }
+
     @Test func `hosts are named up to the limit, and the rest counted`() throws {
         let app = try #require(Self.app)
         let inputs = try (0 ..< 10).map { index in
@@ -131,6 +145,16 @@ struct BurstFactsTests {
         #expect(burst.firstSighting == Burst.Sighting(time: Clock.at(10), isStart: false))
         #expect(burst.newestSighting == Burst.Sighting(time: Clock.at(30), isStart: true))
         #expect(burst.lastActivity == Clock.at(50))
+    }
+
+    @Test func `an end after the last sighting is the burst's last activity`() throws {
+        let (app, code) = try Self.parts()
+        let bursts = try BurstGrouper.group([
+            .connection(Flow.record(subject: app, destination: code, firstSeen: 0, lastSeen: 5, end: 9)),
+            Marks.watermark(68.5),
+        ])
+        #expect(bursts.first?.lastActivity == Clock.at(9))
+        #expect(bursts.first?.seal == nil)
     }
 
     // MARK: Talking now
