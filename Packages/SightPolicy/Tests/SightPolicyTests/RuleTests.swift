@@ -24,7 +24,7 @@ struct RuleTests {
 
     static let host = ScopeEntry.Target.host(Fixture.domain("api.code.example"))
     static let domain = ScopeEntry.Target.domain(Fixture.domain("code.example"))
-    static let agent = ActorRef.agent(key: Fixture.agent)
+    static let agent = Fixture.agentActor
 
     @Test func `subjects run from a session to everyone`() {
         let subjects: [RuleSubject] = [
@@ -113,10 +113,33 @@ struct RuleTests {
     }
 
     @Test func `subjects compare agent keys byte for byte`() {
-        let plain = RuleSubject.actor(.agent(key: AgentKey(rawValue: "agent-K")))
-        let lookAlike = RuleSubject.actor(.agent(key: AgentKey(rawValue: "agent-\u{212A}")))
+        let plain = RuleSubject.agentInProject(agent: AgentKey(rawValue: "agent-K"), project: Fixture.project)
+        let lookAlike = RuleSubject.agentInProject(
+            agent: AgentKey(rawValue: "agent-\u{212A}"),
+            project: Fixture.project
+        )
         #expect("agent-K" == "agent-\u{212A}")
         #expect(plain != lookAlike)
         #expect(Set([plain, lookAlike]).count == 2)
+    }
+
+    @Test func `sessions are told apart by the kind of rule that recognized them, and hash as they compare`() {
+        var byPath = Fixture.root
+        byPath.rule = .executablePath
+        let bySignature = RuleSubject.session(root: Fixture.root)
+        let other = RuleSubject.session(root: byPath)
+        #expect(bySignature != other)
+        #expect(Set([bySignature, other]).count == 2)
+        #expect(Set([bySignature, RuleSubject.session(root: Fixture.root)]).count == 1)
+        let subjects: [RuleSubject] = [
+            bySignature, other, .agentInProject(agent: Fixture.agent, project: Fixture.project),
+            .actor(Fixture.agentActor), .actor(.system), .everyone,
+        ]
+        for first in subjects {
+            for second in subjects where first == second {
+                #expect(first.hashValue == second.hashValue)
+            }
+        }
+        #expect(Set(subjects).count == subjects.count)
     }
 }

@@ -62,8 +62,11 @@ struct AddressRangeTests {
         #expect(AddressRange(exactly: Address.v6("2001:db8::7")) == Address.range("2001:db8::7/128"))
     }
 
-    @Test func `loopback is two blocks`() {
-        #expect(AddressRange.loopback == [Address.range("127.0.0.0/8"), Address.range("::1/128")])
+    @Test func `this Mac is loopback and the unspecified addresses`() {
+        #expect(AddressRange.thisMac == [
+            Address.range("127.0.0.0/8"), Address.range("0.0.0.0/32"), Address.range("::1/128"),
+            Address.range("::/128"),
+        ])
     }
 
     @Test func `a block codes as its first address and length, and decoding checks it again`() throws {

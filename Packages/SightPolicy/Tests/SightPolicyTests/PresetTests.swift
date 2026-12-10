@@ -10,9 +10,12 @@ import Testing
 /// make fails here, and so does one the table makes that the presets do not follow.
 @Suite("Presets")
 struct PresetTests {
-    static let loopbackOut = [
+    /// "This Mac only (loopback)": loopback and the unspecified addresses, which reach this Mac too.
+    static let thisMacOut = [
         ScopeEntry(.range(Address.range("127.0.0.0/8")), direction: .outbound),
+        ScopeEntry(.range(Address.range("0.0.0.0/32")), direction: .outbound),
         ScopeEntry(.range(Address.range("::1/128")), direction: .outbound),
+        ScopeEntry(.range(Address.range("::/128")), direction: .outbound),
     ]
 
     /// A row of the table.
@@ -40,11 +43,11 @@ struct PresetTests {
                 ScopeEntry(.category(try! CategoryKey("code-hosting"))),
                 ScopeEntry(.category(try! CategoryKey("package-registries"))),
                 ScopeEntry(.category(try! CategoryKey("documentation"))),
-            ] + loopbackOut,
+            ] + thisMacOut,
             .scored
         ),
         // Model only | The agent's own model provider; loopback | Stop
-        Row(.modelOnly, [ScopeEntry(.ownModelProvider)] + loopbackOut, .stop),
+        Row(.modelOnly, [ScopeEntry(.ownModelProvider)] + thisMacOut, .stop),
         // Trusted | Everything | Note
         Row(.trusted, [ScopeEntry(.anywhere)], .note),
         // Assistant bot | Its model provider; the services it is connected to; inbound from this Mac only | Hold
@@ -54,7 +57,9 @@ struct PresetTests {
                 ScopeEntry(.ownModelProvider),
                 ScopeEntry(.connectedServices),
                 ScopeEntry(.range(Address.range("127.0.0.0/8")), direction: .inbound),
+                ScopeEntry(.range(Address.range("0.0.0.0/32")), direction: .inbound),
                 ScopeEntry(.range(Address.range("::1/128")), direction: .inbound),
+                ScopeEntry(.range(Address.range("::/128")), direction: .inbound),
             ],
             .hold
         ),
@@ -83,7 +88,7 @@ struct PresetTests {
     }
 
     @Test func `a scope made from a preset copies its list and setting and nothing else`() {
-        let owner = ActorRef.agent(key: Fixture.agent)
+        let owner = Fixture.agentActor
         let scope = Preset.modelOnly.scope(id: ScopeID(rawValue: Fixture.id(7)), owner: owner, project: Fixture.project)
         #expect(scope.owner == owner)
         #expect(scope.project == Fixture.project)
@@ -99,19 +104,16 @@ struct PresetTests {
         let expansion = StandInExpansion()
         func reaches(_ destination: FlowDestination) -> Bool {
             Preset.codingAgent.mayReach.contains {
-                $0.matches(destination, effect: .loosens, agent: Fixture.agent, expansion: expansion)
+                $0.match(destination, effect: .loosens, agent: Fixture.agent, expansion: expansion) == .confirmed
             }
         }
         #expect(reaches(Fixture.named("api.model.example")))
         #expect(reaches(Fixture.named("api.code.example")))
         #expect(reaches(Fixture.at(Address.v4("127.0.0.1"))))
         #expect(reaches(Fixture.at(Address.v6("::1"))))
+        #expect(reaches(Fixture.at(Address.v4("0.0.0.0"))))
         #expect(!reaches(Fixture.named("paste.example")))
         #expect(!reaches(Fixture.destination([Fixture.name("api.code.example", .tlsClientHello)])))
         #expect(!reaches(Fixture.destination(address: Address.v4("127.0.0.1"), direction: .known(.inbound))))
-    }
-
-    @Test func `presets code and decode`() throws {
-        #expect(try Coding.throughJSON(Preset.all) == Preset.all)
     }
 }

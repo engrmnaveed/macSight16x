@@ -54,6 +54,8 @@ enum Address {
 enum Fixture {
     static let agent = AgentKey(rawValue: "example-agent")
     static let otherAgent = AgentKey(rawValue: "other-agent")
+    static let agentActor = try! ActorRef.agent(key: agent)
+    static let otherAgentActor = try! ActorRef.agent(key: otherAgent)
     static let project = ProjectID(rawValue: UUID(uuidString: "00000000-0000-4000-8000-0000000000A1")!)
     static let root = SessionRoot(
         process: ProcessKey(pid: 4242, startMicroseconds: 1_796_000_000_000_000),

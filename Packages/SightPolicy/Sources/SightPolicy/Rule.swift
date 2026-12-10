@@ -47,14 +47,17 @@ public struct Rule: Sendable, Hashable, Codable {
         self.verdict = verdict
     }
 
-    /// Whether the rule can loosen a verdict, which decides the names it may match. A rule that passes or notes comes
+    /// Whether the rule can loosen a verdict, which decides what it may match on. A rule that passes or notes comes
     /// before the scope, so it can let through what the scope would hold or stop: it loosens. One that holds or stops
     /// tightens.
     public var effect: EntryEffect {
-        switch verdict {
-        case .pass, .note: .loosens
-        case .hold, .stop: .tightens
-        }
+        EntryEffect(verdict)
+    }
+
+    /// How a match of the rule's destination with a flow's may be used, or `nil` if it does not match in a way that
+    /// counts. The rule's subject names the agent whose model provider and connected services are meant.
+    public func use(for destination: FlowDestination, expansion: some TargetExpansion) -> MatchUse? {
+        self.destination.use(for: destination, verdict: verdict, agent: subject.agent, expansion: expansion)
     }
 
     /// Where the rule stands in the order rules are applied in.

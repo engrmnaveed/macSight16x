@@ -4,9 +4,10 @@ import SightCore
 
 /// A starting point for a scope, as plain data the person can read and edit (SCP-2): the rows of policy-engine §3.
 ///
-/// A preset only fills the May reach list and the setting for something new. "Services learned for this project
+/// Presets are data in the code, not read from anywhere, so a preset cannot be decoded. A preset only fills the May
+/// reach list and the setting for something new. "Services learned for this project
 /// during Watch" are not part of it: the learning summary adds them as plain entries (M3-13).
-public struct Preset: Sendable, Hashable, Codable {
+public struct Preset: Sendable, Hashable {
     /// Which row it is.
     public let key: PresetKey
 
@@ -16,8 +17,8 @@ public struct Preset: Sendable, Hashable, Codable {
     /// What to do with a destination outside the scope.
     public let onNew: OnNew
 
-    /// This Mac only, outbound: `127.0.0.0/8` and `::1/128`.
-    private static let loopback = AddressRange.loopback.map { ScopeEntry(.range($0)) }
+    /// This Mac only, outbound: loopback and the unspecified addresses.
+    private static let thisMac = AddressRange.thisMac.map { ScopeEntry(.range($0)) }
 
     /// The agent's model provider; code hosting; package registries; documentation; this Mac only. The score decides
     /// between Note and Hold.
@@ -28,14 +29,14 @@ public struct Preset: Sendable, Hashable, Codable {
             ScopeEntry(.category(.codeHosting)),
             ScopeEntry(.category(.packageRegistries)),
             ScopeEntry(.category(.documentation)),
-        ] + loopback,
+        ] + thisMac,
         onNew: .scored
     )
 
     /// The agent's own model provider and this Mac only. Anything else is stopped.
     public static let modelOnly = Preset(
         key: .modelOnly,
-        mayReach: [ScopeEntry(.ownModelProvider)] + loopback,
+        mayReach: [ScopeEntry(.ownModelProvider)] + thisMac,
         onNew: .stop
     )
 
@@ -52,7 +53,7 @@ public struct Preset: Sendable, Hashable, Codable {
         mayReach: [
             ScopeEntry(.ownModelProvider),
             ScopeEntry(.connectedServices),
-        ] + AddressRange.loopback.map { ScopeEntry(.range($0), direction: .inbound) },
+        ] + AddressRange.thisMac.map { ScopeEntry(.range($0), direction: .inbound) },
         onNew: .hold
     )
 

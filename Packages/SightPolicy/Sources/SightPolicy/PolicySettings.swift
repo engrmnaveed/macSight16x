@@ -11,24 +11,24 @@ public struct PolicySettings: Sendable, Hashable, Codable {
     }
 
     /// The lowest score that gives Note in Guard.
-    public var noteFrom: Int16
+    public let noteFrom: Int16
 
     /// The lowest score that gives Hold in Guard.
-    public var holdFrom: Int16
+    public let holdFrom: Int16
 
     /// How long a shown hold waits for the person, in seconds.
-    public var holdTimeoutSeconds: UInt16
+    public let holdTimeoutSeconds: UInt16
 
     /// The longest any hold waits from the moment its flow was paused, shown or queued, in seconds.
-    public var holdCapSeconds: UInt16
+    public let holdCapSeconds: UInt16
 
     /// What a timed-out hold of an agent or a bot becomes.
-    public var agentTimeout: TimeoutVerdict
+    public let agentTimeout: TimeoutVerdict
 
     /// What a timed-out hold of an app becomes.
-    public var appTimeout: TimeoutVerdict
+    public let appTimeout: TimeoutVerdict
 
-    /// Makes settings.
+    /// Makes settings, refusing a Note threshold above the Hold threshold, and a hold timeout or cap of zero.
     public init(
         noteFrom: Int16,
         holdFrom: Int16,
@@ -36,6 +36,25 @@ public struct PolicySettings: Sendable, Hashable, Codable {
         holdCapSeconds: UInt16,
         agentTimeout: TimeoutVerdict,
         appTimeout: TimeoutVerdict
+    ) throws(ModelRefusal) {
+        // Written test-first: the checks arrive in the next commit.
+        self.init(
+            checked: noteFrom,
+            holdFrom,
+            holdTimeoutSeconds,
+            holdCapSeconds,
+            agentTimeout,
+            appTimeout
+        )
+    }
+
+    private init(
+        checked noteFrom: Int16,
+        _ holdFrom: Int16,
+        _ holdTimeoutSeconds: UInt16,
+        _ holdCapSeconds: UInt16,
+        _ agentTimeout: TimeoutVerdict,
+        _ appTimeout: TimeoutVerdict
     ) {
         self.noteFrom = noteFrom
         self.holdFrom = holdFrom
@@ -47,12 +66,27 @@ public struct PolicySettings: Sendable, Hashable, Codable {
 
     /// The starting values: Note from 3, Hold from 6, a 30-second hold capped at 60 seconds, agents and bots stopped
     /// on a timeout and apps passed.
-    public static let standard = PolicySettings(
-        noteFrom: 3,
-        holdFrom: 6,
-        holdTimeoutSeconds: 30,
-        holdCapSeconds: 60,
-        agentTimeout: .stop,
-        appTimeout: .pass
-    )
+    public static let standard = PolicySettings(checked: 3, 6, 30, 60, .stop, .pass)
+
+    private enum CodingKeys: String, CodingKey {
+        case noteFrom
+        case holdFrom
+        case holdTimeoutSeconds
+        case holdCapSeconds
+        case agentTimeout
+        case appTimeout
+    }
+
+    /// Decodes settings and checks them again.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            noteFrom: container.decode(Int16.self, forKey: .noteFrom),
+            holdFrom: container.decode(Int16.self, forKey: .holdFrom),
+            holdTimeoutSeconds: container.decode(UInt16.self, forKey: .holdTimeoutSeconds),
+            holdCapSeconds: container.decode(UInt16.self, forKey: .holdCapSeconds),
+            agentTimeout: container.decode(TimeoutVerdict.self, forKey: .agentTimeout),
+            appTimeout: container.decode(TimeoutVerdict.self, forKey: .appTimeout)
+        )
+    }
 }

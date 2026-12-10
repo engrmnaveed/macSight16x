@@ -49,6 +49,13 @@ struct PolicyAddress: Sendable, Hashable {
         return PolicyAddress(family: .ipv4, high: 0, low: low & 0xFFFF_FFFF)
     }
 
+    /// The IPv4 address an IPv6 address in the well-known NAT64 prefix `64:ff9b::/96` carries, or `nil`. A network's
+    /// own NAT64 prefix is not known here and is not read.
+    var nat64: PolicyAddress? {
+        // Written test-first: the reading arrives in the next commit.
+        nil
+    }
+
     /// The address as a provider would report it: IPv4 as four bytes, IPv6 as sixteen.
     var internetAddress: InternetAddress {
         switch family {

@@ -110,7 +110,7 @@ public struct Grant: Sendable, Hashable, Codable {
         case let .host(name): .host(name)
         case let .address(address): .range(AddressRange(exactly: address))
         }
-        return pattern.match(flow).map(EntryEffect.loosens.accepts) ?? false
+        return pattern.match(flow, effect: .loosens) == .confirmed
     }
 
     private enum CodingKeys: String, CodingKey {

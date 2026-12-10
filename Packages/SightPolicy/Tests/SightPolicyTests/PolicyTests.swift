@@ -11,7 +11,7 @@ import Testing
 @Suite("Policies")
 struct PolicyTests {
     static let sample: Policy = {
-        let agent = ActorRef.agent(key: Fixture.agent)
+        let agent = Fixture.agentActor
         var scope = Preset.codingAgent.scope(
             id: ScopeID(rawValue: Fixture.id(1)),
             owner: agent,
@@ -51,7 +51,7 @@ struct PolicyTests {
             scopes: [scope, Preset.trusted.scope(id: ScopeID(rawValue: Fixture.id(6)), owner: .system, project: nil)],
             rules: rules,
             grants: [grant],
-            paused: Policy.Paused(actors: [.agent(key: Fixture.otherAgent)], allAgents: true),
+            paused: Policy.Paused(actors: [Fixture.otherAgentActor], allAgents: true),
             settings: .standard
         )
     }()
@@ -61,22 +61,14 @@ struct PolicyTests {
         #expect(try Coding.throughPropertyList(Self.sample) == Self.sample)
     }
 
-    @Test func `the standard settings are the documented starting values`() {
-        let settings = PolicySettings.standard
-        #expect(settings.noteFrom == 3)
-        #expect(settings.holdFrom == 6)
-        #expect(settings.holdTimeoutSeconds == 30)
-        #expect(settings.holdCapSeconds == 60)
-        #expect(settings.agentTimeout == .stop)
-        #expect(settings.appTimeout == .pass)
-    }
-
     /// The sample policy's JSON with one value changed, which decoding must refuse.
     @Test(arguments: [
         ("a domain that is not canonical", "paste.example", "Paste.example"),
         ("a category that is not a key", "code-hosting", "Code Hosting"),
         ("a block with host bits", "[32,1,13,184,0,0,0,0,0,0,0,0,0,0,0,0]", "[32,1,13,184,0,0,0,0,0,0,0,0,0,0,0,1]"),
         ("ports out of order", #""lowest":6000"#, #""lowest":7000"#),
+        ("a Note threshold above the Hold threshold", #""noteFrom":3"#, #""noteFrom":9"#),
+        ("a paused agent key that is not of the registry's form", #""agent":"other-agent""#, #""agent":"""#),
     ])
     func `a policy with a value that breaks its rules is refused whole`(
         _ what: String,

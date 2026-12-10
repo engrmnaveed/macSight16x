@@ -31,7 +31,7 @@ public enum ModelRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLogga
 
     // MARK: Keys and signatures
 
-    /// A key is not 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`.
+    /// A key is not 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`: a category's, a service's, or an agent's.
     case keyNotAllowed
     /// A team identifier is not ten upper-case letters and digits.
     case teamNotAllowed
@@ -54,4 +54,13 @@ public enum ModelRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLogga
     case grantEndsBeforeItStarts
     /// A grant for this session names an actor and not a session.
     case sessionGrantWithoutSession
+    /// A grant for this session lasts longer than `Grant.sessionBackstop`.
+    case sessionGrantTooLong
+
+    // MARK: Settings
+
+    /// The score that gives Note is above the score that gives Hold.
+    case noteAboveHold
+    /// A hold's timeout or its cap is zero.
+    case holdTimeZero
 }

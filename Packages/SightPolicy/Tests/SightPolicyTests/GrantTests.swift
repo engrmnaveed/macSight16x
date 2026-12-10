@@ -14,7 +14,7 @@ struct GrantTests {
 
     static func grant(
         _ destination: Grant.Destination = .host(Fixture.domain("api.code.example")),
-        subject: Grant.Subject = .actor(.agent(key: Fixture.agent))
+        subject: Grant.Subject = .actor(Fixture.agentActor)
     ) -> Grant {
         try! Grant(
             id: GrantID(rawValue: Fixture.id(1)),
@@ -66,7 +66,7 @@ struct GrantTests {
         #expect(throws: ModelRefusal.sessionGrantWithoutSession) {
             try Grant(
                 id: GrantID(rawValue: Fixture.id(3)),
-                subject: .actor(.agent(key: Fixture.agent)),
+                subject: .actor(Fixture.agentActor),
                 destination: .address(Fixture.documentationAddress),
                 kind: .session,
                 issued: Self.issued,
@@ -81,6 +81,41 @@ struct GrantTests {
                 issued: PolicyTime(microseconds: .max)
             )
         }
+    }
+
+    @Test func `a session grant lasts 24 hours at most, however it is made`() throws {
+        let day = Grant.sessionBackstop
+        func session(lasting length: Int64) throws -> Grant {
+            try Grant(
+                id: GrantID(rawValue: Fixture.id(5)),
+                subject: .session(root: Fixture.root),
+                destination: .address(Fixture.documentationAddress),
+                kind: .session,
+                issued: Self.issued,
+                expires: Self.issued.adding(microseconds: length)
+            )
+        }
+        #expect(try session(lasting: day).expires == Self.issued.adding(microseconds: day))
+        #expect(throws: ModelRefusal.sessionGrantTooLong) { try session(lasting: day + 1) }
+        // The review's case: ten years, which decoding refuses too.
+        let tenYears: Int64 = 10 * 365 * day
+        #expect(throws: ModelRefusal.sessionGrantTooLong) { try session(lasting: tenYears) }
+        var object = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(session(lasting: day))) as? [String: Any]
+        )
+        object["expires"] = Self.issued.adding(microseconds: tenYears).microseconds
+        let long = try JSONSerialization.data(withJSONObject: object)
+        #expect(throws: ModelRefusal.sessionGrantTooLong) { try JSONDecoder().decode(Grant.self, from: long) }
+        // A grant until a time has no such limit.
+        let untilLater = try Grant(
+            id: GrantID(rawValue: Fixture.id(6)),
+            subject: .actor(Fixture.agentActor),
+            destination: .address(Fixture.documentationAddress),
+            kind: .untilTime,
+            issued: Self.issued,
+            expires: Self.issued.adding(microseconds: tenYears)
+        )
+        #expect(untilLater.isLive(at: Self.issued.adding(microseconds: 5 * 365 * day)))
     }
 
     /// A grant's destination, the flow, and whether the grant covers it.

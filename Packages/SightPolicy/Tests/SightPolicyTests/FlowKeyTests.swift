@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightActorsCore
 import SightCore
 import SightNet
@@ -43,7 +44,8 @@ struct FlowKeyTests {
         let decoded = try Coding.throughJSON(destination)
         let entry = ScopeEntry(.domain(Fixture.domain("code.example")))
         let expansion = StandInExpansion()
-        #expect(entry.match(decoded, agent: nil, expansion: expansion) == .claimedName)
+        #expect(entry.match(decoded, effect: .tightens, agent: nil, expansion: expansion) == .unconfirmed)
+        #expect(entry.match(decoded, effect: .loosens, agent: nil, expansion: expansion) == nil)
     }
 
     @Test func `destinations compare names byte for byte`() {
@@ -56,5 +58,14 @@ struct FlowKeyTests {
         #expect(plain != Fixture.destination([Fixture.name("Kit.example", .tlsClientHello)]))
         #expect(plain != Fixture.destination([Fixture.name("Kit.example")], port: 80))
         #expect(plain != Fixture.destination([Fixture.name("Kit.example")], direction: .known(.inbound)))
+    }
+
+    @Test func `destinations differ when only whether a name was cut differs`() throws {
+        let whole = Fixture.destination([Fixture.name("code.example")])
+        let json = Data(#"{"text":"code.example","truncated":true}"#.utf8)
+        let cut = try ObservedHostName(name: JSONDecoder().decode(ObservedString.self, from: json), source: .flow)
+        let marked = Fixture.destination([cut])
+        #expect(whole != marked)
+        #expect(whole == Fixture.destination([Fixture.name("code.example")]))
     }
 }
