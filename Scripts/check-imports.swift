@@ -12,8 +12,10 @@
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
 //   SwiftUI in SightUI, nothing anywhere else.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
-// Demo mode reads nothing of the Mac (architecture §15.1): SightDemo's own code imports no system module but
-// Foundation and Synchronization, and names no type that SightVitals declares as a source or a sampler.
+// Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
+// comments taken out, imports no system module but Foundation and Synchronization, names no type that SightVitals
+// declares as a source or a sampler, and uses nothing `import Foundation` brings in that reads the Mac or its clock
+// (`ProcessInfo`, `FileManager`, `sysctlbyname`, `Date()`, `TimeZone.current` and the like: see `DemoCheck.macReads`).
 //
 // A test target may import its module under test and whatever that module may import.
 // Outside SightDemo, system modules other than the interface frameworks are not restricted here.
@@ -391,16 +393,50 @@ enum OutsideDependencyCheck {
     }
 }
 
-/// Demo mode serves fixtures and reads nothing of the Mac it runs on (architecture §15.1). So SightDemo's own code
-/// imports no system module but Foundation and Synchronization, and names neither `MetricSource` nor any type that
-/// SightVitals declares as a source, a sampler or a per-process sampler: the types that read the Mac. Those types are
-/// found from their declarations, so a source added later is covered without a change here.
+/// Demo mode serves fixtures and reads nothing of the Mac it runs on, of its settings or of its clock (architecture
+/// §15.1). So SightDemo's own code, with its comments taken out:
+/// - imports no system module but Foundation and Synchronization;
+/// - names neither `MetricSource` nor any type that SightVitals declares as a source, a sampler or a per-process
+///   sampler: the types that read the Mac. Those types are found from their declarations, so a source added later is
+///   covered without a change here;
+/// - uses none of what `import Foundation` brings in that reads the Mac or its clock: see `macReads`.
 enum DemoCheck {
     static let folder = "Packages/SightDemo/Sources"
     static let vitalsFolder = "Packages/SightVitals/Sources"
     static let systemImports: Set<String> = ["Foundation", "Synchronization"]
     /// A type that conforms to one of these reads the Mac.
     static let readerProtocols = ["MetricSource", "VitalsProvider", "ProcessUsageProvider"]
+
+    /// What `import Foundation` brings in that reads the Mac, its settings or its clock, as a pattern on code with the
+    /// text of its string literals blanked out, and what to call it in a message.
+    ///
+    /// A bare `.now` or `.current` is not refused where it could name something else: `.now` is the sample day's, and
+    /// `.current` is a battery metric. `.current` is refused where nothing stands before the dot, as in
+    /// `calendar.timeZone = .current`.
+    static let macReads: [(what: String, pattern: String)] = [
+        (
+            "a Foundation type that reads the Mac",
+            #"\b(?:ProcessInfo|FileManager|FileHandle|Process|Host|UserDefaults)\b"#
+        ),
+        (
+            "a Foundation function that reads the Mac",
+            #"\b(?:NSUserName|NSFullUserName|NSHomeDirectory|NSTemporaryDirectory)\b"#
+        ),
+        (
+            "a system call that reads the Mac",
+            #"\b(?:sysctl\w*|host_\w+|mach_\w+|proc_\w+|getifaddrs|getloadavg|gethostname|uname|getenv)\b"#
+        ),
+        (
+            "the system clock",
+            #"\bDate\s*\.\s*now\b|\bDate\s*(?:\.\s*init\s*)?\(\s*\)|"#
+                + #"\b(?:ContinuousClock|SuspendingClock|CFAbsoluteTimeGetCurrent|gettimeofday|clock_gettime\w*)\b"#
+        ),
+        (
+            "the person's time zone, locale or calendar",
+            #"\b(?:TimeZone|Locale|Calendar)\s*\.\s*(?:current|autoupdatingCurrent)\b|\.\s*autoupdatingCurrent\b|"#
+                + #"(?<![\w)\]}>"?!]\s{0,80})\.\s*current\b"#
+        ),
+    ]
 
     static let declarationPattern: NSRegularExpression? = try? NSRegularExpression(
         pattern: #"^[ \t]*(?:public[ \t]+|package[ \t]+)?(?:final[ \t]+)?(?:actor|class|struct|enum)[ \t]+"#
@@ -410,10 +446,14 @@ enum DemoCheck {
 
     static func run(root: URL) -> [Violation] {
         let readers = readerTypes(in: root.appending(path: vitalsFolder))
-        guard !readers.isEmpty, let importPattern = ImportCheck.importPattern else {
+        let patterns = macReads.compactMap { read in
+            (try? NSRegularExpression(pattern: read.pattern)).map { (what: read.what, pattern: $0) }
+        }
+        guard !readers.isEmpty, patterns.count == macReads.count else {
             return [Violation(
                 location: "Scripts/check-imports.swift",
-                message: "found no type in SightVitals that reads the Mac; the demo check is out of date"
+                message: "found no type in SightVitals that reads the Mac, or a pattern that does not compile; "
+                    + "the demo check is out of date"
             )]
         }
         let forbidden = readers.union(["MetricSource"])
@@ -421,29 +461,71 @@ enum DemoCheck {
         for file in ImportCheck.swiftFiles(in: root.appending(path: folder)) {
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
             let path = ImportCheck.relativePath(of: file, root: root)
-            for (number, line) in text.components(separatedBy: "\n").enumerated() {
-                let code = line.components(separatedBy: "//").first ?? ""
-                let range = NSRange(code.startIndex..., in: code)
-                if let match = importPattern.firstMatch(in: code, range: range),
-                   let nameRange = Range(match.range(at: 1), in: code)
-                {
-                    let module = String(code[nameRange])
-                    if !module.hasPrefix("Sight"), !systemImports.contains(module) {
-                        violations.append(Violation(
-                            location: "\(path):\(number + 1)",
-                            message: "SightDemo may not import \(module): demo mode reads nothing of the Mac"
-                        ))
-                    }
-                }
-                for name in forbidden.sorted() where mentions(name, in: code) {
-                    violations.append(Violation(
-                        location: "\(path):\(number + 1)",
-                        message: "SightDemo may not name \(name), which reads the Mac: demo mode serves fixtures"
-                    ))
-                }
+            // Names are looked for in strings too, as `NSClassFromString("MemorySource")` would name one; the other
+            // patterns only in code, where a word in a sample's text is no call.
+            let code = SourceCleaner.clean(text, keepingStrings: true)
+            violations += importViolations(in: code, path: path)
+            violations += readerViolations(in: code, path: path, forbidden: forbidden)
+            violations += macReadViolations(in: SourceCleaner.clean(text, keepingStrings: false), path: path, patterns)
+        }
+        return violations
+    }
+
+    /// An import of a system module that demo mode may not use.
+    static func importViolations(in code: String, path: String) -> [Violation] {
+        guard let pattern = ImportCheck.importPattern else { return [] }
+        var violations: [Violation] = []
+        for match in pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+            guard let nameRange = Range(match.range(at: 1), in: code) else { continue }
+            let module = String(code[nameRange])
+            if !module.hasPrefix("Sight"), !systemImports.contains(module) {
+                violations.append(Violation(
+                    location: "\(path):\(line(of: nameRange.lowerBound, in: code))",
+                    message: "SightDemo may not import \(module): demo mode reads nothing of the Mac"
+                ))
             }
         }
         return violations
+    }
+
+    /// A mention of a type that reads the Mac.
+    static func readerViolations(in code: String, path: String, forbidden: Set<String>) -> [Violation] {
+        var violations: [Violation] = []
+        for (number, line) in code.components(separatedBy: "\n").enumerated() {
+            for name in forbidden.sorted() where mentions(name, in: line) {
+                violations.append(Violation(
+                    location: "\(path):\(number + 1)",
+                    message: "SightDemo may not name \(name), which reads the Mac: demo mode serves fixtures"
+                ))
+            }
+        }
+        return violations
+    }
+
+    /// A use of something `Foundation` brings in that reads the Mac, its settings or its clock.
+    static func macReadViolations(
+        in code: String,
+        path: String,
+        _ patterns: [(what: String, pattern: NSRegularExpression)]
+    ) -> [Violation] {
+        var violations: [Violation] = []
+        for read in patterns {
+            for match in read.pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+                guard let range = Range(match.range, in: code) else { continue }
+                let written = code[range].split(whereSeparator: \.isWhitespace).joined()
+                violations.append(Violation(
+                    location: "\(path):\(line(of: range.lowerBound, in: code))",
+                    message: "SightDemo may not use \(read.what) (\(written)): "
+                        + "demo mode reads nothing of the Mac, its settings or its clock"
+                ))
+            }
+        }
+        return violations
+    }
+
+    /// The line a position is on, counting from 1.
+    static func line(of position: String.Index, in code: String) -> Int {
+        code[..<position].count(where: { $0 == "\n" }) + 1
     }
 
     /// The types declared in SightVitals that conform to a reader protocol.
@@ -484,6 +566,152 @@ enum DemoCheck {
     static func isIdentifierCharacter(_ character: Character?) -> Bool {
         guard let character else { return false }
         return character.isLetter || character.isNumber || character == "_"
+    }
+}
+
+/// Takes the comments out of Swift source, and optionally the text inside string literals, leaving every other
+/// character and every newline where it was: a line of the result is the same line of the source.
+///
+/// It knows line comments, block comments (which nest in Swift) and string literals of every kind (single-line,
+/// multi-line and raw, with escapes and interpolations), so that `//` in a URL does not hide the rest of its line and
+/// a comment marker inside a string does not start a comment. The code inside an interpolation is code.
+struct SourceCleaner {
+    /// How a string literal opens: after some `#`, one `"` or three.
+    private struct Opening {
+        let hashes: Int
+        let quotes: Int
+    }
+
+    private let scalars: [Unicode.Scalar]
+    private let keepsStrings: Bool
+    private var position = 0
+    private var output = String.UnicodeScalarView()
+
+    /// `text` without its comments, and without the text of its string literals unless `keepingStrings`.
+    static func clean(_ text: String, keepingStrings: Bool) -> String {
+        var cleaner = SourceCleaner(scalars: Array(text.unicodeScalars), keepsStrings: keepingStrings)
+        cleaner.scanCode(insideInterpolation: false)
+        return String(cleaner.output)
+    }
+
+    /// Copies code to the end of the text, or, inside an interpolation, to the `)` that closes it, which is left.
+    private mutating func scanCode(insideInterpolation: Bool) {
+        var depth = 0
+        while let scalar = peek() {
+            if scalar == "/", peek(1) == "/" {
+                blankLineComment()
+            } else if scalar == "/", peek(1) == "*" {
+                blankBlockComment()
+            } else if let opening = stringOpening() {
+                copyString(opening)
+            } else if insideInterpolation, scalar == ")", depth == 0 {
+                return
+            } else {
+                if insideInterpolation, scalar == "(" {
+                    depth += 1
+                } else if insideInterpolation, scalar == ")" {
+                    depth -= 1
+                }
+                copy()
+            }
+        }
+    }
+
+    private mutating func blankLineComment() {
+        while let scalar = peek(), scalar != "\n", scalar != "\r" {
+            blank()
+        }
+    }
+
+    private mutating func blankBlockComment() {
+        var depth = 0
+        while let scalar = peek() {
+            if scalar == "/", peek(1) == "*" {
+                depth += 1
+                blank(2)
+            } else if scalar == "*", peek(1) == "/" {
+                depth -= 1
+                blank(2)
+                if depth == 0 {
+                    return
+                }
+            } else {
+                blank()
+            }
+        }
+    }
+
+    private func stringOpening() -> Opening? {
+        var hashes = 0
+        while peek(hashes) == "#" {
+            hashes += 1
+        }
+        guard peek(hashes) == "\"" else { return nil }
+        let isMultiline = peek(hashes + 1) == "\"" && peek(hashes + 2) == "\""
+        return Opening(hashes: hashes, quotes: isMultiline ? 3 : 1)
+    }
+
+    /// Whether the text at an offset is `count` of `scalar`.
+    private func peeks(_ scalar: Unicode.Scalar, _ count: Int, at offset: Int = 0) -> Bool {
+        (0 ..< count).allSatisfy { peek(offset + $0) == scalar }
+    }
+
+    /// Copies a string literal, from its opening to its end; the text inside is blanked unless strings are kept.
+    private mutating func copyString(_ opening: Opening) {
+        copy(opening.hashes + opening.quotes)
+        while let scalar = peek() {
+            if scalar == "\\", peeks("#", opening.hashes, at: 1) {
+                copy(1 + opening.hashes)
+                copyEscaped()
+            } else if peeks("\"", opening.quotes), peeks("#", opening.hashes, at: opening.quotes) {
+                copy(opening.quotes + opening.hashes)
+                return
+            } else if opening.quotes == 1, scalar == "\n" {
+                return
+            } else {
+                copyText()
+            }
+        }
+    }
+
+    /// What follows a backslash: an interpolation, which is code, or one character of text.
+    private mutating func copyEscaped() {
+        if peek() == "(" {
+            copy()
+            scanCode(insideInterpolation: true)
+        } else {
+            copyText()
+        }
+    }
+
+    private func peek(_ offset: Int = 0) -> Unicode.Scalar? {
+        position + offset < scalars.count ? scalars[position + offset] : nil
+    }
+
+    private mutating func copy(_ count: Int = 1) {
+        for _ in 0 ..< count {
+            guard let scalar = peek() else { return }
+            output.append(scalar)
+            position += 1
+        }
+    }
+
+    /// Copies one character of a string's text, or a space for it.
+    private mutating func copyText() {
+        if keepsStrings {
+            copy()
+        } else {
+            blank()
+        }
+    }
+
+    /// Replaces characters by spaces, except the ends of lines.
+    private mutating func blank(_ count: Int = 1) {
+        for _ in 0 ..< count {
+            guard let scalar = peek() else { return }
+            output.append(scalar == "\n" || scalar == "\r" ? scalar : " ")
+            position += 1
+        }
     }
 }
 
