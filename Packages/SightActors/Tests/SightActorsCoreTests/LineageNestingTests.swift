@@ -156,8 +156,10 @@ struct SessionIdentityTests {
         let second = Fixture.resolver.resolve(newMember, in: tree.snapshot, memory: &memory)
         let oldMember = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
 
-        #expect(away.enclosing == SessionChain.none)
+        // Away, it keeps the session it replaced (decision #60 b); back, it is that session, inside nothing.
+        #expect(away.enclosing == Fixture.inside(Fixture.root(root)))
         #expect(back.session == first.session)
+        #expect(back.enclosing == SessionChain.none)
         #expect(oldMember.session == second.session)
         #expect(oldMember.enclosing == second.enclosing)
         #expect(second.enclosing == SessionChain.none)
