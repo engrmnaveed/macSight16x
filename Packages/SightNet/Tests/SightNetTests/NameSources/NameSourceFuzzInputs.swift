@@ -212,6 +212,45 @@ enum TLSFuzzInput {
         return problem(with: summary)
     }
 
+    /// What is wrong with the counts from `cut` bytes on, if anything. A caller that starts there and waits each time
+    /// for the count is asked for at least one byte each time, never for more than
+    /// `TLSClientHelloCountTests.countPastLimit` past the limit, and reads at most 60 times. When the answer for the
+    /// whole input was read from a whole handshake message, the caller comes to rest exactly where that answer first
+    /// comes: never past it, and never past the input's end.
+    static func countProblem(
+        _ bytes: [UInt8],
+        from cut: Int,
+        whole: TLSClientHelloReading
+    ) -> (problem: String?, readings: Int) {
+        let start = min(cut, bytes.count)
+        var have = start
+        var readings = 0
+        while true {
+            let reading = readHello(bytes, prefix: have)
+            readings += 1
+            guard let count = reading.moreBytesNeeded else {
+                if whole.comesFromWholeMessage, have > start, readHello(bytes, prefix: have - 1).isDefinite {
+                    return ("the counts from \(cut) bytes went past where \(whole) first comes, to \(have)", readings)
+                }
+                return (nil, readings)
+            }
+            if count < 1 {
+                return ("asks for \(count) more bytes at \(have)", readings)
+            }
+            if have + count > NameSourceLimits.tlsBytesExamined + TLSClientHelloCountTests.countPastLimit {
+                return ("asks for \(count) more bytes at \(have), past the limit", readings)
+            }
+            if readings > 60 {
+                return ("more than 60 readings from \(cut) bytes", readings)
+            }
+            have += count
+            if have > bytes.count {
+                let problem = "the counts from \(cut) bytes went past the end, where \(whole) comes"
+                return (whole.comesFromWholeMessage ? problem : nil, readings)
+            }
+        }
+    }
+
     /// What is wrong with a summary, if anything: a name or protocol that should not have left the parser.
     static func problem(with summary: TLSClientHelloSummary) -> String? {
         if let name = summary.serverName?.untrusted, !NameRuleReference.isUsable(name, finalDot: true) {
