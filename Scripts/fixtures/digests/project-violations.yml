@@ -1,0 +1,24 @@
+# Deliberate mistakes for Scripts/check-digests.swift, which reads this file as it reads project.yml. XcodeGen never
+# sees it. Each line that must be reported has `# expect: <rule>` at its end; the check fails unless it reports exactly
+# those. The files named are beside this one, and the list that says which of them have an entry is
+# CompiledDigests-violations.swift.
+
+targets:
+  Fixture:
+    sources:
+      # Right: data.txt has an entry.
+      - path: Scripts/fixtures/digests/data.txt
+        buildPhase: resources
+      # Right: allowed.txt has no entry, and the check is given it as a file that need not have one.
+      - path: Scripts/fixtures/digests/allowed.txt
+      # unlisted.txt has no entry, written after `path:`.
+      - path: Scripts/fixtures/digests/unlisted.txt # expect: digest-file-unlisted
+      # The same file as a plain item of the list, and in a flow list.
+      - Scripts/fixtures/digests/unlisted.txt # expect: digest-file-unlisted
+      - {path: "./Scripts/fixtures/digests/unlisted.txt", buildPhase: resources} # expect: digest-file-unlisted
+      # A folder: the file inside it has no entry.
+      - path: Scripts/fixtures/digests/folder/ # expect: digest-file-unlisted
+      # linked.txt is a symbolic link to data.txt, which has an entry.
+      - path: Scripts/fixtures/digests/linked.txt # expect: digest-file-symlink
+      # linkeddir is a symbolic link to the folder above, so the file inside it is under a link.
+      - path: Scripts/fixtures/digests/linkeddir/inside.txt # expect: digest-file-symlink
