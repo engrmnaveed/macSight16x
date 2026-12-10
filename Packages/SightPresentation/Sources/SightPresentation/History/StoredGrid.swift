@@ -32,31 +32,46 @@ struct StoredGrid {
     /// How far the store has recorded.
     let recordedThrough: Date?
 
-    private let contents: [Date: Content]
+    /// What each bucket of `starts` holds, in the same order.
+    private let contents: [Content]
 
     /// The store's history on the grid that covers from `earliest` to now, in a unit.
     init(_ history: RecordedHistory, earliest: Date, now: Date, unit: VitalUnit) {
-        resolution = history.resolution
-        starts = history.resolution.bucketStarts(covering: DateInterval(start: earliest, end: max(earliest, now)))
-        recordedThrough = history.recordedThrough
-        var contents: [Date: Content] = [:]
-        for (start, buckets) in Dictionary(grouping: history.buckets, by: \.start) {
-            let read = Set(buckets.map { Self.content($0.content, unit: unit) })
-            contents[start] = read.count == 1 ? read.first : .unknown(.notReported)
+        let starts = history.resolution.bucketStarts(covering: DateInterval(start: earliest, end: max(earliest, now)))
+        // The store's buckets in order of start, walked beside the grid: no hashing, and the same answer whatever
+        // order they came in, since buckets with one start are compared, not picked.
+        let buckets = history.buckets.sorted { $0.start < $1.start }
+        var contents: [Content] = []
+        contents.reserveCapacity(starts.count)
+        var index = buckets.startIndex
+        for start in starts {
+            while index < buckets.endIndex, buckets[index].start < start {
+                index += 1
+            }
+            var found: Content?
+            var disagree = false
+            while index < buckets.endIndex, buckets[index].start == start {
+                let content = Self.content(buckets[index].content, unit: unit)
+                disagree = disagree || found.map { $0 != content } ?? false
+                found = found ?? content
+                index += 1
+            }
+            contents.append(disagree ? .unknown(.notReported) : found ?? .unknown(.notReported))
         }
+        resolution = history.resolution
+        recordedThrough = history.recordedThrough
+        self.starts = starts
         self.contents = contents
     }
 
-    /// What a bucket of the grid holds: unknown when the store gave nothing for it.
-    func content(at start: Date) -> Content {
-        contents[start] ?? .unknown(.notReported)
-    }
-
-    /// Whether the store recorded a bucket whole and knows its value: its record reaches the bucket's end.
+    /// Whether the store recorded a bucket of the grid whole and knows its value: its record reaches the bucket's end.
     func knowsWhole(_ start: Date) -> Bool {
-        guard let recordedThrough,
-              start.addingTimeInterval(resolution.interval) <= recordedThrough else { return false }
-        if case .known = content(at: start) {
+        guard let recordedThrough, start.addingTimeInterval(resolution.interval) <= recordedThrough,
+              let first = starts.first
+        else { return false }
+        let position = (start.timeIntervalSince(first) / resolution.interval).rounded()
+        guard position >= 0, position < Double(starts.count), starts[Int(position)] == start else { return false }
+        if case .known = contents[Int(position)] {
             return true
         }
         return false
@@ -66,14 +81,14 @@ struct StoredGrid {
     /// than now; one still being recorded no later than where the store's record ends.
     func steps(until end: Date, now: Date) -> [HistoryStep] {
         let length = resolution.interval
-        return starts.compactMap { start in
+        return zip(starts, contents).compactMap { start, content in
             let span = DateInterval(start: start, duration: length)
             guard span.end <= end, start <= now else { return nil }
             var time = min(start.addingTimeInterval(length / 2), now)
             if let recordedThrough, span.end > recordedThrough {
                 time = max(start, min(time, recordedThrough))
             }
-            switch content(at: start) {
+            switch content {
             case let .known(value): return .known(value, at: time, span: span)
             case .quiet: return .quiet(span)
             case let .unknown(reason): return .unknown(reason, at: time, span: span)
@@ -97,5 +112,3 @@ struct StoredGrid {
         }
     }
 }
-
-extension StoredGrid.Content: Hashable {}
