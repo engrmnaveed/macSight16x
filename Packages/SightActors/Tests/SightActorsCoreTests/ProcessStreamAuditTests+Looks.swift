@@ -71,6 +71,33 @@ extension ProcessStreamAuditTests {
         #expect(Self.rules(held + [.appeared(tool), .appeared(shell), .resynchronized], .demo) == [.descendantFirst])
     }
 
+    @Test func `in a resync a parent's exit comes before its child's report: all of it in ancestor order`() {
+        let shell = Self.running(Self.shell, last: 0)
+        let tool = Self.running(Self.tool, parent: Self.shell, last: 0)
+        let held: [ProcessEvent] = [.appeared(shell), .appeared(tool), Self.fellBehind(0, 10)]
+        let exit = ProcessEvent.exited(Self.gone(shell, at: 5))
+        let report = ProcessEvent.appeared(Self.running(Self.tool, parent: Self.shell, last: 10))
+        #expect(Self.rules(held + [exit, report, .resynchronized]).isEmpty)
+        #expect(Self.rules(held + [report, exit, .resynchronized]) == [.descendantFirst])
+    }
+
+    @Test func `an opening lists ancestors first, for a provider with exact times too`() {
+        let shell = Self.exact(Self.running(Self.shell, last: 0))
+        let tool = Self.exact(Self.running(Self.tool, parent: Self.shell, last: 0))
+        #expect(Self.rules([.appeared(shell), .appeared(tool)], .demo).isEmpty)
+        #expect(Self.rules([.appeared(tool), .appeared(shell)], .demo) == [.descendantFirst])
+        // The opening is the one moment the subscription began; what appears at a later moment, or after an event of
+        // another kind, is not ordered so.
+        let later = Self.exact(Self.running(Self.shell, last: 3))
+        #expect(Self.rules([.appeared(tool), .appeared(later)], .demo).isEmpty)
+        let gone = ProcessEvent.exited(Self.exact(Self.gone(tool, at: 0)))
+        #expect(Self.rules([.appeared(tool), gone, .appeared(shell)], .demo).isEmpty)
+        // For a provider that looks at intervals, the opening is its first look.
+        let sampledTool = Self.running(Self.tool, parent: Self.shell, last: 0)
+        #expect(Self
+            .rules([.appeared(sampledTool), .appeared(Self.running(Self.shell, last: 0))]) == [.descendantFirst])
+    }
+
     @Test func `the audit follows a fixed number of parent links, so a deep chain costs it no more per event`() {
         let limit = ProcessStreamAudit.ancestorLimit
         let depth = limit + 2

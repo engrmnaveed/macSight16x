@@ -172,7 +172,7 @@ struct ConnectionStreamAuditTests {
             capabilities: .sampling
         )
         #expect(found.map(\.index) == [1, 3])
-        #expect(found.map(\.rule) == [.appearedTwice, .timeWentBack])
+        #expect(found.map(\.rule) == [.appearedTwice, .timeWentBack(.gapBeforeEarlierMoment)])
         #expect(found.map(\.connection) == [open.id, nil])
     }
 
