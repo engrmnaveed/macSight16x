@@ -65,6 +65,22 @@ struct MemoryBeganTests {
         #expect(justBeforeAnswer.enclosing == SessionChain.none)
     }
 
+    @Test func `a memory begun part-way into a microsecond counts a root started at the next one as before it`() {
+        // Start times are whole microseconds. `began` is rounded up to the next one, the stricter reading, so a root
+        // that started at that microsecond counts as started no later than the memory began (review mutation N14).
+        var tree = Tree()
+        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let start = afterBoot(20).timeIntervalSince1970
+        let began = Date(timeIntervalSince1970: start - 0.000_000_5)
+        #expect(began < afterBoot(20))
+        #expect(began > Date(timeIntervalSince1970: start - 0.000_001))
+        var memory = AttributionMemory(began: began)
+
+        let answer = Fixture.resolver.resolve(agent, in: tree.snapshot, memory: &memory)
+
+        #expect(answer.enclosing == SessionChain.notKnown)
+    }
+
     @Test func `only the root's start counts: a session newer than the memory, under an older shell, is whole`() {
         // The chain is the session's, decided by its root. A shell that started before the memory began, in no
         // session, is taken as the table shows it.
