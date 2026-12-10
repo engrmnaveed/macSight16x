@@ -223,6 +223,57 @@ struct ReplacingTheProgramTests {
         #expect(result.actor == Fixture.session(agent))
         #expect(result.link == .remembered)
     }
+
+    @Test func `a member that leaves for another agent's session and runs its agent again rejoins its session`() {
+        // Left over from M2-04: membership follows the latest answer, and the memory moves with it.
+        var tree = Tree()
+        let shell = Fixture.terminalShell(in: &tree)
+        let agent = tree.add(700, at: 20, parent: shell, .agent)
+        let member = tree.add(701, at: 21, parent: agent, .posixShell)
+        var memory = AttributionMemory()
+        let before = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
+
+        tree.exec(member, .otherAgent)
+        let away = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
+        // A child it starts while away is in the session it is in then.
+        let child = tree.add(702, at: 22, parent: member, .curl)
+        _ = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
+        tree.exec(member, .agent)
+        let back = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
+        let childAfter = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
+
+        let session = Fixture.root(agent)
+        let other = Fixture.root(member, FixtureRecognizer.otherAgent)
+        #expect(before.session == session)
+        #expect(away.session == other)
+        #expect(away.enclosing == Fixture.inside(session))
+        #expect(back.session == session)
+        #expect(back.link == .ancestor(depth: 1))
+        #expect(back.enclosing == SessionChain.none)
+        #expect(memory.session(of: member) == session)
+        // What it started while away stays where it was started, and that session keeps its chain.
+        #expect(childAfter.session == other)
+        #expect(childAfter.link == .remembered)
+        #expect(childAfter.enclosing == Fixture.inside(session))
+        #expect(memory.chain(of: other) == Fixture.inside(session))
+    }
+
+    @Test func `a member that rejoins with nothing else holding the session it left lets that session go`() {
+        var tree = Tree()
+        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let member = tree.add(701, at: 21, parent: agent, .posixShell)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
+
+        tree.exec(member, .otherAgent)
+        _ = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
+        tree.exec(member, .agent)
+        let back = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
+
+        #expect(back.session == Fixture.root(agent))
+        #expect(memory.chain(of: Fixture.root(member, FixtureRecognizer.otherAgent)) == nil)
+        #expect(Set(memory.chains.keys) == [Fixture.root(agent)])
+    }
 }
 
 @Suite("Agents inside agents")

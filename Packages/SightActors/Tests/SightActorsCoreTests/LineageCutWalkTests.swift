@@ -121,6 +121,41 @@ struct CutWalkTests {
         #expect(above.allSatisfy { memory.session(of: $0) == nil })
     }
 
+    @Test(arguments: [false, true])
+    func `a cut walk whose top is its only remembered process rests on it, and writes everything below it`(
+        topRunsAnotherAgent: Bool
+    ) {
+        // Left over from M2-04. An agent and 40 shells below it; only the shell at depth 8 has been resolved, so
+        // the leaf's walk, cut after 32 links, meets a remembered process only at its very top. That process is
+        // either a member of the agent's session or the root of another agent's session.
+        var tree = Tree()
+        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        var chain: [ProcessKey] = []
+        var parent = agent
+        for depth in 1 ... 40 {
+            let program: Program = depth == 8 && topRunsAnotherAgent ? .otherAgent : .posixShell
+            parent = tree.add(Int32(1000 + depth), at: Int64(30 + depth), parent: parent, program)
+            chain.append(parent)
+        }
+        let top = chain[7]
+        let leaf = chain[39]
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(top, in: tree.snapshot, memory: &memory)
+        let below = chain[8 ... 39]
+        #expect(below.allSatisfy { memory.session(of: $0) == nil })
+
+        let result = Fixture.resolver.resolve(leaf, in: tree.snapshot, memory: &memory)
+
+        let session = topRunsAnotherAgent ? Fixture.root(top, FixtureRecognizer.otherAgent) : Fixture.root(agent)
+        #expect(result.walkEnd == .depthLimitAnchored)
+        #expect(result.session == session)
+        #expect(result.enclosing == (topRunsAnotherAgent ? Fixture.inside(Fixture.root(agent)) : SessionChain.none))
+        // The walk read the root itself when the top is the root; otherwise the session rests on the top's entry.
+        #expect(result.link == (topRunsAnotherAgent ? .ancestor(depth: 32) : .remembered))
+        #expect(result.strength == (topRunsAnotherAgent ? .observed : .remembered))
+        #expect(below.allSatisfy { memory.session(of: $0) == session })
+    }
+
     @Test func `a remembered answer from a cut walk gives no reason to call it incomplete`() throws {
         let fixture = AgentChain(length: 40)
         let leaf = try #require(fixture.chain.last)
