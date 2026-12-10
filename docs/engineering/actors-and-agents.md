@@ -128,7 +128,7 @@ Every value above is made up. A real entry's identifiers come from a real instal
 | Field | What it holds |
 |---|---|
 | `schema` | `1`. A file with a larger number needs a newer Sight and is refused as that. It is read before any other field |
-| `kind` | `agents`, so that a file made for another purpose, such as `destinations.json`, is refused |
+| `kind` | `agents`, so that a file made for another purpose is refused. The fields are checked before the kind, so `destinations.json` is refused for its `services` field (`unknownField`), not as another kind |
 | `sequence` | A whole number of at least 1, raised with every signed release. The only field that orders files: a refreshed file is used only if it is newer than the bundled copy and not older than the newest file used before (architecture §11.1) |
 | `updated` | A day written `YYYY-MM-DD`, shown to people and never compared with a clock |
 | `agents` | 0 to 256 entries |

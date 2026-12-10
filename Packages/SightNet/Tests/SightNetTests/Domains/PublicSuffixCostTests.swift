@@ -13,9 +13,10 @@ import Testing
 /// pay for memory another left behind:
 ///
 ///     SIGHT_MEASURE=suffixes swift test -c release -Xswiftc -enable-testing \
-///         --package-path Packages/SightNet --filter 'PublicSuffixCostTests/.loading'
+///         --package-path Packages/SightNet --filter 'PublicSuffixCostTests/.loading the bundled'
 ///
-/// and the same with `.a lookup`, `.the heap` and `.normalizing`.
+/// and the same with `.loading the costliest`, `.loading the list with the most`, `.a lookup`, `.the heap` and
+/// `.normalizing`.
 ///
 /// The results are printed; the figures in docs/engineering/destinations.md §5 come from this test.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "suffixes"))
@@ -161,6 +162,59 @@ struct PublicSuffixCostTests {
             times[times.count - 1] / 1_000_000
         ))
         #expect(times[times.count / 2] < 100_000_000)
+    }
+
+    /// The list inside every limit with the most names above its rules, each marked once at load as having a public
+    /// suffix beneath it: rules of 125 one-byte labels over a last label of their own, as many as fit in 1 MiB, so that
+    /// no two rules share a name above them.
+    static func mostMarkedList() -> [UInt8] {
+        let front = [String](repeating: "a", count: 125).joined(separator: ".")
+        let symbols = Array("abcdefghijklmnopqrstuvwxyz")
+        var rules: [String] = []
+        var size = SuffixFixture.bytes(icann: rules).count
+        for first in symbols {
+            for second in symbols {
+                for third in symbols {
+                    let rule = front + "." + String([first, second, third])
+                    guard size + rule.utf8.count + 1 <= PublicSuffixLimits.fileBytes else { return Self.file(rules) }
+                    rules.append(rule)
+                    size += rule.utf8.count + 1
+                }
+            }
+        }
+        return Self.file(rules)
+    }
+
+    /// Each of its 516,000 names above a rule is a key of the index's table, a slice of the rule's own bytes, so this
+    /// is the most memory a list inside the limits can take. Only a list the digest pins is ever read in the app.
+    @Test func `loading the list with the most names to mark takes under 400 ms and 80 MB`() throws {
+        let bytes = Self.mostMarkedList()
+        try #require(bytes.count <= PublicSuffixLimits.fileBytes)
+        let clock = ContinuousClock()
+        var list = PublicSuffixList.notRead
+        var times: [Double] = []
+        for _ in 0 ..< 10 {
+            times.append(Self.nanoseconds(clock.measure { list = PublicSuffixList(checkedBytes: bytes) }))
+        }
+        #expect(list.refusal == nil)
+        times.sort()
+        list = .notRead
+        let before = Self.heap()
+        let sampled = PeakSampler.measure { list = PublicSuffixList(checkedBytes: bytes) }
+        let after = Self.heap()
+        print(String(
+            format: "Loading the list with the most names to mark (%d bytes, %d rules): median of 10 %.1f ms, "
+                + "slowest %.1f ms; kept %.1f MB, peak %.1f MB above the heap before",
+            bytes.count,
+            list.ruleCount,
+            times[times.count / 2] / 1_000_000,
+            times[times.count - 1] / 1_000_000,
+            Double(after.inUse - before.inUse) / 1_048_576,
+            Double(sampled.peak - before.inUse) / 1_048_576
+        ))
+        #expect(try list.knowsPublicSuffix(beneath: host("a.a.aaa")))
+        #expect(times[times.count / 2] < 400_000_000)
+        #expect(sampled.peak - before.inUse < 80 * 1_048_576)
     }
 
     @Test func `a lookup takes well under two microseconds`() throws {

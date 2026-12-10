@@ -10,9 +10,9 @@ import Testing
 /// for. Run each test alone, so that one does not pay for memory another left behind:
 ///
 ///     SIGHT_MEASURE=destinations swift test -c release -Xswiftc -enable-testing \
-///         --package-path Packages/SightNet --filter 'DestinationCostTests/.loading'
+///         --package-path Packages/SightNet --filter 'DestinationCostTests/.loading the largest'
 ///
-/// and the same with `.a lookup`, `.working out`, `.the heap` and `.the costliest`.
+/// and the same with `.loading files`, `.a lookup`, `.working out`, `.the heap` and `.the costliest`.
 ///
 /// The results are printed; the figures in docs/engineering/destinations.md §5 come from this test.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "destinations"))
@@ -241,5 +241,82 @@ struct DestinationCostTests {
         }
         let fourKiB = ObservedString(String(repeating: "a.", count: 2047) + "a")
         #expect(knowledge.lookUp(fourKiB) == .notAHostName)
+    }
+}
+
+/// Files that cost more to load than the plan's large file.
+extension DestinationCostTests {
+    /// The largest file `make` gives that fits in 1 MiB, trying sizes from `largest` down.
+    static func largestFitting(from largest: Int, _ make: (Int) -> [UInt8]) -> [UInt8] {
+        for size in stride(from: largest, to: 0, by: -1) {
+            let bytes = make(size)
+            if bytes.count <= DestinationLimits.fileBytes {
+                return bytes
+            }
+        }
+        return []
+    }
+
+    /// Two shapes the review of 11 December 2026 found costlier: every name, owner and description made of combining
+    /// marks after one letter, and as many domains of 127 labels as fit.
+    static let costlyShapes: [(String, [UInt8])] = [
+        ("2,048 services of 8 domains, texts of combining marks", largestFitting(from: 79) { marks in
+            let services = (0 ..< serviceCount).map { place in
+                KnowledgeFile.service(
+                    key: .string("service-\(place)"),
+                    name: .string("a" + String(repeating: "\u{301}\u{300}", count: 13) + "\(place)"),
+                    owner: .string("o" + String(repeating: "\u{301}", count: 30)),
+                    description: .string("d" + String(repeating: "\u{301}", count: marks)),
+                    domains: .array((0 ..< domainsPerService).map { .string("d\($0).s\(place).code.example") }),
+                    sources: [.string("https://code.example/docs/\(place)")]
+                )
+            }
+            return KnowledgeFile.file(services: .array(services)).bytes
+        }),
+        ("services of 32 domains of 127 labels", largestFitting(from: 130) { count in
+            let services = (0 ..< count).map { place in
+                KnowledgeFile.service(
+                    key: .string("service-\(place)"),
+                    name: .string("S\(place)"),
+                    owner: "O",
+                    description: "D",
+                    domains: .array((0 ..< 32).map { slot in
+                        // The domain's number, one digit a label, then one-byte labels up to 127.
+                        let tag = String(place * 32 + slot).map { String($0) }.joined(separator: ".")
+                        let labels = 126 - tag.count(where: { $0 != "." }) - 1
+                        return .string(tag + "." + String(repeating: "a.", count: labels) + "a.x")
+                    }),
+                    sources: [.string("https://code.example/docs/\(place)")]
+                )
+            }
+            return KnowledgeFile.file(services: .array(services)).bytes
+        }),
+    ]
+
+    @Test func `loading files of the costliest shapes misses the 30 ms target, by how much`() {
+        let list = BundledList.list
+        let clock = ContinuousClock()
+        for (name, bytes) in Self.costlyShapes {
+            var knowledge = DestinationKnowledgeBase.listingNothing(suffixes: list)
+            var times: [Double] = []
+            for _ in 0 ..< 10 {
+                times.append(Self.nanoseconds(clock.measure { knowledge = Self.load(bytes, list) }))
+            }
+            times.sort()
+            knowledge = .listingNothing(suffixes: list)
+            let before = PublicSuffixCostTests.heap()
+            let sampled = PublicSuffixCostTests.PeakSampler.measure { knowledge = Self.load(bytes, list) }
+            print(String(
+                format: "Loading %@ (%d bytes, %d domains): median of 10 %.1f ms, slowest %.1f ms; peak %.1f MB",
+                name,
+                bytes.count,
+                knowledge.services.reduce(0) { $0 + $1.domains.count },
+                times[times.count / 2] / 1_000_000,
+                times[times.count - 1] / 1_000_000,
+                Double(sampled.peak - before.inUse) / 1_048_576
+            ))
+            #expect(!knowledge.services.isEmpty, "\(name) was refused")
+            #expect(times[times.count / 2] < 250_000_000)
+        }
     }
 }
