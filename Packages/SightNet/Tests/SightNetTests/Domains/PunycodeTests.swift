@@ -183,6 +183,9 @@ struct PunycodeTests {
         ("multiplying", [0x100, 0xFFFF_FFFF, 0xFFFF_FFFF]),
         // The second pass adds (0x555555D7 - 0x82) times three, which is 0xFFFFFFFF, to a delta of one.
         ("adding", [0x81, 0x81, 0x5555_55D7]),
+        // The second pass adds (0x333333B5 - 0x82) times five, which is 0xFFFFFFFF, to a delta of four, after three
+        // basic code points: the sum wraps to three, not to zero, so a check for a zero sum would miss it.
+        ("adding, wrapping to a sum that is not zero", [0x81, 0x41, 0x41, 0x41, 0x3333_33B5]),
         // The second pass brings delta to 0xFFFFFFFF, and then counts the smaller code point before it.
         ("counting a smaller code point", [0x81, 0x8000_0081]),
     ]

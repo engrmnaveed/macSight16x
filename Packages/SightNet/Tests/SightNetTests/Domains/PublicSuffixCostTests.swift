@@ -117,6 +117,52 @@ struct PublicSuffixCostTests {
         #expect(sampled.peak - before.inUse < 32 * 1_048_576)
     }
 
+    /// The list inside every limit that makes the check of exceptions against each other cost the most: one wildcard
+    /// over a parent of 125 one-byte labels, and as many exceptions under it as fit in 1 MiB, each with every label
+    /// of its parent to look up.
+    static func costliestList() -> [UInt8] {
+        let parent = [String](repeating: "a", count: 125).joined(separator: ".")
+        let symbols = Array("abcdefghijklmnopqrstuvwxyz0123456789")
+        var rules = ["*." + parent]
+        var size = SuffixFixture.bytes(icann: rules).count
+        for first in symbols {
+            for second in symbols {
+                for third in symbols {
+                    let rule = "!" + String([first, second, third]) + "." + parent
+                    guard size + rule.utf8.count + 1 <= PublicSuffixLimits.fileBytes else { return Self.file(rules) }
+                    rules.append(rule)
+                    size += rule.utf8.count + 1
+                }
+            }
+        }
+        return Self.file(rules)
+    }
+
+    private static func file(_ rules: [String]) -> [UInt8] {
+        SuffixFixture.bytes(icann: rules)
+    }
+
+    @Test func `loading the costliest list inside the limits takes under 100 ms`() throws {
+        let bytes = Self.costliestList()
+        try #require(bytes.count <= PublicSuffixLimits.fileBytes)
+        let clock = ContinuousClock()
+        var list = PublicSuffixList.notRead
+        var times: [Double] = []
+        for _ in 0 ..< 10 {
+            times.append(Self.nanoseconds(clock.measure { list = PublicSuffixList(checkedBytes: bytes) }))
+        }
+        #expect(list.refusal == nil)
+        times.sort()
+        print(String(
+            format: "Loading the costliest list (%d bytes, %d rules): median of 10 %.1f ms, slowest %.1f ms",
+            bytes.count,
+            list.ruleCount,
+            times[times.count / 2] / 1_000_000,
+            times[times.count - 1] / 1_000_000
+        ))
+        #expect(times[times.count / 2] < 100_000_000)
+    }
+
     @Test func `a lookup takes well under two microseconds`() throws {
         let list = BundledList.list
         let hosts = try Self.hosts()
