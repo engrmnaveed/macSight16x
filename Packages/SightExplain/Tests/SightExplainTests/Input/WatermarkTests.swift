@@ -53,7 +53,7 @@ struct WatermarkTests {
 
     @Test(arguments: GapReason.allCases, StreamKind.allCases)
     func `a gap of every reason can be made for every stream`(_ reason: GapReason, _ stream: StreamKind) throws {
-        // "Sight wasn't running from 09:50 to 09:55." is the first of the guide's gap lines (plan, part 5).
+        // "Sight wasn't running from 09:50 to 09:55." is the kind of stretch a gap line will be about.
         let gap = try Self.gap(reason, from: SampleTime.at(9, 50), to: SampleTime.at(9, 55))
         let made = StreamGap(stream: stream, gap: gap)
         #expect(made.stream == stream)

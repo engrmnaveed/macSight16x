@@ -7,8 +7,8 @@ import Testing
 
 /// The copy guide's timeline (§8), row by row: each has inputs that describe it, and the guide has no row without them.
 ///
-/// The inputs only: no sentence is made here, so the words of a row (which the plan changes for two of them) do not
-/// matter. A row is found in the guide by its time.
+/// The inputs only: no sentence is made here, so the words of a row do not matter, and a row whose words are to change
+/// is still found. A row is found in the guide by its time.
 struct SampleDayInputsTests {
     static let timeline = "**Timeline, newest first:**"
 
@@ -84,7 +84,7 @@ struct SampleDayInputsTests {
         #expect(Set(guideTimes) == times)
     }
 
-    // MARK: The other lines the plan cites
+    // MARK: The other lines of section 3 that name events
 
     @Test func `the stopped line of the guide's section 3 has inputs`() throws {
         let stopped = try Self.connections(startingWith: "Stopped: Codex")
