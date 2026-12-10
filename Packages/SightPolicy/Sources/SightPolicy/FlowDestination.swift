@@ -6,7 +6,7 @@ import SightNet
 /// Where a flow goes, as matching reads it: the names given for it, the remote end and the direction.
 ///
 /// Each name is sorted at once into bound or claimed by its source (`NameBinding`), so no caller can make a name the
-/// program supplied count as bound. Names that break matching's rules are kept for the record and match nothing.
+/// program supplied count as bound. Text that breaks matching's rules is dropped and counted with the names left out.
 /// What matching compares is read once, here, so that comparing allocates nothing.
 public struct FlowDestination: Sendable, Equatable, Codable {
     /// The most names kept from one source. Past it, names are left out and counted. Only a name that can match
@@ -75,13 +75,12 @@ public struct FlowDestination: Sendable, Equatable, Codable {
         }
     }
 
-    /// Compares the names byte for byte, with their sources and whether they were cut, how many were left out, and
-    /// the remote end and the direction.
+    /// Compares the names byte for byte, with their sources, how many were left out, and the remote end and the
+    /// direction. Whether a name was cut is not compared: a cut name is no name, so no kept name is ever cut.
     public static func == (lhs: FlowDestination, rhs: FlowDestination) -> Bool {
         lhs.names.count == rhs.names.count
             && zip(lhs.names, rhs.names).allSatisfy { left, right in
-                left.source == right.source && left.name.isTruncated == right.name.isTruncated
-                    && PolicyText.same(left.name.untrusted, right.name.untrusted)
+                left.source == right.source && PolicyText.same(left.name.untrusted, right.name.untrusted)
             }
             && lhs.namesLeftOut == rhs.namesLeftOut && lhs.remote == rhs.remote && lhs.direction == rhs.direction
     }
