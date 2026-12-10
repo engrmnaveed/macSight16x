@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import SightCore
+
+/// The process reader's system calls on this Mac, through documented interfaces only, needing no privilege:
+/// - `proc_listpids` (`PROC_ALL_PIDS`), `proc_listchildpids`, `proc_pidpath` and `proc_pidinfo` with
+///   `PROC_PIDVNODEPATHINFO` (`struct proc_vnodepathinfo`), declared in `<libproc.h>` and `<sys/proc_info.h>`;
+/// - `sysctl` with `KERN_PROC_PID` (`struct kinfo_proc`, whose `p_stat` and `p_flag` are described in `<sys/proc.h>`)
+///   and `KERN_MAXPROC`, sysctl(3) and `<sys/sysctl.h>`.
+///
+/// A structure is taken only when the call returns exactly its size. Nothing here asks for a process's arguments or
+/// environment, and nothing is logged.
+struct LiveProcessCalls: ProcessCalls {
+    /// Room for this many pids beyond the system's limit on processes, or beyond what the list took a moment before.
+    static let headroom = 64
+
+    /// The most bytes `proc_pidpath` writes (`PROC_PIDPATHINFO_MAXSIZE` in `<libproc.h>`).
+    static let pathCapacity = 4 * Int(MAXPATHLEN)
+
+    /// The list is read into room for the system's limit on processes (`KERN_MAXPROC`), so it cannot be cut while
+    /// that limit holds. If the limit cannot be read, the room is what the list took a moment before, and a list
+    /// that fills it is read once more with twice the room; one that fills that too is given as cut.
+    func processIDs() -> Result<PIDList, ReadFailure> {
+        errno = 0
+        let estimate = proc_listpids(UInt32(PROC_ALL_PIDS), 0, nil, 0)
+        guard estimate >= 0 else { return .failure(Self.failure(errno)) }
+        var capacity = max(Self.maximumProcesses() ?? 0, Int(estimate) / MemoryLayout<Int32>.stride) + Self.headroom
+        for attempt in 0 ..< 2 {
+            var pids = [Int32](repeating: 0, count: capacity)
+            errno = 0
+            // The call writes into the array's own storage, at most the byte count passed with it.
+            let bytes = pids.withUnsafeMutableBytes { buffer in
+                proc_listpids(UInt32(PROC_ALL_PIDS), 0, buffer.baseAddress, Int32(clamping: buffer.count))
+            }
+            guard bytes >= 0 else { return .failure(Self.failure(errno)) }
+            let count = min(Int(bytes) / MemoryLayout<Int32>.stride, capacity)
+            if count < capacity || attempt == 1 {
+                return .success(PIDList(pids: Array(pids.prefix(count)), isComplete: count < capacity))
+            }
+            capacity *= 2
+        }
+        return .failure(.notSupported)
+    }
+
+    func record(of pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        errno = 0
+        // The call writes one `kinfo_proc` into `info`, at most `size` bytes, and says in `size` how many it wrote.
+        let result = name.withUnsafeMutableBufferPointer { mib in
+            sysctl(mib.baseAddress, u_int(mib.count), &info, &size, nil, 0)
+        }
+        guard result == 0 else { return .failure(Self.failure(errno)) }
+        // With no process on the pid, the call succeeds and writes nothing.
+        guard size != 0 else { return .failure(.gone) }
+        guard size == MemoryLayout<kinfo_proc>.stride else { return .failure(.notSupported) }
+        let start = info.kp_proc.p_un.__p_starttime
+        // The short name is a fixed array of 17 bytes; the read stays inside it and stops at its first zero.
+        let shortName = withUnsafeBytes(of: info.kp_proc.p_comm) { bytes in
+            Array(bytes.prefix { $0 != 0 }.prefix(ObservedText.shortNameLimit))
+        }
+        let isZombie = Int32(info.kp_proc.p_stat) == SZOMB
+        let isExiting = info.kp_proc.p_flag & P_WEXIT != 0
+        return .success(KernelProcessRecord(
+            key: ProcessKey(pid: info.kp_proc.p_pid, startSeconds: Int64(start.tv_sec), microseconds: start.tv_usec),
+            parentPID: info.kp_eproc.e_ppid,
+            ownerUserID: info.kp_eproc.e_ucred.cr_uid,
+            name: shortName,
+            hasExited: isZombie || isExiting
+        ))
+    }
+
+    func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure> {
+        var buffer = [UInt8](repeating: 0, count: Self.pathCapacity)
+        errno = 0
+        // The call writes into the array's own storage, at most the byte count passed with it, and returns how many.
+        let length = buffer.withUnsafeMutableBytes { bytes in
+            proc_pidpath(pid, bytes.baseAddress, UInt32(bytes.count))
+        }
+        guard length > 0 else { return .failure(Self.failure(errno)) }
+        return .success(Array(buffer.prefix(min(Int(length), Self.pathCapacity))))
+    }
+
+    func workingDirectory(of pid: Int32) -> Result<[UInt8], ReadFailure> {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        errno = 0
+        let filled = proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size)
+        guard filled == size else { return .failure(filled > 0 ? .notSupported : Self.failure(errno)) }
+        // The path is a fixed array of `MAXPATHLEN` bytes; the read stays inside it and stops at its first zero.
+        return .success(withUnsafeBytes(of: info.pvi_cdir.vip_path) { bytes in Array(bytes.prefix { $0 != 0 }) })
+    }
+
+    func childIDs(of pid: Int32) -> Result<[Int32], ReadFailure> {
+        // `proc_listchildpids` returns how many pids it wrote. A full buffer may have been cut: read again with room
+        // for the system's limit on processes.
+        for capacity in [256, max(Self.maximumProcesses() ?? 0, 4096) + Self.headroom] {
+            var pids = [Int32](repeating: 0, count: capacity)
+            errno = 0
+            // The call writes into the array's own storage, at most the byte count passed with it.
+            let count = pids.withUnsafeMutableBytes { buffer in
+                proc_listchildpids(pid, buffer.baseAddress, Int32(clamping: buffer.count))
+            }
+            guard count >= 0 else { return .failure(Self.failure(errno)) }
+            if Int(count) < capacity {
+                return .success(Array(pids.prefix(Int(count))))
+            }
+        }
+        return .failure(.notSupported)
+    }
+
+    /// The system's limit on processes (`KERN_MAXPROC`), or `nil` if it cannot be read.
+    static func maximumProcesses() -> Int? {
+        var limit: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        var name: [Int32] = [CTL_KERN, KERN_MAXPROC]
+        // The call writes one `Int32` into `limit`, at most `size` bytes.
+        let result = name.withUnsafeMutableBufferPointer { mib in
+            sysctl(mib.baseAddress, u_int(mib.count), &limit, &size, nil, 0)
+        }
+        guard result == 0, size == MemoryLayout<Int32>.size, limit > 0 else { return nil }
+        return Int(limit)
+    }
+
+    /// What an error number says: refused (`EPERM`, `EACCES`), gone (`ESRCH`), or not supported (anything else).
+    static func failure(_ code: Int32) -> ReadFailure {
+        switch code {
+        case EPERM, EACCES: .refused
+        case ESRCH: .gone
+        default: .notSupported
+        }
+    }
+}

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Foundation
+import Testing
+
+extension Tag {
+    /// A test that reads this Mac through the live readers. It looks only at the test process, its parent chain and
+    /// processes it starts itself, asserts shapes and relations, and prints nothing it read.
+    @Tag static var live: Self
+}
+
+/// A process the test starts itself, with an empty environment, its standard input on a pipe the test holds, and
+/// its output thrown away. Programs are fixed paths that every Mac has.
+final class ChildProcess {
+    enum Failure: Error {
+        case spawn(Int32)
+        case pipe
+    }
+
+    let pid: pid_t
+    private var input: Int32
+    private var reaped = false
+
+    /// Starts `program` with `arguments` (fixed text, never anything read).
+    init(_ program: String, _ arguments: [String]) throws {
+        var fds: [Int32] = [0, 0]
+        guard pipe(&fds) == 0 else { throw Failure.pipe }
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        // The child keeps no descriptor but the three set here, so children of tests running side by side never
+        // hold each other's pipes.
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
+        posix_spawn_file_actions_adddup2(&actions, fds[0], STDIN_FILENO)
+        posix_spawn_file_actions_addclose(&actions, fds[1])
+        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
+        let argv: [UnsafeMutablePointer<CChar>?] = ([program] + arguments).map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        let environment: [UnsafeMutablePointer<CChar>?] = [nil]
+        var child: pid_t = 0
+        let status = posix_spawn(&child, program, &actions, &attributes, argv, environment)
+        close(fds[0])
+        guard status == 0 else {
+            close(fds[1])
+            throw Failure.spawn(status)
+        }
+        pid = child
+        input = fds[1]
+    }
+
+    deinit {
+        stop()
+    }
+
+    /// Writes a line to the child's standard input.
+    func send(_ line: String) {
+        let bytes = Array((line + "\n").utf8)
+        _ = bytes.withUnsafeBytes { write(input, $0.baseAddress, $0.count) }
+    }
+
+    /// Closes the child's standard input.
+    func closeInput() {
+        if input >= 0 {
+            close(input)
+            input = -1
+        }
+    }
+
+    /// Waits, up to five seconds, until the child has exited, and leaves it a zombie: not reaped.
+    func waitUntilExitedNotReaped() async -> Bool {
+        for _ in 0 ..< 500 {
+            var info = siginfo_t()
+            if waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) == 0, info.si_pid == pid {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    /// Kills the child if it still runs, and reaps it.
+    func stop() {
+        closeInput()
+        guard !reaped else { return }
+        kill(pid, SIGKILL)
+        var status: Int32 = 0
+        waitpid(pid, &status, 0)
+        reaped = true
+    }
+
+    /// Reaps the child once it has exited.
+    func reap() {
+        guard !reaped else { return }
+        var status: Int32 = 0
+        waitpid(pid, &status, 0)
+        reaped = true
+    }
+}
+
+/// Waits, up to five seconds, until `condition` holds.
+func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0 ..< 500 {
+        if condition() {
+            return true
+        }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return condition()
+}

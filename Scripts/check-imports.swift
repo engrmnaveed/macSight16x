@@ -746,35 +746,43 @@ struct SourceCleaner {
 /// comments taken out, imports no module but Foundation and the Sight modules architecture §3 allows it: no `Darwin`,
 /// no `os`, nothing that calls the system without Foundation's name on it.
 ///
-/// The live readers behind the seams, M2-00's third part, are to be the one named exception: they will live in their
-/// own folder, listed here with what they may import.
+/// The live readers behind the seams (M2-00's third part) are the one named exception: they live in their own folder,
+/// `liveFolder`, which may import the system modules in `liveImports` as well. The check fails if that folder does not
+/// exist or holds no Swift file too.
 enum SamplingCheck {
     static let folder = "Packages/SightSampling/Sources"
+    /// The live readers' folder: the only code in SightSampling that calls the system.
+    static let liveFolder = "Packages/SightSampling/Sources/SightSampling/Live"
     static let fixture = "Scripts/fixtures/sampling-imports-violations.swift"
     /// A folder that must not exist: the rule pointed at it must fail, not pass having scanned nothing.
     static let missingFixture = "Scripts/fixtures/sampling-imports-no-such-folder"
     /// A folder that exists and holds no Swift file: the rule pointed at it must fail too.
     static let noSwiftFixture = "Scripts/fixtures/sampling-imports-no-swift"
     static let allowedImports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore"]
+    /// What the live readers may import beyond `allowedImports`: the system calls (`Darwin`), the signature check
+    /// (`Security`), and the signing queue's serial queue and lock (`Dispatch`, `Synchronization`).
+    static let liveImports: Set<String> = allowedImports.union(["Darwin", "Dispatch", "Security", "Synchronization"])
     /// How the fixture marks a line the rule must refuse.
     static let mark = "// expect: refused"
 
     static func run(root: URL) -> [Violation] {
         var violations = selfTest(root: root) + missingFolderSelfTest(root: root)
-        if let missing = missingFolder(folder, root: root) {
-            return violations + [missing]
-        }
+        let missing = [folder, liveFolder].compactMap { missingFolder($0, root: root) }
+        guard missing.isEmpty else { return violations + missing }
         for file in ImportCheck.swiftFiles(in: root.appending(path: folder)) {
             let path = ImportCheck.relativePath(of: file, root: root)
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
                 violations.append(Violation(location: path, message: "could not read the file"))
                 continue
             }
-            violations += refusedImports(in: text).map { line in
+            let isLive = path.hasPrefix(liveFolder + "/")
+            violations += refusedImports(in: text, allowed: isLive ? liveImports : allowedImports).map { line in
                 Violation(
                     location: "\(path):\(line.number)",
-                    message: "SightSampling may not import \(line.module): its pass and seams read nothing of the Mac "
-                        + "(architecture §16.9)"
+                    message: isLive
+                        ? "SightSampling's live readers may not import \(line.module) (architecture §16.9)"
+                        : "SightSampling may not import \(line.module) outside \(liveFolder): its pass and seams read "
+                        + "nothing of the Mac (architecture §16.9)"
                 )
             }
         }
@@ -830,14 +838,17 @@ enum SamplingCheck {
         return []
     }
 
-    /// Each import of a module the pass may not use, by line, in the code with its comments and strings taken out.
-    static func refusedImports(in text: String) -> [(number: Int, module: String)] {
+    /// Each import of a module not in `allowed`, by line, in the code with its comments and strings taken out.
+    static func refusedImports(
+        in text: String,
+        allowed: Set<String> = allowedImports
+    ) -> [(number: Int, module: String)] {
         guard let pattern = ImportCheck.importPattern else { return [] }
         let code = SourceCleaner.clean(text, keepingStrings: false)
         return pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
             guard let nameRange = Range(match.range(at: 1), in: code) else { return nil }
             let module = String(code[nameRange])
-            guard !allowedImports.contains(module) else { return nil }
+            guard !allowed.contains(module) else { return nil }
             return (DemoCheck.line(of: nameRange.lowerBound, in: code), module)
         }
     }
