@@ -48,7 +48,9 @@ import SightNet
 /// **Bounds.** At most `Configuration.openBursts` bursts are open. A sealed burst is kept only while a connection in
 /// it is open, and at most `openConnectionLimit` connections are followed; a connection past that is counted in its
 /// burst as `Burst.untracked`. Each burst names at most `Configuration.tools` tools and `Configuration.hosts` hosts and
-/// counts the rest. Each input costs a constant amount of work, and a logarithm of the open bursts for sealing.
+/// counts the rest. Each input costs a constant amount of work and a logarithm of the open bursts for sealing; opening
+/// a burst also looks through the subject's open bursts of its class, at most
+/// `Configuration.openBurstsPerSubjectAndClass`.
 public struct BurstGrouper: Sendable {
     /// The most open connections the grouper follows: what the stream contract lets one stream hold open (§16.2).
     public static let openConnectionLimit = ProviderStream.openRecordLimit
