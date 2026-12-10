@@ -91,6 +91,9 @@ struct TableDecoderValueTests {
         let scope = patch.record(.scopes, patch.codingScope)
         #expect(Patch.sealed { $0.set32(scope + 40, $0.u32(scope + 40) + 1) } == .entryCountsWrong)
         #expect(Patch.sealed { $0.set32(scope + 64, $0.u32(scope + 64) - 1) } == .entryCountsWrong)
+        // Too few, not only too many, in each entry section.
+        #expect(Patch.sealed { $0.set32(scope + 44, $0.u32(scope + 44) - 1) } == .entryCountsWrong)
+        #expect(Patch.sealed { $0.set32(scope + 48, $0.u32(scope + 48) - 1) } == .entryCountsWrong)
         #expect(Patch.sealed { $0.set32($0.record(.rules, 0) + 60, 0xFFFF_FFFF) } == .entryCountsWrong)
     }
 

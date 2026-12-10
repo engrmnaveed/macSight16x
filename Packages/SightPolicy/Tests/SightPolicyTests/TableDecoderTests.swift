@@ -163,6 +163,15 @@ struct TableDecoderTests {
         let last = try #require(strings.last)
         #expect(Patch.sealed { $0.set8(last.offset + 1, UInt8(last.bytes.count + 1)) } == .stringNotValid)
         #expect(Patch.sealed { $0.set8(last.offset + 1, 0xFF) } == .stringNotValid)
+        // Even when the bytes past the pool would pass the string's rule: the last string is a key, and the next
+        // section starts with two letters.
+        try #require(last.kind == TableString.Kind.serviceKey.rawValue)
+        #expect(Patch.sealed { patch in
+            patch.set8(last.offset + 1, UInt8(last.bytes.count + 2))
+            let next = patch.section(.actors).offset
+            patch.set8(next, UInt8(ascii: "a"))
+            patch.set8(next + 1, UInt8(ascii: "a"))
+        } == .stringNotValid)
         let first = try #require(strings.first)
         #expect(Patch.sealed { $0.set8(first.offset + 1, 0) } == .stringNotValid)
     }

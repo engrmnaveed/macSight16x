@@ -13,10 +13,10 @@ import Testing
 @Suite("Table decoder: hostile input")
 struct TableDecoderHostileTests {
     /// The decoder's answer, and a check that anything it read encodes back to the same bytes.
-    static func outcome(_ bytes: [UInt8]) -> TableRefusal? {
+    static func outcome(_ bytes: [UInt8], _ origin: String = "") -> TableRefusal? {
         do {
             let table = try TableDecoder.decode(bytes)
-            #expect(TableEncoder.encode(table) == bytes, "an accepted input did not encode back to itself")
+            #expect(TableEncoder.encode(table) == bytes, "an accepted input did not encode back to itself \(origin)")
             return nil
         } catch {
             return error
@@ -31,7 +31,7 @@ struct TableDecoderHostileTests {
     @Test func `every cut of a valid table is refused`() {
         for bytes in Self.valid {
             for length in 0 ..< bytes.count {
-                #expect(Self.outcome(Array(bytes.prefix(length))) != nil, "cut at \(length)")
+                #expect(Self.outcome(Array(bytes.prefix(length)), "cut at \(length)") != nil, "cut at \(length)")
             }
         }
     }
@@ -63,7 +63,7 @@ struct TableDecoderHostileTests {
                 var patch = Patch(bytes)
                 patch.bytes[offset] ^= 1 << UInt8(offset % 8)
                 patch.seal()
-                if Self.outcome(patch.bytes) == nil {
+                if Self.outcome(patch.bytes, "bit flipped at \(offset)") == nil {
                     read += 1
                 }
             }
@@ -78,10 +78,10 @@ struct TableDecoderHostileTests {
             var random = TableRandom(seed: seed)
             let size = random.below(4096)
             let noise = (0 ..< size).map { _ in UInt8(truncatingIfNeeded: random.next()) }
-            #expect(Self.outcome(noise) != nil, "seed \(seed)")
+            #expect(Self.outcome(noise, "seed \(seed)") != nil, "seed \(seed)")
             var patch = Patch(Array(TableFixture.bytes.prefix(Layout.firstSection)) + noise)
             patch.seal()
-            #expect(Self.outcome(patch.bytes) != nil, "seed \(seed), behind a valid header")
+            #expect(Self.outcome(patch.bytes, "seed \(seed)") != nil, "seed \(seed), behind a valid header")
         }
     }
 
@@ -110,7 +110,7 @@ struct TableDecoderHostileTests {
                 }
             }
             patch.seal()
-            if let refusal = Self.outcome(patch.bytes) {
+            if let refusal = Self.outcome(patch.bytes, "seed \(seed)") {
                 refusals.insert("\(refusal)")
             }
         }
