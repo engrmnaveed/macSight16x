@@ -19,11 +19,14 @@ public struct ProcessCapabilities: Sendable, Codable, Equatable {
     /// with an interval keeps the stream contract's rules for a look (`ProcessProvider`).
     public var interval: Duration?
 
-    /// How many running processes it holds beyond `ProviderStream.openRecordLimit`, which no stream reports, running
-    /// or exited. Once a stream reports the limit's worth, a new process waits until one of those exits.
+    /// How many running processes wait over the limit, not reported. Not known until it has counted (`notReported`).
     ///
-    /// Counted at each look, or as it changes for a provider that does not look at intervals. Not known until it
-    /// has counted (`notReported`).
+    /// Over the limit, a record waits. While a stream holds `ProviderStream.openRecordLimit` open records, a record
+    /// that would be new is not reported. It is reported later, as `appeared`, if it is still open when one that was
+    /// reported has ended: at the next look for a provider that looks at intervals, at once for one with exact times;
+    /// oldest first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
+    /// ended while it waited is never reported, open or ended. The count over the limit is how many are open and not
+    /// reported at the latest look (now, for a provider with exact times): a present figure, not a running total.
     public var processesOverLimit: Observed<UInt32>
 
     /// Makes a report. Every field is asked for: a capability is never assumed.
