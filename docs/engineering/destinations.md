@@ -93,11 +93,11 @@ Observed text is not a host name, and is never looked up, folded or repaired, if
 - it is over 253 bytes once one final dot is dropped. That bounds it to 127 labels, so a 4 KiB host of one-byte labels is refused before any lookup;
 - it has an empty label or one over 63 bytes;
 - it has a byte other than ASCII letters, digits, `-` and `_` between its dots: a space, NUL, `:`, `/`, `@`, `%`, `\`, `*` or `[`, among others;
-- it reads as an address: its last label is all digits.
+- it reads as an address: its last label starts with a digit. That covers `203.0.113.7`, `0x7f000001`, `1.2.3.0x4`, `1e1` and `host.1a`; a URL parser reads a last label that is a number, or `0x` and hex digits, as the end of an IPv4 address, and no top-level domain starts with a digit. A digit at the start of another label is fine: `1password.example` is a host name.
 
 Otherwise its ASCII capitals are made lower case and one final dot is dropped; nothing else changes. Internationalized names arrive as `xn--` labels and are compared as plain ASCII, so a look-alike is simply another name.
 
-This is the same rule as the observed-name rule of `policy-engine.md` §3.1 (`ObservedName` in `SightPolicy`), and the tests hold a copy of that rule's whole table: both give the same answer on every row. The product keeps one rule for observed host names.
+This is the same rule as the policy's (`policy-engine.md` §3.1: `ObservedName` for observed names, whose address rule `DomainName` shares). The tests hold a copy of `ObservedName`'s whole table, and both give the same answer on every row. The product keeps one rule for observed host names.
 
 A `HostName` is still untrusted text. It is reached only through `untrusted`, and printing or dumping it gives a placeholder.
 
@@ -112,12 +112,17 @@ A `HostName` is still untrusted text. It is reached only through `untrusted`, an
 
 ## 4. Addresses: This Mac only
 
-`InternetAddress.addressClass` says what an address alone says about where a connection goes: `.thisMacOnly` or `.other`.
+`InternetAddress.addressClass` says what an address alone says about where a connection goes: `.thisMacOnly`, `.unspecified` or `.other`. It comes from the address, never from a name: `localhost`, `localhost.localdomain` and anything under `.localhost` are ordinary unrecognized names, since a program can call anything `localhost`.
 
-- **This Mac only** is `127.0.0.0/8`, `::1`, and `127.0.0.0/8` written as an IPv4-mapped IPv6 address (`::ffff:127.0.0.0/104`). No other IPv6 form is read as IPv4: the old IPv4-compatible form (`::127.0.0.1`) and translated addresses (`64:ff9b::/96`) are other addresses, as in policy matching (`policy-engine.md` §3.1).
-- **It comes from the address, never from a name.** `localhost`, `localhost.localdomain` and anything under `.localhost` are ordinary unrecognized names: a program can call anything `localhost`.
-- `0.0.0.0` and `::` are other addresses. Some systems deliver a connection to them on the same machine (**Verify** on macOS 26); counting them as other addresses is the cautious side either way, since a scope that allows "this Mac only" then does not cover them.
-- Any other address with no name is a bare, unrecognized address.
+| Class | Addresses | What a caller does with it |
+|---|---|---|
+| `.thisMacOnly` | Loopback: `127.0.0.0/8`, `::1`, and `127.0.0.0/8` as an IPv4-mapped address (`::ffff:127.0.0.0/104`) | This Mac only, in either direction |
+| `.unspecified` | `0.0.0.0`, `::`, and `0.0.0.0` as an IPv4-mapped address (`::ffff:0.0.0.0`) | As the far end of an outbound connection, this Mac only: a program that connects to it reaches this Mac. As the source of an inbound one, the network: a DHCP client sends from `0.0.0.0`, and so can any host on the local link |
+| `.other` | Every other address | With no name, a bare, unrecognized address |
+
+- An address alone cannot know its direction, so `.unspecified` is a class of its own and the caller, which knows the direction, decides. This is the policy's split (`policy-engine.md` §3, `AddressRange.thisMacAsDestination` and `AddressRange.thisMacAsSource`): the two classes outbound, loopback alone inbound.
+- That a connection to `0.0.0.0` or `::` reaches this Mac is how BSD systems have behaved; **Verify** on macOS 26.
+- No other IPv6 form is read as IPv4: the old IPv4-compatible form (`::127.0.0.1`) and translated addresses (`64:ff9b::/96`) are other addresses, as in policy matching (`policy-engine.md` §3.1).
 
 ## 5. Cost
 
