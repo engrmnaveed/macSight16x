@@ -84,8 +84,9 @@ extension SentenceName {
     /// A name a data file's reader already validated, such as a registry entry's or, from M2-09, a service's in the
     /// destination knowledge base. It goes through every step but the mark.
     ///
-    /// Internal until the knowledge base's reader exists: a public form will take that reader's validated entry, as
-    /// `init(agent:)` takes the registry's, so that no caller can pass text that no reader checked.
+    /// Internal, so that no caller can pass text that no reader checked. The public forms take the validated type:
+    /// `init(agent:)` takes the registry's entry, and `init(service:)` takes a `ServiceName`, which only the knowledge
+    /// base's reader will be able to make (M2-09).
     init(validated text: ObservedString) {
         guard let readable = Self.readable(text) else {
             self.init(shown: nil, readsAsAnother: false)

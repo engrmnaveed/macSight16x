@@ -7,8 +7,8 @@ import SightCore
 /// A recognized service is named by this, never by text a connection supplied. There is no public way to make one yet,
 /// because the reader does not exist (M2-09, a later pull request): it will add a public initializer that takes its
 /// validated entry, as `SentenceName.init(agent:)` takes the registry's, so that no caller can pass text no reader
-/// checked. Until then the type is made only inside the package. A sentence makes its `SentenceName` from this when it
-/// is built.
+/// checked. Until then the type is made only inside the package. A sentence makes its `SentenceName` from this, when it
+/// is built, with `SentenceName.init(service:)`.
 ///
 /// It is not `Codable`: decoding would make a name from any text.
 public struct ServiceName: Sendable, Equatable {
