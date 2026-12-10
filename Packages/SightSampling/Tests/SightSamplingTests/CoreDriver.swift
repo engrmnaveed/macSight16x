@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+import SightSampling
+import Testing
+
+/// Drives a `SamplingCore` look by look on made-up findings, as the provider does, with no clock or thread.
+struct CoreDriver {
+    var core: SamplingCore
+
+    init(limit: Int = ProviderStream.openRecordLimit, socketLimit: Int = SamplingCore.defaultSocketLimit) {
+        core = SamplingCore(
+            configuration: Fixture.configuration(limit: limit),
+            time: StreamTime(base: Fixture.start, origin: .zero),
+            socketLimit: socketLimit
+        )
+    }
+
+    static func elapsed(_ seconds: Double) -> Duration {
+        .milliseconds(Int64((seconds * 1000).rounded()))
+    }
+
+    /// A look at `seconds` that reads these processes, each of the person's with the sockets given or none.
+    @discardableResult
+    mutating func look(
+        at seconds: Double,
+        _ facts: [ProcessFacts],
+        sockets: [ProcessKey: SocketsReading] = [:],
+        signatures: [ProcessKey: SignatureReading] = [:],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) -> LookCompletion? {
+        guard let plan = core.beginLook(at: Self.elapsed(seconds)) else {
+            Issue.record("The look at \(seconds) s was refused", sourceLocation: sourceLocation)
+            return nil
+        }
+        let found = Fixture.findings(facts, sockets: sockets)
+        let read = LookRead(
+            processes: found.processes.map { list in
+                ProcessScan(list: list, baseline: ProcessBaseline(), readWhole: list.processes.count, unchanged: 0)
+            },
+            sockets: found.sockets,
+            socketsRead: 0
+        )
+        let completion = core.completeLook(plan, read: read, signatures: signatures)
+        core.endLook(at: Self.elapsed(seconds) + .milliseconds(10))
+        return completion
+    }
+}
+
+/// One subscriber of a core: what it took, run through the stream's audit.
+struct ConnectionSubscriber {
+    let id: UInt64
+    var audit = ConnectionStreamAudit(capabilities: .sampling)
+    var taken: [ConnectionEvent] = []
+    /// What it holds open, as it applies what it takes.
+    var held: Set<ConnectionID> = []
+    var resyncing: Set<ConnectionID>?
+
+    init(_ id: UInt64, in driver: inout CoreDriver) {
+        self.id = id
+        driver.core.subscribeConnections(id)
+    }
+
+    /// Takes at most `count` events.
+    @discardableResult
+    mutating func take(_ count: Int = .max, from driver: inout CoreDriver) -> [ConnectionEvent] {
+        var events: [ConnectionEvent] = []
+        while events.count < count, let event = driver.core.nextConnectionEvent(for: id) {
+            audit.check(event)
+            apply(event)
+            events.append(event)
+        }
+        taken += events
+        return events
+    }
+
+    mutating func apply(_ event: ConnectionEvent) {
+        switch event {
+        case let .appeared(connection), let .updated(connection):
+            if resyncing != nil {
+                resyncing?.insert(connection.id)
+            } else {
+                held.insert(connection.id)
+            }
+        case let .ended(connection):
+            if resyncing == nil {
+                held.remove(connection.id)
+            }
+        case let .gap(gap):
+            if gap.reason.startsResync {
+                resyncing = []
+            }
+        case .resynchronized:
+            held = resyncing ?? held
+            resyncing = nil
+        }
+    }
+}
+
+/// One process subscriber of a core.
+struct ProcessSubscriber {
+    let id: UInt64
+    var audit = ProcessStreamAudit(capabilities: .sampling, personUserID: Fixture.person)
+    var taken: [ProcessEvent] = []
+    /// What it holds as running, as it applies what it takes.
+    var held: Set<ProcessKey> = []
+    var resyncing: Set<ProcessKey>?
+
+    init(_ id: UInt64, in driver: inout CoreDriver) {
+        self.id = id
+        driver.core.subscribeProcesses(id)
+    }
+
+    @discardableResult
+    mutating func take(_ count: Int = .max, from driver: inout CoreDriver) -> [ProcessEvent] {
+        var events: [ProcessEvent] = []
+        while events.count < count, let event = driver.core.nextProcessEvent(for: id) {
+            audit.check(event)
+            apply(event)
+            events.append(event)
+        }
+        taken += events
+        return events
+    }
+
+    mutating func apply(_ event: ProcessEvent) {
+        switch event {
+        case let .appeared(process), let .changed(process):
+            if resyncing != nil {
+                resyncing?.insert(process.key)
+            } else {
+                held.insert(process.key)
+            }
+        case let .exited(process):
+            if resyncing == nil {
+                held.remove(process.key)
+            }
+        case let .gap(gap):
+            if gap.reason.startsResync {
+                resyncing = []
+            }
+        case .resynchronized:
+            held = resyncing ?? held
+            resyncing = nil
+        }
+    }
+}

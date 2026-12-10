@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+
+/// Everything the sampling provider decides, as one pure value: the schedule, the pass, which looks read whole, what
+/// signatures to ask for, and each subscriber's buffer (architecture §16.9).
+///
+/// The provider (`SamplingProvider`) only reads the clock, runs the reads off its actor, waits, and hands the results
+/// here. So every rule is tested here on scripted values, with no clock, thread or system call:
+/// - `beginLook(at:)` asks the schedule (`LookScheduler`) and plans the reads (`WholeScanRule`); `nil` when no look may
+///   begin, which changes nothing;
+/// - `completeLook(_:read:signatures:)` runs the pass on what was read and the signatures known, gives every
+///   subscriber the look's events, and says which signatures to ask for, with what budget, and what to forget;
+/// - each subscriber has a bounded buffer (`SubscriberBuffer`), and asks for its next event when it is ready.
+public struct SamplingCore: Sendable {
+    /// The most socket records of every family one look reads: a look that reaches it is capped, and the span after it
+    /// is a gap (`fellBehind`).
+    public static let defaultSocketLimit = 16384
+
+    /// The pass and what it holds.
+    public private(set) var state: SamplingState
+
+    /// The schedule.
+    public private(set) var scheduler = LookScheduler()
+
+    /// The stream's clock: the wall-clock time read once at the start, and the continuous time elapsed since.
+    public let time: StreamTime
+
+    /// The most socket records one look reads.
+    public let socketLimit: Int
+
+    /// The most events held for one subscriber: the open-record limit and the gap and marker that bracket a resync,
+    /// `ProviderStream.bufferLimit` for a real stream.
+    public var bufferLimit: Int {
+        state.configuration.openRecordLimit + 2
+    }
+
+    /// What the latest completed look did, in counts.
+    public private(set) var latestLook: LookReport?
+
+    private var wholeScans = WholeScanRule()
+    private var baseline: ProcessBaseline?
+    private var connectionBuffers: [UInt64: SubscriberBuffer<ConnectionEvent>] = [:]
+    private var processBuffers: [UInt64: SubscriberBuffer<ProcessEvent>] = [:]
+
+    /// Makes the core of a provider that has not looked yet.
+    public init(
+        configuration: SamplingConfiguration,
+        time: StreamTime,
+        socketLimit: Int = defaultSocketLimit,
+        table: ProcessTableState = ProcessTableState()
+    ) {
+        state = SamplingState(configuration: configuration, table: table)
+        self.time = time
+        self.socketLimit = max(1, socketLimit)
+    }
+}
+
+// MARK: - The schedule
+
+public extension SamplingCore {
+    /// Notes what the connection seam asks for, at `elapsed` on the continuous clock from the start.
+    mutating func setConnectionAttention(_ attention: Attention, at elapsed: Duration) {
+        scheduler.setConnectionAttention(attention, at: elapsed)
+    }
+
+    /// Notes what the process seam asks for.
+    mutating func setProcessAttention(_ attention: Attention, at elapsed: Duration) {
+        scheduler.setProcessAttention(attention, at: elapsed)
+    }
+
+    /// Notes that the person turned the provider off.
+    mutating func switchOff() {
+        scheduler.switchOff()
+    }
+
+    /// Notes that the person turned it on again at `elapsed`.
+    mutating func switchOn(at elapsed: Duration) {
+        scheduler.switchOn(at: elapsed)
+    }
+
+    /// When the next look should begin, from the start, or `nil` when none is due: a look is under way, or the
+    /// provider is off.
+    func nextDue() -> Duration? {
+        scheduler.nextDue()
+    }
+
+    /// Begins a look at `elapsed`, the time just read from the clock, and plans its reads; `nil`, with nothing
+    /// changed, when no look may begin then.
+    mutating func beginLook(at elapsed: Duration) -> LookPlan? {
+        guard let start = scheduler.beginLook(at: elapsed) else { return nil }
+        let isWhole = wholeScans.isWhole(slot: start.slot, hasBaseline: baseline != nil)
+        return LookPlan(
+            start: start,
+            isWholeScan: isWhole,
+            baseline: isWhole ? nil : baseline,
+            personUserID: state.configuration.personUserID,
+            socketLimit: socketLimit
+        )
+    }
+
+    /// Notes that the look under way ended at `elapsed`.
+    mutating func endLook(at elapsed: Duration) {
+        scheduler.endLook(at: elapsed)
+    }
+}
+
+// MARK: - A look
+
+/// What a completed look asks of the provider: the signatures to ask for, within what budget, and the processes to
+/// forget.
+public struct LookCompletion: Sendable, Equatable {
+    /// What the pass produced.
+    public var outcome: LookOutcome
+
+    /// The processes whose signature the look wants, with why (`SigningOrder`).
+    public var signingRequests: [SigningRequest]
+
+    /// The look's budget of signature checks, for its interval.
+    public var signingBudget: SigningBudget
+
+    /// The processes the provider's table let go of, which the signing queue forgets.
+    public var released: [ProcessKey] {
+        outcome.released
+    }
+}
+
+/// What one completed look did, in counts only: for the provider's measurements.
+public struct LookReport: Sendable, Equatable {
+    /// Whether it read every process whole.
+    public var wasWholeScan: Bool
+    /// How many processes the list held.
+    public var processesListed: Int
+    /// How many of them it read whole.
+    public var readWhole: Int
+    /// How many a comparison found unchanged.
+    public var unchanged: Int
+    /// How many socket records of every family it read.
+    public var socketsRead: Int
+    /// How many events it gave each stream.
+    public var processEvents: Int
+    public var connectionEvents: Int
+    /// How many signature checks it asked for.
+    public var signingRequests: Int
+    /// The pass's counts.
+    public var counts: LookCounts?
+}
+
+public extension SamplingCore {
+    /// Runs the pass on what the look read and the signatures known, gives every subscriber the look's events, and
+    /// says which signatures to ask for. A look whose list failed sends nothing and asks for nothing.
+    mutating func completeLook(
+        _ plan: LookPlan,
+        read: LookRead,
+        signatures: [ProcessKey: SignatureReading]
+    ) -> LookCompletion {
+        if case let .success(scan) = read.processes {
+            baseline = scan.baseline
+            if plan.isWholeScan {
+                wholeScans.noteWholeScan(at: plan.start.slot)
+            }
+        }
+        let found = LookFindings(processes: read.processes.map(\.list), signing: signatures, sockets: read.sockets)
+        let moment = time.moment(afterElapsed: plan.start.elapsed)
+        let outcome = state.look(at: moment, causes: plan.start.causes, found: found)
+        var requests: [SigningRequest] = []
+        if outcome.isCompleted {
+            for key in connectionBuffers.keys {
+                connectionBuffers[key]?.append(outcome.connectionEvents)
+            }
+            for key in processBuffers.keys {
+                processBuffers[key]?.append(outcome.processEvents)
+            }
+            requests = Self.signingRequests(found, focus: plan.start.attention.focus)
+        }
+        if case let .success(scan) = read.processes, outcome.isCompleted {
+            latestLook = LookReport(
+                wasWholeScan: plan.isWholeScan,
+                processesListed: scan.list.processes.count,
+                readWhole: scan.readWhole,
+                unchanged: scan.unchanged,
+                socketsRead: read.socketsRead,
+                processEvents: outcome.processEvents.count,
+                connectionEvents: outcome.connectionEvents.count,
+                signingRequests: requests.count,
+                counts: outcome.counts
+            )
+        }
+        return LookCompletion(
+            outcome: outcome,
+            signingRequests: requests,
+            signingBudget: .proposed(for: plan.start.interval)
+        )
+    }
+
+    /// The signatures a look wants: every process it identified whose path it read, ranked by `SigningOrder` with the
+    /// focus of the attention in force and the processes the look saw holding an Internet socket.
+    internal static func signingRequests(_ found: LookFindings, focus: Set<ProcessKey>) -> [SigningRequest] {
+        guard case let .success(list) = found.processes else { return [] }
+        var holders: Set<ProcessKey> = []
+        for (key, reading) in found.sockets {
+            switch reading {
+            case let .complete(sockets) where !sockets.isEmpty, let .stoppedAtCap(sockets) where !sockets.isEmpty:
+                holders.insert(key)
+            case .complete, .stoppedAtCap, .failed, .notRead:
+                break
+            }
+        }
+        return SigningOrder.requests(
+            for: list.processes.compactMap { try? $0.facts.get() },
+            focus: focus,
+            socketHolders: holders
+        )
+    }
+}
+
+// MARK: - Subscribers and capabilities
+
+public extension SamplingCore {
+    /// What the connection provider can tell now.
+    var connectionCapabilities: ProviderCapabilities {
+        state.connectionCapabilities(interval: scheduler.intervalInForce)
+    }
+
+    /// What the process provider can tell now.
+    var processCapabilities: ProcessCapabilities {
+        state.processCapabilities(interval: scheduler.intervalInForce)
+    }
+
+    /// Starts a connection stream for subscriber `id`: its opening, the latest completed look ended by the marker.
+    mutating func subscribeConnections(_ id: UInt64) {
+        connectionBuffers[id] = SubscriberBuffer(
+            opening: state.connectionOpening(),
+            start: state.resyncMoment(orStart: time.base),
+            limit: bufferLimit
+        )
+    }
+
+    /// Starts a process stream for subscriber `id`, the same way.
+    mutating func subscribeProcesses(_ id: UInt64) {
+        processBuffers[id] = SubscriberBuffer(
+            opening: state.processOpening(),
+            start: state.resyncMoment(orStart: time.base),
+            limit: bufferLimit
+        )
+    }
+
+    /// Forgets subscriber `id` and everything held for it.
+    mutating func unsubscribe(_ id: UInt64) {
+        connectionBuffers[id] = nil
+        processBuffers[id] = nil
+    }
+
+    /// Whether subscriber `id` of either stream exists.
+    func isSubscribed(_ id: UInt64) -> Bool {
+        connectionBuffers[id] != nil || processBuffers[id] != nil
+    }
+
+    /// Whether subscriber `id` has an event to take now.
+    func hasEvent(for id: UInt64) -> Bool {
+        connectionBuffers[id]?.hasNext ?? processBuffers[id]?.hasNext ?? false
+    }
+
+    /// The next connection event for subscriber `id`, or `nil` when it has none yet. A subscriber that fell behind
+    /// gets its gap and resync here, made from what the provider holds now.
+    mutating func nextConnectionEvent(for id: UInt64) -> ConnectionEvent? {
+        // Taken out while it is changed, so its storage is not copied.
+        guard var buffer = connectionBuffers.removeValue(forKey: id) else { return nil }
+        let event = buffer.next(
+            moment: state.resyncMoment(orStart: time.base),
+            openNow: { state.connectionsOpenNow() },
+            order: { $0 }
+        )
+        connectionBuffers[id] = buffer
+        return event
+    }
+
+    /// The next process event for subscriber `id`, or `nil` when it has none yet.
+    mutating func nextProcessEvent(for id: UInt64) -> ProcessEvent? {
+        guard var buffer = processBuffers.removeValue(forKey: id) else { return nil }
+        let event = buffer.next(
+            moment: state.resyncMoment(orStart: time.base),
+            openNow: { state.processesRunningNow() },
+            order: { state.processResyncOrder($0) }
+        )
+        processBuffers[id] = buffer
+        return event
+    }
+
+    /// How many events wait for subscriber `id`.
+    func pendingEvents(for id: UInt64) -> Int {
+        connectionBuffers[id]?.pendingCount ?? processBuffers[id]?.pendingCount ?? 0
+    }
+
+    /// How many times subscriber `id` has fallen behind.
+    func timesFellBehind(_ id: UInt64) -> Int {
+        connectionBuffers[id]?.timesFellBehind ?? processBuffers[id]?.timesFellBehind ?? 0
+    }
+}

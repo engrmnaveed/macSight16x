@@ -78,6 +78,12 @@ public struct SigningPlan: Sendable, Hashable {
 
     /// How many processes wanted a check that the budget left for a later look.
     public var deferred: Int
+
+    /// Makes a plan.
+    public init(checks: [SigningRequest], deferred: Int) {
+        self.checks = checks
+        self.deferred = deferred
+    }
 }
 
 /// What the signing queue knows: the signatures read so far, each with the path it was read for, and the programs
