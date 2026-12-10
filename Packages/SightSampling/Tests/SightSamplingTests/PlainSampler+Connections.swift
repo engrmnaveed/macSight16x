@@ -17,10 +17,22 @@ extension PlainSampler {
 
     func readSockets(_ list: ProcessList, sockets: [ProcessKey: SocketsReading], table _: ProcessTableState) -> Read {
         var read = Read()
+        let holders = Set(open.keys.map(\.process))
         for reading in Self.firstReadings(list) {
             guard case let .success(facts) = reading.facts, facts.key.pid == reading.pid,
-                  facts.ownerUserID == .known(person), !readAfterExit.contains(facts.key)
+                  !readAfterExit.contains(facts.key)
             else { continue }
+            // An owner not known, or another account's process holding a reported connection, cannot be used.
+            let ownerUnknown = if case .unknown = facts.ownerUserID {
+                true
+            } else {
+                false
+            }
+            if ownerUnknown || (facts.ownerUserID != .known(person) && holders.contains(facts.key)) {
+                read.unreadable += 1
+                continue
+            }
+            guard facts.ownerUserID == .known(person) else { continue }
             switch sockets[facts.key] {
             case let .complete(found)?: read.whole[facts.key] = found
             case .failed(.gone)?: read.goneAtRead.insert(facts.key)

@@ -199,11 +199,24 @@ struct SampledWorld {
         return ProcessFacts(
             key: process.key,
             parent: parent,
-            ownerUserID: .known(process.owner),
+            ownerUserID: ownerUserID(of: process),
             executablePath: random.chance(2) ? .unknown(.notReported) : .known(ObservedString(path)),
             name: .known(ObservedString(SimulatedMac.programs[process.program])),
             workingDirectory: workingDirectory
         )
+    }
+
+    /// The owner as the look reads it: now and then not known, and another account's after an exec into a program
+    /// that runs as one.
+    mutating func ownerUserID(of process: SimulatedMac.Process) -> Observed<UInt32> {
+        if random.chance(2) {
+            cases.insert("an owner could not be read")
+            return .unknown(.notReported)
+        }
+        if process.owner != Fixture.person, mac.history[process.key]?.owners.contains(Fixture.person) == true {
+            cases.insert("a process left the person's scope")
+        }
+        return .known(process.owner)
     }
 
     /// The signing queue's answer, read for the program the process ran then: after an exec it is stale, and the pass

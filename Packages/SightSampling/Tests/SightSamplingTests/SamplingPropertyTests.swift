@@ -49,6 +49,7 @@ struct SamplingPropertyTests {
             "gap: fellBehind", "gap: notRunning", "gap: sourceFailed", "gap: switchedOff",
             "a subscriber joined between looks", "a reading says gone, the process lives on",
             "read alive after its exit", "a signature read for the program before an exec",
+            "an owner could not be read", "a process left the person's scope",
             "attention changed on waking",
             "attention changed during a look",
             "attention changed right after an overrun", "attention changed while the look is awaited",
