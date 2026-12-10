@@ -13,6 +13,8 @@ Each source in `Packages/SightVitals` reads one part of the Mac through the samp
 
 Temperatures, fans, power rails and the GPU (M1-07) are not built yet.
 
+Demo mode serves these sources' metrics from fixtures, and no others: its table for each source is the live table on an Apple silicon laptop on battery, and a test compares the two (`../architecture.md` §15.1). A ticket that adds or removes a metric of a source changes demo mode too.
+
 ## Rules every source follows
 
 These were settled when the first five sources were reviewed together (`../../decisions.md` #28 and #30). A new source follows them, and a review checks them.
