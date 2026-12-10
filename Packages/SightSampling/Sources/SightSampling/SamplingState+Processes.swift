@@ -27,12 +27,16 @@ extension SamplingState {
     ) -> [ProcessEvent] {
         let room = max(0, configuration.openRecordLimit - running.count)
         var pass = ProcessPass(table: table)
+        // A key read alive after its exit stays one until a look's list shows its pid free or held by another key.
+        pass.readAfterExit = readAfterExit.filter { census.mayStillBe($0) }
         carryRunning(census, signing: signing, at: moment, into: &pass)
         carryWaiting(census, signing: signing, at: moment, into: &pass)
         addFirstSightings(census, signing: signing, at: moment, into: &pass)
         pass.admit(room: room, at: moment)
         running = pass.nextRunning
         waiting = pass.nextWaiting
+        readAfterExit = pass.readAfterExit
+        readAfterExitCount = pass.readAfterExitCount
         return AncestorOrder.ordered(pass.exits + pass.changes + pass.appeared) { pass.parent(of: $0) }
     }
 
@@ -86,7 +90,8 @@ extension SamplingState {
         }
     }
 
-    /// The processes the look saw for the first time. A parent that would make a loop is not kept.
+    /// The processes the look saw for the first time. A parent that would make a loop is not kept. A key the table
+    /// holds as exited is never reported again: an earlier reading said it was gone, and it is counted instead.
     private func addFirstSightings(
         _ census: ProcessCensus,
         signing: [ProcessKey: SigningIdentity],
@@ -94,6 +99,11 @@ extension SamplingState {
         into pass: inout ProcessPass
     ) {
         for facts in census.identified where running[facts.key] == nil && waiting[facts.key] == nil {
+            if table.process(facts.key)?.exit != nil || pass.readAfterExit.contains(facts.key) {
+                pass.readAfterExit.insert(facts.key)
+                pass.readAfterExitCount += 1
+                continue
+            }
             var record = firstSighting(of: facts, signing: signing[facts.key], at: moment)
             if case let .known(named) = record.parent,
                Self.loops(from: named, to: facts.key, parent: { pass.parent(of: $0) })
@@ -177,6 +187,9 @@ struct ProcessPass {
     var exited: [ProcessKey: ObservedProcess] = [:]
     var candidates: [ProcessKey: ObservedProcess] = [:]
     var nextWaiting: [ProcessKey: ObservedProcess] = [:]
+    /// Keys the stream already reported as exited and not yet found gone, and how many this look read alive.
+    var readAfterExit: Set<ProcessKey> = []
+    var readAfterExitCount = 0
 
     /// The parent a process names, through every record the look knows: running, exited, new, waiting, or kept in the
     /// table.

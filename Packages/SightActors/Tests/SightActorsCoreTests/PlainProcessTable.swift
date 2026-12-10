@@ -95,12 +95,9 @@ struct PlainProcessTable {
         all[process.key] = process
     }
 
-    /// Holds the parents these outside records name, in place of those held before.
-    mutating func hold(namedBy outside: [ObservedProcess]) -> Set<ProcessKey> {
-        held = Set(outside.compactMap { record in
-            guard case let .known(parent) = record.parent, parent != record.key else { return nil }
-            return parent
-        })
+    /// Holds these keys for the owner, in place of those held before.
+    mutating func hold(_ keys: Set<ProcessKey>) -> Set<ProcessKey> {
+        held = keys
         return prune()
     }
 

@@ -93,6 +93,9 @@ extension SampledWorld {
             checkConnectionEvent(event, at: moment)
         }
         if let counts = outcome.counts {
+            if counts.processesReadAfterExit > 0 {
+                cases.insert("read alive after its exit")
+            }
             if counts.unidentifiedProcesses > 0 {
                 cases.insert("a listed process could not be identified")
             }

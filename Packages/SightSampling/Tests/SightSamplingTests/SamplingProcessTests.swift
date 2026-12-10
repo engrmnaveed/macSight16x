@@ -186,4 +186,26 @@ struct SamplingProcessTests {
         #expect(shell.parent == .unknown(.notReported))
         #expect(run.violations.isEmpty)
     }
+
+    @Test func `a key the table holds as exited is never reported again: it is counted instead`() {
+        // The review's S1: a reading says gone, and the same key is read alive at the next look.
+        var run = Run()
+        let tool = Fixture.facts(Self.tool)
+        run.look(0, Fixture.findings([tool]))
+        let gone = LookFindings(
+            processes: .success(ProcessList(
+                processes: [ProcessReading(pid: 101, facts: .failure(.gone))],
+                isComplete: true
+            )),
+            signing: [:],
+            sockets: [:]
+        )
+        #expect(run.look(5, gone).processEvents.map(\.summary) == ["exited 101"])
+        let again = run.look(10, Fixture.findings([tool], sockets: [Self.tool: .complete([Fixture.connected(1)])]))
+        #expect(again.processEvents.isEmpty)
+        #expect(again.connectionEvents.isEmpty)
+        #expect(again.counts?.processesReadAfterExit == 1)
+        #expect(run.state.runningProcesses.isEmpty)
+        #expect(run.violations.isEmpty)
+    }
 }

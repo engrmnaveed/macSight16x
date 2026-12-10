@@ -31,6 +31,8 @@ struct PlainSampler {
     var last: Date?
     var processCauses: SpanCauses = []
     var connectionCauses: SpanCauses = []
+    /// Keys reported as exited that the latest look read alive again.
+    var readAfterExit: Set<ProcessKey> = []
 
     init(limit: Int, person: UInt32) {
         self.limit = limit
@@ -58,8 +60,9 @@ struct PlainSampler {
         if let gap = Self.gap(from: last, to: moment, causes: connectionCauses.union(causes)) {
             expected.connectionEvents.append(.gap(gap))
         }
+        let readAlive = noteReadAfterExit(list, table: table)
         expected.processEvents += processes(list, signing: found.signing, at: moment, table: table)
-        let (events, read) = connections(list, sockets: found.sockets, at: moment)
+        let (events, read) = connections(list, sockets: found.sockets, at: moment, table: table)
         let (unreadable, hitCap) = (read.unreadable, read.hitCap)
         expected.connectionEvents += events
         let unidentified = Self.firstReadings(list).count {
@@ -74,6 +77,7 @@ struct PlainSampler {
         expected.counts = LookCounts(
             unreadableProcesses: unreadable,
             unidentifiedProcesses: UInt32(unidentified),
+            processesReadAfterExit: UInt32(readAlive.count),
             connectionsOverLimit: UInt32(waitingConnections.count),
             processesOverLimit: UInt32(waiting.count),
             processListHitCap: !list.isComplete,
@@ -83,45 +87,6 @@ struct PlainSampler {
         processCauses = list.isComplete ? [] : .hitCap
         connectionCauses = list.isComplete && !hitCap ? [] : .hitCap
         return expected
-    }
-
-    static func gap(from last: Date?, to moment: Date, causes: SpanCauses) -> ObservationGap? {
-        guard let last, moment > last else { return nil }
-        let reason: GapReason? = if causes.contains(.switchedOff) {
-            .switchedOff
-        } else if causes.contains(.sourceFailed) {
-            .sourceFailed
-        } else if causes.contains(.overran) || causes.contains(.hitCap) {
-            .fellBehind
-        } else if causes.contains(.wokeLate) {
-            .notRunning
-        } else {
-            nil
-        }
-        return reason.flatMap { ObservationGap(from: last, to: moment, reason: $0) }
-    }
-
-    static func firstReadings(_ list: ProcessList) -> [ProcessReading] {
-        var seen: Set<Int32> = []
-        return list.processes.filter { seen.insert($0.pid).inserted }
-    }
-
-    enum Status {
-        case read(ProcessFacts)
-        case gone
-        case unread
-    }
-
-    static func status(of key: ProcessKey, in list: ProcessList) -> Status {
-        guard let reading = firstReadings(list).first(where: { $0.pid == key.pid }) else {
-            return list.isComplete ? .gone : .unread
-        }
-        switch reading.facts {
-        case let .success(facts) where facts.key.pid != reading.pid: return .unread
-        case let .success(facts): return facts.key == key ? .read(facts) : .gone
-        case .failure(.gone): return .gone
-        case .failure: return .unread
-        }
     }
 
     // MARK: - Processes
@@ -182,7 +147,7 @@ struct PlainSampler {
             }
         }
         var (candidates, stillWaiting) = waitingStill(list, signing: signing, at: moment)
-        candidates += firstSightings(list, signing: signing, at: moment)
+        candidates += firstSightings(list, signing: signing, at: moment, table: table)
         let everyone = Array(running.values) + candidates + Array(stillWaiting.values)
         candidates.sort { lhs, rhs in
             if lhs.firstSeen != rhs.firstSeen {
@@ -231,11 +196,12 @@ struct PlainSampler {
     func firstSightings(
         _ list: ProcessList,
         signing: [ProcessKey: SigningIdentity],
-        at moment: Date
+        at moment: Date,
+        table _: ProcessTableState
     ) -> [ObservedProcess] {
         Self.firstReadings(list).compactMap { reading in
             guard case let .success(facts) = reading.facts, facts.key.pid == reading.pid,
-                  running[facts.key] == nil, waiting[facts.key] == nil
+                  running[facts.key] == nil, waiting[facts.key] == nil, !readAfterExit.contains(facts.key)
             else { return nil }
             return clamp(ObservedProcess(
                 key: facts.key,
@@ -266,5 +232,68 @@ struct PlainSampler {
             current = parent
         }
         return count
+    }
+}
+
+extension PlainSampler {
+    static func gap(from last: Date?, to moment: Date, causes: SpanCauses) -> ObservationGap? {
+        guard let last, moment > last else { return nil }
+        let reason: GapReason? = if causes.contains(.switchedOff) {
+            .switchedOff
+        } else if causes.contains(.sourceFailed) {
+            .sourceFailed
+        } else if causes.contains(.overran) || causes.contains(.hitCap) {
+            .fellBehind
+        } else if causes.contains(.wokeLate) {
+            .notRunning
+        } else {
+            nil
+        }
+        return reason.flatMap { ObservationGap(from: last, to: moment, reason: $0) }
+    }
+
+    static func firstReadings(_ list: ProcessList) -> [ProcessReading] {
+        var seen: Set<Int32> = []
+        return list.processes.filter { seen.insert($0.pid).inserted }
+    }
+
+    enum Status {
+        case read(ProcessFacts)
+        case gone
+        case unread
+    }
+
+    static func status(of key: ProcessKey, in list: ProcessList) -> Status {
+        guard let reading = firstReadings(list).first(where: { $0.pid == key.pid }) else {
+            return list.isComplete ? .gone : .unread
+        }
+        switch reading.facts {
+        case let .success(facts) where facts.key.pid != reading.pid: return .unread
+        case let .success(facts): return facts.key == key ? .read(facts) : .gone
+        case .failure(.gone): return .gone
+        case .failure: return .unread
+        }
+    }
+
+    /// Notes the keys reported as exited that this look reads alive, and returns them.
+    mutating func noteReadAfterExit(_ list: ProcessList, table: ProcessTableState) -> [ProcessKey] {
+        // Keys read alive after their exit stay so until the list shows their pid free or held by another key.
+        readAfterExit = readAfterExit.filter { key in
+            guard let reading = Self.firstReadings(list).first(where: { $0.pid == key.pid }) else {
+                return !list.isComplete
+            }
+            if case let .success(facts) = reading.facts {
+                return facts.key == key || facts.key.pid != reading.pid
+            }
+            return true
+        }
+        let readAlive: [ProcessKey] = Self.firstReadings(list).compactMap { reading -> ProcessKey? in
+            guard case let .success(facts) = reading.facts, facts.key.pid == reading.pid,
+                  table.process(facts.key)?.exit != nil || readAfterExit.contains(facts.key)
+            else { return nil }
+            return facts.key
+        }
+        readAfterExit.formUnion(readAlive)
+        return readAlive
     }
 }

@@ -11,8 +11,8 @@ import SightCore
 /// - every process the stream reports running;
 /// - an exited process's final record while some record it keeps names that process as its parent, so a running
 ///   process's chain of parents stays whole, and for at least `keptAfterExit` after its exit, so a process can still
-///   be asked about after a short life (nothing orders the connection stream against this one). Records its owner
-///   keeps outside the table count as naming their parents too, once it says so (`holdParents(namedBy:)`);
+///   be asked about after a short life (nothing orders the connection stream against this one). A record its owner
+///   says it still needs is kept the same way, as if a record named it (`hold(_:)`);
 /// - at most `exitedLimit` exited records. Past that it lets go of the exit that came first, even one still named as
 ///   a parent or still within `keptAfterExit`, and counts it in `exitsDroppedAtLimit`.
 ///
@@ -49,8 +49,8 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
     private var records: [ProcessKey: ObservedProcess] = [:]
     /// How many records name each key as their parent: those the table holds, and those its owner keeps outside it.
     private var namedAsParent: [ProcessKey: Int] = [:]
-    /// The parents named by the records the owner keeps outside the table, as it last said.
-    private var parentsHeldOutside: Set<ProcessKey> = []
+    /// The processes the owner said it still needs, as it last said.
+    private var heldByOwner: Set<ProcessKey> = []
     /// Exited records still within `keptAfterExit`, oldest exit first.
     private var recentExits: [ExitOrder] = []
     /// Exited records past `keptAfterExit` that a record names as its parent, oldest exit first.
@@ -133,26 +133,22 @@ public extension ProcessTableState {
         return prune()
     }
 
-    /// Keeps the parents that these records, kept by the table's owner outside the table, name, as if the records were
-    /// in it, and returns the keys it let go of because a parent is no longer named.
+    /// Keeps the exited records of these processes, which the table's owner still needs, as if a record it keeps named
+    /// each of them, and returns the keys it let go of because the owner no longer needs them.
     ///
-    /// The sampling provider keeps the processes waiting over its open-record limit this way: they are not in the
-    /// stream yet, but a chain of parents through them must stay whole until they are. Each call replaces the records
-    /// given before.
+    /// The sampling provider keeps two kinds this way: the parents of the processes waiting over its open-record
+    /// limit, which are not in the stream yet but whose chain must stay whole until they are; and processes reported
+    /// as exited that are still read alive, whose children must still find them. Each call replaces the keys given
+    /// before. A key the table no longer holds is not brought back.
     @discardableResult
-    mutating func holdParents(namedBy outside: some Sequence<ObservedProcess>) -> [ProcessKey] {
-        var parents: Set<ProcessKey> = []
-        for record in outside {
-            if case let .known(parent) = record.parent, parent != record.key {
-                parents.insert(parent)
-            }
-        }
-        for added in parents.subtracting(parentsHeldOutside) {
+    mutating func hold(_ keys: some Sequence<ProcessKey>) -> [ProcessKey] {
+        let held = Set(keys)
+        for added in held.subtracting(heldByOwner) {
             namedAsParent[added, default: 0] += 1
         }
         var released: [ProcessKey] = []
-        let removed = parentsHeldOutside.subtracting(parents)
-        parentsHeldOutside = parents
+        let removed = heldByOwner.subtracting(held)
+        heldByOwner = held
         for key in removed.sorted(by: { ($0.pid, $0.startMicroseconds) < ($1.pid, $1.startMicroseconds) }) {
             if unname(parent: .known(key), of: nil), let exit = records[key]?.exit,
                contains(ExitOrder(time: exit.time, key: key), in: heldExits)

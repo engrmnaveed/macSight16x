@@ -36,8 +36,8 @@ struct ProcessTableStatePropertyTests {
                 var released = table.apply(event)
                 var expected = plain.apply(event)
                 if let outside = history.holds[index] {
-                    released += table.holdParents(namedBy: outside)
-                    expected.formUnion(plain.hold(namedBy: outside))
+                    released += table.hold(Self.parents(of: outside))
+                    expected.formUnion(plain.hold(Self.parents(of: outside)))
                 }
                 if Set(released) != expected || released.count != expected.count {
                     mismatches.append("seed \(history.seed), event \(index): released \(released.count)")
@@ -71,6 +71,14 @@ struct ProcessTableStatePropertyTests {
         print("Process table histories reaching each case, of 300:", reached.sorted { $0.key < $1.key })
     }
 
+    /// The parents a set of records name, other than themselves: what a table's owner holds for them.
+    static func parents(of records: [ObservedProcess]) -> Set<ProcessKey> {
+        Set(records.compactMap { record in
+            guard case let .known(parent) = record.parent, parent != record.key else { return nil }
+            return parent
+        })
+    }
+
     /// Whether a key let go of names another key let go of in the same step as its parent.
     static func letGoOfParentWithChild(_ released: [ProcessKey], records: [ProcessKey: ObservedProcess]) -> Bool {
         let names = Set(released)
@@ -93,8 +101,8 @@ struct ProcessTableStatePropertyTests {
                 table.apply(event)
                 _ = plain.apply(event)
                 if let outside = history.holds[index] {
-                    table.holdParents(namedBy: outside)
-                    _ = plain.hold(namedBy: outside)
+                    table.hold(Self.parents(of: outside))
+                    _ = plain.hold(Self.parents(of: outside))
                 }
                 guard checkpoints.contains(index) else { continue }
                 let snapshot = ProcessSnapshot(plain.kept)
