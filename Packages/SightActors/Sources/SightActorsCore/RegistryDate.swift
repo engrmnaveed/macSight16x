@@ -25,6 +25,16 @@ public struct RegistryDate: Sendable, Hashable, Comparable {
         self.day = day
     }
 
+    /// 1 January 1970, the earliest day a file may give. The registry that lists nothing gives it, since it comes from
+    /// no file (`AgentMatcher.empty`).
+    static let earliest = RegistryDate(year: 1970, month: 1, day: 1)
+
+    private init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
+
     /// Orders days by year, then month, then day.
     public static func < (lhs: RegistryDate, rhs: RegistryDate) -> Bool {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
