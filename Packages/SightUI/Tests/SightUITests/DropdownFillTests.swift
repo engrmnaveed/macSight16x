@@ -104,6 +104,16 @@ struct DropdownFillTests {
         #expect(!afterWired.isEmpty && !afterWired.contains { near($0, over(.viz2, .surface3, scheme)) })
     }
 
+    /// Before the system first reports a pressure, a quiet fixed text in `ink-2`, never a skeleton.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `pressure not reported yet is quiet text in ink-2`(scheme: ColorScheme) throws {
+        let (rects, pixels) = try drawn(DropdownPreviewContent.memoryStates(), scheme)
+        let value = try #require(rects["pressure.value"])
+        #expect(value.width > 60, "the words, not a placeholder block")
+        let inked = mostInked(pixels, in: value, background: rgba(.surface1, scheme))
+        expectPixel(pixels, column: inked.column, row: inked.row, over(.ink2, .surface1, scheme), "not reported yet")
+    }
+
     /// Text is sampled at its most inked pixel (see `GlanceFillTests`).
     @Test(arguments: [ColorScheme.light, .dark])
     func `text is drawn in its token's color`(scheme: ColorScheme) throws {

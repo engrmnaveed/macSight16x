@@ -174,26 +174,20 @@ struct TopUsersSection: View {
         .accessibilityValue(figure.spoken)
     }
 
-    /// What the list covers and how many it could not read; how many have no figure yet; and for CPU the share no
-    /// listed process accounts for, whose label names no owner.
+    /// What the list covers, how many it could not read and how many have no figure yet, a row each; and for CPU the
+    /// share no listed process accounts for, whose label names no owner.
     @ViewBuilder
     private func coverage(_ list: ProcessList) -> some View {
-        row {
-            labeled(
-                DropdownText.covers,
-                value: list.scope == .yourProcesses
-                    ? DropdownText.yourProcesses
-                    : DropdownText.allProcesses
-            )
-            labeled(DropdownText.couldNotBeRead, value: formatter.count(list.notReadable))
-        }
-        .topHairline()
+        labeled(
+            DropdownText.covers,
+            value: list.scope == .yourProcesses ? DropdownText.yourProcesses : DropdownText.allProcesses
+        )
+        .frameProbe("topUsers.coverage.0")
+        labeled(DropdownText.couldNotBeRead, value: formatter.count(list.notReadable))
+            .frameProbe("topUsers.coverage.1")
         if list.unranked > 0 {
-            row {
-                labeled(DropdownText.notMeasuredYet, value: formatter.count(list.unranked))
-                Spacer(minLength: 0).frame(maxWidth: .infinity)
-            }
-            .topHairline()
+            labeled(DropdownText.notMeasuredYet, value: formatter.count(list.unranked))
+                .frameProbe("topUsers.coverage.2")
         }
         if let notInList = list.notInList {
             let readout = list.measure.readout(notInList, formatter: formatter)
@@ -216,16 +210,23 @@ struct TopUsersSection: View {
         }
     }
 
-    /// A label in `caption`, `ink-2`, and its value in `caption`, `ink`, as one VoiceOver element, taking half the row.
+    /// A row of its own with a label in `caption`, `ink-2`, and its value in `data`, `ink`, in the figures' column,
+    /// as one VoiceOver element: the pattern of "Not in this list" and of the breakdown's rows.
     private func labeled(_ label: String, value: String) -> some View {
-        HStack(spacing: SightSpacing.space1) {
-            Text(verbatim: label).foregroundStyle(SightColor.ink2)
-            Spacer(minLength: 0)
-            Text(verbatim: value).foregroundStyle(SightColor.ink)
+        row {
+            Text(verbatim: label)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: value)
+                .sightType(.data)
+                .foregroundStyle(SightColor.ink)
+                .fixedSize()
+                .frame(minWidth: DropdownLayout.figureWidth, alignment: .trailing)
+            Color.clear.frame(width: SightSize.sizeHit)
         }
-        .sightType(.caption)
         .lineLimit(1)
-        .frame(maxWidth: .infinity)
+        .topHairline()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(value)

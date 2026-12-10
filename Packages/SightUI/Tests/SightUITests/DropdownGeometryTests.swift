@@ -12,8 +12,8 @@ import Testing
 /// with its top line inside it (`.tr`, `box-sizing: border-box`); the per-core bars are 32 with their baseline; the
 /// installed memory bar is 10, with 8 above and below and a line on top. Departures (views.md §6): without the range
 /// switch the chart's title row is 14, not 34; the gaps of 6 under the title and beside the axis are 8 and 4; the
-/// back button, which no frame draws, leads the header 8 in. Sizes the frame fixes are checked to half a point; sizes
-/// text sets, to a point.
+/// back button, which no frame draws, leads the header 8 in; what a list covers takes a row a line. Sizes the frame
+/// fixes are checked to half a point; sizes text sets, to a point.
 @MainActor
 struct DropdownGeometryTests {
     /// A dropdown drawn whole, as the previews draw it.
@@ -42,12 +42,15 @@ struct DropdownGeometryTests {
         expectRect(rects, "userAndSystem", left: 0, top: 250, width: 348, height: 28, tolerance: 1)
         expectRect(rects, "loadAndUptime", left: 0, top: 278, width: 348, height: 28, tolerance: 1)
         // The top users, under a line: a 26 pt heading, then 28 pt rows: Xcode open with four processes and "3 more",
-        // four more rows, what the list covers, and what it does not account for.
-        expectRect(rects, "topUsers", left: 0, top: 307, width: 348, height: 362, tolerance: 1)
-        expectRect(rects, "topUsers.notInList", left: 0, top: 641, width: 348, height: 28, tolerance: 1)
+        // four more rows, what the list covers in two rows, and what it does not account for.
+        expectRect(rects, "topUsers", left: 0, top: 307, width: 348, height: 390, tolerance: 1)
+        expectRect(rects, "topUsers.coverage.0", left: 0, top: 613, width: 348, height: 28, tolerance: 1)
+        expectRect(rects, "topUsers.coverage.1", left: 0, top: 641, width: 348, height: 28, tolerance: 1)
+        expectRect(rects, "topUsers.notInList", left: 0, top: 669, width: 348, height: 28, tolerance: 1)
+        #expect(rects["topUsers.coverage.2"] == nil, "every process has a figure in the sample")
         #expect(rects["footer"] == nil, "no footer until the System section exists (M1-13)")
         #expect(FrameCheck.size(of: DropdownPreviewFrame(scheme: scheme) { DropdownPreviewContent.cpu() })
-            == CGSize(width: 348, height: 669))
+            == CGSize(width: 348, height: 697))
     }
 
     @Test func `the memory dropdown matches A7b, region by region`() {
@@ -58,21 +61,27 @@ struct DropdownGeometryTests {
         expectRect(rects, "breakdown", left: 0, top: 184, width: 348, height: 111, tolerance: 1)
         expectRect(rects, "pressure", left: 0, top: 184, width: 348, height: 28, tolerance: 1)
         expectRect(rects, "partsBar", left: 0, top: 212, width: 348, height: 27, tolerance: 1)
-        expectRect(rects, "topUsers", left: 0, top: 296, width: 348, height: 306, tolerance: 1)
+        expectRect(rects, "topUsers", left: 0, top: 296, width: 348, height: 334, tolerance: 1)
+        #expect(rects["topUsers.notInList"] == nil, "memory has no figure for what the list leaves out")
         #expect(FrameCheck.size(of: DropdownPreviewFrame(scheme: .light) { DropdownPreviewContent.memory() })
-            == CGSize(width: 348, height: 602))
+            == CGSize(width: 348, height: 630))
     }
 
-    /// A state without a value keeps its value's line, so a region does not move when its state changes.
+    /// A state without a value keeps its value's line, so a region does not move when its state changes. The one
+    /// exception is the bar of installed memory: a bar that cannot be drawn leaves no empty band.
     @Test func `the states take the same rows`() {
         let rects = rects(DropdownPreviewContent.cpuStates())
         expectRect(rects, "header.value", height: 26, tolerance: 1)
         expectRect(rects, "chart", top: 57, height: 126)
         expectRect(rects, "userAndSystem", top: 250, height: 28, tolerance: 1)
         expectRect(rects, "loadAndUptime", top: 278, height: 28, tolerance: 1)
+        // Covers, Could not be read, and Not measured yet: a row each.
+        expectRect(rects, "topUsers.coverage.2", left: 0, width: 348, height: 28, tolerance: 1)
         let memory = self.rects(DropdownPreviewContent.memoryStates())
         expectRect(memory, "pressure", top: 184, height: 28, tolerance: 1)
-        expectRect(memory, "partsBar", top: 212, height: 27, tolerance: 1)
+        #expect(memory["partsBar"] == nil, "no bar, no band: compressed is unavailable")
+        // Pressure, then the two rows of parts: 28 + 28 + 28.
+        expectRect(memory, "breakdown", top: 184, height: 84, tolerance: 1)
     }
 
     /// Past 640 pt the middle scrolls between the header and the footer, which stay where they are (A4).
@@ -86,11 +95,11 @@ struct DropdownGeometryTests {
         expectRect(rects, "footer.openSystem", top: 604, height: 28, right: 340, tolerance: 1)
     }
 
-    /// A short dropdown is as tall as its content: the limit adds nothing. With no row open, A7b is 602 less the four
+    /// A short dropdown is as tall as its content: the limit adds nothing. With no row open, A7b is 630 less the four
     /// rows of Xcode's processes.
     @Test func `a short dropdown is its own height`() {
         let view = MemoryDropdownView(DropdownSamples.memory)
-        #expect(FrameCheck.size(of: view) == CGSize(width: 348, height: 490))
+        #expect(FrameCheck.size(of: view) == CGSize(width: 348, height: 518))
         let rects = FrameCheck.rects(of: view)
         #expect(rects["header.back"] == nil, "no back button without somewhere to go back to")
         expectRect(rects, "header.title", left: 12, tolerance: 1)

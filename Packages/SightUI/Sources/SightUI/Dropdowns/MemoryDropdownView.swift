@@ -8,7 +8,8 @@ import SwiftUI
 ///
 /// The bar is as wide as installed memory and each part takes its own share of it. The rest is left unfilled and
 /// unlabeled, because used is not the sum of the three parts (decision #32): nothing in the bar claims they add up
-/// to it. There is no pressure bar: a level that moves between the system's three needs an undocumented interface.
+/// to it. When the bar cannot be drawn its row is left out, so no empty band stands in its place. There is no
+/// pressure bar: a level that moves between the system's three needs an undocumented interface.
 public struct MemoryDropdownView: View {
     private let model: MemoryDropdown
     private let onBack: (@MainActor () -> Void)?
@@ -61,7 +62,6 @@ public struct MemoryDropdownView: View {
                     pressure
                         .frameProbe("pressure")
                     partsBar
-                        .frameProbe("partsBar")
                     HStack(spacing: SightSpacing.space3) {
                         part(DropdownText.app, .solid, readout(model.app))
                         part(DropdownText.wired, .dashed, readout(model.wired))
@@ -87,15 +87,28 @@ public struct MemoryDropdownView: View {
         }
     }
 
-    /// The pressure in words, or the state in its place (A7b: no line above it).
+    /// The pressure in words, or the state in its place (A7b: no line above it). Until the system first reports a
+    /// level, which can take a whole session, a quiet "Not reported yet" in `ink-2`: not a skeleton, since nothing
+    /// is loading.
     private var pressure: some View {
-        let shown = pressureReadout
+        let shown = Self.pressureReadout(model.pressure)
         return HStack(spacing: SightSpacing.space3) {
             Text(verbatim: DropdownText.pressure)
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink3)
                 .frame(width: DropdownLayout.pressureLabelWidth, alignment: .leading)
-            ReadoutText(readout: shown, style: .bodyStrong)
+            Group {
+                if model.pressure == .notReadYet {
+                    Text(verbatim: DropdownText.notReportedYet)
+                        .sightType(.caption)
+                        .foregroundStyle(SightColor.ink2)
+                        .lineLimit(1)
+                        .fixedSize()
+                } else {
+                    ReadoutText(readout: shown, style: .bodyStrong)
+                }
+            }
+            .frameProbe("pressure.value")
             Spacer(minLength: 0)
         }
         .padding(.horizontal, SightSpacing.space3)
@@ -106,11 +119,12 @@ public struct MemoryDropdownView: View {
         .helpTag(shown.help)
     }
 
-    private var pressureReadout: VitalReadout {
+    /// The pressure as drawn and read: its level in words, or the state in its place.
+    static func pressureReadout(_ state: MemoryPressureState) -> VitalReadout {
         let word = { (text: String) in VitalReadout(shown: .text(text), spoken: text) }
-        switch model.pressure {
+        switch state {
         case .notReadYet:
-            return VitalReadout(shown: .placeholderBlock, spoken: VitalsText.notReadYetSpoken)
+            return VitalReadout(shown: .word(DropdownText.notReportedYet), spoken: DropdownText.notReportedYetSpoken)
         case let .unavailable(reason):
             return VitalReadout(
                 shown: .word(VitalsText.unavailableShown),
@@ -125,33 +139,29 @@ public struct MemoryDropdownView: View {
         }
     }
 
-    /// Installed memory as a bar: app, wired and compressed each as a share of it, the rest unfilled. Drawn only when
-    /// all three and the installed size are known and the parts fit inside it (`MemoryDropdown.barShares()`);
-    /// otherwise nothing is drawn.
+    /// Installed memory as a bar, under a line: app, wired and compressed each as a share of it, the rest unfilled.
+    /// Drawn only when all three and the installed size are known and the parts fit inside it; otherwise the row is
+    /// left out, line and all.
+    @ViewBuilder
     private var partsBar: some View {
-        let shares = model.barShares()
-        return VStack(spacing: 0) {
-            HairlineDivider()
-            Group {
-                if let shares {
-                    ShareBar(
-                        parts: zip(shares, [ChartLine.solid, .dashed, .dotted]).map {
-                            ShareBar.Part(share: $0, fill: $1.barFill)
-                        },
-                        height: DropdownLayout.tallBarHeight
-                    )
-                    .frameProbe("partsBar.bar")
-                } else {
-                    Color.clear.frame(height: DropdownLayout.tallBarHeight)
-                }
+        if let shares = model.barShares() {
+            VStack(spacing: 0) {
+                HairlineDivider()
+                ShareBar(
+                    parts: zip(shares, [ChartLine.solid, .dashed, .dotted]).map {
+                        ShareBar.Part(share: $0, fill: $1.barFill)
+                    },
+                    height: DropdownLayout.tallBarHeight
+                )
+                .frameProbe("partsBar.bar")
+                .padding(.vertical, SightSpacing.space2)
+                .padding(.horizontal, SightSpacing.space3)
             }
-            .padding(.vertical, SightSpacing.space2)
-            .padding(.horizontal, SightSpacing.space3)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(DropdownText.memoryInUse)
+            .accessibilityValue(partsSpoken)
+            .frameProbe("partsBar")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DropdownText.memoryInUse)
-        .accessibilityValue(partsSpoken)
-        .accessibilityHidden(shares == nil)
     }
 
     /// "Of 24 gigabytes: app, 9.8 gigabytes, wired, 3.1 gigabytes, compressed, 1.7 gigabytes".
