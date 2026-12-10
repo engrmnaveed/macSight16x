@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check that no signing material is committed.
+
+Usage:
+  Scripts/check-signing-material            check every file git tracks, and the commit messages not yet on origin/main
+  Scripts/check-signing-material --staged   check only what is staged (for a pre-commit hook of your own)
+
+The rules (the rule names are what a report and a fixture's "expect:" marker use):
+
+  file-name        a tracked file is named like signing material: a provisioning profile, a certificate or key file, a
+                   keychain, a certificate signing request, or a local settings file (*.local.xcconfig)
+  profile-content  any tracked file, binary or not, holds a provisioning profile's list of devices, of certificates or
+                   of teams, so a profile is found whatever it is called
+  pem              any tracked file holds a PEM certificate or private key
+  team-id          a Team ID (ten capital letters and digits) stands where a Team ID is written: after a signing
+                   keyword such as DEVELOPMENT_TEAM or TeamIdentifier, before ".com." and like prefixes of an
+                   identifier, or in the brackets of a certificate's name ("Apple Development: Name (ID)")
+  local-team       the Team ID set in Config/Signing.local.xcconfig, if that file exists, stands in a tracked file or in
+                   a commit message not yet on origin/main. The report names the file and line, never the value
+  ignore-rule      Config/Signing.local.xcconfig is tracked, or git does not ignore it, or git ignores the committed
+                   example next to it
+
+Two kinds of Team ID are not the project's own, and the team-id rule accepts them wherever they stand: the publishers'
+public IDs that the bundled agent registry lists as a "teamId" (a maintainer reviews every change to that file), and
+made-up values for tests and documents, which start with EXAMPLE, such as EXAMPLETM1. The local-team rule still holds
+for every file, the registry included.
+
+Before anything is scanned, the check runs on the made-up files in Scripts/fixtures/signing-material and fails unless
+it reports exactly the lines marked "expect: <rule>" there. Those files hold only the made-up team Z9Z9Z9Z9Z9; inside
+that folder, and only on a marked line, the check accepts that one value, and nothing else.
+
+What the check cannot see: a certificate or key in a binary format with no PEM header (a .p12 under another name), a
+Team ID written where none of the contexts above stands, and a name or an address of a person. The ignore list and
+review cover those.
+
+Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
+
+Uses only the Python 3 standard library.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from typing import NamedTuple, Optional
+
+FIXTURE_DIR = "Scripts/fixtures/signing-material"
+FAKE_TEAM = b"Z9Z9Z9Z9Z9"
+LOCAL_FILE = "Config/Signing.local.xcconfig"
+LOCAL_EXAMPLE = "Config/Signing.local.xcconfig.example"
+
+# File names (lower case) that are signing material, by ending. A keychain is also any name that has ".keychain" in it.
+NAME_ENDINGS = (
+    ".mobileprovision",
+    ".provisionprofile",
+    ".p12",
+    ".pfx",
+    ".cer",
+    ".p8",
+    ".certsigningrequest",
+    ".local.xcconfig",
+)
+NAME_PARTS = (".keychain",)
+
+MESSAGES = {
+    "file-name": "a file of this kind is signing material (a profile, certificate, key, keychain or local settings "
+    "file) and is never committed",
+    "profile-content": "holds a provisioning profile's list of devices, certificates or teams; a profile is never "
+    "committed, whatever the file is called",
+    "pem": "holds a PEM certificate or private key",
+    "team-id": "holds what looks like a Team ID where one is written; write a placeholder such as <your Team ID>",
+    "local-team": "holds the Team ID set in " + LOCAL_FILE + " (the value is not shown)",
+}
+
+# The keys that give a provisioning profile away: the lists of devices, certificates and teams. Written in pieces, so
+# that this file does not hold them whole.
+PROFILE_KEYS = re.compile(
+    rb"<key>\s*(?:Provisioned" + rb"Devices|Developer" + rb"Certificates|Team" + rb"Identifier)\s*</key>"
+)
+
+PEM = re.compile(rb"-----BEGIN [A-Z0-9 ]*(?:CERTIFICATE|PRIVATE KEY)[A-Z ]*-----")
+
+# A Team ID is ten capital letters and digits, standing alone.
+TEAM = rb"(?<![A-Za-z0-9])(?P<team>[A-Z0-9]{10})(?![A-Za-z0-9])"
+TEAM_CONTEXTS = [
+    # After a signing keyword, as a setting, a key and its string, or what codesign prints.
+    re.compile(
+        rb"(?i:DEVELOPMENT_TEAM|SIGHT_LOCAL_TEAM|TeamIdentifierPrefix|TeamIdentifier|AppIdentifierPrefix|team-id|teamID"
+        rb"|TEAM_ID|subject\.OU)(?:[^A-Za-z0-9\r\n]{0,8}|</key>\s*<string>)" + TEAM
+    ),
+    # As the first part of an identifier, such as an app group or a Mach service name.
+    re.compile(rb"(?<![A-Za-z0-9])(?P<team>[A-Z0-9]{10})\.(?:com|group|org|net|io)\."),
+    # In the brackets of a certificate's name.
+    re.compile(
+        rb"(?:Developer ID (?:Application|Installer)|Apple Development|Apple Distribution|Mac Developer"
+        rb"|3rd Party Mac Developer (?:Application|Installer)|Mac App Distribution)"
+        rb"[ \t]*:[^\r\n()]{0,120}\((?P<team>[A-Z0-9]{10})\)"
+    ),
+]
+
+MARKER = re.compile(rb"expect: ([a-z-]+)")
+LOCAL_TEAM_LINE = re.compile(
+    rb"^[ \t]*SIGHT_LOCAL" + rb"_TEAM[ \t]*=[ \t]*\"?([^\"\s/]*)\"?[ \t\r]*(?://.*)?$", re.MULTILINE
+)
+TEAM_SHAPE = re.compile(rb"^[A-Z0-9]{10}$")
+
+# Two kinds of Team ID are not the project's own and are accepted wherever they stand. The publishers' public IDs that
+# the bundled agent registry lists as a "teamId" (a fingerprint comes from a real install, and a maintainer reviews
+# every change to the file). And made-up values for tests and documents, which all start with EXAMPLE, such as
+# EXAMPLETM1. Every other Team ID in one of the contexts above is reported.
+REGISTRY_FILE = "Resources/Registry/agents.json"
+REGISTRY_KEY = "teamId"
+MADE_UP = re.compile(rb"^EXAMPLE[A-Z0-9]{3}$")
+
+
+class Finding(NamedTuple):
+    line: int
+    rule: str
+    value: Optional[bytes]  # the Team ID found, for the rules that find one; never printed
+
+
+def printable(text):
+    """Escape control characters so a file name cannot forge output lines."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+
+
+def git(args, cwd, check=True):
+    result = subprocess.run(["git"] + args, cwd=cwd, capture_output=True)
+    if check and result.returncode != 0:
+        message = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError("git {} failed: {}".format(" ".join(args), message))
+    return result
+
+
+def name_is_signing_material(path):
+    name = path.rsplit("/", 1)[-1].lower()
+    return name.endswith(NAME_ENDINGS) or any(part in name for part in NAME_PARTS)
+
+
+def line_of(data, offset):
+    return data.count(b"\n", 0, offset) + 1
+
+
+def registry_team_ids(text):
+    """The Team IDs a registry file's text lists as a "teamId", anywhere in it. A text that is not JSON lists none."""
+    try:
+        document = json.loads(text)
+    except (ValueError, RecursionError):
+        return frozenset()
+    listed = set()
+    pending = [document]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == REGISTRY_KEY and isinstance(value, str) and TEAM_SHAPE.match(value.encode("utf-8")):
+                    listed.add(value.encode("utf-8"))
+                else:
+                    pending.append(value)
+        elif isinstance(node, list):
+            pending.extend(node)
+    return frozenset(listed)
+
+
+def scan(data, listed=frozenset()):
+    """Every finding of the content rules in a file's bytes, one per rule and line, in line order. `listed` holds the
+    publishers' Team IDs that are accepted."""
+    found = {}
+    for match in PROFILE_KEYS.finditer(data):
+        found.setdefault((line_of(data, match.start()), "profile-content"), []).append(None)
+    for match in PEM.finditer(data):
+        found.setdefault((line_of(data, match.start()), "pem"), []).append(None)
+    for pattern in TEAM_CONTEXTS:
+        for match in pattern.finditer(data):
+            team = match.group("team")
+            if team in listed or MADE_UP.match(team):
+                continue
+            found.setdefault((line_of(data, match.start()), "team-id"), []).append(team)
+    findings = []
+    for (line, rule), values in sorted(found.items()):
+        # A Team ID that is not the made-up one is the one to keep: a line holding any is never excusable.
+        real = next((v for v in values if v is not None and v != FAKE_TEAM), None)
+        value = real if real is not None else (FAKE_TEAM if FAKE_TEAM in values else None)
+        findings.append(Finding(line, rule, value))
+    return findings
+
+
+def markers(data):
+    """The rules each line of a fixture says it must be reported under, by line number."""
+    marked = {}
+    for number, text in enumerate(data.split(b"\n"), start=1):
+        for rule in MARKER.findall(text):
+            marked.setdefault(number, set()).add(rule.decode("ascii"))
+    return marked
+
+
+def lines_holding(data, needle):
+    """The numbers of the lines that hold `needle`."""
+    lines = []
+    offset = data.find(needle)
+    while offset != -1:
+        number = line_of(data, offset)
+        if not lines or lines[-1] != number:
+            lines.append(number)
+        offset = data.find(needle, offset + 1)
+    return lines
+
+
+def local_team(text):
+    """The Team ID set in a local settings file's text (the last setting wins), or None when none is set to a Team ID."""
+    values = LOCAL_TEAM_LINE.findall(text)
+    if values and TEAM_SHAPE.match(values[-1]):
+        return values[-1]
+    return None
+
+
+def excused(path, finding, marked):
+    """A finding inside the fixture folder is accepted when its line is marked with its rule and holds only the made-up
+    team, so the fixtures can carry deliberate mistakes and nothing else."""
+    if not path.startswith(FIXTURE_DIR + "/"):
+        return False
+    if finding.rule not in marked.get(finding.line, set()):
+        return False
+    return finding.value is None or finding.value == FAKE_TEAM
+
+
+def self_test(fixtures):
+    """Run the rules on the fixture folder. Return what is wrong, as a list of lines; empty when all is as marked."""
+    problems = []
+    if not os.path.isdir(fixtures):
+        return ["fixture folder is missing: " + FIXTURE_DIR]
+    names = sorted(os.listdir(fixtures))
+    if "names.txt" not in names:
+        problems.append("fixture names.txt is missing")
+    for name in names:
+        path = os.path.join(fixtures, name)
+        with open(path, "rb") as handle:
+            data = handle.read()
+        marked = markers(data)
+        expected = {(line, rule) for line, rules in marked.items() for rule in rules}
+        if name == "names.txt":
+            actual = set()
+            for number, text in enumerate(data.split(b"\n"), start=1):
+                if not text.strip() or text.startswith(b"#"):
+                    continue
+                listed = text.split(b" expect: ")[0].strip().decode("utf-8", errors="replace")
+                if name_is_signing_material(listed):
+                    actual.add((number, "file-name"))
+        else:
+            found = scan(data)
+            actual = {(f.line, f.rule) for f in found}
+            for f in found:
+                if f.value is not None and f.value != FAKE_TEAM:
+                    problems.append("{}:{}: holds a Team ID other than the made-up one".format(name, f.line))
+        for line, rule in sorted(expected - actual):
+            problems.append("{}:{}: expected {} and it was not reported".format(name, line, rule))
+        for line, rule in sorted(actual - expected):
+            problems.append("{}:{}: reported {} and it is not marked".format(name, line, rule))
+    # The parser of the local file, on made-up texts. The team is written in two pieces: this file is scanned too.
+    team = b"Z9Z9Z9Z9" + b"Z9"
+    key = b"SIGHT_LOCAL" + b"_TEAM"
+    samples = [
+        (key + b" = " + team + b"\n", team),
+        (key + b"=" + team, team),
+        (b"// note\n" + key + b' = "' + team + b'"  // mine\n', team),
+        (key + b" = AAAAAAAAAA\n" + key + b" = " + team + b"\n", team),
+        (key + b" = <your Team ID>\n", None),
+        (key + b" = z9z9z9z9z9\n", None),
+        (key + b" = \n", None),
+        (b"// " + key + b" = " + team + b"\n", None),
+        (b"OTHER_TEAM = " + team + b"\n", None),
+    ]
+    for index, (text, wanted) in enumerate(samples, start=1):
+        if local_team(text) != wanted:
+            problems.append("local file sample {} is not read as it should be".format(index))
+    if lines_holding(b"a\n" + team + b"\nb\n" + team + b" " + team + b"\n", team) != [2, 4]:
+        problems.append("the search for the local team reports the wrong lines")
+    # The publishers' Team IDs of the registry, which are accepted: read from a "teamId" at any depth, and no other key.
+    registry = (
+        b'{"agents":[{"match":[{"kind":"codeSignature","' + REGISTRY_KEY.encode() + b'":"' + team + b'"}]}],'
+        b'"other":{"another":"' + b"A" * 10 + b'"}}'
+    )
+    if registry_team_ids(registry) != frozenset([team]) or registry_team_ids(b"not json") != frozenset():
+        problems.append("the registry's Team IDs are not read as they should be")
+    in_context = b"DEVELOPMENT_TEAM = " + team + b"\n"
+    if scan(in_context, frozenset([team])) or not scan(in_context):
+        problems.append("a Team ID that the registry lists is not accepted, or one that it does not list is")
+    return problems
+
+
+def repo_root():
+    return os.fsdecode(git(["rev-parse", "--show-toplevel"], None).stdout.rstrip(b"\n"))
+
+
+def tracked_files(root):
+    output = git(["ls-files", "-z"], root).stdout
+    return [os.fsdecode(entry) for entry in output.split(b"\0") if entry]
+
+
+def staged_files(root):
+    output = git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"], root).stdout
+    return [os.fsdecode(entry) for entry in output.split(b"\0") if entry]
+
+
+def read_working(root, path, follow_links=False):
+    full = os.path.join(root, path)
+    # Skip symbolic links and entries that are not regular files (a file deleted from the working tree).
+    if (os.path.islink(full) and not follow_links) or not os.path.isfile(full):
+        return None
+    with open(full, "rb") as handle:
+        return handle.read()
+
+
+def read_staged(root, path):
+    result = git(["cat-file", "blob", ":" + path], root, check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def commit_messages(root):
+    """The messages of the commits not yet on origin/main (or the last 200, with no origin/main), as (commit, bytes)."""
+    if git(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"], root, check=False).returncode == 0:
+        arguments = ["origin/main..HEAD"]
+    else:
+        arguments = ["-n", "200", "HEAD"]
+    result = git(["log", "-z", "--format=%H%n%B"] + arguments, root, check=False)
+    if result.returncode != 0:
+        return []
+    messages = []
+    for record in result.stdout.split(b"\0"):
+        if record.strip():
+            commit, _, body = record.partition(b"\n")
+            messages.append((commit.decode("ascii", errors="replace")[:12], body))
+    return messages
+
+
+def check_ignore_rule(root):
+    problems = []
+    if git(["ls-files", "--", LOCAL_FILE], root).stdout.strip():
+        problems.append(LOCAL_FILE + ": ignore-rule: the file is tracked; never commit your local signing settings")
+    if git(["check-ignore", "--no-index", "--quiet", "--", LOCAL_FILE], root, check=False).returncode != 0:
+        problems.append(LOCAL_FILE + ": ignore-rule: git does not ignore this file; restore the line in .gitignore")
+    if git(["check-ignore", "--no-index", "--quiet", "--", LOCAL_EXAMPLE], root, check=False).returncode == 0:
+        problems.append(LOCAL_EXAMPLE + ": ignore-rule: git ignores the committed example; narrow the ignore pattern")
+    return problems
+
+
+def main(argv):
+    if any(arg in ("-h", "--help") for arg in argv):
+        print(__doc__.strip())
+        return 0
+    if any(arg != "--staged" for arg in argv):
+        print("usage: Scripts/check-signing-material [--staged]", file=sys.stderr)
+        return 2
+    staged = "--staged" in argv
+
+    fixtures = os.path.join(os.path.dirname(os.path.realpath(__file__)), "fixtures", "signing-material")
+    try:
+        root = repo_root()
+        problems = self_test(fixtures)
+    except (OSError, RuntimeError) as error:
+        print("signing material check could not run: {}".format(error), file=sys.stderr)
+        return 2
+    if problems:
+        print("The check's own self-test failed, so nothing was scanned:")
+        for problem in problems:
+            print("  " + problem)
+        return 1
+
+    report = []
+    try:
+        paths = staged_files(root) if staged else tracked_files(root)
+        registry = read_staged(root, REGISTRY_FILE) if staged else None
+        if registry is None:
+            registry = read_working(root, REGISTRY_FILE)
+        listed = registry_team_ids(registry) if registry is not None else frozenset()
+        local = None
+        # The local file may be a link to a copy kept elsewhere, so this read follows links.
+        local_data = read_working(root, LOCAL_FILE, follow_links=True)
+        if local_data is not None:
+            local = local_team(local_data)
+            if local is None:
+                print(
+                    "note: {} sets no Team ID (ten capital letters and digits), so other files are not checked "
+                    "for it".format(LOCAL_FILE)
+                )
+        for path in sorted(paths):
+            data = read_staged(root, path) if staged else read_working(root, path)
+            if data is None:
+                continue
+            shown = printable(path)
+            if name_is_signing_material(path):
+                report.append("{}: file-name: {}".format(shown, MESSAGES["file-name"]))
+            marked = markers(data) if path.startswith(FIXTURE_DIR + "/") else {}
+            for finding in scan(data, listed):
+                if not excused(path, finding, marked):
+                    report.append("{}:{}: {}: {}".format(shown, finding.line, finding.rule, MESSAGES[finding.rule]))
+            if local is not None:
+                for line in lines_holding(data, local):
+                    report.append("{}:{}: local-team: {}".format(shown, line, MESSAGES["local-team"]))
+        if local is not None and not staged:
+            for commit, body in commit_messages(root):
+                for line in lines_holding(body, local):
+                    report.append(
+                        "commit {} (message line {}): local-team: {}".format(commit, line, MESSAGES["local-team"])
+                    )
+        report.extend(check_ignore_rule(root))
+    except (OSError, RuntimeError) as error:
+        print("signing material check could not run: {}".format(error), file=sys.stderr)
+        return 2
+
+    if report:
+        print("{} problem(s) with signing material:".format(len(report)))
+        for line in report:
+            print(line)
+        return 1
+    print("signing material: none found in {} files{}".format(len(paths), " (staged)" if staged else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

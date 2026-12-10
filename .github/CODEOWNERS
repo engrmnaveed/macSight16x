@@ -21,6 +21,12 @@
 /NOTICE                         @engrmnaveed
 /Scripts/check-license-headers  @engrmnaveed
 
+# How builds are signed, and the checks that keep signing material out of the repository
+/Config/                                @engrmnaveed
+/Scripts/check-signing-material         @engrmnaveed
+/Scripts/test-check-signing-material    @engrmnaveed
+/Scripts/fixtures/signing-material/     @engrmnaveed
+
 # Project policies
 /CODE_OF_CONDUCT.md             @engrmnaveed
 /GOVERNANCE.md                  @engrmnaveed

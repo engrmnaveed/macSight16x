@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# File names for the self-test of Scripts/check-signing-material. Nothing listed here exists. Each line is a path as git
+# would list a tracked file. A line that ends with the marker "expect: <rule>" (here always the rule that refuses a
+# file by its name) must be refused; every other line must be accepted. Lines that start with "#" and empty lines are
+# skipped.
+
+Config/Signing.xcconfig
+Config/Signing.local.xcconfig.example
+Config/Entitlements/Sight.entitlements
+docs/provisioning-profiles.md
+notes/keychain.txt
+Scripts/fixtures/signing-material/names.txt
+
+Config/Signing.local.xcconfig  expect: file-name
+Other/Anywhere/My.local.xcconfig  expect: file-name
+Profiles/Sight_Development.mobileprovision  expect: file-name
+Profiles/SIGHT.MobileProvision  expect: file-name
+Profiles/Sight.provisionprofile  expect: file-name
+certs/identity.p12  expect: file-name
+certs/identity.pfx  expect: file-name
+certs/development.cer  expect: file-name
+keys/AuthKey_FIXTURE.p8  expect: file-name
+requests/Sight.certSigningRequest  expect: file-name
+keychains/test.keychain  expect: file-name
+keychains/test.keychain-db  expect: file-name

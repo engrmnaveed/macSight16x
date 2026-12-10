@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/check-signing-material end to end, in throwaway git repositories.
+
+Usage:
+  Scripts/test-check-signing-material
+
+The check's self-test (its fixtures) covers what a file's text can show. This covers what needs git: the exact match
+for the local Team ID, in files and in commit messages, the ignore rule, tracked file names, and --staged. Every
+repository is made in a temporary folder and holds only the made-up team below. The script never reads a real local
+settings file: each case writes its own.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+CHECK = os.path.join(HERE, "check-signing-material")
+TEAM = "Q7Q7Q7Q7" + "Q7"
+FIXTURE_TEAM = "Z9Z9Z9Z9" + "Z9"
+FIXTURE_DIR = "Scripts/fixtures/signing-material"
+LOCAL = "Config/Signing.local.xcconfig"
+LOCAL_KEY = "SIGHT_LOCAL" + "_TEAM"
+IGNORE = LOCAL + "\n*.local.xcconfig\n"
+EXAMPLE = "Config/Signing.local.xcconfig.example"
+
+
+class Repo:
+    """A throwaway repository, with git told to ignore the user's own configuration."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, HOME=folder)
+        self.git("init", "--quiet")
+
+    def git(self, *args):
+        command = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        result = subprocess.run(command + list(args), cwd=self.folder, env=self.env, capture_output=True)
+        if result.returncode != 0:
+            raise RuntimeError("git {} failed: {}".format(args[0], result.stderr.decode(errors="replace")))
+
+    def write(self, path, text):
+        full = os.path.join(self.folder, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def add(self, *paths, force=False):
+        self.git("add", *(["-f"] if force else []), *paths)
+
+    def commit(self, message="a change"):
+        self.git("commit", "--quiet", "-m", message)
+
+    def check(self, *args):
+        result = subprocess.run([sys.executable, "-I", CHECK, *args], cwd=self.folder, env=self.env, capture_output=True)
+        return result.returncode, result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace")
+
+
+def clean(folder):
+    """A repository that passes: the ignore rule, the committed example, and nothing else."""
+    repo = Repo(folder)
+    repo.write(".gitignore", IGNORE)
+    repo.write(EXAMPLE, "// the example\n" + LOCAL_KEY + " = <your Team ID>\n")
+    repo.write("README.md", "# A project\n")
+    repo.add(".")
+    repo.commit()
+    return repo
+
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def case(name, build, code, includes=(), excludes=(), args=()):
+    """Run the check on the repository `build` makes. It must exit with `code`, print every text in `includes`, and
+    print none of `excludes`, which always includes the made-up local team: a report never shows a Team ID."""
+    with tempfile.TemporaryDirectory() as folder:
+        repo = build(folder)
+        status, output = repo.check(*args)
+    problems = []
+    if status != code:
+        problems.append("exit {} instead of {}".format(status, code))
+    problems += ["missing: " + text for text in includes if text not in output]
+    problems += ["shown: " + text for text in tuple(excludes) + (TEAM,) if text in output]
+    expect(name, not problems, "; ".join(problems) + " | " + output.strip().replace("\n", " | ")[:300])
+
+
+def clean_repo(folder):
+    return clean(folder)
+
+
+def missing_ignore(folder):
+    repo = clean(folder)
+    repo.write(".gitignore", "# nothing\n")
+    repo.add(".gitignore")
+    return repo
+
+
+def ignores_the_example(folder):
+    repo = clean(folder)
+    repo.write(".gitignore", IGNORE + "*.example\n")
+    return repo
+
+
+def tracked_local_file(folder):
+    repo = clean(folder)
+    repo.write(LOCAL, LOCAL_KEY + " = <your Team ID>\n")
+    repo.add(LOCAL, force=True)
+    return repo
+
+
+def tracked_profile_name(folder):
+    repo = clean(folder)
+    repo.write("profiles/Some.mobileprovision", "not a profile\n")
+    repo.add("profiles/Some.mobileprovision", force=True)
+    return repo
+
+
+def profile_under_another_name(folder):
+    repo = clean(folder)
+    repo.write("notes.txt", "one\ntwo\n<key>Provisioned" + "Devices</key>\n")
+    repo.add("notes.txt")
+    return repo
+
+
+def team_in_context(folder):
+    repo = clean(folder)
+    repo.write("settings.yml", "name: x\nDEVELOPMENT_" + "TEAM: " + TEAM + "\n")
+    repo.add("settings.yml")
+    return repo
+
+
+def made_up_team_in_context(folder):
+    repo = clean(folder)
+    repo.write("settings.yml", "DEVELOPMENT_" + "TEAM: EXAMPLETM1\n")
+    repo.add("settings.yml")
+    return repo
+
+
+def registry_team_in_context(folder):
+    repo = clean(folder)
+    repo.write("Resources/Registry/agents.json", '{"agents":[{"match":[{"teamId":"' + TEAM + '"}]}]}\n')
+    repo.write("docs.md", "the publisher's team-id: " + TEAM + "\n")
+    repo.add("Resources", "docs.md")
+    return repo
+
+
+def made_up_fixture_team_outside_the_folder(folder):
+    repo = clean(folder)
+    repo.write("settings.yml", "DEVELOPMENT_" + "TEAM = " + FIXTURE_TEAM + " expect: team-id\n")
+    repo.add("settings.yml")
+    return repo
+
+
+def other_team_marked_inside_the_folder(folder):
+    repo = clean(folder)
+    repo.write(FIXTURE_DIR + "/more.txt", "DEVELOPMENT_" + "TEAM = " + TEAM + " expect: team-id\n")
+    repo.add(FIXTURE_DIR)
+    return repo
+
+
+def local_team_in_file(folder):
+    repo = clean(folder)
+    repo.write(LOCAL, "// mine\n" + LOCAL_KEY + " = " + TEAM + "\n")
+    repo.write("notes.md", "one\ntwo\nthree " + TEAM + " four\n")
+    repo.add("notes.md")
+    return repo
+
+
+def local_team_in_registry_file(folder):
+    repo = clean(folder)
+    repo.write(LOCAL, LOCAL_KEY + " = " + TEAM + "\n")
+    repo.write("Resources/Registry/agents.json", '{"agents":[{"match":[{"teamId":"' + TEAM + '"}]}]}\n')
+    repo.add("Resources")
+    return repo
+
+
+def local_team_through_a_link(folder):
+    repo = local_team_in_file(folder)
+    # The settings are kept in an untracked place of their own, and the local file is a link to it.
+    os.remove(os.path.join(folder, LOCAL))
+    repo.write("kept/settings.txt", LOCAL_KEY + " = " + TEAM + "\n")
+    os.symlink(os.path.join(folder, "kept", "settings.txt"), os.path.join(folder, LOCAL))
+    return repo
+
+
+def local_team_in_commit_message(folder):
+    repo = clean(folder)
+    repo.write(LOCAL, LOCAL_KEY + " = " + TEAM + "\n")
+    repo.write("other.md", "another file\n")
+    repo.add("other.md")
+    repo.commit("A change\n\nIt was signed with " + TEAM + " on my Mac.")
+    return repo
+
+
+def local_file_without_a_team(folder):
+    repo = clean(folder)
+    repo.write(LOCAL, LOCAL_KEY + " = <your Team ID>\n")
+    return repo
+
+
+def local_team_not_in_any_file(folder):
+    repo = clean(folder)
+    repo.write(LOCAL, LOCAL_KEY + " = " + TEAM + "\n")
+    return repo
+
+
+def staged_problem(folder):
+    repo = clean(folder)
+    repo.write("settings.yml", "DEVELOPMENT_" + "TEAM = " + TEAM + "\n")
+    repo.add("settings.yml")
+    return repo
+
+
+def unstaged_problem(folder):
+    repo = clean(folder)
+    repo.write("settings.yml", "DEVELOPMENT_" + "TEAM = " + TEAM + "\n")
+    return repo
+
+
+def staged_local_team(folder):
+    repo = clean(folder)
+    repo.write(LOCAL, LOCAL_KEY + " = " + TEAM + "\n")
+    repo.write("notes.md", "my team is " + TEAM + "\n")
+    repo.add("notes.md")
+    return repo
+
+
+def main():
+    case("a clean repository passes", clean_repo, 0, ["none found"])
+    case("a missing ignore rule fails", missing_ignore, 1, ["ignore-rule", LOCAL])
+    case("an ignore rule that swallows the example fails", ignores_the_example, 1, ["ignore-rule", EXAMPLE])
+    case("a tracked local file fails twice, by rule and by name", tracked_local_file, 1, ["ignore-rule", "file-name"])
+    case("a tracked profile by its name fails", tracked_profile_name, 1, ["Some.mobileprovision", "file-name"])
+    case("a profile under another name fails by its content", profile_under_another_name, 1,
+         ["notes.txt:3: profile-content"])
+    case("a Team ID after DEVELOPMENT_TEAM fails, with its line", team_in_context, 1, ["settings.yml:2: team-id"])
+    case("a made-up EXAMPLE team in the same place passes", made_up_team_in_context, 0, ["none found"])
+    case("a publisher's team that the registry lists passes", registry_team_in_context, 0, ["none found"])
+    case("the made-up fixture team on a marked line fails outside the fixture folder",
+         made_up_fixture_team_outside_the_folder, 1, ["settings.yml:1: team-id"])
+    case("another team on a marked line fails inside the fixture folder", other_team_marked_inside_the_folder, 1,
+         ["more.txt:1: team-id"])
+    case("the local team in a file fails, with its line and not its value", local_team_in_file, 1,
+         ["notes.md:3: local-team"])
+    case("the local team fails even in the registry file", local_team_in_registry_file, 1,
+         ["agents.json:1: local-team"])
+    case("the local team is found when the local file is a link", local_team_through_a_link, 1,
+         ["notes.md:3: local-team"])
+    case("the local team in a commit message fails", local_team_in_commit_message, 1,
+         ["local-team", "message line 3"])
+    case("a local file with no Team ID is noted and passes", local_file_without_a_team, 0, ["sets no Team ID"])
+    case("a local file whose team is nowhere else passes", local_team_not_in_any_file, 0, ["none found"])
+    case("--staged finds a staged problem", staged_problem, 1, ["settings.yml:1: team-id"], args=["--staged"])
+    case("--staged ignores a file that is not staged", unstaged_problem, 0, ["(staged)"], args=["--staged"])
+    case("--staged finds the local team in a staged file", staged_local_team, 1, ["notes.md:1: local-team"],
+         args=["--staged"])
+
+    if failures:
+        print("\n{} case(s) failed.".format(len(failures)))
+        return 1
+    print("\nAll cases passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
