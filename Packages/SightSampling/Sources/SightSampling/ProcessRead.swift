@@ -35,9 +35,9 @@ import SightCore
 /// process of the same account with the same parent pid goes unseen: the read gives the old key, alive, and a new
 /// short name as if it ran another program (its path and folder not reported); the next list reads the new key, and
 /// the old process ends there. In a list the span between a process's two records is most of a scan, not one read,
-/// since every first record is read before any second (a review measured a median of 7.7 ms and at most 10.1 ms), and
-/// the kernel hands out pids in turn, so the pid would have to come round, some 99,900 new processes, within it
-/// (**Verify**).
+/// since every first record is read before any second: about 10 ms, longer under load (reviews measured medians of
+/// 7.7 and 8.5 ms, and longest spans of 10.1 and 12.4 ms), and the kernel hands out pids in turn, so the pid would
+/// have to come round, some 99,900 new processes, within it (**Verify**).
 package struct ProcessRead<Calls: ProcessCalls>: Sendable {
     let calls: Calls
 
