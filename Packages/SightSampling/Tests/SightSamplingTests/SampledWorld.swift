@@ -15,6 +15,12 @@ struct SampledWorld {
     var scheduler = LookScheduler()
     var state: SamplingState
     var plain: PlainSampler
+    /// The schedule's rule written plainly, fed the same log, to judge each look's lateness on its own.
+    var plainSchedule = PlainSchedule()
+    /// What each seam asked for last, combined here without the scheduler.
+    var connectionAttention = Attention.background
+    var processAttention = Attention.background
+    var overranLast = false
     var processAudit = ProcessStreamAudit(capabilities: .sampling, personUserID: Fixture.person)
     var connectionAudit = ConnectionStreamAudit(capabilities: .sampling)
     let streamTime = StreamTime(base: Fixture.start, origin: .zero)
@@ -71,16 +77,16 @@ struct SampledWorld {
     }
 
     mutating func lookOnce() {
-        changeAttention()
-        guard let due = scheduler.nextDue() else { return }
-        var wake = due.milliseconds
-        if random.chance(sleeps) {
-            wake += 2000 + Int64(random.below(120_000))
-        } else {
-            wake += Int64(random.below(150))
+        // Right after the look before, which may have overrun.
+        changeAttention(at: mac.now, place: overranLast ? "right after an overrun" : "right after a look")
+        switchOffNowAndThen()
+        guard let began = awaitLook() else { return }
+        mac.advance(to: began, busy: true)
+        let start = scheduler.beginLook(at: .milliseconds(began))
+        let plainReason = plainSchedule.begin(at: began)
+        if GapRules.reason(for: start.causes) != plainReason {
+            mismatches.append("seed \(seed), look \(looks): the schedule's cause differs from the plain rule")
         }
-        mac.advance(to: wake, busy: true)
-        let start = scheduler.beginLook(at: .milliseconds(wake))
         note(start)
         let (found, exiting) = read()
         let moment = streamTime.moment(afterElapsed: start.elapsed)
@@ -88,7 +94,7 @@ struct SampledWorld {
         // Now and then a subscriber joins between two looks: its opening, then this look's events.
         let opening = random.chance(15) ? (state.processOpening(), state.connectionOpening()) : nil
         let outcome = state.look(at: moment, causes: start.causes, found: found)
-        let expected = plain.look(at: moment, causes: start.causes, found: found, table: tableBefore)
+        let expected = plain.look(at: moment, causes: Self.causes(plainReason), found: found, table: tableBefore)
         compare(outcome, expected)
         check(outcome, at: moment)
         if let opening {
@@ -98,29 +104,77 @@ struct SampledWorld {
         let duration = random.chance(overruns)
             ? start.interval.milliseconds * Int64(2 + random.below(2))
             : Int64(5 + random.below(60))
-        scheduler.endLook(at: .milliseconds(wake + duration))
+        // Attention may change while the look runs, an overrun included.
+        if random.chance(attentionChanges) {
+            changeAttention(at: began + Int64(random.below(Int(duration))), place: "during a look")
+        }
+        scheduler.endLook(at: .milliseconds(began + duration))
+        overranLast = duration > start.interval.milliseconds
+        plainSchedule.end(at: began + duration)
         for process in exiting {
             mac.exit(process)
         }
-        mac.now = wake + duration
+        mac.now = began + duration
         looks += 1
     }
 
-    mutating func changeAttention() {
-        if random.chance(attentionChanges) {
-            let attention = Attention(isWatched: random.chance(50), focus: [])
-            if random.chance(50) {
-                scheduler.setConnectionAttention(attention, at: .milliseconds(mac.now))
-            } else {
-                scheduler.setProcessAttention(attention, at: .milliseconds(mac.now))
+    /// When the next look begins: at its slot, give or take, or after a sleep; attention may change on the way.
+    mutating func awaitLook() -> Int64? {
+        guard let due = scheduler.nextDue() else { return nil }
+        var began: Int64
+        if random.chance(sleeps) {
+            // Asleep past the slot; on waking, attention may change at once, and the look follows.
+            let wake = due.milliseconds + 2000 + Int64(random.below(120_000))
+            mac.advance(to: wake, busy: true)
+            changeAttention(at: wake, place: "on waking")
+            began = max(wake + 1, scheduler.nextDue()?.milliseconds ?? wake)
+        } else {
+            // Awake: attention may change while the look is awaited, and the look comes at its slot.
+            began = due.milliseconds
+            if random.chance(attentionChanges) {
+                let change = mac.now + Int64(random.below(Int(max(1, due.milliseconds - mac.now + 1))))
+                mac.advance(to: change, busy: true)
+                changeAttention(at: change, place: "while the look is awaited")
+                began = max(change, scheduler.nextDue()?.milliseconds ?? change)
             }
+            began += Int64(random.below(150))
         }
-        if random.chance(2) {
-            scheduler.switchOff()
-            mac.advance(to: mac.now + 3000 + Int64(random.below(60000)), busy: false)
-            scheduler.switchOn(at: .milliseconds(mac.now))
-            cases.insert("switched off and on")
+        return began
+    }
+
+    /// The causes a plain reason stands for.
+    static func causes(_ reason: GapReason?) -> SpanCauses {
+        switch reason {
+        case .switchedOff: .switchedOff
+        case .fellBehind: .overran
+        case .notRunning: .wokeLate
+        default: []
         }
+    }
+
+    /// Now and then one of the seams asks for something else at `time`.
+    mutating func changeAttention(at time: Int64, place: String) {
+        guard random.chance(attentionChanges) else { return }
+        let attention = Attention(isWatched: random.chance(50), focus: random.chance(30) ? [Fixture.key(9)] : [])
+        if random.chance(50) {
+            connectionAttention = attention
+            scheduler.setConnectionAttention(attention, at: .milliseconds(time))
+        } else {
+            processAttention = attention
+            scheduler.setProcessAttention(attention, at: .milliseconds(time))
+        }
+        let interval = (connectionAttention.isWatched || processAttention.isWatched) ? 1000 : 5000
+        plainSchedule.changed(at: time, interval: Int64(interval))
+        cases.insert("attention changed \(place)")
+    }
+
+    mutating func switchOffNowAndThen() {
+        guard random.chance(2) else { return }
+        scheduler.switchOff()
+        mac.advance(to: mac.now + 3000 + Int64(random.below(60000)), busy: false)
+        scheduler.switchOn(at: .milliseconds(mac.now))
+        plainSchedule.switchedOn(at: mac.now)
+        cases.insert("switched off and on")
     }
 
     mutating func note(_ start: LookStart) {

@@ -25,7 +25,7 @@ struct SamplingPropertyTests {
 
     @Test func `every look equals the plain rules: events, counts and what is held`() {
         let mismatches = Self.worlds.flatMap(\.mismatches)
-        #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
+        #expect(mismatches.isEmpty, "\(mismatches.count): \(mismatches.prefix(5))")
     }
 
     @Test func `no fact appears that the world did not hold`() {
@@ -47,7 +47,8 @@ struct SamplingPropertyTests {
             "admitted after waiting", "wall clock set back", "wall clock set forward", "process list failed",
             "woke late", "switched off and on", "socket shared after a fork", "inbound connection reported",
             "gap: fellBehind", "gap: notRunning", "gap: sourceFailed", "gap: switchedOff",
-            "a subscriber joined between looks",
+            "a subscriber joined between looks", "attention changed on waking", "attention changed during a look",
+            "attention changed right after an overrun", "attention changed while the look is awaited",
         ]
         for name in needed {
             #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")
