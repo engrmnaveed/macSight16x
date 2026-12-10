@@ -131,7 +131,7 @@ Every value above is made up. A real entry's identifiers come from a real instal
 | `surface` | `cli`, `desktop`, `ide`, `browser` or `service` |
 | `sessionRoot` | Whether a process the entry recognizes starts a session. An agent's helper can be an entry that does not |
 | `match` | 1 to 8 rules, each with its `kind` (below) |
-| `modelHosts` | 0 to 16 plain lower-case host names of at least two labels: no wildcard, port, address or final dot. M2-09 decides how they meet `destinations.json` |
+| `modelHosts` | 0 to 16 plain lower-case host names of at least two labels: no wildcard, port or final dot, and a last label that does not start with a digit, which keeps out the forms of an IPv4 address that a URL parser reads (`127.0.0.1`, `api.0x7f`). That does not make every host a name for sure: `localhost.localdomain`, or a name that resolves to a local address, still reads. M2-09 decides how they meet `destinations.json`, and what else to refuse |
 | `defaultScope` | `coding-agent`, `model-only` or `assistant-bot` (policy-engine §3). A data file cannot start an agent on `Trusted`, which reaches everything, or on `Custom`, which is the person's |
 
 There is no `config` field: a data file that tells the app which files to open gets a review of its own (ACT-6). Every field is required, and a field the schema does not define is refused, so a new field means a new schema number; the update host serves one file per schema (M6).

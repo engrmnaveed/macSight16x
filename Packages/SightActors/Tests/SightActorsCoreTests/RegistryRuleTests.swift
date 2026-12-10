@@ -84,6 +84,9 @@ struct RegistryModelHostTests {
         "api.agent.example:443", "-api.agent.example", "api-.agent.example", "api_x.agent.example",
         "\u{0430}pi.agent.example", "api..agent.example", "", "https://api.agent.example",
         String(repeating: "a", count: 64) + ".example",
+        // A last label that starts with a digit: URL parsers read some of these as the last part of an address.
+        "api.0x7f", "1.2.3.0x4", "api.agent.0x", "api.agent.0xff", "api.agent.1", "agent.1abc", "a.9", "127.0.0.01",
+        "agent.example.0x7f000001", "agent.0x7f.1", "agent.4294967295",
     ])
     func `a model host that is not a plain lower-case host name is refused`(_ host: String) {
         #expect(File.refusal(File.file(agents: [File.entry(modelHosts: [.string(host)])])) == .badHost)
@@ -93,7 +96,9 @@ struct RegistryModelHostTests {
         "api.agent.example",
         "a.b",
         "eu-1.api.agent.example",
-        String(repeating: "a", count: 63) + ".example"
+        String(repeating: "a", count: 63) + ".example",
+        // A label that starts with a digit is fine anywhere but last, and a last label may end in a digit.
+        "1.agent.example", "0x7f.agent.example", "127.0.agent.example", "api.agent.x1", "a.b1", "agent.xn--p1ai",
     ])
     func `a plain lower-case host name reads`(_ host: String) {
         #expect(File.refusal(File.file(agents: [File.entry(modelHosts: [.string(host)])])) == nil)
