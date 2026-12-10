@@ -212,7 +212,7 @@ To rewrite before it starts, for the first tier (spike S7 §8): it still names `
 
 **M2-08 Name sources.** Flow host name, DNS answer parser, TLS ClientHello parser, with the source recorded. A seeded random test for each parser, in place of a fuzz target (`../decisions.md` #54).
 Refs: NET-5, NET-7. Done when: each parser's seeded random test passes in every test run, and one long run of ten million inputs a parser is recorded in `../engineering/name-sources.md`; hidden names are labeled as such.
-State (#53, #61): the parsers are merged. The second part, how a connection gets its name and why one is hidden, is planned in six pull requests; binding a looked-up name to its address waits for spike S1.
+State (#53, #61): the parsers are merged. The second part, how a connection gets its name and why one is hidden, is planned in six pull requests, and the first is merged: the ClientHello parser says how many more bytes it needs at least (`../engineering/name-sources.md`). Binding a looked-up name to its address waits for spike S1.
 
 **M2-09 Destination knowledge base.** `destinations.json` schema, registrable-domain logic with a bundled public suffix list, first version covering the categories in the copy guide with at least 300 common services.
 Refs: NET-2. Done when: every real host in the sample data resolves as specified through the shipped file, the invented ones through a fixture file, and "Your own service" through the person's own label (M2-22); unknowns return "not recognized" without error.
