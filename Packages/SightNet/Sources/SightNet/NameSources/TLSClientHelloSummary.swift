@@ -2,18 +2,24 @@
 
 import SightCore
 
-/// What Sight takes from a TLS ClientHello, and nothing else.
+/// What Sight takes from a TLS ClientHello, and nothing else: what is on the wire, not a conclusion about it.
+///
+/// When the hello carries an Encrypted Client Hello extension, the server name on the wire is either the real
+/// destination (the client only signals that it supports ECH, RFC 9849 §6.2) or a public cover name (a real
+/// encrypted hello, §6.1). The two cannot be told apart from the hello alone, by design (§10.10.4). Whoever names
+/// the flow decides what to say from the connection's own name and the DNS answers seen; where it cannot tell, the
+/// words say the name "may" be hidden.
 ///
 /// The random, the session id, the cipher suites, key shares, cookies and every other extension's bytes are read
 /// past and never kept.
 public struct TLSClientHelloSummary: Sendable, Codable, Hashable {
-    /// The server name the program sent, if it sent one that follows the name rule.
-    public var serverName: TLSServerName?
+    /// The server name as it is on the wire, if the program sent one that follows the name rule. Untrusted.
+    public var serverName: ObservedString?
 
     /// Whether the program sent a server name that breaks the name rule, so none is given.
     public var hasUnusableServerName: Bool
 
-    /// Whether the hello carries an Encrypted Client Hello extension (RFC 9849).
+    /// Whether the hello carries an Encrypted Client Hello extension (RFC 9849), real or GREASE.
     public var offersEncryptedClientHello: Bool
 
     /// The ALPN protocol names offered that are printable ASCII without spaces, at most
@@ -28,7 +34,7 @@ public struct TLSClientHelloSummary: Sendable, Codable, Hashable {
 
     /// Makes a summary from its parts.
     public init(
-        serverName: TLSServerName?,
+        serverName: ObservedString?,
         hasUnusableServerName: Bool,
         offersEncryptedClientHello: Bool,
         applicationProtocols: [ObservedString],
