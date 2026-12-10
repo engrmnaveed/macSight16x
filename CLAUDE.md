@@ -66,7 +66,7 @@ Run `Scripts/check` before every pull request. If Xcode is not the selected tool
 
 - One ticket at a time per agent, in backlog order unless the lead agent or the owner says otherwise. Name the ticket in commits: `M1-02: CPU source`.
 - `main` is protected. Work on a branch, sign off every commit (`git commit -s`), and open a pull request. Only the lead merges.
-- There is no Apple developer account yet. Everything must build, test and run with no team, no profile and no Apple-granted entitlement (`docs/decisions.md` #4).
+- The Apple developer account exists, but nothing in the repository depends on it. Everything must still build, test and run with no team, no profile and no Apple-granted entitlement (`docs/decisions.md` #4). Signing is local and opt-in: the Team ID, certificates and profiles never enter the repository.
 - Use plan mode first for anything touching the network filter, the policy evaluator, XPC interfaces or the database schema.
 - Tests arrive with the code. Model packages are written test-first.
 - UI tickets name their artboards. Rebuild them natively in SwiftUI or AppKit from the Claude Design frames and notes. Never port HTML or CSS.
