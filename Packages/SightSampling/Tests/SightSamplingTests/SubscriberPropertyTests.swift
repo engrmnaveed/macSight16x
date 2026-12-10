@@ -4,7 +4,7 @@ import Foundation
 import SightActorsCore
 import SightCore
 import SightNet
-import SightSampling
+@testable import SightSampling
 import Testing
 
 /// A made-up Mac of the person's processes, forking, running other programs, exiting and opening and closing
@@ -164,6 +164,16 @@ struct SubscriberWorld {
            reader.processes.held != Set(driver.core.state.runningProcesses.map(\.key))
         {
             problems.append("seed \(seed), look \(look): a drained subscriber's processes differ from the provider's")
+        }
+        // The buffer itself counts no more than the subscriber holds: what it keeps for a subscriber stays bounded.
+        for (id, held) in [(reader.connections.id, reader.connections.held.count), (
+            reader.processes.id,
+            reader
+                .processes.held.count
+        )]
+            where !driver.core.hasEvent(for: id) && driver.core.heldRecords(for: id) != held
+        {
+            problems.append("seed \(seed), look \(look): a buffer counts other records held than its subscriber holds")
         }
     }
 }

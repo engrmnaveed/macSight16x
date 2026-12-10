@@ -290,6 +290,11 @@ public extension SamplingCore {
         return event
     }
 
+    /// How many records subscriber `id`'s buffer counts it as holding open.
+    internal func heldRecords(for id: UInt64) -> Int {
+        connectionBuffers[id]?.heldCount ?? processBuffers[id]?.heldCount ?? 0
+    }
+
     /// How many events wait for subscriber `id`.
     func pendingEvents(for id: UInt64) -> Int {
         connectionBuffers[id]?.pendingCount ?? processBuffers[id]?.pendingCount ?? 0

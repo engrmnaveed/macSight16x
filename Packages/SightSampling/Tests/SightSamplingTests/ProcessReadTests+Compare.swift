@@ -136,6 +136,25 @@ struct ProcessCompareTests {
         #expect(try read.scan(comparedWith: second.baseline).get().readWhole == 0)
     }
 
+    @Test func `a process a comparison read whole in part is read whole again at the next one`() throws {
+        let calls = ScriptedProcessCalls(Self.script())
+        let read = ProcessRead(calls: calls, personUserID: Fixture.person)
+        let first = try read.scan(comparedWith: nil).get()
+        // The daemon runs another program, whose path cannot be read at first.
+        calls.change { script in
+            script.records[50] = [Kernel.record(Self.daemon, owner: Fixture.other, name: "example-other")]
+            script.paths[50] = .failure(.notSupported)
+        }
+        let changed = try read.scan(comparedWith: first.baseline).get()
+        #expect(changed.readWhole == 1)
+        #expect((try? Self.facts(changed)[50]?.get())?.executablePath == .unknown(.notReported))
+        calls.change { $0.paths[50] = Kernel.bytes("/opt/example/bin/example-other") }
+        let next = try read.scan(comparedWith: changed.baseline).get()
+        #expect(next.readWhole == 1)
+        #expect((try? Self.facts(next)[50]?.get())?.executablePath
+            == .known(ObservedString("/opt/example/bin/example-other")))
+    }
+
     @Test func `a comparison holds the list to the same rule: no reader's process, no list`() throws {
         let calls = ScriptedProcessCalls(Self.script())
         let read = ProcessRead(calls: calls, personUserID: Fixture.person)
