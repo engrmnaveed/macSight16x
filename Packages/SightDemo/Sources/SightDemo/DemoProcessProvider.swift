@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightActorsCore
+import SightCore
 
 /// Processes from the sample day, reported as a provider reports what it sees, on a clock the caller moves.
 ///
@@ -30,4 +31,7 @@ public struct DemoProcessProvider: ProcessProvider {
             clock: clock
         )
     }
+
+    /// Ignored: the demo reports every process as it happens.
+    public func setAttention(_: Attention) async {}
 }

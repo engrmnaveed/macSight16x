@@ -4,14 +4,17 @@ import Foundation
 import SightCore
 
 /// One thing a process provider reports.
+///
+/// The record in `appeared` and `changed` is running: its `exit` is `nil`. The record in `exited` is final: its
+/// `exit` is set. A record that does not match its event does not decode.
 public enum ProcessEvent: Sendable, Equatable {
     /// A process the provider had not reported before: one it found running, or one it saw start.
     case appeared(ObservedProcess)
-    /// A process it reported before, with what it knows now. A process that replaces its program keeps its
-    /// key and is reported this way.
+    /// A process it reported before, with a fact that has changed. A process that replaces its program keeps its
+    /// key and is reported this way. Never sent only to say it is still running.
     case changed(ObservedProcess)
-    /// A process that is gone, and how the provider learned it.
-    case exited(ProcessKey, ProcessExit)
+    /// A process that is gone: its final record, with its exit and its last sighting.
+    case exited(ObservedProcess)
     /// The provider could not observe for a while. Processes may have been missed between the gap's two
     /// times. Stored and shown as a gap, never as silence.
     case gap(ObservationGap)
@@ -28,8 +31,6 @@ extension ProcessEvent: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind
         case process
-        case key
-        case exit
         case gap
     }
 
@@ -38,14 +39,11 @@ extension ProcessEvent: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(Kind.self, forKey: .kind) {
         case .appeared:
-            self = try .appeared(container.decode(ObservedProcess.self, forKey: .process))
+            self = try .appeared(Self.record(in: container, isFinal: false))
         case .changed:
-            self = try .changed(container.decode(ObservedProcess.self, forKey: .process))
+            self = try .changed(Self.record(in: container, isFinal: false))
         case .exited:
-            self = try .exited(
-                container.decode(ProcessKey.self, forKey: .key),
-                container.decode(ProcessExit.self, forKey: .exit)
-            )
+            self = try .exited(Self.record(in: container, isFinal: true))
         case .gap:
             self = try .gap(container.decode(ObservationGap.self, forKey: .gap))
         }
@@ -61,13 +59,30 @@ extension ProcessEvent: Codable {
         case let .changed(process):
             try container.encode(Kind.changed, forKey: .kind)
             try container.encode(process, forKey: .process)
-        case let .exited(key, exit):
+        case let .exited(process):
             try container.encode(Kind.exited, forKey: .kind)
-            try container.encode(key, forKey: .key)
-            try container.encode(exit, forKey: .exit)
+            try container.encode(process, forKey: .process)
         case let .gap(gap):
             try container.encode(Kind.gap, forKey: .kind)
             try container.encode(gap, forKey: .gap)
         }
+    }
+
+    /// The record of an event, which has an exit exactly when the event is an exit.
+    private static func record(
+        in container: KeyedDecodingContainer<CodingKeys>,
+        isFinal: Bool
+    ) throws -> ObservedProcess {
+        let process = try container.decode(ObservedProcess.self, forKey: .process)
+        guard (process.exit != nil) == isFinal else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .process,
+                in: container,
+                debugDescription: isFinal
+                    ? "The record of an exit event has an exit."
+                    : "The record of an appeared or changed event has no exit."
+            )
+        }
+        return process
     }
 }

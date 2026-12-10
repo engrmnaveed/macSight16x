@@ -65,7 +65,10 @@ struct DemoConnectionProviderTests {
         let events = await Self.wholeDay()
         let times = events.map(\.time)
         #expect(times == times.sorted())
-        #expect(events.count > Day.scenario.connections.count * 2)
+        // Each connection appears, then is reported once more: at its end, with its final record and counts, or
+        // when its counts arrive while it is still open at "now". No update comes before an end.
+        #expect(events.count == Day.scenario.connections.count * 2)
+        #expect(events.contains { $0.isUpdated })
     }
 
     @Test func `replaying the day leads to the connections as they stand now`() async throws {
@@ -78,10 +81,9 @@ struct DemoConnectionProviderTests {
             case let .updated(connection):
                 #expect(state[connection.id] != nil)
                 state[connection.id] = connection
-            case let .ended(id, end):
-                var connection = try #require(state[id])
-                connection.end = end
-                state[id] = connection
+            case let .ended(connection):
+                #expect(state[connection.id]?.end == nil)
+                state[connection.id] = connection
             case .gap:
                 Issue.record("The sample day has no gaps")
             }
@@ -91,8 +93,44 @@ struct DemoConnectionProviderTests {
             #expect(replayed.bytes == expected.bytes)
             #expect(replayed.end == expected.end)
             #expect(replayed.firstSeen == expected.firstSeen)
+            if expected.end != nil {
+                // The end carries the final record, its last sighting and counts included.
+                #expect(replayed == expected)
+            }
         }
         #expect(state.count == Day.scenario.connections.count)
+    }
+
+    @Test func `every stream keeps the stream contract, wherever it starts`() async {
+        #expect(await ConnectionStreamAudit.violations(in: Self.wholeDay(), capabilities: .demo).isEmpty)
+
+        for start in [Day.at(9, 0), Day.at(9, 40, 7), Day.now] {
+            let clock = DemoClock(start: start)
+            let stream = DemoConnectionProvider(scenario: Day.scenario, clock: clock).events()
+            clock.advance(to: Day.now)
+            clock.finish()
+            let events = await collect(stream)
+            #expect(!events.isEmpty)
+            #expect(ConnectionStreamAudit.violations(in: events, capabilities: .demo).isEmpty)
+        }
+    }
+
+    @Test func `a stream that starts late reports each open connection with its first sighting`() async throws {
+        let clock = DemoClock(start: Day.at(9, 31, 20))
+        let stream = DemoConnectionProvider(scenario: Day.scenario, clock: clock).events()
+        clock.finish()
+        let opening = await collect(stream).compactMap(\.record)
+        #expect(opening.contains { $0.firstSeen < Day.at(9, 31, 20) })
+        for record in opening {
+            let final = try #require(Day.scenario.connections.first { $0.id == record.id })
+            #expect(record.firstSeen == final.firstSeen)
+            #expect(record.firstSeen <= Day.at(9, 31, 20))
+            #expect(record.lastSeen == Day.at(9, 31, 20))
+        }
+    }
+
+    @Test func `the whole day fits in one subscriber's buffer, so demo mode never falls behind`() async {
+        #expect(await Self.wholeDay().count <= ProviderStream.bufferLimit)
     }
 
     @Test func `every record agrees with the demo capabilities`() async {
@@ -108,8 +146,8 @@ struct DemoConnectionProviderTests {
             #expect(record.source == .demo)
         }
         for event in await Self.wholeDay() {
-            if case let .ended(_, end) = event {
-                #expect(end.isExact)
+            if case let .ended(connection) = event {
+                #expect(connection.end?.isExact == true)
             }
         }
     }

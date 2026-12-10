@@ -25,7 +25,7 @@ struct ProcessLife: Sendable, Equatable {
     var changes: [Timed<ProcessEvent>] {
         var changes = [Timed(time: final.firstSeen, event: ProcessEvent.appeared(record(at: final.firstSeen)))]
         if let exit = final.exit {
-            changes.append(Timed(time: exit.time, event: .exited(final.key, exit)))
+            changes.append(Timed(time: exit.time, event: .exited(final)))
         }
         return changes
     }

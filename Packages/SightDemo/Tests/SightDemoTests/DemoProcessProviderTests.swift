@@ -16,8 +16,13 @@ struct DemoProcessProviderTests {
         return await collect(stream)
     }
 
-    @Test func `reports the demo capabilities`() async {
+    @Test func `reports the demo capabilities, and takes attention without changing them`() async {
         let provider = DemoProcessProvider(scenario: Day.scenario, clock: DemoClock(start: Day.now))
+        #expect(await provider.capabilities() == .demo)
+
+        let focus = Set(Day.scenario.processes.prefix(1).map(\.key))
+        #expect(!focus.isEmpty)
+        await provider.setAttention(Attention(isWatched: true, focus: focus))
         #expect(await provider.capabilities() == .demo)
     }
 
@@ -42,10 +47,12 @@ struct DemoProcessProviderTests {
                 #expect(running.insert(process.key).inserted)
             case .changed:
                 Issue.record("No sample process changes its program")
-            case let .exited(key, exit):
-                #expect(running.remove(key) != nil)
-                exited.insert(key)
-                #expect(exit.isExact)
+            case let .exited(process):
+                #expect(running.remove(process.key) != nil)
+                exited.insert(process.key)
+                #expect(process.exit?.isExact == true)
+                // The exit carries the final record.
+                #expect(Day.scenario.processes.contains(process))
             case .gap:
                 Issue.record("The sample day has no gaps")
             }
@@ -69,6 +76,26 @@ struct DemoProcessProviderTests {
             #expect(record.source == .demo)
         }
         #expect(records.contains { !Day.whetherOwnedByPerson($0) })
+    }
+
+    @Test func `every stream keeps the stream contract, wherever it starts`() async {
+        let person = DemoScenario.personUserID
+        let day = await Self.wholeDay()
+        #expect(ProcessStreamAudit.violations(in: day, capabilities: .demo, personUserID: person).isEmpty)
+
+        for start in [Day.at(9, 26, 3), Day.at(9, 40, 7), Day.now] {
+            let clock = DemoClock(start: start)
+            let stream = DemoProcessProvider(scenario: Day.scenario, clock: clock).events()
+            clock.advance(to: Day.now)
+            clock.finish()
+            let events = await collect(stream)
+            #expect(!events.isEmpty)
+            #expect(ProcessStreamAudit.violations(in: events, capabilities: .demo, personUserID: person).isEmpty)
+        }
+    }
+
+    @Test func `the whole day fits in one subscriber's buffer, so demo mode never falls behind`() async {
+        #expect(await Self.wholeDay().count <= ProviderStream.bufferLimit)
     }
 
     @Test func `the same now gives the same day`() async {
