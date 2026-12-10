@@ -13,7 +13,7 @@ import SightUI
 ///   highest rate of each of the last 60 minutes, filled from the hour at start (`recordNetworkHour`).
 /// - **Agents**: none until M2.
 ///
-/// A row with no current value is unlit (a lead's ruling on M1-10). A row changes level only past the damping of
+/// A row with no current value is unlit (docs/decisions.md #43). A row changes level only past the damping of
 /// spike S5 §6.2 (`MeterRowDamper`). The quantizer keeps that state from one picture to the next, so one value serves
 /// the meter for as long as it runs.
 public struct MeterQuantizer: Sendable {

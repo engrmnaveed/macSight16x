@@ -156,7 +156,7 @@ For design to look at and object to:
 
 ### 6.3 Menu bar meter (M1-10)
 
-Design-system §3 says how each row of the meter fills, not where its boundaries fall. `MeterQuantizer` in `SightPresentation` uses these, which are **provisional** (a lead's ruling on M1-10), pinned by `MeterBoundariesTests` and asked of design:
+Design-system §3 says how each row of the meter fills, not where its boundaries fall. `MeterQuantizer` in `SightPresentation` uses these, which are **provisional** (`../decisions.md` #43), pinned by `MeterBoundariesTests` and asked of design:
 
 - **CPU.** The ceiling of the share ÷ 25%: 1–25% is one cell, 26–50% two, 51–75% three, 76–100% four. No cells only at 0.
 - **Memory.** One cell below 50% in use and two from 50%, at normal pressure and until pressure is first reported; three at warning and four at critical, whatever the share.
@@ -166,6 +166,6 @@ Design-system §3 says how each row of the meter fills, not where its boundaries
 
 For design to look at and object to:
 
-- **A row with no current value is unlit** (a lead's ruling on M1-10): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no value ("16x Sight, vitals only") and Glance says the row's state in words. Design may want a mark of its own for it.
+- **A row with no current value is unlit** (`../decisions.md` #43): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no value ("16x Sight, vitals only") and Glance says the row's state in words. Design may want a mark of its own for it.
 - **The sample hour at 10:02 shows CPU one cell, memory two, network four**, where A5 draws two network cells. 4.2 MB/s received and 310 KB/s sent is the hour's burst, near its peak of about 5.5 MB/s a minute before: on the scale above that is 3.9, four cells. A5's two cells do not follow from the sample's figures on a scale against the recent peak (`MeterDemoHourTests`).
 - **The inset is snapped to the device pixel grid**: 0 at 1× and 0.5 pt at 2× for the menu bar glyph, where `size-bar-glyph` says 0.5 px (S5 §1, finding 1). The 32 pt header meter keeps its 1 pt inset at both.
