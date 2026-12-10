@@ -15,12 +15,14 @@ import SightCore
 /// The random, the session id, the cipher suites, key shares, cookies and every other extension's bytes are read
 /// past and never kept.
 public struct TLSClientHelloSummary: Sendable, Codable, Hashable {
-    /// The server name as it is on the wire, with ASCII letters lowercased, if the program sent one that follows the
-    /// name rule. A final dot is kept as sent, though RFC 6066 §3 writes host names without one; the layer that
-    /// compares names drops one final dot. Untrusted.
+    /// The server name, with ASCII letters lowercased and one final dot dropped, if the program sent one that followed
+    /// the observed host-name rule (`HostName`) when this summary was made. A consumer makes a `HostName` from it,
+    /// which checks it again, so a summary that was decoded or crossed a process boundary is checked where it is used.
+    /// Untrusted.
     public var serverName: ObservedString?
 
-    /// Whether the program sent a server name that breaks the name rule, so none is given.
+    /// Whether the program sent a server name that breaks the host-name rule, so none is given: a byte the rule does
+    /// not allow, an empty label, past its lengths, or a last label that starts with a digit, as an address does.
     public var hasUnusableServerName: Bool
 
     /// Whether the hello carries an Encrypted Client Hello extension (RFC 9849), real or GREASE.

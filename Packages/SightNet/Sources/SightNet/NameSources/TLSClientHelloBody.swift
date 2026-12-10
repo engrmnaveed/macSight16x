@@ -60,7 +60,7 @@ struct TLSHelloExtensions {
     static let outerHello = 0
 
     private var seen: Set<Int> = []
-    private var serverName: [UInt8]?
+    private var serverName: HostName?
     private var hasUnusableServerName = false
     private var protocols: [ObservedString] = []
     private var protocolsNotKept = 0
@@ -105,6 +105,7 @@ struct TLSHelloExtensions {
 
     /// ServerNameList: server_name_list<1..2^16-1> of one ServerName, a host_name and opaque HostName<1..2^16-1>
     /// (RFC 6066 §3). A second entry is malformed rather than ignored, so no two readers can take different names.
+    /// The name is kept only if it follows the observed host-name rule (`HostName`); otherwise it is counted.
     private mutating func readServerName(_ data: Span<UInt8>) throws(TLSStop) {
         let failure = TLSStop.malformed(.serverName)
         var offset = 0
@@ -115,7 +116,7 @@ struct TLSHelloExtensions {
         guard length >= 1 else { throw failure }
         let name = try NameSourceWire.range(length, data, &offset, or: failure)
         guard offset == data.count else { throw failure }
-        serverName = NameSourceText.hostName(data.extracting(name))
+        serverName = HostName(observedBytes: data.extracting(name))
         hasUnusableServerName = serverName == nil
     }
 
@@ -190,7 +191,7 @@ struct TLSHelloExtensions {
     func summary(legacyVersion: Int) -> TLSClientHelloSummary {
         let highest = supportedVersions.map { $0.max() } ?? TLSProtocolVersion(rawValue: UInt16(legacyVersion))
         return TLSClientHelloSummary(
-            serverName: serverName.map { ObservedString(NameSourceWire.text($0)) },
+            serverName: serverName.map { ObservedString($0.untrusted) },
             hasUnusableServerName: hasUnusableServerName,
             offersEncryptedClientHello: hasEncryptedHello,
             applicationProtocols: protocols,

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// Why reading a DNS message stopped before it gave an answer.
 enum DNSStop: Error, Equatable {
     case notUsed(DNSUnusedReason)
@@ -16,23 +18,32 @@ struct DNSName: Equatable {
     /// The labels, each after its length byte, lowercased.
     private(set) var labels: [UInt8] = []
 
-    /// Whether the name follows the name rule (`NameSourceText`) and is not the root.
+    /// The byte between labels in a name written as text.
+    static let dot = UInt8(ascii: ".")
+
+    /// Whether the name is usable: no label holds a dot, and the labels joined by dots follow the observed host-name
+    /// rule (`HostName`). The root, with no label, is not usable.
     private(set) var isUsable = true
 
-    /// The name as dotted text without a final dot.
-    var text: String {
+    /// The labels joined by dots, without a final dot.
+    var dotted: [UInt8] {
         var text: [UInt8] = []
         text.reserveCapacity(labels.count)
         var index = 0
         while index < labels.count {
             let size = Int(labels[index])
             if !text.isEmpty {
-                text.append(NameSourceText.dot)
+                text.append(Self.dot)
             }
             text += labels[index + 1 ..< index + 1 + size]
             index += 1 + size
         }
-        return NameSourceWire.text(text)
+        return text
+    }
+
+    /// The name as dotted text without a final dot.
+    var text: String {
+        NameSourceWire.text(dotted)
     }
 
     /// Reads the name that starts at `offset`, following compression pointers (RFC 1035 §4.1.4), and moves
@@ -60,7 +71,11 @@ struct DNSName: Equatable {
                 if walk.jumps == 0 {
                     offset = walk.position + 1
                 }
-                name.isUsable = name.isUsable && !name.labels.isEmpty
+                // A dot inside a label would read as two labels once joined, so a name with one is already unusable.
+                if name.isUsable {
+                    let dotted = name.dotted
+                    name.isUsable = HostName(observedBytes: dotted.span) != nil
+                }
                 return name
             case 0b00:
                 guard walk.limit - walk.position - 1 >= lengthByte else { throw .malformed(walk.failure) }
@@ -76,6 +91,12 @@ struct DNSName: Equatable {
         }
     }
 
+    /// The byte with an ASCII capital made small, and every other byte as it is: DNS compares names without regard
+    /// to ASCII case (RFC 4343).
+    private static func lowercased(_ byte: UInt8) -> UInt8 {
+        (UInt8(ascii: "A") ... UInt8(ascii: "Z")).contains(byte) ? byte | 0x20 : byte
+    }
+
     /// Adds one label, lowercased, checking the name's length on the wire with its final zero byte still to come.
     private mutating func append(_ label: Span<UInt8>) throws(DNSStop) {
         guard labels.count + 1 + label.count + 1 <= NameSourceLimits.nameWireBytes else {
@@ -83,9 +104,9 @@ struct DNSName: Equatable {
         }
         labels.append(UInt8(label.count))
         for index in 0 ..< label.count {
-            let byte = NameSourceText.lowercased(label[index])
-            isUsable = isUsable && NameSourceText.isNameByte(byte)
-            labels.append(byte)
+            let byte = label[index]
+            isUsable = isUsable && byte != Self.dot
+            labels.append(Self.lowercased(byte))
         }
     }
 }

@@ -3,27 +3,10 @@
 import SightCore
 import SightNet
 
-/// The name rule, written again here so the parsers are held to it from outside.
-enum NameRuleReference {
-    static func isUsable(_ text: String, finalDot: Bool) -> Bool {
-        var bytes = Array(text.utf8)
-        if finalDot, bytes.last == UInt8(ascii: ".") {
-            bytes.removeLast()
-        }
-        guard !bytes.isEmpty, bytes.count <= NameSourceLimits.nameTextBytes else { return false }
-        let labels = bytes.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
-        return labels.allSatisfy { label in
-            !label.isEmpty && label.count <= NameSourceLimits.labelBytes && label.allSatisfy(isNameByte)
-        }
-    }
-
-    static func isNameByte(_ byte: UInt8) -> Bool {
-        switch byte {
-        case UInt8(ascii: "a") ... UInt8(ascii: "z"), UInt8(ascii: "0") ... UInt8(ascii: "9"),
-             UInt8(ascii: "-"), UInt8(ascii: "_"): true
-        default: false
-        }
-    }
+/// Whether a name a parser gave follows the one host-name rule (`HostName` in `SightCore`), in the form the rule gives
+/// it: the parsers are held to the rule from outside.
+func followsTheNameRule(_ name: ObservedString) -> Bool {
+    HostName(name).map { $0.untrustedBytes.elementsEqual(name.untrusted.utf8) } ?? false
 }
 
 /// Checks that reading `bytes` inside a larger buffer, as a span of the middle, gives the same answer: the
@@ -101,7 +84,7 @@ enum DNSFuzzInput {
             return "not the same inside a larger buffer"
         }
         guard case let .answer(answer) = reading else { return nil }
-        if !NameRuleReference.isUsable(answer.askedName.untrusted, finalDot: false) {
+        if !followsTheNameRule(answer.askedName) {
             return "the asked name breaks the name rule"
         }
         if answer.addresses.count > NameSourceLimits.dnsAddresses
@@ -253,7 +236,7 @@ enum TLSFuzzInput {
 
     /// What is wrong with a summary, if anything: a name or protocol that should not have left the parser.
     static func problem(with summary: TLSClientHelloSummary) -> String? {
-        if let name = summary.serverName?.untrusted, !NameRuleReference.isUsable(name, finalDot: true) {
+        if let name = summary.serverName, !followsTheNameRule(name) {
             return "the server name breaks the name rule"
         }
         if summary.serverName != nil, summary.hasUnusableServerName {

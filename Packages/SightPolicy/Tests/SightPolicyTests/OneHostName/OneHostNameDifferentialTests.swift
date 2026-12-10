@@ -108,8 +108,12 @@ struct OneHostNameDifferentialTests {
         #expect(problems.isEmpty, "\(problems)")
     }
 
-    @Test func `a server name is given exactly as the old rule gave it`() {
+    /// A server name is given as the old rule gave it, with two changes and no others. B1: a name the old rule gave
+    /// whose last label starts with a digit (`192.0.2.1`) is now unusable, so none is given and the unusable flag is
+    /// set. B2: a name the old rule gave with its final dot is now given without it.
+    @Test func `a server name is given as the old rule gave it, but for B1 and B2`() {
         var problems = Problems()
+        var changed = (addressLike: 0, finalDot: 0)
         for input in Self.inputs where !input.bytes.isEmpty {
             let reading = TLSClientHelloParser.parse(NameWireMessages.hello(serverName: input.bytes).span)
             guard case let .clientHello(summary) = reading else {
@@ -117,30 +121,61 @@ struct OneHostNameDifferentialTests {
                 continue
             }
             let old = FrozenNameSourceText.hostName(input.bytes)
+            var expected = old
+            if let name = old, name.last == FrozenBytes.dot {
+                expected = Array(name.dropLast())
+                changed.finalDot += 1
+            }
+            if let name = expected, Self.lastLabelStartsWithDigit(name) {
+                expected = nil
+                changed.addressLike += 1
+            }
             let given = summary.serverName.map { Array($0.untrusted.utf8) }
-            if given != old || summary.hasUnusableServerName != (old == nil) {
-                problems.add(input, "old \(describe(old)), new \(describe(given)) \(summary.hasUnusableServerName)")
+            if given != expected || summary.hasUnusableServerName != (expected == nil) {
+                problems.add(
+                    input,
+                    "old \(describe(old)), expected \(describe(expected)), new \(describe(given)), unusable flag "
+                        + "\(summary.hasUnusableServerName)"
+                )
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        #expect(changed.addressLike > 1000 && changed.finalDot > 1000, "\(changed)")
     }
 
-    @Test func `an asked name and an alias target are used exactly as the old rule used them`() {
+    /// The DNS answer parser uses names as the old rule did, with two changes and no others. B3: an asked name the
+    /// old rule used whose last label starts with a digit is now unusable, so the answer is not used. B4: an alias
+    /// target the old rule followed whose last label starts with a digit now ends the chain, and it and the owner of
+    /// the record that gives its address are counted as unusable names.
+    @Test func `an asked name and an alias target are used as the old rule used them, but for B3 and B4`() {
         var problems = Problems()
+        var changed = (asked: 0, alias: 0)
         for input in Self.inputs {
             guard let labels = NameWireMessages.labels(input.bytes) else { continue }
+            let addressLike = Self.lastLabelStartsWithDigit(labels.last ?? [])
             let asked = DNSAnswerParser.parse(NameWireMessages.dnsAsking(labels).span)
-            let expectedAsked = Self.oldAsked(labels)
+            let oldAsked = Self.oldAsked(labels, usable: FrozenNameSourceText.isUsableDNSName(labels))
+            var expectedAsked = oldAsked
+            if case .answer = oldAsked, addressLike {
+                expectedAsked = .notUsed(.askedNameUnusable)
+                changed.asked += 1
+            }
             if asked != expectedAsked {
-                problems.add(input, "asked: old \(expectedAsked), new \(asked)")
+                problems.add(input, "asked: old \(oldAsked), expected \(expectedAsked), new \(asked)")
             }
             let alias = DNSAnswerParser.parse(NameWireMessages.dnsAlias(to: labels).span)
-            let expectedAlias = Self.oldAlias(labels)
+            let oldAlias = Self.oldAlias(labels, usable: FrozenNameSourceText.isUsableDNSName(labels))
+            var expectedAlias = oldAlias
+            if case let .answer(answer) = oldAlias, answer.aliasLinks == 1, addressLike {
+                expectedAlias = Self.oldAlias(labels, usable: false)
+                changed.alias += 1
+            }
             if alias != expectedAlias {
-                problems.add(input, "alias: old \(expectedAlias), new \(alias)")
+                problems.add(input, "alias: old \(oldAlias), expected \(expectedAlias), new \(alias)")
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        #expect(changed.asked > 1000 && changed.alias > 1000, "\(changed)")
     }
 
     @Test func `this Mac and the address classes answer as before on every address tried`() {
@@ -183,12 +218,19 @@ struct OneHostNameDifferentialTests {
         }
     }
 
+    /// Whether a name's last label (or a label) starts with a digit: the one rule the parsers did not apply before.
+    static func lastLabelStartsWithDigit(_ name: [UInt8]) -> Bool {
+        let last = name.split(separator: FrozenBytes.dot, omittingEmptySubsequences: false).last ?? []
+        return last.first.map(FrozenBytes.isDigit) ?? false
+    }
+
     // MARK: What the old DNS rule gave
 
-    /// The reading of `NameWireMessages.dnsAsking(labels)` under the old rule.
-    static func oldAsked(_ labels: [[UInt8]]) -> DNSAnswerReading {
+    /// The reading of `NameWireMessages.dnsAsking(labels)` under the old rule, where `usable` is what it said of the
+    /// name.
+    static func oldAsked(_ labels: [[UInt8]], usable: Bool) -> DNSAnswerReading {
         guard NameWireMessages.wire(labels).count <= 255 else { return .malformed(.nameTooLong) }
-        guard FrozenNameSourceText.isUsableDNSName(labels) else { return .notUsed(.askedNameUnusable) }
+        guard usable else { return .notUsed(.askedNameUnusable) }
         return .answer(DNSAnswer(
             askedName: ObservedString(dotted(labels)),
             addresses: [DNSAnswer.Address(address: NameWireMessages.address, timeToLive: 3600)],
@@ -201,10 +243,10 @@ struct OneHostNameDifferentialTests {
         ))
     }
 
-    /// The reading of `NameWireMessages.dnsAlias(to: labels)` under the old rule.
-    static func oldAlias(_ labels: [[UInt8]]) -> DNSAnswerReading {
+    /// The reading of `NameWireMessages.dnsAlias(to: labels)` under the old rule, where `usable` is what it said of
+    /// the target.
+    static func oldAlias(_ labels: [[UInt8]], usable: Bool) -> DNSAnswerReading {
         guard NameWireMessages.wire(labels).count <= 255 else { return .malformed(.nameTooLong) }
-        let usable = FrozenNameSourceText.isUsableDNSName(labels)
         if usable, dotted(labels) == "start.example" {
             return .malformed(.aliasLoop)
         }

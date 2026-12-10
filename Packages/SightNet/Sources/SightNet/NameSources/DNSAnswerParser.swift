@@ -207,7 +207,7 @@ private struct DNSAliasChain {
 
     /// Follows links from the last name reached, at most `NameSourceLimits.dnsAliasLinks`, and gives how many
     /// CNAME records were used. One name may have only one target (RFC 2181 §10.1); the same record twice is one
-    /// link. A target that breaks the name rule ends the chain, and one already in it is a loop.
+    /// link. A target that breaks the host-name rule ends the chain, and one already in it is a loop.
     mutating func follow(_ records: [DNSRecord], limits: inout Set<DNSAnswerLimit>) throws(DNSStop) -> Int {
         var used = 0
         while let current = names.last {
