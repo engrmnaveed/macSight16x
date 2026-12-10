@@ -18,8 +18,11 @@ import SightActorsCore
 ///
 /// The copy in use becomes the newest of its kind if its sequence is higher.
 public enum DataFileChooser {
-    /// The choice for one kind of data file, with the public keys compiled into this build.
-    public static func choose<File: SignedDataFile>(
+    /// The choice for one kind of data file, from a bundled copy that is already paired with a digest, with the public
+    /// keys compiled into this build. Inside this module only: a caller that could pair any bytes with any digest
+    /// could vouch for a bundled copy itself, so outside it the one way in is the overload that takes the compiled
+    /// entry.
+    static func choose<File: SignedDataFile>(
         _ type: File.Type,
         bundled: BundledDataFile,
         refreshed: RefreshedDataFile?,
@@ -31,6 +34,11 @@ public enum DataFileChooser {
     /// The choice for one kind of data file, from the bundled copy's bytes as the app read them and the entry of
     /// `CompiledDigests` for that file, with the public keys compiled into this build. An entry whose digest is not
     /// 64 lower-case hex digits matches no bytes, so no copy is used, as for any other digest that differs.
+    ///
+    /// This is the only way in from outside the module, and that is on purpose. The digest that vouches for the
+    /// bundled copy is the build's own entry in `CompiledDigests`, written in the source and kept in step with the
+    /// file by `Scripts/check`. There is no public way to pair bytes with a digest a caller computed from them, which
+    /// would vouch for any bytes at all, so no caller can pass a copy off as the one the build was made with.
     public static func choose<File: SignedDataFile>(
         _ type: File.Type,
         bundledBytes: [UInt8],
