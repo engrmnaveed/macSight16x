@@ -108,15 +108,19 @@ enum AppleAnchorCheck {
         ))
     }
 
-    /// The statuses `SecCodeCheckValidity` returns when the signature itself fails: there is none, it is damaged,
-    /// or it no longer matches what runs (`<Security/CSCommon.h>`). Any other failure means the check did not run to
-    /// an answer, which is not the same as a bad signature.
+    /// The statuses `SecCodeCheckValidity` returns when the signature itself fails: there is none, it is damaged, or
+    /// the kernel says the running code is not valid (`<Security/CSCommon.h>`). Any other failure means the check did
+    /// not run to an answer, which is not the same as a bad signature.
+    ///
+    /// `errSecCSStaticCodeChanged` is not among them: it comes after the running code was found valid, and says that
+    /// the file at its path no longer matches it, as when an app is updated in place while it runs. The requirement
+    /// is evaluated on that file, so the anchor was not checked.
     static let invalidSignatureStatuses: Set<OSStatus> = [
         errSecCSUnsigned, errSecCSSignatureFailed, errSecCSSignatureUnsupported, errSecCSSignatureInvalid,
         errSecCSBadObjectFormat, errSecCSBadBundleFormat, errSecCSBadDictionaryFormat, errSecCSInfoPlistFailed,
         errSecCSResourcesNotSealed, errSecCSResourcesNotFound, errSecCSResourcesInvalid, errSecCSBadResource,
         errSecCSResourceRulesInvalid, errSecCSResourceDirectoryFailed, errSecCSNoMainExecutable,
-        errSecCSUnsignedNestedCode, errSecCSBadNestedCode, errSecCSStaticCodeChanged, errSecCSGuestInvalid,
+        errSecCSUnsignedNestedCode, errSecCSBadNestedCode, errSecCSGuestInvalid,
     ]
 
     /// The Security framework reports a missing process as `errSecCSNoSuchCode`, or as a system error number plus
