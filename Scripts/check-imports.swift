@@ -18,9 +18,14 @@
 // or its clock (`ProcessInfo`, `FileManager`, `sysctlbyname`, `Date()`, `TimeZone.current` and the like: see
 // `DemoCheck.macReads`).
 //
+// The sampling provider's pass and seams read nothing of the Mac themselves (architecture §16.9): SightSampling's own
+// code, with its comments taken out, imports no module but Foundation and the Sight modules §3 allows it. First that
+// rule runs on Scripts/fixtures/sampling-imports-violations.swift, a file of deliberate mistakes that is never built,
+// and fails unless it refuses exactly the lines marked there (`SamplingCheck`).
+//
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
-// Outside SightDemo, system modules other than the interface frameworks are not restricted here.
+// Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
 // Prints one line per violation and exits with status 1 if there is any.
 
 // `swift` runs a script from a single file, so this one is longer than SwiftLint's file length limit.
@@ -734,8 +739,81 @@ struct SourceCleaner {
     }
 }
 
+/// The sampling provider's pass, scheduler, gap rules and seams are pure: they read nothing of the Mac, its settings or
+/// its clock, which reach them only through the seams (architecture §16.9). So SightSampling's own code, with its
+/// comments taken out, imports no module but Foundation and the Sight modules architecture §3 allows it: no `Darwin`,
+/// no `os`, nothing that calls the system without Foundation's name on it.
+///
+/// The live readers behind the seams, M2-00's third part, are to be the one named exception: they will live in their
+/// own folder, listed here with what they may import.
+enum SamplingCheck {
+    static let folder = "Packages/SightSampling/Sources"
+    static let fixture = "Scripts/fixtures/sampling-imports-violations.swift"
+    static let allowedImports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore"]
+    /// How the fixture marks a line the rule must refuse.
+    static let mark = "// expect: refused"
+
+    static func run(root: URL) -> [Violation] {
+        var violations = selfTest(root: root)
+        for file in ImportCheck.swiftFiles(in: root.appending(path: folder)) {
+            let path = ImportCheck.relativePath(of: file, root: root)
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                violations.append(Violation(location: path, message: "could not read the file"))
+                continue
+            }
+            violations += refusedImports(in: text).map { line in
+                Violation(
+                    location: "\(path):\(line.number)",
+                    message: "SightSampling may not import \(line.module): its pass and seams read nothing of the Mac "
+                        + "(architecture §16.9)"
+                )
+            }
+        }
+        return violations
+    }
+
+    /// Each import of a module the pass may not use, by line, in the code with its comments and strings taken out.
+    static func refusedImports(in text: String) -> [(number: Int, module: String)] {
+        guard let pattern = ImportCheck.importPattern else { return [] }
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        return pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
+            guard let nameRange = Range(match.range(at: 1), in: code) else { return nil }
+            let module = String(code[nameRange])
+            guard !allowedImports.contains(module) else { return nil }
+            return (DemoCheck.line(of: nameRange.lowerBound, in: code), module)
+        }
+    }
+
+    /// Checks that the rule refuses exactly the fixture's marked lines, and that one of them imports Darwin.
+    static func selfTest(root: URL) -> [Violation] {
+        guard ImportCheck.importPattern != nil,
+              let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8)
+        else {
+            return [Violation(location: fixture, message: "could not read the fixture, or the import pattern")]
+        }
+        let marked = Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+            line.contains(mark) ? offset + 1 : nil
+        })
+        let found = refusedImports(in: text)
+        let refused = Set(found.map(\.number))
+        var violations = marked.subtracting(refused).sorted().map { line in
+            Violation(location: "\(fixture):\(line)", message: "the SightSampling rule missed this refused import")
+        }
+        violations += refused.subtracting(marked).sorted().map { line in
+            Violation(location: "\(fixture):\(line)", message: "the SightSampling rule refused a line with no mark")
+        }
+        if !found.contains(where: { $0.module == "Darwin" }) {
+            violations.append(Violation(location: fixture, message: "the fixture has no refused import of Darwin"))
+        }
+        if violations.isEmpty {
+            print("Refused all \(marked.count) deliberate imports in \(fixture).")
+        }
+        return violations
+    }
+}
+
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-let violations = (ImportCheck.run(root: root) + DemoCheck.run(root: root)).sorted()
+let violations = (ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
 }
@@ -743,6 +821,7 @@ for violation in violations {
 if violations.isEmpty {
     print("Import rules hold.")
 } else {
-    print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md §3, §15.1.")
+    print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md "
+        + "§3, §15.1, §16.9.")
     exit(1)
 }
