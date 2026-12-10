@@ -54,6 +54,8 @@ struct SamplingPropertyTests {
             "attention changed on waking",
             "attention changed during a look",
             "attention changed right after an overrun", "attention changed while the look is awaited",
+            "the timer fired late", "late for its slot, not for the look before",
+            "on time after a speed-up, longer than its interval after the look before",
         ]
         for name in needed {
             #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")

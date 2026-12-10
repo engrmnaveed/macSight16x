@@ -147,7 +147,8 @@ struct LookSchedulerTests {
         var scheduler = LookScheduler()
         Self.look(&scheduler, at: 0)
         scheduler.setConnectionAttention(Self.watched, at: Self.at(3600))
-        #expect(scheduler.nextDue() == Self.at(3600))
+        // The slot at 5 stays due: the look is due at once.
+        #expect(scheduler.nextDue() == Self.at(5))
         #expect(Self.look(&scheduler, at: 3600.001).causes == .wokeLate)
     }
 
@@ -181,6 +182,77 @@ struct LookSchedulerTests {
         scheduler.setConnectionAttention(.background, at: Self.at(5.4))
         #expect(scheduler.nextDue() == Self.at(10))
         #expect(Self.look(&scheduler, at: 10).causes.isEmpty)
+    }
+
+    // MARK: - A change at or after a due slot leaves it due (the second check's Q1)
+
+    @Test func `a change after the slot but within its tolerance leaves the slot due now, on time`() {
+        // The reviewer's first input: five seconds, looks at 0 and 5, focus changes at 10.5 before the timer fires.
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        Self.look(&scheduler, at: 5)
+        scheduler.setProcessAttention(Attention(isWatched: false, focus: [Fixture.key(7)]), at: Self.at(10.5))
+        #expect(scheduler.nextDue() == Self.at(10))
+        #expect(Self.look(&scheduler, at: 10.5).causes.isEmpty)
+        #expect(scheduler.nextDue() == Self.at(15))
+    }
+
+    @Test func `watched, a change a tenth of a second after the slot leaves it due now`() {
+        // The reviewer's second input.
+        var scheduler = LookScheduler()
+        scheduler.setConnectionAttention(Self.watched, at: .zero)
+        for second in 0 ... 9 {
+            Self.look(&scheduler, at: Double(second))
+        }
+        scheduler.setProcessAttention(Attention(isWatched: false, focus: [Fixture.key(7)]), at: Self.at(10.1))
+        #expect(scheduler.nextDue() == Self.at(10))
+        #expect(Self.look(&scheduler, at: 10.1).causes.isEmpty)
+        #expect(scheduler.nextDue() == Self.at(11))
+    }
+
+    @Test func `a change of interval after the slot leaves that slot due, then takes up the new grid`() {
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        Self.look(&scheduler, at: 5)
+        scheduler.setConnectionAttention(Self.watched, at: Self.at(10.2))
+        #expect(scheduler.nextDue() == Self.at(10))
+        let start = Self.look(&scheduler, at: 10.2)
+        #expect(start.causes.isEmpty)
+        #expect(start.interval == .seconds(1))
+        #expect(scheduler.nextDue() == Self.at(11))
+        // Back to the background a moment after the next slot: that slot stays due too.
+        scheduler.setConnectionAttention(.background, at: Self.at(11.1))
+        #expect(scheduler.nextDue() == Self.at(11))
+        #expect(Self.look(&scheduler, at: 11.1).causes.isEmpty)
+        #expect(scheduler.nextDue() == Self.at(15))
+    }
+
+    // MARK: - Late only if late for its slot and for the look before (the second check's Q2)
+
+    @Test func `a look late for its slot but within an interval and tolerance of the look before is not late`() {
+        // The reviewer's spurious gap: watched, looks at 10.9 (late) and 11.62.
+        var scheduler = LookScheduler()
+        scheduler.setConnectionAttention(Self.watched, at: .zero)
+        for second in 0 ... 9 {
+            Self.look(&scheduler, at: Double(second))
+        }
+        #expect(Self.look(&scheduler, at: 10.9).causes == .wokeLate)
+        #expect(scheduler.nextDue() == Self.at(11))
+        #expect(Self.look(&scheduler, at: 11.62).causes.isEmpty)
+        // A look more than an interval and tolerance after that one is late again.
+        #expect(Self.look(&scheduler, at: 12.88).causes == .wokeLate)
+    }
+
+    @Test func `after the provider is turned on, the first look is judged from that moment`() {
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        scheduler.switchOff()
+        scheduler.switchOn(at: Self.at(31.2))
+        // Late for its slot at 35, but within an interval and tolerance of being turned on.
+        #expect(Self.look(&scheduler, at: 36.3).causes == .switchedOff)
+        scheduler.switchOff()
+        scheduler.switchOn(at: Self.at(50.5))
+        #expect(Self.look(&scheduler, at: 56.9).causes == [.switchedOff, .wokeLate])
     }
 
     @Test func `the interval is one second watched and five otherwise`() {

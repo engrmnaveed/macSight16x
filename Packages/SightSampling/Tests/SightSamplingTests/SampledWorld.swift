@@ -46,6 +46,7 @@ struct SampledWorld {
     let overruns: Int
     let sleeps: Int
     let attentionChanges: Int
+    let timerDelays: Int
 
     init(seed: UInt64) {
         self.seed = seed
@@ -56,6 +57,7 @@ struct SampledWorld {
         overruns = random.below(8)
         sleeps = random.below(8)
         attentionChanges = 5 + random.below(20)
+        timerDelays = random.below(30)
         self.random = random
         mac = SimulatedMac(seed: seed)
         let configuration = SamplingConfiguration(
@@ -90,10 +92,12 @@ struct SampledWorld {
         guard let began = awaitLook() else { return }
         mac.advance(to: began, busy: true)
         let start = scheduler.beginLook(at: .milliseconds(began))
-        let plainReason = plainSchedule.begin(at: began)
+        let judgement = plainSchedule.begin(at: began)
+        let plainReason = judgement.reason
         if GapRules.reason(for: start.causes) != plainReason {
             mismatches.append("seed \(seed), look \(looks): the schedule's cause differs from the plain rule")
         }
+        checkSpan(start, judgement, began: began)
         note(start)
         let (found, exiting) = read()
         let moment = streamTime.moment(afterElapsed: start.elapsed)

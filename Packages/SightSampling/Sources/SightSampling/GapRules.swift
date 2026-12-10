@@ -12,23 +12,32 @@ public enum GapRules {
     /// How late after its slot a look may begin and still count as on time: a quarter of the interval.
     ///
     /// Timer coalescing and scheduling delay a wakeup a little; the provider's timer asks for less leeway than this.
-    /// A look later than this leaves more than a quarter of an interval more than the stated interval since the look
-    /// before it, and the connections the stated interval would have caught there may have been missed.
+    /// A look later than this after its slot, and more than the interval and this after the look before it, has left
+    /// a span longer than the stream promises, and the connections the stated interval would have caught there may
+    /// have been missed.
     public static func wakeTolerance(for interval: Duration) -> Duration {
         interval / 4
     }
 
-    /// Why a look that begins at `began` for its slot at `slot` is late, or no cause when it is on time.
+    /// Why a look that begins at `began` for its slot at `slot`, on the grid of `interval`, is late, or no cause when
+    /// it is on time.
     ///
-    /// Late because the look before it overran when that look ended after the slot plus the tolerance; late because
-    /// the provider did not get to run otherwise. A provider's first look (no look before it) is never late.
+    /// A look is late only if both hold: it began more than the tolerance after its slot, and more than the interval
+    /// plus the tolerance after `previousBegan`, when the look before it began (or, for the first look after the
+    /// provider was turned on, when it was turned on). So no gap covers a span no longer than the interval plus the
+    /// tolerance. Late because the look before it overran when that look ended after the slot plus the tolerance; late
+    /// because the provider did not get to run otherwise. A provider's first look (no look before it) is never late.
     public static func lateness(
         slot: Duration,
+        interval: Duration,
         began: Duration,
-        previousEnded: Duration?,
-        tolerance: Duration
+        previousBegan: Duration?,
+        previousEnded: Duration?
     ) -> SpanCauses {
-        guard let previousEnded, began > slot + tolerance else { return [] }
+        let tolerance = wakeTolerance(for: interval)
+        guard let previousBegan, let previousEnded, began > slot + tolerance,
+              began > previousBegan + interval + tolerance
+        else { return [] }
         return previousEnded > slot + tolerance ? .overran : .wokeLate
     }
 
