@@ -119,6 +119,35 @@ struct MeterPresenterTests {
         #expect(display.shown.allSatisfy { $0.label == GlanceStatusText.statusItemLabel(isDemo: false) })
     }
 
+    /// Spike S5 §6.7: while the meter cannot be seen, the item is left alone; the picture is still worked out, so once
+    /// it can be seen the latest one is shown, once.
+    @Test func `while the meter cannot be seen the item is left alone, then shown once`() {
+        let (presenter, display) = Self.presenter()
+        presenter.present(Fix.readings(at: Fix.start, cpu: 0.23))
+        presenter.setCanBeSeen(false)
+        for second in 1 ..< 60 {
+            presenter.present(Fix.readings(at: Fix.at(second), cpu: second.isMultiple(of: 2) ? 0.9 : 0.6))
+        }
+        presenter.setIncreasedContrast(true)
+        #expect(display.shown.count == 1)
+        #expect(presenter.picture?.rows[0] == 3)
+        presenter.setCanBeSeen(true)
+        presenter.setCanBeSeen(true)
+        #expect(display.shown.count == 2)
+        #expect(display.shown.last?.image.picture == presenter.picture)
+        #expect(display.shown.last?.image.increasedContrast == true)
+    }
+
+    @Test func `a picture that is back to what is shown when the meter is seen again is not shown again`() {
+        let (presenter, display) = Self.presenter()
+        presenter.present(Fix.readings(at: Fix.start, cpu: 0.23))
+        presenter.setCanBeSeen(false)
+        presenter.present(Fix.readings(at: Fix.at(1), cpu: 0.9))
+        presenter.present(Fix.readings(at: Fix.at(2), cpu: 0.2))
+        presenter.setCanBeSeen(true)
+        #expect(display.shown.count == 1)
+    }
+
     @Test func `in demo mode the item says so`() {
         let (presenter, display) = Self.presenter(isDemo: true)
         presenter.present(Fix.readings(at: Fix.start))

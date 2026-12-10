@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightPresentation
+import SightVitals
+import Synchronization
+
+/// A vitals provider whose tables, points, gaps and updates a test writes, and which keeps what it is told.
+actor ScriptedProvider: VitalsProvider {
+    private var table: [MetricSourceID: SourceCapabilities]
+    private var recorded: [MetricID: [MetricPoint]] = [:]
+    private var recordedGaps: [MetricSourceID: [ObservationGap]] = [:]
+    private var streams: [AsyncStream<VitalsUpdate>.Continuation] = []
+
+    /// Every attention the provider was given, in order.
+    private(set) var attentions: [VitalsAttention] = []
+
+    /// Makes a provider with the meter's three sources available on the standard rule, unless told otherwise.
+    init(table: [MetricSourceID: SourceCapabilities] = ScriptedProvider.meterTable) {
+        self.table = table
+    }
+
+    /// CPU, memory and network, each covering the metrics the meter reads, read every second while watched.
+    static let meterTable: [MetricSourceID: SourceCapabilities] = [
+        MeterSources.cpu: SourceCapabilities(coverage: [CPUMetric.usage: .exact]),
+        MeterSources.memory: SourceCapabilities(coverage: [
+            MemoryMetric.usedShare: .exact,
+            MemoryMetric.pressure: .exact,
+        ]),
+        MeterSources.network: SourceCapabilities(coverage: [
+            NetworkMetrics.receivedRate: .exact, NetworkMetrics.sentRate: .exact, NetworkMetrics.connectivity: .exact,
+        ]),
+    ]
+
+    // MARK: - Writing
+
+    /// Records a sample's readings as points, and returns the update the sampler would publish for it.
+    @discardableResult
+    func record(_ sample: MetricSample) -> VitalsUpdate {
+        for (metric, reading) in sample.readings {
+            recorded[metric, default: []].append(MetricPoint(time: sample.time, value: reading))
+        }
+        return .sampled(sample)
+    }
+
+    /// Records a gap of a source, and returns the update the sampler would publish for it.
+    @discardableResult
+    func record(_ gap: ObservationGap, of source: MetricSourceID) -> VitalsUpdate {
+        recordedGaps[source, default: []].append(gap)
+        return .missed(source, gap)
+    }
+
+    /// Replaces a source's capabilities, and returns the update the sampler would publish for it.
+    @discardableResult
+    func set(_ capabilities: SourceCapabilities, of source: MetricSourceID) -> VitalsUpdate {
+        table[source] = capabilities
+        return .capabilitiesChanged(source, capabilities)
+    }
+
+    /// Sends an update to every subscriber.
+    func publish(_ update: VitalsUpdate) {
+        for stream in streams {
+            stream.yield(update)
+        }
+    }
+
+    // MARK: - VitalsProvider
+
+    func capabilities() -> [MetricSourceID: SourceCapabilities] {
+        table
+    }
+
+    func latestSample(of _: MetricSourceID) -> MetricSample? {
+        nil
+    }
+
+    func metrics(of _: MetricSourceID) -> Set<MetricID> {
+        []
+    }
+
+    func latest(of metric: MetricID) -> MetricPoint? {
+        recorded[metric]?.last
+    }
+
+    func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
+        recorded[metric, default: []].filter { $0.time >= date }
+    }
+
+    func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {
+        Array(recorded[metric, default: []].suffix(limit))
+    }
+
+    func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
+        recordedGaps[source, default: []].filter { $0.to >= date }
+    }
+
+    func facts<Facts: VitalsFacts>(_: Facts.Type) -> Observed<Facts> {
+        .unknown(.notCovered)
+    }
+
+    func updates() -> AsyncStream<VitalsUpdate> {
+        let (stream, continuation) = AsyncStream.makeStream(of: VitalsUpdate.self)
+        streams.append(continuation)
+        return stream
+    }
+
+    func setAttention(_ attention: VitalsAttention) {
+        attentions.append(attention)
+    }
+}
+
+/// A clock a test moves by hand, as the provider's "now".
+final class TestNow: Sendable {
+    private let time: Mutex<Date>
+
+    init(_ start: Date) {
+        time = Mutex(start)
+    }
+
+    var now: Date {
+        time.withLock { $0 }
+    }
+
+    func set(_ date: Date) {
+        time.withLock { $0 = date }
+    }
+
+    /// The closure the feed and the readings take.
+    var closure: @Sendable () -> Date {
+        { self.now }
+    }
+}
+
+/// Samples of the meter's three sources, as the sampler would date them: when each read began.
+enum MeterSample {
+    static func cpu(_ usage: Double?, at time: Date) -> MetricSample {
+        MetricSample(source: MeterSources.cpu, time: time, readings: [MetricID(CPUMetric.usage): reading(usage)])
+    }
+
+    static func memory(_ share: Double?, pressure: MemoryPressure?, at time: Date) -> MetricSample {
+        MetricSample(source: MeterSources.memory, time: time, readings: [
+            MetricID(MemoryMetric.usedShare): reading(share),
+            MetricID(MemoryMetric.pressure): reading(pressure.map { Double($0.rawValue) }),
+        ])
+    }
+
+    static func network(received: Double?, sent: Double?, at time: Date) -> MetricSample {
+        MetricSample(source: MeterSources.network, time: time, readings: [
+            MetricID(NetworkMetrics.receivedRate): reading(received),
+            MetricID(NetworkMetrics.sentRate): reading(sent),
+        ])
+    }
+
+    private static func reading(_ value: Double?) -> Observed<Double> {
+        value.map { .known($0) } ?? .unknown(.notReported)
+    }
+}
+
+/// A source that answers at once, can read, and reads nothing: stands in for the live sources.
+struct StandInSource: MetricSource {
+    let id: MetricSourceID
+
+    func capabilities() async -> SourceCapabilities {
+        SourceCapabilities(coverage: [:])
+    }
+
+    func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
+        [:]
+    }
+}

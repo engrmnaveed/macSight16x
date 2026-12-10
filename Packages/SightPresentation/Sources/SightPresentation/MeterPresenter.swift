@@ -19,7 +19,9 @@ public enum MeterPresenterLimits {
 /// `MeterPresenterLimits.images`.
 ///
 /// The app makes one presenter, gives it the readings once per sampler wakeup, and tells it when Increase Contrast
-/// changes. It does not keep its display alive.
+/// changes and whether the meter can be seen. While it cannot be seen, the presenter keeps working the picture out,
+/// so damping and the network peak stay current, but leaves the display alone (spike S5 §6.7). It does not keep its
+/// display alive.
 @MainActor
 public final class MeterPresenter<Display: MeterDisplay> {
     /// What is on the display.
@@ -31,6 +33,7 @@ public final class MeterPresenter<Display: MeterDisplay> {
     private weak var display: Display?
     private let label: String
     private var increasedContrast: Bool
+    private var canBeSeen = true
     private var quantizer = MeterQuantizer()
     private var images = MeterImageCache<Display.Image>(limit: MeterPresenterLimits.images)
     private var shown: Shown?
@@ -62,8 +65,15 @@ public final class MeterPresenter<Display: MeterDisplay> {
         showIfChanged()
     }
 
+    /// Takes whether the meter can be seen. Once it can again, the latest picture is shown if it is not the one on the
+    /// display.
+    public func setCanBeSeen(_ canBeSeen: Bool) {
+        self.canBeSeen = canBeSeen
+        showIfChanged()
+    }
+
     private func showIfChanged() {
-        guard let picture, let display else { return }
+        guard canBeSeen, let picture, let display else { return }
         let next = Shown(image: MeterImageKey(picture: picture, increasedContrast: increasedContrast), label: label)
         guard next != shown else { return }
         let image = images.image(for: next.image) { display.makeImage(for: next.image) }
