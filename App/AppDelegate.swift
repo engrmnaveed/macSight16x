@@ -4,8 +4,12 @@ import AppKit
 import SightDemo
 import SightPresentation
 
-/// Puts the menu bar meter and Glance in place once the app has finished launching, live or in demo mode when the
-/// launch argument asks for it, and stops the sampler and closes the history store when the app quits.
+/// Puts the menu bar meter, Glance and the main window's controller in place once the app has finished launching,
+/// live or in demo mode when the launch argument asks for it, and stops the sampler and closes the history store when
+/// the app quits.
+///
+/// The main window never opens at launch (copy guide E1: "No window opens."). It opens three ways: Glance's "Open 16x
+/// Sight", the item's menu, and the app being opened again while it runs.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for the sampler to stop and the history store to close.
@@ -17,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wiring: VitalsWiring?
     private var workspaceWatch: WorkspaceWatch?
     private var glance: GlanceController?
+    private var mainWindow: MainWindowController?
 
     /// The sample day and its providers when the app was started in demo mode, otherwise `nil`. Screens read
     /// connections, processes and vitals from here; outside demo mode connections and processes have no provider yet
@@ -45,6 +50,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter)
         // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
         let glance = GlanceController(wiring: wiring, presenter: presenter, meter: feed, statusItem: controller)
+        // The main window is made when it first opens, from Glance's footer or the item's menu.
+        let mainWindow = MainWindowController(isDemo: wiring.isDemo)
+        glance.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
+        controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
+        self.mainWindow = mainWindow
         workspaceWatch = WorkspaceWatch(
             visibilityChanged: { [weak feed, weak glance] in
                 feed?.setVisibility($0)
@@ -59,6 +69,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.wiring = wiring
         wiring.start()
         feed.start()
+    }
+
+    /// The app opened again while it runs (from Finder, Spotlight or its Dock icon): the main window shows, and nothing
+    /// else happens.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        mainWindow?.show()
+        return false
+    }
+
+    /// Closing the main window never quits: Sight stays in the menu bar.
+    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
+        false
     }
 
     /// Stops feeding the meter, stops the sampler and closes the store, then lets the app quit: at once when they

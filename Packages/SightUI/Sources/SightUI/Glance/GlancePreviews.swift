@@ -44,10 +44,11 @@ import SwiftUI
             GlanceVitalsView(firstRun: GlanceSamples.desktop, onTurnOn: {}, onOpenApp: {})
         }
 
-        /// Glance as the app shows it in M1, in its chrome: the header and the strip. The first-run block and the
-        /// footer have nothing to do yet (M2, M1-13), so they are left out.
+        /// Glance as the app shows it in M1, in its chrome: the header, the strip, and the footer with "Open 16x
+        /// Sight", which opens the main window (M1-13). The first-run block has nothing to do yet (M2), so it is left
+        /// out.
         static func inApp() -> some View {
-            GlanceChrome { GlanceVitalsView(firstRun: GlanceSamples.firstRun) }
+            GlanceChrome { GlanceVitalsView(firstRun: GlanceSamples.firstRun, onOpenApp: {}) }
         }
 
         /// A5 whole, in its chrome.

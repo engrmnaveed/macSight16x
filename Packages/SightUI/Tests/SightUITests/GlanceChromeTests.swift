@@ -17,10 +17,14 @@ import Testing
 /// pixel along the diagonal, so a radius that changes fails here.
 @MainActor
 struct GlanceChromeTests {
-    /// Glance as the app shows it in M1: the header and the strip in the chrome.
+    /// Glance as the app shows it in M1: the header, the strip and the footer with "Open 16x Sight" in the chrome.
     static func inApp() -> some View {
         GlancePreviewContent.inApp()
     }
+
+    /// Its height: the rim, the header, the strip and the footer with a hairline between each (6 + 56 + 1 + 76 + 1 +
+    /// 44 + 6).
+    static let inAppHeight: CGFloat = 190
 
     /// A row through the middle of the strip, in pixels at 2×: 100 pt down, inside the first tile's padding.
     static let stripRow = 200
@@ -36,18 +40,21 @@ struct GlanceChromeTests {
     }
 
     @Test(arguments: [ColorScheme.light, .dark])
-    func `in M1 Glance is the rim around the header and the strip`(scheme: ColorScheme) {
+    func `in M1 Glance is the rim around the header, the strip and the footer`(scheme: ColorScheme) {
         let rects = Self.rects(of: Self.inApp(), scheme: scheme)
-        expectRect(rects, "chrome", left: 0, top: 0, width: 360, height: 145)
-        expectRect(rects, "chrome.content", left: 6, top: 6, width: 348, height: 133)
+        expectRect(rects, "chrome", left: 0, top: 0, width: 360, height: Self.inAppHeight)
+        expectRect(rects, "chrome.content", left: 6, top: 6, width: 348, height: Self.inAppHeight - 12)
         expectRect(rects, "header", left: 6, top: 6, width: 348, height: 56)
         expectRect(rects, "header.meter", left: 18, top: 18, width: 32, height: 32)
         expectRect(rects, "strip", left: 6, top: 63, width: 348, height: 76)
-        // Nothing that has nothing to do: no first-run block, no footer, no button.
-        for absent in ["middle", "card.turnOn", "footer", "footer.openApp", "footer.pauseAgents"] {
+        // "Open 16x Sight" opens the main window (M1-13), at the footer's right, 8 in (A5).
+        expectRect(rects, "footer", left: 6, top: 140, width: 348, height: 44)
+        expectRect(rects, "footer.openApp", top: 148, height: 28, right: 6 + 340, tolerance: 1)
+        // Nothing that has nothing to do: no first-run block and no "Pause agents".
+        for absent in ["middle", "card.turnOn", "footer.pauseAgents"] {
             #expect(rects[absent] == nil, "\(absent) is drawn")
         }
-        #expect(Self.size(of: Self.inApp(), scheme: scheme) == CGSize(width: 360, height: 145))
+        #expect(Self.size(of: Self.inApp(), scheme: scheme) == CGSize(width: 360, height: Self.inAppHeight))
     }
 
     @Test func `the whole of A5 in its chrome is the content's 301 pt and the rim`() {
@@ -74,7 +81,7 @@ struct GlanceChromeTests {
         expectPixel(pixels, column: 360, row: 12, rgba(.surface0, scheme), "the header's first pixel")
         // The top left corner of the content, along the diagonal: the content where its 10 pt corner covers a pixel,
         // and neither the content nor its line where the line's 11 pt corner misses one.
-        let content = CGRect(x: 6, y: 6, width: 348, height: 133)
+        let content = CGRect(x: 6, y: 6, width: 348, height: Self.inAppHeight - 12)
         var inside = 0
         var outside = 0
         for step in 0 ..< 24 {
@@ -125,17 +132,21 @@ struct GlanceChromeTests {
         expectPixel(pixels, column: 10, row: Self.stripRow, rgba(.line, scheme), "the line around the content")
         expectPixel(pixels, column: 719, row: Self.stripRow, outline, "the outline on the right")
         expectPixel(pixels, column: 360, row: 0, outline, "the outline at the top")
-        expectPixel(pixels, column: 360, row: 289, outline, "the outline at the bottom")
+        expectPixel(pixels, column: 360, row: Int(Self.inAppHeight) * 2 - 1, outline, "the outline at the bottom")
         // The top left corner of the window, along the diagonal: nothing outside the 16 pt corner, the outline on
         // it, the rim inside.
-        let window = CGRect(x: 0, y: 0, width: 360, height: 145)
+        let window = CGRect(x: 0, y: 0, width: 360, height: Self.inAppHeight)
         let checked = Self.diagonal(pixels, from: .zero, pixels: 12) { center in
             if Self.misses(Self.outerShape, in: window, pixel: center) {
                 return ([0, 0, 0, 0], "outside the corner")
             }
             // Inside the outline: the window's shape one hairline in, its corner one point tighter.
             if Self.covers(Self.outerShape - 1, in: window.insetBy(dx: 1, dy: 1), pixel: center),
-               Self.misses(Self.lineShape, in: CGRect(x: 5, y: 5, width: 350, height: 135), pixel: center)
+               Self.misses(
+                   Self.lineShape,
+                   in: CGRect(x: 5, y: 5, width: 350, height: Self.inAppHeight - 10),
+                   pixel: center
+               )
             {
                 return (surface, "the rim")
             }

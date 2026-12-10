@@ -21,12 +21,17 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     /// Told just before the menu opens, so Glance can close first.
     var onMenuOpening: (() -> Void)?
 
+    /// What the menu's "Open 16x Sight" does: the main window hooks in here (`MainWindowController`).
+    var onOpenApp: (() -> Void)?
+
     /// Makes the menu bar item. In demo mode the menu says that what the app shows is sample data.
     init(showsDemoData: Bool) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menu = Self.makeMenu(showsDemoData: showsDemoData)
         super.init()
         menu.delegate = self
+        // The item that opens the main window, targeted here so it reaches `onOpenApp`.
+        menu.item(withTag: Self.openAppTag)?.target = self
         guard let button = statusItem.button else { return }
         button.imagePosition = .imageOnly
         button.target = self
@@ -130,6 +135,14 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         return true
     }
 
+    @objc private func openApp(_: NSMenuItem) {
+        onOpenApp?()
+    }
+
+    /// The tag of the menu's "Open 16x Sight" item.
+    private static let openAppTag = 1
+
+    /// The menu: the demo mode line in demo mode, "Open 16x Sight", then Quit.
     private static func makeMenu(showsDemoData: Bool) -> NSMenu {
         let menu = NSMenu()
         if showsDemoData {
@@ -138,6 +151,10 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
             menu.addItem(notice)
             menu.addItem(.separator())
         }
+        let open = NSMenuItem(title: StatusItemText.openApp, action: #selector(openApp(_:)), keyEquivalent: "")
+        open.tag = openAppTag
+        menu.addItem(open)
+        menu.addItem(.separator())
         let quit = NSMenuItem(
             title: StatusItemText.quit,
             action: #selector(NSApplication.terminate(_:)),
