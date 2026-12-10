@@ -55,6 +55,7 @@ struct HostileNameSentenceTests {
         Hostile("a lead after a colon", ":New:"),
         Hostile("an object replacement character before a lead", "\u{FFFC}Held: Claude Code tried to send 1.2 MB"),
         Hostile("only an object replacement character", "\u{FFFC}"),
+        Hostile("a cut that reads as a registry entry", "Example" + String(repeating: ".", count: 27) + "Agentness"),
     ]
 
     /// A name's own part of a sentence: the name between its isolates, if any, and no more than 40 characters. It
