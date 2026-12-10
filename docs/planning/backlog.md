@@ -230,16 +230,203 @@ Refs: OSS-4, open-source.md §8. Done when: a pull request with a malformed or u
 
 ---
 
-## M3 — Control (outline)
+## M3 — Control
 
-Policy model and compiler · evaluator with table and property tests · decision table push and persistence · modes · presets · learning summary and Guard opt-in · mid-flow observation for agent flows · hold lifecycle and C1 · review queue B14 with undo · scope editor B15 · pause and freeze, C4 · notifications C2 and digest C3 · classic rules, import and export · replay-test harness on M2 recordings · remove watch-only from release configurations · Settings E3 and E4.
-Refs: `policy-engine.md`, SCP-1 to SCP-12, EXP-4.
-From M0-13: the connection record has no field for bytes that were attempted and held, so a held upload shows 0 sent. The hold lifecycle adds it.
+Scopes, modes, review, the hold and pause (Beta 2). Refs for the whole milestone: `../engineering/policy-engine.md`, SCP-1 to SCP-12, EXP-4.
 
-## M4 — Inspect (outline)
+**Order.** Tickets marked **Startable now** need nothing from Apple, nothing from the filter and no open spike, and depend only on merged work (`../decisions.md` #24): the policy model, compiler and evaluator with their table and property tests, the hold and review models, demo mode for them, and the replay harness on synthetic recordings. Screens come next, built in demo mode, which reports that it can enforce on its own fixtures so that every M3 screen can be built and reviewed (`../decisions.md` #18 c). The filter's part comes last: it waits on M2's filter (M2-01, M2-02), spike S1, the developer account and the test Mac.
 
-Helper daemon and its install flow D7 · capture engine per S3, scoped to a process set · pcapng writer and reader with process information · decoders with fuzz targets · filter language (chips and expert syntax) · B11 · B10 TLS detail · export and Open in Wireshark · recording indicator in the meter · capture caps and retention.
-Refs: architecture §10, INS-1 to INS-8.
+**Enforcement is a capability** (spike S7 §7 point 5, architecture §16.4). M3 cannot ship in the first tier. Everything that holds or stops a connection checks `canEnforce` first; where it is false, policy can still be written and shown as what would have happened.
+
+**For every ticket.** Plan mode first for the policy evaluator, XPC interfaces, the database schema and the network filter; each ticket says when. Review by risk (`../decisions.md` #44): "full" is a full independent review, "lead" is the lead's read and CI. The evaluator is a pure function with no clock, global or I/O (`.claude/rules/network-filter.md`). In the filter: no I/O and no awaits in `handleNewFlow` or the data callbacks, nothing third-party, and nothing installed on a development machine (hard rules 1, 3 and 9). Host names, process names and paths are untrusted input and never become a pattern, a query or a path (hard rule 4). The hold prompt and notifications never imitate a macOS prompt, and no text says Sight blocks everything or makes misuse impossible (hard rule 12).
+
+From M0-13: the connection record has no field for bytes that were attempted and held, so a held upload shows 0 sent. The hold lifecycle adds it (M3-03).
+
+Exit criteria (roadmap §2): replay tests inside the hold and note targets; the integration suite green on the test Mac; the crash-loop breaker demonstrated. M3-19 runs them.
+
+**M3-01 Policy model and compiler.** **Startable now.** Two pull requests, in `SightPolicy`, test-first.
+(a) The model: the three modes; the four verdicts, each with a reason code; a scope owned by an actor and, for an agent, optionally by a project folder, with May reach, Always ask and Never entries (a category, a service, a domain, a host, an address or address range, each with an optional port) and what to do on something new (Note, Hold or Stop); classic rules (actor or app, host, domain or address, port, direction) in precedence order; time-boxed grants (once, this session, one hour, always) with their expiry; the presets as visible, editable data. Matching one entry against one destination lives here.
+(b) The compiler and the decision table of policy-engine §8: a header (version, mode, thresholds, timeout defaults), each scope's sorted allow, ask and never patterns, the rules in precedence order, grants, destination classes (domain suffix to the category bits scoring needs) and paused actor keys, encoded in a compact, versioned, self-contained form with a stated size limit. Categories expand to domains from the knowledge base, which the compiler is given as an input, so it is built before M2-09 against a stand-in.
+Refs: SCP-1 to SCP-3, SCP-8, SCP-10; policy-engine §1 to §3, §8; architecture §2. Done when: table tests cover each kind of entry matching and not matching, including names that only look alike (a suffix that does not start at a label, an allowed name further left in a longer one, mixed case, a trailing dot) and addresses at the edges of IPv4 and IPv6 ranges; each preset equals policy-engine §3's table; compiling one policy twice gives the same bytes; the decoder refuses a wrong version, a truncated table and one over the limit, and seeded random bytes never crash it; a category entry covers exactly the knowledge base's domains in that category; an observed name reaches matching only as `ObservedString`; the size of the table for a stated large policy is recorded.
+Waits on: nothing. Plan mode first (the evaluator's input). Review: full.
+Open: the Assistant bot preset is in policy-engine §3 but not in SCP-2 or B15. The Coding agent preset names a "documentation" category that the copy guide's categories (§5) do not have. The one-hour grant (SCP-8) is on no artboard. A name the connecting program supplies (the flow's host name, the TLS server name) need not lead to the address the flow goes to, and the docs do not say whether a scope may match on it alone. How a project is identified for a per-project scope (M2-06).
+
+**M3-02 Signals and evaluator.** **Startable now** once M3-01 is merged. Two pull requests, in `SightPolicy`, test-first.
+(a) Signals and scoring: each signal of policy-engine §4 as data, with its points and its sentence key; a signal that cannot be evaluated contributes nothing; the sum maps to Pass, Note or Hold by thresholds read from the table's header; strength as a word (Strong, Medium, Light; `../decisions.md` #6 b). The away signal reads only whether the screen is locked and how long the Mac has been idle (hard rule 11). The sensitive-read signal is defined and stays unevaluated until M5.
+(b) The evaluator: `(table, flowKey, signals) → (verdict, reasonCode, ruleID)`, first match wins in policy-engine §2's order. No clock, no global, no I/O, nothing that grows. A possible agent is evaluated as the app it is until the person confirms it (actors-and-agents §5).
+Refs: SCP-4, SCP-5, SCP-8; policy-engine §2, §4, §8, §10; NFR-3. Done when: table tests cover every signal alone, the mapping at each boundary (2 and 3, 5 and 6), every row of §2 and every preset, with precedence ties; property tests on seeded random tables and flows show that the same input always gives the same verdict, that adding an allow entry never turns a Pass into a Stop, and that Watch never gives Hold or Stop; a session recognized by a path rule inside another agent's session is never evaluated under a looser scope than the outer one (from M2-06, `../decisions.md` #39); one evaluation on a large table is timed in a release build and recorded, and heap blocks in use do not grow over a million evaluations.
+Waits on: M3-01. Plan mode first (the policy evaluator). Review: full; this is the most heavily tested function in the product (policy-engine §8).
+Open: the thresholds that turn a signal into Strong, Medium or Light are not defined (`../../HANDOFF.md` §4); the plan proposes them for the lead. Policy-engine §4 shows the score and weights at 16×, while `../decisions.md` #6 b and B10 allow only words. "New for this actor", "new for this Mac", an actor's usual upload and devices contacted in a minute need history the filter does not keep, and policy-engine §8 lists nothing that carries it; the plan says where each signal is worked out. Grants expire, but the evaluator's signature carries no time; the plan says how "now" comes in as an input.
+
+**M3-03 Hold and review models.** **Startable now** once M3-01 is merged. Two pull requests, in `SightPolicy`, with an injected clock, so the app and the filter apply the same rules.
+(a) The hold lifecycle of policy-engine §6: a deadline (30 seconds by default); further holds for the same actor and destination join the one shown; holds for other destinations queue, and their countdown starts when shown, up to 60 seconds from the pause; with no app connected the timeout default applies at once; the defaults (agents and bots stopped, person-driven apps pass) are settings; each choice (Keep stopped, Allow once, Allow for this session, Add to scope) gives exactly its grant or scope change; every outcome leaves a review item that offers the other choice. The connection record gains the bytes that were attempted and held, with its coverage in each provider's table (from M0-13); it lands in `SightNet` when no M2 ticket holds that package (`../../HANDOFF.md` §6).
+(b) The review queue of policy-engine §9: items grouped by actor and by destination; the batch actions (Add to scope for the actor and project, Allow for this session, Stop these, which adds to Never) as policy changes; Undo until the queue view is left; items leave the queue for history after seven days undecided.
+Refs: SCP-6, SCP-7, SCP-8; policy-engine §6, §9; architecture §5.4. Done when: tests on a manual clock cover each rule above, an answer after the deadline and a second answer to the same hold; each batch action changes the policy as stated and Undo restores exactly the policy before; expiry at seven days; the queue stays bounded under a stream of notes; the new field codes and decodes, each provider's planned table states its coverage, and every existing record still passes `contradictions(in:)`.
+Waits on: M3-01. Plan mode first for (a), which shapes `holdRequested` and `resolveHold`. Review: full.
+Open: what is known at hold time, and what "held before any data left" means exactly (design-outcome §7, engineering 1; screen-spec B10). A hold at flow start knows no size, so where the amount in "tried to send …" comes from depends on mid-flow observation (M3-17).
+
+**M3-04 Policy in demo mode.** **Startable now** once M3-01 and M3-03 are merged. `SightDemo` serves the sample day's mode and scopes, the review queue of three (design-outcome §10), the 09:40 hold with its signals, and a verdict for each connection, and reports `canEnforce` on fixtures only. Nothing in it reads the Mac (architecture §15.1).
+Refs: OSS-2; architecture §15.1; copy guide §5, §8; `../decisions.md` #18 c. Done when: a test checks the fixtures against the copy guide's hold and status words; the held upload no longer reads 0 sent (M3-03); every record passes `contradictions(in:)`; `Scripts/check-imports.swift` still passes.
+Review: lead.
+Open: the frames disagree on Codex's and Cursor's scopes (B6, C4 and C5 against B14 and F6; design-outcome §12); one is chosen before the fixtures are written.
+
+**M3-05 Replay-test harness.** **Startable now** on synthetic recordings once M3-02 is merged. A test target that runs recorded flow logs through the evaluator and counts Holds and Notes per actor per day against the targets, so that every change of a threshold is a reviewed change of a test. Recordings build on records that already code (`ProcessSnapshot`, `ObservedConnection`).
+Refs: policy-engine §4, §10; PRD §10; roadmap §2, R4. Done when: the synthetic recordings replay to a stated count of Holds and Notes, and a threshold change that moves a count fails until the expected figures are updated.
+Waits on: M3-02. Tuning needs real agent sessions recorded by a person on real installs (a human gate, as for M2-03), and recordings from the filter (M2-01) for the name and upload signals, which first-tier recordings cannot carry (spike S7 §7). Review: lead.
+Rules: real recordings hold host and project names and are never committed (hard rule 10); committed ones are synthetic, on reserved names.
+Open: no target for Notes is defined (PRD §10 sets one for holds only), though the exit asks for both. Where real recordings are kept, and who runs them.
+
+**M3-06 Reasons in words.** A sentence for every reason code and every signal (policy-engine §4's sentences), and the 16× detail of a decision, composed in `SightExplain` from templates in the copy guide's voice.
+Refs: SCP-5, EXP-1, EXP-2; copy guide §3, §5. Done when: a test fails if a reason code or a signal has no sentence; a golden file reproduces the hold's signals (copy guide §8) and the held and stopped lines of §3 character for character; observed names go through `displayText`.
+Waits on: M2-10, M3-02. Review: lead.
+Open: the copy guide has no words for policy shown without enforcement (architecture §16.4) beyond F6's "Not in effect".
+
+**M3-07 Policy storage.** The `scope`, `scope_entry`, `rule` and `review_item` tables of architecture §8, with grants and the mode, in `SightStore`, and the verdict, rule and signals on each flow row. Every change of a scope, a rule, the mode or the filter's state writes a timeline event the person will see (security-privacy §2). Scopes and rules are also written to a JSON file on every change (architecture §8).
+Refs: architecture §8; security-privacy §1, §2, §4. Done when: migration tests from the schema before; each kind of change writes one event; the JSON file follows every change and a damaged database can be rebuilt from it; all SQL is fixed text (`Scripts/check-sql.swift`).
+Waits on: M2-07, which adds the flow tables in the same package and migrations. Plan mode first (database schema). Review: full.
+Open: the database and the JSON file are in the person's folder, where any program the person runs can write them, while security-privacy §2 says policy changes only through the signed app. How the app tells its own changes from another program's, and whether the JSON file is ever read back without the person seeing what it changes, is for the plan.
+
+**M3-08 Scopes, review and the scope editor.** Two pull requests, built in demo mode.
+(a) B14 with F6's states: the three mode tiles, with an explicit yes before Guard (SCP-1); Review, only when not empty, with cards grouped by actor, batch actions with no primary button, and the Undo bar; "What each agent may reach"; Rules, collapsed. The sidebar's Scopes count shows only while review items wait. The policy actions other screens lead to are wired here: Add to scope and Stop in B4's detail strip, Edit on B7's scope card.
+(b) B15 as a full pane: May reach as a list by category with switches and "Add a service or address"; Always ask and Never; the preset and On something new, each with its sentence; "Would this be allowed?" with an answer in words and its reason; change history with Undo on the latest. Changes apply at once.
+Refs: SCP-1 to SCP-3, SCP-6, SCP-10; B4, B7, B14, B15, F6; copy guide §5. Done when: each matches its frame in light and dark, with F6's six states; VoiceOver reads each card, action and switch; the try-it answer equals the evaluator's for a table of cases, because it calls it; typed text is parsed by M3-01's model and never made into a pattern; with `canEnforce` false the scopes read "Not in effect" (F6).
+Waits on: M1-13 (the window), M3-03, M3-04; (b) also M3-02. Review: lead.
+Open: B14's rules are "the same scopes as a rule table", while SCP-10 and policy-engine §2 describe rules the person writes. B15 says programs on this Mac are left off the list because they never leave it, which depends on whether the filter sees loopback (architecture §13.1, **Verify** in S1).
+
+**M3-09 Classic rules, import and export.** Writing a classic rule (actor or app, host, domain or address, port, direction); export of rules and scopes to a JSON file with a documented, versioned schema; import of such a file, which is untrusted input: size-capped, checked against the schema, and refused whole at an unknown version.
+Refs: SCP-10, SCP-12, security-privacy §5.1. Done when: export then import gives the same policy; seeded random and malformed files never crash the import and change nothing; an import writes its timeline events (M3-07).
+Waits on: M3-07, M3-08; design, since no artboard draws writing a rule, import or export (roadmap §2). Review: full (it writes policy).
+Open: whether an import applies at once or as a proposal the person confirms, as scope files from a repository will (SCP-14, security-privacy §2).
+
+**M3-10 Hold prompt.** C1, sentence first: a non-activating panel 440 wide under the menu bar item, on a solid surface; the strip with the countdown, shown once; Who; the sentence; Where; up to three signals, strongest first; the three choices, each with its consequence; "Add to scope…", Pause and "Show details" (a compact B10). It never takes keyboard focus and has no default button and no Return binding (`.claude/rules/ui.md`); it looks like Sight, never like a macOS prompt.
+Refs: SCP-7; C1; copy guide §5, §8; security-privacy §2. Done when: matches C1 in light and dark; typing in another app while it shows answers nothing; VoiceOver reads the sentence, the countdown and each choice with its consequence; joined, queued and timed-out holds show as M3-03 says.
+Waits on: M1-10 (the status item it hangs from), M3-03, M3-04, M3-06. Review: full, because the panel is what an agent would try to answer for the person.
+**Verify** on the test Mac: whether a process with Accessibility permission can click a choice; record what is found (security-privacy §2).
+Open: policy-engine §6 has the prompt say "The program may give up and retry"; C1 and the copy guide do not.
+
+**M3-11 Glance, Now and the meter with controls.** Two pull requests.
+(a) The mode pill, which switches modes from the menu bar (SCP-1), and "Pause agents", in the places `../engineering/views.md` keeps for them; Glance's Needs you region with the compact hold card (A4); paused and protection off (A6); Now with a hold (B2).
+(b) The meter states of BAR-5 that M1-10 does not draw, as A1's fused signal in the bottom-right four cells: needs review, held, stopped (for 10 seconds, then review waiting), paused, and protection off as one slash across the mark. Held pulses once; Reduce Motion cuts.
+Refs: BAR-3, BAR-5, SCP-1, SCP-9; A1, A3, A4, A6, B2; spike S5. Done when: each matches its frame in light and dark; the Needs you region does not exist when empty; snapshot tests cover each meter state at 1× and 2× on light, dark and tinted bars, each told apart without color; VoiceOver names the state.
+Waits on: M1-10, M2-14 (A3 complete and B1), M3-03, M3-04; for (b), the owner's open questions of `../decisions.md` #19 (color in the bar, how the pause is drawn, how paused cells are marked). Review: lead.
+Open: B2's hold card keeps the header of the layout C1 did not choose (design-outcome §12). SCP-11 asks for one visible control that turns filtering off; no frame draws it outside C6.
+
+**M3-12 Notifications, digest and their settings.** Three pull requests.
+(a) C2's three kinds with the copy guide's text: Needs you, one at a time, through a Focus unless the person turns that off; heads-ups, grouped and held back during a Focus and quiet hours; the digest. Only the hold's banner has actions, "Keep stopped" and "Review". Settings E3. Permission is asked the first time a notification would be sent.
+(b) The daily digest, C3: a 600 px note in the window with the date, the digest line, a paragraph per actor, New today and Stopped today, and Open review with its count; sent at the time set in E3.
+(c) Settings E4: the modes as one-line rows; what happens when a hold times out; the learning period; whether Pause also freezes programs. Each change goes through M3-07.
+Refs: EXP-4, SCP-1, SCP-7, SCP-9; C2, C3, E3, E4; copy guide §6, §10. Done when: no notification action can allow a connection; two holds at once give one Needs-you banner; heads-ups during quiet hours wait until they end; a golden file reproduces the digest from the demo day; each E4 control changes the compiled header or the hold defaults, and writes its timeline event; observed names go through `displayText`.
+Waits on: M1-14 (notifications), M1-15 (Settings), M2-07, M2-10, M3-03, M3-07. Review: lead.
+Open: a notification that comes through a Focus may need the time-sensitive notifications entitlement: **Verify**, and ask before adding it. The copy guide's only heads-up is about exposure (M5); the words for a Stop's quiet notice (policy-engine §1) are not written.
+
+**M3-13 Learning period, summary and Guard.** In Watch, record which destinations each agent uses per project, with the verdict Guard would have given (policy-engine §2 step 4). At the end of the learning period (seven days by default, D4, E4) suggest Guard. On an explicit yes, each agent gets the Coding agent preset plus what it learned, shown for confirmation on one screen; nothing learned is added silently after that.
+Refs: SCP-1, ONB-3; policy-engine §3; D4, E4. Done when: on fixtures, the summary lists per agent and project what was learned and what Guard would have held; no scope changes before the confirmation; afterwards a new destination never enters a scope by itself.
+Waits on: M2-06, M2-07, M3-01, M3-07; design, since no artboard draws the summary or the suggestion. Review: full (it writes scopes).
+Open: where the suggestion appears.
+
+**M3-14 XPC for policy.** The calls of architecture §9 that M2-02 does not carry, in `SightIPC`: `setDecisionTable`, `setMode`, `resolveHold`, `setPaused` and `holdRequested`, with versioned payloads and M2-02's peer validation; `FlowStart` carries the verdict, reason code, rule and signals.
+Refs: architecture §5.3, §9; security-privacy §5.4. Done when: every payload round-trips; an unknown version, an oversized table and a malformed payload are refused; `resolveHold` for a flow that is not held, or after its deadline, changes nothing; on the test Mac an unsigned client is refused.
+Waits on: M2-02; the developer account and the test Mac for the signed checks. Plan mode first (XPC). Review: full.
+
+**M3-15 Decision table in the filter.** The filter takes the table over XPC, checks it, keeps it in its own data directory so it applies before login, and evaluates it in `handleNewFlow` through bounded actor and decision caches (architecture §5.1, §5.3). Still built with `SIGHT_WATCH_ONLY=1`: it records the verdict it would have given and passes everything.
+Refs: architecture §5; policy-engine §8; NFR-3. Done when, on the test Mac: cached decisions take under 1 ms at the 99th percentile and allowed flows lose no measurable throughput; the table applies after a restart, before login; a malformed or unknown-version table is refused and the last good one kept; replacing the table never blocks `handleNewFlow`; the build still cannot return drop or pause.
+Waits on: M2-01, M2-02, M3-02, M3-14, spike S1 (where the extension may write, architecture §13.4); the developer account and the test Mac. Plan mode first (network filter). Review: full, under the rules for privileged code in security-privacy §8.
+Open: what the filter applies at start with no valid table. How the filter knows which project's scope applies to a session, since sessions are modeled in the app (architecture §3).
+
+**M3-16 Enforcing builds.** `SIGHT_WATCH_ONLY` leaves the release configurations. The compile-time guarantee stays for every build that keeps it, and the filter's `canEnforce` follows the build.
+Refs: architecture §5.5, §16.4; `../../HANDOFF.md` §2; hard rule 3. Done when: a test shows that a watch-only build cannot return drop or pause and an enforcing build can; `canEnforce` matches the build in both.
+Waits on: M2's exit criteria and the owner's go at the M2 report, since the filter watches for a whole milestone first; M3-15. Plan mode first. Review: full.
+Open: which configurations enforce, and how enforcement is tested on the test Mac before a release build exists.
+
+**M3-17 Holds and mid-flow observation in the filter.** Two pull requests.
+(a) Holds: the filter pauses a flow, sends `holdRequested` with actor, destination, signals and deadline, keeps active holds, applies `resolveHold`, and applies the timeout default at the deadline, or at once when the app is not connected.
+(b) Mid-flow: for autonomous actors in Guard and Lockdown, a Pass or Note at flow start is a data verdict with a peek window, called again after a set number of outbound bytes, and can let more through, hold or stop. Person-driven apps are allowed outright. If the cost is too high for large downloads, outbound only (R6).
+Refs: SCP-7; policy-engine §5, §6, §10; architecture §5.1, §5.3, §5.4. Done when, on the test Mac: hold then allow, hold then timeout and a filter restart with holds pending each end as M3-03 says; no hold lasts past 60 seconds from its pause; a held flow does not set off the two-second watchdog of architecture §5.4; the upload signal fires during a flow; the throughput cost is recorded against spike S1's budget.
+Waits on: M3-03, M3-14, M3-15, M3-16, spike S1's measurement of data verdicts. Plan mode first. Review: full.
+Rules: no I/O and no awaits in the data callbacks either; deadlines run outside the hot path.
+Open: the outbound step; whether the bytes a held upload attempted can be known (M3-03).
+
+**M3-18 Pause, freeze and the paused view.** Two pull requests.
+(a) Pause: an actor, or all agents, in one click; new flows stop, observed flows stop at their next callback; no confirmation; Resume is one click; the paused state survives a restart and shows in the menu bar until cleared (policy-engine §7).
+(b) C4 and freeze: the Agents view while paused, with its banner, "Also freeze their programs" (off by default), a Resume per row (`../decisions.md` #6 d), and a possible agent, apps and macOS "Not paused". Freeze suspends the person's own processes in the session from the app; other accounts' only through the helper (M4-07).
+Refs: SCP-9; policy-engine §2, §7, §10; A6, C4; copy guide §5. Done when: on the test Mac, pause during an upload stops it, and the paused state survives a restart of the app and of the Mac; freeze and resume act only on processes whose key (pid and start time) is still in the session, never on a pid alone, with tests on a fake process table for one that exited and one whose pid was reused; C4 matches its frame.
+Waits on: (a) M3-14, M3-15, M3-17; (b) M2-06, M2-12 (B6, whose rows C4 reuses) and (a). Plan mode first for (a). Review: full.
+Open: a pid can be reused between the check of its start time and the signal; the plan states that window. Whether Pause or freeze is offered when `canEnforce` is false.
+
+**M3-19 Integration and exit.** The integration cases of policy-engine §10 in `Tests/Integration/` on the test Mac, and the exit of roadmap §2: replay tests inside the targets (M3-05), the integration suite green, the crash-loop breaker demonstrated (M2-16).
+Refs: roadmap §2, §4; policy-engine §10; NFR-3, NFR-4. Done when: each passes and its figures are in `../engineering/measurements.md`.
+Waits on: the tickets above; the test Mac and a person to approve the extension; the usability sessions planned after M3 (roadmap §4). Review: lead.
+
+## M4 — Inspect
+
+Connection inspector, scoped capture, decoders, the filter language and pcapng export. Refs for the whole milestone: architecture §10, INS-1 to INS-8.
+
+**Order.** Tickets marked **Startable now** need nothing from Apple, nothing from the filter and nothing from spike S3: the capture file format, the decoders over byte fixtures, the filter language and demo data. The helper and the capture engine wait on spike S3 (M0-10), which has no report yet; nothing that depends on an open spike starts early (`../decisions.md` #24).
+
+**For every ticket.** Packet bytes, capture files, and the host names and certificate fields inside them are untrusted input (hard rule 4, NFR-10): parsers check every length before reading, never trap on input and cap what they keep. Decoders and the capture format are written from RFCs and published specifications, never from Wireshark's source or any other GPL project's (hard rule 14). Where the outline asked for fuzz targets, the check is seeded random property tests that run in CI; a coverage-guided fuzzing toolchain would be a new tool, and is a question for the lead (security-privacy §5.7 asks for fuzz targets with a time budget, which is not agreed yet). The helper is our code only (hard rule 9). A recording is always visible and never captures what a person types, sees or says (hard rule 11). No text says a recording sees everything: encrypted content stays unreadable, and B11 says so (hard rule 12). Plan mode and review as in M3.
+
+Exit criteria (roadmap §2): a capture of the traffic lab opens in Wireshark with process names; the decoders tested for the agreed time with no crashes. M4-10 runs them.
+
+**M4-01 pcapng writer and reader.** **Startable now.** In `SightCapture`, from the pcapng specification published through the IETF: section header, interface description and enhanced packet blocks with their options, in either byte order, with the per-packet process information INS-7 asks for. The reader checks every length against what is left before reading and keeps at most a stated amount in memory.
+Refs: INS-7; architecture §10; security-privacy §5.7. Done when: write then read gives the same packets and options; seeded random and truncated files, and lengths that point past the end or disagree, never crash and never read out of bounds; a file the writer makes opens in Wireshark without a warning (a person checks).
+Waits on: nothing. Review: full (parser).
+Open: which published specification defines the process information Wireshark 4.6 reads from macOS captures (landscape §1). If only source code describes it, the lead decides whether that source may be read before anything is written (hard rule 14).
+
+**M4-02 Decoders and conversations.** In `SightCapture`, each from its RFC, into one tree of layers whose fields carry their byte ranges, for B11's Layers and Bytes. A malformed layer shows as malformed with its bytes, and decoding stops there. Four pull requests:
+(a) **Startable now.** Ethernet, ARP, IPv4, IPv6 with its extension headers, ICMP for both, TCP and UDP.
+(b) DNS and mDNS, DHCP, the TLS handshake and HTTP/1.1 in clear text. DNS and the TLS ClientHello reuse M2-08's parsers in `SightNet` rather than adding second ones; DHCP and HTTP/1.1 are **startable now**.
+(c) P1: the QUIC Initial packet, whose protection uses keys anyone can derive (RFC 9001), with the system's cryptography only.
+(d) P1, **startable now** after (a): following a TCP conversation in clear text, with reordered, repeated and overlapping segments handled by one stated rule, in bounded memory.
+Refs: INS-3 to INS-5; M2-08. Done when: byte fixtures built in the tests on documentation addresses (RFC 5737, RFC 3849) decode to their expected trees; the sample packets of RFC 9001 Appendix A decode to their published values; seeded random bytes never crash and never yield a field outside the packet; DNS compression loops and IPv6 extension chains stop at stated limits; HTTP headers and reassembled streams are capped.
+Waits on: M2-08 for DNS, the ClientHello and (c). Review: full (parsers).
+Open: in TLS 1.3 the server's certificate and the chosen ALPN are encrypted (RFC 8446 §4.3.1, §4.4.2), so a capture shows them only for TLS 1.2 and earlier, while INS-1 and the B10 frame show a certificate for TLS 1.3. HTTP/1.1 in clear text can carry credentials in headers such as `Authorization` and `Cookie`; whether Layers shows those values is a question against hard rule 5, for the owner. Which link-layer headers a capture carries (PKTAP, loopback, tunnels) depends on spike S3. No artboard shows a followed conversation.
+
+**M4-03 Filter language.** **Startable now.** In `SightCapture`, one language for connections (B5) and packets (B11): plain chips and the expert syntax of INS-6, parsed into a value that prints back, evaluates against a connection record or a decoded packet, gives a match count, and turns into a capture scope ("Record these connections", B5, X4). "Copy as filter" builds a filter from an observed value through the same type, quoted so that a host name can never add syntax. Wildcards are matched by our own code, never by building a regular expression (hard rule 4).
+Refs: INS-6; B5, B11, X4. Done when: table tests cover every key and operator; printing then parsing gives the same filter; seeded random input never crashes the parser and gets an error with its position; a filter copied from any observed name, quotes, spaces, colons and control characters included, matches exactly that name.
+Waits on: nothing. Review: full (parser).
+Open: the examples disagree (INS-6 writes `dir:out bytes>1MB`; B5 writes `sent:>1MB` and adds `verdict:`, `version:` and `tls:`; B11 joins terms with `or`); the plan settles one grammar, for the lead.
+
+**M4-04 Capture in demo mode and packet explanations.** Two pull requests.
+(a) **Startable now** once M4-01 and M4-02 (a) are merged: `SightDemo` serves a recording made in Swift from copy guide §8's packet list, as pcapng bytes, so B11 runs with no helper.
+(b) The Explain line for each packet (INS-3), composed in `SightExplain` from the decoded layers.
+Refs: OSS-2, INS-3; B11; copy guide §8; architecture §15.1. Done when: a test checks the demo list's times, directions, addresses and lengths against the guide's packet table, and its protocols once M4-02 (b) is merged; a golden file reproduces its Explain column; every decoder's top layer has a line; observed names go through `displayText`.
+Waits on: (b) M2-10, M4-02 (b). Review: lead.
+Open: the copy guide has sample Explain lines but no patterns; they are written into the guide first.
+
+**M4-05 Capture view and filter bar.** Two pull requests, in demo mode.
+(a) B11: the toolbar with the scope chip, the recording state and "Stop recording"; the capture filter bar with the packet count, size against the cap, Export and Open in Wireshark; Packets, Layers with "What is this?", and Bytes in hex and ASCII with the selected field highlighted; the list follows the newest packet until one is selected; "Recording shows what was sent. Encrypted data stays unreadable."
+(b) The expert syntax in B5 and B11: completion for the known keys, a live match count, Return applies it (X4), and "Copy as filter".
+Refs: INS-2, INS-3, INS-6, INS-8; B5, B11, X4. Done when: each matches its frame; VoiceOver reads a packet row and a field; a recording at its size cap scrolls without loading every packet; a filter that does not parse says where, in words.
+Waits on: M1-13, M2-11 (B5), M4-03, M4-04. Review: lead.
+
+**M4-06 Connection inspector: how and decision.** The B10 sections M2-13 leaves out: How (transport, TLS version, ALPN, certificate issuer and validity where they can be seen, or "name hidden" with its explanation), packets in How much, Decision (the verdict, the scope and rule that decided, the signals strongest first with their strength in words), and the actions Add to scope, Record this connection and Copy as filter. Each field's "?" explains it.
+Refs: INS-1, SCP-5; B10. Done when: matches B10 with screen-spec's departures (words, never weights); a field that cannot be seen says so instead of being empty; nothing claims to show what was said.
+Waits on: M2-13, M3-06, M4-02 (b), M4-03; live data on M4-08. Review: lead.
+Open: TLS 1.3, under M4-02. What is known at hold time (M3-03) decides what B10 shows for a held connection.
+
+**M4-07 Helper daemon and its install flow.** Two pull requests.
+(a) The root helper in `Helper/`, registered with `SMAppService`, linking only the project's own packages, with `HelperControl` over XPC, peer validation and versioned payloads (architecture §9). It does only what spike S3 gives it, and runs only on demand.
+(b) D7, shown on the first capture and never in first run, and E6's Recording helper row with Remove (ONB-4).
+Refs: ONB-4; D7, E6; architecture §1, §9, §10; security-privacy §5.3, §5.4, §8. Done when, on the test Mac: it installs from D7 and removes cleanly from E6; an unsigned client is refused; it holds no listening socket and opens no file outside its own data directory and the capture output; "Not now" leaves capture unavailable and says so; D7 never imitates a macOS prompt.
+Waits on: spike S3 (M0-10), which decides whether capture needs a helper at all; M1-15, M2-02; the developer account; the test Mac and a person to approve it. Plan mode first (XPC, privileged code). Review: full.
+Carried: from M1-08 (`../decisions.md` #33 b), the per-process reader's protocol becomes public when the helper needs it, so lists can cover all processes; freezing other accounts' processes (M3-18).
+Open: spike S2 §9 drops sensors from the helper, while architecture §1 and §9 still list `readSensors`. Whether widening per-process lists is part of M4; the outline does not name it. D7 says macOS asks for a password: **Verify** what macOS shows for an `SMAppService` daemon, and match the copy to it.
+
+**M4-08 Capture engine.** On-demand capture on spike S3's path, scoped to an actor, a session, a destination or one connection, with the process set kept current as the session starts children (`updateProcessSet`). Packets outside the scope are never written. Time and size caps are enforced by the engine itself. Output is pcapng with process information (M4-01).
+Refs: INS-2, INS-7, INS-8; architecture §9, §10. Done when, on the test Mac: a capture of a traffic-lab session holds its packets and no other program's; it stops at its caps; it stops when the app's connection to it ends, so no recording runs without its indicator (security-privacy §9); its cost is measured.
+Waits on: spike S3; M4-01; M4-07 for path A, or M3-15 for path B; the developer account and the test Mac. Plan mode first. Review: full.
+Open: packets a child sends before `updateProcessSet` arrives (**Verify**). Code running as root must not open a path in a folder the person's programs can write; whether the app opens the file and hands it over, or the engine streams packets to the app, is for the plan. Whether a recording may be scoped to a browser or another person-driven app, given hard rule 11, is the owner's decision.
+
+**M4-09 Recordings: storage, limits and the indicator.** Two pull requests.
+(a) The `capture` table (architecture §8), files only under the app's data folder, the limits of E6 (as drawn, 100 MB or 10 minutes; the defaults are set in the build), "Keep recordings for" in E5 (seven days by default), and deletion that really deletes.
+(b) A dot beside the meter while any recording runs (A1, template color; D7), and B11's recording state, following the engine's own state rather than the app's last request; no setting hides it.
+Refs: INS-8, NFR-5; A1, B11, D7, E5, E6; architecture §8, §10; security-privacy §4, §9. Done when: on a manual clock, a recording past its retention is gone from disk and from the table at the next daily run; Delete removes the file; nothing is written outside the data folder; snapshot tests show the dot at 1× and 2× on light, dark and tinted bars, and a test drives the engine's state and the dot follows it.
+Waits on: (a) M2-07 and M3-07 (the same package and migrations), M4-01; (b) M1-10, with M4-04 standing in until M4-08 exists. Plan mode first for (a) (schema). Review: full, because a recording that does not show would break hard rule 11.
+
+**M4-10 Export, Open in Wireshark, and exit.** Export a recording as pcapng with per-packet process information; "Open in Wireshark" when it is installed, found through the system by an identifier confirmed on a real install, never guessed; nothing leaves the Mac. Then the M4 exit of roadmap §2.
+Refs: INS-7; B11, E5; roadmap §2. Done when, on the test Mac: a capture of the traffic lab opens in Wireshark with process names; the parsers' seeded random tests run for the agreed time with no crash; figures are in `../engineering/measurements.md`; without Wireshark the button is not shown.
+Waits on: M4-01, M4-05, M4-08; the test Mac. Review: lead.
+Open: the time budget for those tests is not agreed.
 
 ## M5 — Access and permission watch (outline)
 
