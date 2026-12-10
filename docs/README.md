@@ -60,6 +60,7 @@ In `docs/`:
 | [architecture.md](engineering/architecture.md) | Processes, packages, storage, IPC, failure handling, permission watch |
 | [actors-and-agents.md](engineering/actors-and-agents.md) | Attributing activity to agents, bots and sessions |
 | [destinations.md](engineering/destinations.md) | Naming where a connection goes: the bundled public suffix list today, the knowledge base of services as M2-09 lands |
+| [name-sources.md](engineering/name-sources.md) | Reading a destination's name from DNS answers and TLS ClientHellos: the two parsers, their limits, what they cannot see, and how they are tested |
 | [policy-engine.md](engineering/policy-engine.md) | Scopes, risk signals, verdicts, holds, pause |
 | [security-privacy.md](engineering/security-privacy.md) | Threat model, data held, engineering rules, being open source, what a determined program can still do |
 | [store.md](engineering/store.md) | The metrics store: tiers and retention, tables, intake from the sampler, a wrong clock, what a crash loses, size and read times |

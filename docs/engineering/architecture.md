@@ -109,7 +109,7 @@ Byte counts for flows that were allowed outright come from the provider's flow r
 
 ### 5.2 Names
 
-A destination's name comes from, in order: the flow's own remote host name; a recent DNS answer observed for that address; the server name in the TLS ClientHello (peeking the first outbound bytes). The source is recorded with the flow and shown at 16×. If none is available the flow is recorded as "name hidden".
+A destination's name comes from, in order: the flow's own remote host name; a recent DNS answer observed for that address; the server name in the TLS ClientHello (peeking the first outbound bytes). The source is recorded with the flow and shown at 16×. If none is available the flow is recorded as "name hidden". A server name sent beside Encrypted Client Hello is a cover name and never names the destination. The DNS answer and ClientHello parsers are in `SightNet`, and `name-sources.md` describes them.
 
 ### 5.3 State the filter keeps
 
