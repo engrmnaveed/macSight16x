@@ -17,18 +17,40 @@
 // - requirement-second-call: in one of those places, any use after the first;
 // - requirement-other-api: any other call that makes a requirement, or checks code against text, anywhere:
 //   `SecRequirementCreateWithStringAndErrors`, `SecRequirementCreateWithData`, `SecRequirementCreateGroup`,
-//   `SecTaskValidateForRequirement`.
+//   `SecTaskValidateForRequirement`, `SecCodeCopyDesignatedRequirement`.
+//
+// A validity check made against no requirement passes every valid signature, and one made without
+// `kSecCSNoNetworkAccess` may check revocation and notarization online (hard rule 6). Outside Scripts/:
+//
+// - validity-elsewhere: `SecCodeCheckValidity`, `SecCodeCheckValidityWithErrors`, `SecStaticCodeCheckValidity` or
+//   `SecStaticCodeCheckValidityWithErrors` anywhere but the product's place;
+// - validity-unchecked: in the product's place, any of them other than `SecCodeCheckValidity` named in one of two
+//   forms: as the default of a parameter of type `ValidityCall`, or called with some code, exactly `[.noNetworkAccess]`
+//   and a requirement that is not `nil`; a `ValidityCall` whose requirement is optional; and a call of the
+//   `checkValidity` parameter that does not pass exactly `[.noNetworkAccess]` and a requirement that is not `nil`;
+// - validity-second-use: in the product's place, any use of the check after the first.
 //
 // The probe (Scripts/probe) is a developer tool that does not ship. It makes its one requirement from its constant,
-// which its own tests hold to the same text (`SourceRulesTests`), so its call is the second place.
+// which its own tests hold to the same text (`SourceRulesTests`), so its call is the second place. It and the spikes
+// are not held to the validity rules: the probe still checks validity against no requirement and with network access
+// allowed, a follow-up of its own.
+//
+// What spelling cannot catch: a call named in a string and reached at run time (`dlsym`, `@_silgen_name`; the import
+// rule refuses both in the live readers), a requirement variable that is not the one made from the fixed text, and
+// flags or a requirement passed through a function the rule does not name. The live readers' tests hold the product's
+// one check to the fixed requirement and the no-network flag, and read an ad hoc signed copy of a program as valid
+// without Apple's anchor.
 //
 // First it runs on two fixture files of deliberate mistakes that are never built, one read as a file of no place and
 // one as the product's place. Each line there that must be reported ends with `// expect: <rule>`; the check fails
-// unless it reports exactly those lines. It also fails if a place it names does not exist, or holds no call.
+// unless it reports exactly those lines. It also fails if a place it names does not exist, or holds no call, or if the
+// product's place does not name the validity check.
 //
 // Prints one line per violation and exits with status 1 if there is any.
 
-// `swift` runs a script from a single file, so the source cleaner here repeats check-imports.swift's.
+// `swift` runs a script from a single file, so the source cleaner here repeats check-imports.swift's, and the file is
+// longer than SwiftLint's file length limit.
+// swiftlint:disable file_length
 
 import Foundation
 
@@ -37,6 +59,9 @@ enum Rule: String, CaseIterable {
     case notLiteral = "requirement-not-literal"
     case secondCall = "requirement-second-call"
     case otherAPI = "requirement-other-api"
+    case validityElsewhere = "validity-elsewhere"
+    case validityUnchecked = "validity-unchecked"
+    case validitySecondUse = "validity-second-use"
 
     var message: String {
         switch self {
@@ -44,6 +69,11 @@ enum Rule: String, CaseIterable {
         case .notLiteral: "makes a code requirement from something other than the fixed text \"anchor apple generic\""
         case .secondCall: "makes a second code requirement; the fixed text is written once, at one call"
         case .otherAPI: "uses a call that makes a code requirement, or checks code against text; use AppleAnchorCheck"
+        case .validityElsewhere: "checks a signature's validity outside the one file that may (AppleAnchorCheck.swift)"
+        case .validityUnchecked:
+            "checks validity in a way the rule does not allow: against no requirement, without the flag that keeps it "
+                + "off the network, or through another call"
+        case .validitySecondUse: "names the validity check a second time; it is made in one place"
         }
     }
 }
@@ -59,7 +89,7 @@ enum SigningCheck {
     static let call = "SecRequirementCreateWithString"
     static let otherCalls = [
         "SecRequirementCreateWithStringAndErrors", "SecRequirementCreateWithData", "SecRequirementCreateGroup",
-        "SecTaskValidateForRequirement",
+        "SecTaskValidateForRequirement", "SecCodeCopyDesignatedRequirement",
     ]
 
     static let product = Place(
@@ -83,8 +113,27 @@ enum SigningCheck {
     /// Folders inside those that are not checked: build output, and the fixtures of deliberate mistakes.
     static let skipped = [".build", "DerivedData", "Scripts/fixtures"]
 
-    /// Every finding in one file's text, read as `place` (or as a file of no place), by line.
-    static func findings(in text: String, place: Place?) -> [(line: Int, rule: Rule)] {
+    /// The calls that check a signature's validity.
+    static let validityCalls = [
+        "SecCodeCheckValidity", "SecCodeCheckValidityWithErrors", "SecStaticCodeCheckValidity",
+        "SecStaticCodeCheckValidityWithErrors",
+    ]
+    /// The arguments a validity check must be given: some code, exactly the flag that keeps the check off the network,
+    /// and a requirement that is not `nil`.
+    static let fixedArguments = #"\s*\(\s*\w+\s*,\s*\[\s*\.noNetworkAccess\s*\]\s*,\s*(?!nil\b)\w+\s*\)"#
+    /// A direct call of the system's check.
+    static let directCall = #"\ASecCodeCheckValidity"# + fixedArguments
+    /// What stands just before the system's call named as a value: a declaration of the seam's type.
+    static let seamDefault = #":\s*ValidityCall\s*=\s*\z"#
+    /// The seam's type, whose requirement is not optional.
+    static let seamType = #"\Atypealias\s+ValidityCall\s*=\s*"#
+        + #"\(\s*SecCode\s*,\s*SecCSFlags\s*,\s*SecRequirement\s*\)\s*->"#
+    /// A call of the seam.
+    static let seamCall = #"\AcheckValidity"# + fixedArguments
+
+    /// Every finding in one file's text, read as `place` (or as a file of no place), by line. The validity rules apply
+    /// where `checksValidity`: everywhere but the developer tools under Scripts/.
+    static func findings(in text: String, place: Place?, checksValidity: Bool = true) -> [(line: Int, rule: Rule)] {
         let kept = Array(SourceCleaner.clean(text, keepingStrings: true).unicodeScalars)
         let blanked = Array(SourceCleaner.clean(text, keepingStrings: false).unicodeScalars)
         guard kept.count == blanked.count else { return [(1, .notLiteral)] }
@@ -111,7 +160,62 @@ enum SigningCheck {
                 }
             }
         }
+        if checksValidity {
+            found += validityFindings(kept: kept, blanked: blanked, isProduct: place?.path == product.path)
+        }
         return found.sorted { ($0.line, $0.rule.rawValue) < ($1.line, $1.rule.rawValue) }
+    }
+
+    /// The validity rules: the check is named only in the product's place, and there once, either as the default of a
+    /// parameter of the seam's type, whose requirement is not optional, or as a direct call with the no-network flag
+    /// and a requirement; there the seam's type is that type, and every call of the seam passes the flag and a
+    /// requirement.
+    static func validityFindings(
+        kept: [Unicode.Scalar],
+        blanked: [Unicode.Scalar],
+        isProduct: Bool
+    ) -> [(line: Int, rule: Rule)] {
+        func line(_ offset: Int) -> Int {
+            blanked[..<offset].count(where: { $0 == "\n" }) + 1
+        }
+        func reads(_ pattern: String, at offset: Int) -> Bool {
+            String(String.UnicodeScalarView(kept[offset...])).range(of: pattern, options: .regularExpression) != nil
+        }
+        func isCalled(_ name: String, at offset: Int) -> Bool {
+            kept[(offset + name.unicodeScalars.count)...].first { !$0.properties.isWhitespace } == "("
+        }
+        var found: [(line: Int, rule: Rule)] = []
+        var uses = 0
+        for name in validityCalls {
+            for offset in occurrences(of: name, in: blanked) {
+                guard isProduct else {
+                    found.append((line(offset), .validityElsewhere))
+                    continue
+                }
+                uses += 1
+                let before = String(String.UnicodeScalarView(kept[max(0, offset - 80) ..< offset]))
+                let asDefault = !isCalled(name, at: offset)
+                    && before.range(of: seamDefault, options: .regularExpression) != nil
+                if name != "SecCodeCheckValidity" || !asDefault && !reads(directCall, at: offset) {
+                    found.append((line(offset), .validityUnchecked))
+                } else if uses > 1 {
+                    found.append((line(offset), .validitySecondUse))
+                }
+            }
+        }
+        guard isProduct else { return found }
+        let seamDeclaration = #"\Atypealias\s+ValidityCall\b"#
+        for offset in occurrences(of: "typealias", in: blanked) where reads(seamDeclaration, at: offset) {
+            if !reads(seamType, at: offset) {
+                found.append((line(offset), .validityUnchecked))
+            }
+        }
+        for offset in occurrences(of: "checkValidity", in: blanked) where isCalled("checkValidity", at: offset) {
+            if !reads(seamCall, at: offset) {
+                found.append((line(offset), .validityUnchecked))
+            }
+        }
+        return found
     }
 
     /// Where a name stands as a whole word in code, as scalar offsets.
@@ -158,9 +262,19 @@ enum SigningCheck {
         return files.sorted()
     }
 
-    /// Checks that the rules report exactly the marked lines of the two fixtures.
+    /// Whether a file is held to the validity rules: every file but the developer tools under Scripts/, which do not
+    /// ship.
+    static func checksValidity(_ path: String) -> Bool {
+        !path.hasPrefix("Scripts/")
+    }
+
+    /// Checks that the rules report exactly the marked lines of the two fixtures, and that the validity rules hold the
+    /// product's place and not the probe.
     static func selfTest(root: URL) -> [String] {
         var errors: [String] = []
+        if !checksValidity(product.path) || checksValidity(probe.path) {
+            errors.append("Scripts/check-signing.swift: error: the validity rules must hold the product, not the probe")
+        }
         for (fixture, place) in [(elsewhereFixture, nil as Place?), (placeFixture, product)] {
             guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
                 errors.append("\(fixture): error: could not read the fixture")
@@ -181,11 +295,15 @@ enum SigningCheck {
                     + "the check reported \(reported[line]?.sorted() ?? [])")
             }
             let rules = Set(reported.values.flatMap(\.self))
-            if place == nil, !rules.isSuperset(of: [Rule.elsewhere.rawValue, Rule.otherAPI.rawValue]) {
-                errors.append("\(fixture): error: the fixture must show a requirement made elsewhere and another call")
+            let elsewhere: [Rule] = [.elsewhere, .otherAPI, .validityElsewhere]
+            if place == nil, !rules.isSuperset(of: elsewhere.map(\.rawValue)) {
+                errors.append("\(fixture): error: the fixture must show a requirement made elsewhere, another call, "
+                    + "and a validity check elsewhere")
             }
-            if place != nil, !rules.isSuperset(of: [Rule.notLiteral.rawValue, Rule.secondCall.rawValue]) {
-                errors.append("\(fixture): error: the fixture must show a call that is not the literal, and a second")
+            let inPlace: [Rule] = [.notLiteral, .secondCall, .validityUnchecked, .validitySecondUse]
+            if place != nil, !rules.isSuperset(of: inPlace.map(\.rawValue)) {
+                errors.append("\(fixture): error: the fixture must show a call that is not the literal, a second, "
+                    + "a validity check the rule does not allow, and a second")
             }
         }
         return errors
@@ -194,23 +312,30 @@ enum SigningCheck {
     static func run(root: URL) -> [String] {
         var errors = selfTest(root: root)
         var calls: [String: Int] = [:]
+        var validityUses = 0
         for path in swiftFiles(root: root) {
             guard let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8) else {
                 errors.append("\(path): error: could not read the file")
                 continue
             }
             let place = places.first { $0.path == path }
+            let code = Array(SourceCleaner.clean(text, keepingStrings: false).unicodeScalars)
             if place != nil {
-                calls[path] = occurrences(of: call, in: Array(SourceCleaner.clean(text, keepingStrings: false)
-                        .unicodeScalars)).count
+                calls[path] = occurrences(of: call, in: code).count
             }
-            for finding in findings(in: text, place: place) {
+            if path == product.path {
+                validityUses = occurrences(of: "SecCodeCheckValidity", in: code).count
+            }
+            for finding in findings(in: text, place: place, checksValidity: checksValidity(path)) {
                 errors.append("\(path):\(finding.line): error: [\(finding.rule.rawValue)] \(finding.rule.message)")
             }
         }
         for place in places where calls[place.path, default: 0] == 0 {
             errors.append("\(place.path): error: this place must exist and make its one requirement; "
                 + "the check names it")
+        }
+        if validityUses == 0 {
+            errors.append("\(product.path): error: this place must name the one validity check; the check names it")
         }
         return errors
     }

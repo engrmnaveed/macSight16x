@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Deliberate mistakes for Scripts/check-signing.swift, read as the product's one place that may make a requirement
-// (AppleAnchorCheck.swift). The check fails unless it reports exactly the lines marked `expect` below. This file is
-// never built: no target or package includes Scripts/. The first call is the one allowed form and must pass.
+// Deliberate mistakes for Scripts/check-signing.swift, read as the product's one place that may make a requirement and
+// check a signature's validity (AppleAnchorCheck.swift). The check fails unless it reports exactly the lines marked
+// `expect` below. This file is never built: no target or package includes Scripts/. The first call of each kind is the
+// one allowed form and must pass.
 
 import Foundation
 import Security
@@ -26,3 +27,27 @@ func requirements(_ text: String, _ other: String) {
         "anchor apple generic" + other as CFString, [], &req
     )
 }
+
+typealias ValidityCall = (SecCode, SecCSFlags, SecRequirement) -> OSStatus
+typealias ValidityCall = (SecCode, SecCSFlags, SecRequirement?) -> OSStatus // expect: validity-unchecked
+
+func validity(
+    of guest: SecCode,
+    requirement: SecRequirement,
+    checkValidity: ValidityCall = SecCodeCheckValidity
+) -> [OSStatus] {
+    [
+        checkValidity(guest, [.noNetworkAccess], requirement),
+        checkValidity(guest, [], requirement), // expect: validity-unchecked
+        checkValidity(guest, [.noNetworkAccess], nil), // expect: validity-unchecked
+        checkValidity(guest, [.noNetworkAccess, .considerExpiration], requirement), // expect: validity-unchecked
+        SecCodeCheckValidity(guest, [.noNetworkAccess], requirement), // expect: validity-second-use
+        SecCodeCheckValidity(guest, [], requirement), // expect: validity-unchecked
+        SecCodeCheckValidity(guest, [.noNetworkAccess], nil), // expect: validity-unchecked
+        SecStaticCodeCheckValidity(guest, [.noNetworkAccess], requirement), // expect: validity-unchecked
+    ]
+}
+
+let loose: (SecCode, SecCSFlags, SecRequirement?) -> OSStatus = SecCodeCheckValidity // expect: validity-unchecked
+
+let other: ValidityCall = SecStaticCodeCheckValidity // expect: validity-unchecked
