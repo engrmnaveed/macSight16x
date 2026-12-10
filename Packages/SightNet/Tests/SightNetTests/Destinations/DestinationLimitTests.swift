@@ -144,10 +144,6 @@ struct DestinationLimitTests {
         ),
         RefusalCase("something after the value", .raw(KnowledgeFile.file().text + "{}"), .notJSON),
         RefusalCase("a byte order mark", .raw("\u{FEFF}" + KnowledgeFile.file().text), .notJSON),
-        // The file's object and eight arrays are nine deep; with seven arrays the strict reader passes it, and the
-        // field it does not define is refused next.
-        RefusalCase("nesting nine deep", KnowledgeFile.file().with([("x", [[[[[[[[]]]]]]]])]), .nestedTooDeep),
-        RefusalCase("nesting eight deep", KnowledgeFile.file().with([("x", [[[[[[[]]]]]]])]), .unknownField),
         RefusalCase("a key named twice in the file", .raw("{\"schema\":1,\"schema\":1}"), .duplicateKey),
         RefusalCase(
             "a key named twice in a service",
@@ -192,6 +188,60 @@ struct DestinationLimitTests {
     @Test(arguments: structural)
     func `the strict reader's refusals are the knowledge base's`(_ fault: RefusalCase) {
         #expect(KnowledgeFile.refusal(fault.file) == fault.refusal, "\(fault.name)")
+    }
+
+    /// A file nested to a depth the test works out from the file itself, and the refusal it must give.
+    struct DepthCase: Sendable, CustomTestStringConvertible {
+        let name: String
+        let file: FixtureJSON
+        let depth: Int
+        let refusal: DestinationRefusal
+
+        var testDescription: String {
+            name
+        }
+    }
+
+    /// The limit, 8, and one past it, at the top of the file and inside a service, each row's depth worked out from its
+    /// file. A schema 1 file nests four deep: the file, its list of services, a service and its list of domains. Past
+    /// the strict reader, the file is refused next for a field it does not define, or for an array where a domain goes.
+    static let depths: [DepthCase] = [
+        DepthCase(
+            name: "the file's object and 8 arrays, 9 deep",
+            file: KnowledgeFile.file().with([("x", .arrays(8))]),
+            depth: 9,
+            refusal: .nestedTooDeep
+        ),
+        DepthCase(
+            name: "the file's object and 7 arrays, 8 deep, read past the strict reader",
+            file: KnowledgeFile.file().with([("x", .arrays(7))]),
+            depth: 8,
+            refusal: .unknownField
+        ),
+        DepthCase(
+            name: "a service's domains as 6 arrays, 9 deep",
+            file: KnowledgeFile.with(KnowledgeFile.service(domains: .arrays(6))),
+            depth: 9,
+            refusal: .nestedTooDeep
+        ),
+        DepthCase(
+            name: "a service's domains as 5 arrays, 8 deep, read past the strict reader",
+            file: KnowledgeFile.with(KnowledgeFile.service(domains: .arrays(5))),
+            depth: 8,
+            refusal: .wrongType
+        ),
+    ]
+
+    @Test(arguments: depths)
+    func `a file nested to the limit passes the strict reader, and one level more is refused`(_ fault: DepthCase) {
+        #expect(fault.file.depth == fault.depth, "\(fault.name)")
+        #expect(KnowledgeFile.refusal(fault.file) == fault.refusal, "\(fault.name)")
+    }
+
+    @Test func `a schema 1 file nests four deep`() {
+        #expect(KnowledgeFile.file().depth == 4)
+        #expect(FixtureJSON.arrays(3).depth == 3)
+        #expect(FixtureJSON.arrays(3).text == "[[[]]]")
     }
 
     @Test func `text that is not UTF-8 is refused`() {
