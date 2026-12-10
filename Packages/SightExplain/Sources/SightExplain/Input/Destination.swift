@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightPolicy
+
+/// Where a connection went, as a sentence may name it.
+///
+/// An actor and a destination are separate types, so a host cannot be passed where an actor goes. A destination holds
+/// no `SentenceName`, which is made only when a sentence is built. How it reads follows the copy guide's one rule (§2,
+/// and the lead's ruling L1 on M2-10): a recognized service reads as the service, an unrecognized host with a name
+/// tied to its address reads as the host, and anything else reads as "an address Sight doesn't recognize" with the
+/// address.
+///
+/// A name the connecting program supplied (a TLS server name, a DNS answer, by `NameBinding`) is never the
+/// destination's name, in any class of line (ruling L7). It is carried apart as `claim`, which the type system keeps
+/// out of `naming`: `Naming` takes a name only as a `BoundName`, which refuses a claimed source.
+///
+/// It is not `Codable`: a destination is made again from each ticket's own records and is neither stored nor sent.
+public struct Destination: Sendable, Equatable {
+    /// How the destination is named.
+    public let naming: Naming
+
+    /// A name the program supplied for it, which nothing ties to the address, or `nil` when it supplied none. A
+    /// sentence may show it from 4× as a claim, never as where the connection went.
+    public let claim: ClaimedName?
+
+    /// The knowledge base's category for it, or `nil` when it has none, as an unrecognized destination does.
+    public let category: CategoryKey?
+
+    /// Whether the knowledge base names an owner for it. A service with no known owner shows "Owner not known" (B9).
+    public let ownerKnown: Bool
+
+    /// Makes a destination.
+    public init(naming: Naming, claim: ClaimedName?, category: CategoryKey?, ownerKnown: Bool) {
+        self.naming = naming
+        self.claim = claim
+        self.category = category
+        self.ownerKnown = ownerKnown
+    }
+}
+
+extension Destination: PlaceholderPrinting {
+    /// A fixed placeholder. The host and the address are never printed.
+    public static let placeholder = "<destination>"
+}
