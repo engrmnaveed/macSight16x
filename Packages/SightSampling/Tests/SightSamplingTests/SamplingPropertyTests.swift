@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightSampling
+import Testing
+
+/// Generated worlds driven through the scheduler and the pass, look by look. Each world is drawn from a seed, which
+/// every failure names, so a failing world can be made again.
+@Suite("Sampling on generated worlds")
+struct SamplingPropertyTests {
+    static let seeds: Range<UInt64> = 0 ..< 200
+    static let worlds = seeds.map { SampledWorld(seed: $0) }
+
+    @Test func `every look of every world keeps both stream contracts`() {
+        let broken = Self.worlds.compactMap { world in
+            world.violations.first.map { "seed \(world.seed): \($0)" }
+        }
+        #expect(broken.isEmpty, "\(broken.prefix(5))")
+    }
+
+    @Test func `every look equals the plain rules: events, counts and what is held`() {
+        let mismatches = Self.worlds.flatMap(\.mismatches)
+        #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
+    }
+
+    @Test func `no fact appears that the world did not hold`() {
+        let madeUp = Self.worlds.flatMap(\.madeUp)
+        #expect(madeUp.isEmpty, "\(madeUp.prefix(5))")
+    }
+
+    @Test func `the worlds reach every hard case, and the counts are printed`() {
+        var reached: [String: Int] = [:]
+        for world in Self.worlds {
+            for name in world.cases {
+                reached[name, default: 0] += 1
+            }
+        }
+        let needed = [
+            "pid reused", "program replaced", "parent exits before its children", "exits while the look reads it",
+            "process could not be read", "sockets could not be read", "connection ended between looks",
+            "look overran", "a look hit a cap", "attention changed the interval", "records over the limit",
+            "admitted after waiting", "wall clock set back", "wall clock set forward", "process list failed",
+            "woke late", "switched off and on", "socket shared after a fork", "inbound connection reported",
+            "gap: fellBehind", "gap: notRunning", "gap: sourceFailed", "gap: switchedOff",
+        ]
+        for name in needed {
+            #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")
+        }
+        let looks = Self.worlds.map(\.looks).reduce(0, +)
+        print("Sampling worlds: \(Self.seeds.count), looks: \(looks). Worlds reaching each case:")
+        for (name, count) in reached.sorted(by: { $0.key < $1.key }) {
+            print("  \(name): \(count)")
+        }
+    }
+}

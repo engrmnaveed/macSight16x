@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+import SightSampling
+
+/// The pass's rules written plainly, to compare with: lists searched one by one, nothing indexed, no order of events
+/// (the audits check the order). Connection identifiers are left out: records are compared without them.
+struct PlainSampler {
+    struct Open: Hashable {
+        var process: ProcessKey
+        var socket: SocketIdentity
+    }
+
+    /// What a plain look expects: the events of each stream as unordered lists, and the counts.
+    struct Expected {
+        var processEvents: [ProcessEvent] = []
+        var connectionEvents: [ConnectionEvent] = []
+        var counts: LookCounts?
+        var isCompleted = false
+    }
+
+    let limit: Int
+    let person: UInt32
+    var running: [ProcessKey: ObservedProcess] = [:]
+    var waiting: [ProcessKey: ObservedProcess] = [:]
+    var open: [Open: ObservedConnection] = [:]
+    var waitingConnections: [Open: WaitingConnection] = [:]
+    var last: Date?
+    var processCauses: SpanCauses = []
+    var connectionCauses: SpanCauses = []
+
+    init(limit: Int, person: UInt32) {
+        self.limit = limit
+        self.person = person
+    }
+
+    /// One look. `table` is the provider's process table before the look: only for the parent links of processes the
+    /// plain state does not hold, when it puts processes that wait in order.
+    mutating func look(at moment: Date, causes: SpanCauses, found: LookFindings, table: ProcessTableState) -> Expected {
+        var expected = Expected()
+        if let last, moment <= last {
+            processCauses.formUnion(causes)
+            connectionCauses.formUnion(causes)
+            return expected
+        }
+        guard case let .success(list) = found.processes else {
+            processCauses.formUnion(causes.union(.sourceFailed))
+            connectionCauses.formUnion(causes.union(.sourceFailed))
+            return expected
+        }
+        expected.isCompleted = true
+        if let gap = Self.gap(from: last, to: moment, causes: processCauses.union(causes)) {
+            expected.processEvents.append(.gap(gap))
+        }
+        if let gap = Self.gap(from: last, to: moment, causes: connectionCauses.union(causes)) {
+            expected.connectionEvents.append(.gap(gap))
+        }
+        expected.processEvents += processes(list, signing: found.signing, at: moment, table: table)
+        let (events, read) = connections(list, sockets: found.sockets, at: moment)
+        let (unreadable, hitCap) = (read.unreadable, read.hitCap)
+        expected.connectionEvents += events
+        let unidentified = Self.firstReadings(list).count {
+            if case let .failure(failure) = $0.facts {
+                return failure != .gone
+            }
+            if case let .success(facts) = $0.facts {
+                return facts.key.pid != $0.pid
+            }
+            return false
+        }
+        expected.counts = LookCounts(
+            unreadableProcesses: unreadable,
+            unidentifiedProcesses: UInt32(unidentified),
+            connectionsOverLimit: UInt32(waitingConnections.count),
+            processesOverLimit: UInt32(waiting.count),
+            processListHitCap: !list.isComplete,
+            socketsHitCap: hitCap
+        )
+        last = moment
+        processCauses = list.isComplete ? [] : .hitCap
+        connectionCauses = list.isComplete && !hitCap ? [] : .hitCap
+        return expected
+    }
+
+    static func gap(from last: Date?, to moment: Date, causes: SpanCauses) -> ObservationGap? {
+        guard let last, moment > last else { return nil }
+        let reason: GapReason? = if causes.contains(.switchedOff) {
+            .switchedOff
+        } else if causes.contains(.sourceFailed) {
+            .sourceFailed
+        } else if causes.contains(.overran) || causes.contains(.hitCap) {
+            .fellBehind
+        } else if causes.contains(.wokeLate) {
+            .notRunning
+        } else {
+            nil
+        }
+        return reason.flatMap { ObservationGap(from: last, to: moment, reason: $0) }
+    }
+
+    static func firstReadings(_ list: ProcessList) -> [ProcessReading] {
+        var seen: Set<Int32> = []
+        return list.processes.filter { seen.insert($0.pid).inserted }
+    }
+
+    enum Status {
+        case read(ProcessFacts)
+        case gone
+        case unread
+    }
+
+    static func status(of key: ProcessKey, in list: ProcessList) -> Status {
+        guard let reading = firstReadings(list).first(where: { $0.pid == key.pid }) else {
+            return list.isComplete ? .gone : .unread
+        }
+        switch reading.facts {
+        case let .success(facts) where facts.key.pid != reading.pid: return .unread
+        case let .success(facts): return facts.key == key ? .read(facts) : .gone
+        case .failure(.gone): return .gone
+        case .failure: return .unread
+        }
+    }
+
+    // MARK: - Processes
+
+    func clamp(_ process: ObservedProcess) -> ObservedProcess {
+        var record = process
+        let ownedByPerson = process.ownerUserID == .known(person)
+        if !ownedByPerson {
+            record.workingDirectory = .unknown(.notCovered)
+        } else if record.workingDirectory == .unknown(.notCovered) {
+            record.workingDirectory = .unknown(.notReported)
+        }
+        record.responsible = .unknown(.notCovered)
+        return record
+    }
+
+    func reread(
+        _ record: ObservedProcess,
+        _ facts: ProcessFacts,
+        _ signing: [ProcessKey: SigningIdentity],
+        _ moment: Date
+    ) -> ObservedProcess {
+        var again = record
+        again.ownerUserID = facts.ownerUserID
+        again.executablePath = facts.executablePath
+        again.name = facts.name
+        again.workingDirectory = facts.workingDirectory
+        again.signing = signing[facts.key].map { .known($0) } ?? .unknown(.notReported)
+        again.lastSeen = moment
+        return clamp(again)
+    }
+
+    mutating func processes(
+        _ list: ProcessList,
+        signing: [ProcessKey: SigningIdentity],
+        at moment: Date,
+        table: ProcessTableState
+    ) -> [ProcessEvent] {
+        let room = max(0, limit - running.count)
+        var events: [ProcessEvent] = []
+        var stillRunning: [ProcessKey: ObservedProcess] = [:]
+        for (key, record) in running {
+            switch Self.status(of: key, in: list) {
+            case let .read(facts):
+                let again = reread(record, facts, signing, moment)
+                var same = record
+                same.lastSeen = again.lastSeen
+                if same != again {
+                    events.append(.changed(again))
+                }
+                stillRunning[key] = again
+            case .gone:
+                var final = record
+                final.exit = ProcessExit(time: moment, isExact: false)
+                events.append(.exited(final))
+            case .unread:
+                stillRunning[key] = record
+            }
+        }
+        var (candidates, stillWaiting) = waitingStill(list, signing: signing, at: moment)
+        candidates += firstSightings(list, signing: signing, at: moment)
+        let everyone = Array(running.values) + candidates + Array(stillWaiting.values)
+        candidates.sort { lhs, rhs in
+            if lhs.firstSeen != rhs.firstSeen {
+                return lhs.firstSeen < rhs.firstSeen
+            }
+            let (left, right) = (Self.depth(lhs.key, everyone, table), Self.depth(rhs.key, everyone, table))
+            if left != right {
+                return left < right
+            }
+            return (lhs.key.pid, lhs.key.startMicroseconds) < (rhs.key.pid, rhs.key.startMicroseconds)
+        }
+        for (index, candidate) in candidates.enumerated() {
+            if index < room {
+                var record = candidate
+                record.lastSeen = moment
+                stillRunning[record.key] = record
+                events.append(.appeared(record))
+            } else {
+                stillWaiting[candidate.key] = candidate
+            }
+        }
+        running = stillRunning
+        waiting = stillWaiting
+        return events
+    }
+
+    /// The waiting processes still there, as candidates, and those the look could not read, still waiting.
+    func waitingStill(
+        _ list: ProcessList,
+        signing: [ProcessKey: SigningIdentity],
+        at moment: Date
+    ) -> ([ObservedProcess], [ProcessKey: ObservedProcess]) {
+        var candidates: [ObservedProcess] = []
+        var stillWaiting: [ProcessKey: ObservedProcess] = [:]
+        for (key, record) in waiting {
+            switch Self.status(of: key, in: list) {
+            case let .read(facts): candidates.append(reread(record, facts, signing, moment))
+            case .gone: break
+            case .unread: stillWaiting[key] = record
+            }
+        }
+        return (candidates, stillWaiting)
+    }
+
+    /// The processes the look identified for the first time.
+    func firstSightings(
+        _ list: ProcessList,
+        signing: [ProcessKey: SigningIdentity],
+        at moment: Date
+    ) -> [ObservedProcess] {
+        Self.firstReadings(list).compactMap { reading in
+            guard case let .success(facts) = reading.facts, facts.key.pid == reading.pid,
+                  running[facts.key] == nil, waiting[facts.key] == nil
+            else { return nil }
+            return clamp(ObservedProcess(
+                key: facts.key,
+                source: .sampling,
+                parent: facts.parent,
+                ownerUserID: facts.ownerUserID,
+                executablePath: facts.executablePath,
+                name: facts.name,
+                signing: signing[facts.key].map { .known($0) } ?? .unknown(.notReported),
+                workingDirectory: facts.workingDirectory,
+                responsible: .unknown(.notCovered),
+                firstSeen: moment,
+                lastSeen: moment,
+                exit: nil
+            ))
+        }
+    }
+
+    /// How many ancestors a process has on its chain, through these records and then the table.
+    static func depth(_ key: ProcessKey, _ everyone: [ObservedProcess], _ table: ProcessTableState) -> Int {
+        var count = 0
+        var current = key
+        var visited: Set<ProcessKey> = []
+        while visited.insert(current).inserted {
+            let record = everyone.first { $0.key == current } ?? table.process(current)
+            guard case let .known(parent)? = record?.parent, parent != current else { break }
+            count += 1
+            current = parent
+        }
+        return count
+    }
+}
