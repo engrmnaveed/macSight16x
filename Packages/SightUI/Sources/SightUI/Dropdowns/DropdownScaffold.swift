@@ -9,6 +9,23 @@ extension EnvironmentValues {
     @Entry var dropdownHeightLimit: CGFloat = DropdownLayout.maximumHeight
 }
 
+/// A dropdown's second line under its name, as drawn and as VoiceOver reads it: "12 cores"; "15 GB used of 24 GB",
+/// read "15 gigabytes used of 24 gigabytes".
+struct DropdownDetail: Hashable {
+    let shown: String
+    let spoken: String
+
+    /// A second line read as it is drawn.
+    init(_ text: String) {
+        self.init(shown: text, spoken: text)
+    }
+
+    init(shown: String, spoken: String) {
+        self.shown = shown
+        self.spoken = spoken
+    }
+}
+
 /// What every metric dropdown shares (A7): a header with the metric's name, a second line and the value now; the
 /// middle; and a footer when there is somewhere to go. Past the height limit the middle scrolls between the header
 /// and the footer, as Glance's does at its limit (A4).
@@ -17,7 +34,7 @@ extension EnvironmentValues {
 /// the header, with Command-[ as its key. What Escape does belongs to the popover's window (M1-10).
 struct DropdownScaffold<Middle: View>: View {
     let title: String
-    let detail: String?
+    let detail: DropdownDetail?
     let readout: VitalReadout
     let onBack: (@MainActor () -> Void)?
     let onOpenSystem: (@MainActor () -> Void)?
@@ -81,7 +98,7 @@ struct DropdownScaffold<Middle: View>: View {
                         .foregroundStyle(SightColor.ink)
                         .frameProbe("header.title")
                     if let detail {
-                        Text(verbatim: detail)
+                        Text(verbatim: detail.shown)
                             .sightType(.caption)
                             .foregroundStyle(SightColor.ink2)
                             .frameProbe("header.detail")
@@ -95,7 +112,7 @@ struct DropdownScaffold<Middle: View>: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
-            .accessibilityValue(VitalsText.listing([readout.spoken] + (detail.map { [$0] } ?? [])))
+            .accessibilityValue(VitalsText.listing([readout.spoken] + (detail.map { [$0.spoken] } ?? [])))
             .accessibilityAddTraits(.isHeader)
             .helpTag(readout.help)
         }

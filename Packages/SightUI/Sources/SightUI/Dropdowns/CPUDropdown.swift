@@ -59,4 +59,11 @@ public struct CPUDropdown: Sendable, Codable, Hashable {
     public var window: DateInterval {
         span.window(endingAt: now)
     }
+
+    /// The header's second line, the core count: "12 cores". A Mac has at least one core, so a count below one
+    /// cannot be right and is treated as no reading: no second line, never "0 cores".
+    func detail(_ formatter: SightFormatter) -> DropdownDetail? {
+        guard case let .known(count) = coreCount, count > 0 else { return nil }
+        return DropdownDetail(DropdownText.coreCount(formatter.count(count), isOne: count == 1))
+    }
 }

@@ -7,8 +7,8 @@ import SwiftUI
 /// processes, then what the list covers and, for CPU, what it does not account for.
 ///
 /// Before the first pass the rows are skeletons at their final size; when per-process figures cannot be read at all,
-/// one row says so. A row's bar is its share of the Mac's figure (`whole`) where there is one; its figure is never
-/// cut. Which rows are open is held by the dropdown, so it survives the middle starting to scroll.
+/// one row says so. A row's bar is its share of the Mac's figure (`whole`) where there is one (`RowBar`); its figure
+/// is never cut. Which rows are open is held by the dropdown, so it survives the middle starting to scroll.
 struct TopUsersSection: View {
     let list: Observed<ProcessList>
     let detail: String
@@ -91,9 +91,9 @@ struct TopUsersSection: View {
 
     /// An app or lone process: its glyph, name, bar, figure and, for an app, the button that opens it.
     private func userRow(_ item: ProcessList.Row, measure: ProcessList.Measure) -> some View {
-        let name = shownName(item.name)
-        let figure = written(.known(item.figure), measure)
-        let share = whole.flatMap { whole in whole > 0 && item.figure.isFinite ? item.figure / whole : nil }
+        let name = ProcessList.shownName(item.name)
+        let figure = measure.readout(.known(item.figure), formatter: formatter)
+        let bar = RowBar(figure: item.figure, whole: whole, unit: measure.unit)
         let isApp = if case .app = item.id {
             true
         } else {
@@ -109,8 +109,8 @@ struct TopUsersSection: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Group {
-                    if let share {
-                        ShareBar(parts: [ShareBar.Part(share: share, fill: .neutral)])
+                    if let bar {
+                        ShareBar(parts: [ShareBar.Part(share: bar.filled, fill: .neutral)])
                     } else {
                         Color.clear.frame(height: DropdownLayout.barHeight)
                     }
@@ -123,7 +123,7 @@ struct TopUsersSection: View {
             .accessibilityLabel(name)
             .accessibilityValue(DropdownText.rowSpoken(
                 figure.spoken,
-                share: share.map { formatter.spokenPercent(fraction: $0) },
+                share: bar?.spokenShare.map { formatter.spokenPercent(fraction: $0) },
                 of: measure
             ))
             openButton(item, name: name)
@@ -155,8 +155,8 @@ struct TopUsersSection: View {
 
     /// A process under an open app: its name in `data-small`, `ink-2`, and its figure (A7: rows without a line).
     private func memberRow(_ member: ProcessList.Member, measure: ProcessList.Measure) -> some View {
-        let name = shownName(member.name)
-        let figure = written(member.figure, measure)
+        let name = ProcessList.shownName(member.name)
+        let figure = measure.readout(member.figure, formatter: formatter)
         return row {
             Color.clear.frame(width: DropdownLayout.iconSize)
             Text(verbatim: name)
@@ -196,7 +196,7 @@ struct TopUsersSection: View {
             .topHairline()
         }
         if let notInList = list.notInList {
-            let readout = written(notInList, list.measure)
+            let readout = list.measure.readout(notInList, formatter: formatter)
             row {
                 Text(verbatim: DropdownText.notInList)
                     .sightType(.caption)
@@ -230,28 +230,32 @@ struct TopUsersSection: View {
         .accessibilityLabel(label)
         .accessibilityValue(value)
     }
+}
 
-    // MARK: Values
+/// A top user's bar beside its figure: how much of it is filled, and the share VoiceOver reads (views.md §2).
+struct RowBar: Hashable {
+    /// The filled part of the bar, from 0 to 1.
+    let filled: Double
+    /// The share read out; `nil` for a figure above the whole, whose bar is full and whose figure is read alone.
+    let spokenShare: Double?
 
-    /// A figure as written, or what stands in its place. Unknown is never zero.
-    private func written(_ figure: Observed<Double>, _ measure: ProcessList.Measure) -> VitalReadout {
-        switch figure {
-        case let .known(value):
-            guard let (shown, spoken) = VitalReadout.written(value, measure.unit, formatter, compactRates: false)
-            else { return VitalReadout(shown: .invalid, spoken: VitalsText.invalidSpoken) }
-            return VitalReadout(shown: shown, spoken: spoken)
-        case .unknown(.notReported):
-            return VitalReadout(shown: .word(VitalsText.noReadingShown), spoken: VitalsText.noReadingSpoken)
-        case .unknown(.notCovered):
-            return VitalReadout(shown: .word(VitalsText.unavailableShown), spoken: VitalsText.unavailableSpoken(nil))
+    /// The bar of a figure as a share of the Mac's own figure, or `nil` for no bar: no bar is drawn and no share is
+    /// read for a figure or a whole that cannot be right in its unit (decision #37 d), or with no whole to compare.
+    /// The two come from separate reads, so a figure can be above the whole: its bar is full, and no share above
+    /// 100% is ever read.
+    init?(figure: Double, whole: Double?, unit: VitalUnit) {
+        guard let value = unit.value(of: figure), let whole, let total = unit.value(of: whole) else { return nil }
+        if value > total {
+            self.init(filled: 1, spokenShare: nil)
+        } else if total > 0 {
+            self.init(filled: value / total, spokenShare: value / total)
+        } else {
+            return nil
         }
     }
 
-    /// A name read from the system, as plain text, or "No readable name".
-    private func shownName(_ name: Observed<ObservedString>) -> String {
-        switch name {
-        case let .known(text): ObservedText.shown(text)
-        case .unknown: ObservedText.unreadable
-        }
+    init(filled: Double, spokenShare: Double?) {
+        self.filled = filled
+        self.spokenShare = spokenShare
     }
 }

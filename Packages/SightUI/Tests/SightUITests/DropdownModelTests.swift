@@ -5,71 +5,13 @@ import SightCore
 @testable import SightUI
 import Testing
 
-/// The dropdowns' inputs (A7a, A7b): the list's limits and coding, the chart's scale, the new units and what
-/// VoiceOver reads for the parts that are one element.
+/// The dropdowns' inputs (A7a, A7b): the samples and their coding, the chart's scale, the new units, the headers'
+/// second lines, and the bars beside a figure and of installed memory. The top users' list is in
+/// `ProcessListTests`, what VoiceOver reads in `DropdownSpokenTests`.
 @MainActor
 struct DropdownModelTests {
     private let formatter = VitalsFixture.formatter
     private nonisolated static let gigabyte = 1_073_741_824.0
-
-    private func row(_ pid: Int32, figure: Double, members: Int = 0, more: Int = 0) -> ProcessList.Row {
-        ProcessList.Row(
-            id: .process(ProcessKey(pid: pid, startMicroseconds: 1)),
-            name: .known(ObservedString("p\(pid)")),
-            figure: figure,
-            members: (0 ..< members).map {
-                ProcessList.Member(
-                    id: ProcessKey(pid: 1000 + Int32($0), startMicroseconds: 1),
-                    name: .unknown(.notReported),
-                    figure: .unknown(.notReported)
-                )
-            },
-            moreMembers: more
-        )
-    }
-
-    // MARK: The list
-
-    /// Top five (VIT-1, VIT-2), up to four processes under a row, and the rest counted; no count below zero.
-    @Test func `a list keeps five rows and four processes a row, and counts the rest`() {
-        let list = ProcessList(
-            measure: .cpu,
-            rows: (1 ... 7).map { row(Int32($0), figure: 0.1, members: $0 == 1 ? 6 : 0, more: $0 == 1 ? 3 : 0) },
-            scope: .yourProcesses,
-            notReadable: -4,
-            unranked: -1,
-            notInList: nil
-        )
-        #expect(list.rows.count == 5)
-        #expect(list.rows[0].members.count == 4)
-        #expect(list.rows[0].moreMembers == 5)
-        #expect(list.rows[0].canOpen)
-        #expect(!list.rows[1].canOpen, "a lone process has nothing to open")
-        #expect(list.notReadable == 0)
-        #expect(list.unranked == 0)
-    }
-
-    @Test func `decoding a list keeps the initializer's rules`() throws {
-        let list = ProcessList(
-            measure: .memory,
-            rows: [row(1, figure: 5, members: 2)],
-            scope: .yourProcesses,
-            notReadable: 3,
-            unranked: 1,
-            notInList: nil
-        )
-        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(list)) as? [String: Any])
-        var rows = try #require(object["rows"] as? [[String: Any]])
-        rows = Array(repeating: rows[0], count: 8)
-        rows[0]["members"] = Array(repeating: (rows[0]["members"] as? [Any])?.first as Any, count: 9)
-        object["rows"] = rows
-        object["notReadable"] = -2
-        let decoded = try JSONDecoder().decode(ProcessList.self, from: JSONSerialization.data(withJSONObject: object))
-        #expect(decoded.rows.count == 5)
-        #expect(decoded.rows[0].members.count == 4)
-        #expect(decoded.rows[0].moreMembers == 5)
-        #expect(decoded.notReadable == 0)
-    }
 
     @Test func `the samples survive coding unchanged`() throws {
         for dropdown in [MetricDropdown.cpu(DropdownSamples.cpu), .cpu(DropdownSamples.cpuStates)]
@@ -161,7 +103,85 @@ struct DropdownModelTests {
         #expect(readout.spoken == "less than 1%")
     }
 
+    // MARK: The headers' second lines
+
+    /// A Mac has at least one core: a count of zero is no reading, never "0 cores".
+    @Test func `the core count is never zero cores`() {
+        let cpu = DropdownSamples.cpu
+        let detail = { (count: Observed<Int>) in
+            CPUDropdown(
+                usage: cpu.usage,
+                user: cpu.user,
+                system: cpu.system,
+                cores: cpu.cores,
+                loadAverages: cpu.loadAverages,
+                coreCount: count,
+                bootTime: cpu.bootTime,
+                topUsers: cpu.topUsers,
+                now: cpu.now
+            ).detail(formatter)
+        }
+        #expect(detail(.known(12)) == DropdownDetail("12 cores"))
+        #expect(detail(.known(1)) == DropdownDetail("1 core"))
+        #expect(detail(.known(0)) == nil)
+        #expect(detail(.known(-2)) == nil)
+        #expect(detail(.unknown(.notReported)) == nil)
+    }
+
+    /// Installed memory is written whole (decision #32); memory used above installed memory cannot be right and takes
+    /// the dash.
+    @Test func `memory used is written against installed memory`() {
+        let detail = { (used: Double, installed: Observed<Int64>) in
+            memory(used: used, installed: installed).detail(formatter)
+        }
+        #expect(detail(14.6 * Self.gigabyte, .known(Int64(24 * Self.gigabyte)))
+            == DropdownDetail(shown: "15 GB used of 24 GB", spoken: "15 gigabytes used of 24 gigabytes"))
+        #expect(detail(30 * Self.gigabyte, .known(Int64(24 * Self.gigabyte)))
+            == DropdownDetail(shown: "— used of 24 GB", spoken: "no valid reading used of 24 gigabytes"))
+        #expect(detail(5 * Self.gigabyte, .unknown(.notReported)) == nil)
+    }
+
+    /// A memory dropdown with a used figure, an installed size and the three parts, each read across the fixtures'
+    /// window, or not read yet where `nil`.
+    private func memory(used: Double, installed: Observed<Int64>, parts: [Double?] = [1, 1, 1]) -> MemoryDropdown {
+        let sample = DropdownSamples.memory
+        let metric = { (value: Double?) in
+            value.map { VitalsFixture.metric(.memoryBytes, VitalsFixture.flat($0)) }
+                ?? VitalMetric(unit: .memoryBytes, availability: .available, series: .empty)
+        }
+        return MemoryDropdown(
+            usedShare: sample.usedShare,
+            used: metric(used),
+            app: metric(parts[0]),
+            wired: metric(parts[1]),
+            compressed: metric(parts[2]),
+            swapUsed: sample.swapUsed,
+            swapTotal: sample.swapTotal,
+            pressure: sample.pressure,
+            installed: installed,
+            topUsers: sample.topUsers,
+            now: VitalsFixture.window.end
+        )
+    }
+
     // MARK: Bars
+
+    /// A top user's bar is its share of the Mac's figure; a figure above it fills the bar and reads no share; a
+    /// figure or whole that cannot be right in its unit has no bar and no share (decision #37 d).
+    @Test func `a top user's bar never reads a share above the whole or one that cannot be right`() {
+        #expect(RowBar(figure: 0.05, whole: 0.25, unit: .fraction) == RowBar(filled: 0.2, spokenShare: 0.2))
+        #expect(RowBar(figure: 0.1, whole: 0.1, unit: .fraction) == RowBar(filled: 1, spokenShare: 1))
+        #expect(RowBar(figure: 0.13, whole: 0.1, unit: .fraction) == RowBar(filled: 1, spokenShare: nil))
+        #expect(RowBar(figure: 0.1, whole: 0, unit: .fraction) == RowBar(filled: 1, spokenShare: nil))
+        #expect(RowBar(figure: 4e9, whole: 2e9, unit: .memoryBytes) == RowBar(filled: 1, spokenShare: nil))
+        #expect(RowBar(figure: 0, whole: 0, unit: .fraction) == nil)
+        #expect(RowBar(figure: 1.5, whole: 0.1, unit: .fraction) == nil, "a share above 100% cannot be right")
+        #expect(RowBar(figure: -0.02, whole: 0.1, unit: .fraction) == nil)
+        #expect(RowBar(figure: .nan, whole: 0.1, unit: .fraction) == nil)
+        #expect(RowBar(figure: .infinity, whole: 1e9, unit: .memoryBytes) == nil)
+        #expect(RowBar(figure: 0.05, whole: nil, unit: .fraction) == nil)
+        #expect(RowBar(figure: 0.05, whole: -1, unit: .fraction) == nil)
+    }
 
     @Test func `a bar's parts never run past its end`() {
         let parts = [0.5, 0.4, 0.3, -0.1, .nan].map { ShareBar.Part(share: $0, fill: .neutral) }

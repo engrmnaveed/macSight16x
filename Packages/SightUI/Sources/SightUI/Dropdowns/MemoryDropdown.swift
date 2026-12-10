@@ -67,4 +67,39 @@ public struct MemoryDropdown: Sendable, Codable, Hashable {
     public var window: DateInterval {
         span.window(endingAt: now)
     }
+
+    /// The header's second line: "15 GB used of 24 GB", read "15 gigabytes used of 24 gigabytes"; `nil` while
+    /// either is unknown. Installed memory is written whole (decision #32). Memory used above installed memory cannot
+    /// be right, so the used figure takes the dash ("— used of 24 GB") and is read as no valid reading.
+    func detail(_ formatter: SightFormatter) -> DropdownDetail? {
+        guard let used = used.currentValue(at: now),
+              case let .known(installed) = installed,
+              let whole = formatter.installedMemoryQuantity(installed)
+        else { return nil }
+        guard used <= Double(installed),
+              let bytes = Int64(exactly: used.rounded()),
+              let part = formatter.memorySizeQuantity(bytes)
+        else {
+            return DropdownDetail(
+                shown: DropdownText.usedOf(SightFormatter.placeholder, whole.text),
+                spoken: DropdownText.usedOf(VitalsText.invalidSpoken, whole.spokenText)
+            )
+        }
+        return DropdownDetail(
+            shown: DropdownText.usedOf(part.text, whole.text),
+            spoken: DropdownText.usedOf(part.spokenText, whole.spokenText)
+        )
+    }
+
+    /// App, wired and compressed memory now, each as a share of installed memory, for the bar of installed memory;
+    /// `nil` when any of them or the installed size is unknown, or when the three add up to more than is installed,
+    /// so the bar is not drawn rather than drawn wrong.
+    func barShares() -> [Double]? {
+        let parts = [app, wired, compressed].compactMap { $0.currentValue(at: now) }
+        guard parts.count == 3, case let .known(bytes) = installed, bytes > 0 else { return nil }
+        let whole = Double(bytes)
+        // A hair of tolerance, so parts that fill memory exactly are not lost to rounding.
+        guard parts.reduce(0, +) <= whole * (1 + 1e-9) else { return nil }
+        return parts.map { $0 / whole }
+    }
 }

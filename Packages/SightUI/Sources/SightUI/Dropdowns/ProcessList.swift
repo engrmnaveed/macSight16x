@@ -30,6 +30,24 @@ public struct ProcessList: Sendable, Codable, Hashable {
             case .memory: .memoryBytes
             }
         }
+
+        /// A figure as written and read, or what stands in its place: "—" for one that cannot be right in its unit,
+        /// "No reading" before a process's first rate. Unknown is never zero.
+        func readout(_ figure: Observed<Double>, formatter: SightFormatter) -> VitalReadout {
+            switch figure {
+            case let .known(value):
+                guard let (shown, spoken) = VitalReadout.written(value, unit, formatter, compactRates: false)
+                else { return VitalReadout(shown: .invalid, spoken: VitalsText.invalidSpoken) }
+                return VitalReadout(shown: shown, spoken: spoken)
+            case .unknown(.notReported):
+                return VitalReadout(shown: .word(VitalsText.noReadingShown), spoken: VitalsText.noReadingSpoken)
+            case .unknown(.notCovered):
+                return VitalReadout(
+                    shown: .word(VitalsText.unavailableShown),
+                    spoken: VitalsText.unavailableSpoken(nil)
+                )
+            }
+        }
     }
 
     /// Whose processes the list could measure.
@@ -42,10 +60,25 @@ public struct ProcessList: Sendable, Codable, Hashable {
 
     /// What a row is: an app bundle, by its path, or one process outside any bundle.
     public enum RowID: Sendable, Codable, Hashable {
-        /// The processes of the app bundle at this path. Untrusted text, used only as an identity.
+        /// The processes of the app bundle at this path. Untrusted text, used only as an identity and to keep a
+        /// fixed order; never opened, matched or logged.
         case app(ObservedString)
         /// One process that is not inside any app bundle.
         case process(ProcessKey)
+
+        /// A fixed order for rows that tie on figure and name: apps by path, then lone processes by pid and start.
+        func precedes(_ other: Self) -> Bool {
+            switch (self, other) {
+            case let (.app(first), .app(second)):
+                (first.untrusted, first.isTruncated ? 1 : 0) < (second.untrusted, second.isTruncated ? 1 : 0)
+            case (.app, .process):
+                true
+            case (.process, .app):
+                false
+            case let (.process(first), .process(second)):
+                (first.pid, first.startMicroseconds) < (second.pid, second.startMicroseconds)
+            }
+        }
     }
 
     /// One process under an open row.
@@ -96,7 +129,7 @@ public struct ProcessList: Sendable, Codable, Hashable {
 
     /// What the figures are.
     public let measure: Measure
-    /// The rows, largest first, at most `maximumRows`.
+    /// The rows in the order they are shown, at most `maximumRows` (`ranked(_:by:)`).
     public let rows: [Row]
     /// Whose processes the list could measure.
     public let scope: Scope
@@ -105,10 +138,12 @@ public struct ProcessList: Sendable, Codable, Hashable {
     /// Apps and lone processes with no figure yet: they have no place in the order, and are not shown as zero.
     public let unranked: Int
     /// For CPU only: the share of the whole Mac's CPU that no listed process accounts for. Unknown on the first pass
-    /// and after a hole. Its owner is not named, since it holds the person's own short-lived processes too.
+    /// and after a hole. Its owner is not named, since it holds the person's own short-lived processes too. Always
+    /// `nil` for memory, which has no such figure (decision #33 c).
     public let notInList: Observed<Double>?
 
-    /// Makes a list. Rows past `maximumRows` are dropped; counts below zero are zero.
+    /// Makes a list. The rows are put in order (`ranked(_:by:)`) and those past `maximumRows` are dropped; counts
+    /// below zero are zero; a "Not in this list" figure is kept for CPU only.
     public init(
         measure: Measure,
         rows: [Row],
@@ -118,11 +153,36 @@ public struct ProcessList: Sendable, Codable, Hashable {
         notInList: Observed<Double>?
     ) {
         self.measure = measure
-        self.rows = Array(rows.prefix(Self.maximumRows))
+        self.rows = Array(Self.ranked(rows, by: measure).prefix(Self.maximumRows))
         self.scope = scope
         self.notReadable = max(notReadable, 0)
         self.unranked = max(unranked, 0)
-        self.notInList = notInList
+        self.notInList = measure == .cpu ? notInList : nil
+    }
+
+    /// The rows in the order a list shows them: the largest figure first, a row whose figure cannot be right in its
+    /// unit last, and rows that tie by their shown name and then by id, so the same rows always come in the same
+    /// order whatever order they were given in.
+    static func ranked(_ rows: [Row], by measure: Measure) -> [Row] {
+        rows.sorted { first, second in
+            let (one, other) = (measure.unit.value(of: first.figure), measure.unit.value(of: second.figure))
+            switch (one, other) {
+            case let (one?, other?) where one != other: return one > other
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: break
+            }
+            let (name, otherName) = (shownName(first.name), shownName(second.name))
+            return name != otherName ? name < otherName : first.id.precedes(second.id)
+        }
+    }
+
+    /// A name read from the system, as it is shown: plain text, or "No readable name".
+    static func shownName(_ name: Observed<ObservedString>) -> String {
+        switch name {
+        case let .known(text): ObservedText.shown(text)
+        case .unknown: ObservedText.unreadable
+        }
     }
 
     /// Decodes a list and keeps the initializer's rules.
