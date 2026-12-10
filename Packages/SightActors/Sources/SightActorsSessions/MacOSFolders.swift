@@ -5,9 +5,8 @@
 ///
 /// Whether a folder is macOS's or a home folder's is decided with ASCII letter case folded: the startup volume ignores
 /// case by default, so `/users/example` is the home folder, and treating more folders as excluded claims less. A
-/// project's identity is not decided here and stays the exact bytes. A provider reports folders in the case they have
-/// on
-/// disk (**Verify** on the test Mac, actors-and-agents §4). Nothing is read from a disk.
+/// project's identity is not decided here and stays the exact bytes. A provider reports folders in the case they
+/// have on disk (**Verify** on the test Mac, actors-and-agents §4). Nothing is read from a disk.
 enum MacOSFolders {
     /// Top-level folders macOS keeps, with everything under them. `/System/Volumes/Data` is under `/System`, so a path
     /// in that form is not a project either: if a provider reports paths that way, this list is where to look.
