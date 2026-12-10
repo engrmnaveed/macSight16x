@@ -48,9 +48,8 @@ struct DestinationHostileInputTests {
     static let notDomains = [
         "c\u{043E}de.example", "code\u{FF0E}example", "code\u{3002}example", "\u{212A}.example", "\u{0131}.example",
         "xn--cde-tdd.example", "co.example", "pages.example", "x.wild.example", "wild.example", "example", "test",
-        "192.0.2.7",
-        "[2001:db8::1]", "code.example:443", "code.example.", "*.code.example", "CODE.example", "code.local",
-        "a.b.arpa", "code..example", "-code.example", "",
+        "192.0.2.7", "[2001:db8::1]", "code.example:443", "code.example.", "*.code.example", "CODE.example",
+        "code.local", "code.alt", "a.b.arpa", "code..example", "-code.example", "",
     ]
 
     /// Bytes JSON is made of, and a few it is not, to draw from.
@@ -307,7 +306,7 @@ extension DestinationHostileInputTests {
         guard let last = labels.last, let first = last.first, !(0x30 ... 0x39).contains(first) else {
             return "a digit first in the last label"
         }
-        let special = ["localhost", "local", "internal", "invalid", "onion", "arpa"].map { Array($0.utf8) }
+        let special = ["localhost", "local", "internal", "invalid", "onion", "arpa", "alt"].map { Array($0.utf8) }
         guard !special.contains(Array(last)) else { return "a special-use name" }
         for other in names where other != name && name.count > other.count {
             if name.suffix(other.count).elementsEqual(other), name[name.count - other.count - 1] == UInt8(ascii: ".") {
