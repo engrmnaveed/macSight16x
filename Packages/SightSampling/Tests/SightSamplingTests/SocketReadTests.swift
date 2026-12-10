@@ -87,7 +87,7 @@ enum Sockets {
             remoteBytes: remote,
             localPort: localPort,
             remotePort: remotePort,
-            handle: handle
+            handle: SocketHandle(handle)
         )
     }
 
@@ -102,7 +102,7 @@ enum Sockets {
             remoteBytes: remote,
             localPort: 5353,
             remotePort: remotePort,
-            handle: handle
+            handle: SocketHandle(handle)
         )
     }
 
@@ -117,7 +117,7 @@ enum Sockets {
             remoteBytes: [],
             localPort: 0,
             remotePort: 0,
-            handle: handle
+            handle: SocketHandle(handle)
         )
     }
 }

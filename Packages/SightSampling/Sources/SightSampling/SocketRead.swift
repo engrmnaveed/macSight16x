@@ -108,7 +108,7 @@ package struct SocketRead<Calls: SocketCalls, Processes: ProcessCalls>: Sendable
             }
         }
         return .success(SocketReading(
-            handle: SocketHandle(record.handle),
+            handle: record.handle,
             transport: transport,
             local: Endpoint(address: local, port: record.localPort),
             state: state,

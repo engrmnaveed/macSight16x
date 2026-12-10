@@ -93,8 +93,8 @@ package struct SocketRecord: Sendable, Hashable {
     package var localPort: UInt16
     package var remotePort: UInt16
 
-    /// The system's handle for the socket. In memory only.
-    package var handle: UInt64
+    /// The system's handle for the socket. In memory only, and it prints as a placeholder (`SocketHandle`).
+    package var handle: SocketHandle
 
     package init(
         family: Family,
@@ -106,7 +106,7 @@ package struct SocketRecord: Sendable, Hashable {
         remoteBytes: [UInt8],
         localPort: UInt16,
         remotePort: UInt16,
-        handle: UInt64
+        handle: SocketHandle
     ) {
         self.family = family
         self.detail = detail

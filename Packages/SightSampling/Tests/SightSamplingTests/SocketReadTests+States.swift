@@ -128,3 +128,13 @@ extension SocketReadTests {
         #expect(run.violations.isEmpty)
     }
 }
+
+extension SocketReadTests {
+    @Test func `a socket record prints, dumps and reflects as nothing of its handle`() {
+        let value: UInt64 = 0x5A3F_9C21_7E44_B6D3
+        let record = Sockets.tcp(value)
+        for text in SmallRulesTests.everyText(of: record) + SmallRulesTests.everyText(of: SocketLookup.socket(record)) {
+            #expect(!SmallRulesTests.shows(value, in: text))
+        }
+    }
+}

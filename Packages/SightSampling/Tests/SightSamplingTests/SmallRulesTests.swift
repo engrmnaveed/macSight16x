@@ -108,6 +108,30 @@ struct SmallRulesTests {
         #expect(!String(describing: Fixture.connected(0xDEAD_BEEF)).contains("3735928559"))
     }
 
+    /// Every way Swift turns a value into text: printed, printed for debugging, dumped, and its reflection's children.
+    static func everyText(of value: some Any) -> [String] {
+        var dumped = ""
+        dump(value, to: &dumped)
+        let children = Mirror(reflecting: value).children.map { "\($0.label ?? "") \($0.value)" }
+        return [String(describing: value), String(reflecting: value), dumped] + children
+    }
+
+    /// Whether a text shows a handle's value, in decimal or in hexadecimal.
+    static func shows(_ value: UInt64, in text: String) -> Bool {
+        text.contains(String(value)) || text.lowercased().contains(String(value, radix: 16))
+    }
+
+    @Test func `a socket handle prints, dumps and reflects as nothing of its value, alone or inside a reading`() {
+        let value: UInt64 = 0x5A3F_9C21_7E44_B6D3
+        let handle = SocketHandle(value)
+        let reading = Fixture.connected(value)
+        let identity = SocketIdentity(reading)
+        for text in Self.everyText(of: handle) + Self.everyText(of: reading) + Self.everyText(of: identity as Any) {
+            #expect(!Self.shows(value, in: text))
+        }
+        #expect(Mirror(reflecting: handle).children.isEmpty)
+    }
+
     @Test func `a socket's identity is made only for a connected socket`() {
         #expect(SocketIdentity(Fixture.connected(3)) != nil)
         #expect(SocketIdentity(Fixture.listening(3, port: 80)) == nil)

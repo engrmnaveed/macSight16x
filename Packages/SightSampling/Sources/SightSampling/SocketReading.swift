@@ -4,9 +4,12 @@ import SightNet
 
 /// The system's own handle for one socket, which tells two sockets with the same endpoints apart.
 ///
-/// Kept in memory only, to identify a socket from one look to the next: never stored, sent or logged, and it prints
-/// as a placeholder.
-public struct SocketHandle: Sendable, Hashable, Comparable, CustomStringConvertible {
+/// Kept in memory only, to identify a socket from one look to the next: never stored, sent or logged. Printed,
+/// printed for debugging, dumped or reflected, it shows a placeholder and nothing of its value, alone or inside
+/// another value.
+public struct SocketHandle: Sendable, Hashable, Comparable, CustomStringConvertible, CustomDebugStringConvertible,
+    CustomReflectable
+{
     let value: UInt64
 
     /// Wraps the handle the system reported.
@@ -21,6 +24,16 @@ public struct SocketHandle: Sendable, Hashable, Comparable, CustomStringConverti
     /// A fixed placeholder. The handle is never printed.
     public var description: String {
         "<socket handle>"
+    }
+
+    /// The same placeholder.
+    public var debugDescription: String {
+        description
+    }
+
+    /// A reflection with no children, so a dump or a mirror shows nothing of the value.
+    public var customMirror: Mirror {
+        Mirror(self, children: [], displayStyle: .struct)
     }
 }
 
