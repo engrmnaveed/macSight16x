@@ -88,7 +88,7 @@ struct DropdownScaffold<Middle: View>: View {
                 }
                 .buttonStyle(.sightQuietGlyph)
                 .keyboardShortcut("[", modifiers: .command)
-                .accessibilityLabel(DropdownText.back)
+                .spoken(DropdownSpoken.back)
                 .frameProbe("header.back")
             }
             HStack(spacing: SightSpacing.space3) {
@@ -111,8 +111,7 @@ struct DropdownScaffold<Middle: View>: View {
                     .frameProbe("header.value")
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityValue(VitalsText.listing([readout.spoken] + (detail.map { [$0.spoken] } ?? [])))
+            .spoken(DropdownSpoken.header(title, readout: readout, detail: detail))
             .accessibilityAddTraits(.isHeader)
             .helpTag(readout.help)
         }

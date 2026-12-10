@@ -96,10 +96,7 @@ public struct CPUDropdownView: View {
         .frame(minHeight: SightSize.sizeRowCompact)
         .topHairline()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DropdownText.userAndSystem)
-        .accessibilityValue(VitalsText.listing([
-            DropdownText.user, user.spoken, DropdownText.system, system.spoken,
-        ]))
+        .spoken(DropdownSpoken.userAndSystem(user: user, system: system))
     }
 
     /// The load averages over 1, 5 and 15 minutes, and the uptime.
@@ -107,9 +104,11 @@ public struct CPUDropdownView: View {
         let loads = model.loadAverages.prefix(3).map(readout)
         let uptime = uptimeReadout
         return HStack(spacing: SightSpacing.space3) {
+            // The label is read with the values, as one element, so it is not read on its own as well.
             Text(verbatim: DropdownText.loadAverage)
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink3)
+                .accessibilityHidden(true)
             HStack(spacing: 0) {
                 // Three of the same state without a value say it once.
                 let shared = loads.allSatisfy { $0.shown == loads.first?.shown } && !loads.contains { $0.hasValue }
@@ -126,15 +125,13 @@ public struct CPUDropdownView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(DropdownText.loadAverage)
-            .accessibilityValue(DropdownText.loadSpoken(loads.map(\.spoken)))
+            .spoken(DropdownSpoken.loadAverages(loads))
             Text(verbatim: DropdownText.uptime)
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink3)
                 .accessibilityHidden(true)
             ReadoutText(readout: uptime, style: .caption)
-                .accessibilityLabel(DropdownText.uptime)
-                .accessibilityValue(uptime.spoken)
+                .spoken(SpokenElement(label: DropdownText.uptime, value: uptime.spoken))
         }
         .lineLimit(1)
         .padding(.horizontal, SightSpacing.space3)
@@ -207,8 +204,7 @@ struct CoreBars: View {
         .padding(.horizontal, SightSpacing.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DropdownText.cores)
-        .accessibilityValue(Self.spoken(values, formatter: formatter))
+        .spoken(DropdownSpoken.cores(values, formatter: formatter))
     }
 
     /// A core's bar over its baseline, or nothing.
@@ -234,17 +230,5 @@ struct CoreBars: View {
         guard count > 0 else { return 0 }
         let shared = (room - DropdownLayout.coreBarGap * CGFloat(count - 1)) / CGFloat(count)
         return max(min(DropdownLayout.coreBarMaximumWidth, shared), 0)
-    }
-
-    /// "12 cores, from 6% to 44%", and how many have no reading.
-    static func spoken(_ values: [Double?], formatter: SightFormatter) -> String {
-        let known = values.compactMap(\.self)
-        let missing = values.count - known.count
-        return DropdownText.coresSpoken(
-            count: DropdownText.coreCount(formatter.count(values.count), isOne: values.count == 1),
-            lowest: known.min().map { formatter.spokenPercent(fraction: $0) },
-            highest: known.max().map { formatter.spokenPercent(fraction: $0) },
-            missing: missing > 0 ? formatter.count(missing) : nil
-        )
     }
 }

@@ -114,8 +114,7 @@ public struct MemoryDropdownView: View {
         .padding(.horizontal, SightSpacing.space3)
         .frame(minHeight: SightSize.sizeRowCompact)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DropdownText.pressure)
-        .accessibilityValue(shown.spoken)
+        .spoken(DropdownSpoken.pressure(shown))
         .helpTag(shown.help)
     }
 
@@ -144,7 +143,7 @@ public struct MemoryDropdownView: View {
     /// left out, line and all.
     @ViewBuilder
     private var partsBar: some View {
-        if let shares = model.barShares() {
+        if let shares = model.barShares(), let spoken = DropdownSpoken.memoryBar(model, formatter: formatter) {
             VStack(spacing: 0) {
                 HairlineDivider()
                 ShareBar(
@@ -158,22 +157,9 @@ public struct MemoryDropdownView: View {
                 .padding(.horizontal, SightSpacing.space3)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(DropdownText.memoryInUse)
-            .accessibilityValue(partsSpoken)
+            .spoken(spoken)
             .frameProbe("partsBar")
         }
-    }
-
-    /// "Of 24 gigabytes: app, 9.8 gigabytes, wired, 3.1 gigabytes, compressed, 1.7 gigabytes".
-    private var partsSpoken: String {
-        guard case let .known(installed) = model.installed,
-              let whole = formatter.installedMemoryQuantity(installed)?.spokenText
-        else { return "" }
-        let parts = [
-            (DropdownText.app, model.app), (DropdownText.wired, model.wired),
-            (DropdownText.compressed, model.compressed),
-        ].map { VitalsText.listing([$0.0, readout($0.1).spoken]) }
-        return DropdownText.memoryBarSpoken(installed: whole, parts: parts)
     }
 
     /// Swap in use, or "None" while no swap is set up.
@@ -199,8 +185,7 @@ public struct MemoryDropdownView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(value.spoken)
+        .spoken(SpokenElement(label: label, value: value.spoken))
     }
 
     private func readout(_ metric: VitalMetric) -> VitalReadout {

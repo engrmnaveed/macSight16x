@@ -120,12 +120,7 @@ struct TopUsersSection: View {
                     .frame(minWidth: DropdownLayout.figureWidth, alignment: .trailing)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(name)
-            .accessibilityValue(DropdownText.rowSpoken(
-                figure.spoken,
-                share: bar?.spokenShare.map { formatter.spokenPercent(fraction: $0) },
-                of: measure
-            ))
+            .spoken(DropdownSpoken.row(item, measure: measure, whole: whole, formatter: formatter))
             openButton(item, name: name)
         }
         .topHairline()
@@ -147,7 +142,7 @@ struct TopUsersSection: View {
                     .font(TypeStyle.caption.font)
             }
             .buttonStyle(.sightQuietGlyph)
-            .accessibilityLabel(isOpen ? DropdownText.hideProcesses(name) : DropdownText.showProcesses(name))
+            .spoken(DropdownSpoken.openButton(name: name, isOpen: isOpen))
         } else {
             Color.clear.frame(width: SightSize.sizeHit, height: SightSize.sizeHit)
         }
@@ -170,24 +165,16 @@ struct TopUsersSection: View {
             Color.clear.frame(width: SightSize.sizeHit)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(figure.spoken)
+        .spoken(SpokenElement(label: name, value: figure.spoken))
     }
 
     /// What the list covers, how many it could not read and how many have no figure yet, a row each; and for CPU the
     /// share no listed process accounts for, whose label names no owner.
     @ViewBuilder
     private func coverage(_ list: ProcessList) -> some View {
-        labeled(
-            DropdownText.covers,
-            value: list.scope == .yourProcesses ? DropdownText.yourProcesses : DropdownText.allProcesses
-        )
-        .frameProbe("topUsers.coverage.0")
-        labeled(DropdownText.couldNotBeRead, value: formatter.count(list.notReadable))
-            .frameProbe("topUsers.coverage.1")
-        if list.unranked > 0 {
-            labeled(DropdownText.notMeasuredYet, value: formatter.count(list.unranked))
-                .frameProbe("topUsers.coverage.2")
+        let lines = DropdownSpoken.coverage(list, formatter: formatter)
+        ForEach(lines.indices, id: \.self) { index in
+            labeled(lines[index]).frameProbe("topUsers.coverage.\(index)")
         }
         if let notInList = list.notInList {
             let readout = list.measure.readout(notInList, formatter: formatter)
@@ -202,23 +189,22 @@ struct TopUsersSection: View {
             }
             .topHairline()
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(DropdownText.notInList)
-            .accessibilityValue(readout.spoken)
-            .accessibilityHint(DropdownText.notInListHelp)
+            .spoken(DropdownSpoken.notInList(notInList, formatter: formatter))
             .help(DropdownText.notInListHelp)
             .frameProbe("topUsers.notInList")
         }
     }
 
     /// A row of its own with a label in `caption`, `ink-2`, and its value in `data`, `ink`, in the figures' column,
-    /// as one VoiceOver element: the pattern of "Not in this list" and of the breakdown's rows.
-    private func labeled(_ label: String, value: String) -> some View {
+    /// as one VoiceOver element: the pattern of "Not in this list" and of the breakdown's rows. What is drawn is what
+    /// is read.
+    private func labeled(_ line: SpokenElement) -> some View {
         row {
-            Text(verbatim: label)
+            Text(verbatim: line.label)
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: value)
+            Text(verbatim: line.value)
                 .sightType(.data)
                 .foregroundStyle(SightColor.ink)
                 .fixedSize()
@@ -228,8 +214,7 @@ struct TopUsersSection: View {
         .lineLimit(1)
         .topHairline()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(value)
+        .spoken(line)
     }
 }
 
