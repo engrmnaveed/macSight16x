@@ -38,6 +38,8 @@ struct OneHostNameDifferentialTests {
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        let structured = NameRuleInputs.structured.count
+        print("Observed names: \(Self.inputs.count) inputs (\(structured) structured), \(accepted) names")
         #expect(accepted > 1000)
     }
 
@@ -122,6 +124,7 @@ struct OneHostNameDifferentialTests {
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        print("Model hosts: \(read) of \(Self.inputs.count) inputs read as a registry file's model host")
         #expect(read > 1000)
     }
 
@@ -157,6 +160,7 @@ struct OneHostNameDifferentialTests {
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        print("Server names: B1 \(changed.addressLike) inputs, B2 \(changed.finalDot) inputs")
         #expect(changed.addressLike > 1000 && changed.finalDot > 1000, "\(changed)")
     }
 
@@ -192,6 +196,7 @@ struct OneHostNameDifferentialTests {
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        print("DNS names: B3 \(changed.asked) inputs, B4 \(changed.alias) inputs")
         #expect(changed.asked > 1000 && changed.alias > 1000, "\(changed)")
     }
 
@@ -221,6 +226,7 @@ struct OneHostNameDifferentialTests {
             }
         }
         #expect(problems.isEmpty, "\(problems)")
+        print("Addresses: \(checked)")
         #expect(checked > 100_000)
     }
 }
