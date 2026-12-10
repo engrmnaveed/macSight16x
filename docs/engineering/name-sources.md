@@ -189,7 +189,7 @@ There is no fuzzing toolchain, and none is added (`security-privacy.md` §5 item
 | Changed inputs past the framing | 66% | 47% |
 | Changed inputs at the deepest level | 13% | 34% |
 
-**Long run.** 10,000,000 inputs for each parser from seed 20261210, in a release build on Apple silicon, both tests at once, on the code as it stands: DNS in 66.2 s and ClientHellos in 87.9 s. Nothing trapped and no check failed. Every outcome was reached but two of the DNS parser's, `tooLarge` (no input was made that large) and `tooManyPointerJumps`; each has its own test.
+**Long run.** 10,000,000 inputs for each parser from seed 20261210, in a release build on Apple silicon, both tests at once, on the code as it stands: DNS in 57.0 s and ClientHellos in 69.6 s. Nothing trapped and no check failed. Every outcome was reached but two of the DNS parser's, `tooLarge` (no input was made that large) and `tooManyPointerJumps`; each has its own test.
 
 ### 6.5 Breaking each check
 
