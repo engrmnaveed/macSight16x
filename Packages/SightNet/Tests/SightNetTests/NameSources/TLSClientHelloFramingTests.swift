@@ -24,16 +24,16 @@ struct TLSClientHelloFramingTests {
 
     @Test(arguments: [0, 1, 2, 4, 0x7F, 0xFF] as [UInt8])
     func `a handshake record whose version is not 3.x is not TLS after two bytes`(major: UInt8) {
-        #expect(readHello([22]) == .needMoreBytes)
+        #expect(readHello([22]).needsMoreBytes)
         #expect(readHello([22, major]) == .notTLS)
-        #expect(readHello([22, 3]) == .needMoreBytes)
+        #expect(readHello([22, 3]).needsMoreBytes)
     }
 
     @Test(arguments: [0, 2, 4, 11, 20, 0xFF] as [UInt8])
     func `a handshake that is not a client hello is not TLS after six bytes`(type: UInt8) {
         var bytes = Hello().bytes
         bytes[5] = type
-        #expect(readHello(Array(bytes.prefix(5))) == .needMoreBytes)
+        #expect(readHello(Array(bytes.prefix(5))).needsMoreBytes)
         #expect(readHello(Array(bytes.prefix(6))) == .notTLS)
         #expect(readHello(bytes) == .notTLS)
     }
@@ -48,7 +48,7 @@ struct TLSClientHelloFramingTests {
     @Test func `every prefix of a hello needs more bytes, and the whole is read`() {
         let bytes = Hello.browserLike().bytes
         for length in 0 ..< bytes.count {
-            #expect(readHello(Array(bytes.prefix(length))) == .needMoreBytes, "\(length) bytes")
+            #expect(readHello(Array(bytes.prefix(length))).needsMoreBytes, "\(length) bytes")
         }
         #expect(readHello(bytes).summary != nil)
     }
@@ -57,7 +57,7 @@ struct TLSClientHelloFramingTests {
         #expect(readHello([22, 3, 1, 0, 0]) == .malformed(.emptyRecord))
         #expect(readHello([22, 3, 1, 0x40, 0x01]) == .malformed(.recordTooLong))
         #expect(readHello([22, 3, 1, 0xFF, 0xFF]) == .malformed(.recordTooLong))
-        #expect(readHello([22, 3, 1, 0x40, 0x00]) == .needMoreBytes)
+        #expect(readHello([22, 3, 1, 0x40, 0x00]).needsMoreBytes)
     }
 
     static let splits: [[Int]] = [[1], [3], [4], [5], [9], [40], [1, 1, 1, 1], [2, 2, 2], [100, 1], [200]]
@@ -70,7 +70,7 @@ struct TLSClientHelloFramingTests {
 
         #expect(readHello(split) == whole)
         for length in 0 ..< split.count {
-            #expect(readHello(Array(split.prefix(length))) == .needMoreBytes, "\(length) bytes")
+            #expect(readHello(Array(split.prefix(length))).needsMoreBytes, "\(length) bytes")
         }
     }
 
@@ -94,7 +94,7 @@ struct TLSClientHelloFramingTests {
         var bytes = Hello().records(fragments: [50]).bytes
         let second = 5 + 50
         bytes[second] = type
-        #expect(readHello(Array(bytes.prefix(second))) == .needMoreBytes)
+        #expect(readHello(Array(bytes.prefix(second))).needsMoreBytes)
         #expect(readHello(Array(bytes.prefix(second + 1))) == .malformed(expected))
         #expect(readHello(bytes) == .malformed(expected))
     }
@@ -102,7 +102,7 @@ struct TLSClientHelloFramingTests {
     @Test func `a later record must be 3.x, not empty and not longer than 2^14 bytes`() {
         let bytes = Hello().records(fragments: [50]).bytes
         let second = 5 + 50
-        #expect(readHello(Array(bytes.prefix(second + 1))) == .needMoreBytes)
+        #expect(readHello(Array(bytes.prefix(second + 1))).needsMoreBytes)
         #expect(readHello(bytes.setting(4, at: second + 1, width: 1)) == .malformed(.recordVersion))
         #expect(readHello(Array(bytes.setting(4, at: second + 1, width: 1).prefix(second + 2)))
             == .malformed(.recordVersion))

@@ -86,7 +86,7 @@ struct NameSourceBoundaryTests {
             let bytes = writer.bytes
             #expect(readHello(bytes).summary != nil, "\(name)")
             for cut in 0 ..< bytes.count {
-                #expect(readHello(Array(bytes.prefix(cut))) == .needMoreBytes, "\(name) cut at \(cut)")
+                #expect(readHello(Array(bytes.prefix(cut))).needsMoreBytes, "\(name) cut at \(cut)")
             }
         }
     }
