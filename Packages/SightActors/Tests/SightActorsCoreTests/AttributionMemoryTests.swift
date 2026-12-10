@@ -152,6 +152,94 @@ struct ForgettingOrderTests {
     }
 }
 
+@Suite("The chains the memory holds")
+struct HeldChainTests {
+    /// Whether the memory holds a chain for exactly the sessions its remembered processes are in.
+    static func holdsOnlyWhatEntriesNeed(_ memory: AttributionMemory) -> Bool {
+        Set(memory.chains.keys) == Set(memory.entries.values)
+    }
+
+    @Test func `a chain is let go once the last process in its session moves to another session`() {
+        var tree = Tree()
+        let root = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(root, in: tree.snapshot, memory: &memory)
+
+        tree.exec(root, .otherAgent)
+        let moved = Fixture.resolver.resolve(root, in: tree.snapshot, memory: &memory)
+
+        #expect(moved.session == Fixture.root(root, FixtureRecognizer.otherAgent))
+        #expect(memory.chain(of: Fixture.root(root)) == nil)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+    }
+
+    @Test func `a chain is let go once the last process in its session is forgotten`() {
+        var filled = FilledMemory(capacity: 8, children: 2)
+        let session = Fixture.root(filled.agent)
+
+        filled.memory.forget(filled.keys[0])
+        filled.memory.forget(filled.keys[1])
+        #expect(filled.memory.chain(of: session) == SessionChain.none)
+        filled.memory.forget(filled.agent)
+
+        #expect(filled.memory.chain(of: session) == nil)
+        #expect(filled.memory.chains.isEmpty)
+    }
+
+    @Test func `emptying the memory lets every chain go, and a root decided afterwards never gets an old one`() {
+        var tree = Tree()
+        let outer = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let inner = tree.add(701, at: 21, parent: outer, .otherAgent)
+        var memory = AttributionMemory()
+        let first = Fixture.resolver.resolve(inner, in: tree.snapshot, memory: &memory)
+        #expect(first.enclosing == Fixture.inside(Fixture.root(outer)))
+
+        // The outer agent exits and the inner root is handed to launchd. The registry changes, so the owner
+        // empties the memory.
+        tree.remove(outer)
+        tree.reparent(inner, to: Tree.launchd)
+        memory.removeAll()
+        #expect(memory.chains.isEmpty)
+        let again = Fixture.resolver.resolve(inner, in: tree.snapshot, memory: &memory)
+
+        #expect(again.session == first.session)
+        #expect(again.enclosing == SessionChain.notKnown)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+    }
+
+    @Test func `through moves, forgetting, drops and emptying, the chains held are only what the entries need`() {
+        var tree = Tree()
+        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let first = tree.add(701, at: 21, parent: agent, .curl)
+        let second = tree.add(702, at: 22, parent: agent, .curl)
+        var memory = AttributionMemory(capacity: 3)
+        for key in [first, second] {
+            _ = Fixture.resolver.resolve(key, in: tree.snapshot, memory: &memory)
+        }
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+
+        // Another session drops the first child, the process used least recently.
+        let other = tree.add(710, at: 30, parent: Tree.launchd, .otherAgent)
+        _ = Fixture.resolver.resolve(other, in: tree.snapshot, memory: &memory)
+        #expect(memory.evictions == 1)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+
+        // The agent runs another agent in its place, so it moves to a session of its own.
+        tree.exec(agent, .editorAgent)
+        _ = Fixture.resolver.resolve(agent, in: tree.snapshot, memory: &memory)
+        #expect(memory.session(of: agent)?.agent == FixtureRecognizer.editorAgent)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+
+        // The second child, the last process left in the first session, exits and is forgotten.
+        memory.forget(second)
+        #expect(memory.chain(of: Fixture.root(agent)) == nil)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+
+        memory.removeAll()
+        #expect(memory.chains.isEmpty)
+    }
+}
+
 @Suite("How large the memory must be")
 struct MemoryCapacityTests {
     @Test func `a memory as large as the live processes, with exited ones forgotten, drops none of them`() {
