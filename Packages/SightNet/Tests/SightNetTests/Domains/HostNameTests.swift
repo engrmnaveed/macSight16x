@@ -13,8 +13,8 @@ struct HostNameTests {
     /// 253 bytes: four labels of 62 and the dots between them, and a last label of one byte.
     static let longest = [String](repeating: String(repeating: "b", count: 62), count: 4).joined(separator: ".") + ".c"
 
-    /// The table of policy-engine §3.1's observed-name rule, row for row (`ObservedNameTests` in `SightPolicy`, on
-    /// the branch of pull request 62). Both rules must give these answers, so that the product has one.
+    /// The table of policy-engine §3.1's observed-name rule, row for row (`ObservedNameTests` in `SightPolicy`, as
+    /// merged with pull request 62). Both rules must give these answers, so that the product has one.
     static let policyTable: [DomainCase<String, Bool>] = [
         DomainCase("a plain name", "code.example", true),
         DomainCase("one label", "localhost", true),
@@ -22,7 +22,7 @@ struct HostNameTests {
         DomainCase("a hyphen at a label's edge", "-a-.code.example", true),
         DomainCase("mixed case", "CODE.Example", true),
         DomainCase("one final dot", "code.example.", true),
-        DomainCase("a last label that starts with a digit but is not all digits", "host.1a", true),
+        DomainCase("a first label that starts with a digit", "1password.example", true),
         DomainCase("a 63-byte label", "\(label63).code.example", true),
         DomainCase("253 bytes", longest, true),
         DomainCase("253 bytes and a final dot", longest + ".", true),
@@ -42,6 +42,10 @@ struct HostNameTests {
         DomainCase("an IPv4 address", "203.0.113.7", false),
         DomainCase("an IPv4 address and a final dot", "203.0.113.7.", false),
         DomainCase("a last label all digits", "host.123", false),
+        DomainCase("a last label that starts with a digit", "host.1a", false),
+        DomainCase("an address in hexadecimal", "0x7f000001", false),
+        DomainCase("an address with a hexadecimal part", "1.2.3.0x4", false),
+        DomainCase("a number with an exponent", "1e1", false),
         DomainCase("an IPv6 address", "2001:db8::1", false),
         DomainCase("an IPv6 address in brackets", "[2001:db8::1]", false),
         DomainCase("a Cyrillic letter", "\u{0441}ode.example", false),
@@ -69,6 +73,9 @@ struct HostNameTests {
         DomainCase("a line feed", "code.example\n", false),
         DomainCase("a port of 443", "code.example:443", false),
         DomainCase("an IPv4 address written in hex", "0x7f.0.0.1", false),
+        DomainCase("a name under a last label in hex", "api.0x7f", false),
+        DomainCase("a last label of one digit and letters", "code.example.9z", false),
+        DomainCase("a digit first in an inner label only", "code.9z.example", true),
         DomainCase("an IPv4-mapped address", "::ffff:127.0.0.1", false),
         DomainCase("the known name under another name", "code.example.evil.example", true),
         DomainCase("the known name run into another label", "evilcode.example", true),
@@ -122,6 +129,12 @@ struct HostNameTests {
         #expect(observed.isTruncated)
         #expect(observed.untrusted.hasSuffix("code.example"))
         #expect(HostName(observed) == nil)
+    }
+
+    @Test func `a 4,097-byte name is cut on the way in, so it is not a host name`() {
+        let text = String(repeating: "a", count: 4097 - ".code.example".utf8.count) + ".code.example"
+        #expect(text.utf8.count == 4097)
+        #expect(HostName(ObservedString(text)) == nil)
     }
 
     @Test func `a short name from a record that says it was cut is not a host name`() throws {
