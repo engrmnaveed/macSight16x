@@ -32,14 +32,13 @@ enum WindowCheck {
     static func image(
         of view: some View,
         scheme: ColorScheme,
-        increasedContrast: Bool = false
+        increasedContrast: Bool = false,
+        drawing: ReferenceImages.Drawing = .gpu
     ) throws -> CGImage {
-        let renderer = ImageRenderer(content: WindowPreviewFrame(
-            scheme: scheme,
-            increasedContrast: increasedContrast
-        ) { view })
-        renderer.scale = ReferenceImages.scale
-        return try #require(renderer.cgImage)
+        try ReferenceImages.image(
+            of: WindowPreviewFrame(scheme: scheme, increasedContrast: increasedContrast) { view },
+            drawing: drawing
+        )
     }
 
     /// The part's pixels at 2×.
