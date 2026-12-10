@@ -11,8 +11,11 @@ import SightCore
 /// changes.
 ///
 /// It also keeps one chain of enclosing sessions for each session, for as long as any remembered process is
-/// in that session. So one session always has one chain, and dropping the root's own entry does not lose
-/// the chain while a member still holds it.
+/// in that session, or its root process is remembered and was in it. So one session always has one chain:
+/// dropping the root's own entry does not lose the chain while a member still holds it, and a root that runs
+/// other agents in its place and comes back finds the chain its session was first given. At most `capacity`
+/// chains are kept only for their roots; past that, the chain of the session a root leaves is let go, and the
+/// memory says it may have lost sessions.
 ///
 /// The capacity is the owner's choice. A process still running can be dropped, and then read `incomplete`
 /// or lose its session, unless the owner forgets each process once nothing will ask about it again and the
@@ -32,11 +35,12 @@ public struct AttributionMemory: Sendable {
     /// Whether it was ever emptied with `removeAll()`.
     public private(set) var wasEmptied = false
 
-    /// Whether a session it once held may be gone: it has dropped a process or been emptied. A session that
-    /// rested only on the memory, for a process handed to `launchd` or one that replaced its program, is then
-    /// lost without a trace, so nothing it misses can be taken to mean "no session".
+    /// Whether a session it once held may be gone: it has dropped a process, been emptied, or let go of a chain
+    /// it kept for a root. A session that rested only on the memory, for a process handed to `launchd` or one
+    /// that replaced its program, is then lost without a trace, so nothing it misses can be taken to mean "no
+    /// session".
     public var mayHaveLostSessions: Bool {
-        evictions > 0 || wasEmptied
+        evictions > 0 || wasEmptied || rootChainsLetGo > 0
     }
 
     private var slots: [Slot] = []
@@ -44,6 +48,12 @@ public struct AttributionMemory: Sendable {
     private var chainOf: [SessionRoot: HeldChain]
     private var oldest = Self.none
     private var newest = Self.none
+
+    /// How many chains are kept only for their root process: no remembered process is in those sessions now.
+    private var keptOnlyForRoot = 0
+
+    /// How many chains it let go of while their root process was still remembered.
+    private var rootChainsLetGo = 0
 
     private static let none = -1
 
@@ -53,19 +63,28 @@ public struct AttributionMemory: Sendable {
         var root: SessionRoot
         var older: Int
         var newer: Int
+        /// The first of the sessions this process was root of whose chains are kept for it. The others follow
+        /// through `HeldChain.nextOfRoot`.
+        var rootOf: SessionRoot?
     }
 
-    /// A session's chain and how many remembered processes are in that session.
+    /// A session's chain, how many remembered processes are in that session, and whether it is kept for its
+    /// root process.
     private struct HeldChain {
         var chain: SessionChain
         var holders: Int
+        var isKeptForRoot = false
+        /// The next session the same root process was root of whose chain is kept for it.
+        var nextOfRoot: SessionRoot?
     }
 
     /// Makes an empty memory. A capacity below one is raised to one.
     public init(capacity: Int = Self.defaultCapacity) {
         self.capacity = max(1, capacity)
         slotOf = Dictionary(minimumCapacity: self.capacity)
-        chainOf = Dictionary(minimumCapacity: self.capacity)
+        // The sessions remembered processes are in, and as many again kept only for their roots.
+        let chainLimit = self.capacity > Int.max / 2 ? self.capacity : self.capacity * 2
+        chainOf = Dictionary(minimumCapacity: chainLimit)
         slots.reserveCapacity(self.capacity)
     }
 
@@ -89,19 +108,22 @@ public struct AttributionMemory: Sendable {
         slotOf.mapValues { slots[$0].root }
     }
 
-    /// The chain of enclosing sessions kept for a session, while some remembered process is in it.
+    /// The chain of enclosing sessions kept for a session, while some remembered process is in it or its root
+    /// process is remembered and was in it.
     public func chain(of session: SessionRoot) -> SessionChain? {
         chainOf[session]?.chain
     }
 
-    /// Every session some remembered process is in, and its chain.
+    /// Every session some remembered process is in, or a remembered root process was in, and its chain.
     public var chains: [SessionRoot: SessionChain] {
         chainOf.mapValues(\.chain)
     }
 
-    /// Forgets a process, freeing its place. This is not counted as an eviction.
+    /// Forgets a process, freeing its place, and the chains kept for it as a root. This is not counted as an
+    /// eviction.
     public mutating func forget(_ key: ProcessKey) {
         guard let slot = slotOf.removeValue(forKey: key) else { return }
+        releaseKeptForRoot(slot)
         release(slots[slot].root)
         unlink(slot)
         // Move the last slot into the freed place, so the used slots stay at the front.
@@ -119,6 +141,7 @@ public struct AttributionMemory: Sendable {
         slots.removeAll(keepingCapacity: true)
         slotOf.removeAll(keepingCapacity: true)
         chainOf.removeAll(keepingCapacity: true)
+        keptOnlyForRoot = 0
         wasEmptied = true
         oldest = Self.none
         newest = Self.none
@@ -133,14 +156,19 @@ public struct AttributionMemory: Sendable {
 
     /// Remembers a process's session, dropping the process used least recently if the memory is full.
     ///
-    /// `chain` is kept for the session only if no remembered process is in it yet: a session keeps the chain
-    /// it was first remembered with.
+    /// `chain` is kept for the session only if the memory holds none for it yet: a session keeps the chain it
+    /// was first remembered with. When the process is the session's root, the chain is kept for it as long as
+    /// the process is remembered, wherever it goes.
     mutating func remember(_ root: SessionRoot, chain: SessionChain, for key: ProcessKey) {
         if let slot = slotOf[key] {
             if slots[slot].root != root {
-                release(slots[slot].root)
+                let left = slots[slot].root
                 hold(root, chain: chain)
+                if root.process == key {
+                    keepForRoot(root, slot: slot)
+                }
                 slots[slot].root = root
+                release(left)
             }
             touch(slot)
             return
@@ -153,31 +181,97 @@ public struct AttributionMemory: Sendable {
             slot = oldest
             unlink(slot)
             slotOf[slots[slot].key] = nil
+            releaseKeptForRoot(slot)
             release(slots[slot].root)
             slots[slot] = Slot(key: key, root: root, older: Self.none, newer: Self.none)
             evictions += 1
         }
         hold(root, chain: chain)
         slotOf[key] = slot
+        if root.process == key {
+            keepForRoot(root, slot: slot)
+        }
         append(slot)
     }
+}
 
+extension AttributionMemory {
     /// Counts one more remembered process in a session, keeping the chain it already has.
     private mutating func hold(_ root: SessionRoot, chain: SessionChain) {
-        if chainOf[root] != nil {
-            chainOf[root]?.holders += 1
-        } else {
+        guard var held = chainOf[root] else {
             chainOf[root] = HeldChain(chain: chain, holders: 1)
+            return
+        }
+        if held.holders == 0 {
+            // It was kept only for its root.
+            keptOnlyForRoot -= 1
+        }
+        held.holders += 1
+        chainOf[root] = held
+    }
+
+    /// Counts one fewer remembered process in a session. Its chain stays while its root keeps it, within the
+    /// chains kept only for roots; otherwise it is dropped.
+    private mutating func release(_ root: SessionRoot) {
+        guard var held = chainOf[root] else { return }
+        held.holders -= 1
+        if held.holders > 0 {
+            chainOf[root] = held
+        } else if !held.isKeptForRoot {
+            chainOf[root] = nil
+        } else if keptOnlyForRoot < capacity {
+            keptOnlyForRoot += 1
+            chainOf[root] = held
+        } else {
+            // As many chains are kept only for their roots as the memory may hold: let this one go, and say so.
+            unlinkFromRoot(root, next: held.nextOfRoot)
+            chainOf[root] = nil
+            rootChainsLetGo += 1
         }
     }
 
-    /// Counts one fewer remembered process in a session, and drops its chain when none is left.
-    private mutating func release(_ root: SessionRoot) {
-        guard let held = chainOf[root] else { return }
-        if held.holders > 1 {
-            chainOf[root]?.holders -= 1
-        } else {
-            chainOf[root] = nil
+    /// Keeps a session's chain for its root process, which the slot holds, for as long as the slot does.
+    private mutating func keepForRoot(_ root: SessionRoot, slot: Int) {
+        guard var held = chainOf[root], !held.isKeptForRoot else { return }
+        held.isKeptForRoot = true
+        held.nextOfRoot = slots[slot].rootOf
+        chainOf[root] = held
+        slots[slot].rootOf = root
+    }
+
+    /// Stops keeping chains for the process in a slot that is being let go, and drops those no remembered
+    /// process is in.
+    private mutating func releaseKeptForRoot(_ slot: Int) {
+        var current = slots[slot].rootOf
+        slots[slot].rootOf = nil
+        while let session = current, var held = chainOf[session] {
+            current = held.nextOfRoot
+            if held.holders == 0 {
+                chainOf[session] = nil
+                keptOnlyForRoot -= 1
+            } else {
+                held.isKeptForRoot = false
+                held.nextOfRoot = nil
+                chainOf[session] = held
+            }
+        }
+    }
+
+    /// Takes a session out of the list of chains kept for its root process, whose next entry is `next`.
+    private mutating func unlinkFromRoot(_ root: SessionRoot, next: SessionRoot?) {
+        guard let owner = slotOf[root.process] else { return }
+        if slots[owner].rootOf == root {
+            slots[owner].rootOf = next
+            return
+        }
+        var current = slots[owner].rootOf
+        while let session = current {
+            let following = chainOf[session]?.nextOfRoot
+            if following == root {
+                chainOf[session]?.nextOfRoot = next
+                return
+            }
+            current = following
         }
     }
 

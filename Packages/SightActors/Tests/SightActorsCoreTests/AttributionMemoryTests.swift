@@ -154,12 +154,16 @@ struct ForgettingOrderTests {
 
 @Suite("The chains the memory holds")
 struct HeldChainTests {
-    /// Whether the memory holds a chain for exactly the sessions its remembered processes are in.
+    /// Whether the memory holds a chain for every session its remembered processes are in, and otherwise only for
+    /// sessions whose root process it still remembers (review H2).
     static func holdsOnlyWhatEntriesNeed(_ memory: AttributionMemory) -> Bool {
-        Set(memory.chains.keys) == Set(memory.entries.values)
+        let entries = memory.entries
+        let inUse = Set(entries.values)
+        return inUse.isSubset(of: memory.chains.keys)
+            && memory.chains.keys.allSatisfy { inUse.contains($0) || entries[$0.process] != nil }
     }
 
-    @Test func `a chain is let go once the last process in its session moves to another session`() {
+    @Test func `a chain is kept for its root after the root moves to another session, until the root is forgotten`() {
         var tree = Tree()
         let root = tree.add(700, at: 20, parent: Tree.launchd, .agent)
         var memory = AttributionMemory()
@@ -169,7 +173,65 @@ struct HeldChainTests {
         let moved = Fixture.resolver.resolve(root, in: tree.snapshot, memory: &memory)
 
         #expect(moved.session == Fixture.root(root, FixtureRecognizer.otherAgent))
-        #expect(memory.chain(of: Fixture.root(root)) == nil)
+        #expect(memory.chain(of: Fixture.root(root)) == SessionChain.none)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+
+        memory.forget(root)
+
+        #expect(memory.chains.isEmpty)
+    }
+
+    @Test func `a chain kept for its root is let go when the root is dropped to make room`() {
+        var tree = Tree()
+        let root = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        var memory = AttributionMemory(capacity: 1)
+        _ = Fixture.resolver.resolve(root, in: tree.snapshot, memory: &memory)
+        tree.exec(root, .otherAgent)
+        _ = Fixture.resolver.resolve(root, in: tree.snapshot, memory: &memory)
+        #expect(memory.chains.count == 2)
+
+        let another = tree.add(710, at: 30, parent: Tree.launchd, .editorAgent)
+        _ = Fixture.resolver.resolve(another, in: tree.snapshot, memory: &memory)
+
+        #expect(memory.evictions == 1)
+        #expect(Set(memory.chains.keys) == [Fixture.root(another, FixtureRecognizer.editorAgent)])
+    }
+
+    @Test func `a chain kept for its root is still held by the members in it after the root is forgotten`() {
+        var tree = Tree()
+        let root = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let member = tree.add(701, at: 21, parent: root, .curl)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(member, in: tree.snapshot, memory: &memory)
+        tree.exec(root, .otherAgent)
+        _ = Fixture.resolver.resolve(root, in: tree.snapshot, memory: &memory)
+
+        memory.forget(root)
+
+        #expect(memory.chain(of: Fixture.root(root)) == SessionChain.none)
+        #expect(memory.chain(of: Fixture.root(root, FixtureRecognizer.otherAgent)) == nil)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+    }
+
+    @Test func `however many agents processes run in turn, the memory holds at most twice its capacity in chains`() {
+        // Three processes each run twenty agents in turn, in a memory of three: past three chains kept only for
+        // their roots, the memory lets the chain of the session a root leaves go, and says it may have lost sessions.
+        let resolver = LineageResolver(recognizer: NumberedAgents())
+        var tree = Tree()
+        var memory = AttributionMemory(capacity: 3)
+        let roots = (0 ..< 3).map { tree.add(Int32(700 + $0), at: Int64(20 + $0), parent: Tree.launchd, .curl) }
+        var most = 0
+        for number in 0 ..< 20 {
+            for root in roots {
+                tree.exec(root, NumberedAgents.program(number))
+                _ = resolver.resolve(root, in: tree.snapshot, memory: &memory)
+                most = max(most, memory.chains.count)
+            }
+        }
+
+        #expect(memory.evictions == 0)
+        #expect(most == 6)
+        #expect(memory.mayHaveLostSessions)
         #expect(Self.holdsOnlyWhatEntriesNeed(memory))
     }
 
@@ -230,8 +292,12 @@ struct HeldChainTests {
         #expect(memory.session(of: agent)?.agent == FixtureRecognizer.editorAgent)
         #expect(Self.holdsOnlyWhatEntriesNeed(memory))
 
-        // The second child, the last process left in the first session, exits and is forgotten.
+        // The second child, the last process left in the first session, exits and is forgotten. The first session's
+        // chain stays for its root, the agent, which the memory still remembers (H2); forgetting it lets it go.
         memory.forget(second)
+        #expect(memory.chain(of: Fixture.root(agent)) == SessionChain.none)
+        #expect(Self.holdsOnlyWhatEntriesNeed(memory))
+        memory.forget(agent)
         #expect(memory.chain(of: Fixture.root(agent)) == nil)
         #expect(Self.holdsOnlyWhatEntriesNeed(memory))
 
