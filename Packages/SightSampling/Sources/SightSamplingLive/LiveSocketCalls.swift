@@ -18,23 +18,41 @@ struct LiveSocketCalls: SocketCalls {
     static let headroom = 32
 
     func socketDescriptors(of pid: Int32, limit: Int) -> Result<DescriptorList, ReadFailure> {
+        Self.descriptors(limit: limit) { buffer in
+            errno = 0
+            // The call writes into `buffer`, at most its byte count, and returns how many bytes it wrote, or zero with
+            // `errno` set; given no buffer, it says about how many bytes the list takes.
+            let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, buffer.baseAddress, Int32(clamping: buffer.count))
+            return bytes > 0 || errno == 0 ? .success(Int(bytes)) : .failure(LiveProcessCalls.failure(errno))
+        }
+    }
+
+    /// The socket descriptors from `list`, a call that writes `struct proc_fdinfo` records into the bytes it is given
+    /// and says how many bytes it wrote, or, given no bytes, about how many the list takes. The room is that estimate
+    /// and `headroom` more, at most `limit` records; a list that fills its room is read once more with twice the room,
+    /// and one that fills that too, or the room `limit` allows, is given as cut: a list that fills its room is never
+    /// whole.
+    static func descriptors(
+        limit: Int,
+        list: (UnsafeMutableRawBufferPointer) -> Result<Int, ReadFailure>
+    ) -> Result<DescriptorList, ReadFailure> {
         let stride = MemoryLayout<proc_fdinfo>.stride
         let limit = max(1, limit)
-        errno = 0
-        // Given no buffer, the call says about how many bytes the list takes.
-        let estimate = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
-        guard estimate > 0 || errno == 0 else { return .failure(LiveProcessCalls.failure(errno)) }
-        var capacity = min(max(0, Int(estimate)) / stride + Self.headroom, limit)
+        let estimate: Int
+        switch list(UnsafeMutableRawBufferPointer(start: nil, count: 0)) {
+        case let .success(bytes): estimate = bytes
+        case let .failure(failure): return .failure(failure)
+        }
+        var capacity = min(max(0, estimate) / stride + headroom, limit)
         for attempt in 0 ..< 2 {
             var descriptors = [proc_fdinfo](repeating: proc_fdinfo(), count: capacity)
-            errno = 0
-            // The call writes into the array's own storage, at most its byte count, and returns how many bytes it
-            // wrote, or zero with `errno` set.
-            let bytes = descriptors.withUnsafeMutableBytes { buffer in
-                proc_pidinfo(pid, PROC_PIDLISTFDS, 0, buffer.baseAddress, Int32(clamping: buffer.count))
+            let bytes: Int
+            // The call writes into the array's own storage, at most its byte count.
+            switch descriptors.withUnsafeMutableBytes({ list($0) }) {
+            case let .success(written): bytes = written
+            case let .failure(failure): return .failure(failure)
             }
-            guard bytes > 0 || errno == 0 else { return .failure(LiveProcessCalls.failure(errno)) }
-            let count = min(max(0, Int(bytes)) / stride, capacity)
+            let count = min(max(0, bytes) / stride, capacity)
             let isFull = count == capacity
             if !isFull || capacity == limit || attempt == 1 {
                 let sockets = descriptors.prefix(count).filter { $0.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) }
