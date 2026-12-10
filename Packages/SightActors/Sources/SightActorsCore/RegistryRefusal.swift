@@ -78,8 +78,8 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case badSigningIdentifier
     /// Two rules claim the same team and signing identifier.
     case repeatedSignature
-    /// A path rule's folder is not absolute, has an empty, `.` or `..` component or a character outside printable
-    /// ASCII, or its file name is empty, `.`, `..` or has a `/`.
+    /// A path rule's folder is not absolute, has an empty, `.` or `..` component, a character outside printable
+    /// ASCII or a space at its end, or its file name is empty, `.`, `..`, has a `/` or has a space at either end.
     case badPath
     /// A path rule's folder is one macOS owns.
     case systemFolder

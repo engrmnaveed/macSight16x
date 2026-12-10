@@ -14,14 +14,26 @@ struct RegistryPathRuleTests {
     @Test(arguments: [
         "opt/example/bin", "~/bin", "/", "/opt/example/bin/", "/opt//bin", "/opt/./bin", "/opt/../bin", "/..",
         "/opt/example/bin\t", "/opt/ex\u{0}ample", "/opt/exämple/bin", "/opt/example/bin\u{7F}",
+        // A space at the end, which a reviewer reading the file could miss.
+        "/opt/example/bin ", "/opt/example/bin  ", "/opt/example ",
     ])
     func `a folder that is not plain, absolute and printable ASCII is refused`(_ directory: String) {
         #expect(File.refusal(Self.file(directory)) == .badPath)
     }
 
-    @Test(arguments: ["", "bin/example-agent", ".", "..", "example\nagent", "exämple"])
+    @Test(arguments: [
+        "", "bin/example-agent", ".", "..", "example\nagent", "exämple",
+        // A space at either end, which a reviewer reading the file could miss.
+        "example-agent ", " example-agent", " ", "  ", "example-agent  ",
+    ])
     func `a file name that is empty, has a slash, is a dot or is not printable ASCII is refused`(_ name: String) {
         #expect(File.refusal(Self.file("/opt/example/bin", name)) == .badPath)
+    }
+
+    @Test func `spaces inside a folder or a file name read`() {
+        let file = Self.file("/Applications/Example Agent.app/Contents/MacOS", "Example Agent")
+
+        #expect(File.refusal(file) == nil)
     }
 
     @Test(arguments: [

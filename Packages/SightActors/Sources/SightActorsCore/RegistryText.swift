@@ -79,20 +79,23 @@ enum RegistryText {
         }
     }
 
-    /// A path rule's folder: absolute, printable ASCII, not `/` itself, with no empty, `.` or `..` component and so
-    /// no `/` at the end.
+    /// A path rule's folder: absolute, printable ASCII, not `/` itself, with no empty, `.` or `..` component, so no
+    /// `/` at the end, and no space at the end. A space at the end would match, since a path is compared byte for
+    /// byte, but a reviewer reading the file could miss it.
     static func isFolder(_ text: String) -> Bool {
-        guard text.utf8.first == slash, text.utf8.count > 1, text.utf8.allSatisfy(isPrintable) else { return false }
+        guard text.utf8.first == slash, text.utf8.count > 1, text.utf8.last != space,
+              text.utf8.allSatisfy(isPrintable)
+        else { return false }
         return components(of: text).allSatisfy { part in
             !part.isEmpty && !part.elementsEqual([dot]) && !part.elementsEqual([dot, dot])
         }
     }
 
-    /// A path rule's file name: printable ASCII with no `/`, and not `.` or `..`.
+    /// A path rule's file name: printable ASCII with no `/`, no space at either end, and not `.` or `..`.
     static func isFileName(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
-        return !bytes.isEmpty && bytes.allSatisfy { isPrintable($0) && $0 != slash }
-            && bytes != [dot] && bytes != [dot, dot]
+        return !bytes.isEmpty && bytes.first != space && bytes.last != space
+            && bytes.allSatisfy { isPrintable($0) && $0 != slash } && bytes != [dot] && bytes != [dot, dot]
     }
 
     /// Whether an absolute folder is one macOS owns: under `/System`, `/bin`, `/sbin`, `/usr` other than
@@ -202,6 +205,7 @@ enum RegistryText {
     // MARK: Bytes
 
     private static let slash = UInt8(ascii: "/")
+    private static let space = UInt8(ascii: " ")
     private static let dot = UInt8(ascii: ".")
     private static let hyphen = UInt8(ascii: "-")
     private static let underscore = UInt8(ascii: "_")
