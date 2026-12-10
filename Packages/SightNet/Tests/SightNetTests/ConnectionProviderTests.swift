@@ -12,13 +12,11 @@ struct ConnectionProviderTests {
     /// A sampled connection, a sleep after the look that last saw it, and the look that found it gone.
     static let script: [ConnectionEvent] = [
         .appeared(Sample.sampled),
-        .gap(
-            ObservationGap(
-                from: Sample.sampled.lastSeen,
-                to: Sample.seen.addingTimeInterval(90),
-                reason: .notRunning
-            )!
-        ),
+        .gap(ObservationGap(
+            from: Sample.sampled.lastSeen,
+            to: Sample.seen.addingTimeInterval(90),
+            reason: .notRunning
+        )!),
         .ended(Sample.ended(Sample.sampled, at: Sample.seen.addingTimeInterval(95), isExact: false)),
     ]
 
@@ -30,24 +28,30 @@ struct ConnectionProviderTests {
         let sampler = SamplerShaped(looks: [[Self.script[0]], [], Array(Self.script[1...])])
         #expect(await collect(from: sampler.events()) == Self.script)
         #expect(await sampler.capabilities().interval == .seconds(5))
-
-        await sampler.setAttention(Attention(isWatched: true, focus: [Sample.process]))
-        #expect(await sampler.capabilities().interval == .seconds(1))
         #expect(await sampler.capabilities().canEnforce == false)
     }
 
-    @Test func `a class fed by callbacks from another process can be a provider`() async {
+    @Test func `attention takes effect from the provider's next look, never in the middle of one`() async {
+        let sampler = SamplerShaped(looks: [[], []])
+        await sampler.setConnectionAttention(Attention(isWatched: true, focus: [Sample.process]))
+        #expect(await sampler.capabilities().interval == .seconds(5))
+        #expect(await sampler.look() != nil)
+        #expect(await sampler.capabilities().interval == .seconds(1))
+        #expect(await sampler.watched() == [Sample.process])
+    }
+
+    @Test func `a class fed by callbacks from another process can be a provider`() async throws {
         let client = FilterClientShaped(watchOnly: true)
         let stream = client.events()
         client.received(Self.script)
         client.connectionLost(at: Sample.seen.addingTimeInterval(100))
 
-        let lost = ConnectionEvent.gap(
-            ObservationGap(
+        let lost = try ConnectionEvent.gap(
+            #require(ObservationGap(
                 from: Sample.seen.addingTimeInterval(100),
                 to: Sample.seen.addingTimeInterval(100),
                 reason: .sourceFailed
-            )!
+            ))
         )
         #expect(await collect(from: stream) == Self.script + [lost])
         #expect(await client.capabilities() == .contentFilter(watchOnly: true))
@@ -74,7 +78,7 @@ struct ConnectionProviderTests {
         ]
         var seen: [ConnectionProviderID] = []
         for provider in providers {
-            await provider.setAttention(.background)
+            await provider.setConnectionAttention(.background)
             await seen.append(provider.capabilities().provider)
             #expect(await collect(from: provider.events()) == Self.script)
         }
@@ -90,9 +94,11 @@ struct ConnectionProviderTests {
     }
 }
 
-/// Shaped like the in-process sampler: an actor that owns its state and reports what each look found.
+/// Shaped like the in-process sampler: an actor that owns its state and reports what each look found. Attention it
+/// is given waits for the next look.
 private actor SamplerShaped: ConnectionProvider {
     private var looks: [[ConnectionEvent]]
+    private var asked = Attention.background
     private var attention = Attention.background
 
     init(looks: [[ConnectionEvent]]) {
@@ -105,14 +111,19 @@ private actor SamplerShaped: ConnectionProvider {
         return capabilities
     }
 
-    func setAttention(_ attention: Attention) {
-        self.attention = attention
+    func setConnectionAttention(_ attention: Attention) {
+        asked = attention
+    }
+
+    /// The processes it watches for children.
+    func watched() -> Set<ProcessKey> {
+        attention.focus
     }
 
     nonisolated func events() -> AsyncStream<ConnectionEvent> {
         AsyncStream { continuation in
             let task = Task {
-                while let look = await self.nextLook() {
+                while let look = await self.look() {
                     for event in look {
                         continuation.yield(event)
                     }
@@ -123,8 +134,11 @@ private actor SamplerShaped: ConnectionProvider {
         }
     }
 
-    private func nextLook() -> [ConnectionEvent]? {
-        looks.isEmpty ? nil : looks.removeFirst()
+    /// One look: it starts with the attention asked for since the last one.
+    func look() -> [ConnectionEvent]? {
+        guard !looks.isEmpty else { return nil }
+        attention = asked
+        return looks.removeFirst()
     }
 }
 
@@ -141,7 +155,7 @@ private final class FilterClientShaped: ConnectionProvider {
         .contentFilter(watchOnly: watchOnly)
     }
 
-    func setAttention(_: Attention) async {}
+    func setConnectionAttention(_: Attention) async {}
 
     func events() -> AsyncStream<ConnectionEvent> {
         let (stream, continuation) = AsyncStream.makeStream(of: ConnectionEvent.self)
@@ -180,7 +194,7 @@ private struct FixtureShaped: ConnectionProvider {
         .demo
     }
 
-    func setAttention(_: Attention) async {}
+    func setConnectionAttention(_: Attention) async {}
 
     func events() -> AsyncStream<ConnectionEvent> {
         AsyncStream { continuation in

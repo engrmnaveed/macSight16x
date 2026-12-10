@@ -15,20 +15,30 @@ public struct ProcessCapabilities: Sendable, Codable, Equatable {
     /// What it knows about processes of root, system accounts and other people.
     public var otherAccounts: ProcessCoverage
 
-    /// The time between two looks, or `nil` when the system tells it about every process as it happens.
+    /// The time between two looks, or `nil` when the system tells it about every process as it happens. A provider
+    /// with an interval keeps the stream contract's rules for a look (`ProcessProvider`).
     public var interval: Duration?
+
+    /// How many running processes it holds beyond `ProviderStream.openRecordLimit`, which no stream reports, running
+    /// or exited. Once a stream reports the limit's worth, a new process waits until one of those exits.
+    ///
+    /// Counted at each look, or as it changes for a provider that does not look at intervals. Not known until it
+    /// has counted (`notReported`).
+    public var processesOverLimit: Observed<UInt32>
 
     /// Makes a report. Every field is asked for: a capability is never assumed.
     public init(
         provider: ProcessProviderID,
         sameUser: ProcessCoverage,
         otherAccounts: ProcessCoverage,
-        interval: Duration?
+        interval: Duration?,
+        processesOverLimit: Observed<UInt32>
     ) {
         self.provider = provider
         self.sameUser = sameUser
         self.otherAccounts = otherAccounts
         self.interval = interval
+        self.processesOverLimit = processesOverLimit
     }
 
     /// How well this provider knows one kind of fact, for the person's own processes or for everyone else's.

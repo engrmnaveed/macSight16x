@@ -13,8 +13,10 @@ public extension ProviderCapabilities {
         provider: .sampling,
         // Every interface that lists sockets per process refuses other accounts' processes (S7 §4.1).
         scope: .sameUser,
-        // Spike S7 read every one of the person's own processes (§4.1). A running provider counts its refusals.
-        unreadableProcesses: 0,
+        // Counted at each look, so not known before the first. Spike S7 was refused none of the person's own
+        // processes on one Mac (§4.1), which is no reason to assume none here.
+        unreadableProcesses: .unknown(.notReported),
+        connectionsOverLimit: .unknown(.notReported),
         coverage: ConnectionCoverage(
             // A connection shorter than the interval can be missed (S7 §4.4).
             existence: .sampled,
@@ -45,8 +47,10 @@ public extension ProviderCapabilities {
         ProviderCapabilities(
             provider: .contentFilter,
             scope: .allProcesses,
-            // The system tells it about every connection, so there is nothing for it to read.
-            unreadableProcesses: 0,
+            // The system tells it about every connection, so it reads no process and has no refusal to count.
+            unreadableProcesses: .unknown(.notCovered),
+            // Counted once it runs.
+            connectionsOverLimit: .unknown(.notReported),
             coverage: ConnectionCoverage(
                 // Unverified (S1): whether connections to this Mac itself (loopback) are reported.
                 existence: .exact,
@@ -75,7 +79,10 @@ public extension ProviderCapabilities {
     static let demo = ProviderCapabilities(
         provider: .demo,
         scope: .allProcesses,
-        unreadableProcesses: 0,
+        // The fixtures read no process.
+        unreadableProcesses: .unknown(.notCovered),
+        // The sample day never has more than a few connections open at once.
+        connectionsOverLimit: .known(0),
         coverage: ConnectionCoverage(
             existence: .exact,
             process: .exact,

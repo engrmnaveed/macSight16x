@@ -3,7 +3,7 @@
 import Foundation
 import SightActorsCore
 import SightCore
-import SightDemo
+@testable import SightDemo
 import Testing
 
 struct DemoProcessProviderTests {
@@ -22,7 +22,7 @@ struct DemoProcessProviderTests {
 
         let focus = Set(Day.scenario.processes.prefix(1).map(\.key))
         #expect(!focus.isEmpty)
-        await provider.setAttention(Attention(isWatched: true, focus: focus))
+        await provider.setProcessAttention(Attention(isWatched: true, focus: focus))
         #expect(await provider.capabilities() == .demo)
     }
 
@@ -53,8 +53,8 @@ struct DemoProcessProviderTests {
                 #expect(process.exit?.isExact == true)
                 // The exit carries the final record.
                 #expect(Day.scenario.processes.contains(process))
-            case .gap:
-                Issue.record("The sample day has no gaps")
+            case .gap, .resynchronized:
+                Issue.record("The sample day has no gaps, and no subscriber falls behind")
             }
         }
         let expectedExits = Set(Day.scenario.processes.filter { $0.exit != nil }.map(\.key))
@@ -91,6 +91,25 @@ struct DemoProcessProviderTests {
             let events = await collect(stream)
             #expect(!events.isEmpty)
             #expect(ProcessStreamAudit.violations(in: events, capabilities: .demo, personUserID: person).isEmpty)
+        }
+    }
+
+    @Test func `a stream that starts at any moment of the day keeps the stream contract`() {
+        let scenario = Day.scenario
+        let moments = Set(scenario.processChanges.map(\.time)).flatMap { time in
+            [time.addingTimeInterval(-0.5), time, time.addingTimeInterval(0.5)]
+        } + [scenario.dayStart, scenario.now]
+        #expect(moments.count > 30)
+        for start in moments {
+            // What a stream made at `start` reports, without the clock: what is running, then each later change.
+            let events = scenario.processesRunning(at: start)
+                + scenario.processChanges.filter { $0.time > start }.map(\.event)
+            let found = ProcessStreamAudit.violations(
+                in: events,
+                capabilities: .demo,
+                personUserID: DemoScenario.personUserID
+            )
+            #expect(found.isEmpty, "from \(start)")
         }
     }
 

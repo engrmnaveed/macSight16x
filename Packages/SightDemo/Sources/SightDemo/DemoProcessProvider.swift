@@ -33,5 +33,5 @@ public struct DemoProcessProvider: ProcessProvider {
     }
 
     /// Ignored: the demo reports every process as it happens.
-    public func setAttention(_: Attention) async {}
+    public func setProcessAttention(_: Attention) async {}
 }

@@ -3,21 +3,28 @@
 import Foundation
 import SightCore
 
-/// One thing a process provider reports.
+/// One thing a process provider reports, under the stream contract on `ProcessProvider`.
 ///
 /// The record in `appeared` and `changed` is running: its `exit` is `nil`. The record in `exited` is final: its
-/// `exit` is set. A record that does not match its event does not decode.
+/// `exit` is set. A record that does not match its event is refused, encoding and decoding alike.
+///
+/// The coding here is for tests and for moving events inside the app. It is not a stored or wire form: it carries no
+/// version, so a store or an XPC payload wraps events in a versioned form of its own (M2-02, M2-07).
 public enum ProcessEvent: Sendable, Equatable {
-    /// A process the provider had not reported before: one it found running, or one it saw start.
+    /// A process the provider had not reported before: one it found running, or one it saw start. Inside a resync,
+    /// one it reports again as it stands.
     case appeared(ObservedProcess)
     /// A process it reported before, with a fact that has changed. A process that replaces its program keeps its
     /// key and is reported this way. Never sent only to say it is still running.
     case changed(ObservedProcess)
     /// A process that is gone: its final record, with its exit and its last sighting.
     case exited(ObservedProcess)
-    /// The provider could not observe for a while. Processes may have been missed between the gap's two
-    /// times. Stored and shown as a gap, never as silence.
+    /// The provider could not observe for a while, or this subscriber fell behind. Processes may have been missed
+    /// between the gap's two times. Stored and shown as a gap, never as silence.
     case gap(ObservationGap)
+    /// The end of the resync that follows a gap with the reason `subscriberFellBehind`. A process the subscriber
+    /// held as running before that gap that the resync neither reported again nor ended exited inside the gap.
+    case resynchronized
 }
 
 extension ProcessEvent: Codable {
@@ -26,6 +33,7 @@ extension ProcessEvent: Codable {
         case changed
         case exited
         case gap
+        case resynchronized
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -46,26 +54,46 @@ extension ProcessEvent: Codable {
             self = try .exited(Self.record(in: container, isFinal: true))
         case .gap:
             self = try .gap(container.decode(ObservationGap.self, forKey: .gap))
+        case .resynchronized:
+            self = .resynchronized
         }
     }
 
-    /// Encodes the event as its kind and that kind's payload.
+    /// Encodes the event as its kind and that kind's payload. A record that does not match its event is refused.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case let .appeared(process):
-            try container.encode(Kind.appeared, forKey: .kind)
-            try container.encode(process, forKey: .process)
+            try Self.encode(process, as: .appeared, isFinal: false, in: &container)
         case let .changed(process):
-            try container.encode(Kind.changed, forKey: .kind)
-            try container.encode(process, forKey: .process)
+            try Self.encode(process, as: .changed, isFinal: false, in: &container)
         case let .exited(process):
-            try container.encode(Kind.exited, forKey: .kind)
-            try container.encode(process, forKey: .process)
+            try Self.encode(process, as: .exited, isFinal: true, in: &container)
         case let .gap(gap):
             try container.encode(Kind.gap, forKey: .kind)
             try container.encode(gap, forKey: .gap)
+        case .resynchronized:
+            try container.encode(Kind.resynchronized, forKey: .kind)
         }
+    }
+
+    private static func encode(
+        _ process: ObservedProcess,
+        as kind: Kind,
+        isFinal: Bool,
+        in container: inout KeyedEncodingContainer<CodingKeys>
+    ) throws {
+        guard (process.exit != nil) == isFinal else {
+            throw EncodingError.invalidValue(
+                process,
+                EncodingError.Context(
+                    codingPath: container.codingPath + [CodingKeys.process],
+                    debugDescription: mismatch(isFinal: isFinal)
+                )
+            )
+        }
+        try container.encode(kind, forKey: .kind)
+        try container.encode(process, forKey: .process)
     }
 
     /// The record of an event, which has an exit exactly when the event is an exit.
@@ -78,11 +106,13 @@ extension ProcessEvent: Codable {
             throw DecodingError.dataCorruptedError(
                 forKey: .process,
                 in: container,
-                debugDescription: isFinal
-                    ? "The record of an exit event has an exit."
-                    : "The record of an appeared or changed event has no exit."
+                debugDescription: Self.mismatch(isFinal: isFinal)
             )
         }
         return process
+    }
+
+    private static func mismatch(isFinal: Bool) -> String {
+        isFinal ? "The record of an exit event has an exit." : "The record of an appeared or changed event has no exit."
     }
 }

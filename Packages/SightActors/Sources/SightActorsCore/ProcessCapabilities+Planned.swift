@@ -36,7 +36,9 @@ public extension ProcessCapabilities {
             responsibleProcess: .unavailable
         ),
         // The background rate. The scanner reports its own rate while someone is watching.
-        interval: .seconds(5)
+        interval: .seconds(5),
+        // Counted at each look, so not known before the first.
+        processesOverLimit: .unknown(.notReported)
     )
 
     /// Demo mode: fixtures that know every fact about every process.
@@ -44,7 +46,9 @@ public extension ProcessCapabilities {
         provider: .demo,
         sameUser: .everythingExact,
         otherAccounts: .everythingExact,
-        interval: nil
+        interval: nil,
+        // The sample day has a dozen processes.
+        processesOverLimit: .known(0)
     )
 
     /// The planned table of a provider.

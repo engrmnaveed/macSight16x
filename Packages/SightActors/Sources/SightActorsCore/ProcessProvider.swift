@@ -7,35 +7,74 @@ import SightCore
 /// Everything above the seam reads processes through this protocol and does not know which provider is
 /// running. An actor, a class fed by callbacks from another process, and a plain value can all conform.
 ///
-/// Every stream that `events()` returns keeps this contract, which `ProcessStreamAudit` checks
-/// (`docs/engineering/architecture.md` §16.2):
+/// Every stream that `events()` returns keeps the contract below. `ProcessStreamAudit` checks it, and every
+/// provider's tests run its streams through that audit (`docs/engineering/architecture.md` §16.2).
 ///
-/// - It starts with `appeared` for every process the provider knows to be running, each with the `firstSeen` the
-///   provider first gave it. A subscriber that joins late gets no earlier history.
-/// - A process is reported `appeared`, then `changed` each time one of its facts changes and never only to say it
-///   is still running, then `exited` once, with its final record. Nothing is reported for it before it appeared or
-///   after it exited. A pid is reported for a new process only after the process that held it has exited.
-/// - Each record has `firstSeen` ≤ `lastSeen` ≤ its exit, and `lastSeen` never moves back. `firstSeen`, `source`
-///   and `parent` stay as the process was first reported.
-/// - Within one look, whose events report the same moment, a process's event comes before the events of its
-///   descendants. So a `changed` for an `exec` comes before the children reported after it, and the lineage
-///   resolver can resolve a process before its descendants.
-/// - Every record names this provider and agrees with its capabilities (`ProcessCapabilities.contradictions`).
-/// - A gap is sent once observing has resumed, so its end is exact. Nothing before it in the stream reports a
-///   moment after it began, nothing after it a moment before it ended, and gaps do not overlap.
-/// - A subscriber that falls more than `ProviderStream.bufferLimit` events behind gets a `fellBehind` gap over what
-///   it lost, then `appeared` again for every process still running, which it reads as a change. A process running
-///   before that gap and not reported again exited inside it.
+/// **Time.** A provider stamps every event from a clock that cannot go back: the wall-clock time when the provider
+/// started, plus the time elapsed since then on the monotonic clock that counts through sleep. It never reads the
+/// wall clock again, so a wall clock set back or forward does not move a stream; the store maps stream time to its
+/// own (M2-07). Outside a resync, the moments a stream reports never go back. An `appeared` or `changed` reports
+/// its record's `lastSeen`, an `exited` its exit time, and a gap its start and then its end.
+///
+/// **Looks.** A provider that looks at intervals (`ProcessCapabilities.interval` is not `nil`) stamps every event of
+/// one look with that look's one time, exits included. Within a look, a process's event comes before the events of
+/// its descendants: the `changed` of an `exec` before the children it started, and a parent's exit before its
+/// children's. A consumer that applies a look in order so always has a process's own news for that look before it
+/// handles its descendants, and the lineage resolver can resolve a process before them (decision #39 (e)). A
+/// provider with exact times (`interval` is `nil`) has no looks: events that share a moment are not ordered by
+/// ancestry.
+///
+/// **The opening.** A stream starts with `appeared` for every process the provider holds as running, each with the
+/// `firstSeen` it was first given, in order of the moments they report. A subscriber that joins late gets no earlier
+/// history.
+///
+/// **One life per key.** A process is reported `appeared`, then `changed` each time a fact other than `lastSeen`
+/// changes and never only to say it is still running, then `exited` once, with its final record. Nothing is reported
+/// for it before it appeared or after it exited. A pid is reported for a new process only after the process that
+/// held it has exited. In every record `firstSeen` ≤ `lastSeen` ≤ its exit; `lastSeen` never moves back; and
+/// `firstSeen`, `source` and `parent` stay as first reported.
+///
+/// **Honest records.** Every record names this provider and passes
+/// `ProcessCapabilities.contradictions(in:ownedByPerson:)`.
+///
+/// **A limit on what is running.** A stream holds at most `ProviderStream.openRecordLimit` running processes. A
+/// provider that holds more reports no new one until one it reported exits, counts the rest in
+/// `ProcessCapabilities.processesOverLimit`, and never reports them, running or exited.
+///
+/// **Gaps.** A gap is sent once observing has resumed, so its end is exact. A gap with any reason but
+/// `subscriberFellBehind` says the provider itself lost the span, as when a look overran: the stream simply
+/// continues, and what was running before it is still running.
+///
+/// **Falling behind.** A subscriber holds at most `ProviderStream.bufferLimit` events it has not read. When its
+/// buffer is full, everything not yet delivered to it is discarded, never the oldest alone, and it then receives:
+/// 1. A gap with the reason `subscriberFellBehind`, from the moment of the last event it was given (or the stream's
+///    start) to the moment the resync describes.
+/// 2. The resync: `appeared` for every process running at that moment, as it stands then, which reads as a change;
+///    and, while room is left, `exited` with the final record of a process the subscriber held that exited in the
+///    lost span. Nothing else. Ancestors come before descendants, for every provider. Its records restate what is
+///    known, so the moments they report may come before the gap's end, never after it. It carries at most
+///    `ProviderStream.openRecordLimit` records in all, so the gap, the resync and the marker fit one buffer.
+/// 3. `resynchronized`, the marker that ends the resync.
+///
+/// A process the subscriber held as running before that gap that the resync neither reported again nor ended exited
+/// inside the gap: its exit time is not known more exactly than the gap. A subscriber that falls behind again during
+/// a resync voids it: a new gap, from the end of the one before, and a new resync from the beginning. Only a resync
+/// that reaches its marker counts.
+///
+/// Nothing orders this stream against the connection stream: a consumer joins the two on `ProcessKey`.
 public protocol ProcessProvider: Sendable {
     /// What this provider can tell right now. It can be less than the provider's planned table.
     func capabilities() async -> ProcessCapabilities
 
-    /// A new stream of what the provider sees. It starts with every process the provider knows to be
-    /// running, then reports changes. It does not fail: a provider that cannot observe reports a gap.
+    /// A new stream of what the provider sees, under the contract above. It does not fail: a provider that cannot
+    /// observe reports a gap.
     func events() -> AsyncStream<ProcessEvent>
 
-    /// Tells the provider what matters most right now: a sampling provider looks more often while someone is
-    /// watching, and watches the focus processes for children. A provider that is told about every process as it
-    /// happens can ignore it.
-    func setAttention(_ attention: Attention) async
+    /// Tells the provider what matters most for processes right now: a sampling provider looks more often while
+    /// someone is watching, and watches the focus processes for children. It takes effect from the provider's next
+    /// look, never in the middle of one, and so does the interval its capabilities report. A provider that also
+    /// serves the connection seam keeps what each seam asked for and looks at the two combined
+    /// (`Attention.combined(with:)`), so one caller cannot lower what the other asked for. A provider that is told
+    /// about every process as it happens can ignore it.
+    func setProcessAttention(_ attention: Attention) async
 }

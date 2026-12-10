@@ -138,9 +138,18 @@ struct PlannedCapabilitiesTests {
         #expect(table.scope == .sameUser)
     }
 
-    @Test(arguments: planned)
-    func `a planned table expects to read every process in its scope`(table: ProviderCapabilities) {
-        #expect(table.unreadableProcesses == 0)
+    @Test func `no planned table guesses a count: what has not been counted is not known, never zero`() {
+        // The sampler counts at its looks, and has not looked yet.
+        #expect(ProviderCapabilities.sampling.unreadableProcesses == .unknown(.notReported))
+        #expect(ProviderCapabilities.sampling.connectionsOverLimit == .unknown(.notReported))
+        // The filter reads no process, so it has no refusals to count; it counts what it leaves out once it runs.
+        for filter in [ProviderCapabilities.contentFilter(watchOnly: false), .contentFilter(watchOnly: true)] {
+            #expect(filter.unreadableProcesses == .unknown(.notCovered))
+            #expect(filter.connectionsOverLimit == .unknown(.notReported))
+        }
+        // The demo reads no process, and its whole day is far below the limit.
+        #expect(ProviderCapabilities.demo.unreadableProcesses == .unknown(.notCovered))
+        #expect(ProviderCapabilities.demo.connectionsOverLimit == .known(0))
     }
 
     @Test(arguments: planned)

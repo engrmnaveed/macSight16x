@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightNet
+import Testing
+
+/// The rules each record keeps, and the rule that a stream's times never go back, each broken by a stream.
+extension ConnectionStreamAuditTests {
+    // MARK: - Each record
+
+    @Test func `an open record with an end, or a final record without one, breaks a rule`() {
+        let open = Self.sampled(1, last: 0)
+        #expect(Self.rules([.appeared(Self.gone(open, at: 5))]) == [.endMismatch])
+        #expect(Self.rules([.appeared(open), .ended(Self.sampled(1, last: 5))]) == [.endMismatch])
+        let flow = Self.flow(last: 0, received: 0)
+        #expect(Self.rules(
+            [.appeared(flow), .updated(Self.closed(Self.flow(last: 4, received: 5), at: 4))],
+            Self.filter
+        ) == [
+            .endMismatch,
+        ])
+    }
+
+    @Test func `a record first seen after it was last seen, or last seen after its end, breaks a rule`() {
+        #expect(Self.rules([.appeared(Self.sampled(1, first: 10, last: 5))]) == [.timesOutOfOrder])
+        let open = Self.sampled(1, last: 0)
+        #expect(Self.rules([.appeared(open), .ended(Self.gone(Self.sampled(1, last: 20), at: 10))]) == [
+            .timesOutOfOrder,
+        ])
+    }
+
+    @Test func `a last sighting earlier than one already reported breaks a rule, in a resync too`() {
+        let events: [ConnectionEvent] = [
+            .appeared(Self.sampled(1, last: 10)), .ended(Self.gone(Self.sampled(1, last: 5), at: 20)),
+        ]
+        #expect(Self.rules(events) == [.lastSeenWentBack])
+        let resync: [ConnectionEvent] = [
+            .appeared(Self.sampled(1, last: 10)), Self.fellBehind(10, 20), .appeared(Self.sampled(1, last: 5)),
+            .resynchronized,
+        ]
+        #expect(Self.rules(resync) == [.lastSeenWentBack])
+    }
+
+    /// The facts a connection keeps from its first report.
+    enum FirstSightFact: CaseIterable {
+        case firstSeen
+        case firstSeenIsStart
+        case process
+        case transport
+    }
+
+    @Test(arguments: FirstSightFact.allCases)
+    func `a fact fixed at first sight that changes breaks a rule`(fact: FirstSightFact) {
+        var changed = Self.flow(last: 4, received: 16000)
+        switch fact {
+        case .firstSeen: changed.firstSeen = Self.at(-1)
+        case .firstSeenIsStart: changed.firstSeenIsStart = false
+        case .process: changed.process = .known(ProcessKey(pid: 7, startMicroseconds: 1))
+        case .transport: changed.transport = .tcp
+        }
+        #expect(Self.rules([.appeared(Self.flow(last: 0, received: 0)), .updated(changed)], Self.filter) == [
+            .firstSightChanged,
+        ])
+        let resync: [ConnectionEvent] = [
+            .appeared(Self.flow(last: 0, received: 0)), Self.fellBehind(0, 4), .appeared(changed), .resynchronized,
+        ]
+        #expect(Self.rules(resync, Self.filter) == [.firstSightChanged])
+    }
+
+    @Test func `an update that changes nothing but the last sighting breaks a rule`() {
+        let flow = Self.flow(last: 0, received: 0)
+        #expect(Self.rules([.appeared(flow), .updated(Self.flow(last: 4, received: 0))], Self.filter) == [.heartbeat])
+        #expect(Self.rules([.appeared(flow), .updated(flow)], Self.filter) == [.heartbeat])
+    }
+
+    @Test func `a record that claims more than its provider can know, or names another provider, breaks a rule`() {
+        var sized = Self.sampled(1, last: 0)
+        sized.bytes = .known(ByteCounts(sent: 0, received: 0))
+        #expect(Self.rules([.appeared(sized)]) == [.contradictsCapabilities])
+
+        var fromDemo = Self.sampled(1, last: 0)
+        fromDemo.source = .demo
+        #expect(Self.rules([.appeared(fromDemo)]) == [.contradictsCapabilities])
+    }
+
+    // MARK: - Times
+
+    @Test func `a moment earlier than any the stream reported before breaks a rule`() {
+        let events: [ConnectionEvent] = [
+            .appeared(Self.sampled(1, first: 10, last: 10)), .appeared(Self.sampled(2, first: 5, last: 5)),
+            .appeared(Self.sampled(3, first: 7, last: 7)),
+        ]
+        #expect(Self.rules(events) == [.timeWentBack, .timeWentBack])
+    }
+
+    @Test func `a wall clock set back an hour breaks the time rule, and a clock that cannot go back keeps it`() {
+        let wallClock: [ConnectionEvent] = [
+            .appeared(Self.sampled(1, first: 3600, last: 3600)), .appeared(Self.sampled(2, first: 5, last: 5)),
+            .ended(Self.gone(Self.sampled(1, first: 3600, last: 3600), at: 5)),
+        ]
+        #expect(Self.rules(wallClock) == [.timeWentBack, .timesOutOfOrder, .timeWentBack])
+        let monotonic: [ConnectionEvent] = [
+            .appeared(Self.sampled(1, first: 3600, last: 3600)), .appeared(Self.sampled(2, first: 3605, last: 3605)),
+            .ended(Self.gone(Self.sampled(1, first: 3600, last: 3600), at: 3605)),
+        ]
+        #expect(Self.rules(monotonic).isEmpty)
+    }
+
+    @Test func `a gap reports its start and then its end, and neither goes back`() {
+        #expect(Self.rules([Self.gap(0, 10), Self.gap(5, 20)]) == [.timeWentBack])
+        #expect(Self.rules([Self.gap(10, 20), Self.gap(0, 5)]) == [.timeWentBack])
+        #expect(Self.rules([Self.gap(0, 10), Self.gap(10, 20)]).isEmpty)
+        #expect(Self.rules([.appeared(Self.sampled(1, first: 20, last: 20)), Self.gap(10, 30)]) == [.timeWentBack])
+        #expect(Self.rules([.appeared(Self.sampled(1, first: 10, last: 10)), Self.gap(10, 30)]).isEmpty)
+        #expect(Self.rules([Self.gap(0, 30), .appeared(Self.sampled(1, first: 20, last: 20))]) == [.timeWentBack])
+        let open = Self.sampled(1, last: 0)
+        #expect(Self.rules([.appeared(open), Self.gap(1, 30), .ended(Self.gone(open, at: 20))]) == [.timeWentBack])
+        #expect(Self.rules([.appeared(open), Self.gap(1, 30), .ended(Self.gone(open, at: 30))]).isEmpty)
+    }
+
+    @Test func `an exact close inside an earlier gap, delivered after it, is flagged until M2-01 rules on it`() {
+        let flow = Self.flow(last: 0, received: 0)
+        let events: [ConnectionEvent] = [
+            .appeared(flow), Self.gap(1, 5, .sourceFailed), .ended(Self.closed(Self.flow(last: 0, received: 9), at: 3)),
+        ]
+        #expect(Self.rules(events, Self.filter) == [.timeWentBack])
+    }
+}

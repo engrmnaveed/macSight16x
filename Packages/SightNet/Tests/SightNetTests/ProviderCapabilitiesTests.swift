@@ -40,7 +40,8 @@ struct ProviderCapabilitiesTests {
     }
 
     @Test(arguments: [
-        "provider", "scope", "unreadableProcesses", "coverage", "nameSources", "canEnforce", "needsFromPerson",
+        "provider", "scope", "unreadableProcesses", "connectionsOverLimit", "coverage", "nameSources", "canEnforce",
+        "needsFromPerson",
     ])
     func `capabilities with a field left out do not decode`(field: String) throws {
         var object = try Coding.object(ProviderCapabilities.contentFilter(watchOnly: false))
@@ -117,19 +118,44 @@ struct ProviderCapabilitiesTests {
 
     // MARK: - Processes that could not be read
 
-    @Test func `a running provider says how many processes in its scope it could not read`() throws {
+    @Test func `a running provider says how many processes in its scope it could not read, and how many it left out`(
+    ) throws {
         var running = ProviderCapabilities.sampling
-        running.unreadableProcesses = 2
+        running.unreadableProcesses = .known(2)
+        running.connectionsOverLimit = .known(0)
         #expect(running != .sampling)
         #expect(running.scope == .sameUser)
         #expect(try Coding.throughJSON(running) == running)
         #expect(try Coding.throughPropertyList(running) == running)
-        #expect(try Coding.object(running)["unreadableProcesses"] as? Int == 2)
+        let object = try Coding.object(running)
+        #expect((object["unreadableProcesses"] as? [String: Any])?["known"] as? Int == 2)
+        #expect((object["connectionsOverLimit"] as? [String: Any])?["known"] as? Int == 0)
+    }
+
+    @Test func `before its first look a provider has no count, and says so instead of zero`() throws {
+        let sampling = ProviderCapabilities.sampling
+        #expect(sampling.unreadableProcesses == .unknown(.notReported))
+        #expect(sampling.connectionsOverLimit == .unknown(.notReported))
+        let object = try Coding.object(sampling)
+        #expect((object["unreadableProcesses"] as? [String: Any])?["unknown"] as? String == "notReported")
+    }
+
+    @Test(arguments: ["unreadableProcesses", "connectionsOverLimit"])
+    func `a count below zero, or with no reason for being unknown, does not decode`(field: String) throws {
+        var object = try Coding.object(ProviderCapabilities.sampling)
+        object[field] = ["known": -1]
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ProviderCapabilities.self, from: object)
+        }
+        object[field] = 0
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ProviderCapabilities.self, from: object)
+        }
     }
 
     @Test func `a count of processes not read leaves every record as honest as before`() {
         var running = ProviderCapabilities.sampling
-        running.unreadableProcesses = 3
+        running.unreadableProcesses = .known(3)
         #expect(running.contradictions(in: Sample.sampled).isEmpty)
         #expect(running.contradictions(in: Sample.sampledEnded).isEmpty)
     }
