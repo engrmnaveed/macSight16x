@@ -83,7 +83,7 @@ enum History {
     }
 
     static func gap(_ from: TimeInterval, _ to: TimeInterval, _ reason: GapReason = .sourceFailed) -> ObservationGap {
-        ObservationGap(from: at(from), to: at(to), reason: reason)
+        ObservationGap(from: at(from), to: at(to), reason: reason)!
     }
 
     static func tail(

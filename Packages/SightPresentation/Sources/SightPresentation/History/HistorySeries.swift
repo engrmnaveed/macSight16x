@@ -117,7 +117,7 @@ public struct HistorySeries: Sendable, Hashable {
         now: Date
     ) -> (steps: [HistoryStep], gaps: [ObservationGap]) {
         let points = tail.series.points.filter { $0.time >= start && $0.time <= now }
-        let gaps = tail.series.gaps.filter { $0.from <= now && $0.to > start }.map {
+        let gaps = tail.series.gaps.filter { $0.from <= now && $0.to > start }.compactMap {
             ObservationGap(from: max($0.from, start), to: $0.to, reason: $0.reason)
         }
         var steps: [HistoryStep] = []

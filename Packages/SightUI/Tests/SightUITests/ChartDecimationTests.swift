@@ -68,16 +68,16 @@ struct ChartDecimationTests {
     }
 
     /// A metric's lines, as a chart draws them, break at a gap; decimated, they stay two lines.
-    @Test func `a metric's lines stay broken where the series breaks`() {
+    @Test func `a metric's lines stay broken where the series breaks`() throws {
         let points = (0 ..< 3600).map { VitalPoint(
             time: Self.window.start.addingTimeInterval(Double($0)),
             reading: .known(0.5)
         ) }
-        let gap = ObservationGap(
+        let gap = try #require(ObservationGap(
             from: Self.window.start.addingTimeInterval(1800.5),
             to: Self.window.start.addingTimeInterval(1801),
             reason: .sourceFailed
-        )
+        ))
         let metric = VitalMetric(
             unit: .fraction,
             availability: .available,

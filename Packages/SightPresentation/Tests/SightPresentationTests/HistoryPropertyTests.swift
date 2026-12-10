@@ -66,7 +66,9 @@ struct RandomHistory {
             let length = 1 + Int(random.unit() * 200 / interval)
             let from = slots[first]
             let to = from.addingTimeInterval(Double(length) * interval)
-            gaps.append(ObservationGap(from: from, to: to, reason: .sourceFailed))
+            if let gap = ObservationGap(from: from, to: to, reason: .sourceFailed) {
+                gaps.append(gap)
+            }
             slots.removeAll { $0 >= from && $0 < to }
         }
         var points = slots.map { time in
