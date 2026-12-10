@@ -66,6 +66,11 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
         pending.count - head
     }
 
+    /// How many records the buffer counts the subscriber as holding open, outside a run under way.
+    var heldCount: Int {
+        held.count
+    }
+
     /// Whether the subscriber has fallen behind and not yet asked since.
     public var isBehind: Bool {
         behindFrom != nil
