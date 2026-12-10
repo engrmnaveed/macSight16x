@@ -21,7 +21,8 @@
 // The sampling provider's pass and seams read nothing of the Mac themselves (architecture §16.9): SightSampling's own
 // code, with its comments taken out, imports no module but Foundation and the Sight modules §3 allows it. First that
 // rule runs on Scripts/fixtures/sampling-imports-violations.swift, a file of deliberate mistakes that is never built,
-// and fails unless it refuses exactly the lines marked there (`SamplingCheck`).
+// and fails unless it refuses exactly the lines marked there (`SamplingCheck`). It also fails if the folder the rule
+// names does not exist or holds no Swift file, and proves that on a folder that does not exist.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -749,12 +750,17 @@ struct SourceCleaner {
 enum SamplingCheck {
     static let folder = "Packages/SightSampling/Sources"
     static let fixture = "Scripts/fixtures/sampling-imports-violations.swift"
+    /// A folder that must not exist: the rule pointed at it must fail, not pass having scanned nothing.
+    static let missingFixture = "Scripts/fixtures/sampling-imports-no-such-folder"
     static let allowedImports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore"]
     /// How the fixture marks a line the rule must refuse.
     static let mark = "// expect: refused"
 
     static func run(root: URL) -> [Violation] {
-        var violations = selfTest(root: root)
+        var violations = selfTest(root: root) + missingFolderSelfTest(root: root)
+        if let missing = missingFolder(folder, root: root) {
+            return violations + [missing]
+        }
         for file in ImportCheck.swiftFiles(in: root.appending(path: folder)) {
             let path = ImportCheck.relativePath(of: file, root: root)
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
@@ -770,6 +776,39 @@ enum SamplingCheck {
             }
         }
         return violations
+    }
+
+    /// A violation when the folder the rule names does not exist or holds no Swift file: a rule that scans nothing
+    /// proves nothing.
+    static func missingFolder(_ folder: String, root: URL) -> Violation? {
+        var isFolder: ObjCBool = false
+        let url = root.appending(path: folder)
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue,
+              !ImportCheck.swiftFiles(in: url).isEmpty
+        else {
+            return Violation(
+                location: folder,
+                message: "the SightSampling rule names a folder that does not exist or holds no Swift file"
+            )
+        }
+        return nil
+    }
+
+    /// Checks that the rule fails on a folder that does not exist.
+    static func missingFolderSelfTest(root: URL) -> [Violation] {
+        guard !FileManager.default.fileExists(atPath: root.appending(path: missingFixture).path) else {
+            return [Violation(
+                location: missingFixture,
+                message: "this path must not exist: the check uses its absence"
+            )]
+        }
+        guard missingFolder(missingFixture, root: root) != nil else {
+            return [Violation(
+                location: missingFixture,
+                message: "the SightSampling rule passed on a folder that does not exist"
+            )]
+        }
+        return []
     }
 
     /// Each import of a module the pass may not use, by line, in the code with its comments and strings taken out.
