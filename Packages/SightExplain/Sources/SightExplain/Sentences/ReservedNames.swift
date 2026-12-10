@@ -18,9 +18,10 @@ import SightCore
 /// alone may end part-way, since its case changes are not written: "macOSX" reads as macOS, and so, past what a person
 /// would read, does "SIGHTSEEING".
 ///
-/// **Lead words.** A name is marked when it is "New", "Held", "Stopped" or "Busy" alone, or one of them followed, past
-/// any white space, by something that is not a letter: "Held: …", "Held - …", "Stopped 1 connection from …". "New York
-/// Times", "New Relic" and "Busy Bee" are not.
+/// **Lead words.** A name is marked when its first word is "New", "Held", "Stopped" or "Busy" alone, or one of them
+/// followed, past any white space, by something that is not a letter: "Held: …", "Held - …", "Stopped 1 connection from
+/// …". The first word is the first run of letters and digits, so characters in front of it do not hide it (":New:",
+/// "• Held: …", "“New: …"). "New York Times", "New Relic" and "Busy Bee" are not marked.
 ///
 /// This is wider than the registry's own test for two entries with one name (canonical equivalence, actors-and-agents
 /// §3), on purpose: a mark never hides a name and is always true of the program, so marking too many costs words,
@@ -114,19 +115,26 @@ public struct ReservedNames: Sendable {
         return false
     }
 
-    /// Whether `text`, folded, is a lead word alone, or a lead word followed, past any white space, by something that
-    /// is not a letter.
+    /// Whether the first word of `text`, folded, is a lead word alone, or a lead word followed, past any white space,
+    /// by something that is not a letter. Characters before the first letter or digit are skipped, so that a bullet,
+    /// a quotation mark or a colon in front does not hide the lead.
     static func startsAsLead(_ text: String) -> Bool {
         let folded = Array(folded(text).folding(options: [.caseInsensitive], locale: nil).unicodeScalars)
+        guard let first = folded.firstIndex(where: isLetterOrDigit) else { return false }
         return leads.contains { lead in
             let word = Array(lead.unicodeScalars)
-            guard folded.starts(with: word) else { return false }
-            var index = word.count
+            guard folded[first...].starts(with: word) else { return false }
+            var index = first + word.count
             while index < folded.count, folded[index].properties.isWhitespace {
                 index += 1
             }
             return index == folded.count || !folded[index].properties.isAlphabetic
         }
+    }
+
+    /// Whether a scalar is part of a word: a letter or a digit.
+    static func isLetterOrDigit(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isAlphabetic || scalar.properties.numericType != nil
     }
 }
 
@@ -142,7 +150,7 @@ extension ReservedNames {
         var words: [Word] = []
         var run: [Unicode.Scalar] = []
         for scalar in folded(text).unicodeScalars {
-            if scalar.properties.isAlphabetic || scalar.properties.numericType != nil {
+            if isLetterOrDigit(scalar) {
                 run.append(scalar)
             } else {
                 words += split(run)

@@ -54,11 +54,26 @@ struct ReservedNamesTests {
         #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
     }
 
+    /// Characters that are not letters or digits do not hide a lead: the test is made on the name's first word.
+    static let leadsAfterSymbols: [String] = [
+        ":New:", "\u{2022} Held: x", "- Stopped: x", "\u{201C}New: x", "*Busy: x", "...Held", "(Stopped 2 of 3)",
+        "\u{2022}\u{2022}  Busy",
+    ]
+
+    @Test(arguments: leadsAfterSymbols)
+    func `a lead word is found past characters that are not letters or digits`(_ text: String) {
+        #expect(Names.observed(text).readsAsAnother)
+        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
+    }
+
     static let unmarked: [String] = [
         "acme-api", "Sightseeing", "Newsboat", "Mouse Cursor", "New York Times", "New Relic", "Busy Bee", "Newton",
         "Busybox", "Heldenplatz", "Stopwatch", "Example", "Agent Example", "node", "Mac", "OS", "Apple", "OpenAI",
         // Digits are part of a word: "16x" is not "x".
         "x Sight",
+        // Characters before the first word are skipped, but the first word is still a whole word, and a digit is part
+        // of a word, so it is not skipped.
+        "- New York Times", "\u{2022} Busy Bee", ":Newsboat", "*Held\u{E9}", "1 New:", "2 Held: x",
     ]
 
     @Test(arguments: unmarked)
