@@ -65,6 +65,22 @@ extension SampledWorld {
         }
     }
 
+    /// A subscriber that joined at the last completed look: its opening and what followed keep both contracts.
+    mutating func checkLateSubscriber(_ processEvents: [ProcessEvent], _ connectionEvents: [ConnectionEvent]) {
+        let place = "seed \(seed), subscriber joining before look \(looks)"
+        let processes = ProcessStreamAudit.violations(
+            in: processEvents,
+            capabilities: .sampling,
+            personUserID: Fixture.person
+        )
+        let connections = ConnectionStreamAudit.violations(in: connectionEvents, capabilities: .sampling)
+        lateSubscribers += processes.map { "\(place): process event \($0.index): \($0.rule)" }
+        lateSubscribers += connections.map { "\(place): connection event \($0.index): \($0.rule)" }
+        if state.lastCompletedLook != nil {
+            cases.insert("a subscriber joined between looks")
+        }
+    }
+
     /// Both audits, the look's one moment, and no fact the world did not hold.
     mutating func check(_ outcome: LookOutcome, at moment: Date) {
         for event in outcome.processEvents {
