@@ -220,6 +220,8 @@ Not made in this ticket, because each follows a decision above or is the lead's 
 | `docs/design/handoff/design-outcome.md` §7 | Engineering question 2 is answered here, pending the screenshots |
 | `docs/planning/roadmap.md` §3 | S5 is done once the screenshots are in |
 
+Where these stand after M1-10 (10 December 2026), built to this report (`../../decisions.md` #43): the rows for `spikes/README.md` and `architecture.md` §7 are made, §7 as the status item was built (it sets the spoken label, not a value, and only with a picture). The design rows wait for the owner's screenshots and design's answers to the asks in §8; the rows for `tokens.json` and `roadmap.md` are the lead's.
+
 ## 10. Keep the plan, or change this
 
 **Keep the plan**: one combined status item with a template image, redrawn only when its quantized picture changes (`architecture.md` §7, BAR-1). It fits NFR-1 only with that rule; a meter that updates every second would not leave room for anything else.
