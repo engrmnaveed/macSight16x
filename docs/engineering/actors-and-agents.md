@@ -126,7 +126,7 @@ Every value above is made up. A real entry's identifiers come from a real instal
 | `updated` | A day written `YYYY-MM-DD`, shown to people and never compared with a clock |
 | `agents` | 0 to 256 entries |
 | `key` | 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, unique in the file. It becomes the `AgentKey` |
-| `name`, `vendor` | Shown to people. 1 to 64 UTF-8 bytes, with no control, format (direction marks and overrides, zero-width characters), line or paragraph separator or private-use character, and no space at either end |
+| `name`, `vendor` | Shown to people. 1 to 64 UTF-8 bytes, with no space at either end, no combining mark at the start and none of these characters: control, format (direction marks and overrides, joiners, zero-width characters), default-ignorable (such as the Hangul fillers and the variation selectors, which draw nothing), unassigned (by the Unicode version of the system that checks the file), noncharacter, line or paragraph separator and private-use. That is a list of kinds of character, not a promise that no name is drawn blank (the Braille blank is not on it), so a reviewer reads every name. No two entries have the same `name`, byte for byte |
 | `kind` | `agent`, `bot` or `app`. Never `system`, which only the resolver decides. An `app` has no sessions |
 | `surface` | `cli`, `desktop`, `ide`, `browser` or `service` |
 | `sessionRoot` | Whether a process the entry recognizes starts a session. An agent's helper can be an entry that does not |
@@ -147,7 +147,7 @@ There is no `config` field: a data file that tells the app which files to open g
 
 - A signature rule never names an interpreter's own team and signing identifier. A signature names no file, so the reading rules cannot tell a signed interpreter from an agent, and a rule naming one would recognize every script that interpreter runs. When the probe says `shell or interpreter: yes` for a process, no rule is written from that process's signature either.
 - A path rule is used only where the program has no signature to match (what a path rule is worth, above).
-- A person reads every file name in a path rule, since the list of interpreters cannot be complete.
+- A person reads every file name in a path rule, since the list of interpreters cannot be complete, and every `name` and `vendor`, since a few characters that draw blank are not on the list.
 
 There is no bundle-identifier kind: under a signature anchored to Apple the bundle identifier is in practice the signing identifier, and without one any program can claim it. There is no argument kind: a process record carries no arguments, by design (hard rule 5). A name alone matches nothing.
 

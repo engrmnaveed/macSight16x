@@ -86,6 +86,41 @@ enum FaultCases {
         ),
     ]
 
+    /// One scalar as text. The compiler does not take every noncharacter in a literal.
+    static func scalar(_ value: UInt32) -> String {
+        String(Unicode.Scalar(value)!)
+    }
+
+    /// A name or vendor that may be drawn as nothing, or as something it is not, where a reviewer could miss it. The
+    /// Hangul fillers, the variation selectors and the grapheme joiner are letters or marks that draw nothing: only
+    /// the rule for default-ignorable code points refuses them. Noncharacters are unassigned too, so either rule
+    /// refuses them.
+    static let invisibleText: [FaultCase] = [
+        ("a name of one Hangul filler", "\u{3164}"),
+        ("a name of one Hangul choseong filler", "\u{115F}"),
+        ("a name of one halfwidth Hangul filler", "\u{FFA0}"),
+        ("a name of variation selectors", "\u{FE0F}\u{FE0F}"),
+        ("a name of a variation selector and a space", "\u{FE0F} \u{FE0F}"),
+        ("a combining grapheme joiner", "Exam\u{034F}ple"),
+        ("a variation selector after a letter", "Example\u{FE0E}"),
+        ("a variation selector beyond the first plane", "Example\u{E0100}"),
+        ("a Mongolian variation selector", "Example\u{180B}"),
+        ("a language tag", "Example\u{E0001}"),
+        ("an unassigned scalar", "Example\u{0378}"),
+        ("an unassigned scalar beyond the first plane", "Example\u{2FFFD}"),
+        ("a noncharacter at the end of the first plane", "Example\u{FFFF}"),
+        ("a noncharacter among the Arabic forms", scalar(0xFDD0) + "Example"),
+        ("a noncharacter beyond the first plane", "Example\u{1FFFE}"),
+        ("a name starting with a combining accent", "\u{0301}Example"),
+        ("a name starting with a spacing mark", "\u{0903}Example"),
+        ("a name starting with an enclosing mark", "\u{20DD}Example"),
+    ].flatMap { name, text in
+        [
+            FaultCase("\(name), in a name", withEntry(File.entry(name: .string(text))), .badDisplayText),
+            FaultCase("\(name), in a vendor", withEntry(File.entry(vendor: .string(text))), .badDisplayText),
+        ]
+    }
+
     static let entry: [FaultCase] = [
         FaultCase("an empty key", withEntry(File.entry(key: "")), .badKey),
         FaultCase("a key with capitals", withEntry(File.entry(key: "Example-Agent")), .badKey),
@@ -109,6 +144,7 @@ enum FaultCases {
         FaultCase("a name starting with a space", withEntry(File.entry(name: " Example Agent")), .badDisplayText),
         FaultCase("a trailing no-break space", withEntry(File.entry(name: "Example Agent\u{A0}")), .badDisplayText),
         FaultCase("a byte order mark", withEntry(File.entry(vendor: "\u{FEFF}Example Vendor")), .badDisplayText),
+    ] + invisibleText + [
         FaultCase("kind system, which only the resolver decides", withEntry(File.entry(kind: "system")), .unknownValue),
         FaultCase("a kind in other letters", withEntry(File.entry(kind: "Agent")), .unknownValue),
         FaultCase("an unknown surface", withEntry(File.entry(surface: "terminal")), .unknownValue),
@@ -199,6 +235,27 @@ enum FaultCases {
             .repeatedPath
         ),
         FaultCase(
+            "one name in two entries",
+            File.file(agents: [
+                File.entry(),
+                File.entry(key: "other-agent", name: "Example Agent", match: [File.signature(id: "com.example.other")]),
+            ]),
+            .repeatedName
+        ),
+        FaultCase(
+            "one name in two entries of different vendors",
+            File.file(agents: [
+                File.entry(),
+                File.entry(
+                    key: "other-agent",
+                    name: "Example Agent",
+                    vendor: "Other Vendor",
+                    match: [File.signature(id: "com.example.other")]
+                ),
+            ]),
+            .repeatedName
+        ),
+        FaultCase(
             "one model host twice",
             withEntry(File.entry(modelHosts: ["api.agent.example", "api.agent.example"])),
             .repeatedHost
@@ -220,6 +277,33 @@ struct RegistryRefusalTests {
 
     @Test func `the placeholder is the upper-case word only`() {
         #expect(File.refusal(withEntry(File.entry(name: "Example Verify Agent"))) == nil)
+    }
+
+    @Test(arguments: [
+        "Example Agent", "Exa\u{0308}mple Agent", "Ex\u{E4}mple Agent \u{1F600}", "Example Agent 2",
+        "\u{E9}xample", "\u{4E2D}\u{6587} Agent", "Example\u{0301} Agent",
+    ])
+    func `a name made of visible letters, marks after a letter and emoji reads`(_ name: String) {
+        #expect(File.refusal(withEntry(File.entry(name: .string(name), vendor: .string(name)))) == nil)
+    }
+
+    @Test func `names compared byte for byte: one that differs in letter case or in a space is another name`() {
+        let file = File.file(agents: [
+            File.entry(name: "Example Agent"),
+            File.entry(key: "second", name: "example agent", match: [File.signature(id: "com.example.second")]),
+            File.entry(key: "third", name: "Example  Agent", match: [File.signature(id: "com.example.third")]),
+        ])
+
+        #expect(File.refusal(file) == nil)
+    }
+
+    @Test func `one vendor for two entries with two names reads`() {
+        let file = File.file(agents: [
+            File.entry(),
+            File.entry(key: "other-agent", name: "Other Agent", match: [File.signature(id: "com.example.other")]),
+        ])
+
+        #expect(File.refusal(file) == nil)
     }
 
     @Test func `one team with two signing identifiers reads`() {

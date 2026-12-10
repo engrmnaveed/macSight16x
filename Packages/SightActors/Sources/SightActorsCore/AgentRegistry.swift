@@ -91,10 +91,12 @@ extension AgentRegistry {
         guard list.count <= RegistryLimits.entries else { throw .tooManyEntries }
         var entries: [RegistryEntry] = []
         var keys: Set<[UInt8]> = []
+        var names: Set<[UInt8]> = []
         var index = RegistryIndex()
         for node in list {
             let entry = try entry(node)
             guard keys.insert(Array(entry.key.rawValue.utf8)).inserted else { throw .repeatedKey }
+            guard names.insert(Array(entry.name.untrusted.utf8)).inserted else { throw .repeatedName }
             try index.add(entry.rules)
             entries.append(entry)
         }
