@@ -8,7 +8,7 @@ extension BurstState {
     func burst(talking: Burst.Talking?) -> Burst {
         Burst(
             id: id,
-            subject: subject,
+            subject: subject.value,
             destination: destination,
             line: lineValue,
             connections: connections,
@@ -31,14 +31,21 @@ extension BurstState {
         )
     }
 
+    /// The key's line. A held line's outcome is the latest its records gave for its hold: every connection comes into
+    /// it with that hold's facts, from the record that placed it or an earlier one.
     private var lineValue: Burst.Line {
-        switch line {
+        switch key.line {
         case .flowing:
             .flowing
         case let .stopped(reason):
             .stopped(reason: reason)
-        case let .held(hold):
-            .held(Burst.Hold(id: hold.id, outcome: hold.outcome, attempted: attemptedValue))
+        case let .held(id):
+            .held(Burst.Hold(
+                id: id,
+                outcome: hold?.outcome ?? .waiting,
+                attempted: attemptedValue,
+                gapInside: gapInside
+            ))
         }
     }
 

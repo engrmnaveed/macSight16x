@@ -6,12 +6,20 @@ import SightCore
 import SightNet
 import SightPolicy
 
-/// The grouping rules written plainly, to hold `BurstGrouper` to: no index, no queue and no running count. It keeps
-/// every record and every burst for good, seals by looking at every open burst at every step, and works each fact of a
-/// burst out again from the connections in it whenever it is asked. Slow, and only for tests.
+/// The grouping rules written plainly, to hold `BurstGrouper` to: no index, no queue, no ranking and no running count.
+/// It keeps every record and every burst for good, seals by looking at every open burst at every step, chooses what a
+/// limit seals by counting every subject's open bursts, and works each fact of a burst out again from the records in
+/// it whenever it is asked. Slow, and only for tests.
 struct ReferenceGrouper {
-    /// One burst: its key, the connections in it now, and every connection that has been in it, in the order they
-    /// came.
+    /// A connection placed in a burst: the record that placed it, and when.
+    struct Joining {
+        let record: ConnectionActivity
+        let time: Date
+        let isStart: Bool
+    }
+
+    /// One burst: its key, the connections in it now with the record that placed each, every placing in the order
+    /// they came, and the subject of every record that came into it.
     struct Item {
         let serial: UInt64
         let actor: ActorID
@@ -20,22 +28,33 @@ struct ReferenceGrouper {
         let line: String
         let stopReason: ReasonCode?
         let destination: Destination
-        var subject: Subject
+        var subjects: [Subject] = []
         var hold: HoldFacts?
         var members: [ConnectionID] = []
-        var everJoined: [ConnectionID] = []
+        var placed: [ConnectionID: Joining] = [:]
+        var joinings: [Joining] = []
         var activity: Date
+        var quietFrom: Date
+        var gapInside = false
         var seal: Burst.Seal?
+
+        var isHeld: Bool {
+            ReferenceGrouper.kind(line) == "held"
+        }
     }
 
     let configuration: BurstGrouper.Configuration
     var items: [Item] = []
-    var firstRecords: [ConnectionID: ConnectionActivity] = [:]
     var latestRecords: [ConnectionID: ConnectionActivity] = [:]
     var lastHolds: [ConnectionID: HoldFacts] = [:]
     var home: [ConnectionID: Int] = [:]
     var frontier: Date?
+    var reached: Date?
     var latestGap: ObservationGap?
+    /// How many moves were to another subject or destination, and how many late connections were kept out of a
+    /// burst's span: for the property test to show that it reaches them.
+    var relocations = 0
+    var alone = 0
 
     init(configuration: BurstGrouper.Configuration) {
         self.configuration = configuration
@@ -45,12 +64,16 @@ struct ReferenceGrouper {
 
     mutating func apply(_ inputs: [BurstGrouper.Input]) {
         for (input, moment) in Self.ordered(inputs) {
+            if case .watermark = input, let reached, moment < reached {
+                continue
+            }
+            reached = max(reached ?? moment, moment)
             var point = moment
             if case let .connection(record) = input, !isFollowed(record.id) {
                 point = record.firstSeen
             }
             if frontier.map({ point > $0 }) ?? true {
-                sweep(point, inclusive: false)
+                sweep(point, readThrough: false)
                 frontier = point
             }
             switch input {
@@ -61,7 +84,7 @@ struct ReferenceGrouper {
                     startGap(gap.gap)
                 }
             case .watermark:
-                sweep(moment, inclusive: true)
+                sweep(moment, readThrough: true)
             }
         }
     }
@@ -92,15 +115,6 @@ struct ReferenceGrouper {
         }.map(\.1)
     }
 
-    mutating func startGap(_ gap: ObservationGap) {
-        for index in items.indices where items[index].seal == nil {
-            items[index].seal = Burst.Seal(reason: .gap(gap.reason), time: gap.from)
-        }
-        if latestGap.map({ $0.from <= gap.from }) ?? true {
-            latestGap = gap
-        }
-    }
-
     static func moment(_ input: BurstGrouper.Input) -> Date? {
         switch input {
         case let .connection(record):
@@ -126,51 +140,82 @@ struct ReferenceGrouper {
         }
     }
 
+    /// A gap seals every open burst but a held line, which keeps that a gap fell inside it and counts its quiet again
+    /// from the gap's end.
+    mutating func startGap(_ gap: ObservationGap) {
+        for index in items.indices where items[index].seal == nil {
+            if items[index].isHeld {
+                items[index].gapInside = true
+                items[index].quietFrom = max(items[index].quietFrom, gap.to)
+            } else {
+                items[index].seal = Burst.Seal(reason: .gap(gap.reason), time: gap.from)
+            }
+        }
+        if latestGap.map({ $0.from <= gap.from }) ?? true {
+            latestGap = gap
+        }
+    }
+
     func isFollowed(_ id: ConnectionID) -> Bool {
         latestRecords[id].map { $0.end == nil } ?? false
     }
 
+    // MARK: Connections
+
     mutating func receive(_ record: ConnectionActivity) {
+        let own = Self.line(record)
+        let ownReason = Self.kind(own) == "stopped" ? record.reason : nil
         guard isFollowed(record.id), let index = home[record.id] else {
-            firstRecords[record.id] = record
-            latestRecords[record.id] = record
-            if let hold = record.hold {
-                lastHolds[record.id] = hold
-            }
-            join(record, into: place(
-                record,
-                line: Self.line(record),
-                actor: record.subject.id,
-                session: record.subject.session,
-                place: Self.place(record)
-            ))
+            remember(record)
+            let target = place(at: record.firstSeen, record, line: own, reason: ownReason)
+            join(record, into: target, at: record.firstSeen, isStart: record.firstSeenIsStart)
             return
         }
+        remember(record)
+        let item = items[index]
+        // A connection keeps a stricter line than its record says, with the reason it was stopped for.
+        let moves = Self.moves(from: item.line, to: own)
+        let next = moves ? own : item.line
+        let reason = moves ? ownReason : item.stopReason
+        if record.subject.id == item.actor, record.subject.session == item.session,
+           Self.place(record) == item.place, next == item.line
+        {
+            note(record, in: index)
+            return
+        }
+        if next == item.line {
+            relocations += 1
+        }
+        items[index].members.removeAll { $0 == record.id }
+        items[index].placed[record.id] = nil
+        let moment = Self.moment(.connection(record)) ?? record.lastSeen
+        join(record, into: place(at: moment, record, line: next, reason: reason), at: moment, isStart: false)
+    }
+
+    mutating func remember(_ record: ConnectionActivity) {
         latestRecords[record.id] = record
         if let hold = record.hold {
             lastHolds[record.id] = hold
         }
-        let next = Self.line(record)
-        if Self.moves(from: items[index].line, to: next) {
-            items[index].members.removeAll { $0 == record.id }
-            let item = items[index]
-            join(record, into: place(record, line: next, actor: item.actor, session: item.session, place: item.place))
-        } else {
-            note(record, in: index)
-        }
     }
 
-    mutating func join(_ record: ConnectionActivity, into index: Int) {
+    mutating func join(_ record: ConnectionActivity, into index: Int, at time: Date, isStart: Bool) {
+        let joining = Joining(record: record, time: time, isStart: isStart)
         items[index].members.append(record.id)
-        items[index].everJoined.append(record.id)
+        items[index].placed[record.id] = joining
+        items[index].joinings.append(joining)
         home[record.id] = index
+        if items[index].isHeld, let gap = latestGap, time <= gap.from {
+            items[index].gapInside = true
+        }
         note(record, in: index)
     }
 
     mutating func note(_ record: ConnectionActivity, in index: Int) {
         let activity = Self.moment(.connection(record)) ?? record.lastSeen
         items[index].activity = max(items[index].activity, activity)
-        items[index].subject = record.subject
+        items[index].quietFrom = max(items[index].quietFrom, activity)
+        items[index].subjects.append(record.subject)
         if let hold = record.hold, hold.id == items[index].hold?.id {
             items[index].hold = hold
         }

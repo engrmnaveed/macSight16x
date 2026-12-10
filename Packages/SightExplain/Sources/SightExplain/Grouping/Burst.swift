@@ -10,17 +10,20 @@ import SightNet
 /// It carries facts, never words, and leaves it to the template to choose which time a line shows (ruling L4): its
 /// first sighting, its last activity and its newest connection's first sighting.
 ///
-/// Every connection is in exactly one burst. A connection whose line becomes stricter while it is open (a hold, or a
-/// stop, after it started flowing) moves to the burst of that line, and the facts below that are about connections
-/// ("connections", amounts, tools, hosts, first contact) count the connections in the burst now. Its times, subject and
-/// destination are those of every connection that has been in it, so that a line keeps its identity.
+/// Every connection is in exactly one burst: the burst of its current key. A connection whose key a later record
+/// changes while it is open (another subject, another destination, a stricter line) moves to the burst of its new key,
+/// and the facts below that are about connections ("connections", amounts, tools, hosts, first contact) count the
+/// connections in the burst now. Its times, its subject's basis and its destination are those of every connection
+/// that has been in it, so that a line keeps its identity. It shows only what its key says: its subject's actor and
+/// session, its destination and its line are its key's.
 ///
 /// A figure is known only when every connection's figure is known. Printing a burst gives a placeholder.
 public struct Burst: Sendable, Equatable {
     /// Which burst it is.
     public let id: BurstID
 
-    /// Who made the connections, as the latest record in the burst gives it.
+    /// Who made the connections: the actor and session of its key, with the weakest basis any record in it gave, part
+    /// by part, named as the record that gave its weakest rule named it (the lead's ruling W1).
     public let subject: Subject
 
     /// Where they went, as the record that opened the burst gives it. Its connections share its key: the service, the
@@ -30,7 +33,7 @@ public struct Burst: Sendable, Equatable {
     /// The class of line, and for a held one the hold.
     public let line: Line
 
-    /// How many connections are in the burst. Zero only when every one moved to a stricter line.
+    /// How many connections are in the burst. Zero only when every one moved to the burst of another key.
     public let connections: Int
 
     /// Connections the grouper could not follow, because more connections were open than the stream contract allows
@@ -42,10 +45,12 @@ public struct Burst: Sendable, Equatable {
     /// known counts and the grouper followed each one.
     public let bytes: Observed<ByteCounts>
 
-    /// The earliest first sighting of any connection that has been in the burst, and whether it was a start.
+    /// The earliest moment a connection was placed in the burst, and whether it was a start: a connection's first
+    /// sighting, or, for one that a record moved there, the moment of that record, which is never a start. A held line
+    /// a connection was moved to by its hold carries the moment of the hold.
     public let firstSighting: Sighting
 
-    /// The latest first sighting of any connection that has been in the burst, and whether it was a start.
+    /// The latest moment a connection was placed in the burst, and whether it was a start.
     public let newestSighting: Sighting
 
     /// The latest moment any record in the burst reported: a last sighting or an end.
@@ -75,7 +80,10 @@ public struct Burst: Sendable, Equatable {
     }
 
     /// Whether the burst reads as talking at the watermark: it has an open connection, seen since the last gap,
-    /// within the provider's interval and the allowance of the watermark's reading of the connection stream.
+    /// within the provider's interval and the allowance of the watermark's reading of the connection stream. A
+    /// connection from a provider with no interval talks for as long as it is open, whatever the watermark: such a
+    /// provider reports every change and every end as it happens, so a connection it has not ended is open as far as
+    /// Sight knows, and the copy guide's "is talking to" is the ongoing form (the lead's ruling W7).
     public func isTalking(at watermark: Watermark) -> Bool {
         switch talking {
         case nil:

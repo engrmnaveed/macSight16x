@@ -2,22 +2,30 @@
 
 import Foundation
 
-/// Bursts by the time something is due for them, earliest first: a binary min-heap ordered by time and then by burst,
-/// a total order, so that the same entries always come out in the same order.
+/// Bursts by the time something is due for them, earliest first.
 ///
 /// An entry can go stale, when its burst is sealed or its time moves. The grouper checks each entry it takes against
 /// the burst, and rebuilds the queue from the bursts when stale entries outnumber live ones, so that it stays within a
 /// few entries for each open burst.
-struct DeadlineQueue: Sendable {
-    struct Entry: Equatable, Sendable {
-        let time: Date
-        let burst: BurstID
+typealias DeadlineQueue = Heap<DeadlineEntry>
 
-        func comesBefore(_ other: Entry) -> Bool {
-            time < other.time || (time == other.time && burst < other.burst)
-        }
+/// A burst and the time something is due for it, ordered by time and then by burst: a total order.
+struct DeadlineEntry: HeapEntry, Equatable {
+    let time: Date
+    let burst: BurstID
+
+    func comesBefore(_ other: DeadlineEntry) -> Bool {
+        time < other.time || (time == other.time && burst < other.burst)
     }
+}
 
+/// What a `Heap` holds: entries in a total order, so that the same entries always come out in the same order.
+protocol HeapEntry: Sendable {
+    func comesBefore(_ other: Self) -> Bool
+}
+
+/// A binary min-heap: the entry that comes first is at the top.
+struct Heap<Entry: HeapEntry>: Sendable {
     private(set) var entries: [Entry] = []
 
     var count: Int {

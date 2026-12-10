@@ -5,12 +5,12 @@ import SightCore
 import SightNet
 
 extension BurstGrouper {
-    /// Seals every open burst whose seal is due before `limit`, or at it when `inclusive`.
-    mutating func sweep(until limit: Date, inclusive: Bool) {
-        func isDue(_ time: Date) -> Bool {
-            inclusive ? time <= limit : time < limit
-        }
-        while let entry = spanQueue.first, isDue(entry.time) {
+    /// Seals every open burst whose seal is due by the time the stream is at `limit`: a span that ran out before it, or
+    /// at it when the stream has been read through it (`readThrough`), since a connection first seen M after a burst's
+    /// first sighting does not join it; and a quiet that ran out before it, since one first seen Q after a burst's last
+    /// activity still joins (the lead's ruling W5).
+    mutating func sweep(until limit: Date, readThrough: Bool) {
+        while let entry = spanQueue.first, readThrough ? entry.time <= limit : entry.time < limit {
             spanQueue.popFirst()
             // A first sighting only ever moves earlier, so a stale entry comes after its burst's live one and is met
             // only once the burst is sealed: the check of its time cannot fail today. It stays, so that a change that
@@ -23,7 +23,7 @@ extension BurstGrouper {
                 seal(entry.burst, due)
             }
         }
-        while let entry = quietQueue.first, isDue(entry.time) {
+        while let entry = quietQueue.first, entry.time < limit {
             quietQueue.popFirst()
             guard let step = states.read(entry.burst, { quietStep($0, entry) }) else { continue }
             switch step {
@@ -32,7 +32,7 @@ extension BurstGrouper {
             case .stopWatching:
                 states.change(entry.burst) { $0.quietScheduled = false }
             case let .later(deadline):
-                quietQueue.push(DeadlineQueue.Entry(time: deadline, burst: entry.burst))
+                quietQueue.push(DeadlineEntry(time: deadline, burst: entry.burst))
             case let .seal(due):
                 seal(entry.burst, due)
             }
@@ -47,20 +47,36 @@ extension BurstGrouper {
         case seal(Burst.Seal)
     }
 
-    func quietStep(_ state: BurstState, _ entry: DeadlineQueue.Entry) -> QuietStep {
+    func quietStep(_ state: BurstState, _ entry: DeadlineEntry) -> QuietStep {
         guard state.seal == nil else { return .none }
         guard state.openMembers.isEmpty else { return .stopWatching }
         let deadline = state.quietDeadline(configuration)
         return deadline > entry.time ? .later(deadline) : .seal(state.dueSeal(configuration))
     }
 
-    /// Seals every open burst at the start of a gap in the connection stream.
+    /// Seals every open burst at the start of a gap in the connection stream, but a held line (the lead's ruling W2):
+    /// the policy engine, not timing, says which connections are one hold. A held line keeps that a gap fell inside it,
+    /// and its quiet is counted again from the gap's end.
     mutating func startGap(_ gap: ObservationGap) {
+        var held: [DeadlineEntry] = []
+        let configuration = configuration
         for id in open.values.sorted() {
-            seal(id, Burst.Seal(reason: .gap(gap.reason), time: gap.from))
+            guard states.read(id, \.isHeld) == true else {
+                seal(id, Burst.Seal(reason: .gap(gap.reason), time: gap.from))
+                continue
+            }
+            let quiet = states.change(id) { state -> DeadlineEntry? in
+                state.gapInside = true
+                state.quietFrom = max(state.quietFrom, gap.to)
+                return state.quietScheduled ? DeadlineEntry(time: state.quietDeadline(configuration), burst: id) : nil
+            }
+            if let entry = quiet.flatMap(\.self) {
+                held.append(entry)
+            }
         }
+        // Every burst with a span entry is sealed, and each held line with nothing open has its quiet again.
         spanQueue.removeAll()
-        quietQueue.removeAll()
+        quietQueue.rebuild(held)
         if latestGap.map({ $0.from <= gap.from }) ?? true {
             latestGap = gap
         }
@@ -88,6 +104,7 @@ extension BurstGrouper {
                 groups[group]?.removeLast()
             }
         }
+        refresh(key.subject)
         settle(id)
     }
 
@@ -100,12 +117,12 @@ extension BurstGrouper {
             return state.quietDeadline(configuration)
         }
         if let deadline = quiet.flatMap(\.self) {
-            quietQueue.push(DeadlineQueue.Entry(time: deadline, burst: id))
+            quietQueue.push(DeadlineEntry(time: deadline, burst: id))
             if quietQueue.count > 2 * open.count + 64 {
                 quietQueue.rebuild(open.values.compactMap { id in
                     states.read(id) { state in
                         state.quietScheduled
-                            ? DeadlineQueue.Entry(time: state.quietDeadline(configuration), burst: id) : nil
+                            ? DeadlineEntry(time: state.quietDeadline(configuration), burst: id) : nil
                     }.flatMap(\.self)
                 })
             }

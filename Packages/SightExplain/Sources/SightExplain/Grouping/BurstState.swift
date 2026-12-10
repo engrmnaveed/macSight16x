@@ -7,37 +7,16 @@ import SightPolicy
 
 /// One burst as the grouper keeps it while it is not closed: its key, its identity, and running counts that a
 /// connection can be added to and taken out of again.
+///
+/// Its class of line is its key's, never a record's: a connection keeps a stricter line than its later records say
+/// (`BurstKey.Line.movesTo(_:)`), so the record that opens a burst can say less than its key.
 struct BurstState: Sendable {
-    /// The class of line with what a record last said of it: for a held line, the hold's latest facts.
-    enum Line: Sendable {
-        case flowing
-        case held(HoldFacts)
-        case stopped(ReasonCode?)
-
-        init(_ record: ConnectionActivity) {
-            if let hold = record.hold {
-                self = .held(hold)
-            } else if record.verdict == .stop {
-                self = .stopped(record.reason)
-            } else {
-                self = .flowing
-            }
-        }
-
-        var key: BurstKey.Line {
-            switch self {
-            case .flowing: .flowing
-            case let .held(hold): .held(hold.id)
-            case let .stopped(reason): .stopped(reason)
-            }
-        }
-    }
-
     let id: BurstID
     let key: BurstKey
     let destination: Destination
-    var subject: Subject
-    var line: Line
+    var subject: BurstSubject
+    /// For a held line, its hold's latest facts: those a record of a connection in it last gave for that hold.
+    var hold: HoldFacts?
     var seal: Burst.Seal?
 
     var connections = 0
@@ -58,6 +37,13 @@ struct BurstState: Sendable {
     var newest: SightingMark
     var lastActivity: Date
 
+    /// When the burst's quiet starts: its last activity, or for a held line the end of a later gap inside it, since
+    /// quiet is counted only while the stream observes.
+    var quietFrom: Date
+
+    /// Whether a gap in the connection stream fell inside a held line while it took connections.
+    var gapInside = false
+
     /// Whether the quiet queue holds an entry for this burst. At most one at a time.
     var quietScheduled = false
 
@@ -72,13 +58,21 @@ struct BurstState: Sendable {
         self.id = id
         self.key = key
         destination = record.destination
-        subject = record.subject
-        line = Line(record)
+        subject = BurstSubject(record.subject)
+        if case let .held(id) = key.line, share.hold?.id == id {
+            hold = share.hold
+        }
         tools = NameTally(limit: configuration.tools)
         hosts = NameTally(limit: configuration.hosts)
         earliest = share.sighting
         newest = share.sighting
         lastActivity = record.latestActivity
+        quietFrom = lastActivity
+    }
+
+    /// Whether this is a held line, which neither its span nor a gap seals.
+    var isHeld: Bool {
+        key.line.kind == .held
     }
 
     /// When the burst's span runs out: M after its first sighting.
@@ -86,24 +80,31 @@ struct BurstState: Sendable {
         earliest.time.adding(configuration.span)
     }
 
-    /// When its quiet runs out, if nothing in it is open by then: Q after its last activity.
+    /// When its quiet runs out, if nothing in it is open by then: Q after its last activity, or after the end of a
+    /// later gap inside a held line.
     func quietDeadline(_ configuration: BurstGrouper.Configuration) -> Date {
-        lastActivity.adding(configuration.quiet)
+        quietFrom.adding(configuration.quiet)
     }
 
-    /// Whether a connection first seen at `firstSeen` joins it: less than M after its first sighting, and no more than
-    /// Q after its last activity unless a connection in it is still open.
-    func accepts(_ firstSeen: Date, _ configuration: BurstGrouper.Configuration) -> Bool {
-        firstSeen < spanDeadline(configuration)
-            && (!openMembers.isEmpty || firstSeen <= quietDeadline(configuration))
+    /// Whether a connection placed at `time` joins it, by its span and its quiet: less than M after its first sighting
+    /// unless it is a held line, and no more than Q after its last activity unless a connection in it is still open.
+    func accepts(_ time: Date, _ configuration: BurstGrouper.Configuration) -> Bool {
+        (isHeld || time < spanDeadline(configuration))
+            && (!openMembers.isEmpty || time <= quietDeadline(configuration))
     }
 
-    /// The seal that comes first: its quiet, if nothing in it is open and it runs out strictly before the span, or
-    /// else its span.
+    /// Whether every connection in it would still have been placed less than M after its first sighting if one more
+    /// were placed at `time` (the lead's ruling W4): always, unless `time` is before its first sighting.
+    func keepsSpan(with time: Date, _ configuration: BurstGrouper.Configuration) -> Bool {
+        time >= earliest.time || newest.time < time.adding(configuration.span)
+    }
+
+    /// The seal that comes first: its quiet, if nothing in it is open and it runs out strictly before the span or it
+    /// is a held line, or else its span.
     func dueSeal(_ configuration: BurstGrouper.Configuration) -> Burst.Seal {
         let span = spanDeadline(configuration)
         let quiet = quietDeadline(configuration)
-        if openMembers.isEmpty, quiet < span {
+        if openMembers.isEmpty, isHeld || quiet < span {
             return Burst.Seal(reason: .quiet, time: quiet)
         }
         return Burst.Seal(reason: .span, time: span)
@@ -121,13 +122,14 @@ struct BurstState: Sendable {
         note(record)
     }
 
-    /// Takes in what a record of a connection in the burst says of the burst: its activity, the subject as it is now,
-    /// and the hold's outcome.
+    /// Takes in what a record of a connection in the burst says of the burst: its activity, its subject's basis, and
+    /// the hold's outcome.
     mutating func note(_ record: ConnectionActivity) {
         lastActivity = max(lastActivity, record.latestActivity)
-        subject = record.subject
-        if case let .held(current) = line, let hold = record.hold, hold.id == current.id {
-            line = .held(hold)
+        quietFrom = max(quietFrom, record.latestActivity)
+        subject.note(record.subject)
+        if case let .held(id) = key.line, let hold = record.hold, hold.id == id {
+            self.hold = hold
         }
     }
 
@@ -142,7 +144,7 @@ struct BurstState: Sendable {
     mutating func count(_ share: BurstShare, _ step: Int) {
         connections += step
         countBytes(share.bytes, step)
-        if let amount = share.attempted {
+        if let amount = share.hold?.attempted {
             attempted.count(amount, step)
         }
         forActor.count(share.firstContact.forActor, step)

@@ -64,9 +64,16 @@ extension BurstKey {
         )
     }
 
-    /// The same subject and destination, in another class of line.
-    func moved(to line: Line) -> BurstKey {
-        BurstKey(subject: subject, destination: destination, line: line)
+    /// The key a later record of a connection in a burst of this key gives the connection: the subject and destination
+    /// the record names, and its line if that is stricter than this key's (`Line.movesTo(_:)`), else this key's line.
+    /// A connection whose key this changes moves to the burst of the new key (the lead's ruling W1).
+    func following(_ record: ConnectionActivity) -> BurstKey {
+        let next = Line(record)
+        return BurstKey(
+            subject: Subject(actor: record.subject.id, session: record.subject.session),
+            destination: Destination(record.destination.naming),
+            line: line.movesTo(next) ? next : line
+        )
     }
 }
 
@@ -89,7 +96,13 @@ extension BurstKey.Line {
     /// A record's class: held when it has a hold, whatever its verdict now; stopped when its verdict is stop with no
     /// hold; flowing otherwise.
     init(_ record: ConnectionActivity) {
-        self = BurstState.Line(record).key
+        if let hold = record.hold {
+            self = .held(hold.id)
+        } else if record.verdict == .stop {
+            self = .stopped(record.reason)
+        } else {
+            self = .flowing
+        }
     }
 
     var kind: BurstKey.Kind {
@@ -102,7 +115,8 @@ extension BurstKey.Line {
 
     /// Whether an open connection in a line of this class moves when a record gives it `next`: a flowing connection
     /// that is held or stopped, and a connection that comes into a new hold. A held or stopped line never gives a
-    /// connection back to a flowing one, and a held line keeps its connection when the hold ends.
+    /// connection back to a flowing one, a stopped line keeps a connection stopped again for another reason, and a held
+    /// line keeps its connection when the hold ends, whatever its later records say.
     func movesTo(_ next: BurstKey.Line) -> Bool {
         switch (self, next) {
         case (.flowing, .held), (.flowing, .stopped), (.stopped, .held):

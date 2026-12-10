@@ -75,11 +75,12 @@ struct BurstGrouperTests {
         #expect(bursts.last?.connections == 1)
     }
 
-    @Test func `quiet is counted only once the watermark has read the connection stream past it`() throws {
+    @Test func `quiet is counted only once the watermark has read the connection stream more than Q past it`() throws {
         let (app, code) = try Self.parts()
         var grouper = BurstGrouper()
         try grouper.apply([Flow.ended(app, code, from: 0, to: 10)])
-        #expect(grouper.apply([Marks.watermark(69.999)]).isEmpty)
+        // A connection first seen exactly Q after the last activity would still join (W5).
+        #expect(grouper.apply([Marks.watermark(70)]).isEmpty)
         let unread = Watermark(
             connections: .unknown(.notReported),
             processes: .known(Clock.at(500)),
@@ -87,7 +88,7 @@ struct BurstGrouperTests {
         )
         #expect(grouper.apply([.watermark(unread)]).isEmpty)
         #expect(grouper.bursts.first?.seal == nil)
-        let closed = grouper.apply([Marks.watermark(70)])
+        let closed = grouper.apply([Marks.watermark(70.001)])
         #expect(closed.map(\.seal) == [Burst.Seal(reason: .quiet, time: Clock.at(70))])
         #expect(grouper.bursts.isEmpty)
     }
@@ -161,9 +162,10 @@ struct BurstGrouperTests {
         ])
         #expect(bursts.map(\.connections) == [2, 1])
     }
+}
 
-    // MARK: Classes of line
-
+/// Classes of line: flowing, each hold, and stopped for each reason.
+extension BurstGrouperTests {
     @Test func `pass, note and no verdict flow together; holds and stop reasons each have a line`() throws {
         let (app, code) = try Self.parts()
         let first = HoldFacts(id: HoldID(), attempted: .known(500), outcome: .waiting)
@@ -191,7 +193,12 @@ struct BurstGrouperTests {
         ])
         #expect(bursts.map(\.line.kind) == ["flowing", "stopped (10)", "stopped (9)", "held", "held"])
         #expect(bursts.map(\.connections) == [3, 2, 1, 2, 1])
-        #expect(bursts[3].line == .held(Burst.Hold(id: first.id, outcome: .waiting, attempted: .known(1000))))
+        #expect(bursts[3].line == .held(Burst.Hold(
+            id: first.id,
+            outcome: .waiting,
+            attempted: .known(1000),
+            gapInside: false
+        )))
     }
 
     @Test func `a flowing connection that is held moves to the hold's line, which keeps it as the hold ends`() throws {
@@ -211,9 +218,14 @@ struct BurstGrouperTests {
         #expect(grouper.bursts.last?.line == .held(Burst.Hold(
             id: hold.id,
             outcome: .waiting,
-            attempted: .known(1_200_000)
+            attempted: .known(1_200_000),
+            gapInside: false
         )))
-        #expect(grouper.bursts.last?.firstSighting.time == Clock.at(2))
+        // Placed at the moment of the hold, which is not when the connection started; the flowing line keeps its time.
+        #expect(grouper.bursts.map(\.firstSighting) == [
+            Burst.Sighting(time: Clock.at(0), isStart: true),
+            Burst.Sighting(time: Clock.at(5), isStart: false),
+        ])
         let closed = try grouper.apply([
             .connection(Flow.record(
                 upload, subject: app, destination: code, firstSeen: 2, end: 30, verdict: .stop, hold: kept
@@ -224,7 +236,8 @@ struct BurstGrouperTests {
         #expect(closed.last?.line == .held(Burst.Hold(
             id: hold.id,
             outcome: .keptStoppedByYou,
-            attempted: .known(1_200_000)
+            attempted: .known(1_200_000),
+            gapInside: false
         )))
         #expect(closed.last?.connections == 1)
     }
@@ -272,7 +285,8 @@ struct BurstGrouperTests {
         #expect(bursts[2].line == .held(Burst.Hold(
             id: first.id,
             outcome: .allowedOnce,
-            attempted: .unknown(.notReported)
+            attempted: .unknown(.notReported),
+            gapInside: false
         )))
     }
 }

@@ -6,21 +6,22 @@ public extension BurstGrouper {
     /// Each is a starting value, to **Verify** against the recordings of real sessions (M2-17): they decide whether a
     /// timeline reads like the copy guide's sample day, and no real traffic has tested them yet.
     struct Configuration: Sendable, Equatable {
-        /// Q. A connection joins a burst only if it was first seen no more than this after the burst's last activity,
-        /// and a burst with nothing open stops taking connections once the stream has been read this far past its last
-        /// activity. **Verify**: 60 s.
+        /// Q. A connection joins a burst with nothing open only if it was placed no more than this after the burst's
+        /// last activity, and such a burst stops taking connections once the stream has been read more than this past
+        /// its last activity. **Verify**: 60 s.
         public let quiet: Duration
 
-        /// M. A connection joins a burst only if it was first seen less than this after the burst's first sighting,
-        /// and a burst stops taking connections once the stream has been read this far past its first sighting.
-        /// **Verify**: 10 min.
+        /// M. A connection joins a flowing or stopped burst only if it was placed less than this after the burst's
+        /// first sighting, and such a burst stops taking connections once the stream has been read this far past its
+        /// first sighting. A held line has no span. **Verify**: 10 min.
         public let span: Duration
 
         /// The most bursts open at once for one subject and one class of line (flowing, held or stopped). One more
-        /// seals the oldest of them. **Verify**: 64.
+        /// seals the oldest of them that a limit may seal: any but a held line with an open connection. **Verify**: 64.
         public let openBurstsPerSubjectAndClass: Int
 
-        /// The most bursts open at once in all. One more seals the oldest. **Verify**: 4,096.
+        /// The most bursts open at once in all. One more seals the oldest that a limit may seal of the subject with the
+        /// most open bursts. **Verify**: 4,096.
         public let openBursts: Int
 
         /// The most tools a burst names. A connection through another tool is counted, not named. **Verify**: 4.

@@ -40,99 +40,140 @@ extension ReferenceGrouper {
         }
     }
 
-    func firstSighting(_ item: Item) -> ConnectionActivity? {
-        item.everJoined.compactMap { firstRecords[$0] }.min { one, two in
-            one.firstSeen < two.firstSeen || (one.firstSeen == two.firstSeen && one.id.rawValue < two.id.rawValue)
-        }
+    static func isEarlier(_ one: Joining, _ two: Joining) -> Bool {
+        one.time < two.time || (one.time == two.time && one.record.id.rawValue < two.record.id.rawValue)
     }
 
-    func newestSighting(_ item: Item) -> ConnectionActivity? {
-        item.everJoined.compactMap { firstRecords[$0] }.max { one, two in
-            one.firstSeen < two.firstSeen || (one.firstSeen == two.firstSeen && one.id.rawValue < two.id.rawValue)
-        }
+    /// When the first connection was placed in it.
+    func earliest(_ item: Item) -> Joining? {
+        item.joinings.min(by: Self.isEarlier)
+    }
+
+    /// When the latest connection was placed in it.
+    func newest(_ item: Item) -> Joining? {
+        item.joinings.max(by: Self.isEarlier)
     }
 
     func openMembers(_ item: Item) -> [ConnectionID] {
         item.members.filter { latestRecords[$0]?.end == nil }
     }
 
+    func spanDeadline(_ item: Item) -> Date {
+        (earliest(item)?.time ?? item.activity).adding(configuration.span)
+    }
+
+    func quietDeadline(_ item: Item) -> Date {
+        item.quietFrom.adding(configuration.quiet)
+    }
+
     func dueSeal(_ item: Item) -> Burst.Seal {
-        let span = (firstSighting(item)?.firstSeen ?? item.activity).adding(configuration.span)
-        let quiet = item.activity.adding(configuration.quiet)
-        if openMembers(item).isEmpty, quiet < span {
+        let span = spanDeadline(item)
+        let quiet = quietDeadline(item)
+        if openMembers(item).isEmpty, item.isHeld || quiet < span {
             return Burst.Seal(reason: .quiet, time: quiet)
         }
         return Burst.Seal(reason: .span, time: span)
     }
 
-    mutating func sweep(_ limit: Date, inclusive: Bool) {
+    /// Seals what is due with the stream at `limit`: a span before it, or at it once read through it; a quiet before
+    /// it. A held line has no span.
+    mutating func sweep(_ limit: Date, readThrough: Bool) {
         for index in items.indices where items[index].seal == nil {
-            let due = dueSeal(items[index])
-            if inclusive ? due.time <= limit : due.time < limit {
-                items[index].seal = due
+            let item = items[index]
+            let span = spanDeadline(item)
+            let spanDue = !item.isHeld && (readThrough ? span <= limit : span < limit)
+            let quietDue = openMembers(item).isEmpty && quietDeadline(item) < limit
+            if spanDue || quietDue {
+                items[index].seal = dueSeal(item)
             }
         }
     }
 
-    mutating func place(
-        _ record: ConnectionActivity,
-        line: String,
-        actor: ActorID,
-        session: SessionID?,
-        place: String
-    ) -> Int {
-        let firstSeen = firstRecords[record.id]?.firstSeen ?? record.firstSeen
-        let serial = UInt64(items.count + 1)
-        let make = { (seal: Burst.Seal?) in
-            Item(
-                serial: serial,
-                actor: actor,
-                session: session,
-                place: place,
-                line: line,
-                stopReason: record.hold == nil && record.verdict == .stop ? record.reason : nil,
-                destination: record.destination,
-                subject: record.subject,
-                hold: record.hold,
-                activity: Self.moment(.connection(record)) ?? record.lastSeen,
-                seal: seal
-            )
+    /// The burst a connection placed at `time` goes into, sealing or opening bursts as the rules say.
+    mutating func place(at time: Date, _ record: ConnectionActivity, line: String, reason: ReasonCode?) -> Int {
+        let actor = record.subject.id
+        let session = record.subject.session
+        let place = Self.place(record)
+        let held = Self.kind(line) == "held"
+        func make(_ seal: Burst.Seal?) -> Int {
+            self.make(record, line: line, reason: reason, seal: seal)
         }
-        if let gap = latestGap, firstSeen <= gap.from {
-            items.append(make(Burst.Seal(reason: .gap(gap.reason), time: gap.from)))
-            return items.count - 1
+        if !held, let gap = latestGap, time <= gap.from {
+            return make(Burst.Seal(reason: .gap(gap.reason), time: gap.from))
         }
         if let index = items.firstIndex(where: {
             $0.seal == nil && $0.actor == actor && $0.session == session && $0.place == place && $0.line == line
         }) {
             let item = items[index]
-            let span = (firstSighting(item)?.firstSeen ?? item.activity).adding(configuration.span)
-            let quiet = item.activity.adding(configuration.quiet)
-            if firstSeen < span, !openMembers(item).isEmpty || firstSeen <= quiet {
+            let withinSpan = held || time < spanDeadline(item)
+            let withinQuiet = !openMembers(item).isEmpty || time <= quietDeadline(item)
+            let earliest = earliest(item)?.time ?? item.activity
+            let newest = newest(item)?.time ?? item.activity
+            if !(withinSpan && withinQuiet) {
+                items[index].seal = dueSeal(item)
+            } else if !held, time < earliest, newest >= time.adding(configuration.span) {
+                alone += 1
+                return make(Burst.Seal(reason: .span, time: time.adding(configuration.span)))
+            } else {
                 return index
             }
-            items[index].seal = dueSeal(item)
         }
-        let limit = Burst.Seal(reason: .limit, time: frontier ?? firstSeen)
+        makeRoom(actor: actor, session: session, kind: Self.kind(line), time: frontier ?? time)
+        return make(nil)
+    }
+
+    /// A new burst with the line given, its hold's facts the latest the connection's records gave.
+    mutating func make(_ record: ConnectionActivity, line: String, reason: ReasonCode?, seal: Burst.Seal?) -> Int {
+        let activity = Self.moment(.connection(record)) ?? record.lastSeen
+        items.append(Item(
+            serial: UInt64(items.count + 1),
+            actor: record.subject.id,
+            session: record.subject.session,
+            place: Self.place(record),
+            line: line,
+            stopReason: reason,
+            destination: record.destination,
+            hold: Self.kind(line) == "held" ? lastHolds[record.id] : nil,
+            activity: activity,
+            quietFrom: activity,
+            seal: seal
+        ))
+        return items.count - 1
+    }
+
+    /// A burst a limit may seal: any open one but a held line with an open connection.
+    func isCandidate(_ item: Item) -> Bool {
+        item.seal == nil && (!item.isHeld || openMembers(item).isEmpty)
+    }
+
+    /// At the limit for a subject and class, its oldest candidate of that class; at the limit in all, the oldest
+    /// candidate of the subject with the most open bursts, ties to the earlier first sighting, then the first opened.
+    mutating func makeRoom(actor: ActorID, session: SessionID?, kind: Substring, time: Date) {
+        let limit = Burst.Seal(reason: .limit, time: time)
         let sameGroup = items.indices.filter {
             items[$0].seal == nil && items[$0].actor == actor && items[$0].session == session
-                && Self.kind(items[$0].line) == Self.kind(line)
+                && Self.kind(items[$0].line) == kind
         }
-        if sameGroup.count >= configuration.openBurstsPerSubjectAndClass, let oldest = oldest(sameGroup) {
+        if sameGroup.count >= configuration.openBurstsPerSubjectAndClass,
+           let oldest = oldest(sameGroup.filter { isCandidate(items[$0]) })
+        {
             items[oldest].seal = limit
         }
         let open = items.indices.filter { items[$0].seal == nil }
-        if open.count >= configuration.openBursts, let oldest = oldest(open) {
+        guard open.count >= configuration.openBursts else { return }
+        func openOfSubject(_ index: Int) -> Int {
+            open.count { items[$0].actor == items[index].actor && items[$0].session == items[index].session }
+        }
+        let most = open.filter { isCandidate(items[$0]) }.map(openOfSubject).max()
+        if let most, let oldest = oldest(open.filter { isCandidate(items[$0]) && openOfSubject($0) == most }) {
             items[oldest].seal = limit
         }
-        items.append(make(nil))
-        return items.count - 1
     }
 
     func oldest(_ indices: [Int]) -> Int? {
         indices.min { one, two in
-            let first = firstSighting(items[one])?.firstSeen ?? items[one].activity
-            let second = firstSighting(items[two])?.firstSeen ?? items[two].activity
+            let first = earliest(items[one])?.time ?? items[one].activity
+            let second = earliest(items[two])?.time ?? items[two].activity
             return first < second || (first == second && items[one].serial < items[two].serial)
         }
     }
