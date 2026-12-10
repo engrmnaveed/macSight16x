@@ -29,18 +29,32 @@ public struct SparklineScale: Sendable, Hashable {
         return SparklineScale(top: floored(peak(of: metrics, in: window), unit))
     }
 
-    /// The scale a chart's series share in a window (A7): fixed for a fraction; for other units the highest point
-    /// of their lines, at least the unit's floor, rounded up to 1, 2 or 5 times a power of ten in the unit it is
-    /// written in, so the top reads as a round number ("10 GB", "5.0 MB/s").
+    /// The least share of a chart's height left above the highest point of its lines, so a peak never touches the
+    /// top (A7b: a 9.8 GB peak under a top of 12).
+    static let chartHeadroom = 0.1
+
+    /// The round numbers a chart's top is chosen from, each times a power of ten.
+    static let chartSteps: [Double] = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8]
+
+    /// The scale a chart's series share in a window (A7): fixed for a fraction; for other units `chartTop(peak:unit:)`
+    /// of the highest point of their lines, so the top reads as a round number ("12" with "GB", "5.0 MB/s").
     public static func chart(by metrics: [VitalMetric], in window: DateInterval) -> SparklineScale {
         let unit = metrics.first?.unit ?? .fraction
         guard unit != .fraction else { return .fraction }
-        return SparklineScale(top: roundedUp(floored(peak(of: metrics, in: window), unit), base: base(of: unit)))
+        return SparklineScale(top: chartTop(peak: peak(of: metrics, in: window), unit: unit))
     }
 
-    /// Rounds a positive value up to 1, 2 or 5 times a power of ten, counted in the largest unit of `base` (1000 or
-    /// 1024) that leaves it at least 1; with no base, in plain numbers. A value that is not positive and finite
-    /// gives 1.
+    /// The top of a chart that is not a share: the smallest of `chartSteps` times a power of ten, in the unit it is
+    /// written in, that leaves at least `chartHeadroom` of the height above the peak, and never below the unit's
+    /// floor (`rateFloor` for sizes and rates, as the sparklines keep; one for a load average).
+    static func chartTop(peak: Double, unit: VitalUnit) -> Double {
+        let room = peak.isFinite && peak > 0 ? peak / (1 - chartHeadroom) : 0
+        return roundedUp(floored(room, unit), base: base(of: unit))
+    }
+
+    /// Rounds a positive value up to one of `chartSteps` times a power of ten, counted in the largest unit of `base`
+    /// (1000 or 1024) that leaves it at least 1; with no base, in plain numbers. A value that is not positive and
+    /// finite gives 1.
     static func roundedUp(_ value: Double, base: Double?) -> Double {
         guard value.isFinite, value > 0 else { return 1 }
         var unit = 1.0
@@ -52,7 +66,7 @@ public struct SparklineScale: Sendable, Hashable {
         let scaled = value / unit
         let magnitude = pow(10, log10(scaled).rounded(.down))
         // A hair of tolerance, so a value already round is not pushed to the next step by rounding error.
-        let step = [1.0, 2, 5, 10].first { $0 * magnitude >= scaled * (1 - 1e-12) } ?? 10
+        let step = (chartSteps + [10]).first { $0 * magnitude >= scaled * (1 - 1e-12) } ?? 10
         return step * magnitude * unit
     }
 

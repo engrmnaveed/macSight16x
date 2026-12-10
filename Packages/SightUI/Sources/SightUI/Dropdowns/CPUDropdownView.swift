@@ -115,7 +115,11 @@ public struct CPUDropdownView: View {
                 let shared = loads.allSatisfy { $0.shown == loads.first?.shown } && !loads.contains { $0.hasValue }
                 ForEach(shared ? Array(loads.prefix(1).indices) : Array(loads.indices), id: \.self) { index in
                     if index > 0 {
-                        Text(verbatim: " · ").sightType(.dataSmall).foregroundStyle(SightColor.ink3)
+                        // The frame sets the three values and the dots between them as one run of text, in `ink`.
+                        Text(verbatim: " · ")
+                            .sightType(.dataSmall)
+                            .foregroundStyle(SightColor.ink)
+                            .frameProbe("loadAndUptime.separator")
                     }
                     ReadoutText(readout: loads[index])
                 }
