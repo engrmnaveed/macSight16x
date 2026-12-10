@@ -79,7 +79,7 @@ Jobs to be done, in priority order:
 | **Destination** | A service an actor talks to, shown by plain name and category first ("GitHub — code hosting"), hostname and address at 4× and deeper. |
 | **Depth** | 1× Glance (sentences), 4× Detail (tables: who, where, how much), 16× Inspect (connections, protocol detail, packets). |
 | **Scope** | The set of destinations an actor may reach, optionally tied to a project folder. Built from presets and learned behavior. |
-| **Mode** | Global posture. **Watch**: observe only. **Guard**: scopes apply, unusual things are noted or held. **Lockdown**: only what scopes allow. |
+| **Mode** | Global posture. **Watch**: observe only; nothing is stopped unless the person pauses an actor or sets a Stop rule. **Guard**: scopes apply, unusual things are noted or held. **Lockdown**: agents, bots and any actor with a scope get only what their scopes allow; other apps and macOS pass. |
 | **Verdict** | What happened to a connection: **Pass**, **Note** (passed and queued for review), **Hold** (paused, asks the person), **Stop** (blocked). |
 | **Review** | The queue of Notes and the history of Holds and Stops, cleared in batches. |
 | **Grant** | Anything an actor has been given: a macOS permission, a key, a connected tool, a scope. The product shows what is done with each grant. |
@@ -150,7 +150,7 @@ Not planned: weather, clocks and calendar (present in iStat Menus, outside this 
 | ID | Requirement | Pri | When |
 |---|---|---|---|
 | NET-1 | Record every TCP and UDP flow with actor, process, signing identity, endpoints, hostname when known, bytes each way, duration and verdict | P0 | M2 |
-| NET-2 | Destination knowledge base: owner, category and a one-line plain description for common services; graceful "not recognized yet" for the rest | P0 | M2 |
+| NET-2 | Destination knowledge base: owner, category and a one-line plain description for common services; graceful "Not recognized", in the copy guide's words, for the rest | P0 | M2 |
 | NET-3 | Activity feed in sentences, grouped so that bursts read as one line ("installed 38 packages from npm") | P0 | M2 |
 | NET-4 | Views by actor, by destination and by category; "first seen" markers per actor and per Mac | P0 | M2 |
 | NET-5 | Hostname resolution from flow metadata first, then DNS answers and TLS server name, with the source shown at 16× | P0 | M2 |
@@ -163,13 +163,13 @@ Not planned: weather, clocks and calendar (present in iStat Menus, outside this 
 | ID | Requirement | Pri | When |
 |---|---|---|---|
 | SCP-1 | Modes: Watch, Guard, Lockdown. Switchable from the menu bar. Guard is suggested after a learning period and requires an explicit yes | P0 | M3 |
-| SCP-2 | Scope presets: *Coding agent*, *Model only*, *Trusted*, *Custom*; presets are readable lists, not black boxes | P0 | M3 |
+| SCP-2 | Scope presets: *Coding agent*, *Model only*, *Trusted*, *Assistant bot*, *Custom*; presets are readable lists, not black boxes | P0 | M3 |
 | SCP-3 | Scopes per actor and, for agents, per project folder | P0 | M3 |
 | SCP-4 | Verdict tiers Pass, Note, Hold, Stop chosen by rules first, then scope, then risk signals | P0 | M3 |
 | SCP-5 | Every Note, Hold and Stop carries a one-sentence reason and the signals behind it | P0 | M3 |
 | SCP-6 | Review queue with batch actions: add to scope, allow for this session, keep stopping, with undo | P0 | M3 |
 | SCP-7 | Hold prompt: who, where, why, what was read or sent, three choices, a visible countdown; on timeout agents are stopped and person-driven apps pass (both configurable) | P0 | M3 |
-| SCP-8 | Time-boxed grants: once, this session, one hour, always | P0 | M3 |
+| SCP-8 | Time-boxed grants: once, this session, one hour, always. The one-hour grant is offered in a connection's detail strip and on the review cards; the hold prompt keeps its three choices | P0 | M3 |
 | SCP-9 | **Pause**: stop one actor's network, or all agents', in one click, with optional freeze of its processes | P0 | M3 |
 | SCP-10 | Classic rules for power users: actor or app, host or domain or address, port, direction | P1 | M3 |
 | SCP-11 | Fail-safe: one visible control turns filtering off; a plain recovery screen if the network extension fails | P0 | M3 |

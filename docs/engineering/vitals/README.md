@@ -57,7 +57,7 @@ Decision #42 (`../../decisions.md`) allows four undocumented, read-only interfac
 |---|---|---|
 | CPU usage by kind of core | The documented `sysctl` names give how many cores of each kind, not which core is which | [cpu.md](cpu.md) |
 | Memory pressure at launch | The documented pressure source reports changes only, so pressure is unknown until it first changes | [memory.md](memory.md) |
-| Battery cycle count, power draw, and on some Macs voltage, maximum capacity and condition | Only the battery's registry entry has them | [battery.md](battery.md) |
+| Battery cycle count, power draw, and on some Macs voltage, maximum capacity and condition | Only the battery's registry entry has them | [battery.md](battery.md). Power draw is in decision #42's group A, and cycle count, voltage and maximum capacity are allowed by #59; condition is not |
 | Bluetooth accessory batteries | The documented power-source list does not include them | [battery.md](battery.md) |
 | Disk health | The NVMe S.M.A.R.T. header ships in the SDK but has no documentation page, and needs a small C module target | [disk.md](disk.md) |
 | Temperatures, fan speeds, power rails, GPU | Spike S2 | `../spikes/` |

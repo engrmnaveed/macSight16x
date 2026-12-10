@@ -195,7 +195,7 @@ VIT-5 asks for Bluetooth device batteries at P1. **The documented interface does
 
 ## 8. Left out, and needs a decision
 
-**Undocumented keys of the battery registry entry** (decision A in spike S2 §7, not yet made). Each would be one small file beside the reader: a reader of the `AppleSmartBattery` registry entry returning its own snapshot, a function from that snapshot to readings, and its names and coverage, merged into the battery source's readings. Nothing in the documented reader would change. Key names below were checked on this Mac; values were not read.
+**Undocumented keys of the battery registry entry** (decision A in spike S2 §7, made on 10 December 2026: `../../decisions.md` #42 for the power telemetry, and #59 for the cycle count, voltage and maximum capacity). The sensor sources (M1-07) read them; until then nothing below is read. Each would be one small file beside the reader: a reader of the `AppleSmartBattery` registry entry returning its own snapshot, a function from that snapshot to readings, and its names and coverage, merged into the battery source's readings. Nothing in the documented reader would change. Key names below were checked on this Mac; values were not read.
 
 | Figure VIT-5 asks for | Undocumented source | What it would give |
 |---|---|---|
