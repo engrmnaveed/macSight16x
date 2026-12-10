@@ -31,6 +31,8 @@ struct AddressClassTests {
         ("::ffff:128.0.0.0", .ipv6(high: 0, low: 0xFFFF_8000_0000)),
         ("::127.0.0.1, the old IPv4-compatible form, which is not mapped", .ipv6(high: 0, low: 0x7F00_0001)),
         ("::fffe:127.0.0.1, one bit short of the mapped prefix", .ipv6(high: 0, low: 0xFFFE_7F00_0001)),
+        ("::feff:127.0.0.1, one bit short in the prefix's other byte", .ipv6(high: 0, low: 0xFEFF_7F00_0001)),
+        ("::ff:127.0.0.1, half the mapped prefix", .ipv6(high: 0, low: 0x00FF_7F00_0001)),
         ("64:ff9b::127.0.0.1, a translated address, which is not mapped", .ipv6(
             high: 0x0064_FF9B_0000_0000,
             low: 0x7F00_0001
