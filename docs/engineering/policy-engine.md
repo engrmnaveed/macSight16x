@@ -2,11 +2,11 @@
 
 How 16x Sight will decide what happens to a connection. Requirements: SCP-1 to SCP-14. The design goal is a firewall that almost never asks, and that can always say why.
 
-This is the planned design. None of it is built yet, and the scoring values in §4 are starting points to be tuned.
+The policy model and the matching of one entry against one destination (§3, §3.1) are built in `SightPolicy` (M3-01). The rest is the planned design, and the scoring values in §4 are starting points to be tuned.
 
 ## 1. Inputs and outputs
 
-**Input** for each new flow: actor and session (from attribution), destination (name or address, port, protocol, direction), the current mode, and whatever signals are available.
+**Input** for each new flow: actor and session (from attribution), destination (the names given for it, each either bound to the address or only claimed by the program (§3.1), the address, port, protocol and direction), the current mode, and whatever signals are available.
 
 **Output:** one of four verdicts, with a reason.
 
@@ -22,10 +22,10 @@ This is the planned design. None of it is built yet, and the scoring values in �
 First match wins.
 
 1. **Paused.** The actor, or all agents, are paused → Stop (reason: "paused by you").
-2. **Explicit rules.** A rule the person wrote for this actor and destination → its verdict. More specific beats less specific: session grant, then actor plus project, then actor, then everyone; exact host, then domain, then category, then anywhere.
-3. **Time-boxed grants.** "Allow once", "this session", "one hour" → Pass until they expire.
+2. **Explicit rules.** A rule the person wrote for this actor and destination → its verdict. Rules are applied by subject first: a session, then an agent in a project, then an actor, then everyone. Then by destination: a host or an address, then a domain or a block of addresses, then a category, a service or the agent's model provider, then anywhere. Then the stricter verdict first. The order the person lists them in is kept for display only, so it never changes an answer.
+3. **Time-boxed grants.** A grant for this session, or until a time such as one hour from now → Pass while it is live, from its issue up to its expiry. A session grant ends 24 hours after its issue at the latest. "Allow once" is not a grant: it is the hold's answer for the flows joined to that hold. "Always" is a May reach entry.
 4. **Mode Watch.** Everything else → Pass. Signals are still computed and stored, so the learning summary can show what Guard would have done.
-5. **Scope.** If the actor has a scope and the destination is in its "may reach" list → Pass. In its "never" list → Stop. In its "always ask" list → Hold.
+5. **Scope.** If the actor has a scope and the destination is in its "never" list → Stop. In its "always ask" list → Hold. In its "may reach" list → Pass. The lists are checked in that order, strictest first, so adding a May reach entry can never make a verdict stricter.
 6. **Outside scope, or no scope:**
    - Mode **Lockdown** → Stop.
    - Mode **Guard** → score the signals (§4) and map the score to Pass, Note or Hold. For an agent with a scope, the scope's "when something new comes up" setting can raise the floor to Hold or Stop.
@@ -49,9 +49,35 @@ Presets (each is a visible, editable list):
 | **Assistant bot** | Its model provider; the services it is connected to; inbound from this Mac only | Hold |
 | **Custom** | Whatever the person sets | Whatever the person sets |
 
+As built (`Preset` in `SightPolicy`; `PresetTests` holds a copy of this table):
+
+- "Loopback" is two entries, `127.0.0.0/8` and `::1/128`, outbound. "Inbound from this Mac only" is the same two, inbound.
+- "Everything" is one `anywhere` entry. With "On something new: Note", first contacts are noted.
+- "Services learned for this project during Watch" are not part of the preset: the learning summary adds them as plain entries (M3-13).
+- "The services it is connected to" is an entry that matches nothing until something says which services those are.
+- Custom starts with no entries, and the score decides until the person sets something else.
+
 Categories come from the destination knowledge base (`destinations.json`). A category entry in a scope means "any service the knowledge base places in that category", so the scope stays short and updates as the knowledge base grows. The compiled decision table expands categories to domains.
 
 **Learning.** In Watch mode the app records which destinations each agent uses per project. When the person turns Guard on, each agent gets the Coding agent preset plus its learned destinations, shown for confirmation in one screen. Nothing learned is added silently after that.
+
+### 3.1 Matching
+
+How one entry is compared with one destination. A scope's lists, a rule's destination and a grant all use it.
+
+- **Names a provider observed** reach matching only through `ObservedString`; nothing takes a `String`. Observed text is no name if it was cut, has a byte of 0x80 or above, is over 253 bytes once one final dot is dropped, has an empty label or one over 63 bytes, has a byte other than letters, digits, `-` and `_` between its dots, or reads as an address (its last label is all digits). Otherwise its ASCII letters are folded to lower case and one final dot is dropped. Text that is no name matches only address entries.
+- **Names in the policy** are canonical A-labels, made only by a parser: lower-case letters, digits and inner hyphens; labels of 1 to 63 bytes; at least two labels; at most 253 bytes; a last label that does not start with a digit; no wildcard, port or final dot. From typed text, ASCII letters are folded and one final dot is dropped first. Unicode is refused, never converted, so a Punycode look-alike is simply another name.
+- **Domains and hosts.** A domain entry matches a name that equals it or ends with a dot followed by it. A host entry matches only an equal name. Bytes are compared from the end, without allocating; Swift's `String ==`, which treats the Kelvin sign as the letter K, is never used. So `evilcode.example`, `code.example.evil.example` and `code.exampl` miss `code.example`, `Code.Example.` hits it, and `code.example..` is no name.
+- **Categories, services and the agent's own model provider** are expanded by the compiler into domains, hosts and blocks: from the knowledge base, and from the registry's `modelHosts` as exact hosts. A key the knowledge base does not know expands to nothing.
+- **Addresses.** Families must match, and the first bits up to the block's length must be equal; `/0` covers its whole family. A block's bits past its length must be zero. An IPv4-mapped IPv6 address (`::ffff:0:0/96`) is compared as its IPv4 address, and a block inside `::ffff:0:0/96` is held as the IPv4 block it maps. Nothing else is translated: `64:ff9b::/96` stays IPv6.
+- **Ports and direction.** An entry with a port range matches only a known remote port inside it. An entry matches only flows of its own direction, outbound unless stated, and an unknown direction matches no entry. A grant covers its exact host or address at any port, outbound only.
+- **Bound and claimed names** (the lead's ruling L1). A name the connecting program supplies can make a verdict stricter, never looser.
+  - The flow's own name is bound. **Verify** in spike S1 that a program cannot give a flow a name apart from the address it connects to, through a proxy or otherwise.
+  - A DNS answer is claimed for now. It becomes bound once the name sources (M2-08) record only answers the system's resolver received.
+  - A TLS server name is claimed: the program writes it.
+  - May reach entries, rules that pass or note, and grants match only a bound name or the address. Never and Always ask entries, and rules that hold or stop, match a claimed name too. Every match says whether it rests on a claimed name alone.
+  - So an agent that opens `203.0.113.7` and names a code host in its TLS handshake does not ride a scope that lets it reach that code host. It can still send data to a service already in its scope (`security-privacy.md` §3).
+  - The cost: a flow named only by its server name never matches May reach by name, so there are more Notes.
 
 ## 4. Signals and scoring
 
