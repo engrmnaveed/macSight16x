@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// A section of the main window, in the order the frames' sidebar lists them (screen-spec B).
+///
+/// Every section is here, built or not, so each later ticket flips one `isBuilt`. Only built sections are offered:
+/// the sidebar lists them and the window's state refuses any other, so nothing that does nothing is shown (decision
+/// 43 e; a lead's ruling on M1-13).
+public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Identifiable {
+    /// What is happening now (B1, B2; M2-14).
+    case now
+    /// The feed of what happened (B3 to B5; M2-11).
+    case activity
+    /// Agents and bots (B6 to B8; M2-12).
+    case agents
+    /// Where this Mac connects (B9 to B11; M2-13).
+    case network
+    /// What each app and agent has been given (B12, B13, B18; M5).
+    case access
+    /// Scopes and review (B14, B15; M3).
+    case scopes
+    /// This Mac's vitals (B16, B17; M1-13).
+    case system
+
+    public var id: Self {
+        self
+    }
+
+    /// Whether the section is built in this version, and so offered.
+    public var isBuilt: Bool {
+        switch self {
+        case .system: true
+        case .now, .activity, .agents, .network, .access, .scopes: false
+        }
+    }
+
+    /// The built sections, in the frames' order.
+    public static var built: [MainSection] {
+        allCases.filter(\.isBuilt)
+    }
+
+    /// The section the window opens on when none was kept: the first built one.
+    public static var opening: MainSection {
+        built.first ?? .system
+    }
+
+    /// The section kept from an earlier run if it is built in this version, otherwise the one the window opens on.
+    public static func restored(_ stored: String?) -> MainSection {
+        guard let stored, let section = MainSection(rawValue: stored), section.isBuilt else { return opening }
+        return section
+    }
+
+    /// Its name, as the sidebar lists it and the toolbar's title reads.
+    public var title: String {
+        switch self {
+        case .now: WindowText.now
+        case .activity: WindowText.activity
+        case .agents: WindowText.agents
+        case .network: WindowText.network
+        case .access: WindowText.access
+        case .scopes: WindowText.scopes
+        case .system: WindowText.system
+        }
+    }
+
+    /// The SF Symbol beside its name in the sidebar (the frames draw stand-ins; design system §7).
+    public var symbol: String {
+        switch self {
+        case .now: "gauge.with.needle"
+        case .activity: "list.bullet"
+        case .agents: "sparkle"
+        case .network: "point.3.connected.trianglepath.dotted"
+        case .access: "key"
+        case .scopes: "list.bullet.rectangle"
+        case .system: "cpu"
+        }
+    }
+
+    /// The depths the dial offers in the section. Every section offers all three; System's 16× adds the PID on
+    /// process rows (B17; a lead's ruling on M1-13).
+    public var depths: [Depth] {
+        Depth.allCases
+    }
+
+    /// Whether the toolbar shows System's range control (B16, B17). M2's sections bring their own "Today" menu.
+    public var hasSystemRange: Bool {
+        self == .system
+    }
+}

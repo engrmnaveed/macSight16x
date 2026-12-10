@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Observation
+
+/// What the main window holds while the app runs: the section shown, one depth per section, System's range and
+/// System's route (docs/engineering/views.md §7).
+///
+/// The app keeps one for the whole run, through closing and opening the window, so depth and range last for the run
+/// and each launch starts at 1× and an hour (PRD §2: every view opens in plain language). The section is kept between
+/// runs by the app. Only the sections it is given can be selected, the built ones unless a test says otherwise.
+/// `deepen()` and `shallow()` act on the current section within the depths it offers; M2-11 binds Command-+ and
+/// Command-− to them.
+@MainActor
+@Observable
+public final class MainWindowState {
+    /// The sections that can be selected, in the frames' order.
+    public let sections: [MainSection]
+
+    /// The section shown.
+    public private(set) var section: MainSection
+
+    /// Which page of System is shown.
+    public private(set) var systemRoute: SystemRoute = .overview
+
+    /// The time every chart in System shows, shared by the overview and the CPU detail.
+    public var systemRange: SystemRange = .hour
+
+    /// Each section's depth, once it has been changed from 1×.
+    private var depths: [MainSection: Depth] = [:]
+
+    /// Makes a state on `section` if it is built, otherwise on the first built section; at 1× and an hour.
+    public convenience init(section: MainSection? = nil) {
+        self.init(section: section, sections: MainSection.built)
+    }
+
+    /// Makes a state that may select `sections`, on `section` if it is one of them.
+    init(section: MainSection?, sections: [MainSection]) {
+        self.sections = sections
+        self.section = section.flatMap { sections.contains($0) ? $0 : nil } ?? sections.first ?? .system
+    }
+
+    // MARK: Sections
+
+    /// Shows a section. A section that cannot be selected changes nothing; another section opens on its first page.
+    public func select(_ section: MainSection) {
+        guard sections.contains(section), section != self.section else { return }
+        self.section = section
+        if section == .system {
+            systemRoute = .overview
+        }
+    }
+
+    /// Readies the state for the window opening again: System opens on its overview, never inside the CPU detail.
+    public func prepareForOpening() {
+        systemRoute = .overview
+    }
+
+    // MARK: Depth
+
+    /// The current section's depth.
+    public var depth: Depth {
+        depth(of: section)
+    }
+
+    /// A section's depth: 1× until it is changed.
+    public func depth(of section: MainSection) -> Depth {
+        depths[section] ?? .glance
+    }
+
+    /// Sets the current section's depth, brought within the depths it offers.
+    public func setDepth(_ depth: Depth) {
+        depths[section] = depth.clamped(to: section.depths)
+    }
+
+    /// One step deeper in the current section, within the depths it offers; nothing past 16×.
+    public func deepen() {
+        setDepth(depth.deeper(within: section.depths))
+    }
+
+    /// One step shallower in the current section, within the depths it offers; nothing past 1×.
+    public func shallow() {
+        setDepth(depth.shallower(within: section.depths))
+    }
+
+    // MARK: System's route
+
+    /// Shows the CPU detail (B17), from the CPU panel or from Glance's "Open System".
+    public func showCPUDetail() {
+        guard sections.contains(.system) else { return }
+        section = .system
+        systemRoute = .cpu
+    }
+
+    /// Returns from a detail page to its section's first page; on a first page, nothing.
+    public func goBack() {
+        guard section == .system else { return }
+        systemRoute = .overview
+    }
+
+    // MARK: Title
+
+    /// The title the toolbar shows: the section's name, or the detail page's ("CPU").
+    public var title: String {
+        if section == .system, systemRoute == .cpu {
+            return WindowText.cpuTitle
+        }
+        return section.title
+    }
+
+    /// The title of the page the back button returns to ("System") when the page has one, otherwise `nil`.
+    public var backPage: String? {
+        guard section == .system, systemRoute == .cpu else { return nil }
+        return MainSection.system.title
+    }
+
+    /// The back button's name when the page has one ("Back to System"), otherwise `nil`.
+    public var backTitle: String? {
+        backPage.map(WindowText.back(to:))
+    }
+}

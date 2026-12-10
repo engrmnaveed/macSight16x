@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+
+@testable import SightUI
+import SwiftUI
+import Testing
+
+/// What the window's shell shows and what VoiceOver reads for it, pinned word for word (the plan's §8 and §9 and
+/// artboard 00). Whether each view attaches its words is checked in the accessibility pass (M1-17); the key the back
+/// button answers is pinned as a constant, as `DropdownScaffoldTests` pins the dropdowns'.
+@MainActor
+struct WindowTextTests {
+    @Test func `the sidebar is named Sections`() {
+        #expect(WindowText.sections == "Sections")
+    }
+
+    @Test func `the dial is named Depth and its segments Glance, Detail and Inspect, with help tags`() {
+        #expect(WindowSpoken.depthDial == "Depth")
+        #expect(Depth.allCases.map { WindowSpoken.segment($0.name, help: $0.help) } == [
+            SpokenElement(label: "Glance", hint: "Glance. Sentences."),
+            SpokenElement(label: "Detail", hint: "Detail. Rows."),
+            SpokenElement(label: "Inspect", hint: "Inspect. The instrument."),
+        ])
+    }
+
+    @Test func `the range control is named for every chart, and its values are read in full`() {
+        #expect(WindowSpoken.rangeControl == "Range for every chart")
+        #expect(SystemRange.allCases.map(\.shown) == ["1 h", "24 h", "7 d", "30 d"])
+        #expect(SystemRange.allCases.map(\.spoken) == ["1 hour", "24 hours", "7 days", "30 days"])
+        #expect(SystemRange.allCases.map { WindowSpoken.segment($0.spoken, help: nil) } == [
+            SpokenElement(label: "1 hour"),
+            SpokenElement(label: "24 hours"),
+            SpokenElement(label: "7 days"),
+            SpokenElement(label: "30 days"),
+        ])
+    }
+
+    /// The ranges PRD VIT-8 asks for, longest last: the frames draw three, the PRD outranks them (a lead's ruling).
+    @Test func `the ranges are an hour, a day, a week and thirty days`() {
+        #expect(SystemRange.allCases.map(\.seconds) == [3600, 86400, 604_800, 2_592_000])
+    }
+
+    @Test func `the back button reads Back to System and answers Command-[`() {
+        #expect(WindowSpoken.back(to: "System") == SpokenElement(label: "Back to System"))
+        #expect(WindowKeys.back.key == KeyEquivalent("["))
+        #expect(WindowKeys.back.modifiers == .command)
+    }
+
+    @Test func `the CPU detail's title is CPU`() {
+        #expect(WindowText.cpuTitle == "CPU")
+    }
+
+    /// The title reads as one heading with the subtitle after it, as the window's title and subtitle do.
+    @Test func `the title reads with its subtitle`() {
+        #expect(WindowSpoken.title("System", subtitle: nil) == SpokenElement(label: "System"))
+        #expect(WindowSpoken.title("System", subtitle: "Demo mode: sample data, not this Mac") == SpokenElement(
+            label: "System",
+            value: "Demo mode: sample data, not this Mac"
+        ))
+    }
+}
