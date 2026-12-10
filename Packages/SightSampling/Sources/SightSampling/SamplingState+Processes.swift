@@ -47,9 +47,20 @@ extension SamplingState {
         at moment: Date,
         into pass: inout ProcessPass
     ) {
-        for key in running.keys.sorted(by: Self.keyOrder) {
-            guard let record = running[key] else { continue }
+        pass.nextRunning.reserveCapacity(running.count)
+        // In any order: the events found are put in order of key below, so the order does not depend on the table's.
+        defer {
+            pass.exits.sort(by: Self.eventOrder)
+            pass.changes.sort(by: Self.eventOrder)
+        }
+        for (key, record) in running {
             switch census.status(of: key) {
+            case let .identified(facts) where record.says(facts, signing: signing[key]):
+                // Nothing changed, as most looks find: the record as it stands, seen again. It is already held to the
+                // table, and holding it again would give the same record.
+                var seen = record
+                seen.lastSeen = moment
+                pass.nextRunning[key] = seen
             case let .identified(facts):
                 let updated = honest(record.updated(with: facts, signing: signing[key], at: moment))
                 if !updated.isSame(as: record) {
@@ -112,6 +123,12 @@ extension SamplingState {
             }
             pass.candidates[facts.key] = honest(record)
         }
+    }
+
+    /// Events by the key of the process they report, by pid and then start time.
+    static func eventOrder(_ lhs: ProcessEvent, _ rhs: ProcessEvent) -> Bool {
+        guard let left = lhs.processKey, let right = rhs.processKey else { return false }
+        return keyOrder(left, right)
     }
 
     /// A record held to the provider's process table.
@@ -235,6 +252,15 @@ extension ObservedProcess {
         record.signing = signing?.identity(forPath: facts.executablePath).map { .known($0) } ?? .unknown(.notReported)
         record.lastSeen = moment
         return record
+    }
+
+    /// Whether the record already says what a look read: the same owner, path, short name and folder, and the same
+    /// signature for that path. Then the look changes nothing but its last sighting.
+    func says(_ facts: ProcessFacts, signing: SignatureReading?) -> Bool {
+        let signature: Observed<SigningIdentity> = signing?.identity(forPath: facts.executablePath)
+            .map { .known($0) } ?? .unknown(.notReported)
+        return ownerUserID == facts.ownerUserID && executablePath == facts.executablePath && name == facts.name
+            && workingDirectory == facts.workingDirectory && self.signing == signature
     }
 
     /// Whether two records say the same, apart from the last sighting.
