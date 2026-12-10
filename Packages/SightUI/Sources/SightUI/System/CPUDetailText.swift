@@ -8,8 +8,7 @@ import Foundation
 /// Most of the words are the dropdowns' and the overview's and are not said twice here: "User", "System", "Cores",
 /// "Load average", "Uptime" (`DropdownText`), the table's title and columns (`SystemText`), the chart's title and axis
 /// (`ChartRange`, `ChartText`). What is here is what B17 adds, and each word the copy guide does not have yet says so
-/// in
-/// its comment, so the hand-back can list it (M1-13 plan §9: "of 12 cores", "Peak 71% at 9:14 AM", "Peak 71%
+/// in its comment, so the hand-back can list it (M1-13 plan §9: "of 12 cores", "Peak 71% at 9:14 AM", "Peak 71%
 /// yesterday at 9:14 AM").
 enum CPUDetailText {
     /// The second line of the big number: "of 12 cores", "of 1 core". Proposed for the copy guide (B17; the plan's

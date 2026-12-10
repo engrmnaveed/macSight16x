@@ -124,8 +124,7 @@ struct CPUDetailHistoryView: View {
                             .fixedSize()
                             .frameProbe("history.time.\(index)")
                             // A frame of no width puts the text where its alignment says: starting at the point,
-                            // centered
-                            // on it, or ending at it.
+                            // centered on it, or ending at it.
                             .frame(width: 0, alignment: alignment(of: index, in: model.history.axis.count))
                             .offset(x: CGFloat(label.position) * proxy.size.width)
                     }
