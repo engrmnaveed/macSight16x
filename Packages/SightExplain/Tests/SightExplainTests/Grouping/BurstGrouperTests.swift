@@ -191,6 +191,7 @@ extension BurstGrouperTests {
             flow(3, .stop, .lockdown), flow(4, .stop, .never), flow(5, .stop, .lockdown),
             flow(6, .hold, .scored, first), flow(7, .hold, .scored, second), flow(8, .hold, .scored, first),
         ])
+        try #require(bursts.count == 5, "\(outline(bursts))")
         #expect(bursts.map(\.line.kind) == ["flowing", "stopped (10)", "stopped (9)", "held", "held"])
         #expect(bursts.map(\.connections) == [3, 2, 1, 2, 1])
         #expect(bursts[3].line == .held(Burst.Hold(
@@ -278,6 +279,7 @@ extension BurstGrouperTests {
                 hold: second
             )),
         ])
+        try #require(bursts.count == 4, "\(outline(bursts))")
         #expect(bursts.map(\.line.kind) == ["flowing", "stopped (1)", "held", "held"])
         // The flowing line and the first hold's line keep their identity with no connection left in them.
         #expect(bursts.map(\.connections) == [0, 1, 0, 1])
