@@ -39,7 +39,9 @@ struct ProviderCapabilitiesTests {
         }
     }
 
-    @Test(arguments: ["provider", "scope", "coverage", "nameSources", "canEnforce", "needsFromPerson"])
+    @Test(arguments: [
+        "provider", "scope", "unreadableProcesses", "coverage", "nameSources", "canEnforce", "needsFromPerson",
+    ])
     func `capabilities with a field left out do not decode`(field: String) throws {
         var object = try Coding.object(ProviderCapabilities.contentFilter(watchOnly: false))
         #expect(object.removeValue(forKey: field) != nil)
@@ -111,6 +113,25 @@ struct ProviderCapabilitiesTests {
         var connection = Sample.filtered
         connection.source = .sampling
         #expect(sampling.contradictions(in: connection) == [.hostName, .bytes, .startAndEnd])
+    }
+
+    // MARK: - Processes that could not be read
+
+    @Test func `a running provider says how many processes in its scope it could not read`() throws {
+        var running = ProviderCapabilities.sampling
+        running.unreadableProcesses = 2
+        #expect(running != .sampling)
+        #expect(running.scope == .sameUser)
+        #expect(try Coding.throughJSON(running) == running)
+        #expect(try Coding.throughPropertyList(running) == running)
+        #expect(try Coding.object(running)["unreadableProcesses"] as? Int == 2)
+    }
+
+    @Test func `a count of processes not read leaves every record as honest as before`() {
+        var running = ProviderCapabilities.sampling
+        running.unreadableProcesses = 3
+        #expect(running.contradictions(in: Sample.sampled).isEmpty)
+        #expect(running.contradictions(in: Sample.sampledEnded).isEmpty)
     }
 
     // MARK: - Attention
