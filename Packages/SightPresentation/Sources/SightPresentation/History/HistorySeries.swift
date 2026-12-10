@@ -72,7 +72,13 @@ public struct HistorySeries: Sendable, Hashable {
         HistoryStep.place(&steps)
         // Before the first bucket that holds a record there is nothing to draw: the record begins there.
         let points = steps.drop { !$0.isRecorded && $0.span.duration > 0 }.compactMap(\.point)
-        let holds = points.last.map { $0.time == tail.series.current(at: now)?.time } ?? false
+        // The newest point is held only when it is the sampler's newest reading: its time, and its value when it has
+        // one (ruling E2).
+        let current = tail.series.current(at: now)
+        let read = Self.value(of: current, unit: unit)
+        let holds = points.last.map { last in
+            last.time == current?.time && (read == nil || Self.value(of: last, unit: unit) == read)
+        } ?? false
         series = VitalSeries(readInterval: holds ? tail.series.readInterval : nil, points: points, gaps: gaps)
         note = Self.note(steps.filter { !$0.isBefore(window) }, range: range, now: now, stored: stored, tail: tail)
     }

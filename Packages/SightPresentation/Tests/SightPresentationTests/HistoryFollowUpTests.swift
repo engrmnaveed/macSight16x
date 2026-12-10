@@ -44,6 +44,26 @@ struct HistoryFollowUpTests {
         #expect(Fix.words(history, now: 840).spoken == "No readings since 10:06\u{202F}AM.")
     }
 
+    // MARK: E2: the value held to now is the newest reading's
+
+    /// The minute in progress holds readings of 0.2, 0.2, 0.4 and 0.8: a mean of 0.4, as is the quarter hour's. The
+    /// bucket's mean is drawn, and the line is held to now at the newest reading's 0.8, never at the mean.
+    @Test(arguments: [ChartRange.last24Hours, .last7Days, .last30Days])
+    func `the value held to now is the newest reading's, not the bucket's mean (E2)`(range: ChartRange) throws {
+        let newest = [Fix.point(120, 0.2), Fix.point(121, 0.2), Fix.point(122, 0.4), Fix.point(123, 0.8)]
+        let tail = Fix.tail(Fix.readings(from: -3000, to: 119, 0.4) + newest)
+        let stored = Fix.storeOver(range, now: 124, tails: [tail], knownUntil: -3000, through: -3000)
+        let history = Fix.history(range, now: 124, stored: stored, tail: tail)
+        let mean = Fix.points(history).first { $0.seconds == 123 }?.value
+        #expect(mean.map { abs($0 - 0.4) < 1e-12 } == true, "the bucket's mean is drawn")
+        #expect(Fix.points(history).last == Point(123, 0.8))
+        #expect(history.series.readInterval == 1)
+        let metric = VitalMetric(unit: .fraction, availability: .available, series: history.series)
+        let held = try #require(metric.lines(in: range.window(endingAt: Fix.at(124))).last?.last)
+        #expect(held.time == Fix.at(124))
+        #expect(held.value == 0.8)
+    }
+
     // MARK: E3: no point before the first reading, nor inside a break
 
     /// Launched at 10:12, no store, seen at 7 d: the quarter hour's midpoint, 10:07:30, is before the first reading,

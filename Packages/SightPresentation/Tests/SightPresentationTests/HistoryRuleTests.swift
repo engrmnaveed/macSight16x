@@ -75,11 +75,12 @@ struct HistoryRuleTests {
     }
 
     /// M24: a quarter hour's value is the mean of its minutes' means, as the store's is, not of its readings, and not
-    /// one minute's.
+    /// one minute's. The newest reading, 0.8, follows it as a point of its own (ruling E2).
     @Test func `a quarter hour is the mean of its minutes' means`() throws {
         let tail = Fix.tail(Fix.readings(from: 0, to: 59, 0.2) + [Fix.point(60, 0.8)])
         let history = Fix.history(.last7Days, now: 61, stored: .unavailable, tail: tail)
-        let point = try #require(Fix.points(history).last)
+        #expect(Fix.points(history).last == Point(60, 0.8))
+        let point = try #require(Fix.points(history).first { $0.seconds == 60 })
         #expect(point.seconds == 60)
         #expect(abs((point.value ?? 0) - 0.5) < 1e-12)
     }

@@ -49,6 +49,8 @@ extension HistorySeries {
 
     /// The sampler's tail in buckets from a bucket boundary to now, then what keeps the newest bucket from being held
     /// to now, in every case (ruling C1): a newest reading that gave nothing or cannot be right, and a gap still open.
+    /// When the newest reading is held instead, it follows its bucket as a point of its own (ruling E2), so the value
+    /// held to now is the reading's, never the bucket's mean; a bucket whose mean is that value is the point itself.
     static func bucketSteps(
         of tail: HistoryTail,
         unit: VitalUnit,
@@ -57,14 +59,28 @@ extension HistorySeries {
         now: Date
     ) -> (steps: [HistoryStep], gaps: [ObservationGap]) {
         var steps = TailBuckets.steps(of: tail, unit: unit, from: start, resolution: resolution, now: now)
-        let placed = steps.last { $0.point != nil }?.point?.time
-        if let current = tail.series.current(at: now), HistoryStep.reading(current, unit: unit).kind == .unknown,
-           placed.map({ current.time > $0 }) ?? true
-        {
-            steps.append(.unknown(.notReported, at: current.time, span: DateInterval(start: current.time, duration: 0)))
+        let newest = steps.last { $0.point != nil }
+        let open = tail.series.openGap(at: now)
+        if let current = tail.series.current(at: now) {
+            let reading = HistoryStep.reading(current, unit: unit)
+            if reading.kind == .unknown, newest?.point.map({ current.time > $0.time }) ?? true {
+                steps.append(.unknown(.notReported, at: current.time, span: reading.span))
+            } else if reading.kind == .known, open == nil, tail.series.isRecent(current, at: now),
+                      let newest, newest.kind == .known, newest.point?.time == current.time,
+                      let value = Self.value(of: reading.point, unit: unit),
+                      Self.value(of: newest.point, unit: unit) != value
+            {
+                steps.append(.known(value, at: current.time, span: reading.span))
+            }
         }
-        guard let open = tail.series.openGap(at: now) else { return (steps, []) }
+        guard let open else { return (steps, []) }
         steps.append(.missing(DateInterval(start: open.from, end: max(open.from, min(open.to, now)))))
         return (steps, [open])
+    }
+
+    /// A point's value as a chart draws it in a unit, or `nil` when it has none.
+    static func value(of point: VitalPoint?, unit: VitalUnit) -> Double? {
+        guard case let .known(value)? = point?.reading else { return nil }
+        return unit.value(of: value)
     }
 }
