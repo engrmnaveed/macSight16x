@@ -66,13 +66,20 @@ enum AppleAnchorCheck {
         return .success(guest)
     }
 
-    /// The one validity check, against the fixed requirement.
-    static func validity(of guest: SecCode) -> Result<Validity, Failure> {
+    /// The system's validity check, `SecCodeCheckValidity`, as a value, so that a test can see what it is given. Its
+    /// requirement is not optional: the check is never made against no requirement, which every valid signature
+    /// passes.
+    typealias ValidityCall = (SecCode, SecCSFlags, SecRequirement) -> OSStatus
+
+    /// The one validity check, against the fixed requirement, with no network work.
+    static func validity(
+        of guest: SecCode,
+        checkValidity: ValidityCall = SecCodeCheckValidity
+    ) -> Result<Validity, Failure> {
         var requirement: SecRequirement?
         let made = SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement)
         guard made == errSecSuccess, let requirement else { return .failure(.notChecked(made)) }
-        let status = SecCodeCheckValidity(guest, [.noNetworkAccess], requirement)
-        return validity(status: status)
+        return validity(status: checkValidity(guest, [.noNetworkAccess], requirement))
     }
 
     /// What a status of the validity check says.
