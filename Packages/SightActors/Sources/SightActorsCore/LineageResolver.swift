@@ -23,8 +23,9 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
         self.recognizer = recognizer
     }
 
-    /// Who is behind a process. Sessions found on the way are remembered for every process on the walk,
-    /// unless the walk was cut short with nothing remembered at its top.
+    /// Who is behind a process. Sessions found on the way are remembered for every process on the walk. A walk
+    /// cut short remembers them only below the highest process on it with a remembered session, and nothing if
+    /// it met none.
     public func resolve(
         _ key: ProcessKey,
         in table: some ProcessTable,
@@ -150,8 +151,9 @@ extension LineageResolver {
                 return walk
             }
             guard walk.links < linkLimit else {
-                // Cut short. Only a session remembered for the topmost process reached anchors what lies below.
-                walk.end = memory.session(of: current.key) == nil ? .depthLimit : .depthLimitAnchored
+                // Cut short. A session remembered for any process on the walk anchors what lies below it.
+                walk.anchor = walk.highestRemembered(in: memory)
+                walk.end = walk.anchor == nil ? .depthLimit : .depthLimitAnchored
                 return walk
             }
             if let next = table.record(parent) {
@@ -171,13 +173,15 @@ extension LineageResolver {
     /// Decides each process's session from the top of the walk down and returns the session of the process the
     /// walk started from.
     ///
-    /// Each session found is remembered for its process, unless the walk was cut short with nothing remembered
-    /// at its top. Such a walk reads the memory but writes nothing, so a wrong answer from it cannot stick.
+    /// Each session found is remembered for its process. A walk cut short starts from the highest process on it
+    /// with a remembered session, whose entry stands for everything above it, so what it writes rests on that
+    /// entry. A walk cut short that met no remembered process writes nothing, so a wrong answer from it cannot
+    /// stick.
     func settle(_ walk: Walk, memory: inout AttributionMemory) -> FoundSession? {
         let writes = walk.end != .depthLimit
         var above = walk.seed
             .map { FoundSession(root: $0, link: .remembered, chain: memory.chain(of: $0) ?? .notKnown) }
-        var index = walk.count - 1
+        var index = walk.anchor ?? walk.count - 1
         while index >= 0 {
             let key = walk.keys[index]
             let kept = memory.recall(key)
@@ -204,8 +208,7 @@ extension LineageResolver {
     /// memory may have lost sessions, a chain built afresh lists what is left and says it may be incomplete.
     /// Any other process keeps what was remembered for it, or joins its parent's session. So only a process's
     /// own `exec` into another agent moves it into a new session, and that session still carries the one it
-    /// left. In a cut walk that is not anchored, a session taken from what was remembered for a process reaches
-    /// it through the memory, since only the memory saw past the cut.
+    /// left.
     static func decide(
         _ place: Place,
         above: FoundSession?,
@@ -216,11 +219,7 @@ extension LineageResolver {
         let kept = place.kept
         let reachedLaunchd = walkEnd == .launchd
         func keeping(_ kept: SessionRoot, _ link: AttributionLink) -> FoundSession {
-            FoundSession(
-                root: kept,
-                link: walkEnd == .depthLimit ? .remembered : link,
-                chain: memory.chain(of: kept) ?? .notKnown
-            )
+            FoundSession(root: kept, link: link, chain: memory.chain(of: kept) ?? .notKnown)
         }
 
         if let match = place.match {

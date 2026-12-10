@@ -57,7 +57,7 @@ public struct Attribution: Sendable, Codable, Hashable {
 
     /// Why the answer is `incomplete`, or `nil` if it is not.
     ///
-    /// A session is incomplete when it was found by a walk cut short with nothing remembered at its top, and
+    /// A session is incomplete when it was found by a walk cut short that met no remembered process, and so
     /// does not rest on a remembered link: an ancestor past the cut might have put it in another session.
     /// What lies above a session's root otherwise does not weaken it. An app or a program is incomplete when
     /// the walk stopped before `launchd`, since a missing ancestor might have been an agent. macOS is also

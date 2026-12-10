@@ -158,6 +158,8 @@ struct AttributionTests {
         )
 
         #expect(attribution.strength == strength)
+        // Only an incomplete answer gives a reason, so a remembered one never says it is incomplete.
+        #expect(attribution.whyIncomplete == (strength == .incomplete ? .walkStopped(end) : nil))
     }
 
     @Test func `an app or program reached by a whole chain is observed whatever its responsibility`() {
