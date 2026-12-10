@@ -101,6 +101,16 @@ struct HostNameFormsTests {
         #expect(throws: refusal, "\(what)") { try HostName(typed: typed) }
     }
 
+    /// Folding changes capitals and nothing else. A fold that set the same bit on every byte would turn a carriage
+    /// return into a hyphen and the byte after it into a dot, and the bytes from 0x10 into digits: typed text with
+    /// one of those bytes is refused as it stands, never read as another name.
+    @Test(arguments: [UInt8(0x0D), 0x0E] + Array(UInt8(0x10) ... 0x19))
+    func `typed text with a control byte is refused, never folded into a name`(_ byte: UInt8) {
+        let typed = "a" + String(UnicodeScalar(byte)) + "b.example"
+        #expect(throws: HostNameRefusal.byteNotAllowed) { try HostName(typed: typed) }
+        #expect(HostName(ObservedString(typed)) == nil)
+    }
+
     @Test func `every written name is an observed name, in the same bytes`() throws {
         for text in ["code.example", "a.b", "xn--cde-mkc.example", "1password.example", Self.longest] {
             #expect(try HostName(ObservedString(text)) == HostName(written: text))
