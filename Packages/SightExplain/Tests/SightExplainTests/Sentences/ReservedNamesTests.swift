@@ -11,8 +11,8 @@ struct ReservedNamesTests {
     static let marked: [String] = [
         // The product, by both its names.
         SightProduct.name, SightProduct.shortName, "16X SIGHT", "16x-Sight", "sight",
-        // macOS, however it is spaced or cased.
-        "macOS", "MacOS", "mac os", "MAC-OS", "ｍａｃＯＳ",
+        // macOS, however it is spaced or cased, and in compatibility forms: full-width, circled.
+        "macOS", "MacOS", "mac os", "MAC-OS", "ｍａｃＯＳ", "\u{24C2}acOS",
         // The timeline's leads and the status sentences that start like one.
         "Stopped:", "Stopped", "New:", "Held:", "Busy:",
         "Held: Claude Code tried to send 1.2 MB to files.drop.example. Waiting for you.",
@@ -37,7 +37,17 @@ struct ReservedNamesTests {
     static let unmarked: [String] = [
         "acme-api", "Sightseeing", "Newsboat", "Example", "Agent Example", "Codex", "node",
         "Stopwatch", "Mac", "OS",
+        // Digits are part of a word: "16x" is not "x".
+        "x Sight",
     ]
+
+    @Test func `a name cut to nothing readable is not marked, whatever its letters read as`() {
+        // "Sight", with a stack of marks on its first letter: the stack ends the name before anything is kept.
+        let name = Names
+            .observed("S" + String(repeating: "\u{301}", count: SentenceName.maximumScalarsPerCharacter) + "ight")
+        #expect(!name.isReadable)
+        #expect(!name.readsAsAnother)
+    }
 
     @Test(arguments: unmarked)
     func `a name that only shares letters or a word with a reserved one is not marked`(_ text: String) {
