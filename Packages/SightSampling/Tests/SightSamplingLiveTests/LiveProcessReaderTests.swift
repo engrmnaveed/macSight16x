@@ -166,6 +166,17 @@ struct LiveProcessReaderTests {
         expectQuietly(launchd != nil && Self.facts(pid)?.parent == launchd, "the reader names pid 1 as its parent")
     }
 
+    @Test func `no process on a pid reads gone from every call, sysctl's empty answer among them`() {
+        // No process holds this pid: the kernel's pids stay below 100,000 (`PID_MAX`). sysctl answers such a pid with
+        // success and nothing written.
+        let none = Int32.max
+        let calls = LiveProcessCalls()
+        expectQuietly(calls.kernelRecord(of: none) == .failure(.gone), "sysctl's empty answer is gone, not refused")
+        expectQuietly(calls.record(of: none) == .failure(.gone), "the first record says gone")
+        expectQuietly(calls.recheck(of: none) == .failure(.gone), "the second record says gone")
+        expectQuietly(Self.reader.readProcess(none).facts == .failure(.gone), "the reader says gone")
+    }
+
     @Test(.enabled(if: geteuid() != 0))
     func `a read the system refuses reads as refused`() {
         // pid 1 runs as root: an ordinary account may not read its working folder (EPERM).

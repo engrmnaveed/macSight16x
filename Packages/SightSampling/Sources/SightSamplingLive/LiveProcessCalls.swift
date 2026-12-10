@@ -21,23 +21,46 @@ struct LiveProcessCalls: ProcessCalls {
     /// The most bytes `proc_pidpath` writes (`PROC_PIDPATHINFO_MAXSIZE` in `<libproc.h>`).
     static let pathCapacity = 4 * Int(MAXPATHLEN)
 
+    func readerPID() -> Int32 {
+        getpid()
+    }
+
     /// The list is read into room for the system's limit on processes (`KERN_MAXPROC`), so it cannot be cut while
-    /// that limit holds. If the limit cannot be read, the room is what the list took a moment before, and a list
-    /// that fills it is read once more with twice the room; one that fills that too is given as cut.
+    /// that limit holds.
     func processIDs() -> Result<PIDList, ReadFailure> {
-        errno = 0
-        let estimate = proc_listpids(UInt32(PROC_ALL_PIDS), 0, nil, 0)
-        guard estimate >= 0 else { return .failure(Self.failure(errno)) }
-        var capacity = max(Self.maximumProcesses() ?? 0, Int(estimate) / MemoryLayout<Int32>.stride) + Self.headroom
+        Self.listing(limit: Self.maximumProcesses()) { buffer in
+            errno = 0
+            // The call writes into `buffer`, at most its byte count, and returns how many bytes it wrote; given no
+            // buffer, it returns about how many it would.
+            let bytes = proc_listpids(UInt32(PROC_ALL_PIDS), 0, buffer.baseAddress, Int32(clamping: buffer.count))
+            return bytes >= 0 ? .success(Int(bytes)) : .failure(Self.failure(errno))
+        }
+    }
+
+    /// The list, from `list`, a call that writes pids into the bytes it is given and says how many bytes it wrote.
+    /// The room is the system's limit on processes or what the list took a moment before (`list` given no bytes),
+    /// whichever is more, and `headroom` more. A list that fills its room is read once more with twice the room, and
+    /// one that fills that too is given as cut: a list that fills its room is never whole.
+    static func listing(
+        limit: Int?,
+        list: (UnsafeMutableRawBufferPointer) -> Result<Int, ReadFailure>
+    ) -> Result<PIDList, ReadFailure> {
+        let stride = MemoryLayout<Int32>.stride
+        let estimate: Int
+        switch list(UnsafeMutableRawBufferPointer(start: nil, count: 0)) {
+        case let .success(bytes): estimate = bytes
+        case let .failure(failure): return .failure(failure)
+        }
+        var capacity = max(limit ?? 0, estimate / stride) + headroom
         for attempt in 0 ..< 2 {
             var pids = [Int32](repeating: 0, count: capacity)
-            errno = 0
-            // The call writes into the array's own storage, at most the byte count passed with it.
-            let bytes = pids.withUnsafeMutableBytes { buffer in
-                proc_listpids(UInt32(PROC_ALL_PIDS), 0, buffer.baseAddress, Int32(clamping: buffer.count))
+            let bytes: Int
+            // The call writes into the array's own storage, at most its byte count.
+            switch pids.withUnsafeMutableBytes({ list($0) }) {
+            case let .success(written): bytes = written
+            case let .failure(failure): return .failure(failure)
             }
-            guard bytes >= 0 else { return .failure(Self.failure(errno)) }
-            let count = min(Int(bytes) / MemoryLayout<Int32>.stride, capacity)
+            let count = min(max(bytes, 0) / stride, capacity)
             if count < capacity || attempt == 1 {
                 return .success(PIDList(pids: Array(pids.prefix(count)), isComplete: count < capacity))
             }

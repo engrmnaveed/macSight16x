@@ -11,6 +11,8 @@ import Synchronization
 /// value is made up.
 final class ScriptedProcessCalls: ProcessCalls {
     struct Script {
+        /// The process making the calls. Every made-up list here holds pid 1, so it stands in.
+        var readerPID: Int32 = 1
         var pids: Result<PIDList, ReadFailure> = .success(PIDList(pids: [], isComplete: true))
         var records: [Int32: [Result<KernelProcessRecord, ReadFailure>]] = [:]
         var rechecksWithoutStart: Set<Int32> = []
@@ -60,6 +62,10 @@ final class ScriptedProcessCalls: ProcessCalls {
     /// Changes the script from now on: for a process that changes between two looks.
     func change(_ edit: (inout Script) -> Void) {
         state.withLock { edit(&$0.script) }
+    }
+
+    func readerPID() -> Int32 {
+        state.withLock { $0.script.readerPID }
     }
 
     func processIDs() -> Result<PIDList, ReadFailure> {

@@ -50,6 +50,20 @@ struct ProcessReadTests {
         #expect(Self.read(script).0.list() == .failure(.refused))
     }
 
+    @Test func `an empty list, or one without the reader's own process, is a failed read and never whole`() {
+        // Read as whole, such a list would end every process the stream holds.
+        var script = Kernel.script(Self.tool)
+        script.readerPID = Self.tool.pid
+        for complete in [true, false] {
+            script.pids = .success(PIDList(pids: [], isComplete: complete))
+            #expect(Self.read(script).0.list() == .failure(.notSupported))
+            script.pids = .success(PIDList(pids: [1, 77], isComplete: complete))
+            #expect(Self.read(script).0.list() == .failure(.notSupported))
+        }
+        script.pids = .success(PIDList(pids: [1, Self.tool.pid], isComplete: true))
+        #expect((try? Self.read(script).0.list().get())?.processes.count == 2)
+    }
+
     // MARK: - Gone only when the process has exited
 
     @Test func `no process on the pid reads gone`() {

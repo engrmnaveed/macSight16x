@@ -211,6 +211,10 @@ final class CountingCalls: ProcessCalls {
         return value
     }
 
+    func readerPID() -> Int32 {
+        calls.readerPID()
+    }
+
     func processIDs() -> Result<PIDList, ReadFailure> {
         timed("list of pids") { calls.processIDs() }
     }

@@ -8,6 +8,9 @@ import SightCore
 /// pure (`ProcessRead`), so they are tested on scripted calls. Nothing here reads a process's arguments or
 /// environment.
 package protocol ProcessCalls: Sendable {
+    /// The pid of the process making the calls: a list that does not hold it is not a list of what runs.
+    func readerPID() -> Int32
+
     /// Every pid the system lists now, and whether the list holds them all.
     func processIDs() -> Result<PIDList, ReadFailure>
 
