@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightCore
-
 /// Reads a block's option list: a code and a length of two bytes each, then the value padded to four bytes, until
 /// the end-of-options marker or the end of the block.
 enum OptionList {
@@ -43,34 +41,10 @@ enum OptionList {
         }
     }
 
-    /// The text of a string option: UTF-8 up to the first zero byte, which the specification says ends a string.
-    ///
-    /// Bytes that are not UTF-8 become replacement characters. Decoding stops once the text is longer than
-    /// `ObservedString.byteLimit`, which then cuts it and marks it, so a long option costs no more than a short one.
-    static func text(_ value: BlockCursor) -> ObservedString {
-        var scalars = String.UnicodeScalarView()
-        var size = 0
-        var decoder = UTF8()
-        var bytes = value.rest.makeIterator()
-        decoding: while size <= ObservedString.byteLimit {
-            switch decoder.decode(&bytes) {
-            case let .scalarValue(scalar):
-                // A zero byte is only ever U+0000 in UTF-8: the string ends there.
-                guard scalar.value != 0 else { break decoding }
-                scalars.append(scalar)
-                size += UTF8.width(scalar)
-            case .error:
-                scalars.append(Self.replacement)
-                size += UTF8.width(Self.replacement)
-            case .emptyInput:
-                break decoding
-            }
-        }
-        return ObservedString(String(scalars))
+    /// A text option's value, kept as its bytes: the text is made from them when asked for (`PcapngText`).
+    static func text(_ value: BlockCursor) -> PcapngText {
+        PcapngText(bytes: PcapngBytes(Array(value.rest)))
     }
-
-    /// What stands in for bytes that are not UTF-8.
-    private static let replacement: Unicode.Scalar = "\u{FFFD}"
 
     /// The value's bytes, which must be exactly `count` long.
     static func exactly(_ count: Int, _ value: BlockCursor) throws(PcapngReadError) -> ArraySlice<UInt8> {
@@ -110,7 +84,7 @@ enum OptionList {
             try common.custom.append(custom(code: code, &value))
         default:
             if try !field(code, &value) {
-                common.others.append(PcapngOption(code: code, value: Array(value.rest)))
+                common.others.append(PcapngOption(code: code, value: PcapngBytes(Array(value.rest))))
             }
         }
     }
@@ -124,7 +98,8 @@ enum OptionList {
         return PcapngCustomOption(
             enterpriseNumber: enterprise,
             isCopyable: isCopyable,
-            value: isText ? .text(text(value)) : .binary(Array(value.rest))
+            value: isText ? .text(text(value)) : .binary(PcapngBytes(Array(value.rest))),
+            fromFile: true
         )
     }
 }

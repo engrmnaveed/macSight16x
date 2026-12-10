@@ -43,16 +43,15 @@ public struct PcapngTimestampResolution: RawRepresentable, Sendable, Hashable, C
     /// How long `units` of this resolution last, cut to whole attoseconds. It never traps, whatever the count.
     public func duration(of units: UInt64) -> Duration {
         let count = UInt128(units)
-        let attoseconds: UInt128
-        if isBinary {
+        let attoseconds: UInt128 = if isBinary {
             // Below 2^64 times 10^18, which is below 2^124, so the product fits.
-            attoseconds = (count * Self.attosecondsPerSecond) >> UInt128(exponent)
+            (count * Self.attosecondsPerSecond) >> UInt128(exponent)
         } else if exponent <= 18 {
-            attoseconds = count * Self.powerOfTen(18 - Int(exponent))
+            count * Self.powerOfTen(18 - Int(exponent))
         } else {
-            // A count below 2^64 is below 10^20: dividing by 10^20 or more leaves nothing.
-            let divisor = Int(exponent) - 18
-            attoseconds = divisor < 20 ? count / Self.powerOfTen(divisor) : 0
+            // `powerOfTen` stops at 10^38, which is still larger than any count: below 2^64, a count is below 10^20,
+            // so dividing by 10^20 or more leaves nothing, as it should.
+            count / Self.powerOfTen(Int(exponent) - 18)
         }
         return Duration(attoseconds: Int128(attoseconds))
     }

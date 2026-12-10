@@ -33,18 +33,23 @@ struct SeededGenerator: RandomNumberGenerator {
 enum Fixture {
     static let documentationEnterprise: UInt32 = 32473
 
+    /// Text for a new file. Fixtures hold no zero character and nothing over the limit.
+    static func text(_ string: String) -> PcapngText {
+        try! PcapngText(ObservedString(string))
+    }
+
     static func section(_ order: PcapngByteOrder) -> PcapngSection {
         PcapngSection(
             byteOrder: order,
-            hardware: ObservedString("Example Hardware 1"),
-            operatingSystem: ObservedString("Example OS 1.0"),
-            application: ObservedString("Sight test fixture"),
-            comments: [ObservedString("first comment"), ObservedString("second, with ünïcödé \u{1F600}")],
+            hardware: text("Example Hardware 1"),
+            operatingSystem: text("Example OS 1.0"),
+            application: text("Sight test fixture"),
+            comments: [text("first comment"), text("second, with ünïcödé \u{1F600}")],
             custom: [
                 PcapngCustomOption(
                     enterpriseNumber: documentationEnterprise,
                     isCopyable: true,
-                    value: .text(ObservedString("custom text"))
+                    value: .text(text("custom text"))
                 ),
                 PcapngCustomOption(
                     enterpriseNumber: documentationEnterprise,
@@ -60,8 +65,8 @@ enum Fixture {
         PcapngInterface(
             linkType: .ethernet,
             snapLength: 65535,
-            name: ObservedString("example0"),
-            interfaceDescription: ObservedString("An example interface"),
+            name: text("example0"),
+            interfaceDescription: text("An example interface"),
             ipv4Addresses: [
                 PcapngInterface.IPv4Address(address: .ipv4(192, 0, 2, 10), netmask: .ipv4(255, 255, 255, 0)),
                 PcapngInterface.IPv4Address(address: .ipv4(198, 51, 100, 7), netmask: .ipv4(255, 255, 255, 128)),
@@ -72,14 +77,14 @@ enum Fixture {
             macAddress: [0x00, 0x00, 0x5E, 0x00, 0x53, 0x01],
             euiAddress: [0x00, 0x00, 0x5E, 0xEF, 0x10, 0x00, 0x00, 0x01],
             timestampResolution: resolution,
-            operatingSystem: ObservedString("Example OS 1.0"),
+            operatingSystem: text("Example OS 1.0"),
             frameCheckLength: 4,
             timestampOffset: -3600,
-            hardware: ObservedString("Example NIC"),
+            hardware: text("Example NIC"),
             transmitSpeed: 1_000_000_000,
             receiveSpeed: 100_000_000,
-            timeZoneName: ObservedString("Etc/UTC"),
-            comments: [ObservedString("interface comment")],
+            timeZoneName: text("Etc/UTC"),
+            comments: [text("interface comment")],
             custom: [PcapngCustomOption(
                 enterpriseNumber: documentationEnterprise,
                 isCopyable: true,
@@ -87,7 +92,7 @@ enum Fixture {
             )],
             others: [
                 PcapngOption(code: OptionCode.Interface.timeZone, value: [0, 0, 0, 0]),
-                PcapngOption(code: OptionCode.Interface.filter, value: [0] + Array("udp".utf8)),
+                PcapngOption(code: OptionCode.Interface.filter, value: PcapngBytes([0] + Array("udp".utf8))),
                 PcapngOption(code: 0xFFFF, value: []),
             ]
         )
@@ -102,7 +107,7 @@ enum Fixture {
             interfaceID: interfaceID,
             timestamp: timestamp,
             originalLength: UInt32(data.count) + 100,
-            data: data,
+            data: PcapngBytes(data),
             flags: PcapngPacketFlags(rawValue: 0x0100_0006 | 0x2),
             hashes: [
                 PcapngPacket.Hash(algorithm: 2, value: [1, 2, 3, 4]),
@@ -116,11 +121,11 @@ enum Fixture {
                 PcapngPacket.ProcessThread(processID: 4242, threadID: 0),
                 PcapngPacket.ProcessThread(processID: 1234, threadID: 77),
             ],
-            comments: [ObservedString("packet comment")],
+            comments: [text("packet comment")],
             custom: [PcapngCustomOption(
                 enterpriseNumber: documentationEnterprise,
                 isCopyable: false,
-                value: .text(ObservedString("x"))
+                value: .text(text("x"))
             )],
             others: [PcapngOption(code: 0x8002, value: [1])]
         )
@@ -128,11 +133,16 @@ enum Fixture {
 
     /// A packet with no options, the way most packets are written.
     static func plainPacket(interfaceID: UInt32 = 0, data: [UInt8], timestamp: UInt64) -> PcapngPacket {
-        PcapngPacket(interfaceID: interfaceID, timestamp: timestamp, originalLength: UInt32(data.count), data: data)
+        PcapngPacket(
+            interfaceID: interfaceID,
+            timestamp: timestamp,
+            originalLength: UInt32(data.count),
+            data: PcapngBytes(data)
+        )
     }
 
     /// One section of every kind of block: an interface with every option, one with none, packets on both with
-    /// every option and with none, of every data length modulo four, and a custom block.
+    /// every option and with none, of every data length modulo four, and a custom block of each kind.
     static func blocks(_ order: PcapngByteOrder) -> [PcapngBlock] {
         [
             .section(section(order)),
@@ -141,18 +151,72 @@ enum Fixture {
             .packet(packet()),
             .packet(plainPacket(interfaceID: 1, data: [0x45], timestamp: 1)),
             .packet(plainPacket(interfaceID: 0, data: [], timestamp: 0)),
-            .other(PcapngOtherBlock(blockType: 0x0000_0BAD, body: [0, 0, 0x7E, 0xD9, 1, 2, 3, 4])),
+            .other(PcapngOtherBlock(blockType: BlockType.customCopyable, body: [0, 0, 0x7E, 0xD9, 1, 2, 3, 4])),
             .packet(plainPacket(interfaceID: 1, data: [1, 2], timestamp: UInt64.max)),
+            .other(PcapngOtherBlock(blockType: BlockType.customNotCopyable, body: [0, 0, 0x7E, 0xD9])),
             .packet(plainPacket(interfaceID: 1, data: [1, 2, 3], timestamp: 1 << 32)),
             .packet(plainPacket(interfaceID: 0, data: [1, 2, 3, 4], timestamp: 5)),
         ]
     }
 
-    /// The blocks of `blocks(_:)` as the reader returns them when it was not asked to keep custom blocks.
-    static func skipped(_ blocks: [PcapngBlock]) -> [PcapngBlock] {
+    /// The types of other block the tests ask the reader to keep.
+    static let keptTypes: Set<UInt32> = [BlockType.customCopyable, BlockType.customNotCopyable]
+
+    /// Written blocks as the reader returns them: custom values that say not to copy them are marked to be left out
+    /// of rewrites, and other blocks of types not in `kept` are skipped.
+    static func asRead(_ blocks: [PcapngBlock], keeping kept: Set<UInt32> = keptTypes) -> [PcapngBlock] {
         blocks.map { block in
-            guard case let .other(other) = block, case let .kept(body) = other.content else { return block }
-            return .other(PcapngOtherBlock(blockType: other.blockType, content: .skipped(bodyLength: body.count)))
+            switch block {
+            case var .section(section):
+                section.custom = section.custom.map(asRead)
+                return .section(section)
+            case var .interface(interface):
+                interface.custom = interface.custom.map(asRead)
+                return .interface(interface)
+            case var .packet(packet):
+                packet.custom = packet.custom.map(asRead)
+                return .packet(packet)
+            case let .other(other):
+                guard case let .kept(body) = other.content else { return block }
+                guard kept.contains(other.blockType) else {
+                    return .other(PcapngOtherBlock(
+                        blockType: other.blockType,
+                        content: .skipped(bodyLength: body.count)
+                    ))
+                }
+                return .other(PcapngOtherBlock(blockType: other.blockType, content: other.content, fromFile: true))
+            }
+        }
+    }
+
+    /// A custom option as the reader returns it.
+    static func asRead(_ option: PcapngCustomOption) -> PcapngCustomOption {
+        PcapngCustomOption(
+            enterpriseNumber: option.enterpriseNumber,
+            isCopyable: option.isCopyable,
+            value: option.value,
+            fromFile: true
+        )
+    }
+
+    /// Blocks as a rewrite leaves them: without what was read from a file and says not to copy it, and without the
+    /// skipped blocks, which have no body to write.
+    static func rewritable(_ blocks: [PcapngBlock]) -> [PcapngBlock] {
+        blocks.compactMap { block in
+            switch block {
+            case var .section(section):
+                section.custom.removeAll(where: \.isLeftOutOfRewrites)
+                return .section(section)
+            case var .interface(interface):
+                interface.custom.removeAll(where: \.isLeftOutOfRewrites)
+                return .interface(interface)
+            case var .packet(packet):
+                packet.custom.removeAll(where: \.isLeftOutOfRewrites)
+                return .packet(packet)
+            case let .other(other):
+                guard case .kept = other.content, !other.isLeftOutOfRewrites else { return nil }
+                return block
+            }
         }
     }
 }
@@ -162,6 +226,7 @@ struct ReadOutcome: Equatable {
     var blocks: [PcapngBlock] = []
     var error: PcapngReadError?
     var offset = 0
+    var report = PcapngReadReport()
 }
 
 /// Reads every block of `bytes`, stopping at the first error. Never more than `limit` blocks, so that a reader that
@@ -177,6 +242,7 @@ func readAll(_ bytes: [UInt8], keeping types: Set<UInt32> = [], limit: Int = 100
         outcome.error = error
     }
     outcome.offset = reader.offset
+    outcome.report = reader.report
     return outcome
 }
 

@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightCore
-
 /// A section header block: the start of a section, its byte order and what it says about where it was made.
 ///
 /// Every section the reader returns is version 1.0, which is the only version the writer writes; a 1.2 section is
 /// read as 1.0, as the specification asks. The header's section length is checked by the reader and not kept: the
-/// writer streams and always writes it as not stated. All text is untrusted.
+/// writer streams and always writes it as not stated. Text keeps its bytes as the file holds them (`PcapngText`).
 public struct PcapngSection: Sendable, Hashable, Codable {
     /// The byte order of every number in the section.
     public var byteOrder: PcapngByteOrder
     /// `shb_hardware`: the hardware the section was written on.
-    public var hardware: ObservedString?
+    public var hardware: PcapngText?
     /// `shb_os`: the operating system the section was written on.
-    public var operatingSystem: ObservedString?
+    public var operatingSystem: PcapngText?
     /// `shb_userappl`: the application that wrote the section.
-    public var application: ObservedString?
+    public var application: PcapngText?
     /// `opt_comment`, in the order they appear.
-    public var comments: [ObservedString]
+    public var comments: [PcapngText]
     /// Custom options, in the order they appear.
     public var custom: [PcapngCustomOption]
     /// Options this package does not interpret, in the order they appear.
@@ -26,10 +24,10 @@ public struct PcapngSection: Sendable, Hashable, Codable {
     /// A section header.
     public init(
         byteOrder: PcapngByteOrder,
-        hardware: ObservedString? = nil,
-        operatingSystem: ObservedString? = nil,
-        application: ObservedString? = nil,
-        comments: [ObservedString] = [],
+        hardware: PcapngText? = nil,
+        operatingSystem: PcapngText? = nil,
+        application: PcapngText? = nil,
+        comments: [PcapngText] = [],
         custom: [PcapngCustomOption] = [],
         others: [PcapngOption] = []
     ) {

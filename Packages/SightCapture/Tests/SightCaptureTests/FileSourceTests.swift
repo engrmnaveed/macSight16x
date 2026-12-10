@@ -26,6 +26,7 @@ struct FileSourceTests {
             outcome.error = error
         }
         outcome.offset = reader.offset
+        outcome.report = reader.report
         return outcome
     }
 
@@ -44,7 +45,7 @@ struct FileSourceTests {
             if index == 30 {
                 blocks.append(.other(PcapngOtherBlock(
                     blockType: 0x0000_0BAD,
-                    body: [UInt8](repeating: 9, count: 1_000_000)
+                    body: PcapngBytes([UInt8](repeating: 9, count: 1_000_000))
                 )))
             }
         }
@@ -61,7 +62,7 @@ struct FileSourceTests {
 
             let kept = try Self.readAll(handle, keeping: [0x0000_0BAD])
             #expect(kept.error == nil)
-            #expect(kept.blocks == Self.blocks)
+            #expect(kept.blocks == Fixture.asRead(Self.blocks, keeping: [0x0000_0BAD]))
             #expect(kept.offset == bytes.count)
             let skipped = try Self.readAll(handle)
             #expect(skipped.blocks == SightCaptureTests.readAll(bytes).blocks)
@@ -127,6 +128,67 @@ struct FileSourceTests {
             #expect(buffer == [3, 4, 5])
             #expect(source.remaining == 1)
             #expect(throws: PcapngReadError.truncated) { try source.read(2, appendingTo: &buffer) }
+        }
+    }
+
+    /// A marker that fills a secrets block's body, so that any of it left in memory can be found.
+    static let marker = Array("NOT-A-REAL-KEY:".utf8) + [0xA5]
+
+    static func secrets(_ copies: Int, length: UInt32? = nil) -> [UInt8] {
+        Raw.block(BlockType.decryptionSecrets, Array(repeating: marker, count: copies).flatMap(\.self), length: length)
+    }
+
+    static func holdsMarker(_ storage: [UInt8]) -> Bool {
+        guard storage.count >= marker.count else { return false }
+        return (0 ... storage.count - marker.count).contains { storage[$0 ..< $0 + marker.count].elementsEqual(marker) }
+    }
+
+    /// Reads the file at `url` through and gives the read-ahead buffer as it is at the end, and why reading stopped.
+    static func storageAfterReading(_ url: URL, keeping types: Set<UInt32>) throws -> ([UInt8], PcapngReadError?) {
+        var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url), keepingBodiesOf: types)
+        var error: PcapngReadError?
+        do {
+            while try reader.next() != nil {}
+        } catch let caught {
+            error = caught
+        }
+        return try (#require(reader.readAheadStorage), error)
+    }
+
+    @Test func `a secrets block's bytes are zeroed in the read buffer as soon as its type is read`() throws {
+        // One inside the first read-ahead window, one across its end, and the packets that put it there.
+        let before = Raw.headerAndInterface + Self.secrets(8)
+        let filler = PcapngLimits.readAheadBytes - before.count - 32 - 100
+        let padding = Raw.packet(data: [UInt8](repeating: 0, count: filler - filler % 4))
+        let file = before + padding + Self.secrets(512) + Raw.packet(data: [1]) + Self.secrets(4)
+        let across = before.count + padding.count
+        #expect(across < PcapngLimits.readAheadBytes && across + 12 + 512 * 16 > PcapngLimits.readAheadBytes)
+        try Self.withTemporaryFolder { folder in
+            let url = folder.appending(path: "secrets.pcapng")
+            try Data(file).write(to: url)
+            // Asked to keep secrets, the reader still never keeps them.
+            let (storage, error) = try Self.storageAfterReading(url, keeping: [BlockType.decryptionSecrets])
+            #expect(error == nil)
+            #expect(!Self.holdsMarker(storage))
+            let read = try Self.readAll(FileHandle(forReadingFrom: url), keeping: [BlockType.decryptionSecrets])
+            #expect(read.report.skipped.decryptionSecrets == 3)
+            #expect(!read.blocks.contains(where: Self.isKeptSecrets))
+        }
+    }
+
+    static func isKeptSecrets(_ block: PcapngBlock) -> Bool {
+        guard case let .other(other) = block, case .kept = other.content else { return false }
+        return other.blockType == BlockType.decryptionSecrets
+    }
+
+    @Test func `a secrets block whose length fails its check is zeroed before reading stops`() throws {
+        let file = Raw.headerAndInterface + Self.secrets(8, length: 1 << 20)
+        try Self.withTemporaryFolder { folder in
+            let url = folder.appending(path: "bad-secrets.pcapng")
+            try Data(file).write(to: url)
+            let (storage, error) = try Self.storageAfterReading(url, keeping: [])
+            #expect(error == .lengthPastEnd)
+            #expect(!Self.holdsMarker(storage))
         }
     }
 

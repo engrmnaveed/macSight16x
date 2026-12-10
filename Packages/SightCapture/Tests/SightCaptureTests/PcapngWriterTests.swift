@@ -32,7 +32,7 @@ struct PcapngWriterTests {
                 interfaceID: 0,
                 timestamp: 0x0000_0001_0000_0002,
                 originalLength: 7,
-                data: Array("hello".utf8)
+                data: PcapngBytes(Array("hello".utf8))
             )),
         ]
 
@@ -42,8 +42,8 @@ struct PcapngWriterTests {
     @Test func `options are padded with zeros and end with the marker`() throws {
         let section = PcapngSection(
             byteOrder: .bigEndian,
-            hardware: ObservedString("abcde"),
-            comments: [ObservedString("")]
+            hardware: Fixture.text("abcde"),
+            comments: [Fixture.text("")]
         )
         let bytes = try PcapngWriter.bytes(of: [.section(section)])
         let options = Self.bytes("0002 0005 6162636465 000000 0001 0000 0000 0000")
@@ -112,13 +112,18 @@ struct PcapngWriterTests {
         let blocks: [PcapngBlock] = [
             .section(PcapngSection(byteOrder: .littleEndian)),
             .interface(PcapngInterface(linkType: .raw)),
-            .packet(PcapngPacket(interfaceID: 0, timestamp: 0, originalLength: UInt32(data.count), data: data)),
-            .other(PcapngOtherBlock(blockType: 0x8000_0001, body: body)),
+            .packet(PcapngPacket(
+                interfaceID: 0,
+                timestamp: 0,
+                originalLength: UInt32(data.count),
+                data: PcapngBytes(data)
+            )),
+            .other(PcapngOtherBlock(blockType: 0x8000_0001, body: PcapngBytes(body))),
         ]
         let bytes = try PcapngWriter.bytes(of: blocks)
 
         #expect(bytes.count == 28 + 20 + 2 * PcapngLimits.blockBytes)
-        #expect(readAll(bytes, keeping: [0x8000_0001]).blocks == blocks)
+        #expect(readAll(bytes, keeping: [0x8000_0001]).blocks == Fixture.asRead(blocks, keeping: [0x8000_0001]))
     }
 
     @Test func `the interface table is capped as the reader's is`() throws {
@@ -133,6 +138,42 @@ struct PcapngWriterTests {
             try writer.write(.interface(PcapngInterface(linkType: .raw)), into: &output)
         }
         #expect(readAll(output).error == nil)
+    }
+
+    @Test func `a packet too large to write is refused before any of its bytes is copied`() throws {
+        var writer = PcapngWriter()
+        var output: [UInt8] = []
+        try writer.write(.section(PcapngSection(byteOrder: .littleEndian)), into: &output)
+        try writer.write(.interface(PcapngInterface(linkType: .raw)), into: &output)
+        let written = output
+        let capacity = output.capacity
+        // A small output and a large packet: had a byte been copied, the output would have grown.
+        let data = PcapngBytes([UInt8](repeating: 1, count: 4 * PcapngLimits.blockBytes))
+        let packet = PcapngPacket(interfaceID: 0, timestamp: 0, originalLength: UInt32(data.count), data: data)
+
+        #expect(throws: PcapngWriteError.blockTooLarge) { try writer.write(.packet(packet), into: &output) }
+        #expect(output.capacity == capacity)
+        #expect(output == written)
+        let body = PcapngBytes([UInt8](repeating: 1, count: 4 * PcapngLimits.blockBytes))
+        #expect(throws: PcapngWriteError.blockTooLarge) {
+            try writer.write(.other(PcapngOtherBlock(blockType: 0xBAD, body: body)), into: &output)
+        }
+        #expect(output.capacity == capacity)
+    }
+
+    @Test func `text for a new file is refused when it would not read back the same`() throws {
+        #expect(throws: PcapngWriteError.zeroInText) { try PcapngText(ObservedString("en\u{0}0")) }
+        #expect(throws: PcapngWriteError.zeroInText) { try PcapngText(ObservedString("\u{0}")) }
+        let limit = String(repeating: "a", count: PcapngText.shownLimit)
+        #expect(throws: PcapngWriteError.textTooLong) { try PcapngText(ObservedString(limit + "a")) }
+        // Four bytes in one character: 1,025 of them are over the limit, though fewer than 4,096 characters.
+        #expect(throws: PcapngWriteError.textTooLong) {
+            try PcapngText(ObservedString(String(repeating: "\u{1F600}", count: 1025)))
+        }
+        let text = try PcapngText(ObservedString(limit))
+        #expect(text.text.untrusted == limit)
+        #expect(!text.isCut)
+        #expect(!text.hasBytesNotShown)
     }
 
     /// Bytes from hexadecimal digits, ignoring spaces.

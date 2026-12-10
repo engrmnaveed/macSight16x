@@ -11,23 +11,36 @@ struct PcapngRoundTripTests {
         let blocks = Fixture.blocks(order)
         let bytes = try PcapngWriter.bytes(of: blocks)
 
-        let kept = readAll(bytes, keeping: [0x0000_0BAD])
+        let kept = readAll(bytes, keeping: Fixture.keptTypes)
         #expect(kept.error == nil)
-        #expect(kept.blocks == blocks)
+        #expect(kept.blocks == Fixture.asRead(blocks))
         #expect(kept.offset == bytes.count)
 
         let skipped = readAll(bytes)
         #expect(skipped.error == nil)
-        #expect(skipped.blocks == Fixture.skipped(blocks))
+        #expect(skipped.blocks == Fixture.asRead(blocks, keeping: []))
+        #expect(skipped.report.skipped.custom == 2)
+    }
+
+    @Test(arguments: PcapngByteOrder.allCases)
+    func `read, write and read again gives the same, less what says not to copy it`(_ order: PcapngByteOrder) throws {
+        let first = try readAll(PcapngWriter.bytes(of: Fixture.blocks(order)), keeping: Fixture.keptTypes)
+        let rewritten = try PcapngWriter.bytes(of: first.blocks)
+        let second = readAll(rewritten, keeping: Fixture.keptTypes)
+
+        #expect(second.error == nil)
+        #expect(second.blocks == Fixture.rewritable(first.blocks))
+        // Written again, a file read back from a rewrite is the same file, byte for byte.
+        #expect(try PcapngWriter.bytes(of: second.blocks) == rewritten)
     }
 
     @Test func `sections in different byte orders follow one another in one file`() throws {
         let blocks = Fixture.blocks(.bigEndian) + Fixture.blocks(.littleEndian) + Fixture.blocks(.bigEndian)
         let bytes = try PcapngWriter.bytes(of: blocks)
 
-        let read = readAll(bytes, keeping: [0x0000_0BAD])
+        let read = readAll(bytes, keeping: Fixture.keptTypes)
         #expect(read.error == nil)
-        #expect(read.blocks == blocks)
+        #expect(read.blocks == Fixture.asRead(blocks))
     }
 
     @Test func `the two byte orders give files of one length that differ in their numbers`() throws {
@@ -71,21 +84,49 @@ struct PcapngRoundTripTests {
         #expect(read.blocks.first == .section(PcapngSection(byteOrder: .littleEndian)))
     }
 
-    @Test func `text keeps its text, ends at a zero byte, is mended where not UTF-8 and is cut at the limit`() throws {
-        let long = String(repeating: "é", count: 3000)
-        let options = Raw.option(2, Array("en0\u{0}hidden".utf8)) + Raw.option(3, [0x61, 0xFF, 0x62])
-            + Raw.option(4, Array(long.utf8)) + Raw.endOfOptions()
-        let read = readAll(Raw.sectionHeader(options: options))
+    @Test func `text keeps its bytes, and shows them up to a zero byte, mended where not UTF-8 and cut at the limit`(
+    ) throws {
+        let long = Array(String(repeating: "é", count: 3000).utf8)
+        let values: [[UInt8]] = [Array("en0\u{0}hidden".utf8), [0x61, 0xFF, 0x62], long]
+        let options = Raw.option(2, values[0]) + Raw.option(3, values[1]) + Raw.option(4, values[2]) + Raw
+            .endOfOptions()
+        let file = Raw.sectionHeader(options: options)
+        let read = readAll(file)
 
-        let section = try #require(read.blocks.first)
-        guard case let .section(header) = section else {
+        guard case let .section(header) = try #require(read.blocks.first) else {
             Issue.record("not a section")
             return
         }
-        #expect(header.hardware?.untrusted == "en0")
-        #expect(header.operatingSystem?.untrusted == "a\u{FFFD}b")
-        #expect(header.application?.isTruncated == true)
-        #expect(header.application?.untrusted.utf8.count == ObservedString.byteLimit)
+        let hardware = try #require(header.hardware)
+        let system = try #require(header.operatingSystem)
+        let application = try #require(header.application)
+        #expect([hardware.bytes, system.bytes, application.bytes] == values.map(PcapngBytes.init))
+        #expect(hardware.text.untrusted == "en0")
+        #expect(hardware.hasBytesNotShown && !hardware.isCut && !hardware.isMended)
+        #expect(system.text.untrusted == "a\u{FFFD}b")
+        #expect(system.isMended && !system.hasBytesNotShown)
+        #expect(application.text.untrusted == String(repeating: "é", count: 2048))
+        #expect(application.isCut && application.hasBytesNotShown && !application.text.isTruncated)
+        // Written back, the bytes are the file's own.
+        #expect(try PcapngWriter.bytes(of: read.blocks) == file)
+    }
+
+    @Test func `zeros after a zero byte are not bytes the text leaves out`() {
+        let text = PcapngText(bytes: PcapngBytes(Array("abc".utf8) + [0, 0, 0]))
+        #expect(text.text.untrusted == "abc")
+        #expect(!text.hasBytesNotShown)
+        #expect(PcapngText(bytes: PcapngBytes([0x61, 0, 0, 0x62])).hasBytesNotShown)
+        #expect(PcapngText(bytes: []).text.untrusted.isEmpty)
+    }
+
+    @Test func `text is made from at most the first 4,096 bytes, however long the value`() {
+        let value = PcapngBytes([UInt8](repeating: 0xFF, count: 65000))
+        let text = PcapngText(bytes: value)
+        #expect(text.shown.count == PcapngText.shownLimit)
+        // Each byte that is not UTF-8 shows as a three-byte replacement character, so the text is cut once more.
+        #expect(text.text.isTruncated)
+        #expect(text.text.untrusted.utf8.count <= ObservedString.byteLimit)
+        #expect(PcapngText(bytes: PcapngBytes([UInt8](repeating: 0x61, count: 5000))).shown.count == 4096)
     }
 
     @Test func `the context of a packet turns its timestamp into a time`() throws {

@@ -27,6 +27,11 @@ struct FileSource: ByteSource {
         size - position
     }
 
+    /// The whole read-ahead buffer, stale bytes included. A seam for tests only.
+    var readAheadStorage: [UInt8] {
+        ahead
+    }
+
     mutating func read(_ count: Int, appendingTo buffer: inout [UInt8]) throws(PcapngReadError) {
         guard count >= 0, count <= remaining else { throw .truncated }
         var needed = count
@@ -49,31 +54,51 @@ struct FileSource: ByteSource {
         position += count
     }
 
+    /// Zeros the bytes of the read-ahead buffer from `position` for `count` bytes, as far as the buffer holds them.
+    /// What lies beyond the buffer has not been read, and a later skip passes over it unread.
+    mutating func clear(_ count: Int) {
+        let start = max(position - aheadStart, 0)
+        let end = min(position - aheadStart + max(count, 0), aheadCount)
+        guard start < end else { return }
+        ahead.replaceSubrange(start ..< end, with: repeatElement(0, count: end - start))
+    }
+
     /// Reads the bytes at `position` into the read-ahead buffer.
     private mutating func fill() throws(PcapngReadError) {
         let wanted = min(ahead.count, remaining)
-        let descriptor = handle.fileDescriptor
-        let offset = position
+        guard let filled = Self.read(handle.fileDescriptor, at: position, into: &ahead, count: wanted),
+              filled > 0
+        else {
+            throw .readFailed
+        }
+        aheadStart = position
+        aheadCount = filled
+    }
+
+    /// Reads `count` bytes of the file at `offset` into the start of `buffer`, and says how many it read; nil on an
+    /// error or if the file is shorter than it was when it was opened.
+    ///
+    /// The one place this package uses a pointer: the system call `pread` writes through one, as the vitals sources'
+    /// calls do. The bounds hold because the pointer is a slice of `buffer` from `filled` to `count`, and the caller
+    /// passes a `count` no larger than the buffer, which `min` enforces again here.
+    private static func read(_ descriptor: Int32, at offset: Int, into buffer: inout [UInt8], count: Int) -> Int? {
+        let wanted = min(count, buffer.count)
         var filled = 0
         var failed = false
-        ahead.withUnsafeMutableBytes { buffer in
+        buffer.withUnsafeMutableBytes { bytes in
             while filled < wanted {
-                // A slice of the buffer, so the system writes only inside it.
-                let rest = UnsafeMutableRawBufferPointer(rebasing: buffer[filled ..< wanted])
+                let rest = UnsafeMutableRawBufferPointer(rebasing: bytes[filled ..< wanted])
                 let got = pread(descriptor, rest.baseAddress, rest.count, off_t(offset + filled))
                 if got > 0 {
                     filled += got
                 } else if got < 0, errno == EINTR {
                     continue
                 } else {
-                    // An error, or the file is shorter than it was when it was opened.
                     failed = true
                     return
                 }
             }
         }
-        guard !failed, filled > 0 else { throw .readFailed }
-        aheadStart = position
-        aheadCount = filled
+        return failed ? nil : filled
     }
 }

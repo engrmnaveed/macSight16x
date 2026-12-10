@@ -183,9 +183,40 @@ struct PcapngReaderTests {
             .other(PcapngOtherBlock(blockType: 0x99, content: .inUnreadableSection(bodyLength: 0))),
         ])
         #expect(read.blocks.count == 7)
-        // Its blocks are still framed and checked.
+        #expect(read.report.unreadableSections == 1)
+        #expect(read.report.unreadableSectionBytes == unreadable.count)
+        #expect(read.report.skipped.total == 0)
+        // With no length stated, a block that cannot be passed over makes the section unreadable.
         let broken = Raw.sectionHeader(major: major, minor: minor) + Raw.block(0x99, [], trailer: 0)
-        #expect(readAll(broken).error == .lengthsDisagree)
+        #expect(readAll(broken).error == .unreadableSection)
+        let cut = Raw.sectionHeader(major: major, minor: minor) + [0, 0, 0, 0]
+        #expect(readAll(cut).error == .unreadableSection)
+    }
+
+    @Test(arguments: unreadableVersions)
+    func `a section of a version this reader does not read is skipped by its stated length when it states one`(
+        _ major: UInt16,
+        minor: UInt16
+    ) {
+        // Eight bytes that are not blocks: the stated length passes over them.
+        let garbage: [UInt8] = [9, 9, 9, 9, 9, 9, 9, 9]
+        func file(_ stated: UInt64, then rest: [UInt8] = Raw.headerAndInterface) -> [UInt8] {
+            Raw.sectionHeader(major: major, minor: minor, sectionLength: stated) + garbage + rest
+        }
+        let read = readAll(file(8))
+        #expect(read.error == nil)
+        #expect(read.blocks.count == 3)
+        #expect(read.report.unreadableSectionBytes == 28 + 8)
+        #expect(readAll(file(8, then: [])).error == nil)
+        // Past what is left, or not followed by a section header or the end: unreadable.
+        #expect(readAll(file(8 + UInt64(Raw.headerAndInterface.count) + 1)).error == .unreadableSection)
+        #expect(readAll(file(4)).error == .unreadableSection)
+        #expect(readAll(file(8, then: Raw.interface())).error == .unreadableSection)
+        #expect(readAll(file(8, then: [1, 2, 3, 4])).error == .unreadableSection)
+        // A negative length other than -1 states nothing, so the blocks are walked, and here cannot be.
+        #expect(readAll(file(UInt64(bitPattern: -2))).error == .unreadableSection)
+        let stop = readAll(file(4)).report.stop
+        #expect(stop == PcapngReadReport.Stop(offset: 28 + 4, reason: .unreadableSection))
     }
 
     @Test func `a section's stated length must be its length`() {
