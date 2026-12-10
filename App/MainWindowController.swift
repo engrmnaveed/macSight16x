@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import SightExplain
+import SightPresentation
+import SightUI
+import SwiftUI
+
+/// Opens and closes the main window (docs/engineering/views.md §7, architecture.md §7).
+///
+/// One titled, resizable window with full-size content, made when it first opens and released when it closes, so the
+/// app holds nothing of it while closed (NFR-2). Its content is `MainWindowView` in a hosting controller that bridges
+/// the SwiftUI toolbar items and title into the window's own toolbar and title. It never opens at launch; it opens from
+/// Glance's "Open 16x Sight", the item's menu, and the app being opened again while it runs. While it is open Sight is
+/// a regular app, with a Dock icon and a menu bar, and when it closes it goes back to the menu bar only, as
+/// `WindowPresence` says. Command-W closes it and never quits the app.
+///
+/// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
+/// kept in the user's defaults; depth and range last only while the app runs (`MainWindowState`), and System always
+/// opens on its overview.
+@MainActor
+final class MainWindowController: NSObject, NSWindowDelegate {
+    /// The name AppKit keeps the window's frame under in the user's defaults.
+    private static let frameName = "MainWindow"
+
+    /// The key the section shown is kept under in the user's defaults.
+    private static let sectionKey = "MainWindow.section"
+
+    private let state: MainWindowState
+    private let subtitle: String?
+    private let defaults: UserDefaults
+    private var presence = WindowPresence()
+    private var window: MainWindow?
+
+    /// Makes the controller, with the section kept from the last run. In demo mode the window's subtitle says the data
+    /// is sample data, not this Mac's (copy guide §5).
+    init(isDemo: Bool, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        state = MainWindowState(section: MainSection.restored(defaults.string(forKey: Self.sectionKey)))
+        subtitle = isDemo ? StatusItemText.demoModeNotice : nil
+        super.init()
+    }
+
+    /// Shows the window and makes Sight the active app: opens it if it is closed, brings it to the front if it is
+    /// open.
+    func show() {
+        let window = window ?? makeWindow()
+        self.window = window
+        apply(presence.handle(.opened(.main)))
+        NSApplication.shared.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: NSWindowDelegate
+
+    /// Keeps the section, lets the window and its content go, and puts Sight back in the menu bar only.
+    func windowWillClose(_: Notification) {
+        defaults.set(state.section.rawValue, forKey: Self.sectionKey)
+        let closing = window
+        window = nil
+        apply(presence.handle(.closed(.main)))
+        // Once the close has finished, the window lets its content go, so nothing of it is kept while it is closed.
+        Task { @MainActor in
+            closing?.delegate = nil
+            closing?.contentViewController = nil
+        }
+    }
+
+    // MARK: Making the window
+
+    private func makeWindow() -> MainWindow {
+        state.prepareForOpening()
+        // System's screens arrive with pull requests D (B16) and E (B17); until then its area is empty.
+        let root = MainWindowView(state: state, subtitle: subtitle) { _ in
+            SectionPlaceholder()
+        }
+        let hosting = NSHostingController(rootView: root)
+        // The window's size is set here and kept by AppKit, not taken from the content.
+        hosting.sizingOptions = []
+        // SwiftUI's toolbar items and title become the window's own (views.md §7, **Verify**).
+        hosting.sceneBridgingOptions = [.toolbars, .title]
+
+        let window = MainWindow(
+            contentRect: NSRect(origin: .zero, size: WindowLayout.firstSize),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: true
+        )
+        window.contentViewController = hosting
+        window.contentMinSize = WindowLayout.minimumSize
+        window.toolbarStyle = .unified
+        // Sight draws the title and subtitle in the toolbar in its own type; the window keeps them for the Window menu
+        // and VoiceOver. SwiftUI keeps them current from here on.
+        window.title = state.title
+        window.subtitle = subtitle ?? ""
+        window.titleVisibility = .hidden
+        // The toolbar's hairline is the content area's own, in `line`.
+        window.titlebarSeparatorStyle = .none
+        window.tabbingMode = .disallowed
+        window.isRestorable = false
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        place(window)
+        return window
+    }
+
+    /// Puts the window where it was last, or at the first size, centered, on a first open. AppKit keeps a titled
+    /// window's frame on a screen as it is shown.
+    private func place(_ window: NSWindow) {
+        if !window.setFrameUsingName(Self.frameName) {
+            let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? WindowLayout.firstSize
+            window.setContentSize(WindowLayout.firstSize(fitting: visible))
+            window.center()
+        }
+        window.setFrameAutosaveName(Self.frameName)
+    }
+
+    /// Sets the activation policy `WindowPresence` asks for, when it changed. Going back to the menu bar only, Sight
+    /// also stops being the active app, so its menu bar does not stay with no window behind it.
+    private func apply(_ policy: WindowPresence.Policy?) {
+        switch policy {
+        case .regular:
+            NSApplication.shared.setActivationPolicy(.regular)
+        case .accessory:
+            NSApplication.shared.setActivationPolicy(.accessory)
+            NSApplication.shared.deactivate()
+        case nil:
+            break
+        }
+    }
+}
+
+/// The main window: closes on Command-W itself, so it closes whether or not the menu bar has a Close item.
+private final class MainWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "w"
+        {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}

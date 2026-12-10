@@ -20,6 +20,10 @@ final class GlanceController {
     private var shown: (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>)?
     private var observers: [any NSObjectProtocol] = []
 
+    /// What Glance's "Open 16x Sight" does once Glance has closed: the main window hooks in here
+    /// (`MainWindowController`). Glance's footer and its button are shown only with it (views.md §6.4).
+    var onOpenApp: (() -> Void)?
+
     /// Hooks Glance to the item's plain click and its menu, and to the system's changes of Space and of displays.
     init(feed: GlanceFeed, statusItem: StatusItemController) {
         self.feed = feed
@@ -96,8 +100,18 @@ final class GlanceController {
         statusItem.setHighlighted(false)
     }
 
+    /// "Open 16x Sight" was pressed: Glance closes and the main window opens, making the app active.
+    private func openApp() {
+        handle(.openingApp)
+        onOpenApp?()
+    }
+
     private func makePanel() -> (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>) {
-        let hosting = NSHostingController(rootView: GlanceRootView(feed: feed))
+        var onOpenApp: (@MainActor () -> Void)?
+        if self.onOpenApp != nil {
+            onOpenApp = { [weak self] in self?.openApp() }
+        }
+        let hosting = NSHostingController(rootView: GlanceRootView(feed: feed, onOpenApp: onOpenApp))
         // The panel's frame is set from Glance's own size at each opening, not by the hosting controller.
         hosting.sizingOptions = []
         let panel = GlancePanel(content: hosting.view)
@@ -129,15 +143,18 @@ final class GlanceController {
     }
 }
 
-/// Glance's content in its chrome, drawn from the feed's model; nothing while there is none. In M1 it has the header
-/// and the strip only: the first-run block and the footer have nothing to do yet (views.md §6.4).
+/// Glance's content in its chrome, drawn from the feed's model; nothing while there is none. In M1 it has the header,
+/// the strip and the footer with "Open 16x Sight" (M1-13): the first-run block has nothing to do yet (views.md §6.4).
+/// The button is Glance's only control, so it is the one that takes focus when Glance opens under full keyboard
+/// access, with the hosting view first responder (a **Verify** item, views.md §7).
 private struct GlanceRootView: View {
     let feed: GlanceFeed
+    let onOpenApp: (@MainActor () -> Void)?
 
     var body: some View {
         if let model = feed.model {
             GlanceChrome {
-                GlanceVitalsView(firstRun: model)
+                GlanceVitalsView(firstRun: model, onOpenApp: onOpenApp)
             }
         }
     }
