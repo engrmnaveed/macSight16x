@@ -15,11 +15,11 @@ extension PlainSampler {
         var hitCap = false
     }
 
-    func readSockets(_ list: ProcessList, sockets: [ProcessKey: SocketsReading]) -> Read {
+    func readSockets(_ list: ProcessList, sockets: [ProcessKey: SocketsReading], table _: ProcessTableState) -> Read {
         var read = Read()
         for reading in Self.firstReadings(list) {
             guard case let .success(facts) = reading.facts, facts.key.pid == reading.pid,
-                  facts.ownerUserID == .known(person)
+                  facts.ownerUserID == .known(person), !readAfterExit.contains(facts.key)
             else { continue }
             switch sockets[facts.key] {
             case let .complete(found)?: read.whole[facts.key] = found
@@ -49,9 +49,10 @@ extension PlainSampler {
     mutating func connections(
         _ list: ProcessList,
         sockets: [ProcessKey: SocketsReading],
-        at moment: Date
+        at moment: Date,
+        table: ProcessTableState
     ) -> (events: [ConnectionEvent], read: Read) {
-        let read = readSockets(list, sockets: sockets)
+        let read = readSockets(list, sockets: sockets, table: table)
         let room = max(0, limit - open.count)
         var events: [ConnectionEvent] = []
         var stillOpen: [Open: ObservedConnection] = [:]

@@ -46,6 +46,16 @@ struct ProcessCensus {
         }
     }
 
+    /// Whether the process may still be there: its pid is listed and not under another key, or the look cannot tell.
+    /// A reading of `gone` does not count against it: two reads of a zombie can disagree.
+    func mayStillBe(_ key: ProcessKey) -> Bool {
+        switch byPID[key.pid] {
+        case nil: !isComplete
+        case let .success(facts): facts.key == key || facts.key.pid != key.pid
+        case .failure: true
+        }
+    }
+
     /// What this look says about a process known by its key.
     func status(of key: ProcessKey) -> Status {
         switch byPID[key.pid] {

@@ -160,6 +160,12 @@ struct SampledWorld {
                 }
                 socketsGone = true
             }
+            if random.chance(1) {
+                // Two reads disagree, as for a zombie: this one says gone, though the process lives on.
+                readings.append(ProcessReading(pid: pid, facts: .failure(.gone)))
+                cases.insert("a reading says gone, the process lives on")
+                continue
+            }
             if random.chance(refusals) {
                 readings.append(ProcessReading(pid: pid, facts: .failure(random.chance(70) ? .refused : .notSupported)))
                 cases.insert("process could not be read")

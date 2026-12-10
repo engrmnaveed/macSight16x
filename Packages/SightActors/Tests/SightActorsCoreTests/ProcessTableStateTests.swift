@@ -114,19 +114,18 @@ struct ProcessTableStateTests {
         #expect(table.exitedCount == 5)
     }
 
-    @Test func `a parent named by a record its owner keeps outside the table is kept until the owner lets it go`() {
+    @Test func `a record its owner still needs is kept until the owner lets it go`() {
         var table = ProcessTableState()
         let shell = Self.running(Self.shell, last: 0)
         table.apply(.appeared(shell))
         table.apply(.exited(Self.gone(shell, at: 5)))
-        // A child the owner holds back (over a provider's limit) names the shell.
-        let waiting = Self.running(Self.tool, parent: Self.shell, last: 5)
-        #expect(table.holdParents(namedBy: [waiting]).isEmpty)
+        // The owner still needs the shell: a child it holds back (over a provider's limit) names it.
+        #expect(table.hold([Self.shell]).isEmpty)
         #expect(table.apply(Self.gap(5, 600)).isEmpty)
         #expect(table.process(Self.shell) != nil)
         // Saying the same again changes nothing; saying none lets the shell go.
-        #expect(table.holdParents(namedBy: [waiting, waiting]).isEmpty)
-        #expect(table.holdParents(namedBy: []) == [Self.shell])
+        #expect(table.hold([Self.shell, Self.shell]).isEmpty)
+        #expect(table.hold([]) == [Self.shell])
         #expect(table.isEmpty)
     }
 

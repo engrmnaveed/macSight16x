@@ -46,6 +46,11 @@ public struct SamplingState: Sendable, Equatable {
     var ids: ConnectionIDs
     /// What went wrong since the last completed look that the next one must report, on each stream.
     var pendingProcessCauses: SpanCauses = []
+    /// Keys the stream reported as exited that a look read alive again: never reported again until a look's list shows
+    /// their pid free or held by another key, even once the table has let their exit go.
+    var readAfterExit: Set<ProcessKey> = []
+    /// How many of them the latest look read alive.
+    var readAfterExitCount = 0
     var pendingConnectionCauses: SpanCauses = []
 
     /// A reported connection, with the order it was reported in.
@@ -113,13 +118,24 @@ public struct SamplingState: Sendable, Equatable {
         )
         let processEvents = (processGap.map { [ProcessEvent.gap($0)] } ?? [])
             + compareProcesses(census, signing: found.signing, at: moment)
-        var released: [ProcessKey] = []
+        // A process waiting over the limit is not in the table, but its chain of parents must stay whole until it is
+        // reported, so the order of the look that admits it follows the chain the stream's subscribers know. A process
+        // reported as exited that is still read alive keeps its record too, for its children to find. Both are held
+        // before the look's events move the table's clock, with the parents of what this look reports for the first
+        // time, so nothing expires in the look that needs it; once the events are in, the table names those itself.
+        let held = waiting.values.compactMap(\.parent.knownKey) + readAfterExit
+        let reported = processEvents.compactMap { event -> ProcessKey? in
+            if case let .appeared(process) = event {
+                process.parent.knownKey
+            } else {
+                nil
+            }
+        }
+        var released = table.hold(held + reported)
         for event in processEvents {
             released += table.apply(event)
         }
-        // A process waiting over the limit is not in the table, but its chain of parents must stay whole until it is
-        // reported, so the order of the look that admits it follows the chain the stream's subscribers know.
-        released += table.holdParents(namedBy: waiting.values)
+        released += table.hold(held)
         let connections = compareConnections(census, sockets: found.sockets, at: moment)
         return LookOutcome(
             processEvents: processEvents,
@@ -139,6 +155,7 @@ public struct SamplingState: Sendable, Equatable {
         let counts = LookCounts(
             unreadableProcesses: connections.unreadable,
             unidentifiedProcesses: UInt32(clamping: census.unidentified),
+            processesReadAfterExit: UInt32(clamping: readAfterExitCount),
             connectionsOverLimit: UInt32(clamping: waitingConnections.count),
             processesOverLimit: UInt32(clamping: waiting.count),
             processListHitCap: !census.isComplete,

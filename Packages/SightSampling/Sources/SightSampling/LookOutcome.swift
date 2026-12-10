@@ -61,6 +61,10 @@ public struct LookCounts: Sendable, Hashable {
     /// Listed processes whose key could not be read (refused or not supported), so they could not be reported.
     public var unidentifiedProcesses: UInt32
 
+    /// Listed processes read alive under a key the stream has already reported as exited, because an earlier reading
+    /// said they were gone: never reported a second time.
+    public var processesReadAfterExit: UInt32
+
     /// Open connections waiting over the open-record limit, not reported.
     public var connectionsOverLimit: UInt32
 
@@ -77,6 +81,7 @@ public struct LookCounts: Sendable, Hashable {
     public init(
         unreadableProcesses: UInt32,
         unidentifiedProcesses: UInt32,
+        processesReadAfterExit: UInt32,
         connectionsOverLimit: UInt32,
         processesOverLimit: UInt32,
         processListHitCap: Bool,
@@ -84,6 +89,7 @@ public struct LookCounts: Sendable, Hashable {
     ) {
         self.unreadableProcesses = unreadableProcesses
         self.unidentifiedProcesses = unidentifiedProcesses
+        self.processesReadAfterExit = processesReadAfterExit
         self.connectionsOverLimit = connectionsOverLimit
         self.processesOverLimit = processesOverLimit
         self.processListHitCap = processListHitCap

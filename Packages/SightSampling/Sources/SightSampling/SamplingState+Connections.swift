@@ -27,7 +27,12 @@ extension SamplingState {
         sockets: [ProcessKey: SocketsReading],
         at moment: Date
     ) -> ConnectionLook {
-        let census = SocketCensus(processes, sockets: sockets, person: configuration.personUserID)
+        let census = SocketCensus(
+            processes,
+            sockets: sockets,
+            person: configuration.personUserID,
+            readAfterExit: readAfterExit
+        )
         let room = max(0, configuration.openRecordLimit - open.count)
         var events: [ConnectionEvent] = []
         var nextOpen = carryOpen(census, at: moment, ends: &events)
@@ -182,9 +187,17 @@ struct SocketCensus {
     /// Whether a cap kept the look from reading some of the person's processes whole.
     private(set) var hitCap = false
 
-    init(_ processes: ProcessCensus, sockets: [ProcessKey: SocketsReading], person: UInt32) {
+    init(
+        _ processes: ProcessCensus,
+        sockets: [ProcessKey: SocketsReading],
+        person: UInt32,
+        readAfterExit: Set<ProcessKey>
+    ) {
         self.processes = processes
-        for facts in processes.identified where facts.ownerUserID == .known(person) {
+        // A process the stream reported as exited is not read again: its connections ended with it.
+        for facts in processes.identified
+            where facts.ownerUserID == .known(person) && !readAfterExit.contains(facts.key)
+        {
             switch sockets[facts.key] ?? .notRead {
             case let .complete(list):
                 lists[facts.key] = list
