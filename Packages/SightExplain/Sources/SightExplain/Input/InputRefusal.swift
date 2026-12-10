@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// Why an input was refused when it was made: the parts the caller gave contradict each other.
+///
+/// A refused input is never repaired, rounded or guessed at. The record that was meant is wrong, and the fix is in
+/// the adapter that made it.
+public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
+    /// The name given is not the kind of name the subject's kind takes.
+    case nameDoesNotFitKind
+    /// A subject has a registry rule exactly when its name is a registry entry's.
+    case ruleDoesNotMatchName
+    /// Only an agent or a bot has a session.
+    case sessionNotForKind
+    /// A subject has a fact about its session's root exactly when it has a session.
+    case sessionAndRootStateDisagree
+    /// The name was given as tied to the address, but its source is one the program supplies (`NameBinding`).
+    case nameIsClaimed
+    /// The name was given as a claim, but its source ties it to the address (`NameBinding`).
+    case nameIsBound
+    /// A name was marked as one that may stand in for a hidden one, but only a TLS server name can be.
+    case coverNotFromTLS
+    /// A connection was last seen before it was first seen.
+    case lastSeenBeforeFirstSeen
+    /// A fact is known where its coverage says there is none, or has no coverage where it says there is some
+    /// (`Coverage.allows(_:)`).
+    case factDisagreesWithCoverage
+    /// A verdict's reason was given without the verdict.
+    case reasonWithoutVerdict
+    /// A first contact for the Mac that is not one for the actor: what no program on the Mac has reached, the actor
+    /// has not reached either.
+    case macContactWithoutActorContact
+    /// A count below zero.
+    case negativeCount
+    /// A length of time below zero.
+    case negativeDuration
+}
