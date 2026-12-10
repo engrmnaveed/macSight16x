@@ -143,10 +143,12 @@ struct BurstGrouperKeyTests {
         let session = SessionID()
         let signed = try Self.agent(actor, session)
         let located = try Self.agent(actor, session, rule: .executablePath, name: "Cursor")
+        let elsewhere = try Self.agent(actor, session, rule: .executablePath, name: "Codex")
         let bursts = try BurstGrouper.group([
             Flow.ended(signed, code, from: 0, to: 1),
             Flow.ended(located, code, from: 2, to: 3),
-            Flow.ended(signed, code, from: 4, to: 5),
+            Flow.ended(elsewhere, code, from: 4, to: 5),
+            Flow.ended(signed, code, from: 6, to: 7),
         ])
         #expect(bursts.count == 1)
         #expect(bursts.first?.subject.basis.rule == .executablePath)
@@ -212,7 +214,8 @@ struct BurstGrouperKeyTests {
             record(stopped, other, at: 1, reason: .pausedActor),
             record(held, other, at: 2),
         ])
-        #expect(bursts.map(\.subject.id) == [app.id, app.id, other.id, other.id], "\(outline(bursts))")
+        try #require(bursts.count == 4, "\(outline(bursts))")
+        #expect(bursts.map(\.subject.id) == [app.id, app.id, other.id, other.id])
         #expect(bursts.map(\.connections) == [0, 0, 1, 1])
         #expect(bursts[2].line == .stopped(reason: .lockdown))
         #expect(bursts[3].line == .held(Burst.Hold(

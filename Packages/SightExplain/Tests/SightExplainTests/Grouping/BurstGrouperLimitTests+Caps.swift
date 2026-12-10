@@ -96,6 +96,46 @@ extension BurstGrouperLimitTests {
         #expect(inAll.bursts.count == 4)
     }
 
+    @Test(arguments: [true, false])
+    func `a held line is a candidate again once nothing in it is open, and not once something is again`(
+        endsFirst: Bool
+    ) throws {
+        let apps = try (0 ..< 4).map { try Subjects.observed("app-\($0)") }
+        let hold = HoldFacts(id: HoldID(), attempted: .known(1), outcome: .waiting)
+        func held(_ id: ConnectionID, at time: Double, end: Double? = nil) throws -> BurstGrouper.Input {
+            try .connection(Flow.record(
+                id,
+                subject: apps[0],
+                destination: Self.place(0),
+                firstSeen: time,
+                end: end,
+                verdict: .hold,
+                hold: hold
+            ))
+        }
+        let first = ConnectionID()
+        var grouper = BurstGrouper(configuration: Self.configuration(perSubject: 64, inAll: 3))
+        try grouper.apply([
+            held(first, at: 0, end: endsFirst ? 1 : nil),
+            Flow.ended(apps[1], Self.place(1), from: 2, to: 2.5),
+            Flow.ended(apps[1], Self.place(2), from: 3, to: 3.5),
+        ])
+        // app-1 has the most open: it loses its oldest, and app-0's held line is read as it stands now.
+        var closed = try grouper.apply([Flow.ended(apps[2], Self.place(3), from: 4, to: 4.5)])
+        #expect(closed.map(\.firstSighting.time) == [Clock.at(2)])
+        // Then the held line has an open connection again, or none any more.
+        try grouper.apply([endsFirst ? held(ConnectionID(), at: 5) : held(first, at: 0, end: 5)])
+        closed = try grouper.apply([Flow.ended(apps[3], Self.place(4), from: 6, to: 6.5)])
+        let line = grouper.bursts.first { $0.subject.id == apps[0].id }
+        if endsFirst {
+            #expect(closed.map(\.firstSighting.time) == [Clock.at(3)])
+            #expect(line?.seal == nil)
+        } else {
+            #expect(closed.map(\.line.kind) == ["held"])
+            #expect(line == nil)
+        }
+    }
+
     @Test func `a held line with nothing open is a candidate, sealed and closed at once`() throws {
         let app = try Subjects.observed("app-a")
         let hold = HoldFacts(id: HoldID(), attempted: .known(1), outcome: .keptStoppedByYou)

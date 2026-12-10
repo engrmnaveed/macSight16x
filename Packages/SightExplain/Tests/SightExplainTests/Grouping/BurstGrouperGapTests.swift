@@ -24,7 +24,8 @@ struct BurstGrouperGapTests {
             Flow.ended(app, code, from: 21, to: 22),
             Flow.ended(other, code, from: 23, to: 24),
         ])
-        #expect(bursts.map(\.connections) == [1, 1, 1, 1], "\(outline(bursts))")
+        try #require(bursts.count == 4, "\(outline(bursts))")
+        #expect(bursts.map(\.connections) == [1, 1, 1, 1])
         #expect(bursts[0].seal == Burst.Seal(reason: .gap(reason), time: Clock.at(10)))
         #expect(bursts[1].seal == Burst.Seal(reason: .gap(reason), time: Clock.at(10)))
         #expect(bursts[2].seal == nil)
