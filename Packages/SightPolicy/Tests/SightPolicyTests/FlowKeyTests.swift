@@ -100,6 +100,13 @@ struct FlowKeyTests {
         #expect(decoded.names == destination.names)
     }
 
+    @Test func `destinations differ when only a name's bytes differ, under the same source`() {
+        let kit = Fixture.destination([Fixture.name("kit.example", .dnsAnswer)])
+        let kat = Fixture.destination([Fixture.name("kat.example", .dnsAnswer)])
+        #expect(kit != kat)
+        #expect(kit == Fixture.destination([Fixture.name("kit.example", .dnsAnswer)]))
+    }
+
     @Test func `a negative count of names left out is refused, and a large one holds at the largest`() throws {
         let object = try #require(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(Fixture.named("code.example"))) as? [String: Any]
