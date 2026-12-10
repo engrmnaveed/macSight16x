@@ -83,7 +83,7 @@ struct CPUDetailModel {
         isCollecting = detail.isCollecting
         now = Self.makeNow(detail, formatter: formatter)
         cores = Self.makeCores(detail, formatter: formatter)
-        history = Self.makeHistory(detail, isNormal: state == .normal, formatter: formatter)
+        history = Self.makeHistory(detail, formatter: formatter)
         table = detail.topUsers.map {
             SystemTableModel(
                 $0,
@@ -137,9 +137,10 @@ struct CPUDetailModel {
         )
     }
 
-    /// The chart, its keys, its labels and what it says about history it cannot draw. `isNormal` is whether the source
-    /// can be read: with no source there is no peak to name.
-    private static func makeHistory(_ detail: CPUDetail, isNormal: Bool, formatter: SightFormatter) -> History {
+    /// The chart, its keys, its labels and what it says about history it cannot draw. A source that cannot be read
+    /// draws
+    /// no line (`VitalMetric.lines(in:)`), so it names no peak.
+    private static func makeHistory(_ detail: CPUDetail, formatter: SightFormatter) -> History {
         let moment = detail.now
         let all = [detail.usage, detail.user, detail.system]
         let lines: [(label: String, line: SystemMetricLine)] = [
@@ -163,7 +164,7 @@ struct CPUDetailModel {
                 SystemChartLine(metric: detail.user.drawn, style: .first),
                 SystemChartLine(metric: detail.system.drawn, style: .second),
             ],
-            peak: isNormal ? peak(of: detail.usage, in: detail.window, now: moment, formatter: formatter) : nil,
+            peak: peak(of: detail.usage, in: detail.window, now: moment, formatter: formatter),
             caption: all.lazy.compactMap { $0.note.caption(now: moment, formatter: formatter) }.first,
             hasBreaks: all.contains { $0.note.hasBreaks },
             axis: detail.range.axisLabels(endingAt: moment, formatter: formatter),

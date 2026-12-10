@@ -106,14 +106,18 @@ struct SystemTableView: View {
             Color.clear.frame(width: SystemLayout.glyphSize)
             header(SystemText.appColumn).frame(maxWidth: .infinity, alignment: .leading)
             header(SystemText.processesColumn).frame(width: SystemLayout.processesColumn, alignment: .trailing)
+                .frameProbe("table.header.processes")
             if showsBar {
                 Color.clear.frame(width: SystemLayout.barColumn)
             }
             header(SystemText.cpuColumn).frame(width: SystemLayout.cpuColumn, alignment: .trailing)
+                .frameProbe("table.header.cpu")
             if showsMemory {
                 header(SystemText.memoryColumn).frame(width: SystemLayout.memoryColumn, alignment: .trailing)
+                    .frameProbe("table.header.memory")
             }
             header(SystemText.power).frame(width: SystemLayout.powerColumn, alignment: .trailing)
+                .frameProbe("table.header.power")
             Color.clear.frame(width: SystemLayout.chevronColumn)
         }
         .padding(.horizontal, SystemLayout.panelPaddingAcross)
