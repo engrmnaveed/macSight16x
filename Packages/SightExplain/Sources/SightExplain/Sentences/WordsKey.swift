@@ -34,7 +34,18 @@ extension WordsKey {
     /// one), and the arguments put in by `String(format:)` with no locale. `String(localized:)` is not used for this
     /// last step: on macOS 27.2 it wraps every argument in an isolate pair of its own whenever any argument holds
     /// right-to-left text, which would double a name's pair and isolate an ASCII name beside it, so a sentence's text
-    /// would depend on its neighbour. The arguments are only ever text, so the format reads none of them.
+    /// would depend on its neighbour. The arguments are only ever text, so the format reads none of them. An
+    /// independent review reproduced this on macOS 27.2, and the lead accepted the departure from ruling L6 (S8).
+    ///
+    /// M1-22 must keep:
+    /// - the lookup plus `String(format:)` with no locale; never `String(localized:)` or `Text(LocalizedStringKey)`
+    ///   with a name in it, and the UI uses `Text(verbatim:)`;
+    /// - only `%@` / `%n$@` arguments, both always passed;
+    /// - a test that each translation's specifiers match its key, since a bare `%` or a `%d` reads a String as
+    ///   something else;
+    /// - plurals chosen by an integer while the number shown stays the formatter's (verify catalog plural selection
+    ///   with no locale);
+    /// - the right-to-left hostile test rerun with the catalog loaded.
     func text(_ first: String = "", _ second: String = "") -> String {
         let resource = resource(first, second)
         let words = Self.lookupBundle.localizedString(forKey: resource.key, value: resource.key, table: resource.table)
