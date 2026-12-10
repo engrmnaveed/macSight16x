@@ -4,7 +4,7 @@ Thank you for looking. 16x Sight is an open-source macOS menu bar app that shows
 
 ## Where the project stands
 
-The project is at its very start. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and a first skeleton of the code. The skeleton builds and its tests pass, but the app does nothing useful yet: it puts a placeholder in the menu bar with a Quit command. There has been no release.
+The project is at its very start. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and a first skeleton of the code. The skeleton builds and its tests pass. The app shows only the menu bar meter, its CPU, memory and network rows read from the Mac or, with `--demo`, from built-in sample data, and a menu with Quit. There has been no release.
 
 ## What you can do today
 

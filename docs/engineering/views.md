@@ -4,7 +4,7 @@ How the interface in `Packages/SightUI` takes its data, the rules its views keep
 
 ## 1. The input model
 
-`SightUI` may import only SwiftUI and `SightCore` (`architecture.md` §3), so a view never sees the sampler. The app maps the sampler's output into plain `Sendable` value types, and every vitals screen takes the same ones: the Glance strip (M1-11), the metric dropdowns (M1-12) and the System section (M1-13).
+`SightUI` may import only SwiftUI and `SightCore` (`architecture.md` §3), so a view never sees the sampler. The app maps the sampler's output into plain `Sendable` value types (`VitalsMapping` in `SightPresentation`, from M1-10), and every vitals screen takes the same ones: the Glance strip (M1-11), the metric dropdowns (M1-12) and the System section (M1-13).
 
 | Type | Holds | From the sampler |
 |---|---|---|
@@ -167,5 +167,28 @@ Design-system §3 says how each row of the meter fills, not where its boundaries
 For design to look at and object to:
 
 - **A row with no current value is unlit** (`../decisions.md` #43): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no value ("16x Sight, vitals only") and Glance says the row's state in words. Design may want a mark of its own for it.
-- **The sample hour at 10:02 shows CPU one cell, memory two, network four**, where A5 draws two network cells. 4.2 MB/s received and 310 KB/s sent is the hour's burst, near its peak of about 5.5 MB/s a minute before: on the scale above that is 3.9, four cells. A5's two cells do not follow from the sample's figures on a scale against the recent peak (`MeterDemoHourTests`).
+- **The sample hour at 10:02 shows CPU one cell, memory two, network four**, where A5 draws two network cells. 4.2 MB/s received and 310 KB/s sent is the hour's burst, near its peak of about 5.5 MB/s a minute before: on the scale above that is 3.9, four cells. A5's two cells do not follow from the sample's figures on a scale against the recent peak (`MeterDemoHourTests`, and through the app's own wiring and mapping, `VitalsWiringTests`).
 - **The inset is snapped to the device pixel grid**: 0 at 1× and 0.5 pt at 2× for the menu bar glyph, where `size-bar-glyph` says 0.5 px (S5 §1, finding 1). The 32 pt header meter keeps its 1 pt inset at both.
+
+**In the bar, as built (M1-10, second part).** Where the readings come from and when the item changes:
+
+- **Provider and "now".** `VitalsWiring` makes them in one place. Live: the seven sources on a `VitalsSampler` on the continuous clock, and the Mac's clock. Demo mode: `DemoSession.vitals` and the demo clock, with no source made, no sampler run and no store opened (`../decisions.md` #41).
+- **Readings.** `MeterFeed` reads each row's metrics from the provider (`MeterReadings`): the points of the last few seconds, the source's gaps, availability from its capabilities (`VitalsMapping.availability`), and memory pressure as `MemoryPressureState`. Pressure the source has not reported yet is not read yet; a value that is not one of the three levels, too old, or inside a gap is no reading. `VitalsMapping.connectivity` gives Glance's second line its `NetworkConnectivity`, or nothing when there is no current reading.
+- **When a reading stands for now.** By `VitalMetric.state(at:)` (§2), with the interval the reading was taken at: the one in force, except that a reading taken before the meter's sources were last watched is judged by the slower interval, so a row does not go dark in the second after the displays wake.
+- **Once per wakeup.** The picture is worked out once when the meter starts, after the network peak is filled from the hour the provider holds, then once per sampler wakeup (`MeterWakeups`): the samples of one wakeup are dated within microseconds of each other, and a wakeup is complete when every available meter source has a sample or a failed read in it. A wakeup that never completes, as when a read hangs, is worked out when the next one starts; a source that becomes unavailable, and a read that comes outside an open wakeup, are worked out at once.
+- **Attention.** CPU, memory and network are watched, read every second, while the meter can be seen, and nothing is watched while the displays sleep or the person's session is switched out (`MeterVisibility`, from the workspace's notifications). Meanwhile the picture is still worked out, so damping and the network peak stay current, but the item is not touched; once the meter can be seen, the latest picture is shown, once (spike S5 §6.7). What the app is not told counts as seen: the item hidden behind others in a full menu bar, or turned off in System Settings. **Verify** whether the status item's window reports that through its occlusion state (S5 §6.7); it is not used until then.
+- **The item and its menu** are in `architecture.md` §7. A row with no current value is unlit, as above; a memory share that is not a number is no value, so no cells.
+
+**Cost against NFR-1.** Measured on 10 December 2026 on one Mac (Apple silicon, release build), in two passes of two runs, each run ten minutes after ten seconds to settle: the live wiring's seven sources, the meter's three watched, and the feed, quantizer and presenter, with a counting display in place of the status item. CPU time and wakeups are the test process's own (`proc_pid_rusage`, `architecture.md` §6.5). The item's own cost is not measured: it is the updates per second times spike S5's 3.5 to 8.9 ms of CPU per update (S5 §5). The second pass also counted which rows changed:
+
+| Run | Share of one core | Interrupt wakeups per second | Pictures worked out per minute | Item updates per minute (CPU, memory, network rows) | Item's share | Total |
+|---|---|---|---|---|---|---|
+| The Mac as it was, other work running on it | 0.150%, 0.113% | 1.01, 1.01 | 60.0 | 12.6; 23.6 (19.9, 0, 5.6) | 0.07–0.35% | 0.22–0.46% |
+| Busy: child processes loading a quarter, a half, three quarters and all of the cores, 15 s a step | 0.120%, 0.113% | 1.18, 1.16 | 60.0 | 11.7; 9.2 (2.4, 0, 6.8) | 0.05–0.17% | 0.17–0.29% |
+
+- **Within NFR-1 at one read a second**: at most 0.46% of a core in all, under the 1% the whole app may use at that rate, so the meter keeps one read a second. About half of it, or more, is the item's updates, which S5 says also wake the process about five times each.
+- **One picture per wakeup**: 60 a minute, as designed, against about 180 if each source's sample were worked out alone.
+- **The CPU row changed up to 20 times a minute** while other work on the Mac wandered around a boundary by more than the damping's 3 points, and the network row 6 to 7 times a minute; memory never. The damping of S5 §6.2 is the lever if that is too lively, for design to weigh with the boundaries above.
+- To reproduce (about 21 minutes; `SIGHT_MEASURE_SECONDS` sets each run's length): `SIGHT_MEASURE=meter swift test -c release -Xswiftc -enable-testing --package-path Packages/SightPresentation --filter MeterCostTests`.
+
+**Verify** with a person at a Mac (for M1-17): that the drawing handler runs again at each display's scale and when Increase Contrast changes; that a right-click and a Control-click open the menu under the item, highlighted, and a plain click does nothing visible; that VoiceOver reads the label and offers both actions; that the item is left alone while the displays sleep and shows the latest picture when they wake; the bar's thickness of 22 pt; whether the status item's window reports being hidden; and that quitting closes the store within two seconds.
