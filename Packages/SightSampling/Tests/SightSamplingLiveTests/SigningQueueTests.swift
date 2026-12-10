@@ -46,7 +46,7 @@ final class GatedSigningReader: SigningReader {
 
 /// The signing queue: off the caller, one check at a time, a look's plan in place of the one before.
 struct SigningQueueTests {
-    static let unlimited = SigningBudget(rest: .max, total: .max)
+    static let unlimited = SigningBudget(rest: .max, holders: 0, total: .max)
 
     /// A made-up process on `pid`, started at a made-up time.
     static func key(_ pid: Int32) -> ProcessKey {
@@ -121,7 +121,7 @@ struct SigningQueueTests {
             Self.key(1): .failure(.gone),
             Self.key(2): .failure(.refused),
         ])
-        let queue = SigningQueue(reader: reader, budget: SigningBudget(rest: 2, total: 8))
+        let queue = SigningQueue(reader: reader, budget: SigningBudget(rest: 2, holders: 0, total: 8))
         let plan = queue.plan([Self.request(1), Self.request(2), Self.request(3)])
         #expect(plan.deferred == 1)
         reader.letGo(2)

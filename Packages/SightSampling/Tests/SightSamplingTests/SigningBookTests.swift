@@ -8,7 +8,7 @@ import Testing
 
 /// The signing queue's book: what it plans to check, what it keeps, and what it drops.
 struct SigningBookTests {
-    static let unlimited = SigningBudget(rest: .max, total: .max)
+    static let unlimited = SigningBudget(rest: .max, holders: 0, total: .max)
 
     static func request(_ pid: Int32, _ program: String = "example-tool", _ priority: SigningPriority = .rest)
         -> SigningRequest
@@ -47,10 +47,25 @@ struct SigningBookTests {
         let tool = Self.request(10)
         book.record(tool, .failure(.refused))
         #expect(book.plan([tool], budget: Self.unlimited).checks.isEmpty)
-        #expect(book.unreadable[tool.key] == tool.path)
+        #expect(book.unreadable[tool.key]?.path == tool.path)
         let other = Self.request(10, "example-other")
         #expect(book.plan([other], budget: Self.unlimited).checks == [other])
         #expect(book.unreadable[tool.key] == nil)
+    }
+
+    @Test func `a refused or unsupported check is tried again at the twelfth plan after the one that made it`() {
+        for failure in [ReadFailure.refused, .notSupported] {
+            var book = SigningBook()
+            let tool = Self.request(10)
+            #expect(book.plan([tool], budget: Self.unlimited).checks == [tool])
+            book.record(tool, .failure(failure))
+            for _ in 1 ..< SigningBook.retryAfter {
+                #expect(book.plan([tool], budget: Self.unlimited).checks.isEmpty)
+            }
+            #expect(book.plan([tool], budget: Self.unlimited).checks == [tool])
+            #expect(book.unreadable[tool.key] == nil)
+        }
+        #expect(SigningBook.retryAfter == 12)
     }
 
     @Test func `a process found gone, or changed while it was read, is asked again`() {
@@ -74,19 +89,37 @@ struct SigningBookTests {
     @Test func `the budget cuts the rest first, then everything past the total, and counts what waits`() {
         var book = SigningBook()
         let requests = (1 ... 6).map { Self.request($0, "p\($0)", .rest) } + [Self.request(9, "f", .focus)]
-        let plan = book.plan(requests, budget: SigningBudget(rest: 2, total: 10))
+        let plan = book.plan(requests, budget: SigningBudget(rest: 2, holders: 0, total: 10))
         #expect(plan.checks.map(\.key.pid) == [9, 1, 2])
         #expect(plan.deferred == 4)
         let urgent = (1 ... 6).map { Self.request($0, "p\($0)", .focus) }
-        let capped = book.plan(urgent, budget: SigningBudget(rest: 2, total: 4))
+        let capped = book.plan(urgent, budget: SigningBudget(rest: 2, holders: 0, total: 4))
         #expect(capped.checks.map(\.key.pid) == [1, 2, 3, 4])
         #expect(capped.deferred == 2)
     }
 
     @Test func `the proposed budget keeps the same share of a core at each interval`() {
-        #expect(SigningBudget.proposed(for: .seconds(5)) == SigningBudget(rest: 5, total: 20))
-        #expect(SigningBudget.proposed(for: .seconds(1)) == SigningBudget(rest: 1, total: 4))
-        #expect(SigningBudget.proposed(for: .milliseconds(10)) == SigningBudget(rest: 1, total: 4))
+        #expect(SigningBudget.proposed(for: .seconds(5)) == SigningBudget(rest: 5, holders: 10, total: 20))
+        #expect(SigningBudget.proposed(for: .seconds(1)) == SigningBudget(rest: 1, holders: 2, total: 4))
+        #expect(SigningBudget.proposed(for: .milliseconds(10)) == SigningBudget(rest: 1, holders: 2, total: 4))
+        #expect(SigningBudget(rest: -1, holders: 9, total: 4) == SigningBudget(rest: 0, holders: 4, total: 4))
+    }
+
+    @Test func `a flood of focus processes leaves the holders of sockets and their ancestors their share`() {
+        var book = SigningBook()
+        let budget = SigningBudget(rest: 1, holders: 2, total: 4)
+        let focus = (1 ... 10).map { Self.request($0, "f\($0)", .focus) }
+        let holders = [Self.request(20, "h", .holdsSocket), Self.request(21, "a", .ancestorOfHolder)]
+        let rest = [Self.request(30, "r", .rest)]
+        let plan = book.plan(rest + holders + focus, budget: budget)
+        #expect(plan.checks.map(\.key.pid) == [1, 2, 20, 21])
+        #expect(plan.deferred == 9)
+        // The share is kept only for holders that want a check: one holder leaves three to the focus.
+        #expect(book.plan(focus + [holders[0]], budget: budget).checks.map(\.key.pid) == [1, 2, 3, 20])
+        // With no holder wanting one, the focus takes the whole total, and holders never take more than it.
+        #expect(book.plan(focus, budget: budget).checks.map(\.key.pid) == [1, 2, 3, 4])
+        let many = (40 ... 49).map { Self.request($0, "s\($0)", .holdsSocket) }
+        #expect(book.plan(many + focus, budget: budget).checks.map(\.key.pid) == [1, 2, 40, 41])
     }
 
     @Test func `forgetting a process drops its signature and its failure`() {

@@ -135,7 +135,8 @@ struct SamplingCostTests {
             socketHolders: []
         )
         // The launch queue: every process listed, with no budget, from cold.
-        let queue = SigningQueue(reader: LiveSigningReader(), budget: SigningBudget(rest: .max, total: .max))
+        let unlimited = SigningBudget(rest: .max, holders: 0, total: .max)
+        let queue = SigningQueue(reader: LiveSigningReader(), budget: unlimited)
         let queueBefore = Usage.now()
         let queueStart = ContinuousClock.now
         queue.plan(requests)
