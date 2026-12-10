@@ -20,17 +20,20 @@ private enum Measure {
 ///
 ///     SIGHT_MEASURE=pcapng SIGHT_MEASURE_DIR=/path/to/folder swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightCapture --filter PcapngCostTests
-///     SIGHT_MEASURE=pcapng-memory SIGHT_MEASURE_DIR=/path/to/folder SIGHT_MEASURE_FILE=ordinary.pcapng \
+///     SIGHT_MEASURE=pcapng-memory SIGHT_MEASURE_DIR=/path/to/folder SIGHT_MEASURE_FILE=largest.pcapng \
 ///         swift test -c release -Xswiftc -enable-testing --package-path Packages/SightCapture --filter PcapngCostTests
 ///
-/// and the second again with `SIGHT_MEASURE_FILE=largest.pcapng`. The first writes about 1.4 GB. The results are
-/// printed; the figures in docs/engineering/architecture.md §10.1
-/// come from these tests.
+/// and the second again with each of the other files named below; §10.1's figures take ten such runs a file. The first
+/// writes about 1.9 GB. The memory test reads its file once as a fresh process, then ten more times, each read
+/// measured on its own, and fails if any passes `PcapngLimits.readerMemoryBytes`. The results are printed; the
+/// figures in docs/engineering/architecture.md §10.1 come from these tests.
 @Suite(.serialized)
 struct PcapngCostTests {
-    /// The two files: a gigabyte of ordinary packets, and the largest blocks the reader reads.
+    /// The files: a gigabyte of ordinary packets, and the worst for memory: the largest blocks the reader reads,
+    /// blocks full of text that is not UTF-8, and sections with the most interfaces and a packet of the largest size.
     static let ordinaryName = "ordinary.pcapng"
     static let largestName = "largest.pcapng"
+    static let interfacesName = "most-interfaces.pcapng"
 
     /// The time spent encoding blocks, and the time to write the whole file including the disk.
     struct Writing {
@@ -228,25 +231,62 @@ struct PcapngCostTests {
         }
     }
 
-    /// Run alone, in its own process, on the files the run above kept: the process's peak footprint while reading,
-    /// less its footprint before, bounds all the reader held, transient buffers included.
+    @Test(.enabled(if: Measure.mode == "pcapng"))
+    func `reading sections of the most interfaces`() throws {
+        try Self.withFolder { folder in
+            let url = folder.appending(path: Self.interfacesName)
+            let name = Raw.option(2, [UInt8](repeating: 0x61, count: 200))
+            let section = Raw.header + (0 ..< PcapngLimits.interfacesPerSection)
+                .flatMap { _ in Raw.interface(options: name) }
+            let packet = Raw.packet(data: [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 32))
+            FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
+            let handle = try FileHandle(forWritingTo: url)
+            for _ in 0 ..< 16 {
+                try handle.write(contentsOf: section + packet)
+            }
+            try handle.close()
+
+            let reading = try Self.read(url, sampling: 1)
+            let bytes = 16 * (section.count + packet.count)
+            print("16 sections of \(PcapngLimits.interfacesPerSection) interfaces and a largest packet, \(bytes) bytes")
+            print("  read \(Self.mebibytesPerSecond(bytes, reading.took))")
+            #expect(reading.packets == 16)
+        }
+    }
+
+    /// Run alone, in its own process, on a file the runs above kept. First the reader reads the file once, measured by
+    /// the process's peak footprint above where it started, as a fresh process sees it. Then it reads the file ten
+    /// times, each read measured on its own: the footprint after every block, while the block is held, above the
+    /// footprint just before that read, with the memory the allocator kept from the read before given back first.
+    /// The test fails if any of these passes `PcapngLimits.readerMemoryBytes`.
     @Test(.enabled(if: Measure.mode == "pcapng-memory" && Measure.folder != nil))
     func `the reader's peak memory`() throws {
         let folder = try #require(Measure.folder)
         // One file a run gives each its own process; with none named, each is read in turn.
         let named = ProcessInfo.processInfo.environment["SIGHT_MEASURE_FILE"]
-        for name in named.map({ [$0] }) ?? [Self.ordinaryName, Self.largestName, Self.hostileName] {
+        let names = [Self.ordinaryName, Self.largestName, Self.hostileName, Self.interfacesName]
+        for name in named.map({ [$0] }) ?? names {
             let url = folder.appending(path: name)
-            let before = Self.footprint()
-            var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
-            var blocks = 0
-            while try reader.next() != nil {
-                blocks += 1
+            let start = Self.footprint()
+            var first = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
+            while try first.next() != nil {}
+            let once = Self.footprint().peak - start.current
+            var peaks: [Int] = []
+            for _ in 0 ..< 10 {
+                _ = malloc_zone_pressure_relief(nil, 0)
+                let before = Self.footprint().current
+                var peak = 0
+                var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
+                while let block = try reader.next() {
+                    peak = max(peak, Self.footprint().current - before)
+                    withExtendedLifetime(block) {}
+                }
+                peaks.append(peak)
             }
-            let after = Self.footprint()
-            let growth = after.peak - before.current
-            print("\(name): \(blocks) blocks; peak footprint \(growth) bytes above the footprint before reading")
-            #expect(growth < PcapngLimits.readerMemoryBytes, "\(name)")
+            print("\(name): one read in a fresh process, peak footprint above where it started: \(once)")
+            print("\(name): each read's peak footprint above the footprint before it: \(peaks)")
+            #expect(once <= PcapngLimits.readerMemoryBytes, "\(name)")
+            #expect(peaks.allSatisfy { $0 <= PcapngLimits.readerMemoryBytes }, "\(name)")
         }
     }
 }

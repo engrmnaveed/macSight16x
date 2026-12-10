@@ -9,18 +9,19 @@ struct FileSource: ByteSource {
     /// The file's size when it was opened. Bytes added later are not read.
     private let size: Int
     private(set) var position = 0
-    /// Bytes read from the file ahead of `position`, starting at `aheadStart`; only the first `aheadCount` are valid.
-    private var ahead: [UInt8]
+    /// Bytes read from the file, starting at offset `aheadStart`; only the first `aheadCount` are valid.
+    private var storage: ReadAheadStorage
     private var aheadStart = 0
     private var aheadCount = 0
 
-    init(handle: FileHandle) throws(PcapngReadError) {
+    /// A source of the file `handle` has open. `released` is a seam for tests only.
+    init(handle: FileHandle, released: (@Sendable (Bool) -> Void)? = nil) throws(PcapngReadError) {
         var status = stat()
         guard fstat(handle.fileDescriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG, status.st_size >= 0
         else { throw .readFailed }
         self.handle = handle
         size = Int(status.st_size)
-        ahead = [UInt8](repeating: 0, count: PcapngLimits.readAheadBytes)
+        storage = ReadAheadStorage(count: PcapngLimits.readAheadBytes, released: released)
     }
 
     var remaining: Int {
@@ -29,7 +30,17 @@ struct FileSource: ByteSource {
 
     /// The whole read-ahead buffer, stale bytes included. A seam for tests only.
     var readAheadStorage: [UInt8] {
-        ahead
+        storage.bytes
+    }
+
+    /// The offset in the file of the read-ahead buffer's first byte, and the bytes it holds. A seam for tests only.
+    var readAheadWindow: (start: Int, bytes: [UInt8]) {
+        (aheadStart, Array(storage.bytes[0 ..< aheadCount]))
+    }
+
+    /// The bytes the read-ahead buffer takes. A seam for tests only.
+    var heldBytes: Int {
+        storage.bytes.capacity
     }
 
     mutating func read(_ count: Int, appendingTo buffer: inout [UInt8]) throws(PcapngReadError) {
@@ -43,7 +54,7 @@ struct FileSource: ByteSource {
             }
             let start = position - aheadStart
             let taken = min(needed, buffered)
-            buffer.append(contentsOf: ahead[start ..< start + taken])
+            buffer.append(contentsOf: storage.bytes[start ..< start + taken])
             position += taken
             needed -= taken
         }
@@ -54,25 +65,41 @@ struct FileSource: ByteSource {
         position += count
     }
 
-    /// Zeros the bytes of the read-ahead buffer from `position` for `count` bytes, as far as the buffer holds them.
+    /// Zeros what the read-ahead buffer holds of the file from `offset`, for `count` bytes or to the buffer's end.
     /// What lies beyond the buffer has not been read, and a later skip passes over it unread.
-    mutating func clear(_ count: Int) {
-        let start = max(position - aheadStart, 0)
-        let end = min(position - aheadStart + max(count, 0), aheadCount)
-        guard start < end else { return }
-        ahead.replaceSubrange(start ..< end, with: repeatElement(0, count: end - start))
+    mutating func clear(from offset: Int, count: Int?) {
+        let end = count.map { offset + max($0, 0) } ?? Int.max
+        let lower = max(offset - aheadStart, 0)
+        let upper = min(end, aheadStart + aheadCount) - aheadStart
+        guard lower < upper else { return }
+        makeStorageUnique()
+        storage.zero(lower ..< upper)
+    }
+
+    /// Zeros the whole read-ahead buffer, stale bytes included.
+    mutating func clearAll() {
+        makeStorageUnique()
+        storage.zero(storage.bytes.indices)
     }
 
     /// Reads the bytes at `position` into the read-ahead buffer.
     private mutating func fill() throws(PcapngReadError) {
-        let wanted = min(ahead.count, remaining)
-        guard let filled = Self.read(handle.fileDescriptor, at: position, into: &ahead, count: wanted),
+        makeStorageUnique()
+        let wanted = min(storage.bytes.count, remaining)
+        guard let filled = Self.read(handle.fileDescriptor, at: position, into: &storage.bytes, count: wanted),
               filled > 0
         else {
             throw .readFailed
         }
         aheadStart = position
         aheadCount = filled
+    }
+
+    /// Gives this source a storage of its own before it changes it, if a copy of the source shares it.
+    private mutating func makeStorageUnique() {
+        if !isKnownUniquelyReferenced(&storage) {
+            storage = ReadAheadStorage(copying: storage)
+        }
     }
 
     /// Reads `count` bytes of the file at `offset` into the start of `buffer`, and says how many it read; nil on an

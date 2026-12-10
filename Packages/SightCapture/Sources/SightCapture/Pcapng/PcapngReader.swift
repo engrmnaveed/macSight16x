@@ -7,23 +7,23 @@ import Foundation
 /// It follows the IETF draft "PCAP Now Generic (pcapng) Capture File Format" (draft-ietf-opsawg-pcapng-06). Before it
 /// reads a block it checks the block's length against what is left of the file, against the block's fixed fields and
 /// against `PcapngLimits.blockBytes`, and after it the length at the block's end against the one at its start. Inside
-/// a block it checks every length again before it reads. It never traps and never reads out of bounds. It holds one
-/// block and a table of the section's interfaces at a time, and what it returns keeps the block's bytes as they were
-/// (text included), so its memory stays under `PcapngLimits.readerMemoryBytes` and a file is never loaded whole.
+/// a block it checks every length again before it reads. It never traps and never reads out of bounds. Its own buffers
+/// are bounded by construction (`PcapngLimits.readerBufferBytes`), and what it returns keeps no more of the file than
+/// the block it came from (text included), so a file is never loaded whole.
 ///
 /// It reads section headers, interface descriptions and enhanced packets. Any other block it skips by its length,
 /// unread, and counts in `report`, unless it was asked to keep blocks of that type. A section of a version it does
-/// not read is skipped by its stated length, or block by block when none is stated. It stops at the first error,
-/// keeps failing with it, and says in `report` where and why it stopped.
+/// not read is passed over block by block; the length its header states is never trusted. It stops at the first
+/// error, keeps failing with it, and says in `report` where and why it stopped. A decryption secrets block's bytes
+/// are zeroed in its read buffer as soon as the block's type is read, and the whole buffer is zeroed when reading
+/// stops: at the end, at an error, or when the reader is let go.
 public struct PcapngReader: Sendable {
     /// How the blocks after the last section header are read.
     private enum Mode {
         /// A section of version 1.0, or 1.2 read as 1.0.
         case readable
-        /// A section of another version that states no length: its blocks are passed over by their lengths.
+        /// A section of another version: its blocks are passed over by their own lengths.
         case walking
-        /// A section of another version was passed over by its stated length: a section header or the end follows.
-        case afterSkippedSection
     }
 
     private var source: any ByteSource
@@ -45,6 +45,10 @@ public struct PcapngReader: Sendable {
     /// What the reader has passed over without showing, and where and why it stopped.
     public private(set) var report = PcapngReadReport()
 
+    /// Whether the read buffer is zeroed when reading stops. Always true but in tests that look at the zeroing of a
+    /// secrets block on its own. A seam for tests only.
+    var zeroesBufferOnStop = true
+
     /// A reader of bytes in memory. It keeps the bodies of other blocks of `types`, except types the writer may not
     /// write, such as decryption secrets.
     public init(bytes: [UInt8], keepingBodiesOf types: Set<UInt32> = []) {
@@ -55,7 +59,17 @@ public struct PcapngReader: Sendable {
     /// A reader of an open regular file, from its start, a piece at a time. It keeps the bodies of other blocks of
     /// `types`, except types the writer may not write, such as decryption secrets.
     public init(fileHandle: FileHandle, keepingBodiesOf types: Set<UInt32> = []) throws(PcapngReadError) {
-        source = try FileSource(handle: fileHandle)
+        try self.init(fileHandle: fileHandle, keepingBodiesOf: types, released: nil)
+    }
+
+    /// A reader of an open file whose read buffer, when let go, tells `released` whether it was zeroed. A seam for
+    /// tests only.
+    init(
+        fileHandle: FileHandle,
+        keepingBodiesOf types: Set<UInt32>,
+        released: (@Sendable (Bool) -> Void)?
+    ) throws(PcapngReadError) {
+        source = try FileSource(handle: fileHandle, released: released)
         keptTypes = types
     }
 
@@ -69,16 +83,40 @@ public struct PcapngReader: Sendable {
         (source as? FileSource)?.readAheadStorage
     }
 
+    /// The file source's read-ahead window: its offset in the file and the bytes it holds. A seam for tests only.
+    var readAheadWindow: (start: Int, bytes: [UInt8])? {
+        (source as? FileSource)?.readAheadWindow
+    }
+
+    /// The bytes the reader's own buffers take: the read-ahead, the block buffer and the interface table. A seam for
+    /// tests only.
+    var heldBytes: Int {
+        let ahead = (source as? FileSource)?.heldBytes ?? 0
+        return ahead + buffer.capacity + interfaces.capacity * MemoryLayout<PcapngPacketContext>.stride
+    }
+
     /// The next block, or nil at the end of the file.
     public mutating func next() throws(PcapngReadError) -> PcapngBlock? {
         if let stop = report.stop {
             throw stop.reason
         }
         do throws(PcapngReadError) {
-            return try readBlock()
+            let block = try readBlock()
+            if block == nil {
+                stopReading()
+            }
+            return block
         } catch {
             report.stop = PcapngReadReport.Stop(offset: blockStart, reason: error)
+            stopReading()
             throw error
+        }
+    }
+
+    /// Zeros the whole read buffer, as reading has stopped.
+    private mutating func stopReading() {
+        if zeroesBufferOnStop {
+            source.clearAll()
         }
     }
 
@@ -99,25 +137,41 @@ public struct PcapngReader: Sendable {
         guard left >= BlockType.minimumBytes else { throw mode == .readable ? .truncated : .unreadableSection }
         buffer.removeAll(keepingCapacity: true)
         try source.read(BlockType.headerBytes, appendingTo: &buffer)
+        // Before any check that could stop reading, so that a secrets block anywhere is zeroed.
+        clearIfSecrets(left: left)
         // The section header's type reads the same in either byte order.
         if PcapngByteOrder.bigEndian.load(buffer, at: 0, width: 4) == UInt64(BlockType.sectionHeader) {
             return try readSectionHeader(left: left)
         }
         guard let order else { throw .notPcapng }
-        // What follows a section passed over by its stated length must be a section header or the end.
-        guard mode != .afterSkippedSection else { throw .unreadableSection }
         let type = UInt32(truncatingIfNeeded: order.load(buffer, at: 0, width: 4))
         let length = Int(order.load(buffer, at: 4, width: 4))
-        if type == BlockType.decryptionSecrets {
-            // Its bytes are never read: whatever the read-ahead buffer already holds of its body is zeroed now.
-            source.clear(length - BlockType.minimumBytes)
-        }
         guard mode == .readable else {
             return try walk(type: type, length: length, left: left, order: order)
         }
+        // A block that would make the section longer than its header said is refused before it is read or counted.
+        if let statedSectionLength, sectionBytes + UInt64(length) > statedSectionLength {
+            throw .sectionLengthDisagrees
+        }
         let block = try readInSection(type: type, length: length, left: left, order: order)
-        try countInSection(length)
+        sectionBytes += UInt64(length)
         return block
+    }
+
+    /// If the block whose type and length are in `buffer` is decryption secrets, zeros at once what the read buffer
+    /// holds of its body. Before the first section header the byte order is not known, so the type is taken in
+    /// either; when the length could not frame the block, everything from the block's start to the end of the buffer
+    /// is zeroed.
+    private mutating func clearIfSecrets(left: Int) {
+        let orders = order.map { [$0] } ?? PcapngByteOrder.allCases
+        let secrets = UInt64(BlockType.decryptionSecrets)
+        guard let found = orders.first(where: { $0.load(buffer, at: 0, width: 4) == secrets }) else { return }
+        let length = Int(found.load(buffer, at: 4, width: 4))
+        if order != nil, length >= BlockType.minimumBytes, length % 4 == 0, length <= left {
+            source.clear(from: blockStart + BlockType.headerBytes, count: length - BlockType.minimumBytes)
+        } else {
+            source.clear(from: blockStart, count: nil)
+        }
     }
 
     /// Reads a block of a section of a version this reader reads: an interface or a packet, a block it was asked to
@@ -134,6 +188,10 @@ public struct PcapngReader: Sendable {
             guard interfaces.count < PcapngLimits.interfacesPerSection else { throw .tooManyInterfaces }
             var cursor = body(length: length, order: order)
             let interface = try BlockParser.interface(&cursor)
+            // The whole table at once, kept from section to section, so that it never grows past its limit.
+            if interfaces.capacity < PcapngLimits.interfacesPerSection {
+                interfaces.reserveCapacity(PcapngLimits.interfacesPerSection)
+            }
             interfaces.append(PcapngPacketContext(interface: interface))
             return .interface(interface)
         case BlockType.enhancedPacket:
@@ -186,12 +244,17 @@ extension PcapngReader {
         let minor = try cursor.uint16()
         let stated = try cursor.uint64()
         order = newOrder
-        interfaces.removeAll()
+        interfaces.removeAll(keepingCapacity: true)
         sectionBytes = 0
         statedSectionLength = nil
-        // The specification asks readers to take 1.2 as 1.0, and to skip a section of a version they cannot read.
+        // The specification asks readers to take 1.2 as 1.0, and to skip a section of a version they cannot read. Its
+        // stated length is not trusted: a length that lies could hide a real section, or land inside a packet's data.
         guard major == 1, minor == 0 || minor == 2 else {
-            return try skipSection(headerLength: length, stated: stated)
+            mode = .walking
+            report.unreadableSections += 1
+            report.unreadableSectionBytes += length
+            let content = PcapngOtherBlock.Content.inUnreadableSection(bodyLength: length - BlockType.minimumBytes)
+            return .other(PcapngOtherBlock(blockType: BlockType.sectionHeader, content: content))
         }
         mode = .readable
         // All ones is -1, a length not stated. Any other negative length is no length.
@@ -200,26 +263,6 @@ extension PcapngReader {
             statedSectionLength = stated
         }
         return try .section(BlockParser.section(&cursor))
-    }
-
-    /// Starts passing over a section of a version this reader does not read: by its stated length when the header
-    /// states one that fits in what is left, or else block by block.
-    private mutating func skipSection(headerLength: Int, stated: UInt64) throws(PcapngReadError) -> PcapngBlock {
-        report.unreadableSections += 1
-        report.unreadableSectionBytes += headerLength
-        if stated < 1 << 63 {
-            guard stated <= UInt64(source.remaining) else { throw .unreadableSection }
-            let length = Int(stated)
-            // Whatever the read-ahead buffer holds of the section is zeroed, as it is never read.
-            source.clear(length)
-            try source.skip(length)
-            report.unreadableSectionBytes += length
-            mode = .afterSkippedSection
-        } else {
-            mode = .walking
-        }
-        let content = PcapngOtherBlock.Content.inUnreadableSection(bodyLength: headerLength - BlockType.minimumBytes)
-        return .other(PcapngOtherBlock(blockType: BlockType.sectionHeader, content: content))
     }
 
     /// Checks a block's length, then reads the rest of it into `buffer` and checks the length at its end.
@@ -265,14 +308,6 @@ extension PcapngReader {
             order: order,
             whenShort: .blockTooShort
         )
-    }
-
-    /// Adds a block to its section's length, refusing it if the section is now longer than its header said.
-    private mutating func countInSection(_ length: Int) throws(PcapngReadError) {
-        sectionBytes += UInt64(length)
-        if let statedSectionLength, sectionBytes > statedSectionLength {
-            throw .sectionLengthDisagrees
-        }
     }
 
     /// Refuses the section that ends here if its header stated a length it does not have.

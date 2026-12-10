@@ -25,7 +25,8 @@ struct ReviewReproductionTests {
         let kept = packet.comments.reduce(0) { $0 + $1.bytes.count }
         #expect(kept == PcapngLimits.optionsPerBlock * 2040)
         #expect(kept <= Self.hostileComments.count - Raw.headerAndInterface.count)
-        #expect(packet.comments.allSatisfy { $0.isMended && !$0.hasBytesNotShown })
+        // Each byte shows as a three-byte replacement character, so 1,365 of the 2,040 fit in the text.
+        #expect(packet.comments.allSatisfy { $0.isMended && $0.isCut && $0.shown.count == 1365 })
     }
 
     @Test func `text of 5,000 bytes is refused for a new file, and read from a file is written back the same`() throws {
@@ -37,13 +38,15 @@ struct ReviewReproductionTests {
         #expect(try readAll(PcapngWriter.bytes(of: read.blocks)).blocks == read.blocks)
     }
 
-    @Test func `an unreadable section is skipped by its stated length`() {
+    /// The first review asked for a section of another version to be skipped by its stated length (ruling R4); the
+    /// second review showed that a length that lies can hide data, and the ruling was withdrawn (H3).
+    @Test func `an unreadable section is walked, and the length it states is not trusted`() {
         let bytes = Raw.sectionHeader(major: 2, sectionLength: 8) + [1, 2, 3, 4, 5, 6, 7, 8] + Raw.headerAndInterface
         let read = readAll(bytes)
-        #expect(read.error == nil)
-        #expect(read.blocks.count == 3)
+        #expect(read.error == .unreadableSection)
+        #expect(read.blocks.count == 1)
         #expect(read.report.unreadableSections == 1)
-        #expect(read.report.unreadableSectionBytes == 28 + 8)
+        #expect(read.report.unreadableSectionBytes == 28)
     }
 
     static let faithful: [(String, [UInt8])] = [

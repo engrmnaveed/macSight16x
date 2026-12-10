@@ -122,9 +122,9 @@ struct PcapngRoundTripTests {
     @Test func `text is made from at most the first 4,096 bytes, however long the value`() {
         let value = PcapngBytes([UInt8](repeating: 0xFF, count: 65000))
         let text = PcapngText(bytes: value)
-        #expect(text.shown.count == PcapngText.shownLimit)
-        // Each byte that is not UTF-8 shows as a three-byte replacement character, so the text is cut once more.
-        #expect(text.text.isTruncated)
+        // Each byte that is not UTF-8 shows as a three-byte replacement character, so 1,365 fit in the text.
+        #expect(text.shown.count == 1365)
+        #expect(text.isCut && !text.text.isTruncated)
         #expect(text.text.untrusted.utf8.count <= ObservedString.byteLimit)
         #expect(PcapngText(bytes: PcapngBytes([UInt8](repeating: 0x61, count: 5000))).shown.count == 4096)
     }

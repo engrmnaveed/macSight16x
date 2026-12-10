@@ -21,7 +21,7 @@ public enum PcapngLimits {
     /// The most interfaces one section may describe.
     ///
     /// A capture describes one interface for each network interface it saw, a few dozen on a Mac. The reader keeps
-    /// 16 bytes for each interface of the section it is reading, so the table stays under 64 KiB.
+    /// 16 bytes for each interface of the section it is reading, in a table of 64 KiB it reserves whole.
     public static let interfacesPerSection = 4096
 
     /// How much of a file the reader asks the system for at a time, in bytes: 256 KiB.
@@ -29,11 +29,26 @@ public enum PcapngLimits {
     /// Large enough that reading a file costs few system calls, small next to `blockBytes`.
     public static let readAheadBytes = 262_144
 
-    /// The most memory a reader holds while it reads one block, in bytes: 4 MiB.
+    /// The most the allocator adds to one buffer when it rounds it up to whole pages, in bytes: 16 KiB, the page size
+    /// on Apple silicon.
+    public static let allocationRounding = 16384
+
+    /// The most the reader's own buffers take, by construction, in bytes: 1,425,408 (1.36 MiB).
     ///
-    /// The read-ahead buffer (256 KiB), one block of at most `blockBytes`, the value made from it, and the interface
-    /// table (64 KiB) come to about 2.4 MiB. The value keeps the block's bytes, text included, so it is no larger than
-    /// the block plus the bookkeeping for at most `optionsPerBlock` options. The rest is headroom for the allocator.
-    /// The cost tests in the package's tests measure it, on hostile files as well as ordinary ones.
-    public static let readerMemoryBytes = 4_194_304
+    /// The read-ahead buffer (`readAheadBytes`), the buffer that holds one block read whole (at most `blockBytes`),
+    /// and the interface table (`interfacesPerSection` entries of 16 bytes, reserved whole), each rounded up by at
+    /// most `allocationRounding`. Each block the reader returns keeps no more of the file than the block's own
+    /// length, at most `blockBytes`, plus the bookkeeping for its options. A test adds these up on the worst files.
+    public static let readerBufferBytes = readAheadBytes + blockBytes + interfaceTableBytes + 3 * allocationRounding
+
+    /// The interface table the reader reserves whole: `interfacesPerSection` entries of 16 bytes, 64 KiB.
+    public static let interfaceTableBytes = interfacesPerSection * 16
+
+    /// The most memory a reader was measured to need, with margin, in bytes: 8 MiB.
+    ///
+    /// On the worst files, the process's peak footprint while reading a file once, in a process of its own, was at
+    /// most 4,718,640 bytes (4.5 MiB) over twenty processes a file. It is above `readerBufferBytes` because the
+    /// allocator keeps memory a reader has given back for a while before it reuses or returns it. The cost tests
+    /// measure it; nothing in the reader enforces it.
+    public static let readerMemoryBytes = 8_388_608
 }

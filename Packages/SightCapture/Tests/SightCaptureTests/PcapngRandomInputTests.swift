@@ -252,6 +252,9 @@ struct RandomHostileInputTests {
         if read.blocks.contains(where: Self.isKeptReserved) {
             problems.append("a block the writer may not write was kept")
         }
+        if Self.report(of: read.blocks) != Self.counts(of: read.report) {
+            problems.append("the report's counts are not the blocks returned")
+        }
         // Whatever the reader accepted, the writer writes back, and it reads back the same, less what a rewrite
         // leaves out.
         let rewritable = Fixture.rewritable(read.blocks)
@@ -283,6 +286,35 @@ struct RandomHostileInputTests {
             reachedPacket: reachedPacket,
             compared: compared
         )
+    }
+
+    /// The report's counts, without where it stopped.
+    static func counts(of report: PcapngReadReport) -> PcapngReadReport {
+        var counts = PcapngReadReport()
+        counts.skipped = report.skipped
+        counts.unreadableSections = report.unreadableSections
+        counts.unreadableSectionBytes = report.unreadableSectionBytes
+        return counts
+    }
+
+    /// The counts a report should hold for these returned blocks: each skipped block by its kind, each section header
+    /// of another version, and the bytes of every block returned from such a section.
+    static func report(of blocks: [PcapngBlock]) -> PcapngReadReport {
+        var report = PcapngReadReport()
+        for case let .other(other) in blocks {
+            switch other.content {
+            case .skipped:
+                report.skipped.count(other.blockType)
+            case let .inUnreadableSection(bodyLength):
+                report.unreadableSectionBytes += bodyLength + BlockType.minimumBytes
+                if other.blockType == BlockType.sectionHeader {
+                    report.unreadableSections += 1
+                }
+            case .kept:
+                break
+            }
+        }
+        return report
     }
 
     static func isKeptReserved(_ block: PcapngBlock) -> Bool {

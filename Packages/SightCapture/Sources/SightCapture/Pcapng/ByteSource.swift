@@ -13,7 +13,9 @@ protocol ByteSource: Sendable {
     mutating func read(_ count: Int, appendingTo buffer: inout [UInt8]) throws(PcapngReadError)
     /// Passes over the next `count` bytes without reading them.
     mutating func skip(_ count: Int) throws(PcapngReadError)
-    /// Overwrites with zeros whatever the source holds of the next `count` bytes, without reading more. For a block
-    /// whose bytes must not stay in memory, such as decryption secrets.
-    mutating func clear(_ count: Int)
+    /// Overwrites with zeros whatever the source has read of the file from `offset`, for `count` bytes, or to the end
+    /// of what it holds when `count` is nil, without reading more. For decryption secrets.
+    mutating func clear(from offset: Int, count: Int?)
+    /// Overwrites with zeros all the source holds of the file, for when reading stops.
+    mutating func clearAll()
 }

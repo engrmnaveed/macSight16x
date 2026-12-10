@@ -5,7 +5,8 @@ import SightCore
 /// What a reader has passed over without showing, and where and why it stopped: counts and fixed reasons only,
 /// never anything from the file. A capture view shows these, so that nothing is skipped silently.
 public struct PcapngReadReport: Sendable, Hashable, PubliclyLoggable {
-    /// Blocks skipped by their length, unread, by kind. A block the caller asked to keep is not counted.
+    /// Blocks skipped by their length, by kind. A block is counted when, and only when, the reader skipped it unread
+    /// and returned it as skipped: a kept block is not counted, nor a block refused before it was skipped.
     public struct SkippedBlocks: Sendable, Hashable, PubliclyLoggable {
         /// Simple packet blocks (type 3): packets this reader does not show.
         public internal(set) var simplePackets = 0
@@ -54,11 +55,12 @@ public struct PcapngReadReport: Sendable, Hashable, PubliclyLoggable {
         public let reason: PcapngReadError
     }
 
-    /// Blocks skipped by their length, by kind.
+    /// Blocks skipped by their length, by kind, each counted when, and only when, it was returned as skipped.
     public internal(set) var skipped = SkippedBlocks()
-    /// Sections of a version this reader does not read.
+    /// Section headers of a version this reader does not read. A section header the reader refuses (its framing,
+    /// its byte-order magic or a negative stated length) is not counted here, only in `stop`.
     public internal(set) var unreadableSections = 0
-    /// The bytes of those sections, their headers included, passed over unread.
+    /// The bytes of those section headers and of every block walked in their sections, passed over unread.
     public internal(set) var unreadableSectionBytes = 0
     /// Where and why reading stopped short of the end; nil if it has not.
     public internal(set) var stop: Stop?

@@ -15,8 +15,8 @@ public struct PcapngOtherBlock: Sendable, Hashable, Codable {
         /// Skipped by its length, unread.
         case skipped(bodyLength: Int)
         /// Skipped by its length, unread, because its section's version is not one this reader reads. A section
-        /// header of such a version comes as one of these, and so does every block up to the next section header
-        /// when the header does not state the section's length.
+        /// header of such a version comes as one of these, and so does every block walked up to the next section
+        /// header.
         case inUnreadableSection(bodyLength: Int)
     }
 
