@@ -35,19 +35,20 @@ struct ProjectNamingTests {
     @Test func `two projects with one name are each shown with one parent folder`() throws {
         let named = try labels(["/Users/example/dev/acme-api", "/opt/example/tmp-copies/acme-api"])
 
-        #expect(named["/Users/example/dev/acme-api"] == ProjectLabel(name: "acme-api", parent: "dev"))
-        #expect(named["/opt/example/tmp-copies/acme-api"] == ProjectLabel(name: "acme-api", parent: "tmp-copies"))
+        #expect(named["/Users/example/dev/acme-api"] == ProjectLabel(name: "acme-api", parent: .named("dev")))
+        #expect(named["/opt/example/tmp-copies/acme-api"] == ProjectLabel(
+            name: "acme-api",
+            parent: .named("tmp-copies")
+        ))
     }
 
     @Test func `only one parent is added, and the rest of the path is never shown`() throws {
         let named = try labels(["/Users/example/dev/work/acme-api", "/opt/example/copies/acme-api"])
         let label = try #require(named["/Users/example/dev/work/acme-api"])
 
-        #expect(label.parent == "work")
+        #expect(label.parent == .named("work"))
         #expect(label.name == "acme-api")
-        for text in [label.name, label.parent].compactMap(\.self) {
-            #expect(!text.contains("/") && !text.contains("example") && !text.contains("dev"))
-        }
+        #expect(label.name?.contains("/") == false)
     }
 
     @Test(arguments: [
@@ -62,8 +63,8 @@ struct ProjectNamingTests {
     func `names that read the same collide, whatever the bytes`(first: String, second: String) throws {
         let named = try labels([first, second])
 
-        #expect(try #require(named[first]).parent == "dev")
-        #expect(try #require(named[second]).parent == "other")
+        #expect(try #require(named[first]).parent == .named("dev"))
+        #expect(try #require(named[second]).parent == .named("other"))
     }
 
     @Test func `names that differ in more than letter case do not collide`() throws {
@@ -77,8 +78,8 @@ struct ProjectNamingTests {
         let paths = ["/Users/example/dev/acme-api", "/Users/example/other/acme-api", "/opt/example/dev/acme-api"]
         let named = try labels(paths)
 
-        #expect(named[paths[0]] == ProjectLabel(name: "acme-api", parent: "dev"))
-        #expect(named[paths[1]] == ProjectLabel(name: "acme-api", parent: "other"))
+        #expect(named[paths[0]] == ProjectLabel(name: "acme-api", parent: .named("dev")))
+        #expect(named[paths[1]] == ProjectLabel(name: "acme-api", parent: .named("other")))
         // One parent is all that is added: these two are still told apart only by the person's other facts.
         #expect(named[paths[2]] == named[paths[0]])
     }
@@ -103,7 +104,7 @@ struct ProjectNamingTests {
         let first = try ProjectFixture.folder("/Users/example/dev/acme-api")
         let second = try ProjectFixture.folder("/Users/example/other/acme-api")
 
-        #expect(ProjectNaming.labels(for: [first, second])[first]?.parent == "dev")
+        #expect(ProjectNaming.labels(for: [first, second])[first]?.parent == .named("dev"))
         #expect(ProjectNaming.labels(for: [first])[first]?.parent == nil)
     }
 
@@ -118,7 +119,7 @@ struct ProjectNamingTests {
         let named = try labels(["/acme-api", "/opt/example/acme-api"])
 
         #expect(named["/acme-api"] == ProjectLabel(name: "acme-api", parent: nil))
-        #expect(named["/opt/example/acme-api"] == ProjectLabel(name: "acme-api", parent: "example"))
+        #expect(named["/opt/example/acme-api"] == ProjectLabel(name: "acme-api", parent: .named("example")))
     }
 
     @Test func `control and direction characters in a name are taken out before it is shown`() throws {
@@ -130,8 +131,8 @@ struct ProjectNamingTests {
     @Test func `a name that draws nothing has no name to show, and says so rather than showing blank`() throws {
         let named = try labels(["/Users/example/dev/\u{200B}\u{3164}", "/Users/example/other/ \u{2800}"])
 
-        #expect(named["/Users/example/dev/\u{200B}\u{3164}"] == ProjectLabel(name: nil, parent: "dev"))
-        #expect(named["/Users/example/other/ \u{2800}"] == ProjectLabel(name: nil, parent: "other"))
+        #expect(named["/Users/example/dev/\u{200B}\u{3164}"] == ProjectLabel(name: nil, parent: .named("dev")))
+        #expect(named["/Users/example/other/ \u{2800}"] == ProjectLabel(name: nil, parent: .named("other")))
     }
 
     @Test func `a parent that draws nothing has no parent to show`() throws {
@@ -152,6 +153,6 @@ struct ProjectNamingTests {
         let folder = try ProjectFixture.folder("/Users/example/dev/acme-api")
 
         #expect(folder.name == "acme-api")
-        #expect(folder.parentName == "dev")
+        #expect(folder.parent == .named("dev"))
     }
 }

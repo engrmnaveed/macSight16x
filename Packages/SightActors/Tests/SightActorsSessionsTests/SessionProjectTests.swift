@@ -53,6 +53,20 @@ struct SessionProjectTests {
         #expect(project.directoryChanges == 3)
     }
 
+    @Test(arguments: [
+        // A change is counted against the last directory, not against the first.
+        (["a", "b", "b"], 1),
+        (["a", "b", "a"], 2),
+        (["a", "a", "a"], 0),
+        (["a", "b", "c", "c", "a"], 3),
+        (["a"], 0),
+    ] as [([String], Int)])
+    func `a change is counted against the directory before it`(names: [String], changes: Int) {
+        let project = observe(names.map { ProjectFixture.observed("/Users/example/dev/\($0)") })
+
+        #expect(project.directoryChanges == changes)
+    }
+
     @Test func `a directory the provider did not give before the first known one only says why`() {
         var project = SessionProject()
         project.observe(.unknown(.notCovered), rule: ProjectFixture.rule)
