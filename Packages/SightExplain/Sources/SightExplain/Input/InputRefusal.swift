@@ -19,6 +19,10 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case nameIsBound
     /// A name was marked as one that may stand in for a hidden one, but only a TLS server name can be.
     case coverNotFromTLS
+    /// A session's start or summary was given for a subject that has no session.
+    case subjectHasNoSession
+    /// Access inherited "through" something that is not an app.
+    case permissionNotThroughAnApp
     /// A connection was last seen before it was first seen.
     case lastSeenBeforeFirstSeen
     /// A fact is known where its coverage says there is none, or has no coverage where it says there is some

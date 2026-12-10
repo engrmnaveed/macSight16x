@@ -90,6 +90,36 @@ struct ConnectionActivityTests {
         try DestinationTests.service(key, name, host: host, category: category)
     }
 
+    @Test(arguments: samples)
+    func `every connection of the sample day can be made`(_ sample: Sample) throws {
+        let activities = try sample.build()
+        #expect(!activities.isEmpty)
+        #expect(Set(activities.map(\.id)).count == activities.count)
+    }
+
+    @Test func `a held connection and the same one kept stopped keep their hold and their verdict`() throws {
+        let held = try #require(Self.samples[2].build().first)
+        let stopped = try #require(Self.samples[3].build().first)
+        #expect(held.verdict == .hold)
+        #expect(held.hold?.outcome == .waiting)
+        #expect(held.end == nil)
+        #expect(stopped.verdict == .stop)
+        #expect(stopped.hold?.outcome == .keptStoppedByYou)
+        #expect(stopped.hold?.attempted == .known(1_200_000))
+        #expect(stopped.end?.isExact == true)
+    }
+
+    @Test func `a tool and the subject's own program are different things`() throws {
+        let named = try #require(Self.samples[5].build().first)
+        let own = try #require(Self.samples[0].build().first)
+        #expect(named.tool != own.tool)
+        #expect(ConnectionActivity.Tool.subjectItself != .notKnown(.notReported))
+        #expect(ConnectionActivity.Tool.notKnown(.notCovered) != .notKnown(.notReported))
+    }
+}
+
+/// The connections of the copy guide's sample day, made as an adapter would.
+extension ConnectionActivityTests {
     // MARK: The sample day's connections
 
     /// One connection the copy guide's sample day has (§8), made as an adapter would.
@@ -256,31 +286,4 @@ struct ConnectionActivityTests {
             )]
         },
     ]
-
-    @Test(arguments: samples)
-    func `every connection of the sample day can be made`(_ sample: Sample) throws {
-        let activities = try sample.build()
-        #expect(!activities.isEmpty)
-        #expect(Set(activities.map(\.id)).count == activities.count)
-    }
-
-    @Test func `a held connection and the same one kept stopped keep their hold and their verdict`() throws {
-        let held = try #require(Self.samples[2].build().first)
-        let stopped = try #require(Self.samples[3].build().first)
-        #expect(held.verdict == .hold)
-        #expect(held.hold?.outcome == .waiting)
-        #expect(held.end == nil)
-        #expect(stopped.verdict == .stop)
-        #expect(stopped.hold?.outcome == .keptStoppedByYou)
-        #expect(stopped.hold?.attempted == .known(1_200_000))
-        #expect(stopped.end?.isExact == true)
-    }
-
-    @Test func `a tool and the subject's own program are different things`() throws {
-        let named = try #require(Self.samples[5].build().first)
-        let own = try #require(Self.samples[0].build().first)
-        #expect(named.tool != own.tool)
-        #expect(ConnectionActivity.Tool.subjectItself != .notKnown(.notReported))
-        #expect(ConnectionActivity.Tool.notKnown(.notCovered) != .notKnown(.notReported))
-    }
 }

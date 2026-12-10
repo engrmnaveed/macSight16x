@@ -90,4 +90,15 @@ enum Subjects {
             basis: Subject.Basis(strength: strength, rule: nil, sessionRootRunning: nil)
         )
     }
+
+    /// Nothing is known about the process behind it.
+    static func notKnown() throws -> Subject {
+        try Subject(
+            id: ActorID(),
+            session: nil,
+            kind: .notKnown,
+            name: .unnamed,
+            basis: Subject.Basis(strength: .none, rule: nil, sessionRootRunning: nil)
+        )
+    }
 }

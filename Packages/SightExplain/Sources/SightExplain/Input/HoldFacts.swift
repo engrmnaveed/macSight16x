@@ -26,7 +26,7 @@ public struct HoldFacts: Sendable, Equatable {
     /// Which hold.
     public let id: HoldID
 
-    /// How many bytes the connection tried to send before it was held, in bytes.
+    /// How many bytes the connection tried to send when it was held, or why Sight does not know.
     public let attempted: Observed<UInt64>
 
     /// Whether the hold waits, and if not how it ended.
