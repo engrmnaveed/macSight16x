@@ -69,7 +69,7 @@ struct TableDecoderTests {
         #expect(Patch.sealed { $0.set8(Layout.mode, 4) } == .headerValueUnknown)
         #expect(Patch.sealed { $0.set8(Layout.agentTimeout, 3) } == .headerValueUnknown)
         #expect(Patch.sealed { $0.set8(Layout.appTimeout, 0) } == .headerValueUnknown)
-        #expect(Patch.sealed { $0.set8(Layout.flags, 0x10) } == .headerValueUnknown)
+        #expect(Patch.sealed { $0.set8(Layout.flags, 0x20) } == .headerValueUnknown)
         #expect(Patch.sealed { $0.set8(Layout.flags, 0x80) } == .headerValueUnknown)
     }
 

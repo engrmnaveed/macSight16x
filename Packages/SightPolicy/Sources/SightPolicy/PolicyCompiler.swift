@@ -9,8 +9,10 @@ import SightNet
 /// public suffix list, the sessions the app knows and what each actor has already reached (policy-engine §8).
 ///
 /// It is pure: no I/O and no clock, and the same inputs give the same table, whatever order the policy lists things
-/// in. It refuses a policy the table cannot hold safely (`CompileRefusal`, policy-engine §8.3); the app then keeps
-/// the last table it sent. History never makes it refuse: what does not fit is left out (`HistoryFit`).
+/// in. It refuses only what the person's own policy says that the table cannot hold safely, and the knowledge base's
+/// own faults (`CompileRefusal`, policy-engine §8.3); the app then keeps the last table it sent. What the app observed,
+/// the sessions and the history, never makes it refuse: what does not fit is left out, and a chain out of its form is
+/// held as not complete (`ObservedFit`, `SessionName`), so a pause always reaches the filter.
 public struct PolicyCompiler: Sendable {
     /// The agent registry: each agent's model hosts, and the scope preset an agent or bot starts with.
     public let registry: AgentRegistry
@@ -49,16 +51,18 @@ public struct PolicyCompiler: Sendable {
         history: DestinationHistory = .none
     ) throws(CompileRefusal) -> DecisionTable {
         try Self.check(policy)
-        try Self.check(sessions)
-        var builder = try builder(policy, sessions: sessions)
-        // The policy must fit on its own; history then takes what room is left.
+        var builder = try builder(policy)
+        // The policy must fit on its own; the sessions, then the history, take what room is left.
         let base = builder.measure()
         try Self.requireFits(base.count, bytes: base.encodedByteCount)
-        let kept = HistoryFit.fit(
+        let (sessionNames, conflicting) = Self.sessionNames(sessions)
+        let kept = ObservedFit.fit(
             base: base,
+            sessions: sessionNames,
             known: known(history, policy: policy),
             usualUpload: usualUpload(history, policy: policy)
         )
+        builder.sessions = kept.sessions
         builder.known = kept.known
         builder.usualUpload = kept.usualUpload
         let table = builder.build(header: TableHeader(
@@ -70,16 +74,18 @@ public struct PolicyCompiler: Sendable {
             allAgentsPaused: policy.paused.allAgents,
             suffixListNotKnown: suffixes.refusal != nil,
             knownShed: kept.knownShed,
-            usualUploadsShed: kept.usualUploadsShed
+            usualUploadsShed: kept.usualUploadsShed,
+            sessionsShed: kept.sessionsShed || conflicting
         ))
-        // History was fitted to the room the measure left, so the table fits; checked again as a backstop.
+        // Sessions and history were fitted to the room the measure left, so the table fits; checked again as a
+        // backstop.
         try Self.requireFits(table.count, bytes: table.encodedByteCount)
         try Self.requireConsistent(table)
         return table
     }
 
-    /// Everything but history, by name.
-    private func builder(_ policy: Policy, sessions: [FlowSession]) throws(CompileRefusal) -> TableBuilder {
+    /// Everything but the sessions and history, by name.
+    private func builder(_ policy: Policy) throws(CompileRefusal) -> TableBuilder {
         var builder = TableBuilder()
         for scope in policy.scopes {
             try builder.scopes.append(scopeName(scope))
@@ -96,7 +102,6 @@ public struct PolicyCompiler: Sendable {
         }
         builder.grants = policy.grants.map(GrantName.init)
         try addClasses(to: &builder)
-        builder.sessions = sessions.map(SessionName.init)
         builder.paused = Set(policy.paused.actors.map(ActorName.init))
         return builder
     }
@@ -148,18 +153,16 @@ public struct PolicyCompiler: Sendable {
         let project: ProjectID?
     }
 
-    /// Refuses a session listed twice, and a chain the table cannot hold or that is not of its form: more enclosing
-    /// sessions than a chain lists, a negative count left out, the session itself, or one session twice.
-    private static func check(_ sessions: [FlowSession]) throws(CompileRefusal) {
-        var roots: Set<RootName> = []
+    /// The sessions as the table holds them, each chain in its one form (`SessionName`). One session given twice is
+    /// held once. A root given with two different sessions is left out, since the table cannot say which is right:
+    /// it then counts as bounds not fully known, and `true` says a session was left out.
+    private static func sessionNames(_ sessions: [FlowSession]) -> (names: [SessionName], conflicting: Bool) {
+        var byRoot: [RootName: Set<SessionName>] = [:]
         for session in sessions {
-            let root = RootName(session.root)
-            guard roots.insert(root).inserted else { throw .sessionListedTwice }
-            let outer = session.chain.sessions.map(RootName.init)
-            guard outer.count <= TableLimits.sessionsInChain, session.chain.leftOut >= 0,
-                  !outer.contains(root), Set(outer).count == outer.count
-            else { throw .sessionChainNotValid }
+            byRoot[RootName(session.root), default: []].insert(SessionName(session))
         }
+        let names = byRoot.values.compactMap { $0.count == 1 ? $0.first : nil }
+        return (names, names.count < byRoot.count)
     }
 
     private func scopeName(_ scope: Scope) throws(CompileRefusal) -> ScopeName {

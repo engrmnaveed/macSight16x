@@ -1,47 +1,56 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Chooses how much of what actors have already reached a table holds, so that history never stops a policy from
-/// compiling (policy-engine §8.2). The policy without history must fit on its own; history is then left out, record
-/// by record in a fixed order, until the whole table fits every cap and 4 MiB.
+/// Chooses how much of what the app observed a table holds: the sessions it knows, then what actors have already
+/// reached. These come from observing, not from what the person wrote, so they never stop a policy from compiling
+/// (policy-engine §8.2). The policy without them must fit on its own; they are then left out, record by record in a
+/// fixed order, until the whole table fits every cap and 4 MiB.
 ///
-/// Leaving out a known destination only makes it look new, which is the stricter side. A usual upload is left out
-/// only if the table cannot fit with no known destination at all, and the header then says so, so that a missing one
-/// is read strictly.
+/// A session left out counts as one whose bounds are not fully known, and a known destination left out only looks
+/// new: both are the stricter side. A usual upload is left out only if the table cannot fit with no known
+/// destination at all, and the header then says so, so that a missing one is read strictly.
 ///
 /// The order, so the same inputs always keep the same records:
-/// 1. Actors that only history names take the places the policy leaves among the actors: those with a usual upload
-///    first, then the others, each in the table's actor order. The history of an actor with no place is left out.
-/// 2. Known records are kept by kind (services, registrable domains, exact hosts, addresses), then by actor in the
+/// 1. Sessions take room first, kept in the table's order of their roots (agent, pid, start time, rule) and left out
+///    from its end.
+/// 2. Actors that only history names take the places left among the actors: those with a usual upload first, then
+///    the others, each in the table's actor order. The history of an actor with no place is left out.
+/// 3. Known records are kept by kind (services, registrable domains, exact hosts, addresses), then by actor in the
 ///    table's order with this Mac last, then by value; they are left out from the end of that order, so addresses go
 ///    first, and within a kind this Mac's records go before any actor's.
-/// 3. Usual uploads, last of all, from the end of the table's actor order.
-struct HistoryFit {
+/// 4. Usual uploads, last of all, from the end of the table's actor order.
+struct ObservedFit {
     /// What the table keeps, and whether anything was left out.
     struct Kept {
+        var sessions: [SessionName]
         var known: Set<KnownName>
         var usualUpload: [ActorName: UInt64]
+        var sessionsShed: Bool
         var knownShed: Bool
         var usualUploadsShed: Bool
     }
 
-    /// The history kept for a table whose records apart from history are measured by `base`, which fits.
+    /// What is kept for a table whose records apart from sessions and history are measured by `base`, which fits.
     static func fit(
         base: TableBuilder.Measure,
+        sessions: [SessionName],
         known: Set<KnownName>,
         usualUpload: [ActorName: UInt64]
     ) -> Kept {
-        var fit = HistoryFit(base: base)
+        var fit = ObservedFit(base: base)
+        let keptSessions = fit.fit(sessions)
         let admitted = fit.admit(known: known, usualUpload: usualUpload)
         let uploads = usualUpload.filter { admitted.contains($0.key) }
         let records = known.filter { $0.actor.map(admitted.contains) ?? true }
         var kept = Kept(
+            sessions: keptSessions,
             known: records,
             usualUpload: uploads,
+            sessionsShed: keptSessions.count < sessions.count,
             knownShed: records.count < known.count,
             usualUploadsShed: uploads.count < usualUpload.count
         )
         for actor in uploads.keys {
-            fit.add(actor: actor, string: nil, section: .usualUpload)
+            fit.add(actors: [actor], string: nil, section: .usualUpload)
         }
         for record in records {
             fit.add(record)
@@ -57,11 +66,11 @@ struct HistoryFit {
                 kept.known.remove(last)
                 kept.knownShed = true
             } else if let last = uploadOrder.popLast() {
-                fit.remove(actor: last, string: nil, section: .usualUpload)
+                fit.remove(actors: [last], string: nil, section: .usualUpload)
                 kept.usualUpload[last] = nil
                 kept.usualUploadsShed = true
             } else {
-                // The table without history fits, so this is never reached.
+                // The table with the sessions kept and no history fits, so this is never reached.
                 break
             }
         }
@@ -85,12 +94,28 @@ struct HistoryFit {
         baseStringBytes = base.count(.strings)
     }
 
-    /// The actors only history names that get a place among the actors, with every actor the policy names.
+    /// The sessions kept: all of them if they fit, else those first in order, left out from the end until they do.
+    private mutating func fit(_ sessions: [SessionName]) -> [SessionName] {
+        for session in sessions {
+            add(actors: session.actors, string: nil, section: .sessions)
+        }
+        guard !fits else { return sessions }
+        var inOrder = sessions.map { (key: $0.keepKey, session: $0) }
+            .sorted { $0.key.lexicographicallyPrecedes($1.key) }
+            .map(\.session)
+        while !fits, let last = inOrder.popLast() {
+            remove(actors: last.actors, string: nil, section: .sessions)
+        }
+        return inOrder
+    }
+
+    /// The actors only history names that get a place among the actors, with every actor already in the table.
     private func admit(known: Set<KnownName>, usualUpload: [ActorName: UInt64]) -> Set<ActorName> {
-        let room = max(0, TableSection.actors.maximumCount - baseActors.count)
-        let uploading = Self.inOrder(usualUpload.keys.filter { !baseActors.contains($0) })
-        let others = Self.inOrder(Set(known.compactMap(\.actor)).subtracting(baseActors).subtracting(uploading))
-        return baseActors.union((uploading + others).prefix(room))
+        let present = baseActors.union(actorUses.keys)
+        let room = max(0, TableSection.actors.maximumCount - present.count)
+        let uploading = Self.inOrder(usualUpload.keys.filter { !present.contains($0) })
+        let others = Self.inOrder(Set(known.compactMap(\.actor)).subtracting(present).subtracting(uploading))
+        return present.union((uploading + others).prefix(room))
     }
 
     /// Actors in the table's order.
@@ -98,10 +123,10 @@ struct HistoryFit {
         actors.map { (key: $0.orderBytes, actor: $0) }.sorted { $0.key.lexicographicallyPrecedes($1.key) }.map(\.actor)
     }
 
-    /// Whether the table fits every cap and the size limit with the history added so far.
+    /// Whether the table fits every cap and the size limit with what has been added so far.
     private var fits: Bool {
         let extraActors = actorUses.count
-        let records = [TableSection.knownNames, .knownAddresses, .usualUpload]
+        let records = [TableSection.sessions, .knownNames, .knownAddresses, .usualUpload]
         let recordBytes = records.reduce(0) { $0 + count($1) * $1.recordBytes }
         return baseStringBytes + extraStringBytes <= TableSection.strings.maximumCount
             && baseActors.count + extraActors <= TableSection.actors.maximumCount
@@ -115,17 +140,17 @@ struct HistoryFit {
     }
 
     private mutating func add(_ record: KnownName) {
-        add(actor: record.actor, string: record.destination.string, section: record.section)
+        add(actors: record.actor.map { [$0] } ?? [], string: record.destination.string, section: record.section)
     }
 
     private mutating func remove(_ record: KnownName) {
-        remove(actor: record.actor, string: record.destination.string, section: record.section)
+        remove(actors: record.actor.map { [$0] } ?? [], string: record.destination.string, section: record.section)
     }
 
-    /// Counts one record of `section` that names `actor` (none for this Mac) and `string`.
-    private mutating func add(actor: ActorName?, string: TableString?, section: TableSection) {
+    /// Counts one record of `section` that names `actors` (none for this Mac) and `string`.
+    private mutating func add(actors: [ActorName], string: TableString?, section: TableSection) {
         counts[section, default: 0] += 1
-        if let actor, !baseActors.contains(actor) {
+        for actor in actors where !baseActors.contains(actor) {
             actorUses[actor, default: 0] += 1
             if actorUses[actor] == 1 {
                 actor.strings.forEach { use($0, by: 1) }
@@ -136,10 +161,11 @@ struct HistoryFit {
         }
     }
 
-    /// Takes one record out of the count, with its actor and strings once nothing else names them.
-    private mutating func remove(actor: ActorName?, string: TableString?, section: TableSection) {
+    /// Takes one record out of the count, with its actors and strings once nothing else names them.
+    private mutating func remove(actors: [ActorName], string: TableString?, section: TableSection) {
         counts[section, default: 0] -= 1
-        if let actor, let uses = actorUses[actor] {
+        for actor in actors {
+            guard let uses = actorUses[actor] else { continue }
             if uses == 1 {
                 actorUses[actor] = nil
                 actor.strings.forEach { use($0, by: -1) }

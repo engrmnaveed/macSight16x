@@ -54,7 +54,7 @@ struct TableEncoderTests {
     }
 
     @Test func `the header's flags say all agents are paused and the suffix list was not known`() throws {
-        #expect(TableHeader.knownFlags == 0x0F)
+        #expect(TableHeader.knownFlags == 0x1F)
         var policy = TableFixture.policy
         policy.paused.allAgents = true
         let compiler = PolicyCompiler(

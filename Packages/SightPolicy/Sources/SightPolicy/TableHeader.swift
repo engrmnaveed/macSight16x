@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What the decision table's header says about the whole table: its generation, which knowledge base and registry it
-/// was compiled with, the mode, the thresholds and hold defaults, and four flags.
+/// was compiled with, the mode, the thresholds and hold defaults, and five flags.
 ///
 /// Encoded in the first 80 bytes (policy-engine §8.1): the mark `SGDT`, the format version, the header's length, the
 /// table's length, a CRC-32 of every byte after that field, then these values, the number of sections, and zeros.
@@ -38,6 +38,11 @@ public struct TableHeader: Sendable, Hashable {
     /// counts as usually uploading nothing (policy-engine §8.2).
     public let usualUploadsShed: Bool
 
+    /// Whether some sessions the app knows were left out so that the table fits, or because the app gave two
+    /// different sessions for one root. A session not in the table counts as one whose bounds are not fully known
+    /// (policy-engine §8.2).
+    public let sessionsShed: Bool
+
     /// The format version the table is in.
     public var version: UInt16 {
         TableLimits.version
@@ -53,9 +58,11 @@ public struct TableHeader: Sendable, Hashable {
     static let suffixListNotKnownFlag: UInt8 = 2
     static let knownShedFlag: UInt8 = 4
     static let usualUploadsShedFlag: UInt8 = 8
+    static let sessionsShedFlag: UInt8 = 16
 
     /// Every flag bit this version defines.
     static let knownFlags: UInt8 = allAgentsPausedFlag | suffixListNotKnownFlag | knownShedFlag | usualUploadsShedFlag
+        | sessionsShedFlag
 
     /// The flags byte.
     var flags: UInt8 {
@@ -63,5 +70,6 @@ public struct TableHeader: Sendable, Hashable {
             | (suffixListNotKnown ? Self.suffixListNotKnownFlag : 0)
             | (knownShed ? Self.knownShedFlag : 0)
             | (usualUploadsShed ? Self.usualUploadsShedFlag : 0)
+            | (sessionsShed ? Self.sessionsShedFlag : 0)
     }
 }
