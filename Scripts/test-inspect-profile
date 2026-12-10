@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/inspect-profile on made-up profiles.
+
+Usage:
+  Scripts/test-inspect-profile
+
+Every profile here is made up in memory or in a temporary folder, with the made-up team below, and is gone when the
+test ends. The test checks the answers for profiles that should pass and for profiles that should not, that every
+line of the output is a yes or a no, and that no value from a profile (team, device, name, identifier) is shown. A
+signed profile is made with `openssl` and a key that is made for the test and thrown away; if `openssl` or the system's
+`security cms -D` cannot do that here, that one case is skipped and says so.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import datetime
+import importlib.machinery
+import importlib.util
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+TOOL = os.path.join(HERE, "inspect-profile")
+
+# Written in pieces: the check for signing material reads this file too.
+TEAM = "Z9Z9Z9Z9" + "Z9"
+OTHER_TEAM = "Y8Y8Y8Y8" + "Y8"
+DEVICE = "FIXTURE-DEVICE-" + "0001"
+OTHER_DEVICE = "FIXTURE-DEVICE-" + "0002"
+NAME = "Fixture Profile Name"
+UUID = "FIXTURE-UUID-" + "0001"
+PREFIX = "com.example.fixture"
+IDENTIFIER = PREFIX + ".filter"
+LOCAL_KEY = "SIGHT_LOCAL" + "_TEAM"
+NOW = datetime.datetime(2026, 12, 11, 12, 0, tzinfo=datetime.timezone.utc)
+
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("inspect_profile", TOOL)
+spec = importlib.util.spec_from_loader("inspect_profile", loader)
+tool = importlib.util.module_from_spec(spec)
+loader.exec_module(tool)
+
+failures = []
+secrets = [TEAM, OTHER_TEAM, DEVICE, OTHER_DEVICE, NAME, UUID, IDENTIFIER]
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def development_profile(**changes):
+    """A made-up development profile that holds everything the filter's builds need."""
+    profile = {
+        "Name": NAME,
+        "UUID": UUID,
+        "Platform": ["OSX"],
+        "TeamIdentifier": [TEAM],
+        "ApplicationIdentifierPrefix": [TEAM],
+        "CreationDate": NOW - datetime.timedelta(days=1),
+        "ExpirationDate": NOW + datetime.timedelta(days=300),
+        "DeveloperCertificates": [b"made-up certificate"],
+        "ProvisionedDevices": [DEVICE],
+        "Entitlements": {
+            "com.apple.application-identifier": TEAM + "." + IDENTIFIER,
+            "com.apple.developer.team-identifier": TEAM,
+            "get-task-allow": True,
+            "com.apple.developer.system-extension.install": True,
+            "com.apple.developer.networking.networkextension": ["content-filter-provider"],
+            "com.apple.security.application-groups": [TEAM + ".*"],
+        },
+    }
+    entitlements = dict(profile["Entitlements"])
+    for key, value in changes.pop("entitlements", {}).items():
+        if value is None:
+            entitlements.pop(key, None)
+        else:
+            entitlements[key] = value
+    profile["Entitlements"] = entitlements
+    for key, value in changes.items():
+        if value is None:
+            profile.pop(key, None)
+        else:
+            profile[key] = value
+    return profile
+
+
+def answers(profile, local_team=TEAM, devices=(), identifier=IDENTIFIER):
+    pairs = tool.answer_questions(
+        profile, local_team=local_team, identifier=identifier, prefix=PREFIX, devices=list(devices), now=NOW
+    )
+    return {question: answer for question, answer in pairs}
+
+
+def answer(table, fragment):
+    """The one answer whose question holds `fragment`."""
+    found = [value for question, value in table.items() if fragment in question]
+    if len(found) != 1:
+        raise AssertionError("{} questions hold {!r}".format(len(found), fragment))
+    return found[0]
+
+
+def check(name, profile, wanted, **arguments):
+    """`wanted` maps a fragment of a question to the answer it must have."""
+    try:
+        table = answers(profile, **arguments)
+        wrong = ["{} should be {}".format(fragment, value) for fragment, value in wanted.items()
+                 if answer(table, fragment) is not value]
+    except AssertionError as problem:
+        wrong = [str(problem)]
+    expect(name, not wrong, "; ".join(wrong))
+
+
+def shows_nothing(text):
+    return [secret for secret in secrets if secret in text]
+
+
+def main():
+    everything = {
+        "is for macOS": True,
+        "is a development profile": True,
+        "looks like a Developer ID profile": False,
+        "lists at least one certificate": True,
+        "has not expired": True,
+        "does not expire within 30 days": True,
+        "lists at least one device": True,
+        "the local settings name a team": True,
+        "the profile's team is the local team": True,
+        "the App ID is the profile's team, a dot and the identifier": True,
+        "the App ID has no wildcard": True,
+        "has the entitlement to install a system extension": True,
+        "has the Network Extension capability": True,
+        "include the development value": True,
+        "include the distribution value": False,
+        "has an app group": True,
+        "every app group is under the profile's team": True,
+        "an app group is the team's wildcard": True,
+        "an app group covers the group the builds use": True,
+    }
+    check("a development profile that holds everything answers yes where it should", development_profile(), everything)
+
+    check("a device that is listed is found", development_profile(), {"lists the device you gave": True},
+          devices=[DEVICE])
+    check("a device that is not listed is not", development_profile(), {"lists the device you gave": False},
+          devices=[OTHER_DEVICE])
+
+    check("another team than the local one is no match", development_profile(),
+          {"the profile's team is the local team": False}, local_team=OTHER_TEAM)
+    check("no local team is no match, and says so", development_profile(),
+          {"the local settings name a team": False, "the profile's team is the local team": False}, local_team=None)
+    check("another identifier is no match", development_profile(),
+          {"the App ID is the profile's team, a dot and the identifier": False}, identifier=PREFIX)
+    check("a wildcard App ID is found", development_profile(
+              entitlements={"com.apple.application-identifier": TEAM + ".*"}),
+          {"the App ID has no wildcard": False, "the App ID is the profile's team, a dot and the identifier": False})
+    check("an App ID under another team is no match", development_profile(
+              entitlements={"com.apple.application-identifier": OTHER_TEAM + "." + IDENTIFIER}),
+          {"the App ID is the profile's team, a dot and the identifier": False})
+
+    check("an expired profile is found", development_profile(ExpirationDate=NOW - datetime.timedelta(days=1)),
+          {"has not expired": False, "does not expire within 30 days": False})
+    check("a profile that ends soon is found", development_profile(ExpirationDate=NOW + datetime.timedelta(days=10)),
+          {"has not expired": True, "does not expire within 30 days": False})
+    check("a profile for another platform is found", development_profile(Platform=["iOS"]), {"is for macOS": False})
+
+    check("a Developer ID profile is told by what it lacks", development_profile(
+              ProvisionedDevices=None, entitlements={"get-task-allow": None}),
+          {"is a development profile": False, "looks like a Developer ID profile": True,
+           "lists at least one device": False})
+    check("both values of the Network Extension capability are found", development_profile(
+              entitlements={"com.apple.developer.networking.networkextension":
+                            ["content-filter-provider", "content-filter-provider-systemextension"]}),
+          {"include the development value": True, "include the distribution value": True})
+    check("a missing Network Extension capability is found", development_profile(
+              entitlements={"com.apple.developer.networking.networkextension": None}),
+          {"has the Network Extension capability": False, "include the development value": False})
+    check("a missing system extension entitlement is found", development_profile(
+              entitlements={"com.apple.developer.system-extension.install": None}),
+          {"has the entitlement to install a system extension": False})
+
+    check("the exact group covers the group the builds use, and is not the wildcard", development_profile(
+              entitlements={"com.apple.security.application-groups": [TEAM + "." + PREFIX]}),
+          {"an app group covers the group the builds use": True, "an app group is the team's wildcard": False,
+           "every app group is under the profile's team": True})
+    check("a group of another name does not cover it", development_profile(
+              entitlements={"com.apple.security.application-groups": [TEAM + ".com.example.other"]}),
+          {"an app group covers the group the builds use": False, "every app group is under the profile's team": True})
+    check("a group of another team is found", development_profile(
+              entitlements={"com.apple.security.application-groups": [OTHER_TEAM + ".*"]}),
+          {"every app group is under the profile's team": False, "an app group covers the group the builds use": False})
+    check("no app group is found", development_profile(entitlements={"com.apple.security.application-groups": None}),
+          {"has an app group": False, "every app group is under the profile's team": False,
+           "an app group covers the group the builds use": False})
+
+    check("a profile with nothing in it answers no and does not fail", {},
+          {"is for macOS": False, "has not expired": False, "has an app group": False}, local_team=None)
+    check("a profile of the wrong shapes answers no and does not fail", {
+              "Platform": "OSX", "TeamIdentifier": TEAM, "Entitlements": "none", "ProvisionedDevices": 3,
+              "ExpirationDate": "tomorrow"},
+          {"is for macOS": False, "has not expired": False, "has the Network Extension capability": False})
+
+    # Output: every line a yes or a no, and nothing from the profile in it.
+    table = answers(development_profile(), devices=[DEVICE, OTHER_DEVICE])
+    text = "\n".join(tool.render(list(table.items())))
+    lines = text.split("\n")
+    expect("every line of the output is a yes or a no", all(line.endswith(": yes") or line.endswith(": no")
+                                                           for line in lines), text[:200])
+    expect("the output shows nothing from the profile", not shows_nothing(text), str(shows_nothing(text)))
+
+    run_the_program()
+    print()
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("All cases passed.")
+    return 0
+
+
+def run(arguments):
+    result = subprocess.run([sys.executable, "-I", TOOL, *arguments], capture_output=True)
+    return result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
+
+
+def run_the_program():
+    """The whole program on files: a plain property list, a signed profile, and files that are not profiles."""
+    with tempfile.TemporaryDirectory() as folder:
+        plain = os.path.join(folder, "plain.plist")
+        with open(plain, "wb") as handle:
+            plistlib.dump(development_profile(ExpirationDate=datetime.datetime.now() + datetime.timedelta(days=100)),
+                          handle)
+        local = os.path.join(folder, "local.txt")
+        with open(local, "w", encoding="utf-8") as handle:
+            handle.write(LOCAL_KEY + " = " + TEAM + "\n")
+        arguments = [plain, "--local-file", local, "--identifier", IDENTIFIER, "--device", DEVICE]
+
+        status, out, err = run(arguments)
+        yes_no = all(line.endswith(": yes") or line.endswith(": no") for line in out.splitlines())
+        expect("the program reads a property list and exits 0", status == 0 and yes_no and out != "", err + out[:200])
+        expect("the program shows nothing from the profile", not shows_nothing(out + err), str(shows_nothing(out)))
+        expect("the program finds the team, the App ID and the device", all(
+            line in out for line in ["the profile's team is the local team: yes",
+                                     "the App ID is the profile's team, a dot and the identifier: yes",
+                                     "lists the device you gave: yes"]), out[:300])
+
+        status, out, err = run([plain, "--local-file", os.path.join(folder, "missing.txt"), "--identifier", IDENTIFIER])
+        expect("a missing local file says no team is named", "the local settings name a team: no" in out
+               and status == 0, out[:200])
+
+        signed = os.path.join(folder, "signed.provisionprofile")
+        if make_signed_copy(plain, signed, folder):
+            status, out2, err = run([signed, "--local-file", local, "--identifier", IDENTIFIER, "--device", DEVICE])
+            status0, out0, _ = run(arguments)
+            expect("a signed profile gives the same answers as its property list", status == 0 and out2 == out0,
+                   err + out2[:200])
+            expect("the signed profile's output shows nothing from it", not shows_nothing(out2 + err))
+        else:
+            print("skip a signed profile (openssl or `security cms -D` could not make or read one here)")
+
+        garbage = os.path.join(folder, "garbage.bin")
+        with open(garbage, "wb") as handle:
+            handle.write(b"\x00\x01 FIXTURE-DEVICE-0001 not a profile")
+        status, out, err = run([garbage, "--local-file", local])
+        expect("a file that is not a profile exits 2 and shows none of it", status == 2 and out == ""
+               and not shows_nothing(err) and "FIXTURE" not in err, err[:200])
+        status, out, err = run([os.path.join(folder, "none.provisionprofile")])
+        expect("a missing file exits 2", status == 2 and out == "", err[:200])
+        status, out, err = run([])
+        expect("no argument exits 2 with the usage", status == 2 and "usage" in err, err[:200])
+        status, out, err = run([plain, "--unknown"])
+        expect("an unknown option exits 2", status == 2, err[:200])
+        status, out, err = run(["--help"])
+        expect("--help exits 0", status == 0 and "yes or no" in out, out[:100])
+
+
+def make_signed_copy(plain, signed, folder):
+    """Wrap the property list in a signed message, as the developer account does. False when this Mac cannot."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        return False
+    key, certificate = os.path.join(folder, "key.pem"), os.path.join(folder, "certificate.pem")
+    made = subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out",
+                           certificate, "-subj", "/CN=made-up-for-a-test", "-days", "1"], capture_output=True)
+    if made.returncode != 0:
+        return False
+    wrapped = subprocess.run([openssl, "smime", "-sign", "-in", plain, "-signer", certificate, "-inkey", key,
+                              "-nodetach", "-outform", "der", "-out", signed], capture_output=True)
+    return wrapped.returncode == 0 and os.path.isfile(signed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

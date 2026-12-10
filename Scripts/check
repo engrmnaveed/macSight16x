@@ -9,8 +9,9 @@
 #   4. logging rules    swift Scripts/check-logging.swift
 #   5. SQL rules        swift Scripts/check-sql.swift
 #   6. signing rule     swift Scripts/check-signing.swift
-#   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and its
-#                       tests, Scripts/test-check-signing-material
+#   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and the
+#                       tests of it and of Scripts/inspect-profile (Scripts/test-check-signing-material,
+#                       Scripts/test-inspect-profile)
 #   8. data file digests swift Scripts/check-digests.swift
 #   9. design tokens    Scripts/gen-tokens --check
 #  10. generate         xcodegen generate
@@ -96,6 +97,7 @@ swift Scripts/check-signing.swift || fail "signing rule: a code requirement is m
 step "Signing material"
 Scripts/check-signing-material || fail "signing material: a profile, certificate, key or Team ID is committed (see above)"
 Scripts/test-check-signing-material || fail "signing material: the tests of the check (Scripts/test-check-signing-material)"
+Scripts/test-inspect-profile || fail "signing material: the tests of Scripts/inspect-profile (Scripts/test-inspect-profile)"
 
 step "Data file digests"
 swift Scripts/check-digests.swift || fail "data file digests: a bundled file and its digest in CompiledDigests.swift differ (see above)"

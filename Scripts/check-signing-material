@@ -209,7 +209,7 @@ def lines_holding(data, needle):
 
 
 def local_team(text):
-    """The Team ID set in a local settings file's text (the last setting wins), or None when none is set to a Team ID."""
+    """The Team ID a local settings file's text sets (the last setting wins), or None when it sets none."""
     values = LOCAL_TEAM_LINE.findall(text)
     if values and TEAM_SHAPE.match(values[-1]):
         return values[-1]

@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Say, line by line and only yes or no, what a provisioning profile gives.
+
+Usage:
+  Scripts/inspect-profile PROFILE [--identifier ID] [--device UDID]... [--local-file FILE]
+
+PROFILE is a provisioning profile as the developer account gives it (.provisionprofile, .mobileprovision), or the plain
+property list inside one. Nothing is changed, installed or sent, and the keychain is not touched.
+
+Every line of the output reads "<what is asked>: yes" or "<what is asked>: no". The output never shows a Team ID, a
+device identifier, a name or any other value from the profile, so it can be pasted into a note or a report. The values
+are compared inside this program:
+
+  --identifier ID    the identifier the profile's App ID must end with, after the team and a dot. The default is the
+                     bundle identifier prefix in project.yml, which is the app's. The filter's is that, then ".filter".
+  --device UDID      a device the profile must list; repeat it for more. The identifier is only compared, never shown.
+  --local-file FILE  the local signing settings that name the team to compare with. The default is
+                     Config/Signing.local.xcconfig.
+
+The questions:
+
+  - for which platform and of which kind the profile is: for macOS; a development profile (it lists devices and allows
+    debugging); a Developer ID profile (judged by what it lacks: no devices, no debugging);
+  - whether it is still valid, and for how long;
+  - whether its team is the one the local settings name, and its App ID is that team, a dot and the identifier;
+  - which capabilities it holds: installing a system extension, the Network Extension capability and which of its
+    values, and app groups: whether each is under the team, and whether one covers the group the builds use (the team,
+    a dot, and the bundle identifier prefix), as an exact group or as the team's wildcard.
+
+Exit status: 0 when the profile was read, whatever the answers; 2 when it could not be read or an argument is wrong.
+
+Uses only the Python 3 standard library, and the system's `security` tool to unwrap a signed profile.
+"""
+
+import datetime
+import os
+import plistlib
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+DEFAULT_LOCAL_FILE = os.path.join(ROOT, "Config", "Signing.local.xcconfig")
+PROJECT_FILE = os.path.join(ROOT, "project.yml")
+
+SYSTEM_EXTENSION_INSTALL = "com.apple.developer.system-extension.install"
+NETWORK_EXTENSION = "com.apple.developer.networking.networkextension"
+APP_GROUPS = "com.apple.security.application-groups"
+FILTER_VALUE = "content-filter-provider"
+FILTER_VALUE_DISTRIBUTION = "content-filter-provider-systemextension"
+SOON = datetime.timedelta(days=30)
+
+TEAM_SHAPE = re.compile(r"^[A-Z0-9]{10}$")
+LOCAL_TEAM_LINE = re.compile(
+    r"^[ \t]*SIGHT_LOCAL" + r"_TEAM[ \t]*=[ \t]*\"?([^\"\s/]*)\"?[ \t\r]*(?://.*)?$", re.MULTILINE
+)
+PREFIX_LINE = re.compile(
+    r"^[ \t]*SIGHT_BUNDLE_ID_PREFIX:[ \t]*\"?([A-Za-z0-9.-]+)\"?[ \t]*(?:#.*)?$", re.MULTILINE
+)
+
+
+class Unreadable(Exception):
+    """The profile or an argument cannot be used. The message is fixed text and shows nothing from the profile."""
+
+
+def as_list(value):
+    return value if isinstance(value, list) else []
+
+
+def strings(value):
+    return [item for item in as_list(value) if isinstance(item, str)]
+
+
+def covers(group, wanted):
+    """Whether a profile's app group is the wanted one, or a wildcard group that holds it ("<team>.*")."""
+    if group == wanted:
+        return True
+    return group.endswith(".*") and wanted.startswith(group[:-1])
+
+
+def answer_questions(profile, *, local_team, identifier, prefix, devices, now):
+    """The questions and their answers, as (question, answer) pairs, for a profile read as a dictionary.
+
+    `local_team` is the team named by the local settings, or None; `identifier` the identifier the App ID must end
+    with; `prefix` the bundle identifier prefix, which the app group is made from; `devices` the device identifiers the
+    profile must list; `now` an aware time.
+    """
+    entitlements = profile.get("Entitlements") if isinstance(profile.get("Entitlements"), dict) else {}
+    teams = strings(profile.get("TeamIdentifier"))
+    team = teams[0] if teams else entitlements.get("com.apple.developer.team-identifier")
+    team = team if isinstance(team, str) and TEAM_SHAPE.match(team) else None
+    listed_devices = strings(profile.get("ProvisionedDevices"))
+    debuggable = entitlements.get("get-task-allow") is True
+    development = bool(listed_devices) or debuggable
+    app_id = entitlements.get("com.apple.application-identifier", entitlements.get("application-identifier"))
+    app_id = app_id if isinstance(app_id, str) else ""
+    expires = profile.get("ExpirationDate")
+    if isinstance(expires, datetime.datetime) and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=datetime.timezone.utc)
+    valid = isinstance(expires, datetime.datetime) and expires > now
+    network = strings(entitlements.get(NETWORK_EXTENSION))
+    groups = strings(entitlements.get(APP_GROUPS))
+    wanted_group = "{}.{}".format(team, prefix) if team else None
+
+    answers = [
+        ("is for macOS", any(item in ("OSX", "macOS") for item in strings(profile.get("Platform")))),
+        ("is a development profile (it lists devices or allows debugging)", development),
+        ("looks like a Developer ID profile (no devices, no debugging)", not development),
+        ("lists at least one certificate", bool(as_list(profile.get("DeveloperCertificates")))),
+        ("has not expired", valid),
+        ("does not expire within 30 days", valid and expires - now > SOON),
+        ("lists at least one device", bool(listed_devices)),
+    ]
+    for index, device in enumerate(devices, start=1):
+        which = " (number {})".format(index) if len(devices) > 1 else ""
+        answers.append(("lists the device you gave" + which, device in listed_devices))
+    answers += [
+        ("the local settings name a team", local_team is not None),
+        ("the profile's team is the local team", team is not None and local_team is not None and team == local_team),
+        ("the App ID is the profile's team, a dot and the identifier",
+         team is not None and app_id == "{}.{}".format(team, identifier)),
+        ("the App ID has no wildcard", bool(app_id) and "*" not in app_id),
+        ("has the entitlement to install a system extension", entitlements.get(SYSTEM_EXTENSION_INSTALL) is True),
+        ("has the Network Extension capability", bool(network)),
+        ("its Network Extension values include the development value ({})".format(FILTER_VALUE),
+         FILTER_VALUE in network),
+        ("its Network Extension values include the distribution value ({})".format(FILTER_VALUE_DISTRIBUTION),
+         FILTER_VALUE_DISTRIBUTION in network),
+        ("has an app group", bool(groups)),
+        ("every app group is under the profile's team",
+         bool(groups) and team is not None and all(group.startswith(team + ".") for group in groups)),
+        ("an app group is the team's wildcard (every group of the team)",
+         team is not None and (team + ".*") in groups),
+        ("an app group covers the group the builds use (the team, a dot, the bundle identifier prefix)",
+         wanted_group is not None and any(covers(group, wanted_group) for group in groups)),
+    ]
+    return answers
+
+
+def render(answers):
+    return ["{}: {}".format(question, "yes" if answer else "no") for question, answer in answers]
+
+
+def decode(path):
+    """The profile's dictionary, from a signed profile or from a plain property list."""
+    full = os.path.abspath(path)
+    try:
+        with open(full, "rb") as handle:
+            raw = handle.read()
+    except OSError:
+        raise Unreadable("cannot read the file")
+    try:
+        profile = plistlib.loads(raw)
+    except (plistlib.InvalidFileException, ValueError, OverflowError):
+        profile = None
+    if profile is None:
+        # A signed profile wraps the list. The system's tool unwraps it; the path goes in as one argument.
+        try:
+            result = subprocess.run(["security", "cms", "-D", "-i", full], capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            raise Unreadable("cannot run `security cms -D` to unwrap the profile")
+        if result.returncode != 0:
+            raise Unreadable("the file is neither a property list nor a signed profile")
+        try:
+            profile = plistlib.loads(result.stdout)
+        except (plistlib.InvalidFileException, ValueError, OverflowError):
+            raise Unreadable("the signed profile does not hold a property list")
+    if not isinstance(profile, dict):
+        raise Unreadable("the profile is not a dictionary")
+    return profile
+
+
+def local_team(path):
+    """The team the local settings name, or None when there is no such file or it names none."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    values = LOCAL_TEAM_LINE.findall(text)
+    if values and TEAM_SHAPE.match(values[-1]):
+        return values[-1]
+    return None
+
+
+def bundle_prefix(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError:
+        raise Unreadable("cannot read project.yml for the bundle identifier prefix")
+    values = PREFIX_LINE.findall(text)
+    if not values:
+        raise Unreadable("project.yml has no bundle identifier prefix")
+    return values[0]
+
+
+def parse_arguments(argv):
+    options = {"identifier": None, "devices": [], "local_file": DEFAULT_LOCAL_FILE, "profile": None}
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg in ("--identifier", "--device", "--local-file"):
+            if index + 1 >= len(argv):
+                raise Unreadable("{} needs a value".format(arg))
+            value = argv[index + 1]
+            index += 2
+            if arg == "--identifier":
+                options["identifier"] = value
+            elif arg == "--device":
+                options["devices"].append(value)
+            else:
+                options["local_file"] = value
+        elif arg.startswith("-"):
+            raise Unreadable("unknown option")
+        elif options["profile"] is None:
+            options["profile"] = arg
+            index += 1
+        else:
+            raise Unreadable("more than one profile given")
+    if options["profile"] is None:
+        raise Unreadable("no profile given")
+    return options
+
+
+def main(argv):
+    if any(arg in ("-h", "--help") for arg in argv):
+        print(__doc__.strip())
+        return 0
+    try:
+        options = parse_arguments(argv)
+        prefix = bundle_prefix(PROJECT_FILE)
+        profile = decode(options["profile"])
+    except Unreadable as problem:
+        print("inspect-profile: {}".format(problem), file=sys.stderr)
+        print(
+            "usage: Scripts/inspect-profile PROFILE [--identifier ID] [--device UDID]... [--local-file FILE]",
+            file=sys.stderr,
+        )
+        return 2
+    answers = answer_questions(
+        profile,
+        local_team=local_team(options["local_file"]),
+        identifier=options["identifier"] or prefix,
+        prefix=prefix,
+        devices=options["devices"],
+        now=datetime.datetime.now(datetime.timezone.utc),
+    )
+    print("\n".join(render(answers)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

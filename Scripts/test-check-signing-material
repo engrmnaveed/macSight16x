@@ -58,7 +58,8 @@ class Repo:
         self.git("commit", "--quiet", "-m", message)
 
     def check(self, *args):
-        result = subprocess.run([sys.executable, "-I", CHECK, *args], cwd=self.folder, env=self.env, capture_output=True)
+        command = [sys.executable, "-I", CHECK, *args]
+        result = subprocess.run(command, cwd=self.folder, env=self.env, capture_output=True)
         return result.returncode, result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace")
 
 
