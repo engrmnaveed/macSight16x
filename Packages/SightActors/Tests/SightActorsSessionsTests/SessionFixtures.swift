@@ -37,4 +37,12 @@ enum SessionFixture {
     ) -> SessionMember {
         SessionMember(process: key(pid), role: role, isRunning: running)
     }
+
+    /// A process that hosts a session, as the host walk keeps it: a key, a program path and who signed it.
+    static func hostProcess(
+        _ pid: Int32,
+        path: Observed<ObservedString> = .unknown(.notReported)
+    ) -> HostProcess {
+        HostProcess(process: key(pid), executablePath: path, signing: .unknown(.notReported))
+    }
 }
