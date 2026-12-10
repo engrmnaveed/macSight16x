@@ -100,4 +100,40 @@ struct HistoryFollowUpTests {
         #expect(Fix.breaks(history) == [[300, 1000]])
         #expect(Fix.words(history, now: 1000).spoken == "No readings since 10:05\u{202F}AM.")
     }
+
+    // MARK: E4: a source that simply stops
+
+    /// Read every second until 10:40, then not at all, with no gap and no failed reading. By C2's rule, a stretch from
+    /// the last reading to now of twice the slowest interval or more is a break that goes on until now.
+    @Test(arguments: ChartRange.allCases)
+    func `a source that simply stops is a break until now (E4)`(range: ChartRange) {
+        let tail = Fix.tail(Fix.readings(from: -700, to: 2400, 0.5))
+        let stored = Fix.storeOver(range, now: 3000, tails: [tail], knownUntil: -720, through: 2940)
+        let history = Fix.history(range, now: 3000, stored: stored, tail: tail)
+        #expect(Fix.breaks(history) == [[2400, 3000]])
+        #expect(history.note.endsInBreak)
+        #expect(Fix.words(history, now: 3000).spoken == "No readings since 10:40\u{202F}AM.")
+        #expect(history.series.readInterval == nil, "nothing is held across the break")
+    }
+
+    /// The trailing stretch is judged as the stretch between two readings is: twice the slowest interval is a break,
+    /// a little less is not.
+    @Test func `the trailing stretch breaks at exactly twice the slowest interval (E4)`() {
+        let stopped = Fix.tail(Fix.readings(from: -3500, to: 130, 0.5))
+        let history = Fix.history(.lastHour, now: 140, stored: .notRead, tail: stopped)
+        #expect(Fix.breaks(history) == [[130, 140]])
+        #expect(Fix.words(history, now: 140).spoken == "No readings since 10:02\u{202F}AM.")
+        let late = Fix.tail(Fix.readings(from: -3500, to: 130, 0.5) + [Fix.point(130.5, 0.5)])
+        #expect(Fix.breaks(Fix.history(.lastHour, now: 140, stored: .notRead, tail: late)).isEmpty)
+    }
+
+    /// A stretch after the last reading that a gap already marks needs nothing more: the gap's break goes on, and the
+    /// series gains no point.
+    @Test func `a source whose silence a gap marks is broken once, from the gap (E4)`() {
+        let readings = Fix.readings(from: -3500, to: 100, 0.5)
+        let tail = Fix.tail(readings, gaps: [Fix.gap(101, 400)])
+        let history = Fix.history(.lastHour, now: 140, stored: .notRead, tail: tail)
+        #expect(Fix.breaks(history) == [[101, 140]])
+        #expect(history.series.points == readings)
+    }
 }
