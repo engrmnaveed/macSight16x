@@ -5,25 +5,39 @@ import SightCore
 
 /// The call the live signing reader makes: who signed the program the process on a pid runs, and how far that was
 /// checked against the one fixed requirement (`Live/AppleAnchorCheck.swift`).
-protocol SignatureCalls: Sendable {
+package protocol SignatureCalls: Sendable {
     /// The signature of the program the process on `pid` runs now, or why it could not be read: `gone` when no
     /// process holds the pid.
     func signature(of pid: Int32) -> Result<SignatureFacts, ReadFailure>
 }
 
 /// What the system said of one running program's signature. The identifiers are untrusted text.
-struct SignatureFacts: Sendable, Hashable {
+package struct SignatureFacts: Sendable, Hashable {
     /// The identifier the signature names, or `nil` when it names none, as for a program with no signature.
-    var identifier: String?
+    package var identifier: String?
 
     /// The team the signature names, or `nil` when it names none.
-    var teamIdentifier: String?
+    package var teamIdentifier: String?
 
-    var isPlatformBinary: Bool
-    var isAdHoc: Bool
+    package var isPlatformBinary: Bool
+    package var isAdHoc: Bool
 
     /// How the check against `anchor apple generic` came out.
-    var validity: SignatureValidity
+    package var validity: SignatureValidity
+
+    package init(
+        identifier: String?,
+        teamIdentifier: String?,
+        isPlatformBinary: Bool,
+        isAdHoc: Bool,
+        validity: SignatureValidity
+    ) {
+        self.identifier = identifier
+        self.teamIdentifier = teamIdentifier
+        self.isPlatformBinary = isPlatformBinary
+        self.isAdHoc = isAdHoc
+        self.validity = validity
+    }
 }
 
 /// The rule that makes one signature reading for one process (architecture §16.9).
@@ -33,12 +47,17 @@ struct SignatureFacts: Sendable, Hashable {
 /// framework, which may differ (symlinks, firmlinks, `/private`) and would make every signature "not known" in the
 /// pass. It is read before the signature and again after it; if the pid went to another process, the process exited
 /// or its program's path changed in between, the reading is `gone`, since the signature may be of either program.
-struct SigningRead<Calls: ProcessCalls, Signatures: SignatureCalls>: Sendable {
+package struct SigningRead<Calls: ProcessCalls, Signatures: SignatureCalls>: Sendable {
     let process: ProcessRead<Calls>
     let signatures: Signatures
 
+    package init(process: ProcessRead<Calls>, signatures: Signatures) {
+        self.process = process
+        self.signatures = signatures
+    }
+
     /// Who signed the program this very process runs, with the path it was read for.
-    func reading(of key: ProcessKey) -> Result<SignatureReading, ReadFailure> {
+    package func reading(of key: ProcessKey) -> Result<SignatureReading, ReadFailure> {
         let before: ObservedString
         switch process.executablePath(of: key) {
         case let .success(path): before = path

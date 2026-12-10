@@ -7,7 +7,7 @@ import SightCore
 /// The live calls (`libproc` and `sysctl`) are in `Live/`; the rules that make one reading of a process from them are
 /// pure (`ProcessRead`), so they are tested on scripted calls. Nothing here reads a process's arguments or
 /// environment.
-protocol ProcessCalls: Sendable {
+package protocol ProcessCalls: Sendable {
     /// Every pid the system lists now, and whether the list holds them all.
     func processIDs() -> Result<PIDList, ReadFailure>
 
@@ -29,38 +29,59 @@ protocol ProcessCalls: Sendable {
 }
 
 /// The pids the system listed, and whether the list holds every process it had.
-struct PIDList: Sendable, Hashable {
-    var pids: [Int32]
-    var isComplete: Bool
+package struct PIDList: Sendable, Hashable {
+    package var pids: [Int32]
+    package var isComplete: Bool
+
+    package init(pids: [Int32], isComplete: Bool) {
+        self.pids = pids
+        self.isComplete = isComplete
+    }
 }
 
 /// What one read of the kernel's record of a process gives: its key, its parent's pid, its owner and its short name,
 /// read together, and whether it has exited.
-struct KernelProcessRecord: Sendable, Hashable {
+package struct KernelProcessRecord: Sendable, Hashable {
     /// The pid and the start time, as the kernel reports them.
-    var key: ProcessKey
+    package var key: ProcessKey
 
     /// The pid of its parent now.
-    var parentPID: Int32
+    package var parentPID: Int32
 
     /// The account it runs as (the effective user).
-    var ownerUserID: UInt32
+    package var ownerUserID: UInt32
 
     /// The bytes of its short name, up to the first zero. The kernel cuts it at 16 bytes. Untrusted.
-    var name: [UInt8]
+    package var name: [UInt8]
 
     /// Whether it has exited: a zombie waiting for its parent, or a process working on exiting. Such a process reads
     /// as gone at every read, whatever another call says of it.
-    var hasExited: Bool
+    package var hasExited: Bool
+
+    package init(key: ProcessKey, parentPID: Int32, ownerUserID: UInt32, name: [UInt8], hasExited: Bool) {
+        self.key = key
+        self.parentPID = parentPID
+        self.ownerUserID = ownerUserID
+        self.name = name
+        self.hasExited = hasExited
+    }
 }
 
 /// The confirming read of a process: what its kernel record says now, with its start time only where the cheaper
 /// call gives it (the person's own processes).
-struct ProcessRecheck: Sendable, Hashable {
+package struct ProcessRecheck: Sendable, Hashable {
     /// The start time, or `nil` when the call used gives none (other accounts' processes).
-    var startMicroseconds: Int64?
-    var parentPID: Int32
-    var ownerUserID: UInt32
-    var name: [UInt8]
-    var hasExited: Bool
+    package var startMicroseconds: Int64?
+    package var parentPID: Int32
+    package var ownerUserID: UInt32
+    package var name: [UInt8]
+    package var hasExited: Bool
+
+    package init(startMicroseconds: Int64?, parentPID: Int32, ownerUserID: UInt32, name: [UInt8], hasExited: Bool) {
+        self.startMicroseconds = startMicroseconds
+        self.parentPID = parentPID
+        self.ownerUserID = ownerUserID
+        self.name = name
+        self.hasExited = hasExited
+    }
 }

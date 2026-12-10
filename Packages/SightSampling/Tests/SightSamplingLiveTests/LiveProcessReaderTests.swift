@@ -3,7 +3,8 @@
 import Darwin
 import Foundation
 import SightCore
-@testable import SightSampling
+import SightSampling
+@testable import SightSamplingLive
 import Testing
 
 /// Records an issue when `holds` is false, naming only what was checked: never a value read from this Mac, so a

@@ -2,6 +2,7 @@
 
 import SightActorsCore
 import SightCore
+import SightSampling
 
 /// The sampling provider's signing reader on this Mac: who signed the program one process runs, checked against the
 /// fixed requirement `anchor apple generic` (`AppleAnchorCheck`), with the path it was read for (architecture §16.9).

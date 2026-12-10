@@ -4,7 +4,8 @@ import Darwin
 import Foundation
 import SightActorsCore
 import SightCore
-@testable import SightSampling
+import SightSampling
+@testable import SightSamplingLive
 import Synchronization
 import Testing
 
@@ -347,5 +348,12 @@ struct Usage {
             }
         }
         return Usage(cpu: cpu, interruptWakeups: read == 0 ? info.ri_interrupt_wkups : 0)
+    }
+}
+
+extension Duration {
+    /// The duration in seconds.
+    var seconds: TimeInterval {
+        TimeInterval(components.seconds) + TimeInterval(components.attoseconds) / 1e18
     }
 }
