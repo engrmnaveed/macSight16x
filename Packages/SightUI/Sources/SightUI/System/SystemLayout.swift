@@ -108,6 +108,9 @@ enum SystemLayout {
     /// The Memory column (B16: 72 px).
     static let memoryColumn: CGFloat = 72
 
+    /// The CPU detail's bar column, beside CPU (B17: 160 px).
+    static let barColumn: CGFloat = 160
+
     /// The Power column. The frame's last two columns were 96 px each, for a network figure and an energy score; the
     /// network column is left out (no source), and "14.2 W" needs no more than the CPU column's 64.
     static let powerColumn: CGFloat = 64

@@ -59,6 +59,10 @@ struct SystemChart: View {
     let audio: SystemChartDescriptor
     /// What the frame checks call the chart: "panel.network", so its keys are "panel.network.key.0".
     var probe = "chart"
+    /// The chart's height: a panel's 56 (B16), or the CPU detail's 96 (B17).
+    var height = SystemLayout.chartHeight
+    /// Whether a second line crosses the middle, at 50 percent (B17's grid; B16's panels have the bottom line only).
+    var showsMiddleLine = false
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
@@ -71,6 +75,11 @@ struct SystemChart: View {
             Rectangle().fill(SightColor.line)
                 .frame(height: HairlineDivider.width)
                 .frame(maxHeight: .infinity, alignment: .bottom)
+            if showsMiddleLine {
+                Rectangle().fill(SightColor.line)
+                    .frame(height: HairlineDivider.width)
+                    .frame(maxHeight: .infinity, alignment: .center)
+            }
             ForEach(lines.indices, id: \.self) { index in
                 let line = lines[index]
                 SystemChartShape(
@@ -95,7 +104,7 @@ struct SystemChart: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: SystemLayout.chartHeight)
+        .frame(height: height)
         .accessibilityElement(children: .ignore)
         .spoken(spoken)
         .accessibilityChartDescriptor(audio)

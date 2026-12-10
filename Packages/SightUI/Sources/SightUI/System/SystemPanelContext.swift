@@ -37,17 +37,7 @@ struct SystemPanelContext {
 
     /// What the source behind a panel says about whether it can read.
     func state(_ availabilities: [VitalAvailability]) -> SystemPanelModel.State {
-        if availabilities.allSatisfy({ $0 == .notAnsweredYet }) {
-            return .loading
-        }
-        var reasons: [VitalUnavailableReason?] = []
-        for availability in availabilities {
-            if case let .unavailable(reason) = availability {
-                reasons.append(reason)
-            }
-        }
-        guard reasons.count == availabilities.count, let first = reasons.first else { return .normal }
-        return .unavailable(first)
+        SystemPanelModel.State(availabilities)
     }
 
     /// The help tag of the values of metrics: why there is none, where the source gives a cause.

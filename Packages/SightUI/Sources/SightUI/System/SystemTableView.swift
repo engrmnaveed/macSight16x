@@ -11,10 +11,21 @@ import SwiftUI
 /// lists. Which rows are open is held by the overview. Names are untrusted and shown only through the display
 /// functions. The frame's network column is left out (no source gives bytes per app) and "energy impact" reads
 /// "Power", in watts (decision #58).
+///
+/// The CPU detail (B17) draws the same table with the columns its frame has: no memory, and a bar beside CPU that is a
+/// share of the CPU in use (`SystemTableModel.Kind`).
 struct SystemTableView: View {
     let model: SystemTableModel
     let depth: Depth
     @Binding var open: Set<ProcessList.RowID>
+
+    private var showsMemory: Bool {
+        model.kind.showsMemory
+    }
+
+    private var showsBar: Bool {
+        model.kind.showsBar
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,8 +106,13 @@ struct SystemTableView: View {
             Color.clear.frame(width: SystemLayout.glyphSize)
             header(SystemText.appColumn).frame(maxWidth: .infinity, alignment: .leading)
             header(SystemText.processesColumn).frame(width: SystemLayout.processesColumn, alignment: .trailing)
+            if showsBar {
+                Color.clear.frame(width: SystemLayout.barColumn)
+            }
             header(SystemText.cpuColumn).frame(width: SystemLayout.cpuColumn, alignment: .trailing)
-            header(SystemText.memoryColumn).frame(width: SystemLayout.memoryColumn, alignment: .trailing)
+            if showsMemory {
+                header(SystemText.memoryColumn).frame(width: SystemLayout.memoryColumn, alignment: .trailing)
+            }
             header(SystemText.power).frame(width: SystemLayout.powerColumn, alignment: .trailing)
             Color.clear.frame(width: SystemLayout.chevronColumn)
         }
@@ -136,8 +152,14 @@ struct SystemTableView: View {
                     }
                 }
                 .frame(width: SystemLayout.processesColumn, alignment: .trailing)
+                if showsBar {
+                    barCell(row.bar)
+                        .frameProbe("table.row.\(index).bar")
+                }
                 figure(row.cpu, width: SystemLayout.cpuColumn)
-                figure(row.memory, width: SystemLayout.memoryColumn)
+                if showsMemory {
+                    figure(row.memory, width: SystemLayout.memoryColumn)
+                }
                 figure(row.power, width: SystemLayout.powerColumn)
             }
             .accessibilityElement(children: .ignore)
@@ -153,6 +175,20 @@ struct SystemTableView: View {
     private func figure(_ readout: VitalReadout, width: CGFloat) -> some View {
         ReadoutText(readout: readout, style: .data)
             .frame(width: width, alignment: .trailing)
+    }
+
+    /// A row's bar in the CPU detail: its share of the CPU in use, or the empty column when there is none. Hidden from
+    /// VoiceOver: the row reads the share with its figure.
+    private func barCell(_ bar: RowBar?) -> some View {
+        Group {
+            if let bar {
+                ShareBar(parts: [ShareBar.Part(share: bar.filled, fill: .neutral)], height: SystemLayout.barHeight)
+            } else {
+                Color.clear.frame(height: SystemLayout.barHeight)
+            }
+        }
+        .frame(width: SystemLayout.barColumn)
+        .accessibilityHidden(true)
     }
 
     /// The chevron that opens or closes an app's row, or its empty column for a row with nothing to open.
@@ -199,8 +235,13 @@ struct SystemTableView: View {
                 }
             }
             .frame(width: SystemLayout.processesColumn, alignment: .trailing)
+            if showsBar {
+                Color.clear.frame(width: SystemLayout.barColumn)
+            }
             figure(process.cpu, width: SystemLayout.cpuColumn)
-            figure(process.memory, width: SystemLayout.memoryColumn)
+            if showsMemory {
+                figure(process.memory, width: SystemLayout.memoryColumn)
+            }
             figure(process.power, width: SystemLayout.powerColumn)
             Color.clear.frame(width: SystemLayout.chevronColumn)
         }

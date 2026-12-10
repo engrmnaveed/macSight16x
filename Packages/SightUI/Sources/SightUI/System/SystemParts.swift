@@ -107,20 +107,22 @@ struct SystemPanelHeader<Value: View, Detail: View>: View {
     }
 }
 
-/// A header's value in `stat`, or what stands in its place: "—" in `ink-3`, a quiet word in `caption`, a block before
-/// anything has been read (copy guide §5). A quantity is written whole ("412 GB").
+/// A header's value in `stat` (or the style given: the CPU detail's `stat-xl`), or what stands in its place: "—" in
+/// `ink-3`, a quiet word in `caption`, a block before anything has been read (copy guide §5). A quantity is written
+/// whole ("412 GB").
 struct SystemStatValue: View {
     let readout: VitalReadout
+    var style: TypeStyle = .stat
 
     var body: some View {
         Group {
             switch readout.shown {
             case let .text(text):
-                Text(verbatim: text).sightType(.stat).foregroundStyle(SightColor.ink)
+                Text(verbatim: text).sightType(style).foregroundStyle(SightColor.ink)
             case let .quantity(quantity):
-                Text(verbatim: quantity.text).sightType(.stat).foregroundStyle(SightColor.ink)
+                Text(verbatim: quantity.text).sightType(style).foregroundStyle(SightColor.ink)
             case .invalid:
-                Text(verbatim: SightFormatter.placeholder).sightType(.stat).foregroundStyle(SightColor.ink3)
+                Text(verbatim: SightFormatter.placeholder).sightType(style).foregroundStyle(SightColor.ink3)
             case let .word(word):
                 Text(verbatim: word).sightType(.caption).foregroundStyle(SightColor.ink3)
             case .placeholderBlock:
@@ -175,6 +177,8 @@ struct SystemRateValue: View {
 /// and the cause (F7, unavailable). It is as tall as the chart, so the panel keeps its size.
 struct SystemUnavailableNote: View {
     let text: String
+    /// How tall it is at the least: a panel's chart (56), or the place of what it stands in for.
+    var height = SystemLayout.chartHeight
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SightRadius.radiusMd, style: .continuous)
@@ -189,7 +193,7 @@ struct SystemUnavailableNote: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(SightSpacing.space2)
-        .frame(maxWidth: .infinity, minHeight: SystemLayout.chartHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
         .overlay(
             shape.strokeBorder(
                 SightColor.lineStrong,

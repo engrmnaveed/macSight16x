@@ -147,6 +147,28 @@ struct SystemPanelModel: Identifiable {
     }
 }
 
+extension SystemPanelModel.State {
+    /// What the sources behind a panel (or the CPU detail) say about whether they can read: loading while none has
+    /// answered, unavailable when every one says it cannot (with the first's cause), otherwise normal.
+    init(_ availabilities: [VitalAvailability]) {
+        if availabilities.allSatisfy({ $0 == .notAnsweredYet }) {
+            self = .loading
+            return
+        }
+        var reasons: [VitalUnavailableReason?] = []
+        for availability in availabilities {
+            if case let .unavailable(reason) = availability {
+                reasons.append(reason)
+            }
+        }
+        guard reasons.count == availabilities.count, let first = reasons.first else {
+            self = .normal
+            return
+        }
+        self = .unavailable(first)
+    }
+}
+
 extension SystemPanelModel {
     /// The panel of a kind for an overview, or `nil` when there is none.
     static func make(_ kind: SystemPanelKind, in overview: SystemOverview, formatter: SightFormatter) -> Self? {
