@@ -179,16 +179,35 @@ A name read from the system (a volume, an interface, later a process) is shown w
 | Where | Words |
 |---|---|
 | Chart title | "Last hour", with the unit for sizes and rates: "Last hour · GB". The time axis ends at "now" |
-| A7a | "12 cores" ("1 core") under "CPU"; "Cores" over the bars; "User", "System"; "Load average", "Uptime" |
-| A7b | "14.6 GB used of 24 GB" under "Memory"; "Pressure" with "Normal", "Elevated" or "High" (the system's normal, warning and critical levels; never "warning", §1); "App", "Wired", "Compressed"; "Swap used" with "None" while no swap is set up |
+| A7a | "12 cores" ("1 core") under "CPU", and no second line for a count that cannot be right, never "0 cores"; "Cores" over the bars; "User", "System"; "Load average", "Uptime" |
+| A7b | "15 GB used of 24 GB" under "Memory" (§7: no decimal from 10 GB up), or "— used of 24 GB" when memory used is above installed memory, which cannot be right; "Pressure" with "Normal", "Elevated" or "High" (the system's normal, warning and critical levels; never "warning", §1), and "Not reported yet" until the system first reports a level, which can take a whole session (quiet text, not a skeleton: nothing is loading); "App", "Wired", "Compressed"; "Swap used" with "None" while no swap is set up |
 | Top users | "Top users", "by app · share of CPU", "by app · memory in use" ("by app" until agents, M2; F7); under an open app, "4 more" |
-| What a list covers (decision #33) | "Covers" with "Your processes" (or "All processes", once the helper can read them); "Could not be read" with the count; "Not measured yet" with the count of apps and processes that have no figure yet |
+| What a list covers (decision #33) | A row each: "Covers" with "Your processes" (or "All processes", once the helper can read them); "Could not be read" with the count; "Not measured yet" with the count of apps and processes that have no figure yet |
 | CPU no listed process accounts for | "Not in this list" with a percentage, and the help tag "Some processes can't be measured, and some start and end between updates." It names no owner |
 | A7e, while charging | "Until full", where discharging reads "Time left" (A7e) |
 | A7c, the public address | "Hidden until you ask" and "Show" (A7c); if the lookup fails, "Lookup failed" with "Try again" |
 | In Glance | "Back" (Command-[) returns from a dropdown to Glance; "Open System" opens the System section, once it exists (M1-13) |
 
-VoiceOver reads a dropdown's chart as one element ("CPU, last hour"), each series with its value and its highest point ("User, 17%, highest 44% at 9:14 AM."); the per-core bars as "12 cores, from 6% to 44%"; a top user's row as its name, then its figure and what its bar is a share of ("Xcode", "5%, 22% of CPU in use"); and its chevron as "Show the processes behind Xcode" or "Hide the processes behind Xcode" (A7).
+VoiceOver reads each of these as one element, its label and then its value, in these words (A7; examples from the sample data). A value that is not read yet, unavailable, without a reading or cannot be right reads as in "A vital without a value" above.
+
+| Element | Label | Value |
+|---|---|---|
+| Header, one heading | The metric's name: "CPU", "Memory" | Its value, then the second line: "23%, 12 cores"; "61%, 15 gigabytes used of 24 gigabytes", or "61%, no valid reading used of 24 gigabytes" in the dash form |
+| Back button | "Back" | — |
+| Chart | "CPU, last hour" | Each series with its value now and its highest point: "User, 17%, highest 44% at 9:14 AM. System, 6%, highest 12% at 9:14 AM." |
+| Per-core bars | "Cores" | "12 cores, from 6% to 44%", and "2 with no reading" after it when some have none |
+| User and system bar | "User and system" | "User, 17%, System, 6%" |
+| Load averages | "Load average" (the label beside the values is not read again) | "2.41 over 1 minute, 2.18 over 5 minutes, 1.96 over 15 minutes"; three of the same state once ("not read yet") |
+| Uptime | "Uptime" | "6 days" |
+| Pressure | "Pressure" | "Normal", "Elevated" or "High"; "not reported yet" until the first report |
+| Bar of installed memory | "Memory in use" | "Of 24 gigabytes: App, 9.8 gigabytes, Wired, 3.1 gigabytes, Compressed, 1.7 gigabytes" |
+| App, Wired, Compressed, Swap used | The label | Its value: "9.8 gigabytes", "None" |
+| Top users before the first pass | "Top users" | "not read yet" |
+| A top user's row | Its name: "Xcode" | Its figure, then what its bar is a share of: "5%, 22% of CPU in use"; "3.2 gigabytes, 22% of memory in use". A figure above the Mac's own figure is read alone ("13%"): never a share above 100%. A figure that cannot be right reads "no valid reading", with no share |
+| Its chevron | "Show the processes behind Xcode" or "Hide the processes behind Xcode" | — |
+| A process under an open app | Its name | Its figure: "3%" |
+| What a list covers, a line each | "Covers"; "Could not be read"; "Not measured yet" | "Your processes"; "214"; "37" |
+| Not in this list | "Not in this list" | "7%", with the help tag's sentence as its hint |
 
 **State sheets.** The words each view uses for its states (F1 to F7). Loading states have no sentence: skeleton rows only, for under a second. Where protection failed rather than being turned off, the sentence is "Network protection stopped unexpectedly." and the button reads "Restart protection" (F1, F2, C6).
 
