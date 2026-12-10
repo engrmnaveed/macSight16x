@@ -110,6 +110,26 @@ struct AgentMatcherTests {
         #expect(RegistryDigest(bytes: [UInt8](repeating: 0, count: 31)) == nil)
         #expect(RegistryDigest(bytes: [UInt8](repeating: 0, count: 33)) == nil)
     }
+
+    @Test func `the empty matcher recognizes nothing, and its identity is no file's`() throws {
+        let empty = AgentMatcher.empty
+        let records = [
+            Record.at("/opt/example/moved/anything", Record.signing()),
+            Record.at(Matched.agentPath),
+            Record.at(Matched.pathAgentPath),
+            Record.at("/opt/example/other/runtime", Record.signing(team: "EXAMPLETM2", id: "com.example.runtime")),
+        ]
+        // A file with no entries, of the lowest sequence a file may have, and the empty matcher's own digest.
+        let zeroes = try #require(RegistryDigest(bytes: [UInt8](repeating: 0, count: RegistryDigest.byteCount)))
+        let emptyFile = try AgentMatcher(File.read(File.file(agents: [])), digest: zeroes)
+
+        #expect(records.allSatisfy { Matched.matcher.recognize($0) != nil })
+        #expect(records.allSatisfy { empty.recognize($0) == nil && empty.sessionRoot($0) == nil })
+        #expect(empty.registry.entries.isEmpty)
+        #expect(empty.identity.sequence == 0)
+        #expect(empty.identity != emptyFile.identity)
+        #expect(File.refusal(File.file(sequence: 0, agents: [])) == .badSequence)
+    }
 }
 
 /// Threat case 33: an ad hoc or unsigned program carrying an agent's name.

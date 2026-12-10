@@ -41,6 +41,19 @@ public struct AgentRegistry: Sendable, Equatable {
 }
 
 extension AgentRegistry {
+    /// A registry that lists nothing, so that nothing is recognized: what is used when no registry file can be. It
+    /// comes from no file, so its sequence is 0, which no file may have, and its day is the earliest a file may give.
+    static let empty = AgentRegistry(listingNothing: ())
+
+    private init(listingNothing _: Void) {
+        sequence = 0
+        updated = .earliest
+        entries = []
+        index = RegistryIndex()
+    }
+}
+
+extension AgentRegistry {
     private enum Field {
         static let schema = "schema"
         static let kind = "kind"

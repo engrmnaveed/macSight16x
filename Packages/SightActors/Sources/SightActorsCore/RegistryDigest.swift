@@ -14,4 +14,12 @@ public struct RegistryDigest: Sendable, Hashable {
         guard bytes.count == Self.byteCount else { return nil }
         self.bytes = Array(bytes)
     }
+
+    /// 32 zero bytes. The matcher that recognizes nothing carries it, since it comes from no file's bytes
+    /// (`AgentMatcher.empty`).
+    static let noFile = RegistryDigest(repeating: 0)
+
+    private init(repeating byte: UInt8) {
+        bytes = Array(repeating: byte, count: Self.byteCount)
+    }
 }
