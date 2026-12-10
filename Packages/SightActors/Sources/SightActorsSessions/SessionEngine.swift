@@ -14,11 +14,6 @@ import SightCore
 /// program before its descendants. The rules it applies are the session rules of this package; what it adds is when
 /// to ask them and what to pass.
 public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
-    /// How many ended sessions with no member still running are kept unless told otherwise; older ones are dropped.
-    public static var defaultEndedSessionLimit: Int {
-        256
-    }
-
     /// The process table, as of the latest event.
     public internal(set) var table: ProcessTableState
 
@@ -46,7 +41,7 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var membership: [SessionRoot: Membership] = [:]
     /// The kept sessions each process is root of.
     var rootedAt: [ProcessKey: [SessionRoot]] = [:]
-    /// The latest exit of a process that held each session open: its root, or a member that runs its agent.
+    /// When a process that held each session open last stopped doing so: its root or a member that runs its agent.
     var holderExits: [SessionRoot: AgentSession.End] = [:]
     /// Ended sessions in the order they ended, for dropping the oldest.
     var endedOrder: [SessionRoot] = []
@@ -123,7 +118,7 @@ public struct SessionEngineLimits: Sendable, Hashable {
     /// How many processes its memory holds, or `nil` for every process the stream can still ask about.
     public var memoryCapacity: Int?
 
-    /// How many ended sessions with no member still running it keeps.
+    /// How many ended sessions with no member still running it keeps; older ones are dropped. The store keeps history.
     public var endedSessionLimit = 256
 
     /// The defaults.
