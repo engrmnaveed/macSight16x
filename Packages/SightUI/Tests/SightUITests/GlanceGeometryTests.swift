@@ -76,6 +76,27 @@ struct GlanceGeometryTests {
         #expect(FrameCheck.size(of: GlancePreviewContent.calm()) == CGSize(width: 348, height: 178))
     }
 
+    /// A control with nothing to do is not shown (a lead's ruling on M1-10): without "Turn on" the first-run block
+    /// is left out, and without "Open 16x Sight" the footer, each with its line. No empty band is left.
+    @Test func `without callbacks there is no first-run block and no footer`() {
+        let view = GlanceVitalsView(firstRun: GlanceSamples.firstRun)
+        let rects = FrameCheck.rects(of: view)
+        expectRect(rects, "header", left: 0, top: 0, width: 348, height: 56)
+        expectRect(rects, "strip", left: 0, top: 57, width: 348, height: 76)
+        for absent in ["middle", "card.turnOn", "footer", "footer.openApp", "footer.pauseAgents"] {
+            #expect(rects[absent] == nil, "\(absent) is drawn")
+        }
+        #expect(FrameCheck.size(of: view) == CGSize(width: 348, height: 133))
+        // With only "Turn on", the block and no footer; with only "Open 16x Sight", the footer and no block.
+        let block = FrameCheck.rects(of: GlanceVitalsView(firstRun: GlanceSamples.firstRun, onTurnOn: {}))
+        #expect(block["middle"] != nil && block["footer"] == nil)
+        #expect(FrameCheck.size(of: GlanceVitalsView(firstRun: GlanceSamples.firstRun, onTurnOn: {})).height == 256)
+        let open = FrameCheck.rects(of: GlanceVitalsView(firstRun: GlanceSamples.firstRun, onOpenApp: {}))
+        #expect(open["middle"] == nil)
+        expectRect(open, "footer", top: 134, height: 44)
+        expectRect(open, "footer.openApp", height: 28, right: 340, tolerance: 1)
+    }
+
     /// Three tiles share the strip in three equal columns, each with its 1 pt line inside: no empty fourth column.
     @Test func `fewer tiles share the strip equally`() {
         let model = GlanceVitalsModel(
