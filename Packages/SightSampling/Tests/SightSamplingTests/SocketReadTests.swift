@@ -241,7 +241,7 @@ struct SocketReadTests {
             == .failed(.gone))
     }
 
-    @Test func `a record that does not check out makes the process not supported`() {
+    @Test func `a record that does not check out is passed over and counted; the process stays readable`() {
         var wrongVersion = Sockets.tcp(1)
         wrongVersion.saysIPv6 = true
         var noVersion = Sockets.tcp(1, family: .ipv6, saysIPv4: false)
@@ -255,10 +255,61 @@ struct SocketReadTests {
         var noDetail = Sockets.tcp(1)
         noDetail.detail = .other
         let strangeState = Sockets.tcp(1, state: .unrecognized)
+        let other = Sockets.tcp(2, localPort: 50001, remote: Sockets.v4(203, 0, 113, 11))
+        let otherReading = SocketReading(
+            handle: SocketHandle(2),
+            transport: .tcp,
+            local: Endpoint(address: .ipv4(192, 0, 2, 7), port: 50001),
+            state: .connected(remote: Endpoint(address: .ipv4(203, 0, 113, 11), port: 443))
+        )
         for record in [wrongVersion, noVersion, udpAsTCP, tcpAsInternet, short, noDetail, strangeState] {
             #expect(Self.reading(record) == .failure(.notSupported))
-            let (read, _) = Self.read(Self.script([3: .success(.socket(record))]))
-            #expect(read.sockets(of: Self.tool, limit: 10).reading == .failed(.notSupported))
+            let (read, _) = Self.read(Self.script([3: .success(.socket(record)), 4: .success(.socket(other))]))
+            let sockets = read.sockets(of: Self.tool, limit: 10)
+            #expect(sockets.reading == .complete([otherReading]))
+            #expect(sockets.socketsRead == 2)
+            #expect(sockets.unclassified == 1)
+        }
+    }
+
+    /// A TCP socket in the closed state as a review read it live: after a refused loopback connect, or a reset, the
+    /// record says neither version (`insi_vflag` 0).
+    static func closed(_ handle: UInt64, family: SocketRecord.Family) -> SocketRecord {
+        Sockets.tcp(
+            handle,
+            state: .closed,
+            local: Sockets.none,
+            localPort: 0,
+            remote: Sockets.none,
+            remotePort: 0,
+            family: family,
+            saysIPv4: false,
+            saysIPv6: false
+        )
+    }
+
+    @Test func `a closed TCP socket is neither listener nor connection, whatever version it says, and no failure`() {
+        for family in [SocketRecord.Family.ipv4, .ipv6] {
+            let record = Self.closed(1, family: family)
+            #expect((try? Self.reading(record).get())??.state == .other)
+            var addressed = record
+            addressed.saysIPv4 = true
+            addressed.saysIPv6 = true
+            addressed.remoteBytes = Sockets.v4(203, 0, 113, 10)
+            addressed.remotePort = 443
+            #expect((try? Self.reading(addressed).get())??.state == .other)
+            let open = Sockets.tcp(2)
+            let (read, _) = Self.read(Self.script([3: .success(.socket(record)), 4: .success(.socket(open))]))
+            let sockets = read.sockets(of: Self.tool, limit: 10)
+            guard case let .complete(list) = sockets.reading else {
+                Issue.record("A closed socket made its process unreadable")
+                continue
+            }
+            #expect(list.map(\.state) == [
+                .other,
+                .connected(remote: Endpoint(address: .ipv4(203, 0, 113, 10), port: 443)),
+            ])
+            #expect(sockets.unclassified == 0)
         }
     }
 
