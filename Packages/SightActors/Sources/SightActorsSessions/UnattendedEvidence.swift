@@ -32,7 +32,7 @@ public struct UnattendedEvidence: Sendable, Hashable, Codable {
     /// Works out the evidence for a session of an agent used through `surface`, started from `host`, and seen alive
     /// for `observedFor` seconds. That is the stream's time since the session was first seen: no more than it has
     /// been alive, never taken from the start time in a process key.
-    public init(host: SessionHost, surface: RegistryEntry.Surface, observedFor: TimeInterval) {
+    public init(host: HostApp, surface: RegistryEntry.Surface, observedFor: TimeInterval) {
         let applies = Self.applies(to: surface)
         if case .launchd = host {
             startedByLaunchd = applies

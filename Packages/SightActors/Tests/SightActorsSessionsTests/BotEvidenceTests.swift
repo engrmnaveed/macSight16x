@@ -13,7 +13,6 @@ import Testing
 @Suite("What makes a session look unattended")
 struct BotEvidenceTests {
     static let day: TimeInterval = 24 * 60 * 60
-    static let process = SessionFixture.key(40)
 
     // The kind of a session is the registry's.
 
@@ -92,16 +91,12 @@ struct BotEvidenceTests {
     }
 
     @Test(arguments: [
-        SessionHost.app(
-            process: BotEvidenceTests.process,
-            bundle: ObservedString("/Applications/X.app"),
-            signing: .unknown(.notReported)
-        ),
-        .program(process: BotEvidenceTests.process, path: .unknown(.notReported)),
+        HostApp.app(SessionFixture.hostProcess(40), bundlePath: ObservedString("/Applications/X.app")),
+        .program(SessionFixture.hostProcess(40)),
         .notKnown(.parentGone),
         .notKnown(.depthLimit),
     ])
-    func `a session started from an app, a program or an unknown place was not started by launchd`(host: SessionHost) {
+    func `a session started from an app, a program or an unknown place was not started by launchd`(host: HostApp) {
         let evidence = UnattendedEvidence(host: host, surface: .cli, observedFor: 1)
 
         #expect(!evidence.startedByLaunchd)
