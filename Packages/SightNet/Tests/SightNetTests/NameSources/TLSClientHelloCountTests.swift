@@ -17,8 +17,18 @@ struct TLSClientHelloCountTests {
         [Int](repeating: 1, count: 60), [Int](repeating: 7, count: 30), [300, 300],
     ]
 
-    /// Every hello the corpus builds, in one record and split in each of `splits`.
-    static let layouts: [HelloInRecords] = NameSourceCorpus.hellos.flatMap { name, hello in
+    /// The shortest hello there can be: no session id, one cipher suite, one compression method and no extensions, a
+    /// 45-byte message. A count one byte too high is caught by it, where longer hellos leave room.
+    static let shortest: ClientHelloBuilder = {
+        var hello = ClientHelloBuilder()
+        hello.extensions = nil
+        hello.sessionID = []
+        hello.cipherSuites = [0x1301]
+        return hello
+    }()
+
+    /// Every hello the corpus builds, and the shortest, in one record and split in each of `splits`.
+    static let layouts: [HelloInRecords] = (NameSourceCorpus.hellos + [("shortest", shortest)]).flatMap { name, hello in
         [HelloInRecords(name, hello)] + splits.map { HelloInRecords("\(name) in \($0)", hello, fragments: $0) }
     }
 
@@ -57,7 +67,7 @@ struct TLSClientHelloCountTests {
     }()
 
     @Test func `the layouts write the same bytes as the builder`() {
-        for (name, hello) in NameSourceCorpus.hellos {
+        for (name, hello) in NameSourceCorpus.hellos + [("shortest", Self.shortest)] {
             for fragments in [[]] + Self.splits {
                 let layout = HelloInRecords(name, hello, fragments: fragments)
                 #expect(layout.bytes == hello.records(fragments: fragments).bytes, "\(layout.name)")
@@ -248,6 +258,10 @@ struct TLSClientHelloCountTests {
         #expect(caller.reading.summary != nil)
         #expect(caller.endedAt == bytes.count)
         #expect(caller.readings <= 60, "\(caller.readings) readings")
+        // After 50 bytes: eight one-byte records and two bytes of the ninth's header. The 2,667 message bytes still
+        // missing, and the 3 that header lacks.
+        #expect(readHello(bytes, prefix: 50) == .needMoreBytes(atLeast: 2670))
+        #expect(Self.shortest.handshake().count == 45)
     }
 
     @Test func `a caller that waits for the count each time reads every built hello again at most 60 times`() {
