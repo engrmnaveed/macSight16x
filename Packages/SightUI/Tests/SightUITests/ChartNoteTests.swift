@@ -90,13 +90,13 @@ struct ChartNoteTests {
     @Test(arguments: [
         Case(
             note: ChartNote(missingHistory: .init(reason: .notOpen, shown: .since(at(9, 53)))),
-            caption: "Sight couldn't open its history, so this chart shows only what Sight has read since"
+            caption: "Sight couldn't open its history, so this chart shows only what it has read since"
                 + " 9:53\u{202F}AM.",
             spoken: nil, about: "no store, ten minutes read"
         ),
         Case(
             note: ChartNote(missingHistory: .init(reason: .notRead, shown: .since(at(23, 58, daysBefore: 1)))),
-            caption: "Sight couldn't read its history, so this chart shows only what Sight has read since yesterday"
+            caption: "Sight couldn't read its history, so this chart shows only what it has read since yesterday"
                 + " at 11:58\u{202F}PM.",
             spoken: nil, about: "a failed read, read since before midnight"
         ),
@@ -116,8 +116,8 @@ struct ChartNoteTests {
     }
 
     /// Ruling C5: a break a reading has ended reads "from … to …" even when that reading is under a second old; one
-    /// with nothing known after it reads "since …" however long ago it began; and one too short for its two times to
-    /// differ is read as less than a minute, never "from 6:51 PM to 6:51 PM".
+    /// with nothing known after it reads "since …" however long ago it began; and one shorter than a minute is read
+    /// with its length (ruling E5), never "from 6:51 PM to 6:51 PM".
     @Test(arguments: [
         Case(
             note: ChartNote(breaks: [span(at(10, 0), now.addingTimeInterval(-0.4))]),
@@ -130,7 +130,7 @@ struct ChartNoteTests {
         ),
         Case(
             note: ChartNote(breaks: [span(at(9, 51).addingTimeInterval(10), at(9, 51).addingTimeInterval(40))]),
-            caption: nil, spoken: "No readings for less than a minute at 9:51\u{202F}AM.", about: "a short break"
+            caption: nil, spoken: "No readings for 30 seconds at 9:51\u{202F}AM.", about: "a short break"
         ),
         Case(
             note: ChartNote(breaks: [span(at(10, 1).addingTimeInterval(30), now)], endsInBreak: true),
@@ -145,6 +145,53 @@ struct ChartNoteTests {
     ])
     func `a break's words are true however it ends`(test: Case) {
         #expect(test.note.spokenBreaks(now: Self.now, formatter: Self.formatter) == test.spoken)
+    }
+
+    // MARK: The second check's rulings (E5)
+
+    /// Ruling E5: a break shorter than a minute is said with its length, as the formatter counts seconds (copy guide
+    /// §7), at the time it began, even when its two ends fall in different minutes. A part second counts as one, so a
+    /// break is never "0 seconds".
+    @Test(arguments: [
+        Case(
+            note: ChartNote(breaks: [span(at(9, 51).addingTimeInterval(10), at(9, 51).addingTimeInterval(22))]),
+            caption: nil, spoken: "No readings for 12 seconds at 9:51\u{202F}AM.", about: "twelve seconds"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(9, 51).addingTimeInterval(50), at(9, 52).addingTimeInterval(10))]),
+            caption: nil, spoken: "No readings for 20 seconds at 9:51\u{202F}AM.", about: "across a minute's edge"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(9, 51).addingTimeInterval(10), at(9, 51).addingTimeInterval(11))]),
+            caption: nil, spoken: "No readings for 1 second at 9:51\u{202F}AM.", about: "one second"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(9, 51).addingTimeInterval(10), at(9, 51).addingTimeInterval(10.95))]),
+            caption: nil, spoken: "No readings for 1 second at 9:51\u{202F}AM.", about: "less than a second"
+        ),
+        Case(
+            note: ChartNote(breaks: [span(at(9, 51), at(9, 52))]),
+            caption: nil, spoken: "No readings from 9:51\u{202F}AM to 9:52\u{202F}AM.", about: "a whole minute"
+        ),
+    ])
+    func `a break shorter than a minute is said with its length`(test: Case) {
+        #expect(test.note.spokenBreaks(now: Self.now, formatter: Self.formatter) == test.spoken)
+    }
+
+    /// Ruling E5: when New York's clocks go back at 2:00 AM on 1 November 2026, an hour's break from 1:30 AM EDT to
+    /// 1:30 AM EST has two ends that read the same. It is said with its length, never as less than a minute.
+    @Test func `a break whose two ends read the same across a clock change is said with its length`() throws {
+        let newYork = try SightFormatter(
+            locale: Locale(identifier: "en_US"),
+            calendar: Calendar(identifier: .gregorian),
+            timeZone: #require(TimeZone(identifier: "America/New_York"))
+        )
+        // 05:30 and 06:30 UTC on 1 November 2026; now is 11:00 AM EST that day.
+        let start = Date(timeIntervalSince1970: 1_793_511_000)
+        let note = ChartNote(breaks: [Self.span(start, start.addingTimeInterval(3600))])
+        let now = start.addingTimeInterval(37800)
+        #expect(newYork.clockTime(start) == newYork.clockTime(start.addingTimeInterval(3600)))
+        #expect(note.spokenBreaks(now: now, formatter: newYork) == "No readings for 1 h at 1:30\u{202F}AM.")
     }
 
     @Test func `a note with no break does not end in one`() {

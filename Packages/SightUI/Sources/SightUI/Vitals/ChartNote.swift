@@ -55,9 +55,9 @@ public struct ChartNote: Sendable, Hashable {
 
     /// The caption under the chart, or `nil`. When history could not be had it says what the chart shows instead: the
     /// last hour only when the sampler holds it ("Sight couldn't open its history, so only the last hour is shown."),
-    /// otherwise since when Sight has read ("…, so this chart shows only what Sight has read since 10:03 AM."), or that
-    /// it has read nothing yet. Otherwise it says where the record begins ("Recorded since 9:14 AM", "Recorded since
-    /// Dec 9").
+    /// otherwise since when Sight has read ("…, so this chart shows only what it has read since 10:03 AM."), or that it
+    /// has read nothing yet. Otherwise it says where the record begins ("Recorded since 9:14 AM", "Recorded since Dec
+    /// 9"). A time inside the last hour is a clock time, not "3 min ago": the caption is not redrawn every second.
     public func caption(now: Date, formatter: SightFormatter) -> String? {
         if let missingHistory {
             return Self.caption(missingHistory, now: now, formatter: formatter)
@@ -83,10 +83,11 @@ public struct ChartNote: Sendable, Hashable {
     }
 
     /// The breaks as VoiceOver reads them after the chart's values, or `nil` with none. A break a reading ended reads
-    /// "No readings from 1:10 AM to 6:55 AM.", however recent that reading; one too short for its two times to differ
-    /// reads "No readings for less than a minute at 6:51 PM."; the newest, when nothing known came after it, reads "No
-    /// readings since 9:55 AM.". Only the newest `spokenBreakLimit` are read with their times; the ones before them
-    /// are counted first ("2 earlier breaks.").
+    /// "No readings from 1:10 AM to 6:55 AM.", however recent that reading; one shorter than a minute, or whose two
+    /// times read the same across a change of clock, is said with its length (`SightFormatter.duration(_:)`, a part
+    /// second counted as one): "No readings for 12 seconds at 6:51 PM."; the newest, when nothing known came after it,
+    /// reads "No readings since 9:55 AM.". Only the newest `spokenBreakLimit` are read with their times; the ones
+    /// before them are counted first ("2 earlier breaks.").
     public func spokenBreaks(now: Date, formatter: SightFormatter) -> String? {
         guard hasBreaks else { return nil }
         let read = breaks.suffix(Self.spokenBreakLimit)
@@ -98,7 +99,9 @@ public struct ChartNote: Sendable, Hashable {
                 return ChartText.noReadingsSince(from)
             }
             let to = ChartText.moment(gap.end, now: now, formatter: formatter)
-            return to == from ? ChartText.noReadingsBriefly(at: from) : ChartText.noReadings(from: from, to: to)
+            guard gap.duration < 60 || to == from else { return ChartText.noReadings(from: from, to: to) }
+            let length = formatter.duration(.seconds(max(gap.duration, 1)))
+            return ChartText.noReadings(for: length, at: from)
         }
         return (counted + sentences).joined(separator: " ")
     }
