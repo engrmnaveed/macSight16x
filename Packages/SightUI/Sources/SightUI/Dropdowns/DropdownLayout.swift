@@ -5,7 +5,7 @@ import CoreGraphics
 /// Sizes of the metric dropdowns that the frames A7a and A7b fix and no token holds, each with its source.
 ///
 /// Everything else is a design-system token, and the header and footer are Glance's (`GlanceLayout`). A gap off the
-/// spacing scale was snapped to the scale (lead's ruling on M1-12); each difference is listed in
+/// spacing scale was snapped to the scale (decided in M1-12); each difference is listed in
 /// `docs/engineering/views.md` §6.
 enum DropdownLayout {
     /// The tallest a dropdown is drawn; past it the middle scrolls between the fixed header and footer (screen-spec
