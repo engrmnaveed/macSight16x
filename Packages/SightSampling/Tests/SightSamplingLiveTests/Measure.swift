@@ -6,6 +6,7 @@ import Foundation
 import SightCore
 import SightSampling
 @testable import SightSamplingLive
+import Synchronization
 
 /// What the provider's measurements share: which one was asked for, their settings, and a provider over the test's
 /// own processes. A measurement reads no program but the test process, its parent chain and processes it starts
@@ -52,7 +53,8 @@ enum Measure {
     static func provider(
         over tree: OwnTree,
         signing: SigningQueue = SigningQueue(reader: LiveSigningReader()),
-        asAnotherAccount: Bool = false
+        asAnotherAccount: Bool = false,
+        queue: (any SamplingReadQueue)? = nil
     ) -> SamplingProvider {
         SamplingProvider(
             configuration: SamplingConfiguration(
@@ -62,7 +64,7 @@ enum Measure {
             processes: OwnTreeReader(tree, asAnotherAccount: asAnotherAccount),
             sockets: LiveSocketReader(),
             signing: signing,
-            queue: onUserInitiatedQueue ? UserInitiatedQueue() : SerialReadQueue(),
+            queue: queue ?? (onUserInitiatedQueue ? UserInitiatedQueue() : SerialReadQueue()),
             clock: LiveSamplingClock()
         )
     }
@@ -74,5 +76,33 @@ enum Measure {
             work()
         }
         return (Usage.now().cpu - before) / Double(times)
+    }
+}
+
+/// When one look's reads began and ended, on the continuous clock.
+struct ReadWindow {
+    var start: ContinuousClock.Instant
+    var end: ContinuousClock.Instant
+}
+
+/// A read queue like the provider's own that notes, on the continuous clock, when each look's reads began and
+/// ended: the span in which a look read the sockets.
+final class TimedReads: SamplingReadQueue {
+    private let queue = SerialReadQueue()
+    private let windows = Mutex<[ReadWindow]>([])
+
+    func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+        await queue.perform { [self] in
+            let start = ContinuousClock.now
+            let value = work()
+            let end = ContinuousClock.now
+            windows.withLock { $0.append(ReadWindow(start: start, end: end)) }
+            return value
+        }
+    }
+
+    /// Every look's reads, in order.
+    var recorded: [ReadWindow] {
+        windows.withLock { $0 }
     }
 }
