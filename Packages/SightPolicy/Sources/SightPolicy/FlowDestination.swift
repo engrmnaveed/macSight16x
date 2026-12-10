@@ -9,15 +9,16 @@ import SightNet
 /// program supplied count as bound. Names that break matching's rules are kept for the record and match nothing.
 /// What matching compares is read once, here, so that comparing allocates nothing.
 public struct FlowDestination: Sendable, Equatable, Codable {
-    /// The most names kept from one source. Past it, names are left out and counted.
+    /// The most names kept from one source. Past it, names are left out and counted. Only a name that can match
+    /// takes a place: observed text that is no name is left out and counted before the cap.
     public static let namesPerSource = 16
 
-    /// The names given for the destination, up to `namesPerSource` from each source, in the order they were given.
-    /// Untrusted.
+    /// The names given for the destination that can match, up to `namesPerSource` from each source, in the order
+    /// they were given. Untrusted.
     public let names: [ObservedHostName]
 
-    /// How many names were left out past `namesPerSource`. A name left out could only have matched an entry that
-    /// tightens, so where this is not zero the evaluator cannot rule out a Never match by name.
+    /// How many names were left out: text that is no name, and names past `namesPerSource`. It changes no verdict;
+    /// it is there to be shown. A Never entry on a name stops only a program that gives that name.
     public let namesLeftOut: Int
 
     /// The other end of the flow.
@@ -46,7 +47,7 @@ public struct FlowDestination: Sendable, Equatable, Codable {
         var kept: [ObservedHostName] = []
         var leftOut = 0
         for name in names {
-            if kept.count(where: { $0.source == name.source }) < Self.namesPerSource {
+            if ObservedName(name.name) != nil, kept.count(where: { $0.source == name.source }) < Self.namesPerSource {
                 kept.append(name)
             } else {
                 leftOut += 1

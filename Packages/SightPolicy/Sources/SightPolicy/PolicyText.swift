@@ -52,8 +52,7 @@ enum PolicyText {
     /// Refuses an agent key that is not of the registry's form (`isKey`). Every type of the policy that holds an agent
     /// key checks it through here when it is made or decoded.
     static func check(_ key: AgentKey) throws(ModelRefusal) {
-        // Written test-first: the check arrives in the next commit.
-        _ = key
+        guard isKey(key.rawValue) else { throw .keyNotAllowed }
     }
 
     /// Whether two session roots are the same session: the same process, kind of rule and agent key, the key
