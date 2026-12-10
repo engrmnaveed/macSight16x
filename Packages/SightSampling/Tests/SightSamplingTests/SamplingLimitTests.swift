@@ -113,9 +113,18 @@ struct SamplingLimitTests {
             signing: [:],
             sockets: [root: .complete([])]
         )
-        for moment in stride(from: 10.0, through: 130, by: 10) {
-            run.look(moment, refused)
+        // A short-lived process comes and goes meanwhile, so the table's clock moves past the middle's minute.
+        var passing = refused
+        if case var .success(list) = passing.processes {
+            list.processes.append(ProcessReading(pid: 40, facts: .success(Fixture.facts(Fixture.key(40, started: 70)))))
+            passing.processes = .success(list)
+            passing.sockets[Fixture.key(40, started: 70)] = .complete([])
         }
+        for moment in stride(from: 10.0, through: 130, by: 10) {
+            run.look(moment, moment == 70 ? passing : refused)
+        }
+        #expect(run.processEvents.map(\.summary).suffix(2) == ["appeared 40", "exited 40"])
+        #expect(run.state.table.latest == Fixture.at(80))
         #expect(run.state.table.process(middle) != nil)
         // Admitted, then both it and the root change in one look: the root comes first, through the exited middle.
         let admitted = run.look(135, Fixture.findings([Fixture.facts(root), Fixture.facts(waiting)]))
