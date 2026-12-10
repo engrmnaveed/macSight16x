@@ -8,13 +8,14 @@ import Synchronization
 /// Reads signatures one at a time on a serial queue of its own, off the pass's actor and off the shared cooperative
 /// pool, and keeps what it read in a `SigningBook` (architecture §16.9).
 ///
-/// - A look hands it the processes it wants checked (`plan(_:)`). That replaces whatever was planned before and not
-///   yet begun, so at most one look's plan waits, ordered by `SigningPriority` and cut to the budget.
+/// - A look hands it the processes it wants checked, with the look's budget (`plan(_:budget:)`). That replaces
+///   whatever was planned before and not yet begun, so at most one look's plan waits, ordered by `SigningPriority` and
+///   cut to the budget.
 /// - The pass never waits for it: each look takes the signatures read so far (`signatures()`), and one read between
 ///   two looks is reported at the next. So a check that never returns stops later checks and costs one thread, and
 ///   nothing else waits behind it; that is why it needs no deadline of its own, as the vitals reader's does.
 /// - Its owner forgets the processes the provider's table lets go of (`forget(_:)`).
-public final class SigningQueue: Sendable {
+public final class SigningQueue: SigningPlanner {
     /// Counts since the queue was made, for the provider's own measurements.
     public struct Counts: Sendable, Hashable {
         /// Checks run to an answer, a signature or a failure.
@@ -41,21 +42,19 @@ public final class SigningQueue: Sendable {
     }
 
     private let reader: any SigningReader
-    private let budget: SigningBudget
     private let queue: DispatchQueue
     private let state = Mutex(State())
 
-    /// Makes a queue that reads through `reader`, with at most `budget` checks begun for each look.
-    public init(reader: any SigningReader, budget: SigningBudget) {
+    /// Makes a queue that reads through `reader`.
+    public init(reader: any SigningReader) {
         self.reader = reader
-        self.budget = budget
         queue = DispatchQueue(label: SightProduct.bundleIdentifierPrefix + ".sampling.signing", qos: .utility)
     }
 
-    /// Takes in what a look wants checked, in place of what was planned before and not yet begun, and returns the
-    /// plan. A check already under way is not planned again.
+    /// Takes in what a look wants checked, in place of what was planned before and not yet begun, with at most
+    /// `budget` checks, and returns the plan. A check already under way is not planned again.
     @discardableResult
-    public func plan(_ requests: [SigningRequest]) -> SigningPlan {
+    public func plan(_ requests: [SigningRequest], budget: SigningBudget) -> SigningPlan {
         let (plan, start) = state.withLock { state -> (SigningPlan, Bool) in
             var plan = state.book.plan(requests, budget: budget)
             if let running = state.running {

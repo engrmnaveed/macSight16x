@@ -74,8 +74,9 @@ struct SigningQueueTests {
 
     @Test func `a look's plan returns at once; the checks run on the queue, most urgent first`() async {
         let reader = GatedSigningReader(Self.readings([1, 2, 3]))
-        let queue = SigningQueue(reader: reader, budget: Self.unlimited)
-        let plan = queue.plan([Self.request(1), Self.request(2, .focus), Self.request(3, .holdsSocket)])
+        let queue = SigningQueue(reader: reader)
+        let requests = [Self.request(1), Self.request(2, .focus), Self.request(3, .holdsSocket)]
+        let plan = queue.plan(requests, budget: Self.unlimited)
         // The plan came back while the first check is held: the caller never waits for a check.
         #expect(plan.checks.map(\.key.pid) == [2, 3, 1])
         #expect(queue.signatures().isEmpty)
@@ -86,15 +87,15 @@ struct SigningQueueTests {
         #expect(queue.counts.checked == 3)
         #expect(queue.counts.signed == 3)
         // A later look that wants the same programs plans nothing.
-        #expect(queue.plan([Self.request(1), Self.request(2), Self.request(3)]).checks.isEmpty)
+        #expect(queue.plan([Self.request(1), Self.request(2), Self.request(3)], budget: Self.unlimited).checks.isEmpty)
     }
 
     @Test func `a new plan replaces what was not begun, and the check under way is not planned again`() async {
         let reader = GatedSigningReader(Self.readings([1, 2, 3, 4]))
-        let queue = SigningQueue(reader: reader, budget: Self.unlimited)
-        queue.plan([Self.request(1), Self.request(2), Self.request(3)])
+        let queue = SigningQueue(reader: reader)
+        queue.plan([Self.request(1), Self.request(2), Self.request(3)], budget: Self.unlimited)
         await reader.waitUntilAsked(1)
-        let next = queue.plan([Self.request(1), Self.request(4)])
+        let next = queue.plan([Self.request(1), Self.request(4)], budget: Self.unlimited)
         #expect(next.checks.map(\.key.pid) == [4])
         reader.letGo(2)
         await queue.idle()
@@ -104,8 +105,8 @@ struct SigningQueueTests {
 
     @Test func `forgetting a process drops its signature, its planned check, and the result of one under way`() async {
         let reader = GatedSigningReader(Self.readings([1, 2, 3]))
-        let queue = SigningQueue(reader: reader, budget: Self.unlimited)
-        queue.plan([Self.request(1), Self.request(2), Self.request(3)])
+        let queue = SigningQueue(reader: reader)
+        queue.plan([Self.request(1), Self.request(2), Self.request(3)], budget: Self.unlimited)
         await reader.waitUntilAsked(1)
         queue.forget([Self.key(1), Self.key(2)])
         reader.letGo(2)
@@ -121,8 +122,9 @@ struct SigningQueueTests {
             Self.key(1): .failure(.gone),
             Self.key(2): .failure(.refused),
         ])
-        let queue = SigningQueue(reader: reader, budget: SigningBudget(rest: 2, holders: 0, total: 8))
-        let plan = queue.plan([Self.request(1), Self.request(2), Self.request(3)])
+        let queue = SigningQueue(reader: reader)
+        let budget = SigningBudget(rest: 2, holders: 0, total: 8)
+        let plan = queue.plan([Self.request(1), Self.request(2), Self.request(3)], budget: budget)
         #expect(plan.deferred == 1)
         reader.letGo(2)
         await queue.idle()
