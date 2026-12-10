@@ -52,14 +52,14 @@ struct DNSAnswerUseTests {
         #expect(readDNS(message.bytes) == .notUsed(.notAResponse))
     }
 
-    @Test(arguments: [1, 2, 4, 5, 15] as [UInt8])
+    @Test(arguments: [1, 2, 4, 8, 5, 15] as [UInt8])
     func `only a standard query's response is used`(opcode: UInt8) {
         var message = plain()
         message.opcode = opcode
         #expect(readDNS(message.bytes) == .notUsed(.notAStandardQuery))
     }
 
-    @Test(arguments: [1, 2, 3, 5, 15] as [UInt8])
+    @Test(arguments: [1, 2, 4, 8, 3, 5, 15] as [UInt8])
     func `a response with an error code is not used`(code: UInt8) {
         var message = plain()
         message.responseCode = code

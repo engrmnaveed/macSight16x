@@ -119,10 +119,15 @@ struct DNSAnswerLimitTests {
 
 @Suite("DNS answers: size, truncation and what follows")
 struct DNSAnswerFramingTests {
-    @Test func `fewer than twelve bytes is cut short`() {
-        let bytes = plain().bytes
-        for length in 0 ..< 12 {
-            #expect(readDNS(Array(bytes.prefix(length))) == .malformed(.cutShort), "\(length) bytes")
+    @Test func `fewer than twelve bytes is cut short, whatever the flags that arrived say`() {
+        var query = plain()
+        query.isResponse = false
+        query.opcode = 2
+        query.responseCode = 3
+        for bytes in [plain().bytes, query.bytes] {
+            for length in 0 ..< 12 {
+                #expect(readDNS(Array(bytes.prefix(length))) == .malformed(.cutShort), "\(length) bytes")
+            }
         }
     }
 
