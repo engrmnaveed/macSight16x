@@ -49,12 +49,23 @@ public struct SocketReading: Sendable, Hashable {
     /// What it is doing.
     public var state: SocketState
 
+    /// Whether it is an IPv6 socket that the system says speaks IPv4 too (both versions in `insi_vflag`): a listener
+    /// that does accepts IPv4 connections as well as IPv6 ones.
+    public var isDualStack: Bool
+
     /// Makes a reading of one socket.
-    public init(handle: SocketHandle, transport: Transport, local: Endpoint, state: SocketState) {
+    public init(
+        handle: SocketHandle,
+        transport: Transport,
+        local: Endpoint,
+        state: SocketState,
+        isDualStack: Bool = false
+    ) {
         self.handle = handle
         self.transport = transport
         self.local = local
         self.state = state
+        self.isDualStack = isDualStack
     }
 }
 

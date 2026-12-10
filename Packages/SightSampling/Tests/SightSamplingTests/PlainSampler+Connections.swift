@@ -154,11 +154,14 @@ extension PlainSampler {
             for socket in found {
                 guard let identity = SocketIdentity(socket), !taken.contains(identity) else { continue }
                 let inbound = found.contains { listener in
-                    listener.state == .listening && listener.transport == identity.transport
+                    let isWildcard = listener.local.address.octets.allSatisfy { $0 == 0 }
+                    let sameFamily = listener.local.address.family == identity.local.address.family
+                    let servesIPv4Too = listener.isDualStack && listener.local.address.family == .ipv6
+                        && identity.local.address.family == .ipv4
+                    return listener.state == .listening && listener.transport == identity.transport
                         && listener.local.port == identity.local.port
-                        && listener.local.address.family == identity.local.address.family
-                        && (listener.local.address == identity.local.address
-                            || listener.local.address.octets.allSatisfy { $0 == 0 })
+                        && (sameFamily && listener.local.address == identity.local.address
+                            || isWildcard && (sameFamily || servesIPv4Too))
                 }
                 let sighting = WaitingConnection(
                     process: facts.key,

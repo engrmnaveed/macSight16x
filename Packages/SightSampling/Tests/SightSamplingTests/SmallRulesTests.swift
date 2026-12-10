@@ -56,10 +56,31 @@ struct SmallRulesTests {
             [Fixture.listening(1, port: 8081)],
             .outbound
         ),
-        // A wildcard of the other family does not count; whether it should waits on the live reader (Verify).
+        // An IPv6 wildcard serves IPv4 only when the system says it speaks IPv4 too (a dual-stack listener).
         DirectionCase(
             Endpoint(address: Fixture.localAddress, port: 8080),
             [Fixture.listening(1, port: 8080, on: .ipv6(high: 0, low: 0))],
+            .outbound
+        ),
+        DirectionCase(
+            Endpoint(address: Fixture.localAddress, port: 8080),
+            [Fixture.listening(1, port: 8080, on: .ipv6(high: 0, low: 0), isDualStack: true)],
+            .inbound
+        ),
+        DirectionCase(
+            Endpoint(address: .ipv6(high: 0x2001_0DB8_0000_0000, low: 7), port: 8080),
+            [Fixture.listening(1, port: 8080, on: .ipv6(high: 0, low: 0), isDualStack: true)],
+            .inbound
+        ),
+        // An IPv4 wildcard never serves IPv6, and a dual-stack listener on one address serves that address only.
+        DirectionCase(
+            Endpoint(address: .ipv6(high: 0x2001_0DB8_0000_0000, low: 7), port: 8080),
+            [Fixture.listening(1, port: 8080)],
+            .outbound
+        ),
+        DirectionCase(
+            Endpoint(address: Fixture.localAddress, port: 8080),
+            [Fixture.listening(1, port: 8080, on: .ipv6(high: 0x2001_0DB8_0000_0000, low: 9), isDualStack: true)],
             .outbound
         ),
         // A connected socket on the port is not a listener.
