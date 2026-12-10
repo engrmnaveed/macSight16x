@@ -178,7 +178,18 @@ Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothi
 
 A session recognized by a path rule inside another agent's session can take on the identity of the agent whose path it uses, just by placing a file there. Proposed to M2-06 and M3: such a session never gets a wider scope than the session it was started in.
 
-**Cost.** Measured in a release build on an Apple silicon development Mac (`RegistryCostTests`), with the most a file may hold, 256 entries of 8 rules each. A lookup took 120 to 220 ns when a rule matched or the path was refused for another team, 80 ns when nothing matched, and under 20 ns for text that is not ASCII, a platform program or a path longer than any rule. Heap blocks in use did not grow over a million lookups. An answer of the resolver over a table of 600 processes took about 2.3 µs at 7 links and 4.3 µs at 32 with the matcher, close to the same with the fixture recognizer (2.7 and 3.7 µs on the same run); these figures move by a few tenths between runs. Reading the largest valid file, 213 KB, took about 6 ms, of which the structural pass took 1.9 ms; 256 KiB of `[` was refused in 6 µs, and a 10 MB file in under a microsecond.
+**Cost.** Measured in a release build on an Apple silicon development Mac (`RegistryCostTests`), with the most a file may hold, 256 entries of 8 rules each. A lookup took 80 ns when nothing matched, and under 20 ns for text that is not ASCII, a platform program or a path longer than any rule. When a rule matched, or a path was refused for another team, it took 120 to 220 ns in the author's runs and 232 to 356 ns in an independent review's runs of the same harness: up to about 360 ns for a signed program at a path rule, under the target of 500 ns. Heap blocks in use did not grow over a million lookups.
+
+An answer of the resolver, over a table of 600 processes, is compared below like for like. These are the review's figures, not a new measurement: a release build, the resolver part of the same harness, three rounds each, the lowest and the highest of the three.
+
+| Recognizer | 7 links | 32 links |
+|---|---|---|
+| None at all | 2.0 µs | 5.6 µs |
+| The fixture recognizer of M2-04, without the cross-check | 1.8 to 1.9 µs | 3.1 to 3.3 µs |
+| The registry matcher | 2.0 to 2.2 µs | 3.2 to 3.5 µs |
+| The fixture recognizer with the cross-check | 2.2 to 2.4 µs | 3.5 to 3.7 µs |
+
+Since M2-05 the fixture recognizer also asks the matcher about every record it sees (it compares its own answer with the matcher's answer for the registry file that states the same agents), so the harness's row of that name already includes the matcher and is the last row here, not a baseline. The matcher costs about 35 ns a record against 17 ns for the fixture recognizer without the cross-check. A 7-link answer puts 10 records to the recognizer (the chain up to `launchd`), so the matcher adds about 0.1 to 0.3 µs to an answer. The 7-link answer is about twice the 1.1 µs of §2 because it is another harness, one that walks 10 records through the terminal's chain to `launchd`: with no recognizer at all it takes the same 2.0 µs. It is not a regression. These figures move by a few tenths between runs. Reading the largest valid file, 213 KB, took about 6 ms, of which the structural pass took 1.9 ms; 256 KiB of `[` was refused in 6 µs, and a 10 MB file in under a microsecond.
 
 Candidate list for launch, to confirm each is current and to fingerprint: Claude Code, the Claude desktop app, Codex CLI, the Codex and ChatGPT desktop apps, Cursor, Windsurf, VS Code with Copilot agent mode, Gemini CLI, Aider, OpenCode, Cline, Goose, pi, OpenClaw, and the local model runtimes Ollama and LM Studio (kind `app`, flagged as model hosts).
 
