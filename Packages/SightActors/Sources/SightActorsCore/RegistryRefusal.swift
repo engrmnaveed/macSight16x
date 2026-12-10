@@ -96,8 +96,8 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case interpreter
     /// Two path rules name the same file, ignoring the letter case of ASCII letters.
     case repeatedPath
-    /// A model host is not a plain lower-case host name with at least two labels, or its last label starts with a
-    /// digit, as the end of an IPv4 address does.
+    /// A model host is not a host name in the written form (`HostName(written:)`): a plain lower-case host name with
+    /// at least two labels, whose last label does not start with a digit as the end of an IPv4 address does.
     case badHost
     /// An entry lists more than `RegistryLimits.modelHosts` model hosts.
     case tooManyHosts

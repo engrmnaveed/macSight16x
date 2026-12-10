@@ -188,24 +188,6 @@ enum RegistryText {
         return interpreters.contains(Array(bare))
     }
 
-    /// A model host: lower-case ASCII labels of letters, digits and inner hyphens, at least two of them, 253 bytes at
-    /// most, and a last label that does not start with a digit. No wildcard, port or final dot.
-    ///
-    /// The last label is refused when it starts with a digit because a URL parser reads a last label that is a
-    /// number, or `0x` and hex digits, as the end of an IPv4 address (`127.0.0.1`, `api.0x7f`, `1.2.3.0x4`). That keeps
-    /// out those forms of an address; it does not make a host a name for sure. `localhost.localdomain` and a name
-    /// that resolves to a local address read, and how model hosts meet the knowledge base is for M2-09.
-    static func isHost(_ text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        guard (1 ... 253).contains(bytes.count) else { return false }
-        let labels = bytes.split(separator: dot, omittingEmptySubsequences: false)
-        guard labels.count >= 2, let last = labels.last, let start = last.first, !isDigit(start) else { return false }
-        return labels.allSatisfy { label in
-            (1 ... 63).contains(label.count) && label.first != hyphen && label.last != hyphen
-                && label.allSatisfy { isLowerLetter($0) || isDigit($0) || $0 == hyphen }
-        }
-    }
-
     /// A path with letter case of ASCII letters ignored, to find two rules that name one file on a volume that
     /// ignores case.
     static func folded(_ text: String) -> [UInt8] {
