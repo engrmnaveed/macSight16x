@@ -194,6 +194,23 @@ struct ShippedRegistryEntriesTests {
         #expect(Self.owner(in: matcher.registry, team: "2DC432GLL2", signingIdentifier: "node") == nil)
     }
 
+    @Test(arguments: LeftOutPairs.all)
+    func `a pair the review left out matches nothing and is no entry's rule`(_ pair: LeftOutPair) throws {
+        let matcher = try Self.shipped()
+        let process = Self.process(team: pair.team, signingIdentifier: pair.signingIdentifier)
+
+        #expect(matcher.recognize(process) == nil)
+        #expect(matcher.sessionRoot(process) == nil)
+        #expect(Self.owner(in: matcher.registry, team: pair.team, signingIdentifier: pair.signingIdentifier) == nil)
+    }
+
+    @Test func `the pairs left out are twelve, none named twice`() {
+        let pairs = LeftOutPairs.all.map { $0.team + " " + $0.signingIdentifier }
+
+        #expect(pairs.count == 12)
+        #expect(Set(pairs).count == pairs.count)
+    }
+
     /// A program with no identifier of its own is signed with its file name, so an identifier that is a shell's, an
     /// interpreter's or a launcher's name, whole or after its last dot, is most likely one of those programs.
     @Test func `no signing identifier is the name of a shell, an interpreter or a launcher`() throws {
@@ -258,4 +275,56 @@ struct ShippedRegistryEntriesTests {
 
         #expect(Set(folded).count == folded.count)
     }
+}
+
+/// A team and signing identifier the probe read on a real install (M2-03) that is deliberately not an entry, and why.
+struct LeftOutPair: CustomTestStringConvertible {
+    let team: String
+    let signingIdentifier: String
+    let why: String
+
+    var testDescription: String {
+        "\(team) \(signingIdentifier): \(why)"
+    }
+}
+
+/// Every pair in the findings of M2-03 that review left out of the registry (actors-and-agents §3, the first entries).
+/// With the eight rules of the entries, these are all twenty pairs the probe read. Adding one to an entry claims a
+/// program the review left out: the Claude app's launcher on Claude Code's entry, for one, would start a Claude Code
+/// session for every tool the Claude app launches.
+enum LeftOutPairs {
+    static let all = [
+        LeftOutPair(team: "Q6L2SF6YDW", signingIdentifier: "disclaimer", why: "the Claude app's agent launcher"),
+        LeftOutPair(team: "2DC432GLL2", signingIdentifier: "com.openai.codex.helper", why: "a ChatGPT helper"),
+        LeftOutPair(
+            team: "2DC432GLL2",
+            signingIdentifier: "com.openai.codex.helper.renderer",
+            why: "a ChatGPT helper"
+        ),
+        LeftOutPair(team: "2DC432GLL2", signingIdentifier: "codex-code-mode-host", why: "role not shown"),
+        LeftOutPair(
+            team: "2DC432GLL2",
+            signingIdentifier: "node_repl",
+            why: "role not shown; may run what it is given"
+        ),
+        LeftOutPair(team: "2DC432GLL2", signingIdentifier: "node", why: "an interpreter (both node programs)"),
+        LeftOutPair(team: "2DC432GLL2", signingIdentifier: "bare-modifier-monitor", why: "role not shown"),
+        LeftOutPair(
+            team: "2DC432GLL2",
+            signingIdentifier: "com.openai.sky.CUAService",
+            why: "the computer-use service; role not shown"
+        ),
+        LeftOutPair(
+            team: "VDXQ22DGB9",
+            signingIdentifier: "com.todesktop.230313mzl4w4u92.helper",
+            why: "a Cursor helper"
+        ),
+        LeftOutPair(
+            team: "VDXQ22DGB9",
+            signingIdentifier: "com.github.Electron.helper",
+            why: "Electron's shared helper identifier"
+        ),
+        LeftOutPair(team: "UBF8T346G9", signingIdentifier: "com.microsoft.VSCode.helper", why: "a VS Code helper"),
+        LeftOutPair(team: "UBF8T346G9", signingIdentifier: "copilot-runtime", why: "role not shown yet"),
+    ]
 }
