@@ -157,7 +157,7 @@ struct SystemTableView: View {
                 }
                 .frame(width: SystemLayout.processesColumn, alignment: .trailing)
                 if showsBar {
-                    barCell(row.bar)
+                    SystemTableBar(bar: row.bar)
                         .frameProbe("table.row.\(index).bar")
                 }
                 figure(row.cpu, width: SystemLayout.cpuColumn)
@@ -179,20 +179,6 @@ struct SystemTableView: View {
     private func figure(_ readout: VitalReadout, width: CGFloat) -> some View {
         ReadoutText(readout: readout, style: .data)
             .frame(width: width, alignment: .trailing)
-    }
-
-    /// A row's bar in the CPU detail: its share of the CPU in use, or the empty column when there is none. Hidden from
-    /// VoiceOver: the row reads the share with its figure.
-    private func barCell(_ bar: RowBar?) -> some View {
-        Group {
-            if let bar {
-                ShareBar(parts: [ShareBar.Part(share: bar.filled, fill: .neutral)], height: SystemLayout.barHeight)
-            } else {
-                Color.clear.frame(height: SystemLayout.barHeight)
-            }
-        }
-        .frame(width: SystemLayout.barColumn)
-        .accessibilityHidden(true)
     }
 
     /// The chevron that opens or closes an app's row, or its empty column for a row with nothing to open.
@@ -295,5 +281,23 @@ struct SystemTableView: View {
         .accessibilityElement(children: .ignore)
         .spoken(line)
         .frameProbe(probe)
+    }
+}
+
+/// A row's bar in the CPU detail's table: its share of the CPU in use in a column of its own, or the empty column when
+/// there is none. Hidden from VoiceOver: the row reads the share with its figure.
+private struct SystemTableBar: View {
+    let bar: RowBar?
+
+    var body: some View {
+        Group {
+            if let bar {
+                ShareBar(parts: [ShareBar.Part(share: bar.filled, fill: .neutral)], height: SystemLayout.barHeight)
+            } else {
+                Color.clear.frame(height: SystemLayout.barHeight)
+            }
+        }
+        .frame(width: SystemLayout.barColumn)
+        .accessibilityHidden(true)
     }
 }
