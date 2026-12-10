@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// The most the DNS answer parser and the TLS ClientHello parser will read, keep or follow.
+///
+/// Every input to these parsers was written by a program Sight does not control, so what reading one may cost is
+/// bounded here and not by the input. Reaching a limit ends the reading cleanly, with a flag or a fixed outcome.
+public enum NameSourceLimits {
+    // MARK: Names, both parsers
+
+    /// The longest name on the DNS wire, in bytes, length bytes and the final zero byte included (RFC 1035 §2.3.4,
+    /// §3.1; RFC 2181 §11). A longer name cannot be looked up, so it is never a host name.
+    public static let nameWireBytes = 255
+
+    /// The longest name as text, in bytes, without a final dot: the wire's 255 less its first length byte and its
+    /// final zero byte.
+    public static let nameTextBytes = 253
+
+    /// The longest label, in bytes (RFC 1035 §2.3.4; RFC 2181 §11). Its length byte has six bits for it.
+    public static let labelBytes = 63
+
+    // MARK: DNS answers
+
+    /// The largest DNS message, in bytes. TCP carries a message's length in two bytes (RFC 1035 §4.2.2), and a
+    /// UDP datagram cannot be larger, so anything larger is not one message.
+    public static let dnsMessageBytes = 65535
+
+    /// The most answer records examined in one message. Real answers hold a handful; this bounds the work a message
+    /// with tens of thousands of tiny records could ask for.
+    public static let dnsRecordsExamined = 256
+
+    /// The most CNAME links followed from the asked name. Resolvers give up on chains far shorter than this.
+    public static let dnsAliasLinks = 16
+
+    /// The most addresses kept from one message. More than this for one name is not an answer a program uses.
+    public static let dnsAddresses = 64
+
+    /// The most compression pointers followed while reading one name. A name has at most 127 labels in its 255
+    /// bytes, and a compressor needs at most one pointer for each. Pointers must also move strictly backward
+    /// (`DNSAnswerParser`), so they cannot loop; this caps the cost of a long backward chain.
+    public static let dnsPointerJumps = 127
+
+    // MARK: TLS ClientHello
+
+    /// The largest record fragment, in bytes: 2^14 (RFC 8446 §5.1). A longer record is malformed.
+    public static let tlsRecordFragmentBytes = 16384
+
+    /// The most bytes of a connection examined for its ClientHello, record headers included: one full record, its
+    /// five-byte header and a fragment of 2^14 bytes (RFC 8446 §5.1). A hello in one record always fits. One split
+    /// over several records fits while its headers and fragments together are no larger; a hello cut into many tiny
+    /// records to make the reading slow does not. Past this the answer is "too large".
+    public static let tlsBytesExamined = 5 + 16384
+
+    /// The most ALPN protocol names kept from one ClientHello. Clients offer two or three; the rest are counted.
+    public static let tlsProtocolNamesKept = 8
+}
