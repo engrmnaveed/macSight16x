@@ -243,6 +243,9 @@ struct TLSClientHelloBodyTests {
         hello = Hello()
         hello.trailing = [0]
         #expect(readHello(hello.bytes) == .malformed(.extensionsBlock))
+        // A whole extension after the block's stated end is still outside the block.
+        hello.trailing = [0xAA, 0xAA, 0, 0]
+        #expect(readHello(hello.bytes) == .malformed(.extensionsBlock))
         hello.extensions = nil
         #expect(readHello(hello.bytes) == .malformed(.extensionsBlock))
         hello.trailing = [0, 0]
