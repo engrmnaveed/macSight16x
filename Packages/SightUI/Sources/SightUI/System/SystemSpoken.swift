@@ -70,32 +70,57 @@ enum SystemSpoken {
 
     /// A row of the table: its name, then how many processes it has and each figure with its label
     /// ("Claude Code", "4 processes, CPU 9%, memory 1.4 gigabytes, power 1.4 watts").
+    ///
+    /// The CPU detail's table has no memory column, so what is drawn is what is read: `includesMemory` is `false`
+    /// there. Its bar is a share of the CPU in use, which is read after the CPU figure when there is one ("CPU 9%, 39%
+    /// of CPU in use", the words of the dropdowns' rows): `cpuShare` is that share, from 0 to 1.
     static func tableRow(
         name: String,
         processCount: Int?,
         figures: SystemFigures,
-        formatter: SightFormatter
+        formatter: SightFormatter,
+        includesMemory: Bool = true,
+        cpuShare: Double? = nil
     ) -> SpokenElement {
         var parts: [String] = []
         if let processCount {
             parts.append(SystemText.processCount(formatter.count(processCount), isOne: processCount == 1))
         }
-        return SpokenElement(label: name, value: VitalsText.listing(parts + labeled(figures)))
+        let share = cpuShare.map { formatter.spokenPercent(fraction: $0) }
+        return SpokenElement(
+            label: name,
+            value: VitalsText.listing(parts + labeled(figures, includesMemory: includesMemory, cpuShare: share))
+        )
     }
 
     /// A process under an open app: its name, then its pid from 16× and each figure with its label ("node", "PID
     /// 47102, CPU 6%, memory 820 megabytes, power 2.1 watts").
-    static func process(name: String, pid: String?, figures: SystemFigures) -> SpokenElement {
-        SpokenElement(label: name, value: VitalsText.listing((pid.map { [$0] } ?? []) + labeled(figures)))
+    static func process(
+        name: String,
+        pid: String?,
+        figures: SystemFigures,
+        includesMemory: Bool = true
+    ) -> SpokenElement {
+        SpokenElement(
+            label: name,
+            value: VitalsText.listing((pid.map { [$0] } ?? []) + labeled(figures, includesMemory: includesMemory))
+        )
     }
 
-    /// The three figures, each with its label.
-    private static func labeled(_ figures: SystemFigures) -> [String] {
-        [
-            SystemText.cpuFigure(figures.cpu.spoken),
-            SystemText.memoryFigure(figures.memory.spoken),
-            SystemText.powerFigure(figures.power.spoken),
+    /// The figures, each with its label; the CPU figure with the share of CPU in use its bar shows, when it has one.
+    private static func labeled(
+        _ figures: SystemFigures,
+        includesMemory: Bool = true,
+        cpuShare: String? = nil
+    ) -> [String] {
+        var parts = [
+            SystemText.cpuFigure(DropdownText.rowSpoken(figures.cpu.spoken, share: cpuShare, of: .cpu)),
         ]
+        if includesMemory {
+            parts.append(SystemText.memoryFigure(figures.memory.spoken))
+        }
+        parts.append(SystemText.powerFigure(figures.power.spoken))
+        return parts
     }
 
     /// The disk's bar of used space: "582 gigabytes used of 994 gigabytes".
