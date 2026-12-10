@@ -197,6 +197,40 @@ struct ExecIntoTheParentsAgentTests {
         #expect(after.enclosing == Fixture.inside(Fixture.root(parent), pathRoot))
     }
 
+    @Test func `a cut walk anchored at such a process decides it as a walk from the process would`() {
+        // An agent; its child runs another agent, with 32 shells below it, all resolved as they start. The child
+        // then runs the first agent's program in its place. The deepest shell's walk is cut at the child, so it
+        // decides the child without reading its parent. Since the child has a session of its own, it never joins
+        // its parent's, so the order of resolving no longer counts one session as two.
+        var tree = Tree()
+        let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let child = tree.add(701, at: 21, parent: agent, .otherAgent)
+        var parent = child
+        for depth in 1 ... 32 {
+            parent = tree.add(Int32(1000 + depth), at: Int64(30 + depth), parent: parent, .posixShell)
+        }
+        let leaf = parent
+        var memory = AttributionMemory()
+        for record in tree.processes {
+            _ = Fixture.resolver.resolve(record.key, in: tree.snapshot, memory: &memory)
+        }
+        tree.exec(child, .agent)
+        var leafFirst = memory
+        var childFirst = memory
+
+        let viaLeaf = Fixture.resolver.resolve(leaf, in: tree.snapshot, memory: &leafFirst)
+        let childAfterLeaf = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &leafFirst)
+        let childAlone = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &childFirst)
+        let leafAfterChild = Fixture.resolver.resolve(leaf, in: tree.snapshot, memory: &childFirst)
+
+        #expect(viaLeaf.walkEnd == .depthLimitAnchored)
+        #expect(childAlone.session == Fixture.root(child))
+        #expect(childAfterLeaf.session == childAlone.session)
+        #expect(childAfterLeaf.enclosing == childAlone.enclosing)
+        #expect(viaLeaf.session == leafAfterChild.session)
+        #expect(leafFirst.entries == childFirst.entries)
+    }
+
     @Test func `a process first seen running its parent's agent still joins its parent's session`() {
         // Nothing is remembered for it, so it is a member: a child seen between fork and exec, or a copy.
         var steps = Steps()
