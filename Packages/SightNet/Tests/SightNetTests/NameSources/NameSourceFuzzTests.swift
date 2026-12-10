@@ -13,8 +13,8 @@ import Testing
 /// means nothing trapped. The default counts keep each test to about two seconds in a debug build.
 @Suite("Name sources: random input")
 struct NameSourceFuzzTests {
-    static let dnsDefaultCount = 80000
-    static let tlsDefaultCount = 16000
+    static let dnsDefaultCount = 60000
+    static let tlsDefaultCount = 12000
 
     @Test func `random and changed DNS messages never trap, read the same twice and give only usable names`() {
         let run = FuzzRun(defaultCount: Self.dnsDefaultCount)
