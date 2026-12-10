@@ -49,6 +49,35 @@ struct NameSourceCostTests {
         print(lines.joined(separator: "\n"))
     }
 
+    /// A caller that reads a hello again from the start as its bytes arrive: after every byte, as a review measured,
+    /// and waiting each time for the count. Each reading is of a view of the first bytes, with no copy.
+    @Test func `the cost of reading a hello again from the start as its bytes arrive`() {
+        var lines: [String] = []
+        let inputs = [
+            TLSClientHelloCountTests.reviewersHello,
+            TLSClientHelloCountTests.largest[2],
+            HelloInRecords("typical: browser-like, one record", ClientHelloBuilder.browserLike()),
+        ]
+        for layout in inputs {
+            let bytes = layout.bytes
+            let everyByte = Self.mean(5) {
+                var reading = readHello(bytes, prefix: 0)
+                for prefix in 1 ... bytes.count {
+                    reading = readHello(bytes, prefix: prefix)
+                }
+                return reading
+            }
+            let caller = followCounts(bytes)
+            let following = Self.mean(2000) { followCounts(bytes).reading }
+            lines.append(
+                "TLS read again, \(layout.name): \(bytes.count) bytes; after every byte, \(bytes.count) readings in "
+                    + "\(everyByte); waiting for the count, \(caller.readings) readings in \(following); "
+                    + Self.outcome(caller.reading)
+            )
+        }
+        print(lines.joined(separator: "\n"))
+    }
+
     static func outcome(_ reading: some Equatable) -> String {
         String("\(reading)".prefix(40))
     }
