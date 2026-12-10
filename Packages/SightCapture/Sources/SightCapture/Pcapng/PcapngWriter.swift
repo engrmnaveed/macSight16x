@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Writes pcapng blocks as bytes, refusing any block the reader would refuse or read back differently.
+/// Writes pcapng blocks as bytes, refusing only a block its own reader would refuse or read back differently.
 ///
 /// It writes the format of the IETF draft "PCAP Now Generic (pcapng) Capture File Format"
 /// (draft-ietf-opsawg-pcapng-06): version 1.0 section headers in the byte order each section names, interface
 /// descriptions, enhanced packets and other blocks kept whole, each with its options, padding of zeros, and an
-/// end-of-options marker after any option list. It keeps no bytes itself: each block is appended to the caller's
-/// output, which the caller may write out and empty as it goes, so a capture of any length is written in pieces.
+/// end-of-options marker after any option list. What the reader accepted it writes back as it was, leniencies
+/// included (architecture §10.1), except a custom option or block read from a file that says not to copy it, which
+/// it leaves out. It keeps no bytes itself: each block is appended to the caller's output, which the caller may write
+/// out and empty as it goes, so a capture of any length is written in pieces.
 public struct PcapngWriter: Sendable {
     /// The byte order of the section being written; nil before the first section header.
     private var order: PcapngByteOrder?
-    /// The interfaces of the section being written, numbered from zero.
-    private var interfaces: [PcapngPacketContext] = []
+    /// How many interfaces the section being written has described.
+    private var interfaces = 0
 
     /// A writer that has written nothing yet. Its first block must be a section header.
     public init() {}
@@ -28,9 +30,9 @@ public struct PcapngWriter: Sendable {
         switch block {
         case let .section(section):
             order = section.byteOrder
-            interfaces.removeAll()
-        case let .interface(interface):
-            interfaces.append(PcapngPacketContext(interface: interface))
+            interfaces = 0
+        case .interface:
+            interfaces += 1
         case .packet, .other:
             break
         }
@@ -56,12 +58,11 @@ public struct PcapngWriter: Sendable {
         case .section:
             break
         case let .interface(interface):
-            guard interfaces.count < PcapngLimits.interfacesPerSection else { throw .tooManyInterfaces }
+            guard interfaces < PcapngLimits.interfacesPerSection else { throw .tooManyInterfaces }
             try BlockEncoder.interface(interface, order: order, into: &output)
         case let .packet(packet):
-            let index = Int(packet.interfaceID)
-            guard index < interfaces.count else { throw .unknownInterface }
-            try BlockEncoder.packet(packet, context: interfaces[index], order: order, into: &output)
+            guard Int(packet.interfaceID) < interfaces else { throw .unknownInterface }
+            try BlockEncoder.packet(packet, order: order, into: &output)
         case let .other(other):
             try BlockEncoder.other(other, order: order, into: &output)
         }

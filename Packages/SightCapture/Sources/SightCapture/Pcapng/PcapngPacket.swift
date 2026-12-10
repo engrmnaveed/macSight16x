@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightCore
-
 /// An enhanced packet block: one packet's bytes, when it was seen, and what the capture knew about it.
 ///
 /// The bytes are untrusted input for the decoders. The timestamp counts units of the interface's resolution since
@@ -12,10 +10,10 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
         /// 0 two's complement, 1 XOR, 2 CRC32, 3 MD5, 4 SHA-1, 5 Toeplitz.
         public var algorithm: UInt8
         /// The hash. CRC32 and Toeplitz hashes are 4 bytes, MD5 16 and SHA-1 20.
-        public var value: [UInt8]
+        public var value: PcapngBytes
 
         /// A hash.
-        public init(algorithm: UInt8, value: [UInt8]) {
+        public init(algorithm: UInt8, value: PcapngBytes) {
             self.algorithm = algorithm
             self.value = value
         }
@@ -36,10 +34,10 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
         /// 0 hardware, 1 Linux eBPF TC, 2 Linux eBPF XDP. The last two have 8-byte values.
         public var type: UInt8
         /// The verdict.
-        public var value: [UInt8]
+        public var value: PcapngBytes
 
         /// A verdict.
-        public init(type: UInt8, value: [UInt8]) {
+        public init(type: UInt8, value: PcapngBytes) {
             self.type = type
             self.value = value
         }
@@ -73,10 +71,11 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
     public var interfaceID: UInt32
     /// Units of the interface's resolution since 1970 UTC, less the interface's offset.
     public var timestamp: UInt64
-    /// The packet's length on the wire. At least `data.count`; the writer refuses less.
+    /// The packet's length on the wire, as the file states it. It should be at least `data.count`, but a file may say
+    /// less, and the writer writes it back as it is.
     public var originalLength: UInt32
     /// The bytes that were kept. Their count is the block's captured length.
-    public var data: [UInt8]
+    public var data: PcapngBytes
     /// `epb_flags`.
     public var flags: PcapngPacketFlags?
     /// `epb_hash`, in the order they appear.
@@ -93,7 +92,7 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
     /// received the packet.
     public var processes: [ProcessThread]
     /// `opt_comment`, in the order they appear.
-    public var comments: [ObservedString]
+    public var comments: [PcapngText]
     /// Custom options, in the order they appear.
     public var custom: [PcapngCustomOption]
     /// Options this package does not interpret, in the order they appear.
@@ -104,7 +103,7 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
         interfaceID: UInt32,
         timestamp: UInt64,
         originalLength: UInt32,
-        data: [UInt8],
+        data: PcapngBytes,
         flags: PcapngPacketFlags? = nil,
         hashes: [Hash] = [],
         dropCount: UInt64? = nil,
@@ -112,7 +111,7 @@ public struct PcapngPacket: Sendable, Hashable, Codable {
         queue: UInt32? = nil,
         verdicts: [Verdict] = [],
         processes: [ProcessThread] = [],
-        comments: [ObservedString] = [],
+        comments: [PcapngText] = [],
         custom: [PcapngCustomOption] = [],
         others: [PcapngOption] = []
     ) {

@@ -31,14 +31,22 @@ struct Refusal: CustomTestStringConvertible, Sendable {
 }
 
 extension Refusal {
-    /// Every block the writer refuses, one for each rule.
+    /// Every block the writer refuses, one for each rule. Each is a block its own reader would refuse, or read back as
+    /// something else.
     static let all: [Refusal] = {
-        func plain(_ data: [UInt8], _ original: UInt32) -> PcapngBlock {
-            .packet(PcapngPacket(interfaceID: 0, timestamp: 0, originalLength: original, data: data))
+        func plain(_ data: [UInt8]) -> PcapngBlock {
+            .packet(PcapngPacket(
+                interfaceID: 0,
+                timestamp: 0,
+                originalLength: UInt32(data.count),
+                data: PcapngBytes(data)
+            ))
         }
-        let section = PcapngSection(byteOrder: .littleEndian)
         let largest = [UInt8](repeating: 1, count: PcapngLimits.blockBytes - 31)
-        let unlimited: [PcapngBlock] = [.section(section), .interface(PcapngInterface(linkType: .raw))]
+        let unlimited: [PcapngBlock] = [
+            .section(PcapngSection(byteOrder: .littleEndian)),
+            .interface(PcapngInterface(linkType: .raw)),
+        ]
         func interface(_ change: (inout PcapngInterface) -> Void) -> PcapngBlock {
             var interface = PcapngInterface(linkType: .ethernet)
             change(&interface)
@@ -49,70 +57,52 @@ extension Refusal {
             change(&packet)
             return .packet(packet)
         }
+        func zeros(_ count: Int) -> PcapngBytes {
+            PcapngBytes([UInt8](repeating: 0, count: count))
+        }
         let four = InternetAddress.ipv4(192, 0, 2, 1)
         let six = InternetAddress.ipv6(high: 0x2001_0DB8_0000_0000, low: 1)
+        let overflowing = PcapngPacket(
+            interfaceID: 0,
+            timestamp: 0,
+            originalLength: 1_048_000,
+            data: PcapngBytes([UInt8](repeating: 1, count: 1_048_000)),
+            others: [PcapngOption(code: 0x8000, value: zeros(1000))]
+        )
         return [
             Refusal("an interface first", before: [], .interface(PcapngInterface(linkType: .raw)), .noSection),
-            Refusal("a packet first", before: [], plain([], 0), .noSection),
+            Refusal("a packet first", before: [], plain([]), .noSection),
             Refusal(
                 "an other block first",
                 before: [],
                 .other(PcapngOtherBlock(blockType: 0xBAD, body: [])),
                 .noSection
             ),
-            Refusal(
-                "a packet over the limit",
-                before: unlimited,
-                plain(largest, UInt32(largest.count)),
-                .blockTooLarge
-            ),
+            Refusal("a packet over the limit", before: unlimited, plain(largest), .blockTooLarge),
             Refusal(
                 "a packet whose options take it over the limit",
                 before: unlimited,
-                .packet(PcapngPacket(
-                    interfaceID: 0, timestamp: 0, originalLength: 1_048_000, data: [UInt8](
-                        repeating: 1,
-                        count: 1_048_000
-                    ),
-                    others: [PcapngOption(code: 0x8000, value: [UInt8](repeating: 2, count: 1000))]
-                )),
+                .packet(overflowing),
                 .blockTooLarge
             ),
-            Refusal("a packet on interface 1 of 1", plain([], 0).withInterface(1), .unknownInterface),
-            Refusal(
-                "a packet longer than the snapshot length",
-                plain([UInt8](repeating: 0, count: 101), 101),
-                .longerThanSnapLength
-            ),
-            Refusal("a packet longer than it was", plain([1, 2, 3], 2), .originalShorterThanCaptured),
-            Refusal("a name with a zero byte", interface { $0.name = ObservedString("en\u{0}0") }, .zeroInText),
-            Refusal("a comment with a zero byte", packet { $0.comments = [ObservedString("\u{0}")] }, .zeroInText),
-            Refusal(
-                "custom text with a zero byte",
-                packet { $0.custom = [PcapngCustomOption(
-                    enterpriseNumber: 1,
-                    isCopyable: true,
-                    value: .text(ObservedString("a\u{0}"))
-                )] },
-                .zeroInText
-            ),
+            Refusal("a packet on interface 1 of 1", plain([]).withInterface(1), .unknownInterface),
             Refusal(
                 "an option of 65,536 bytes",
-                packet { $0.others = [PcapngOption(code: 0x8000, value: [UInt8](repeating: 0, count: 65536))] },
+                packet { $0.others = [PcapngOption(code: 0x8000, value: zeros(65536))] },
                 .optionTooLong
             ),
             Refusal(
                 "custom data of 65,532 bytes",
                 packet { $0.custom = [PcapngCustomOption(
                     enterpriseNumber: 1,
-                    isCopyable: false,
-                    value: .binary([UInt8](repeating: 0, count: 65532))
+                    isCopyable: true,
+                    value: .binary(zeros(65532))
                 )] },
                 .optionTooLong
             ),
             Refusal(
                 "513 comments",
-                packet { $0.comments = Array(repeating: ObservedString("c"), count: PcapngLimits.optionsPerBlock + 1) },
+                packet { $0.comments = Array(repeating: Fixture.text("c"), count: PcapngLimits.optionsPerBlock + 1) },
                 .tooManyOptions
             ),
             Refusal(
@@ -132,7 +122,7 @@ extension Refusal {
             ),
             Refusal(
                 "epb_flags in others",
-                packet { $0.others = [PcapngOption(code: 2, value: [0, 0, 0, 0])] },
+                packet { $0.others = [PcapngOption(code: 2, value: zeros(4))] },
                 .reservedOptionCode
             ),
             Refusal(
@@ -166,20 +156,12 @@ extension Refusal {
                 interface { $0.ipv6Addresses = [.init(address: four, prefixLength: 24)] },
                 .badOptionValue
             ),
-            Refusal(
-                "a prefix of 129 bits",
-                interface { $0.ipv6Addresses = [.init(address: six, prefixLength: 129)] },
-                .badOptionValue
-            ),
             Refusal("a MAC address of 5 bytes", interface { $0.macAddress = [0, 0, 0x5E, 0, 0x53] }, .badOptionValue),
             Refusal(
                 "an EUI address of 6 bytes",
                 interface { $0.euiAddress = [0, 0, 0x5E, 0, 0x53, 1] },
                 .badOptionValue
             ),
-            Refusal("a speed and a transmit speed", interface { $0.speed = 1; $0.transmitSpeed = 1 }, .badOptionValue),
-            Refusal("a speed and a receive speed", interface { $0.speed = 1; $0.receiveSpeed = 1 }, .badOptionValue),
-            Refusal("reserved flag bits", packet { $0.flags = PcapngPacketFlags(rawValue: 0x1000) }, .badOptionValue),
             Refusal(
                 "an MD5 hash of 4 bytes",
                 packet { $0.hashes = [.init(algorithm: 3, value: [1, 2, 3, 4])] },
@@ -187,7 +169,7 @@ extension Refusal {
             ),
             Refusal(
                 "a TC verdict of 9 bytes",
-                packet { $0.verdicts = [.init(type: 1, value: [UInt8](repeating: 0, count: 9))] },
+                packet { $0.verdicts = [.init(type: 1, value: zeros(9))] },
                 .badOptionValue
             ),
             Refusal(
@@ -202,10 +184,7 @@ extension Refusal {
             ),
             Refusal(
                 "a body over the limit",
-                .other(PcapngOtherBlock(
-                    blockType: 0xBAD,
-                    body: [UInt8](repeating: 0, count: PcapngLimits.blockBytes - 8)
-                )),
+                .other(PcapngOtherBlock(blockType: 0xBAD, body: zeros(PcapngLimits.blockBytes - 8))),
                 .blockTooLarge
             ),
         ] + reservedTypes.map { type in

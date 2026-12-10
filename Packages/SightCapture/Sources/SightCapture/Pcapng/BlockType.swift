@@ -6,9 +6,16 @@ enum BlockType {
     static let interfaceDescription: UInt32 = 0x0000_0001
     /// The obsolete packet block, which the specification says must not be written.
     static let obsoletePacket: UInt32 = 0x0000_0002
+    static let simplePacket: UInt32 = 0x0000_0003
+    static let nameResolution: UInt32 = 0x0000_0004
+    static let interfaceStatistics: UInt32 = 0x0000_0005
     static let enhancedPacket: UInt32 = 0x0000_0006
     /// A decryption secrets block: keys. Never kept by the reader and never written (hard rule 5).
     static let decryptionSecrets: UInt32 = 0x0000_000A
+    /// A custom block a rewriter may copy.
+    static let customCopyable: UInt32 = 0x0000_0BAD
+    /// A custom block a rewriter must not copy (the draft, section 3.5.1).
+    static let customNotCopyable: UInt32 = 0x4000_0BAD
 
     /// The block type and the length before the body.
     static let headerBytes = 8

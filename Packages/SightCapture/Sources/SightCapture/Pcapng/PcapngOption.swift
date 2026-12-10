@@ -9,10 +9,10 @@ public struct PcapngOption: Sendable, Hashable, Codable {
     /// The option's code.
     public var code: UInt16
     /// The option's value, without padding.
-    public var value: [UInt8]
+    public var value: PcapngBytes
 
     /// An option with this code and value.
-    public init(code: UInt16, value: [UInt8]) {
+    public init(code: UInt16, value: PcapngBytes) {
         self.code = code
         self.value = value
     }

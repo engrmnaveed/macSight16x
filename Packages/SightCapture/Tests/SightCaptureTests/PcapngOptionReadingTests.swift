@@ -172,7 +172,7 @@ struct PcapngOptionReadingTests {
         }
         #expect(described.ipv4Addresses.count == 2)
         #expect(seen.processes.map(\.processID) == [1, 2])
-        #expect(seen.comments == [ObservedString("")])
+        #expect(seen.comments == [Fixture.text("")])
     }
 
     @Test func `the interface's reserved field is ignored, and unknown or local codes go to others`() {

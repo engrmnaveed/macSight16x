@@ -41,6 +41,9 @@ public enum PcapngReadError: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case tooManyInterfaces
     /// A packet names an interface its section has not described.
     case unknownInterface
+    /// A section of a version this reader does not read could not be skipped: its stated length runs past the end
+    /// or is not followed by a section header, or, with no length stated, its blocks could not be walked.
+    case unreadableSection
     /// The system could not read the file.
     case readFailed
 }

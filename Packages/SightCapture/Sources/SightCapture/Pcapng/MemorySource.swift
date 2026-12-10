@@ -23,4 +23,7 @@ struct MemorySource: ByteSource {
         guard count >= 0, count <= remaining else { throw .truncated }
         position += count
     }
+
+    /// Nothing to do: the bytes are the caller's, and the reader never copied them.
+    mutating func clear(_: Int) {}
 }

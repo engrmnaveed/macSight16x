@@ -31,10 +31,10 @@ struct PcapngSampleFileTests {
     static func blocks(_ order: PcapngByteOrder) -> [PcapngBlock] {
         let section = PcapngSection(
             byteOrder: order,
-            hardware: ObservedString("Example Hardware"),
-            operatingSystem: ObservedString("Example OS 1.0"),
-            application: ObservedString("\(SightProduct.name) sample file"),
-            comments: [ObservedString("Written by the SightCapture tests to check that Wireshark opens it cleanly.")]
+            hardware: Fixture.text("Example Hardware"),
+            operatingSystem: Fixture.text("Example OS 1.0"),
+            application: Fixture.text("\(SightProduct.name) sample file"),
+            comments: [Fixture.text("Written by the SightCapture tests to check that Wireshark opens it cleanly.")]
         )
         return [.section(section), .interface(ethernet), .interface(raw)] + packets.map(PcapngBlock.packet)
     }
@@ -43,25 +43,25 @@ struct PcapngSampleFileTests {
     static let ethernet = PcapngInterface(
         linkType: .ethernet,
         snapLength: 65535,
-        name: ObservedString("example0"),
-        interfaceDescription: ObservedString("An invented Ethernet interface"),
+        name: Fixture.text("example0"),
+        interfaceDescription: Fixture.text("An invented Ethernet interface"),
         ipv4Addresses: [PcapngInterface.IPv4Address(address: .ipv4(192, 0, 2, 10), netmask: .ipv4(255, 255, 255, 0))],
         ipv6Addresses: [
             PcapngInterface.IPv6Address(address: .ipv6(high: 0x2001_0DB8_0000_0000, low: 0x10), prefixLength: 64),
         ],
-        macAddress: ourMAC,
+        macAddress: PcapngBytes(ourMAC),
         speed: 1_000_000_000,
         timestampResolution: .nanoseconds,
-        operatingSystem: ObservedString("Example OS 1.0"),
-        hardware: ObservedString("Example NIC"),
-        timeZoneName: ObservedString("Etc/UTC")
+        operatingSystem: Fixture.text("Example OS 1.0"),
+        hardware: Fixture.text("Example NIC"),
+        timeZoneName: Fixture.text("Etc/UTC")
     )
 
     /// An interface whose packets start at the IP header, counting in microseconds.
     static let raw = PcapngInterface(
         linkType: .raw,
-        name: ObservedString("example1"),
-        interfaceDescription: ObservedString("An invented interface with no link-layer header"),
+        name: Fixture.text("example1"),
+        interfaceDescription: Fixture.text("An invented interface with no link-layer header"),
         timestampResolution: .microseconds
     )
 
@@ -79,7 +79,7 @@ struct PcapngSampleFileTests {
         var first = Frame.packet(request, interface: 0, at: noon)
         first.flags = outbound
         first.processes = [process]
-        first.comments = [ObservedString("Sent by invented process 4242.")]
+        first.comments = [Fixture.text("Sent by invented process 4242.")]
         var second = Frame.packet(reply, interface: 0, at: noon + 1_500_000)
         second.flags = inbound
         second.processes = [process]
@@ -96,7 +96,7 @@ struct PcapngSampleFileTests {
         fourth.custom = [PcapngCustomOption(
             enterpriseNumber: Fixture.documentationEnterprise,
             isCopyable: true,
-            value: .text(ObservedString("A custom option under the documentation enterprise number."))
+            value: .text(Fixture.text("A custom option under the documentation enterprise number."))
         )]
         return [first, second, third, fourth]
     }()
@@ -112,7 +112,7 @@ struct PcapngSampleFileTests {
         ]
         for (name, blocks) in files {
             let bytes = try PcapngWriter.bytes(of: blocks)
-            #expect(readAll(bytes).blocks == blocks)
+            #expect(readAll(bytes).blocks == Fixture.asRead(blocks))
             try Data(bytes).write(to: folder.appending(path: name))
             print("Wrote \(name), \(bytes.count) bytes")
         }
@@ -187,6 +187,11 @@ enum Frame {
 
     /// A packet of these whole bytes.
     static func packet(_ data: [UInt8], interface: UInt32, at timestamp: UInt64) -> PcapngPacket {
-        PcapngPacket(interfaceID: interface, timestamp: timestamp, originalLength: UInt32(data.count), data: data)
+        PcapngPacket(
+            interfaceID: interface,
+            timestamp: timestamp,
+            originalLength: UInt32(data.count),
+            data: PcapngBytes(data)
+        )
     }
 }

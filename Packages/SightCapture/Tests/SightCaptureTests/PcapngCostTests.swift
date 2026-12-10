@@ -148,7 +148,7 @@ struct PcapngCostTests {
         try Self.withFolder { folder in
             let url = folder.appending(path: Self.ordinaryName)
             let count = 1_048_576
-            let data = (0 ..< 1000).map { UInt8(truncatingIfNeeded: $0) }
+            let data = PcapngBytes((0 ..< 1000).map { UInt8(truncatingIfNeeded: $0) })
             let interface = PcapngInterface(linkType: .ethernet, snapLength: 65535, timestampResolution: .nanoseconds)
 
             let writing = try Self.write(to: url, interface: interface, count: count) { index in
@@ -181,7 +181,7 @@ struct PcapngCostTests {
             let url = folder.appending(path: Self.largestName)
             let count = 256
             let size = PcapngLimits.blockBytes - BlockType.packetMinimumBytes
-            let data = (0 ..< size).map { UInt8(truncatingIfNeeded: $0) }
+            let data = PcapngBytes((0 ..< size).map { UInt8(truncatingIfNeeded: $0) })
 
             let writing = try Self.write(to: url, interface: PcapngInterface(linkType: .raw), count: count) { index in
                 PcapngPacket(interfaceID: 0, timestamp: UInt64(index), originalLength: UInt32(size), data: data)
@@ -199,14 +199,43 @@ struct PcapngCostTests {
         }
     }
 
+    /// The review's kind of file: blocks of about 1 MiB that hold 512 comments of 2,040 bytes that are not UTF-8.
+    static let hostileName = "hostile-text.pcapng"
+
+    @Test(.enabled(if: Measure.mode == "pcapng"))
+    func `reading blocks full of text that is not UTF-8`() throws {
+        try Self.withFolder { folder in
+            let url = folder.appending(path: Self.hostileName)
+            let count = 256
+            let comment = Raw.option(1, [UInt8](repeating: 0xFF, count: 2040))
+            let packet = Raw.packet(options: (0 ..< PcapngLimits.optionsPerBlock).flatMap { _ in comment })
+            FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.write(contentsOf: Raw.headerAndInterface)
+            for _ in 0 ..< count {
+                try handle.write(contentsOf: packet)
+            }
+            try handle.close()
+
+            let reading = try Self.read(url, sampling: 1)
+            let bytes = Raw.headerAndInterface.count + count * packet.count
+            print("\(count) packets of \(PcapngLimits.optionsPerBlock) comments of 0xFF bytes, \(bytes) bytes")
+            print("  read \(Self.mebibytesPerSecond(bytes, reading.took))")
+            print("  heap above where it was, holding each block: at most \(reading.heapGrowth) bytes")
+
+            #expect(reading.packets == count)
+            #expect(reading.heapGrowth < PcapngLimits.readerMemoryBytes)
+        }
+    }
+
     /// Run alone, in its own process, on the files the run above kept: the process's peak footprint while reading,
     /// less its footprint before, bounds all the reader held, transient buffers included.
     @Test(.enabled(if: Measure.mode == "pcapng-memory" && Measure.folder != nil))
     func `the reader's peak memory`() throws {
         let folder = try #require(Measure.folder)
-        // One file a run gives each its own process; with none named, both are read in turn.
+        // One file a run gives each its own process; with none named, each is read in turn.
         let named = ProcessInfo.processInfo.environment["SIGHT_MEASURE_FILE"]
-        for name in named.map({ [$0] }) ?? [Self.ordinaryName, Self.largestName] {
+        for name in named.map({ [$0] }) ?? [Self.ordinaryName, Self.largestName, Self.hostileName] {
             let url = folder.appending(path: name)
             let before = Self.footprint()
             var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))

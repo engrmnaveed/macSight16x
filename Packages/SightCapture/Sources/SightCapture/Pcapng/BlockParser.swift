@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightCore
 import SightNet
 
 /// Reads the body of a section header, an interface description or an enhanced packet into its value.
@@ -57,7 +56,7 @@ enum BlockParser {
         let padded = (captured + 3) & ~3
         guard padded <= cursor.remaining else { throw .packetPastBlock }
         guard Int(interfaceID) < interfaceCount else { throw .unknownInterface }
-        let data = try Array(cursor.bytes(captured))
+        let data = try PcapngBytes(Array(cursor.bytes(captured)))
         try cursor.skip(padded - captured)
         var packet = PcapngPacket(
             interfaceID: interfaceID,
@@ -77,7 +76,7 @@ enum BlockParser {
     }
 
     /// The interface options that are text, by code.
-    private static let interfaceText: [UInt16: WritableKeyPath<PcapngInterface, ObservedString?> & Sendable] = [
+    private static let interfaceText: [UInt16: WritableKeyPath<PcapngInterface, PcapngText?> & Sendable] = [
         OptionCode.Interface.name: \.name,
         OptionCode.Interface.description: \.interfaceDescription,
         OptionCode.Interface.operatingSystem: \.operatingSystem,
@@ -116,8 +115,8 @@ enum BlockParser {
         switch code {
         case Code.ipv4Address: try interface.ipv4Addresses.append(ipv4Address(value))
         case Code.ipv6Address: try interface.ipv6Addresses.append(ipv6Address(value))
-        case Code.macAddress: interface.macAddress = try Array(OptionList.exactly(6, value))
-        case Code.euiAddress: interface.euiAddress = try Array(OptionList.exactly(8, value))
+        case Code.macAddress: interface.macAddress = try PcapngBytes(Array(OptionList.exactly(6, value)))
+        case Code.euiAddress: interface.euiAddress = try PcapngBytes(Array(OptionList.exactly(8, value)))
         case Code.timestampResolution:
             interface.timestampResolution = try PcapngTimestampResolution(
                 rawValue: UInt8(truncatingIfNeeded: OptionList.number(1, &value))
@@ -188,13 +187,13 @@ enum BlockParser {
     private static func kindAndBytes(
         _ value: inout BlockCursor,
         length: (UInt8) -> Int?
-    ) throws(PcapngReadError) -> (kind: UInt8, bytes: [UInt8]) {
+    ) throws(PcapngReadError) -> (kind: UInt8, bytes: PcapngBytes) {
         // The value's cursor refuses an empty value as a bad option length.
         let kind = try value.uint8()
         let bytes = Array(value.rest)
         if let expected = length(kind), bytes.count != expected {
             throw .badOptionLength
         }
-        return (kind, bytes)
+        return (kind, PcapngBytes(bytes))
     }
 }
