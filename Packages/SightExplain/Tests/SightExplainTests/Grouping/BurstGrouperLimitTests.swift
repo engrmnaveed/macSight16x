@@ -65,6 +65,20 @@ struct BurstGrouperLimitTests {
         #expect(grouper.open.count == 3)
     }
 
+    @Test func `a subject's oldest is the one first seen earliest, whenever it opened`() throws {
+        let app = try Subjects.observed("app-a")
+        var grouper = BurstGrouper(configuration: Self.configuration(perSubject: 2, inAll: 100))
+        try grouper.apply([
+            Flow.ended(app, Self.place(1), from: 10, to: 11),
+            Flow.ended(app, Self.place(2), from: 12, to: 13),
+        ])
+        // Reported late, first seen before the others: it joins the second burst, which is now the subject's oldest.
+        try grouper.apply([Flow.ended(app, Self.place(2), from: 5, to: 6)])
+        let closed = try grouper.apply([Flow.ended(app, Self.place(3), from: 16, to: 17)])
+        #expect(closed.map(\.firstSighting.time) == [Clock.at(5)])
+        #expect(closed.first?.seal?.reason == .limit)
+    }
+
     @Test func `at the limits, a held line, a stopped line and a first contact each still have a burst`() throws {
         let app = try Subjects.observed("app-a")
         let hold = HoldFacts(id: HoldID(), attempted: .known(1_200_000), outcome: .waiting)

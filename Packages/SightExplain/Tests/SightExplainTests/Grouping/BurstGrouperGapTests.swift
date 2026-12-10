@@ -113,4 +113,16 @@ struct BurstGrouperGapTests {
         #expect(bursts.map(\.connections) == [2])
         #expect(bursts.first?.seal == nil)
     }
+
+    @Test func `a gap in the process stream does not move the connection stream's time on`() throws {
+        let app = try #require(Self.app)
+        let code = try #require(Self.code)
+        var grouper = BurstGrouper()
+        try grouper.apply([Flow.ended(app, code, from: 0, to: 1)])
+        // The two streams have no order between them: the process stream's gap can come before connections of the
+        // same stretch, and must not seal what they would have joined.
+        try grouper.apply([Marks.gap(100, 110, .notRunning, stream: .processes)])
+        try grouper.apply([Flow.ended(app, code, from: 50, to: 51)])
+        #expect(grouper.bursts.map(\.connections) == [2])
+    }
 }
