@@ -127,10 +127,13 @@ enum RegistryText {
 
     /// The first components of the folders a path rule may not name, in lower case: temporary and variable data
     /// (`/tmp`, `/var`, and `/private`, where they and `/etc` really live), `/etc` and `/dev`, `/cores`, mounted
-    /// disks (`/Volumes`) and every person's folder (`/Users`: schema 1 has no rule relative to a home folder, so a
-    /// path there could only name one account, in a public file, or the folder shared by all).
+    /// disks (`/Volumes`), every person's folder (`/Users`: schema 1 has no rule relative to a home folder, so a
+    /// path there could only name one account, in a public file, or the folder shared by all), the folders the
+    /// automounter fills with home folders and network volumes (`/home`, `/Network`, `/net`) and the folder that
+    /// reaches any file by volume and file number (`/.vol`).
     private static let sharedTops: Set<[UInt8]> = Set(
-        ["tmp", "var", "private", "etc", "dev", "cores", "volumes", "users"].map { Array($0.utf8) }
+        ["tmp", "var", "private", "etc", "dev", "cores", "volumes", "users", "home", "network", "net", ".vol"]
+            .map { Array($0.utf8) }
     )
 
     /// Whether an absolute folder is under one that every account or any mounted disk can write to, that holds
