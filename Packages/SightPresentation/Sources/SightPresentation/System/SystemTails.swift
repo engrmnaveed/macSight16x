@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightVitals
+
+/// The sampler's hour of each chart line's readings, and each source's gaps, as System's feed keeps them while it is
+/// shown (M1-13 plan §3: the hour is read once, then what is new at each wakeup, not 3,600 points a line a second).
+///
+/// Points are kept oldest first, from an hour before now. Reading what is new asks for the points at or after the
+/// newest one kept, and lets each new point replace those kept at or after its time, as the sampler's ring does
+/// (architecture §6.4). The whole hour is read again whenever the charts are worked out, at least once a minute, which
+/// also takes in anything the incremental reads could not see, such as points dropped when the clock was set back.
+/// Gaps are few, and are read whole each time.
+struct SystemTails: Sendable {
+    /// How far back the sampler holds points, and so how far back a line's tail reaches.
+    static let hour: TimeInterval = 3600
+
+    /// Each line's points, oldest first.
+    private(set) var points: [SystemLine: [MetricPoint]] = [:]
+
+    /// Each source's gaps that end within the hour, oldest first.
+    private(set) var gaps: [MetricSourceID: [ObservationGap]] = [:]
+
+    /// The hour of every line, read whole from a provider.
+    static func hour(from provider: any VitalsProvider, now: Date) async -> SystemTails {
+        var tails = SystemTails()
+        let since = now.addingTimeInterval(-hour)
+        for line in SystemLine.allCases {
+            tails.points[line] = await provider.points(of: line.metric, since: since)
+        }
+        tails.gaps = await gaps(from: provider, since: since)
+        return tails
+    }
+
+    /// These tails with the points read since the newest of each line, the gaps read again, and what is older than
+    /// the hour dropped.
+    func updated(from provider: any VitalsProvider, now: Date) async -> SystemTails {
+        var next = self
+        let since = now.addingTimeInterval(-Self.hour)
+        for line in SystemLine.allCases {
+            let kept = points[line] ?? []
+            let new = await provider.points(of: line.metric, since: kept.last?.time ?? since)
+            next.points[line] = Self.merged(kept, new, since: since)
+        }
+        next.gaps = await Self.gaps(from: provider, since: since)
+        return next
+    }
+
+    /// Kept points with new ones laid over them: each new point replaces those kept at or after its time.
+    static func merged(_ kept: [MetricPoint], _ new: [MetricPoint], since: Date) -> [MetricPoint] {
+        var merged = kept
+        if let first = new.first {
+            // Searched from the newest end: a new point usually follows every point kept.
+            let end = merged.lastIndex { $0.time < first.time }.map { $0 + 1 } ?? merged.startIndex
+            merged.removeSubrange(end...)
+            merged += new
+        }
+        let start = merged.firstIndex { $0.time >= since } ?? merged.endIndex
+        merged.removeSubrange(..<start)
+        return merged
+    }
+
+    private static func gaps(
+        from provider: any VitalsProvider,
+        since: Date
+    ) async -> [MetricSourceID: [ObservationGap]] {
+        var gaps: [MetricSourceID: [ObservationGap]] = [:]
+        for source in SystemLine.sources {
+            gaps[source] = await provider.gaps(of: source, since: since)
+        }
+        return gaps
+    }
+}
