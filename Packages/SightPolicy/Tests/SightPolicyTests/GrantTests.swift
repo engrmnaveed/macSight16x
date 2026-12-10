@@ -236,4 +236,32 @@ struct GrantTests {
         let subjects = [Fixture.grantSession, Grant.Subject.actor(.system)]
         #expect(try Coding.throughJSON(subjects) == subjects)
     }
+
+    @Test func `a grant subject coded with two kinds is refused`() throws {
+        var object = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(Fixture.grantSession)) as? [String: Any]
+        )
+        object["actor"] = ["system": true]
+        let data = try JSONSerialization.data(withJSONObject: object)
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(Grant.Subject.self, from: data) }
+        #expect(throws: (any Error).self) { try Coding.decode(Grant.Subject.self, json: "{}") }
+    }
+
+    /// A process that `exec`s another agent keeps its process key; a session grant for the first agent must not cover
+    /// the second. Nor may it cover a later process that reuses the pid.
+    @Test func `session subjects differ by agent, by start time and by the kind of rule`() throws {
+        var otherAgent = Fixture.root
+        otherAgent.agent = Fixture.otherAgent
+        var otherStart = Fixture.root
+        otherStart.process = ProcessKey(pid: Fixture.root.process.pid, startMicroseconds: 1_796_000_000_000_001)
+        var otherRule = Fixture.root
+        otherRule.rule = .executablePath
+        let subjects = try [Fixture.root, otherAgent, otherStart, otherRule].map { try Grant.Subject.session(root: $0) }
+        #expect(Set(subjects).count == 4)
+        for (index, subject) in subjects.enumerated() {
+            for (other, second) in subjects.enumerated() {
+                #expect((subject == second) == (index == other))
+            }
+        }
+    }
 }

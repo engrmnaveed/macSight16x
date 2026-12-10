@@ -102,11 +102,11 @@ struct RuleTests {
 
     @Test(arguments: [
         (Verdict.pass, EntryEffect.loosens),
-        (.note, .loosens),
+        (.note, .tightens),
         (.hold, .tightens),
         (.stop, .tightens),
     ])
-    func `a rule that passes or notes loosens, and one that holds or stops tightens`(
+    func `a rule that passes loosens, and one that notes, holds or stops tightens`(
         _ verdict: Verdict,
         effect: EntryEffect
     ) {

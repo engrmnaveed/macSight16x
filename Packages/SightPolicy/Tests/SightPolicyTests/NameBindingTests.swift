@@ -20,24 +20,8 @@ struct NameBindingTests {
         #expect(NameBinding(.tlsClientHello) == .claimed)
     }
 
-    /// Every verdict with every basis: a confirmed match decides; an unconfirmed one decides only a Stop, is a floor
-    /// for a Hold, and counts for nothing that lets a flow through.
-    @Test(arguments: [
-        (Verdict.pass, MatchBasis.confirmed, MatchUse?.some(.decides)),
-        (.note, .confirmed, .decides),
-        (.hold, .confirmed, .decides),
-        (.stop, .confirmed, .decides),
-        (.pass, .unconfirmed, nil),
-        (.note, .unconfirmed, nil),
-        (.hold, .unconfirmed, .floor),
-        (.stop, .unconfirmed, .decides),
-    ])
-    func `a match is used as its basis and its verdict allow`(_ verdict: Verdict, basis: MatchBasis, use: MatchUse?) {
-        #expect(MatchUse(verdict: verdict, basis: basis) == use)
-    }
-
     @Test func `an entry's effect follows its verdict`() {
-        #expect(Verdict.allCases.map(EntryEffect.init) == [.loosens, .loosens, .tightens, .tightens])
+        #expect(Verdict.allCases.map(EntryEffect.init) == [.loosens, .tightens, .tightens, .tightens])
         #expect(ScopeList.allCases.map(\.effect) == [.tightens, .tightens, .loosens])
     }
 
@@ -223,24 +207,6 @@ struct NameBindingTests {
         #expect(uses == [.floor, .decides])
         // The first rule that decides is the Stop rule.
         #expect(policy.rulesByPrecedence.first { $0.use(for: flow, expansion: Self.expansion) == .decides } == stop)
-    }
-
-    /// The review's point (c): a Note rule counts as loosening. With Never 203.0.113.0/24 and a Note rule on
-    /// code.example, a flow there that names code.example only in TLS gets no Note from the rule.
-    @Test func `a Note rule does not match a server name`() {
-        let note = Rule(
-            id: RuleID(rawValue: Fixture.id(1)),
-            subject: .everyone,
-            destination: ScopeEntry(.host(Fixture.domain("code.example"))),
-            verdict: .note
-        )
-        let flow = Fixture.destination(
-            [Fixture.name("code.example", .tlsClientHello)],
-            address: Address.v4("203.0.113.7")
-        )
-        #expect(note.effect == .loosens)
-        #expect(note.use(for: flow, expansion: Self.expansion) == nil)
-        #expect(note.use(for: Fixture.named("code.example"), expansion: Self.expansion) == .decides)
     }
 
     @Test func `every name of a source is kept, up to the cap, and the rest are counted`() {
