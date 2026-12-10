@@ -3,7 +3,9 @@
 import Foundation
 import SightActorsCore
 import SightCore
-import SightSampling
+
+// The keys read alive after their exit are the pass's own memory, which no outcome shows.
+@testable import SightSampling
 import Testing
 
 /// A key the stream reported as exited, read alive again: two reads of a zombie can disagree.
@@ -90,5 +92,43 @@ extension SamplingProcessTests {
         run.look(400, Fixture.findings([shell]))
         #expect(run.state.table.process(Self.tool) == nil)
         #expect(run.violations.isEmpty)
+    }
+
+    @Test func `the keys read alive after their exit are forgotten once a whole list shows the pid free or reused`() {
+        var run = Run()
+        let tool = Fixture.facts(Self.tool)
+        let shell = Fixture.facts(Self.shell)
+        run.look(0, Fixture.findings([shell, tool]))
+        let gone = LookFindings(
+            processes: .success(ProcessList(
+                processes: [
+                    ProcessReading(pid: 100, facts: .success(shell)),
+                    ProcessReading(pid: 101, facts: .failure(.gone)),
+                ],
+                isComplete: true
+            )),
+            signing: [:],
+            sockets: [Self.shell: .complete([])]
+        )
+        run.look(5, gone)
+        run.look(10, Fixture.findings([shell, tool]))
+        #expect(run.state.readAfterExit == [Self.tool])
+        // A list cut at its cap that leaves it out cannot tell: still remembered.
+        run.look(15, LookFindings(processes: Fixture.list([shell], complete: false), signing: [:], sockets: [:]))
+        #expect(run.state.readAfterExit == [Self.tool])
+        // A whole list without its pid: forgotten.
+        run.look(20, Fixture.findings([shell]))
+        #expect(run.state.readAfterExit.isEmpty)
+
+        // And a whole list with its pid under another key.
+        var again = Run()
+        again.look(0, Fixture.findings([shell, tool]))
+        again.look(5, gone)
+        again.look(10, Fixture.findings([shell, tool]))
+        #expect(again.state.readAfterExit == [Self.tool])
+        again.look(15, Fixture.findings([shell, Fixture.facts(Fixture.key(101, started: 50))]))
+        #expect(again.state.readAfterExit.isEmpty)
+        #expect(run.violations.isEmpty)
+        #expect(again.violations.isEmpty)
     }
 }

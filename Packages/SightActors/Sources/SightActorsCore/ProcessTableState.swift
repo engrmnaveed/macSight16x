@@ -14,7 +14,7 @@ import SightCore
 ///   be asked about after a short life (nothing orders the connection stream against this one). A record its owner
 ///   says it still needs is kept the same way, as if a record named it (`hold(_:)`);
 /// - at most `exitedLimit` exited records. Past that it lets go of the exit that came first, even one still named as
-///   a parent or still within `keptAfterExit`, and counts it in `exitsDroppedAtLimit`.
+///   a parent, held by its owner, or still within `keptAfterExit`, and counts it in `exitsDroppedAtLimit`.
 ///
 /// Each event it applies returns the keys it let go of: nothing can ask about those processes after that, so their
 /// owner forgets them (`AttributionMemory.forget`). The sampling provider and the sessions (M2-06) share this type.
@@ -38,8 +38,11 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
     /// How long after its exit, in the stream's time, this table keeps a record that nothing names as a parent.
     public let keptAfterExit: Duration
 
-    /// How many exited records the table let go of early since it was made, because it held `exitedLimit` of them.
-    /// Above zero, a walk up from a running process may have lost a parent the provider still reports.
+    /// How many exited records the table let go of early since it was made, because it held `exitedLimit` of them:
+    /// every exit let go at the limit, whatever kept it, a parent's link, its owner's hold (`hold(_:)`) or its time
+    /// after exit. Above zero, a walk up from a running process may have lost a parent the provider still reports, or
+    /// the table's owner may have lost a record it held for another reason, such as a process read alive after its
+    /// exit; the count does not say which.
     public private(set) var exitsDroppedAtLimit = 0
 
     /// The latest moment the stream has reported, a gap's end included: the clock the table keeps time by.
