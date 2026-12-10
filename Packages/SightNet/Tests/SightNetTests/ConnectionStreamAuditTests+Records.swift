@@ -48,6 +48,7 @@ extension ConnectionStreamAuditTests {
         case firstSeenIsStart
         case process
         case transport
+        case direction
     }
 
     @Test(arguments: FirstSightFact.allCases)
@@ -58,6 +59,7 @@ extension ConnectionStreamAuditTests {
         case .firstSeenIsStart: changed.firstSeenIsStart = false
         case .process: changed.process = .known(ProcessKey(pid: 7, startMicroseconds: 1))
         case .transport: changed.transport = .tcp
+        case .direction: changed.direction = .known(.inbound)
         }
         #expect(Self.rules([.appeared(Self.flow(last: 0, received: 0)), .updated(changed)], Self.filter) == [
             .firstSightChanged,
@@ -91,7 +93,15 @@ extension ConnectionStreamAuditTests {
             .appeared(Self.sampled(1, first: 10, last: 10)), .appeared(Self.sampled(2, first: 5, last: 5)),
             .appeared(Self.sampled(3, first: 7, last: 7)),
         ]
-        #expect(Self.rules(events) == [.timeWentBack, .timeWentBack])
+        #expect(Self.rules(events) == [
+            .timeWentBack(.eventBeforeEarlierEvent),
+            .timeWentBack(.eventBeforeEarlierEvent),
+        ])
+        // Back by less than a second is still back.
+        let halfSecond: [ConnectionEvent] = [
+            .appeared(Self.sampled(1, first: 10, last: 10)), .appeared(Self.sampled(2, first: 9.5, last: 9.5)),
+        ]
+        #expect(Self.rules(halfSecond) == [.timeWentBack(.eventBeforeEarlierEvent)])
     }
 
     @Test func `a wall clock set back an hour breaks the time rule, and a clock that cannot go back keeps it`() {
@@ -99,7 +109,9 @@ extension ConnectionStreamAuditTests {
             .appeared(Self.sampled(1, first: 3600, last: 3600)), .appeared(Self.sampled(2, first: 5, last: 5)),
             .ended(Self.gone(Self.sampled(1, first: 3600, last: 3600), at: 5)),
         ]
-        #expect(Self.rules(wallClock) == [.timeWentBack, .timesOutOfOrder, .timeWentBack])
+        #expect(Self.rules(wallClock) == [
+            .timeWentBack(.eventBeforeEarlierEvent), .timesOutOfOrder, .timeWentBack(.eventBeforeEarlierEvent),
+        ])
         let monotonic: [ConnectionEvent] = [
             .appeared(Self.sampled(1, first: 3600, last: 3600)), .appeared(Self.sampled(2, first: 3605, last: 3605)),
             .ended(Self.gone(Self.sampled(1, first: 3600, last: 3600), at: 3605)),
@@ -108,14 +120,16 @@ extension ConnectionStreamAuditTests {
     }
 
     @Test func `a gap reports its start and then its end, and neither goes back`() {
-        #expect(Self.rules([Self.gap(0, 10), Self.gap(5, 20)]) == [.timeWentBack])
-        #expect(Self.rules([Self.gap(10, 20), Self.gap(0, 5)]) == [.timeWentBack])
+        let gapBack = [ConnectionStreamAudit.Rule.timeWentBack(.gapBeforeEarlierMoment)]
+        let insideGap = [ConnectionStreamAudit.Rule.timeWentBack(.eventBeforeGapEnd)]
+        #expect(Self.rules([Self.gap(0, 10), Self.gap(5, 20)]) == gapBack)
+        #expect(Self.rules([Self.gap(10, 20), Self.gap(0, 5)]) == gapBack)
         #expect(Self.rules([Self.gap(0, 10), Self.gap(10, 20)]).isEmpty)
-        #expect(Self.rules([.appeared(Self.sampled(1, first: 20, last: 20)), Self.gap(10, 30)]) == [.timeWentBack])
+        #expect(Self.rules([.appeared(Self.sampled(1, first: 20, last: 20)), Self.gap(10, 30)]) == gapBack)
         #expect(Self.rules([.appeared(Self.sampled(1, first: 10, last: 10)), Self.gap(10, 30)]).isEmpty)
-        #expect(Self.rules([Self.gap(0, 30), .appeared(Self.sampled(1, first: 20, last: 20))]) == [.timeWentBack])
+        #expect(Self.rules([Self.gap(0, 30), .appeared(Self.sampled(1, first: 20, last: 20))]) == insideGap)
         let open = Self.sampled(1, last: 0)
-        #expect(Self.rules([.appeared(open), Self.gap(1, 30), .ended(Self.gone(open, at: 20))]) == [.timeWentBack])
+        #expect(Self.rules([.appeared(open), Self.gap(1, 30), .ended(Self.gone(open, at: 20))]) == insideGap)
         #expect(Self.rules([.appeared(open), Self.gap(1, 30), .ended(Self.gone(open, at: 30))]).isEmpty)
     }
 
@@ -124,6 +138,19 @@ extension ConnectionStreamAuditTests {
         let events: [ConnectionEvent] = [
             .appeared(flow), Self.gap(1, 5, .sourceFailed), .ended(Self.closed(Self.flow(last: 0, received: 9), at: 3)),
         ]
-        #expect(Self.rules(events, Self.filter) == [.timeWentBack])
+        #expect(Self.rules(events, Self.filter) == [.timeWentBack(.eventBeforeGapEnd)])
+    }
+
+    @Test func `a connection that waited over the limit is admitted later, stamped with the moment it is admitted`() {
+        let limit = ProviderStream.openRecordLimit
+        let held = (0 ..< limit).map { ConnectionEvent.appeared(Self.sampled(UInt16($0), first: 0, last: 10)) }
+        let ended = ConnectionEvent.ended(Self.gone(Self.sampled(0, first: 0, last: 10), at: 20))
+        // First sighted at 5, while the stream was full; admitted at the look of 20, when a place came free.
+        let admitted = Self.sampled(UInt16(limit), first: 5, last: 20)
+        #expect(Self.rules(held + [ended, .appeared(admitted)]).isEmpty)
+        var stale = admitted
+        stale.lastSeen = Self.at(5)
+        #expect(Self.rules(held + [ended, .appeared(stale)]) == [.timeWentBack(.eventBeforeEarlierEvent)])
+        #expect(Self.rules(held + [.appeared(admitted)]) == [.tooManyOpen])
     }
 }

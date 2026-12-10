@@ -10,7 +10,7 @@ import SightCore
 /// process the stream has reported, so it is meant for tests and measurements, not for a stream that runs for days.
 public struct ProcessStreamAudit: Sendable {
     /// One rule of the stream contract (`ProcessProvider`, `docs/engineering/architecture.md` §16.2).
-    public enum Rule: String, Sendable, Hashable, CaseIterable {
+    public enum Rule: Sendable, Hashable {
         /// A change or an exit for a process the stream has not reported, or, in a resync, an exit for one the
         /// subscriber did not hold.
         case notAppeared
@@ -32,18 +32,15 @@ public struct ProcessStreamAudit: Sendable {
         case contradictsCapabilities
         /// A process that appeared on a pid another running process still holds.
         case pidInUse
-        /// Within one look of a provider with an interval, or within a resync, an event for a process after one
-        /// for a process it is an ancestor of.
+        /// Within an opening, one look of a provider with an interval, or a resync, an event for a process after
+        /// one for a process it is an ancestor of.
         case descendantFirst
         /// Outside a resync, a moment earlier than one the stream already reported, a gap's start and end included.
-        case timeWentBack
+        case timeWentBack(TimeCause)
         /// More running processes than `ProviderStream.openRecordLimit`.
         case tooManyRunning
-        /// A resync not as the contract has it: a marker with none to end; a change or another kind of gap inside
-        /// one; a process reported there running and exited, or reporting a moment after the resync's; more
-        /// records than `ProviderStream.openRecordLimit`; or a gap before it that does not start at the last
-        /// moment the subscriber was given.
-        case brokenResync
+        /// A resync not as the contract has it.
+        case brokenResync(ResyncCause)
     }
 
     /// One event that breaks one rule.
@@ -55,13 +52,6 @@ public struct ProcessStreamAudit: Sendable {
         /// The process the event reports, or `nil` for a gap or a marker.
         public let process: ProcessKey?
     }
-
-    /// How many parent links the audit follows above a process when it checks that ancestors come first.
-    ///
-    /// The contract has no such limit; the audit has one so that its cost per event stays fixed on a long chain of
-    /// processes. It is far beyond the 32 links the lineage resolver reads (actors-and-agents §2). In a chain deeper
-    /// than this, the audit can miss an ancestor reported after its descendant.
-    public static let ancestorLimit = 1024
 
     /// A resync under way: what it has reported so far, against what the subscriber held before its gap.
     private struct Resync: Sendable {
@@ -75,7 +65,7 @@ public struct ProcessStreamAudit: Sendable {
 
     /// The events checked against each other for the order of ancestors: one look, or one resync.
     private struct Look: Sendable {
-        /// The look's moment, or `nil` for a resync or before the first look.
+        /// The look's moment, or `nil` for a resync, or the opening of a provider with exact times.
         var time: Date?
         /// The ancestors of every process the look has reported, but the last.
         var ancestors: Set<ProcessKey> = []
@@ -97,8 +87,12 @@ public struct ProcessStreamAudit: Sendable {
     private var gone: Set<ProcessKey> = []
     private var resync: Resync?
     private var look = Look()
-    /// The latest moment the stream reported outside a resync, gap ends included.
+    /// Whether the stream's opening is still under way: only `appeared` so far, all at the opening's one moment.
+    private var isOpening = true
+    private var openingTime: Date?
+    /// The latest moment the stream reported outside a resync, gap ends included, and whether it was a gap's end.
     private var latest: Date?
+    private var latestIsGapEnd = false
     private var index = 0
 
     /// Makes an audit of a stream from the provider these capabilities describe. A process counts as the person's
@@ -123,6 +117,9 @@ public struct ProcessStreamAudit: Sendable {
 
     /// Checks the stream's next event, and adds what it breaks to `violations`.
     public mutating func check(_ event: ProcessEvent) {
+        if case .appeared = event {} else {
+            isOpening = false
+        }
         if resync == nil {
             checkInStream(event)
         } else {
@@ -139,7 +136,7 @@ private extension ProcessStreamAudit {
         case let .changed(process): changed(process)
         case let .exited(process): exited(process)
         case let .gap(gap): checkGap(gap)
-        case .resynchronized: report(.brokenResync, nil)
+        case .resynchronized: report(.brokenResync(.markerWithoutResync), nil)
         }
     }
 
@@ -150,8 +147,8 @@ private extension ProcessStreamAudit {
         case let .exited(process): exitedInResync(process)
         case let .gap(gap) where gap.reason.startsResync: checkGap(gap)
         case .resynchronized: finishResync()
-        case let .changed(process): report(.brokenResync, process.key)
-        case .gap: report(.brokenResync, nil)
+        case let .changed(process): report(.brokenResync(.changeInResync), process.key)
+        case .gap: report(.brokenResync(.otherGapInResync), nil)
         }
     }
 
@@ -250,21 +247,37 @@ private extension ProcessStreamAudit {
     }
 
     /// Notes a moment the stream reports outside a resync, which must not be before one it reported already. For a
-    /// provider with an interval, the moment also places the event in its look.
+    /// provider with an interval, the moment also places the event in its look; for one with exact times, the
+    /// opening is checked as one look.
     mutating func observe(_ time: Date, _ process: ObservedProcess) {
-        moment(time, process.key)
-        guard capabilities.interval != nil else { return }
-        if look.time != time {
-            look = Look(time: time)
+        if let latest, time < latest {
+            report(.timeWentBack(latestIsGapEnd ? .eventBeforeGapEnd : .eventBeforeEarlierEvent), process.key)
         }
-        checkAncestry(process)
+        advance(to: time, isGapEnd: false)
+        if capabilities.interval != nil {
+            if look.time != time {
+                look = Look(time: time)
+            }
+            checkAncestry(process)
+        } else if isOpening {
+            // The opening of a provider with exact times is the one moment the subscription began.
+            if openingTime == nil {
+                openingTime = time
+            }
+            if openingTime == time {
+                checkAncestry(process)
+            } else {
+                isOpening = false
+            }
+        }
     }
 
-    mutating func moment(_ time: Date, _ key: ProcessKey?) {
-        if let latest, time < latest {
-            report(.timeWentBack, key)
+    /// Keeps the latest moment reported, never moving it back.
+    mutating func advance(to time: Date, isGapEnd: Bool) {
+        if latest.map({ time > $0 }) ?? true {
+            latest = time
+            latestIsGapEnd = isGapEnd
         }
-        latest = max(latest ?? time, time)
     }
 
     /// No process the look reported before this one may be a descendant of this one.
@@ -287,11 +300,12 @@ private extension ProcessStreamAudit {
     /// A gap reports its start and then its end. One that starts a resync starts at the last moment the
     /// subscriber was given, and voids a resync under way.
     mutating func checkGap(_ gap: ObservationGap) {
-        if let latest, gap.from > latest, gap.reason.startsResync {
-            report(.brokenResync, nil)
+        if let latest, gap.from < latest {
+            report(.timeWentBack(.gapBeforeEarlierMoment), nil)
+        } else if let latest, gap.from > latest, gap.reason.startsResync {
+            report(.brokenResync(.gapNotAtLastMoment), nil)
         }
-        moment(gap.from, nil)
-        latest = max(latest ?? gap.to, gap.to)
+        advance(to: gap.to, isGapEnd: true)
         look = Look()
         if gap.reason.startsResync {
             resync = Resync(moment: gap.to)
@@ -334,7 +348,7 @@ private extension ProcessStreamAudit {
             return
         }
         if resync?.reported[key] != nil {
-            report(.brokenResync, key)
+            report(.brokenResync(.openAndEnded), key)
             return
         }
         guard running.contains(key), let previous = records[key] else {
@@ -350,8 +364,11 @@ private extension ProcessStreamAudit {
     mutating func checkResyncRecord(_ process: ObservedProcess, at time: Date) {
         guard var current = resync else { return }
         current.count += 1
-        if time > current.moment || current.count == ProviderStream.openRecordLimit + 1 {
-            report(.brokenResync, process.key)
+        if time > current.moment {
+            report(.brokenResync(.momentAfterResync), process.key)
+        }
+        if current.count == ProviderStream.openRecordLimit + 1 {
+            report(.brokenResync(.tooLarge), process.key)
         }
         resync = current
         checkAncestry(process)

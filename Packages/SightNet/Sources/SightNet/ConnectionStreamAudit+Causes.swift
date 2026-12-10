@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+
+public extension ConnectionStreamAudit {
+    /// Which way a stream's times went back.
+    enum TimeCause: String, Sendable, Hashable, CaseIterable {
+        /// An event reports a moment earlier than an event before it.
+        case eventBeforeEarlierEvent
+        /// An event reports a moment before the end of a gap before it.
+        case eventBeforeGapEnd
+        /// A gap starts before a moment the stream already reported.
+        case gapBeforeEarlierMoment
+    }
+
+    /// Which part of a resync is not as the contract has it.
+    enum ResyncCause: String, Sendable, Hashable, CaseIterable {
+        /// A `resynchronized` marker with no resync to end.
+        case markerWithoutResync
+        /// An `updated` inside a resync.
+        case changeInResync
+        /// A gap of another reason than `subscriberFellBehind` inside a resync.
+        case otherGapInResync
+        /// A connection reported open and ended in the same resync.
+        case openAndEnded
+        /// A record in a resync that reports a moment after the resync's own.
+        case momentAfterResync
+        /// More records in one resync than `ProviderStream.openRecordLimit`.
+        case tooLarge
+        /// A gap before a resync that does not start at the last moment the subscriber was given.
+        case gapNotAtLastMoment
+    }
+}

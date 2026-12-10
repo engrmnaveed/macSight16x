@@ -10,7 +10,7 @@ import SightCore
 /// reported, so it is meant for tests and measurements, not for a stream that runs for days.
 public struct ConnectionStreamAudit: Sendable {
     /// One rule of the stream contract (`ConnectionProvider`, `docs/engineering/architecture.md` §16.2).
-    public enum Rule: String, Sendable, Hashable, CaseIterable {
+    public enum Rule: Sendable, Hashable {
         /// An update or an end for a connection the stream has not reported, or, in a resync, an end for one the
         /// subscriber did not hold.
         case notAppeared
@@ -25,21 +25,18 @@ public struct ConnectionStreamAudit: Sendable {
         /// A record last seen earlier than the stream already reported for the same connection.
         case lastSeenWentBack
         /// A fact the connection keeps from its first report changed: `firstSeen`, `firstSeenIsStart`, `source`,
-        /// `process` or `transport`.
+        /// `process`, `transport` or `direction`.
         case firstSightChanged
         /// An `updated` that changes nothing but `lastSeen`.
         case heartbeat
         /// A record that names another provider, or claims more than the provider's capabilities allow.
         case contradictsCapabilities
         /// Outside a resync, a moment earlier than one the stream already reported, a gap's start and end included.
-        case timeWentBack
+        case timeWentBack(TimeCause)
         /// More open connections than `ProviderStream.openRecordLimit`.
         case tooManyOpen
-        /// A resync not as the contract has it: a marker with none to end; an update or another kind of gap
-        /// inside one; a record reported there open and ended, or reporting a moment after the resync's; more
-        /// records than `ProviderStream.openRecordLimit`; or a gap before it that does not start at the last
-        /// moment the subscriber was given.
-        case brokenResync
+        /// A resync not as the contract has it.
+        case brokenResync(ResyncCause)
     }
 
     /// One event that breaks one rule.
@@ -70,8 +67,9 @@ public struct ConnectionStreamAudit: Sendable {
     /// Every connection the stream has ended, or a resync left out.
     private var finished: Set<ConnectionID> = []
     private var resync: Resync?
-    /// The latest moment the stream reported outside a resync, gap ends included.
+    /// The latest moment the stream reported outside a resync, gap ends included, and whether it was a gap's end.
     private var latest: Date?
+    private var latestIsGapEnd = false
     private var index = 0
 
     /// Makes an audit of a stream from the provider these capabilities describe.
@@ -109,7 +107,7 @@ private extension ConnectionStreamAudit {
         case let .updated(connection): updated(connection)
         case let .ended(connection): ended(connection)
         case let .gap(gap): checkGap(gap)
-        case .resynchronized: report(.brokenResync, nil)
+        case .resynchronized: report(.brokenResync(.markerWithoutResync), nil)
         }
     }
 
@@ -120,8 +118,8 @@ private extension ConnectionStreamAudit {
         case let .ended(connection): endedInResync(connection)
         case let .gap(gap) where gap.reason.startsResync: checkGap(gap)
         case .resynchronized: finishResync()
-        case let .updated(connection): report(.brokenResync, connection.id)
-        case .gap: report(.brokenResync, nil)
+        case let .updated(connection): report(.brokenResync(.changeInResync), connection.id)
+        case .gap: report(.brokenResync(.otherGapInResync), nil)
         }
     }
 
@@ -199,27 +197,37 @@ private extension ConnectionStreamAudit {
             || connection.source != previous.source
             || connection.process != previous.process
             || connection.transport != previous.transport
+            || connection.direction != previous.direction
         {
             report(.firstSightChanged, connection.id)
         }
     }
 
-    /// Notes a moment the stream reports outside a resync, which must not be before one it reported already.
+    /// Notes a moment an event reports outside a resync, which must not be before one the stream reported already.
     mutating func observe(_ time: Date, _ id: ConnectionID?) {
         if let latest, time < latest {
-            report(.timeWentBack, id)
+            report(.timeWentBack(latestIsGapEnd ? .eventBeforeGapEnd : .eventBeforeEarlierEvent), id)
         }
-        latest = max(latest ?? time, time)
+        advance(to: time, isGapEnd: false)
+    }
+
+    /// Keeps the latest moment reported, never moving it back.
+    mutating func advance(to time: Date, isGapEnd: Bool) {
+        if latest.map({ time > $0 }) ?? true {
+            latest = time
+            latestIsGapEnd = isGapEnd
+        }
     }
 
     /// A gap reports its start and then its end. One that starts a resync starts at the last moment the
     /// subscriber was given, and voids a resync under way.
     mutating func checkGap(_ gap: ObservationGap) {
-        if let latest, gap.from > latest, gap.reason.startsResync {
-            report(.brokenResync, nil)
+        if let latest, gap.from < latest {
+            report(.timeWentBack(.gapBeforeEarlierMoment), nil)
+        } else if let latest, gap.from > latest, gap.reason.startsResync {
+            report(.brokenResync(.gapNotAtLastMoment), nil)
         }
-        observe(gap.from, nil)
-        latest = max(latest ?? gap.to, gap.to)
+        advance(to: gap.to, isGapEnd: true)
         if gap.reason.startsResync {
             resync = Resync(moment: gap.to)
         }
@@ -255,7 +263,7 @@ private extension ConnectionStreamAudit {
             return
         }
         if resync?.reported[id] != nil {
-            report(.brokenResync, id)
+            report(.brokenResync(.openAndEnded), id)
             return
         }
         guard let previous = open[id] else {
@@ -270,8 +278,11 @@ private extension ConnectionStreamAudit {
     mutating func checkResyncRecord(at time: Date, _ id: ConnectionID) {
         guard var current = resync else { return }
         current.count += 1
-        if time > current.moment || current.count == ProviderStream.openRecordLimit + 1 {
-            report(.brokenResync, id)
+        if time > current.moment {
+            report(.brokenResync(.momentAfterResync), id)
+        }
+        if current.count == ProviderStream.openRecordLimit + 1 {
+            report(.brokenResync(.tooLarge), id)
         }
         resync = current
     }

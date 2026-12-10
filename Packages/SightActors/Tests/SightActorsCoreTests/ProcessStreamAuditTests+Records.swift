@@ -86,27 +86,34 @@ extension ProcessStreamAuditTests {
             )),
             .appeared(Self.running(Self.tool, first: 7, last: 7)),
         ]
-        #expect(Self.rules(events) == [.timeWentBack, .timeWentBack])
+        #expect(Self.rules(events) == [
+            .timeWentBack(.eventBeforeEarlierEvent),
+            .timeWentBack(.eventBeforeEarlierEvent),
+        ])
+        // Back by less than a second is still back.
+        let halfSecond: [ProcessEvent] = [
+            .appeared(Self.running(Self.root, first: 10, last: 10)),
+            .appeared(Self.running(Self.shell, first: 9.5, last: 9.5)),
+        ]
+        #expect(Self.rules(halfSecond) == [.timeWentBack(.eventBeforeEarlierEvent)])
     }
 
     @Test func `a wall clock set back an hour breaks the time rule, and a clock that cannot go back keeps it`() {
         let open = Self.running(Self.tool, first: 3600, last: 3600)
         #expect(Self.rules([.appeared(open), .changed(Self.execed(open, last: 5))]) == [
-            .timesOutOfOrder, .timeWentBack, .lastSeenWentBack,
+            .timesOutOfOrder, .timeWentBack(.eventBeforeEarlierEvent), .lastSeenWentBack,
         ])
         #expect(Self.rules([.appeared(open), .changed(Self.execed(open, last: 3605))]).isEmpty)
     }
 
     @Test func `a gap reports its start and then its end, and neither goes back`() {
-        #expect(Self.rules([Self.gap(0, 10), Self.gap(5, 20)]) == [.timeWentBack])
-        #expect(Self.rules([Self.gap(10, 20), Self.gap(0, 5)]) == [.timeWentBack])
-        #expect(Self.rules([.appeared(Self.running(Self.tool, first: 20, last: 20)), Self.gap(10, 30)]) == [
-            .timeWentBack,
-        ])
-        #expect(Self.rules([Self.gap(0, 30), .appeared(Self.running(Self.tool, first: 20, last: 20))]) == [
-            .timeWentBack,
-        ])
+        let gapBack = [ProcessStreamAudit.Rule.timeWentBack(.gapBeforeEarlierMoment)]
+        let insideGap = [ProcessStreamAudit.Rule.timeWentBack(.eventBeforeGapEnd)]
+        #expect(Self.rules([Self.gap(0, 10), Self.gap(5, 20)]) == gapBack)
+        #expect(Self.rules([Self.gap(10, 20), Self.gap(0, 5)]) == gapBack)
+        #expect(Self.rules([.appeared(Self.running(Self.tool, first: 20, last: 20)), Self.gap(10, 30)]) == gapBack)
+        #expect(Self.rules([Self.gap(0, 30), .appeared(Self.running(Self.tool, first: 20, last: 20))]) == insideGap)
         let open = Self.running(Self.tool, last: 0)
-        #expect(Self.rules([.appeared(open), Self.gap(1, 30), .exited(Self.gone(open, at: 20))]) == [.timeWentBack])
+        #expect(Self.rules([.appeared(open), Self.gap(1, 30), .exited(Self.gone(open, at: 20))]) == insideGap)
     }
 }

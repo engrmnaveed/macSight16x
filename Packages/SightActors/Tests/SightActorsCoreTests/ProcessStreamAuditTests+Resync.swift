@@ -10,8 +10,9 @@ extension ProcessStreamAuditTests {
     // MARK: - The resync
 
     @Test func `a marker with no resync to end breaks a rule`() {
-        #expect(Self.rules([.appeared(Self.running(Self.tool, last: 0)), .resynchronized]) == [.brokenResync])
-        #expect(Self.rules([Self.gap(0, 5, .fellBehind), .resynchronized]) == [.brokenResync])
+        let broken = [ProcessStreamAudit.Rule.brokenResync(.markerWithoutResync)]
+        #expect(Self.rules([.appeared(Self.running(Self.tool, last: 0)), .resynchronized]) == broken)
+        #expect(Self.rules([Self.gap(0, 5, .fellBehind), .resynchronized]) == broken)
     }
 
     @Test func `a resync that reports again, or ends, what is already over breaks a rule`() {
@@ -32,7 +33,7 @@ extension ProcessStreamAuditTests {
         let events: [ProcessEvent] = [
             .appeared(open), Self.fellBehind(0, 5), .changed(Self.execed(open, last: 5)), .resynchronized,
         ]
-        #expect(Self.rules(events) == [.brokenResync])
+        #expect(Self.rules(events) == [.brokenResync(.changeInResync)])
     }
 
     @Test func `a gap that starts no resync, inside one, breaks a rule and does not end it`() {
@@ -42,7 +43,7 @@ extension ProcessStreamAuditTests {
             .appeared(kept), .appeared(lost), Self.fellBehind(0, 10), Self.gap(10, 12, .fellBehind),
             .appeared(Self.running(Self.root, last: 10)), .resynchronized, .exited(Self.gone(lost, at: 20)),
         ]
-        #expect(Self.rules(events) == [.brokenResync, .afterExit])
+        #expect(Self.rules(events) == [.brokenResync(.otherGapInResync), .afterExit])
     }
 
     @Test func `a resync that reports a moment after its own, or a process running and then exited, breaks a rule`() {
@@ -50,12 +51,12 @@ extension ProcessStreamAuditTests {
         let late: [ProcessEvent] = [
             .appeared(open), Self.fellBehind(0, 10), .appeared(Self.running(Self.tool, last: 11)), .resynchronized,
         ]
-        #expect(Self.rules(late) == [.brokenResync])
+        #expect(Self.rules(late) == [.brokenResync(.momentAfterResync)])
         let both: [ProcessEvent] = [
             .appeared(open), Self.fellBehind(0, 10), .appeared(Self.running(Self.tool, last: 10)),
             .exited(Self.gone(Self.running(Self.tool, last: 10), at: 10)), .resynchronized,
         ]
-        #expect(Self.rules(both) == [.brokenResync])
+        #expect(Self.rules(both) == [.brokenResync(.openAndEnded)])
     }
 
     @Test func `a resync larger than one stream may hold breaks a rule`() {
@@ -68,17 +69,29 @@ extension ProcessStreamAuditTests {
             capabilities: .sampling,
             personUserID: Self.person
         )
-        #expect(found.map(\.rule) == [.brokenResync])
+        #expect(found.map(\.rule) == [.brokenResync(.tooLarge)])
     }
 
     @Test func `the gap before a resync starts at the last moment the subscriber was given`() {
         let open = Self.running(Self.tool, last: 4)
         #expect(Self.rules([.appeared(open), Self.fellBehind(4, 10), .appeared(open), .resynchronized]).isEmpty)
         #expect(Self.rules([.appeared(open), Self.fellBehind(6, 10), .appeared(open), .resynchronized]) == [
-            .brokenResync,
+            .brokenResync(.gapNotAtLastMoment),
         ])
         #expect(Self.rules([.appeared(open), Self.fellBehind(2, 10), .appeared(open), .resynchronized]) == [
-            .timeWentBack,
+            .timeWentBack(.gapBeforeEarlierMoment),
         ])
+    }
+
+    @Test func `a process first reported in a resync holds its pid once the resync is over`() {
+        let open = Self.running(Self.root, last: 0)
+        let new = Self.running(Self.tool, first: 8, last: 10)
+        let resynced: [ProcessEvent] = [
+            .appeared(open), Self.fellBehind(0, 10), .appeared(Self.running(Self.root, last: 10)), .appeared(new),
+            .resynchronized,
+        ]
+        let reused = Self.running(Self.key(300, started: 12_000_000), first: 12, last: 12)
+        #expect(Self.rules(resynced + [.appeared(reused)]) == [.pidInUse])
+        #expect(Self.rules(resynced + [.exited(Self.gone(new, at: 12)), .appeared(reused)]).isEmpty)
     }
 }
