@@ -9,8 +9,9 @@ import SightVitals
 extension HistorySeries {
     /// The sampler's readings from a time to now as they were read, with the gaps that break them. A gap that started
     /// at or before the reading before it was ended by that reading (architecture §6.3), and breaks nothing. Two
-    /// readings further apart than twice the slowest interval, with no gap between them, did not follow one another:
-    /// nothing was read between them, and the line breaks there (ruling C2), with an unknown point halfway.
+    /// readings twice the slowest interval apart or more, with no gap between them, did not follow one another:
+    /// nothing was read between them, and the line breaks there (ruling C2), with an unknown point halfway. The
+    /// stretch from the newest reading to now is judged the same way (ruling E4).
     static func rawSteps(
         of tail: HistoryTail,
         unit: VitalUnit,

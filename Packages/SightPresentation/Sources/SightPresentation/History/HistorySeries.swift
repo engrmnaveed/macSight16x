@@ -6,8 +6,8 @@ import SightUI
 import SightVitals
 
 /// The series a chart over a range takes, from the metrics store's buckets and the sampler's own recent readings
-/// (M1-13 plan §2, §3, and the rulings C1 to C10 of its review), with what the chart says about the history it does
-/// not draw.
+/// (M1-13 plan §2, §3, the rulings C1 to C10 of its review, and E1 to E5 of its second check), with what the chart
+/// says about the history it does not draw.
 ///
 /// - **The store's buckets**, laid on the range's grid (`StoredGrid`). A bucket with a summary is a known point at its
 ///   midpoint, its `average`; one still being recorded is drawn no later than where the store's record ends. An
@@ -15,16 +15,19 @@ import SightVitals
 ///   so the line breaks there. A bucket in which no read was due makes no point, so the line joins across it. The
 ///   store's gaps are not drawn: the buckets already break the line.
 /// - **The sampler's tail is never dropped for a store that has not recorded it** (C1). At longer ranges it takes over
-///   from the bucket that holds its first reading or gap, unless the store recorded that bucket whole and knows it,
-///   and is put into the range's buckets as the store would (`TailBuckets`). At 1 h it is drawn as read; a line whose
-///   tail reaches the window's start takes nothing from the store (C4), and one that does not takes the store's
-///   minutes before its first reading, with a break between them.
-/// - **A line breaks wherever nothing was read** (C2, C6): at a gap, at a reading that gave nothing or cannot be right
-///   in the unit, and between two readings further apart than twice the source's slowest interval.
+///   from the bucket that holds its first reading or gap, unless the store knows that bucket and recorded it whole,
+///   or the sampler read nothing known in it (E1), and is put into the range's buckets as the store would
+///   (`TailBuckets`). At 1 h it is drawn as read; a line whose tail reaches the window's start takes nothing from the
+///   store (C4), and one that does not takes the store's minutes before its first reading, with a break between them.
+/// - **A line breaks wherever nothing was read** (C2, C6, E4): at a gap, at a reading that gave nothing or cannot be
+///   right in the unit, between two readings twice the source's slowest interval apart or more, and from the newest
+///   reading to now when that stretch is as long.
+/// - **A point agrees with the words** (E3): none is drawn before where its record begins, nor inside a break.
 /// - **Nothing is dated after now.** Every point is at or before now, and a reading dated after now is left out.
-/// - **The hold.** The newest point is held to now only when it is the sampler's own newest reading, and only while
-///   that reading is recent (`VitalSeries.lines(in:as:)`); the series has no read interval otherwise. A gap still
-///   open and a newest reading that gave nothing are kept in every range, so nothing is held across them.
+/// - **The hold.** The newest point is held to now only when it is the sampler's own newest reading, its time and its
+///   value (E2), and only while that reading is recent (`VitalSeries.lines(in:as:)`); the series has no read interval
+///   otherwise. A gap still open and a newest reading that gave nothing are kept in every range, so nothing is held
+///   across them.
 /// - **The note** is worked out from the window alone (C10): where the record begins, history that could not be had
 ///   and what is shown instead (C3), and the breaks, the newest of which may go on until now (C5).
 public struct HistorySeries: Sendable, Hashable {

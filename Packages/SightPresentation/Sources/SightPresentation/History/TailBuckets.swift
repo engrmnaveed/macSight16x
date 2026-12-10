@@ -16,8 +16,9 @@ import SightVitals
 /// it is unknown when any minute is, no read due when any minute had none due, and nothing otherwise.
 ///
 /// A whole bucket is drawn at its midpoint, as the store's are. The newest bucket with a known reading is drawn at its
-/// newest known reading instead, so no point is dated after now and the line is held to now while that reading is
-/// recent. A bucket's record begins at its first known reading, so a break before it ends there.
+/// newest known reading instead, so no point is dated after now; when that reading is held to now, it follows the
+/// bucket as a point of its own (`HistorySeries.bucketSteps`, ruling E2). A bucket's record begins at its first known
+/// reading, so a break before it ends there, and the bucket is then drawn no earlier (`HistoryStep.place`, ruling E3).
 enum TailBuckets {
     /// What one minute, or one longer bucket, of the tail holds.
     private enum Content {
