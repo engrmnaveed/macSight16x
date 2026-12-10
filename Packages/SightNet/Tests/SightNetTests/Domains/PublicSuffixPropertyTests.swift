@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightCore
+@testable import SightCore
 @testable import SightNet
 import Testing
 

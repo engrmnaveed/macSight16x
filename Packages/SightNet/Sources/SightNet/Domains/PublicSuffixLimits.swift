@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// The most a public suffix list may hold. A list past any limit is refused whole (destinations.md §1.4).
 ///
 /// Each limit is checked before the memory it bounds is taken. The bundled copy is well inside every one.

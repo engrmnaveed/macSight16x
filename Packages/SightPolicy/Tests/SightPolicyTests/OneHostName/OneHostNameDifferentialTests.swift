@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @testable import SightActorsCore
-import SightCore
+@testable import SightCore
 @testable import SightNet
 @testable import SightPolicy
 import Testing
@@ -41,8 +41,15 @@ struct OneHostNameDifferentialTests {
             let new = Result { () throws(ModelRefusal) in try DomainName(written).bytes }
             let oldTyped = FrozenDomainName.typed(written)
             let newTyped = Result { () throws(ModelRefusal) in try DomainName(typed: written).bytes }
-            if new != old || newTyped != oldTyped {
-                problems.add(input, "old \(old) and \(oldTyped), new \(new) and \(newTyped)")
+            let core = Result { () throws(HostNameRefusal) in try HostName(written: written).bytes }
+            let coreTyped = Result { () throws(HostNameRefusal) in try HostName(typed: written).bytes }
+            if new != old || newTyped != oldTyped || core.mapError(Self.modelRefusal) != old
+                || coreTyped.mapError(Self.modelRefusal) != oldTyped
+            {
+                problems.add(
+                    input,
+                    "old \(old) and \(oldTyped), new \(new) and \(newTyped), core \(core) and \(coreTyped)"
+                )
             }
         }
         #expect(problems.isEmpty, "\(problems)")
@@ -54,8 +61,9 @@ struct OneHostNameDifferentialTests {
             let written = text(input.bytes)
             let old = FrozenRegistryText.isHost(written)
             let new = RegistryText.isHost(written)
-            if new != old {
-                problems.add(input, "old \(old), new \(new)")
+            let isWritten = (try? HostName(written: written)) != nil
+            if new != old || isWritten != old {
+                problems.add(input, "old \(old), new \(new), written form \(isWritten)")
             }
         }
         #expect(problems.isEmpty, "\(problems)")
@@ -118,6 +126,22 @@ struct OneHostNameDifferentialTests {
         }
         #expect(problems.isEmpty, "\(problems)")
         #expect(checked > 100_000)
+    }
+
+    /// The policy's refusal for each of the rule's, written out here rather than taken from the code.
+    static func modelRefusal(_ refusal: HostNameRefusal) -> ModelRefusal {
+        switch refusal {
+        case .empty: .nameEmpty
+        case .notASCII: .nameNotASCII
+        case .tooLong: .nameTooLong
+        case .endsWithDot: .nameEndsWithDot
+        case .labelEmpty: .labelEmpty
+        case .labelTooLong: .labelTooLong
+        case .byteNotAllowed: .nameByteNotAllowed
+        case .labelHyphenAtEdge: .labelHyphenAtEdge
+        case .oneLabel: .nameHasOneLabel
+        case .lastLabelStartsWithDigit: .lastLabelStartsWithDigit
+        }
     }
 
     // MARK: What the old DNS rule gave

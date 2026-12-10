@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// The rules of a public suffix list, indexed so that a lookup tries each suffix of a host once.
 ///
 /// One table maps a rule's encoded name to what it is: a plain rule, the base of a wildcard, or an exception, in which
@@ -100,7 +102,7 @@ struct SuffixIndex: Sendable {
     /// (step 2) gives one label.
     func publicSuffixLabels(of host: HostName, in sections: PublicSuffixSections) -> Int {
         let used = Kinds.used(by: sections)
-        let bytes = host.bytes
+        let bytes = host.untrustedBytes
         var longest = 1
         var labels = 0
         var start = bytes.count
@@ -126,22 +128,5 @@ struct SuffixIndex: Sendable {
             start -= 1
         }
         return longest
-    }
-
-    /// The index in the host's bytes where its suffix of `labels` labels starts. `labels` is 1 to the host's count.
-    static func start(ofLast labels: Int, in host: HostName) -> Int {
-        let bytes = host.bytes
-        var seen = 0
-        var index = bytes.count
-        while index > 0 {
-            index -= 1
-            if bytes[index] == NameBytes.dot {
-                seen += 1
-                if seen == labels {
-                    return index + 1
-                }
-            }
-        }
-        return 0
     }
 }
