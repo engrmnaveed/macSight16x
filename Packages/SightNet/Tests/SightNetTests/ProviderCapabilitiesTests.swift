@@ -115,11 +115,9 @@ struct ProviderCapabilitiesTests {
 
     // MARK: - Attention
 
-    @Test func `attention says whether someone is watching and which processes matter most`() throws {
-        #expect(Attention.background == Attention(isWatched: false, focus: []))
-        let attention = Attention(isWatched: true, focus: [Sample.process])
-        #expect(attention != .background)
-        #expect(try Coding.throughJSON(attention) == attention)
-        #expect(try Coding.throughPropertyList(attention) == attention)
+    @Test func `attention is the one SightCore has, under the name code that imports SightNet uses`() {
+        #expect(SightNet.Attention.self == SightCore.Attention.self)
+        let attention: SightNet.Attention = .background
+        #expect(attention == SightCore.Attention(isWatched: false, focus: []))
     }
 }
