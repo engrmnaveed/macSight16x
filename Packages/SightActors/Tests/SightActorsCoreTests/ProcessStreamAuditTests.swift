@@ -52,7 +52,7 @@ struct ProcessStreamAuditTests {
     }
 
     static func gap(_ from: TimeInterval, _ to: TimeInterval, _ reason: GapReason = .notRunning) -> ProcessEvent {
-        .gap(ObservationGap(from: at(from), to: at(to), reason: reason))
+        .gap(ObservationGap(from: at(from), to: at(to), reason: reason)!)
     }
 
     static func rules(_ events: [ProcessEvent], _ capabilities: ProcessCapabilities = .sampling) -> [Rule] {

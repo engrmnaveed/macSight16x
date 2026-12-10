@@ -61,7 +61,11 @@ struct TierAgreementTests {
         }
         await fixture.provider.record(source.metric, of: source.id, hourly)
         try await IntakeTests.pullEveryMinute(fixture, until: 3600 + 70)
-        let gap = ObservationGap(from: StoreFixture.at(15 * 60), to: StoreFixture.at(30 * 60), reason: .fellBehind)
+        let gap = try #require(ObservationGap(
+            from: StoreFixture.at(15 * 60),
+            to: StoreFixture.at(30 * 60),
+            reason: .fellBehind
+        ))
         await fixture.provider.record(gap, of: source.id)
         try await IntakeTests.pullEveryMinute(fixture, until: 3600 + 130)
 

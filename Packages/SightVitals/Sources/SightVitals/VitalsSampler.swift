@@ -306,16 +306,18 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// Records the gap that slots without a reading stand for: from the start of the first to the start of the slot
     /// after the last, both in seconds since the run started.
     private func recordGap(of id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
-        guard let fromDate = date(ofSlot: from), let toDate = date(ofSlot: until) else { return }
-        record(ObservationGap(from: fromDate, to: toDate, reason: reason), of: id)
+        guard let fromDate = date(ofSlot: from), let toDate = date(ofSlot: until),
+              let gap = ObservationGap(from: fromDate, to: toDate, reason: reason) else { return }
+        record(gap, of: id)
     }
 
     /// Records that the sampler was not running between each source's last sample and now, for the sources it was
     /// reading when the previous run stopped.
     private func recordRestart(at restart: Date) {
         for id in order where schedule.isScheduled(id) {
-            guard let last = latestSamples[id], last.time < restart else { continue }
-            record(ObservationGap(from: last.time, to: restart, reason: .notRunning), of: id)
+            guard let last = latestSamples[id], last.time < restart,
+                  let gap = ObservationGap(from: last.time, to: restart, reason: .notRunning) else { continue }
+            record(gap, of: id)
         }
     }
 

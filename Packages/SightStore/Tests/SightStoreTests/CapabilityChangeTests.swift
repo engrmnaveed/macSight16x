@@ -22,7 +22,7 @@ struct CapabilityChangeTests {
         let first = StoreFixture.points(from: 0, to: 1200, every: 10).filter { $0.time != StoreFixture.at(900) }
         await fixture.provider.record(cpu.metric, of: cpu.id, first)
         await fixture.provider.record(Self.other, of: cpu.id, StoreFixture.points(from: 600, to: 1200, every: 10))
-        let gap = ObservationGap(from: StoreFixture.at(900), to: StoreFixture.at(910), reason: .sourceFailed)
+        let gap = ObservationGap(from: StoreFixture.at(900), to: StoreFixture.at(910), reason: .sourceFailed)!
         await fixture.provider.record(gap, of: cpu.id)
     }
 

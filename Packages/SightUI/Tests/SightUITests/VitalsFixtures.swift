@@ -36,7 +36,7 @@ enum VitalsFixture {
 
     /// A gap from `from` to `to` seconds into the window.
     static func gap(_ from: TimeInterval, _ to: TimeInterval, _ reason: GapReason = .sourceFailed) -> ObservationGap {
-        ObservationGap(from: at(from), to: at(to), reason: reason)
+        ObservationGap(from: at(from), to: at(to), reason: reason)!
     }
 
     /// One reading a second across the whole window, all of the same value.

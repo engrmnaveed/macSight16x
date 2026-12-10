@@ -89,7 +89,7 @@ enum HistoryReader {
                     content: contents[Int64(start.timeIntervalSince1970)] ?? .unknown(.notReported)
                 )
             },
-            gaps: gaps.map {
+            gaps: gaps.compactMap {
                 ObservationGap(
                     from: $0.from.addingTimeInterval(skew),
                     to: $0.to.addingTimeInterval(skew),
@@ -159,7 +159,8 @@ enum HistoryReader {
         return rows.values.sorted { $0.start < $1.start }
     }
 
-    /// A source's gaps that overlap a range, oldest first. A reason this version does not know is skipped.
+    /// A source's gaps that overlap a range, oldest first. A reason this version does not know is skipped, and so is
+    /// a row whose end comes before its start.
     static func gaps(
         of source: String,
         from start: Int64,
@@ -169,7 +170,7 @@ enum HistoryReader {
         try Row.fetchAll(connection, sql: StoreSQL.gapsOfSource, arguments: [source, Double(start), Double(end)])
             .compactMap { row in
                 let reason: String = row[2]
-                return GapReason(rawValue: reason).map { reason in
+                return GapReason(rawValue: reason).flatMap { reason in
                     ObservationGap(
                         from: Date(timeIntervalSince1970: row[0]),
                         to: Date(timeIntervalSince1970: row[1]),

@@ -135,26 +135,25 @@ import SightCore
         static let states: GlanceVitalsModel = {
             let window = DateInterval(start: now.addingTimeInterval(-60), end: now)
             let memoryPoints = memory.series.points.filter { $0.time < now.addingTimeInterval(-12) }
-            let gapInMemory = ObservationGap(from: now.addingTimeInterval(-11), to: now, reason: .sourceFailed)
-            let midGap = ObservationGap(
-                from: window.start.addingTimeInterval(25),
-                to: window.start.addingTimeInterval(35),
-                reason: .notRunning
-            )
+            let gapInMemory = [ObservationGap(from: now.addingTimeInterval(-11), to: now, reason: .sourceFailed)]
+                .compactMap(\.self)
+            let midStart = window.start.addingTimeInterval(25)
+            let midEnd = window.start.addingTimeInterval(35)
+            let midGap = [ObservationGap(from: midStart, to: midEnd, reason: .notRunning)].compactMap(\.self)
             // Live rates until the gap, nothing moving after it.
             let cut = { (series: VitalSeries) in
                 VitalSeries(
                     readInterval: series.readInterval,
                     points: series.points.compactMap { point in
-                        if point.time < midGap.from {
+                        if point.time < midStart {
                             return point
                         }
-                        if point.time < midGap.to {
+                        if point.time < midEnd {
                             return nil
                         }
                         return VitalPoint(time: point.time, reading: .known(0))
                     },
-                    gaps: [midGap]
+                    gaps: midGap
                 )
             }
             return GlanceVitalsModel(
@@ -168,7 +167,7 @@ import SightCore
                         VitalMetric(
                             unit: .fraction,
                             availability: .available,
-                            series: VitalSeries(readInterval: 1, points: memoryPoints, gaps: [gapInMemory])
+                            series: VitalSeries(readInterval: 1, points: memoryPoints, gaps: gapInMemory)
                         )
                     )),
                     GlanceVitalsTile(kind: .network, content: .receivedAndSent(

@@ -131,12 +131,13 @@ import SightCore
         /// The states without a value: CPU in a gap, two cores with no reading, the load averages and the boot time
         /// not read yet, the top users' first pass, when no rate is known yet.
         static let cpuStates: CPUDropdown = {
-            let gap = ObservationGap(from: now.addingTimeInterval(-20), to: now, reason: .sourceFailed)
+            let gaps = [ObservationGap(from: now.addingTimeInterval(-20), to: now, reason: .sourceFailed)]
+                .compactMap(\.self)
             let cut = { (metric: VitalMetric) in
                 available(.fraction, VitalSeries(
                     readInterval: 5,
                     points: metric.series.points.filter { $0.time < now.addingTimeInterval(-600) },
-                    gaps: [gap]
+                    gaps: gaps
                 ))
             }
             let notRead = VitalMetric(unit: .load, availability: .notAnsweredYet, series: .empty)

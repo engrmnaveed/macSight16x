@@ -87,7 +87,7 @@ enum Sample {
         exit: ProcessExit(time: seen.addingTimeInterval(60), isExact: false)
     )
 
-    static let gap = ObservationGap(from: seen, to: seen.addingTimeInterval(90), reason: .notRunning)
+    static let gap = ObservationGap(from: seen, to: seen.addingTimeInterval(90), reason: .notRunning)!
 
     /// The person's process as the sampling scanner ends it: found gone at a later pass.
     static let ownProcessExited = exited(ownProcess, at: seen.addingTimeInterval(30), isExact: false)

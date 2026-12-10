@@ -20,7 +20,7 @@ struct MetricHistoryTests {
     }
 
     static func gap(_ from: Double, _ to: Double, _ reason: GapReason) -> ObservationGap {
-        ObservationGap(from: at(from), to: at(to), reason: reason)
+        ObservationGap(from: at(from), to: at(to), reason: reason)!
     }
 
     @Test func `each reading goes to its metric's ring`() {

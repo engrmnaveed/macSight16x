@@ -24,4 +24,10 @@ public struct Attention: Sendable, Codable, Equatable {
 
     /// Nobody is watching and no process matters more than another.
     public static let background = Attention(isWatched: false, focus: [])
+
+    /// The attention that asks for everything either asks for: watched when either is, with the focus of both. A
+    /// provider that serves both seams looks at this, so one caller cannot lower what the other asked for.
+    public func combined(with other: Attention) -> Attention {
+        Attention(isWatched: isWatched || other.isWatched, focus: focus.union(other.focus))
+    }
 }
