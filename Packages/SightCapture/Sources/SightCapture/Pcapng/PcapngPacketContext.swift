@@ -2,16 +2,17 @@
 
 /// What a packet's interface says about how to read the packet: its link type, snapshot length and clock.
 ///
-/// The reader keeps one for each interface of the section it is reading, and nothing else of the interface.
+/// The reader keeps one for each interface of the section it is reading, and nothing else of the interface. Its
+/// fields are stored widest first, so that it takes 16 bytes.
 public struct PcapngPacketContext: Sendable, Hashable, Codable {
-    /// What the packet's bytes start with.
-    public let linkType: PcapngLinkType
-    /// The most bytes of a packet that were kept, or 0 for no limit.
-    public let snapLength: UInt32
-    /// The unit of the packet's timestamp.
-    public let timestampResolution: PcapngTimestampResolution
     /// Seconds to add to the timestamp.
     public let timestampOffset: Int64
+    /// The most bytes of a packet that were kept, or 0 for no limit.
+    public let snapLength: UInt32
+    /// What the packet's bytes start with.
+    public let linkType: PcapngLinkType
+    /// The unit of the packet's timestamp.
+    public let timestampResolution: PcapngTimestampResolution
 
     /// The context of the packets of `interface`, with the specification's defaults for what it does not state.
     public init(interface: PcapngInterface) {
