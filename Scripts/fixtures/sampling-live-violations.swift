@@ -35,5 +35,23 @@ let mib = sysctlnametomib("kern.example", &name, &size) // expect: refused
 let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "getenv") // expect: refused
 let direct = sysctl(&name, 3, nil, &size, nil, 0) // expect: refused
 
+// No program started and no file opened: each is a way round the seams to arguments, environment values and files.
+let spawned = posix_spawn(&child, "/opt/example/bin/tool", nil, nil, nil, nil) // expect: refused
+let piped = popen("example", "r") // expect: refused
+let task = Process() // expect: refused
+let shell = system("example") // expect: refused
+let stream = fopen("/opt/example/data", "r") // expect: refused
+let descriptor = open("/opt/example/data", O_RDONLY) // expect: refused
+let qualified = Darwin.open("/opt/example/data", O_RDONLY) // expect: refused
+let handle = FileHandle(forReadingAtPath: "/opt/example/data") // expect: refused
+let files = FileManager.default // expect: refused
+let bytes = try? Data(contentsOf: URL(filePath: "/opt/example/data")) // expect: refused
+
+// The validity check is given a call of its own only in tests; the product uses the system's.
+let checked = AppleAnchorCheck.validity(of: guest, checkValidity: { _, _, _ in 0 }) // expect: refused
+let trailing = AppleAnchorCheck.validity(of: guest) { _, _, _ in 0 } // expect: refused
+let plain = AppleAnchorCheck.validity(of: guest)
+let socket = proc_pidfdinfo(1, 3, PROC_PIDFDSOCKETINFO, &info, size)
+
 /// In a comment, KERN_PROCARGS2, sysctl and getenv are not calls.
 let words = "KERN_PROCARGS2, sysctl and getenv in a string are not calls"

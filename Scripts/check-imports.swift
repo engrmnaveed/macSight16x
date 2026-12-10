@@ -22,14 +22,17 @@
 // live readers, `SightSamplingLive`, depend on the pure pass and seams, `SightSampling`, never the other way round.
 // The rule is restated per target (`SamplingCheck`), on code with its comments and the text of its strings taken out:
 // - SightSampling imports no module but Foundation and the Sight modules §3 allows it, and uses nothing
-//   `import Foundation` reaches that reads the Mac, its clock or chance (`proc_listpids`, `Date()`, `time(`,
-//   `getpid`, `getrusage`, `DispatchQueue`, `UUID()`, `arc4random`, `Data(contentsOf:)` and the like:
-//   `SamplingCheck.pureReads`);
+//   `import Foundation` reaches that reads the Mac, its clock or chance (`proc_listpids`, `Date()`, `time(` and
+//   `Foundation.time(`, `clock()`, `getpid`, `getrusage`, `DispatchQueue`, `UUID()`, `arc4random`, `fopen`, `open(`,
+//   `Data(contentsOf:)` and the like: `SamplingCheck.pureReads`);
 // - SightSamplingLive may import Darwin, Dispatch, Security, Synchronization and SightSampling as well, and never
 //   reads arguments or environment values, calls the undocumented interfaces the decisions leave out, declares a C
-//   function by hand or looks one up by its name (`@_silgen_name`, `dlsym`), or calls `sysctl` by name
-//   (`SamplingCheck.liveNeverReads`); it calls `sysctl` only in its one wrapper, `KernelValue.swift`, which takes an
-//   enumeration of the allowed names, writes no number but zero, and names no other `CTL_` or `KERN_` constant.
+//   function by hand or looks one up by its name (`@_silgen_name`, `dlsym`), calls `sysctl` by name, starts a program
+//   (`posix_spawn`, `popen`, `Process`) or opens a file (`fopen`, `open(`, `FileHandle`), each a way round the seams
+//   to what hard rule 5 forbids, or gives the validity check a call of its own, which only a test may do
+//   (`validity(of:checkValidity:)`) (`SamplingCheck.liveNeverReads`); it calls `sysctl` only in its one wrapper,
+//   `KernelValue.swift`, which takes an enumeration of the allowed names, writes no number but zero, and names no
+//   other `CTL_` or `KERN_` constant.
 // First the rule runs on three fixtures of deliberate mistakes that are never built, read as the pure target, as the
 // live target and as the wrapper (Scripts/fixtures/sampling-*-violations.swift), and fails unless it refuses exactly
 // the lines marked there. It also fails if a target's folder does not exist or holds no Swift file, if the wrapper does
@@ -771,10 +774,11 @@ struct SourceCleaner {
 /// - **The live target** (`liveFolder`: the live readers behind the seams, the only code in the package that calls
 ///   the system) may import the system modules in `liveImports` as well, and the pure target. It never uses what
 ///   `liveNeverReads` lists: arguments and environment values (hard rule 5), the undocumented calls the decisions leave
-///   out, C functions declared by hand or looked up by their name, and `sysctl` by name. It calls `sysctl` only in one
-///   file, `wrapperFile`, whose one call takes an enumeration of the allowed names: that file calls it once, writes no
-///   number but zero, and names no `CTL_` or `KERN_` constant but those in `wrapperNames`, so no number can spell
-///   `KERN_PROCARGS2`.
+///   out, C functions declared by hand or looked up by their name, `sysctl` by name, a program started or a file
+///   opened (each a way round the seams), and the validity check given a call of its own, which only its tests do. It
+///   calls `sysctl` only in one file, `wrapperFile`, whose one call takes an enumeration of the allowed names: that
+///   file calls it once, writes no number but zero, and names no `CTL_` or `KERN_` constant but those in
+///   `wrapperNames`, so no number can spell `KERN_PROCARGS2`.
 ///
 /// The check fails if a target's folder does not exist or holds no Swift file, if the wrapper's file does not exist,
 /// or if the package's sources hold a folder that is neither target, since no rule would read it. It runs first on a
@@ -811,7 +815,7 @@ enum SamplingCheck {
             kind: .pure,
             needed: [
                 "Darwin", "SightSamplingLive", "proc_listpids", "Date()", "time(", "arc4random", "getrusage",
-                "Data(contentsOf:",
+                "Data(contentsOf:", "Foundation.time(", "clock(", "fopen", "open(",
             ]
         ),
         Fixture(
@@ -819,7 +823,8 @@ enum SamplingCheck {
             kind: .live,
             needed: [
                 "KERN_PROCARGS2", "getenv", "@_silgen_name", "dlsym", "task_read_for_pid", "task_name_for_pid",
-                "sysctlbyname", "sysctl",
+                "sysctlbyname", "sysctl", "posix_spawn", "popen", "Process", "fopen", "open(", "FileHandle",
+                "validity(of:guest,checkValidity:",
             ]
         ),
         Fixture(
@@ -853,10 +858,16 @@ enum SamplingCheck {
         ("a thread, a queue or a timer", #"\b(?:Dispatch\w+|Thread|OperationQueue|RunLoop|Timer|pthread_\w+)\b"#),
         (
             "the C library's clock or the process's own usage",
-            #"(?<![.\w])(?<!func\s)(?<!case\s)time\s*\(|\bgetrusage\b"#
+            #"(?<![.\w])(?<!func\s)(?<!case\s)(?:time|clock)\s*\(|\bgetrusage\b|"#
+                + #"\b(?:Foundation|Darwin|Glibc|SwiftGlibc)\s*\.\s*(?:time|clock)\s*\("#
         ),
         ("chance", #"\bUUID\s*\(\s*\)|\bSystemRandomNumberGenerator\b|\.\s*random\s*\(|\barc4random\w*"#),
-        ("a file read", #"\b(?:Data|NSData|String|NSString)\s*(?:\.\s*init\s*)?\(\s*contentsOf(?:File)?\s*:"#),
+        (
+            "a file read",
+            #"\b(?:Data|NSData|String|NSString)\s*(?:\.\s*init\s*)?\(\s*contentsOf(?:File)?\s*:|"#
+                + #"\b(?:fopen|fdopen|freopen|popen|openat)\b|(?<![.\w])(?<!func\s)open\s*\(|"#
+                + #"\b(?:Foundation|Darwin|Glibc|SwiftGlibc)\s*\.\s*open\s*\("#
+        ),
         ("a C function declared by hand", #"@_silgen_name\b|@_cdecl\b|@_extern\b"#),
     ]
 
@@ -865,8 +876,11 @@ enum SamplingCheck {
 
     /// What the live target never uses: arguments and environment values (hard rule 5), the undocumented calls for a
     /// task's ports and for the responsible process (decisions #18 (d) and #15), C functions declared by hand or looked
-    /// up by their name, whose name a reader of the code cannot check, and `sysctl` by name, whose string would hide
-    /// what it reads.
+    /// up by their name, whose name a reader of the code cannot check, `sysctl` by name, whose string would hide what
+    /// it reads, a program started or a file opened, either a way round the seams to what hard rule 5 forbids (a tool's
+    /// output, a file under a process's folder), and the validity check given a call of its own
+    /// (`AppleAnchorCheck.validity(of:checkValidity:)` with that argument, or a closure after it): the product uses the
+    /// system's call, its default, and only a test hands it another.
     static let liveNeverReads: [(what: String, pattern: String)] = [
         (
             "arguments or environment values (hard rule 5)",
@@ -882,6 +896,23 @@ enum SamplingCheck {
             #"@_silgen_name\b|@_cdecl\b|@_extern\b|\bdl(?:sym|open)\b"#
         ),
         ("sysctl by name, which hides in a string what it reads", #"\bsysctl(?:byname|nametomib)\b"#),
+        (
+            "a program started, whose arguments and environment it would choose and whose output it would read "
+                + "(hard rule 5)",
+            #"\bposix_spawn\w*|\bpopen\b|\bProcess\b|\bNSTask\b|\b(?:v?fork|execv\w*|execl\w*)\b|"#
+                + #"(?<![.\w])(?<!func\s)system\s*\("#
+        ),
+        (
+            "a file opened, a way round the seams to what the live readers may read (hard rule 5)",
+            #"\b(?:fopen|fdopen|freopen|openat|open_dprotected_np)\b|(?<![.\w])(?<!func\s)open\s*\(|"#
+                + #"\b(?:Foundation|Darwin|Glibc|SwiftGlibc)\s*\.\s*open\s*\(|\bFileHandle\b|\bFileManager\b|"#
+                + #"\bInputStream\b|\b(?:Data|NSData|String|NSString)\s*(?:\.\s*init\s*)?\(\s*contentsOf(?:File)?\s*:"#
+        ),
+        (
+            "the validity check given a call of its own, which only a test may do",
+            #"\bvalidity\s*\(\s*of\s*:[^()]*(?:\([^()]*\)[^()]*)*\bcheckValidity\s*:|"#
+                + #"\bvalidity\s*\(\s*of\s*:[^()]*(?:\([^()]*\)[^()]*)*\)\s*\{"#
+        ),
     ]
 
     static func run(root: URL) -> [Violation] {
