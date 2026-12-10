@@ -4,8 +4,8 @@ import AppKit
 import SightDemo
 import SightPresentation
 
-/// Puts the menu bar meter in place once the app has finished launching, live or in demo mode when the launch
-/// argument asks for it, and stops the sampler and closes the history store when the app quits.
+/// Puts the menu bar meter and Glance in place once the app has finished launching, live or in demo mode when the
+/// launch argument asks for it, and stops the sampler and closes the history store when the app quits.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for the sampler to stop and the history store to close.
@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var feed: MeterFeed<StatusItemController>?
     private var wiring: VitalsWiring?
     private var workspaceWatch: WorkspaceWatch?
+    private var glance: GlanceController?
 
     /// The sample day and its providers when the app was started in demo mode, otherwise `nil`. Screens read
     /// connections, processes and vitals from here; outside demo mode connections and processes have no provider yet
@@ -42,10 +43,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             increasedContrast: WorkspaceWatch.increasedContrast
         )
         let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter)
+        // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
+        let glance = GlanceController(wiring: wiring, presenter: presenter, meter: feed, statusItem: controller)
         workspaceWatch = WorkspaceWatch(
-            visibilityChanged: { [weak feed] in feed?.setVisibility($0) },
+            visibilityChanged: { [weak feed, weak glance] in
+                feed?.setVisibility($0)
+                glance?.meterVisibilityChanged($0)
+            },
             increasedContrastChanged: { [weak presenter] in presenter?.setIncreasedContrast($0) }
         )
+        self.glance = glance
         statusItemController = controller
         self.presenter = presenter
         self.feed = feed
