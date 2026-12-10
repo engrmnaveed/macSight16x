@@ -23,7 +23,12 @@ public struct DemoVitalsProvider: VitalsProvider {
 
     /// Makes a provider of the hour that ends at the scenario's "now", on `clock`.
     public init(scenario: DemoScenario, clock: DemoClock) {
-        vitals = DemoVitals(now: scenario.now)
+        self.init(vitals: DemoVitals(now: scenario.now), clock: clock)
+    }
+
+    /// Makes a provider of an hour that is not the sample day's, so a test can serve its own tables.
+    init(vitals: DemoVitals, clock: DemoClock) {
+        self.vitals = vitals
         self.clock = clock
     }
 

@@ -30,19 +30,32 @@ struct DemoVitals: Sendable {
 
     /// The hour that ends at `now`.
     init(now: Date) {
+        self.init(sources: SampleVitals.sources(now: now), now: now)
+    }
+
+    /// The hour of `sources` that ends at `now`.
+    ///
+    /// Each source is served once and each metric under one source: of a source listed twice the first is kept, and
+    /// a metric that an earlier source or an earlier series already serves is left out of the later one. Every way of
+    /// reading the hour below goes through the result, so they agree.
+    init(sources given: [DemoSourceVitals], now: Date) {
         self.now = now
-        let sources = SampleVitals.sources(now: now)
-        self.sources = sources
-        // Each source and metric is listed once; were one listed twice, the first would be kept.
-        capabilities = Dictionary(sources.map { ($0.id, $0.capabilities) }, uniquingKeysWith: { first, _ in first })
-        sourceIndex = Dictionary(sources.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var served: Set<MetricID> = []
+        var sourceIndex: [MetricSourceID: Int] = [:]
         var seriesIndex: [MetricID: (source: Int, series: Int)] = [:]
-        for (source, vitals) in sources.enumerated() {
-            for (series, metric) in vitals.series.enumerated() where seriesIndex[metric.id] == nil {
-                seriesIndex[metric.id] = (source, series)
+        var sources: [DemoSourceVitals] = []
+        for source in given where sourceIndex[source.id] == nil {
+            let series = source.series.filter { served.insert($0.id).inserted }
+            for (position, metric) in series.enumerated() {
+                seriesIndex[metric.id] = (sources.count, position)
             }
+            sourceIndex[source.id] = sources.count
+            sources.append(source.serving(series))
         }
+        self.sources = sources
+        self.sourceIndex = sourceIndex
         self.seriesIndex = seriesIndex
+        capabilities = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.capabilities) })
     }
 
     /// A source of the hour, or `nil` for one demo mode does not serve.
