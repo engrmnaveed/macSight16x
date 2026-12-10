@@ -33,11 +33,12 @@ struct DemoVitals: Sendable {
         self.now = now
         let sources = SampleVitals.sources(now: now)
         self.sources = sources
-        capabilities = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.capabilities) })
-        sourceIndex = Dictionary(uniqueKeysWithValues: sources.enumerated().map { ($1.id, $0) })
+        // Each source and metric is listed once; were one listed twice, the first would be kept.
+        capabilities = Dictionary(sources.map { ($0.id, $0.capabilities) }, uniquingKeysWith: { first, _ in first })
+        sourceIndex = Dictionary(sources.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         var seriesIndex: [MetricID: (source: Int, series: Int)] = [:]
         for (source, vitals) in sources.enumerated() {
-            for (series, metric) in vitals.series.enumerated() {
+            for (series, metric) in vitals.series.enumerated() where seriesIndex[metric.id] == nil {
                 seriesIndex[metric.id] = (source, series)
             }
         }
