@@ -60,6 +60,31 @@ public struct InternetAddress: Sendable, Hashable {
     private static func bytes(of value: UInt64) -> [UInt8] {
         stride(from: 56, through: 0, by: -8).map { UInt8(truncatingIfNeeded: value >> UInt64($0)) }
     }
+
+    /// This address with an IPv4-mapped IPv6 address (`::ffff:0:0/96`) read as the IPv4 address it carries, and any
+    /// other address as it is. Nothing else is read as IPv4: not the old IPv4-compatible form (`::a.b.c.d`) and not a
+    /// translated address (`64:ff9b::/96`). The address classes and the policy's matching both read an address this
+    /// way, and only this way.
+    public var ipv4MappedAsIPv4: InternetAddress {
+        guard family == .ipv6, high == 0, low >> 32 == 0xFFFF else { return self }
+        return InternetAddress(family: .ipv4, high: 0, low: low & 0xFFFF_FFFF)
+    }
+
+    /// Whether this address is of `prefix`'s family and its first `length` bits are `prefix`'s. A length past the
+    /// family's width counts as the whole address.
+    func hasPrefix(_ prefix: InternetAddress, length: UInt8) -> Bool {
+        guard family == prefix.family else { return false }
+        // `>>` gives zero when it shifts by a word's width or more, so a length of zero compares nothing.
+        switch family {
+        case .ipv4:
+            let bits = UInt64(min(length, 32))
+            return ((low ^ prefix.low) & 0xFFFF_FFFF) >> (32 - bits) == 0
+        case .ipv6:
+            let bits = UInt64(min(length, 128))
+            guard bits > 64 else { return (high ^ prefix.high) >> (64 - bits) == 0 }
+            return high == prefix.high && (low ^ prefix.low) >> (128 - bits) == 0
+        }
+    }
 }
 
 extension InternetAddress: Codable {

@@ -206,8 +206,13 @@ struct OneHostNameDifferentialTests {
             }
             let destination = AddressRange.thisMac(.outbound).contains { $0.contains(address) }
             let source = AddressRange.thisMac(.inbound).contains { $0.contains(address) }
-            if new != old || destination != FrozenThisMac.isThisMacAsDestination(address)
-                || source != FrozenThisMac.isThisMacAsSource(address),
+            // What the knowledge base reads: the class and the side of the flow.
+            let classDestination = address.addressClass.isThisMac(asFarEndOf: .outbound)
+            let classSource = address.addressClass.isThisMac(asFarEndOf: .inbound)
+            let oldDestination = FrozenThisMac.isThisMacAsDestination(address)
+            let oldSource = FrozenThisMac.isThisMacAsSource(address)
+            if new != old || destination != oldDestination || source != oldSource || classDestination != oldDestination
+                || classSource != oldSource,
                problems.count < 5
             {
                 problems.append("\(address.octets): class \(old) became \(new), destination \(destination)")
