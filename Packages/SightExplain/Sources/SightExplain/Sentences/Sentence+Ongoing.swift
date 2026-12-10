@@ -11,7 +11,7 @@ public extension Sentence {
     ///
     /// The destination is a service's name or a host (`SentenceName(host:suffixes:)`). Which one a connection reads
     /// as, and the address form for a connection with no name, are pull request D's, with its input type. An actor
-    /// whose name reads as another reads "An app named …", and a name with nothing readable reads "A program with no
+    /// whose name reads as another reads "A program named …", and a name with nothing readable reads "A program with no
     /// readable name" or "a service with no readable name": proposals.
     static func ongoing(actor: SentenceName, destination: SentenceName, depth: Depth) -> Sentence {
         switch depth {

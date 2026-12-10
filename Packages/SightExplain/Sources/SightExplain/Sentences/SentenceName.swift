@@ -11,9 +11,10 @@ import SightNet
 /// `String`. Every name goes through the same steps:
 ///
 /// 1. Display cleaning (`ObservedString.displayText`, decision 37 e): control, direction and invisible characters are
-///    taken out, and line breaks become spaces.
-/// 2. Runs of white space become one space, white space at either end is dropped, and so are combining marks at the
-///    start, which would otherwise attach to whatever the sentence draws before the name.
+///    taken out, and line breaks become spaces. For a sentence, private-use characters and the format characters
+///    display cleaning keeps are taken out first, and blank Braille becomes a space (`forSentence(_:)`).
+/// 2. Runs of white space become one space, white space at either end is dropped, and so are combining marks and
+///    joiners at the start, which would otherwise attach to whatever the sentence draws before the name.
 /// 3. A name with nothing readable left has no text (`isReadable` is false), and a template uses its own words.
 /// 4. The name is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a person
 ///    sees it, and with no white space or joiner left before the ellipsis. A character of more than
@@ -23,10 +24,14 @@ import SightNet
 ///    that it cannot reorder the sentence around it. Step 1 took every direction character out of the name, so the
 ///    name cannot break the pair. An ASCII name is left as it is.
 /// 6. An observed name that reads as the product, macOS, a lead of the timeline or a registry entry it is not is
-///    marked (`readsAsAnother`), so that a template can say "an app named …" (`ReservedNames`).
+///    marked (`readsAsAnother`), so that a template can say "a program named …" (`ReservedNames`). The mark is decided
+///    on the whole cleaned name, after step 2 and before the cut.
 ///
-/// It is not `Codable`: decoding would make a name from any text, past these steps. Printing it gives a placeholder.
-public struct SentenceName: Sendable, Hashable {
+/// It is not `Codable`: decoding would make a name from any text, past these steps. It is not `Equatable` or
+/// `Hashable` either: its text is cleaned and cut, so two different names can show alike ("Claude\u{200B}Code" and
+/// "ClaudeCode", or two long names that differ past the cut). Key, group and sort by identities, never by a name.
+/// Printing it gives a placeholder.
+public struct SentenceName: Sendable {
     /// The most characters a name shows, its ellipsis included. A host's registrable domain may be longer, and is
     /// then shown whole.
     public static let maximumCharacters = 40
@@ -60,14 +65,13 @@ public extension SentenceName {
             self.init(shown: nil, readsAsAnother: false)
             return
         }
+        let readsAsAnother = reserved.isReadAs(readable)
         let (kept, isCut) = Self.cut(readable)
-        let shown = kept.map { Self.isolated($0, isCut: isCut) }
-        let readsAsAnother = reserved.isReadAs(readable) || kept.map(reserved.isReadAs) == true
-        self.init(shown: shown, readsAsAnother: readsAsAnother)
+        self.init(shown: kept.map { Self.isolated($0, isCut: isCut) }, readsAsAnother: readsAsAnother)
     }
 
-    /// The name of an entry of the agent registry, which the registry's reader validated. It is never marked: it is
-    /// the name the registry gives that entry.
+    /// The name of an entry of the agent registry, which the registry's reader validated. It is never marked, against
+    /// the registry or the fixed names: it is the name the registry gives that entry, reviewed with the file.
     init(agent entry: RegistryEntry) {
         self.init(validated: entry.name)
     }

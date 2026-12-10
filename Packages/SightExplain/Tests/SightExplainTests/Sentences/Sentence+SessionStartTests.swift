@@ -42,7 +42,7 @@ struct SessionStartSentenceTests {
     @Test func `an agent named like another, or with no readable name, is said so`() {
         let project = Observed.known(Self.acmeAPI)
         #expect(Sentence.sessionStart(agent: Names.observed("macOS"), project: project, depth: .glance).text
-            == "An app named macOS started working in acme-api.")
+            == "A program named macOS started working in acme-api.")
         #expect(Sentence.sessionStart(agent: Names.observed("\u{2060}"), project: project, depth: .glance).text
             == "A program with no readable name started working in acme-api.")
     }

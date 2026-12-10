@@ -34,7 +34,7 @@ struct StoppedStatusSentenceTests {
     /// Proposals, as in the other templates, in the middle of a sentence.
     @Test func `an actor named like another, or with no readable name, is said so in lower case`() {
         #expect(Sentence.stoppedStatus(count: 1, actor: Names.observed("macOS"), formatter: Formats.formatter)?.text
-            == "Stopped 1 connection from an app named macOS.")
+            == "Stopped 1 connection from a program named macOS.")
         #expect(Sentence.stoppedStatus(count: 1, actor: Names.observed("\n"), formatter: Formats.formatter)?.text
             == "Stopped 1 connection from a program with no readable name.")
     }

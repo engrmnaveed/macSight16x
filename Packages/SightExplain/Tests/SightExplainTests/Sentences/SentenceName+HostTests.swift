@@ -36,6 +36,13 @@ struct SentenceNameHostTests {
         #expect(shown.count <= SentenceName.maximumCharacters)
     }
 
+    @Test func `labels that fill exactly 40 characters with the ellipsis are kept`() throws {
+        let kept = String(repeating: "k", count: 26) + ".evil.example"
+        let shown = try #require(try Names.host("aaaaaaaaaa." + kept).shown)
+        #expect(shown == "…" + kept)
+        #expect(shown.count == SentenceName.maximumCharacters)
+    }
+
     @Test func `a registrable domain longer than the cut is shown whole after the ellipsis`() throws {
         let domain = Self.label63 + ".example"
         #expect(try Names.host("www." + domain).shown == "…" + domain)
