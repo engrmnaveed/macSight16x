@@ -25,19 +25,44 @@ enum RegistryText {
             && text.utf8.allSatisfy { isLowerLetter($0) || isDigit($0) || $0 == hyphen }
     }
 
-    /// A name or vendor: 1 to 64 UTF-8 bytes, with no control, format (direction marks and overrides, joiners and
-    /// other invisible characters), line or paragraph separator or private-use character, and no space at either
-    /// end. Private-use characters are refused because a font may draw one as anything, such as a company's logo.
+    /// A name or vendor: 1 to 64 UTF-8 bytes that a reader sees as written. Refused are a space at either end, a
+    /// combining mark at the start (it would attach to whatever is drawn before the name) and any character that
+    /// may be drawn as nothing or as something else:
+    ///
+    /// - control, format (direction marks and overrides, joiners), line and paragraph separator, private-use (a font
+    ///   may draw one as anything, such as a company's logo) and unassigned characters, and noncharacters;
+    /// - default-ignorable characters: the ones Unicode says a renderer may leave out, such as the Hangul fillers,
+    ///   the variation selectors and the combining grapheme joiner. Some are letters or marks, not format
+    ///   characters, so the category alone does not catch them.
+    ///
+    /// That is a list of kinds of character, not a promise that no name is drawn blank: a few assigned characters
+    /// draw as blank (the Braille blank, U+2800) and are not on it. A reviewer reads every name. "Unassigned" is
+    /// decided by the Unicode version of the system the check runs on.
     static func isDisplayText(_ text: String) -> Bool {
         guard (1 ... RegistryLimits.displayBytes).contains(text.utf8.count),
               let first = text.unicodeScalars.first, let last = text.unicodeScalars.last,
-              !first.properties.isWhitespace, !last.properties.isWhitespace
+              !first.properties.isWhitespace, !last.properties.isWhitespace, !isMark(first)
         else { return false }
-        return text.unicodeScalars.allSatisfy { scalar in
-            switch scalar.properties.generalCategory {
-            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate: false
-            default: true
-            }
+        return text.unicodeScalars.allSatisfy(isShown)
+    }
+
+    /// Whether a scalar is a combining mark: nonspacing, spacing or enclosing.
+    private static func isMark(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark: true
+        default: false
+        }
+    }
+
+    /// Whether a scalar may be part of a name: none of the kinds `isDisplayText` lists. Noncharacters are unassigned
+    /// too (Unicode gives them the category `Cn`), so they are refused by either test; both are written so that a
+    /// reader sees each kind named.
+    private static func isShown(_ scalar: Unicode.Scalar) -> Bool {
+        let properties = scalar.properties
+        guard !properties.isDefaultIgnorableCodePoint, !properties.isNoncharacterCodePoint else { return false }
+        switch properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned: return false
+        default: return true
         }
     }
 

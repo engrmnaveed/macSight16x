@@ -98,9 +98,10 @@ enum RegistryFile {
         ["schema": schema, "kind": kind, "sequence": sequence, "updated": updated, "agents": agents]
     }
 
+    /// An entry. Unless a test names it, its name follows its key, so that two entries in one file have two names.
     static func entry(
         key: JSONValue = "example-agent",
-        name: JSONValue = "Example Agent",
+        name: JSONValue? = nil,
         vendor: JSONValue = "Example Vendor",
         kind: JSONValue = "agent",
         surface: JSONValue = "cli",
@@ -109,8 +110,14 @@ enum RegistryFile {
         modelHosts: JSONValue = ["api.agent.example"],
         defaultScope: JSONValue = "coding-agent"
     ) -> JSONValue {
-        [
-            "key": key, "name": name, "vendor": vendor, "kind": kind, "surface": surface,
+        var shown: JSONValue = "Example Agent"
+        if let name {
+            shown = name
+        } else if case let .string(text) = key, text != "example-agent" {
+            shown = .string("Example " + text)
+        }
+        return [
+            "key": key, "name": shown, "vendor": vendor, "kind": kind, "surface": surface,
             "sessionRoot": sessionRoot, "match": match, "modelHosts": modelHosts, "defaultScope": defaultScope,
         ]
     }
