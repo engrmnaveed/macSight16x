@@ -15,8 +15,8 @@ struct ChartSeries {
 ///
 /// The lines follow the sparklines' rules (`VitalSeries.lines(in:as:)`, docs/engineering/views.md §2): they break at
 /// gaps and unknown readings and draw nothing where nothing was read. A share is drawn from 0 to 100 percent; other
-/// units from zero to their peak rounded up (`SparklineScale.chart(by:in:)`), with the unit in the title. VoiceOver
-/// reads the chart as one element: each series' value now and its highest point.
+/// units from zero to a round top with room above the peak (`SparklineScale.chart(by:in:)`), with the unit in the
+/// title. VoiceOver reads the chart as one element: each series' value now and its highest point.
 struct VitalChart: View {
     let name: String
     let series: [ChartSeries]
@@ -49,23 +49,28 @@ struct VitalChart: View {
                 .frame(width: DropdownLayout.axisWidth, height: DropdownLayout.chartHeight, alignment: .trailing)
             }
             .padding(.top, DropdownLayout.titleGap)
-            HStack(spacing: SightSpacing.space2) {
+            // The span's start, the legend centered in the room between, and "now", 12 apart, as are the keys (A7a;
+            // A7b's 10 between keys is off the scale).
+            HStack(spacing: SightSpacing.space3) {
                 Text(verbatim: formatter.clockTime(window.start))
                     .sightType(.micro)
                     .foregroundStyle(SightColor.ink3)
                     .fixedSize()
-                Spacer(minLength: 0)
-                HStack(spacing: SightSpacing.space2) {
+                    .frameProbe("chart.start")
+                HStack(spacing: SightSpacing.space3) {
                     ForEach(series.indices, id: \.self) { index in
                         ChartKey(label: series[index].label, line: series[index].line)
+                            .frameProbe("chart.key.\(index)")
                     }
                 }
                 .frameProbe("chart.legend")
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity)
+                .frameProbe("chart.legendRoom")
                 Text(verbatim: DropdownText.now)
                     .sightType(.micro)
                     .foregroundStyle(SightColor.ink3)
                     .fixedSize()
+                    .frameProbe("chart.now")
             }
             .lineLimit(1)
             .padding(.top, SightSpacing.space0_5)

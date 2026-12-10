@@ -30,30 +30,37 @@ struct DropdownModelTests {
 
     // MARK: The chart's scale
 
-    /// A value, the base of its unit if any, and the top it rounds up to.
-    struct Rounding: Sendable {
-        let value: Double
-        let base: Double?
+    /// A peak in a unit, and the top of the chart that draws it.
+    struct Ceiling: Sendable {
+        let peak: Double
+        let unit: VitalUnit
         let top: Double
     }
 
-    /// A share stays 0 to 100 percent (views.md §2); other units round their peak up to 1, 2 or 5 times a power of
-    /// ten in the unit they are written in, never below the rate floor.
+    /// A share stays 0 to 100 percent (views.md §2); another unit's top is the smallest of 1, 1.2, 1.5, 2, 2.5, 3, 4,
+    /// 5, 6 and 8 times a power of ten, in the unit it is written in, that leaves a tenth of the height above the
+    /// peak, and never below the unit's floor.
     @Test(arguments: [
-        Rounding(value: 9.8 * gigabyte, base: 1024, top: 10 * gigabyte),
-        Rounding(value: 10 * gigabyte, base: 1024, top: 10 * gigabyte), // already round
-        Rounding(value: 4_200_000, base: 1000, top: 5_000_000),
-        Rounding(value: 999_000, base: 1000, top: 1_000_000),
-        Rounding(value: 310_000, base: 1000, top: 500_000),
-        Rounding(value: 100_000, base: 1024, top: 102_400), // the floor, in memory's units
-        Rounding(value: 2.41, base: nil, top: 5),
-        Rounding(value: 0.7, base: nil, top: 1),
-        Rounding(value: 0, base: 1000, top: 1),
-        Rounding(value: .nan, base: 1000, top: 1),
+        Ceiling(peak: 9.8 * gigabyte, unit: .memoryBytes, top: 12 * gigabyte), // A7b's axis
+        Ceiling(peak: 10.8 * gigabyte, unit: .memoryBytes, top: 12 * gigabyte), // exactly a tenth above
+        Ceiling(peak: 10.9 * gigabyte, unit: .memoryBytes, top: 15 * gigabyte),
+        Ceiling(peak: 4.4 * gigabyte, unit: .memoryBytes, top: 5 * gigabyte),
+        Ceiling(peak: 4_200_000, unit: .bytesPerSecond, top: 5_000_000),
+        Ceiling(peak: 999_000, unit: .bytesPerSecond, top: 1_200_000),
+        Ceiling(peak: 310_000, unit: .bytesPerSecond, top: 400_000),
+        Ceiling(peak: 2_100_000, unit: .bytes, top: 2_500_000),
+        Ceiling(peak: 5_300_000, unit: .bytes, top: 6_000_000),
+        Ceiling(peak: 7_000_000, unit: .bytes, top: 8_000_000),
+        Ceiling(peak: 50000, unit: .bytesPerSecond, top: 100_000), // the rate floor
+        Ceiling(peak: 0, unit: .memoryBytes, top: 102_400), // the floor, in memory's units
+        Ceiling(peak: .nan, unit: .bytes, top: 100_000),
+        Ceiling(peak: 2.41, unit: .load, top: 3),
+        Ceiling(peak: 9.9, unit: .load, top: 12),
+        Ceiling(peak: 0.7, unit: .load, top: 1),
     ])
-    func `values round up to a round top`(rounding: Rounding) {
-        let top = SparklineScale.roundedUp(rounding.value, base: rounding.base)
-        #expect(abs(top - rounding.top) <= rounding.top * 1e-12, "\(rounding.value) rounds up to \(top)")
+    func `a chart's top leaves room above its peak`(ceiling: Ceiling) {
+        let top = SparklineScale.chartTop(peak: ceiling.peak, unit: ceiling.unit)
+        #expect(abs(top - ceiling.top) <= ceiling.top * 1e-12, "\(ceiling.peak) has a top of \(top)")
     }
 
     @Test func `a chart's scale is fixed for shares and rounded up for sizes`() {
@@ -61,7 +68,7 @@ struct DropdownModelTests {
         #expect(SparklineScale.chart(by: [DropdownSamples.user], in: window) == .fraction)
         let memory = DropdownSamples.memory
         let scale = SparklineScale.chart(by: [memory.app, memory.wired, memory.compressed], in: window)
-        #expect(scale.top == 10 * Self.gigabyte, "the app line peaks at 9.8 GB")
+        #expect(scale.top == 12 * Self.gigabyte, "the app line peaks at 9.8 GB, under A7b's top of 12")
         let idle = VitalMetric(unit: .memoryBytes, availability: .available, series: VitalsFixture.flat(10))
         #expect(SparklineScale.chart(by: [idle], in: VitalsFixture.window).top == 102_400)
     }

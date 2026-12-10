@@ -8,12 +8,13 @@ import Testing
 /// The CPU and memory dropdowns laid out against the numbers of the frames A7a and A7b (`docs/design/handoff`).
 ///
 /// From the frames: the content is 348 wide, as Glance's; the header is 56 with a 1 pt line under it; a section has
-/// 8 above and below and 12 at the sides; the chart is 72 tall beside a 30 pt column of axis labels; a row is 28
-/// with its top line inside it (`.tr`, `box-sizing: border-box`); the per-core bars are 32 with their baseline; the
-/// installed memory bar is 10, with 8 above and below and a line on top. Departures (views.md §6): without the range
-/// switch the chart's title row is 14, not 34; the gaps of 6 under the title and beside the axis are 8 and 4; the
-/// back button, which no frame draws, leads the header 8 in; what a list covers takes a row a line. Sizes the frame
-/// fixes are checked to half a point; sizes text sets, to a point.
+/// 8 above and below and 12 at the sides; the chart is 72 tall beside a 30 pt column of axis labels; under it the
+/// span's start, the legend and "now" are 12 apart, as are the legend's keys (A7a; A7b's 10 is off the scale); a row
+/// is 28 with its top line inside it (`.tr`, `box-sizing: border-box`); the per-core bars are 32 with their baseline;
+/// the installed memory bar is 10, with 8 above and below and a line on top. Departures (views.md §6): without the
+/// range switch the chart's title row is 14, not 34; the gaps of 6 under the title and beside the axis are 8 and 4;
+/// the back button, which no frame draws, leads the header 8 in; what a list covers takes a row a line. Sizes the
+/// frame fixes are checked to half a point; sizes text sets, to a point.
 @MainActor
 struct DropdownGeometryTests {
     /// A dropdown drawn whole, as the previews draw it.
@@ -65,6 +66,27 @@ struct DropdownGeometryTests {
         #expect(rects["topUsers.notInList"] == nil, "memory has no figure for what the list leaves out")
         #expect(FrameCheck.size(of: DropdownPreviewFrame(scheme: .light) { DropdownPreviewContent.memory() })
             == CGSize(width: 348, height: 630))
+    }
+
+    /// Under the chart, the span's start, the legend's room and "now" are 12 apart, the legend centered in its room,
+    /// and the keys 12 apart (A7a's gaps, for A7b too).
+    @Test(arguments: [("cpu", 2), ("memory", 3)])
+    func `the legend's keys and the time axis are 12 apart`(name: String, keys: Int) throws {
+        let rects = name == "cpu" ? rects(DropdownPreviewContent.cpu()) : rects(DropdownPreviewContent.memory())
+        let start = try #require(rects["chart.start"])
+        let legend = try #require(rects["chart.legend"])
+        let legendRoom = try #require(rects["chart.legendRoom"])
+        let now = try #require(rects["chart.now"])
+        let gap = SightSpacing.space3
+        #expect(abs(legendRoom.minX - start.maxX - gap) <= 0.5, "the legend's room starts after the start")
+        #expect(abs(now.minX - legendRoom.maxX - gap) <= 0.5, "now starts after the legend's room")
+        #expect(legend.minX >= legendRoom.minX - 0.5 && legend.maxX <= legendRoom.maxX + 0.5, "the legend fits")
+        let room = (left: legend.minX - start.maxX, right: now.minX - legend.maxX)
+        #expect(abs(room.left - room.right) <= 0.5, "the legend is centered between the start and now: \(room)")
+        for index in 1 ..< keys {
+            let (before, after) = try (#require(rects["chart.key.\(index - 1)"]), #require(rects["chart.key.\(index)"]))
+            #expect(abs(after.minX - before.maxX - gap) <= 0.5, "keys \(index - 1) and \(index)")
+        }
     }
 
     /// A state without a value keeps its value's line, so a region does not move when its state changes. The one

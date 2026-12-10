@@ -104,6 +104,17 @@ struct DropdownFillTests {
         #expect(!afterWired.isEmpty && !afterWired.contains { near($0, over(.viz2, .surface3, scheme)) })
     }
 
+    /// The dots between the load averages are in the numbers' ink, as the frame sets them in one run of text (A7a).
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `the dots between the load averages are in ink`(scheme: ColorScheme) throws {
+        let (rects, pixels) = try drawn(DropdownPreviewContent.cpu(), scheme)
+        // " · " is a space, the dot and a space: the middle third holds the dot and none of the digits beside it.
+        let separator = try #require(rects["loadAndUptime.separator"])
+        let dot = separator.insetBy(dx: separator.width / 3, dy: 0)
+        let inked = mostInked(pixels, in: dot, background: rgba(.surface1, scheme))
+        expectPixel(pixels, column: inked.column, row: inked.row, over(.ink, .surface1, scheme), "the dot")
+    }
+
     /// Before the system first reports a pressure, a quiet fixed text in `ink-2`, never a skeleton.
     @Test(arguments: [ColorScheme.light, .dark])
     func `pressure not reported yet is quiet text in ink-2`(scheme: ColorScheme) throws {
