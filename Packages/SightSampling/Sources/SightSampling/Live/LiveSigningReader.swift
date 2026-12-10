@@ -28,7 +28,15 @@ public struct LiveSigningReader: SigningReader {
 /// The signature call on this Mac, in the words of the seam.
 struct LiveSignatureCalls: SignatureCalls {
     func signature(of pid: Int32) -> Result<SignatureFacts, ReadFailure> {
-        switch AppleAnchorCheck.check(pid: pid) {
+        Self.facts(AppleAnchorCheck.check(pid: pid))
+    }
+
+    /// What the check found, in the words of the seam: a signature checked, or why there is none. A check that did not
+    /// run to an answer is not supported, never a signature.
+    static func facts(_ checked: Result<AppleAnchorCheck.Signature, AppleAnchorCheck.Failure>)
+        -> Result<SignatureFacts, ReadFailure>
+    {
+        switch checked {
         case let .success(signature):
             .success(SignatureFacts(
                 identifier: signature.identifier,

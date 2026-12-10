@@ -78,9 +78,18 @@ struct AppleAnchorCheckTests {
     @Test func `success is anchored, a failed requirement is valid but not anchored, a bad signature is invalid`() {
         #expect(AppleAnchorCheck.validity(status: errSecSuccess) == .success(.anchoredToApple))
         #expect(AppleAnchorCheck.validity(status: errSecCSReqFailed) == .success(.validWithoutAppleAnchor))
-        for status in [errSecCSUnsigned, errSecCSSignatureFailed, errSecCSGuestInvalid, errSecCSStaticCodeChanged] {
+        for status in [errSecCSUnsigned, errSecCSSignatureFailed, errSecCSGuestInvalid] {
             #expect(AppleAnchorCheck.validity(status: status) == .success(.invalid))
         }
+    }
+
+    @Test func `a file on disk that no longer matches the running code was not checked, and is never invalid`() {
+        // The running code was valid, and the file at its path, which the requirement is evaluated on, is another
+        // (an app updated in place while it runs): the anchor could not be checked.
+        let changed = errSecCSStaticCodeChanged
+        #expect(AppleAnchorCheck.validity(status: changed) == .failure(.notChecked(changed)))
+        #expect(!AppleAnchorCheck.invalidSignatureStatuses.contains(changed))
+        #expect(LiveSignatureCalls.facts(.failure(.notChecked(changed))) == .failure(.notSupported))
     }
 
     @Test func `a missing process, a refusal and any other failure are told apart`() {
@@ -95,5 +104,8 @@ struct AppleAnchorCheckTests {
         #expect(LiveSignatureCalls.validity(.anchoredToApple) == .anchoredToApple)
         #expect(LiveSignatureCalls.validity(.validWithoutAppleAnchor) == .validWithoutAppleAnchor)
         #expect(LiveSignatureCalls.validity(.invalid) == .invalid)
+        #expect(LiveSignatureCalls.facts(.failure(.noSuchProcess)) == .failure(.gone))
+        #expect(LiveSignatureCalls.facts(.failure(.notPermitted)) == .failure(.refused))
+        #expect(LiveSignatureCalls.facts(.failure(.notChecked(errSecCSInternalError))) == .failure(.notSupported))
     }
 }
