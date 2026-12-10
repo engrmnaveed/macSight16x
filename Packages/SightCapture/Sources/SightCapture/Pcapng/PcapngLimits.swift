@@ -46,8 +46,9 @@ public enum PcapngLimits {
 
     /// The most memory a reader was measured to need, with margin, in bytes: 8 MiB.
     ///
-    /// On the worst files, the process's peak footprint while reading a file once, in a process of its own, was at
-    /// most 4,718,640 bytes (4.5 MiB) over twenty processes a file. It is above `readerBufferBytes` because the
+    /// On the worst files, the process's peak footprint while reading a file once, in a process of its own, was
+    /// about 4.5 MiB (the highest seen in any run was 4,751,384 bytes). Over a thousand reads in one process it
+    /// rose to about 7.8 MB above its start and then fell again. Both are above `readerBufferBytes` because the
     /// allocator keeps memory a reader has given back for a while before it reuses or returns it. The cost tests
     /// measure it; nothing in the reader enforces it.
     public static let readerMemoryBytes = 8_388_608
