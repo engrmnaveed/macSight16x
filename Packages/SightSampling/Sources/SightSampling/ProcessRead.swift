@@ -28,9 +28,16 @@ import SightCore
 /// after the child's and before the child's second: its key is taken from it. A parent read before its child, or
 /// not listed, has its key read again just before the child's second record.
 ///
-/// The second record gives a start time only for the person's own processes. For another account's process, a pid
-/// handed to a new process between its two records would go unseen; that needs the pid to come round again within
-/// one read, which the kernel's way of handing out pids in turn makes out of reach (**Verify**).
+/// **A stated limit.** The second record gives a start time only where the system gives the long record: for the
+/// person's own processes. It gives none for another account's process, nor for one of the person's whose pid passes
+/// to another account's process between its two records. Without it, a change of owner or parent pid between the two
+/// records is checked on the full record, which has the start time, so such a reuse reads gone. A pid handed to a new
+/// process of the same account with the same parent pid goes unseen: the read gives the old key, alive, and a new
+/// short name as if it ran another program (its path and folder not reported); the next list reads the new key, and
+/// the old process ends there. In a list the span between a process's two records is most of a scan, not one read,
+/// since every first record is read before any second (a review measured a median of 7.7 ms and at most 10.1 ms), and
+/// the kernel hands out pids in turn, so the pid would have to come round, some 99,900 new processes, within it
+/// (**Verify**).
 package struct ProcessRead<Calls: ProcessCalls>: Sendable {
     let calls: Calls
 
@@ -115,11 +122,29 @@ extension ProcessRead {
         let path = decodedPath(of: pid)
         let folder = first.ownerUserID == personUserID ? workingDirectory(of: pid) : .unknown(.notCovered)
         let parentKey = first.parentPID >= 0 && first.parentPID != pid ? parent() : nil
-        let second: ProcessRecheck
+        var second: ProcessRecheck
         switch calls.recheck(of: pid) {
         case let .success(record) where !record.hasExited: second = record
         case .success: return .failure(.gone)
         case let .failure(failure): return .failure(failure)
+        }
+        // Without a start time, a change of owner or parent may be another process on the pid, not an exec: the full
+        // record, which has the start time, tells, and stands as the second record.
+        if second.startMicroseconds == nil,
+           second.ownerUserID != first.ownerUserID || second.parentPID != first.parentPID
+        {
+            switch living(pid) {
+            case let .success(full):
+                second = ProcessRecheck(
+                    startMicroseconds: full.key.startMicroseconds,
+                    parentPID: full.parentPID,
+                    ownerUserID: full.ownerUserID,
+                    name: full.name,
+                    hasExited: full.hasExited
+                )
+            case let .failure(failure):
+                return .failure(failure)
+            }
         }
         if let start = second.startMicroseconds, start != first.key.startMicroseconds {
             return .failure(.gone)

@@ -94,21 +94,86 @@ struct ProcessListReadTests {
         #expect(facts.name == .known(ObservedString("example-daemon-")))
     }
 
-    @Test func `the stated limit: without a start time, a pid handed on unchanged in every other fact goes unseen`(
+    @Test func `the stated limit: without a start time, a pid handed on with the same owner and parent goes unseen`(
     ) throws {
-        // The kernel hands out pids in turn, so this needs the pid to come round within one read (architecture
-        // §16.9, Verify). The test pins the limit as stated, so that a change to it is a decision.
+        // The new process must be of the same other account, with the same parent pid, and the kernel hands out pids
+        // in turn, so this needs the pid to come round between the two records of one scan (architecture §16.9,
+        // Verify). The test pins the limit as stated, so that a change to it is a decision.
         var script = Kernel.script(Self.tool)
         let next = Fixture.key(Self.tool.pid, started: 9)
         script.records[Self.tool.pid] = [
             Kernel.record(Self.tool, owner: Fixture.other),
-            Kernel.record(next, owner: Fixture.other),
+            Kernel.record(next, owner: Fixture.other, name: "example-other"),
         ]
         script.rechecksWithoutStart = [Self.tool.pid]
-        let read = ProcessRead(calls: ScriptedProcessCalls(script), personUserID: Fixture.person)
-        #expect(try read.facts(of: Self.tool.pid).get().key == Self.tool)
+        let calls = ScriptedProcessCalls(script)
+        let facts = try ProcessRead(calls: calls, personUserID: Fixture.person).facts(of: Self.tool.pid).get()
+        // Read as the old process running another program: its path is not reported for this look.
+        #expect(facts.key == Self.tool)
+        #expect(facts.executablePath == .unknown(.notReported))
+        #expect(calls.keyReads[Self.tool.pid] == 1)
         script.rechecksWithoutStart = []
         #expect(ProcessRead(calls: ScriptedProcessCalls(script), personUserID: Fixture.person)
             .facts(of: Self.tool.pid) == .failure(.gone))
+    }
+
+    @Test func `without a start time, a change of owner or parent is checked on the full record: a reuse is gone`() {
+        let next = Fixture.key(Self.tool.pid, started: 9)
+        // Another account's process replaced by one of another owner; the person's replaced by another account's,
+        // whose second record has no start time; another account's replaced by one with another parent.
+        let cases = [
+            [Kernel.record(Self.tool, owner: Fixture.other), Kernel.record(next, owner: 77)],
+            [Kernel.record(Self.tool), Kernel.record(next, owner: Fixture.other)],
+            [
+                Kernel.record(Self.tool, parent: 30, owner: Fixture.other),
+                Kernel.record(next, parent: 31, owner: Fixture.other),
+            ],
+        ]
+        for records in cases {
+            var script = Kernel.script(Self.tool)
+            script.records[Self.tool.pid] = records
+            script.rechecksWithoutStart = [Self.tool.pid]
+            let calls = ScriptedProcessCalls(script)
+            let read = ProcessRead(calls: calls, personUserID: Fixture.person)
+            #expect(read.facts(of: Self.tool.pid) == .failure(.gone))
+            #expect(calls.keyReads[Self.tool.pid] == 2)
+        }
+    }
+
+    @Test func `without a start time, a change of owner or parent the full record confirms is the same process`(
+    ) throws {
+        // An exec into a program that runs as another account, and a parent that exited, its child given to pid 1.
+        var script = Kernel.script(Self.tool)
+        script.rechecksWithoutStart = [Self.tool.pid]
+        script.records[Self.tool.pid] = [Kernel.record(Self.tool), Kernel.record(Self.tool, owner: Fixture.other)]
+        let changed = try ProcessRead(calls: ScriptedProcessCalls(script), personUserID: Fixture.person)
+            .facts(of: Self.tool.pid).get()
+        #expect(changed.key == Self.tool)
+        #expect(changed.ownerUserID == .known(Fixture.other))
+        #expect(changed.executablePath == .unknown(.notReported))
+        script = Kernel.script(Self.tool, parent: Fixture.key(30, started: 2))
+        script.rechecksWithoutStart = [Self.tool.pid]
+        script.records[Self.tool.pid] = [
+            Kernel.record(Self.tool, parent: 30, owner: Fixture.other),
+            Kernel.record(Self.tool, parent: 1, owner: Fixture.other),
+        ]
+        let orphan = try ProcessRead(calls: ScriptedProcessCalls(script), personUserID: Fixture.person)
+            .facts(of: Self.tool.pid).get()
+        #expect(orphan.key == Self.tool)
+        #expect(orphan.parent == .unknown(.notReported))
+        // The full record that fails, or says the process exited, decides as the second record would.
+        script.rechecksWithoutStart = [Self.tool.pid]
+        for (then, expected) in [
+            (Kernel.record(Self.tool, owner: 77, exited: true), ReadFailure.gone),
+            (.failure(.refused), .refused),
+        ] {
+            script.records[Self.tool.pid] = [
+                Kernel.record(Self.tool, owner: Fixture.other),
+                Kernel.record(Self.tool, owner: 77),
+                then,
+            ]
+            #expect(ProcessRead(calls: ScriptedProcessCalls(script), personUserID: Fixture.person)
+                .facts(of: Self.tool.pid) == .failure(expected))
+        }
     }
 }
