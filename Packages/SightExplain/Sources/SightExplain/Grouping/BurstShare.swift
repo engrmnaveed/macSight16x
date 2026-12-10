@@ -7,8 +7,11 @@ import SightNet
 /// What one connection adds to the burst it is in, kept so that it can be taken out again exactly when the connection
 /// changes or moves.
 ///
-/// Its sighting, tool, host and first contact are those of the connection's first record, which say what it was at
-/// first sight (architecture §16.2, "Records"). Its counts are those of its latest record.
+/// Its tool, host and first contact are those of the record that placed it in the burst: its first record (which says
+/// what it was at first sight, architecture §16.2, "Records"), or the record that moved it there, so that its host is
+/// always one of the burst's destination. Its sighting is when it was placed: its first sighting, or the moment of the
+/// record that moved it, which is never called a start (the lead's ruling W2). Its counts are those of its latest
+/// record.
 struct BurstShare: Sendable {
     /// A tool told apart by the bytes of its observed name, never by how the name displays.
     enum Tool: Equatable, Sendable {
@@ -28,11 +31,24 @@ struct BurstShare: Sendable {
     let host: HostName?
     let firstContact: ConnectionActivity.FirstContact
     var bytes: Observed<ByteCounts>
-    var attempted: Observed<UInt64>?
+    /// The facts the connection's records last gave of a hold, which a record with no hold keeps: what the burst's
+    /// held line, and the amount the hold's connections tried to send, are made of.
+    var hold: HoldFacts?
 
     /// The share of a connection's first record.
     init(_ record: ConnectionActivity) {
-        sighting = SightingMark(time: record.firstSeen, isStart: record.firstSeenIsStart, id: record.id)
+        self.init(record, at: SightingMark(time: record.firstSeen, isStart: record.firstSeenIsStart, id: record.id))
+        hold = record.hold
+    }
+
+    /// The share of a connection that a later record moves to another burst, placed at that record's moment.
+    init(moving record: ConnectionActivity, from previous: BurstShare) {
+        self.init(record, at: SightingMark(time: record.latestActivity, isStart: false, id: record.id))
+        hold = record.hold ?? previous.hold
+    }
+
+    private init(_ record: ConnectionActivity, at sighting: SightingMark) {
+        self.sighting = sighting
         switch record.tool {
         case .subjectItself:
             tool = .subjectItself
@@ -44,15 +60,14 @@ struct BurstShare: Sendable {
         host = record.destination.naming.boundHost
         firstContact = record.firstContact
         bytes = record.bytes
-        attempted = record.hold?.attempted
     }
 
-    /// The share with the counts of a later record of the same connection. A record with no hold keeps the amount the
-    /// last hold tried to send.
+    /// The share with the counts of a later record of the same connection. A record with no hold keeps the facts the
+    /// last hold gave.
     mutating func update(_ record: ConnectionActivity) {
         bytes = record.bytes
         if let hold = record.hold {
-            attempted = hold.attempted
+            self.hold = hold
         }
     }
 }

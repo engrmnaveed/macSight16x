@@ -1,32 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightCore
 @testable import SightExplain
 import SightNet
 import SightPolicy
 import Testing
 
-/// A random stream of grouping inputs that keeps the stream contract (architecture §16.2), in calls of one moment
-/// each, made entirely from a seed: identifiers too, so that a seed gives the same stream every time.
+/// A random stream of grouping inputs, in calls of one moment each, made entirely from a seed: identifiers too, so
+/// that a seed gives the same stream every time.
 ///
-/// It has three subjects (two sessions of one actor, and an app), twelve destinations (one service by three hosts and
-/// by none, another service by the same host, two bound hosts, one address by both reasons, its IPv4-mapped form and
+/// It keeps the stream contract (architecture §16.2) but for two things a stream may still do: a watermark behind
+/// moments already delivered (`hasWatermarkBehind`), and connections reported late, up to a little more than M after
+/// they were first seen. It has four subjects (one actor's two sessions, one with two bases; an app; an agent named
+/// by two registry entries, by a signature and by a path), twelve destinations (one service by three hosts and by
+/// none, another service by the same host, two bound hosts, one address by both reasons, its IPv4-mapped form and
 /// another address with a claim, and two ports of this Mac), eight tools (two of them the same text in other bytes),
-/// three holds, small limits so that every limit is reached, connections reported late, lines made stricter, holds
-/// ending and starting again, gaps, watermarks that have not read the connection stream, and gaps of the process
-/// stream.
+/// and two holds for each subject and destination, which is how the policy engine joins connections to a hold
+/// (policy-engine §6). Connections change subject or destination while they hold no hold, are held, held again and
+/// stopped, holds end, gaps start (one at the very start, some long), ends come after the last sighting, and some
+/// watermarks have not read the connection stream. Its limits are small, so that every limit is reached, but one
+/// stream in ten has the standard ones.
 struct GeneratedStream {
     let seed: UInt64
     let configuration: BurstGrouper.Configuration
     let calls: [[BurstGrouper.Input]]
     let gaps: [ObservationGap]
+    let hasWatermarkBehind: Bool
 
     /// An open connection and the facts it keeps between its records.
     struct Live {
         let id: ConnectionID
-        let subject: Int
-        let destination: Destination
+        var subject: Int
+        var destination: Destination
         let tool: ConnectionActivity.Tool
         let firstSeen: Double
         let isStart: Bool
@@ -41,53 +48,101 @@ struct GeneratedStream {
     init(seed: UInt64) throws {
         var random = SplitMix(seed: seed)
         self.seed = seed
-        configuration = BurstGrouper.Configuration(
-            quiet: .seconds([2, 5, 10, 20].randomElement(using: &random) ?? 5),
-            span: .seconds([10, 30, 60, 120].randomElement(using: &random) ?? 30),
-            openBurstsPerSubjectAndClass: Int.random(in: 1 ... 4, using: &random),
-            openBursts: Int.random(in: 2 ... 8, using: &random),
-            tools: Int.random(in: 1 ... 3, using: &random),
-            hosts: Int.random(in: 1 ... 3, using: &random),
-            talkingAllowance: .seconds([0, 1, 3].randomElement(using: &random) ?? 1)
-        )
-        var maker = try Maker(random: random)
+        let span = [10, 30, 60, 120].randomElement(using: &random) ?? 30
+        configuration = if Int.random(in: 0 ..< 10, using: &random) == 0 {
+            .standard
+        } else {
+            BurstGrouper.Configuration(
+                quiet: .seconds([2, 5, 10, 20].randomElement(using: &random) ?? 5),
+                span: .seconds(span),
+                openBurstsPerSubjectAndClass: Int.random(in: 1 ... 4, using: &random),
+                openBursts: Int.random(in: 2 ... 8, using: &random),
+                tools: Int.random(in: 1 ... 3, using: &random),
+                hosts: Int.random(in: 1 ... 3, using: &random),
+                talkingAllowance: .seconds([0, 1, 3].randomElement(using: &random) ?? 1)
+            )
+        }
+        var maker = try Maker(random: random, span: Int(configuration.span.components.seconds))
         calls = try maker.calls(moments: Int.random(in: 20 ... 60, using: &maker.random))
         gaps = maker.gaps
+        hasWatermarkBehind = Self.hasWatermarkBehind(calls)
+    }
+
+    /// Whether a call has a watermark that reads the connection stream to before a moment an earlier call delivered.
+    static func hasWatermarkBehind(_ calls: [[BurstGrouper.Input]]) -> Bool {
+        var delivered: Date?
+        for call in calls {
+            for input in call {
+                if case .watermark = input, let moment = input.moment, let delivered, moment < delivered {
+                    return true
+                }
+            }
+            for moment in call.compactMap(\.moment) {
+                delivered = max(delivered ?? moment, moment)
+            }
+        }
+        return false
     }
 }
 
 extension GeneratedStream {
+    /// A subject and a destination, by the keys that a hold is bound to.
+    struct Pair: Hashable {
+        let subject: Int
+        let destination: BurstKey.Destination
+    }
+
     /// What the stream is made of, and the stream as it is made.
     struct Maker {
         var random: SplitMix
+        let span: Int
         let subjects: [[Subject]]
         let destinations: [Destination]
         let tools: [ConnectionActivity.Tool]
-        let holds: [HoldID]
+        var holds: [Pair: [HoldID]] = [:]
         var live: [Live] = []
         var gaps: [ObservationGap] = []
         var time = 0.0
+        var watermark: Double?
+        /// Whether this stream's watermarks may come behind: one stream in three.
+        let behind: Bool
+        /// The subject and destination of the latest new connection, which some late connections take.
+        var latest: (subject: Int, destination: Destination)?
 
-        init(random seeded: SplitMix) throws {
+        init(random seeded: SplitMix, span: Int) throws {
             var random = seeded
+            behind = Int.random(in: 0 ..< 3, using: &random) == 0
             let actor = ActorID(rawValue: Self.uuid(&random))
             let app = ActorID(rawValue: Self.uuid(&random))
-            let first = SessionID(rawValue: Self.uuid(&random))
-            let second = SessionID(rawValue: Self.uuid(&random))
-            holds = (0 ..< 3).map { _ in HoldID(rawValue: Self.uuid(&random)) }
+            let agent = ActorID(rawValue: Self.uuid(&random))
+            let sessions = (0 ..< 3).map { _ in SessionID(rawValue: Self.uuid(&random)) }
             self.random = random
-            func bot(_ session: SessionID, running: Observed<Bool>) throws -> Subject {
+            self.span = span
+            func bot(
+                _ session: SessionID,
+                _ running: Observed<Bool>,
+                _ strength: AttributionStrength
+            ) throws -> Subject {
                 try Subject(
                     id: actor,
                     session: session,
                     kind: .bot,
                     name: .observed(ObservedString("bot-a")),
-                    basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: running)
+                    basis: Subject.Basis(strength: strength, rule: nil, sessionRootRunning: running)
+                )
+            }
+            func registered(_ name: String, _ rule: MatchRule, _ running: Observed<Bool>) throws -> Subject {
+                try Subject(
+                    id: agent,
+                    session: sessions[2],
+                    kind: .agent,
+                    name: .registered(BundledRegistry.entry(named: name)),
+                    basis: Subject.Basis(strength: .observed, rule: rule, sessionRootRunning: running)
                 )
             }
             subjects = try [
-                [bot(first, running: .known(true)), bot(first, running: .known(false))],
-                [bot(second, running: .unknown(.notReported))],
+                [bot(sessions[0], .known(true), .observed), bot(sessions[0], .known(false), .remembered)],
+                [bot(sessions[1], .unknown(.notReported), .observed)],
                 [Subject(
                     id: app,
                     session: nil,
@@ -95,6 +150,10 @@ extension GeneratedStream {
                     name: .observed(ObservedString("app-a")),
                     basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil)
                 )],
+                [
+                    registered("Claude Code", .codeSignature, .known(true)),
+                    registered("Cursor", .executablePath, .unknown(.notCovered)),
+                ],
             ]
             destinations = try Self.destinations()
             tools = [.subjectItself, .notKnown(.notCovered), .notKnown(.notReported)]
@@ -158,20 +217,19 @@ extension GeneratedStream {
 
         mutating func calls(moments: Int) throws -> [[BurstGrouper.Input]] {
             var calls: [[BurstGrouper.Input]] = []
+            if chance(8, &random) {
+                try calls.append([gap(from: time - 3, to: time)])
+            }
             for _ in 0 ..< moments {
                 var call = try updates()
                 for _ in 0 ..< Int.random(in: 0 ... 3, using: &random) {
                     try call.append(.connection(newConnection()))
                 }
                 if chance(6, &random) {
-                    let gap = try #require(ObservationGap(
-                        from: Clock.at(time),
-                        to: Clock.at(time + Double(Int.random(in: 0 ... 20, using: &random))),
-                        reason: GapReason.allCases.randomElement(using: &random) ?? .fellBehind
-                    ))
-                    gaps.append(gap)
-                    call.append(.gap(StreamGap(stream: .connections, gap: gap)))
-                    time = gap.to.timeIntervalSince(Clock.start)
+                    let length = chance(25, &random) ? Int.random(in: 0 ... 3 * span, using: &random) : 20
+                    let end = time + Double(Int.random(in: 0 ... length, using: &random))
+                    try call.append(gap(from: time, to: end))
+                    time = gaps.last?.to.timeIntervalSince(Clock.start) ?? time
                 }
                 if chance(5, &random), let gap = ObservationGap(
                     from: Clock.at(max(0, time - 30)), to: Clock.at(time), reason: .notRunning
@@ -179,17 +237,37 @@ extension GeneratedStream {
                     call.append(.gap(StreamGap(stream: .processes, gap: gap)))
                 }
                 if chance(50, &random) {
-                    let read: Observed<Date> = chance(10, &random) ? .unknown(.notReported) : .known(Clock.at(time))
-                    call.append(.watermark(Watermark(
-                        connections: read,
-                        processes: .known(Clock.at(time)),
-                        now: Clock.at(time)
-                    )))
+                    call.append(watermarkInput())
                 }
                 calls.append(call)
                 time += [0.5, 1, 2, 3, 5, 8, 13, 30].randomElement(using: &random) ?? 1
             }
             return calls
+        }
+
+        mutating func gap(from: Double, to: Double) throws -> BurstGrouper.Input {
+            let gap = try #require(ObservationGap(
+                from: Clock.at(from),
+                to: Clock.at(to),
+                reason: GapReason.allCases.randomElement(using: &random) ?? .fellBehind
+            ))
+            gaps.append(gap)
+            return .gap(StreamGap(stream: .connections, gap: gap))
+        }
+
+        /// A watermark at the time now, or in one stream in three, one in ten behind the last one, or now and then one
+        /// that has not read the connection stream.
+        mutating func watermarkInput() -> BurstGrouper.Input {
+            let read: Observed<Date>
+            if chance(10, &random) {
+                read = .unknown(.notReported)
+            } else if behind, let last = watermark, chance(10, &random) {
+                read = .known(Clock.at(last - Double(Int.random(in: 0 ... 30, using: &random))))
+            } else {
+                watermark = time
+                read = .known(Clock.at(time))
+            }
+            return .watermark(Watermark(connections: read, processes: .known(Clock.at(time)), now: Clock.at(time)))
         }
     }
 }

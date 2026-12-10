@@ -45,7 +45,8 @@ struct SampleDayBurstsTests {
             #expect(bursts[0].line == .held(Burst.Hold(
                 id: day.hold,
                 outcome: .keptStoppedByYou,
-                attempted: .known(1_200_000)
+                attempted: .known(1_200_000),
+                gapInside: false
             )))
             #expect(bursts[0].isClosed)
             #expect(bursts[0].firstContact.forMac == .known(true))
@@ -99,7 +100,12 @@ struct SampleDayBurstsTests {
         let minutes = bursts.map { Self.minute($0.firstSighting.time) }
         #expect(minutes == ["03:10", "03:10", "09:14", "09:26", "09:31", "09:40"])
         let held = try #require(bursts.first { Self.minute($0.firstSighting.time) == "09:40" })
-        #expect(held.line == .held(Burst.Hold(id: day.hold, outcome: .waiting, attempted: .known(1_200_000))))
+        #expect(held.line == .held(Burst.Hold(
+            id: day.hold,
+            outcome: .waiting,
+            attempted: .known(1_200_000),
+            gapInside: false
+        )))
         #expect(held.isTalking(at: SampleTime.watermark(SampleTime.at(9, 40, 20))))
         #expect(!held.isClosed)
     }

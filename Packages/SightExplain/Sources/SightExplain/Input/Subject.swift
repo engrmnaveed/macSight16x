@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 
 /// Who did something: an actor, the session it was in if it has one, what it is called and how far to trust that.
@@ -39,6 +40,34 @@ public struct Subject: Sendable, Equatable {
         guard name.isRegistered == (basis.rule != nil) else { throw .ruleDoesNotMatchName }
         guard session == nil || kind == .agent || kind == .bot else { throw .sessionNotForKind }
         guard (session != nil) == (basis.sessionRootRunning != nil) else { throw .sessionAndRootStateDisagree }
+        self.id = id
+        self.session = session
+        self.kind = kind
+        self.name = name
+        self.basis = basis
+    }
+}
+
+extension Subject {
+    /// The same subject with the strength and the root fact of its basis replaced, for a burst that carries the
+    /// weakest its records gave (`BurstSubject`). Neither takes part in what `init` checks except that a root fact is
+    /// there exactly when a session is, which this keeps: a subject with no session keeps none.
+    func with(strength: AttributionStrength, sessionRootRunning: Observed<Bool>?) -> Subject {
+        Subject(
+            id: id,
+            session: session,
+            kind: kind,
+            name: name,
+            fitting: Basis(
+                strength: strength,
+                rule: basis.rule,
+                sessionRootRunning: session == nil ? nil : sessionRootRunning ?? basis.sessionRootRunning
+            )
+        )
+    }
+
+    /// A subject made from the parts of one `init` accepted.
+    private init(id: ActorID, session: SessionID?, kind: Kind, name: Name, fitting basis: Basis) {
         self.id = id
         self.session = session
         self.kind = kind

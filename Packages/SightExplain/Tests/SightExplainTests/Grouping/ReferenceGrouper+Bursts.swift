@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightCore
 @testable import SightExplain
 import SightNet
@@ -18,31 +19,31 @@ extension ReferenceGrouper {
     }
 
     func burst(_ item: Item) -> Burst {
-        let firsts = item.members.compactMap { firstRecords[$0] }
-        let earliest = firstSighting(item)
-        let newest = newestSighting(item)
+        let placing = item.members.compactMap { item.placed[$0]?.record }
+        let earliest = earliest(item)
+        let newest = newest(item)
         return Burst(
             id: BurstID(serial: item.serial),
-            subject: item.subject,
+            subject: subject(item),
             destination: item.destination,
             line: line(item),
             connections: item.members.count,
             untracked: 0,
             bytes: bytes(item),
             firstSighting: Burst.Sighting(
-                time: earliest?.firstSeen ?? item.activity,
-                isStart: earliest?.firstSeenIsStart ?? false
+                time: earliest?.time ?? item.activity,
+                isStart: earliest?.isStart ?? false
             ),
             newestSighting: Burst.Sighting(
-                time: newest?.firstSeen ?? item.activity,
-                isStart: newest?.firstSeenIsStart ?? false
+                time: newest?.time ?? item.activity,
+                isStart: newest?.isStart ?? false
             ),
             lastActivity: item.activity,
             openConnections: openMembers(item).count,
             talking: talking(item),
             firstContact: Burst.FirstContacts(
-                forActor: Self.anyYes(firsts.map(\.firstContact.forActor)),
-                forMac: Self.anyYes(firsts.map(\.firstContact.forMac))
+                forActor: Self.anyYes(placing.map(\.firstContact.forActor)),
+                forMac: Self.anyYes(placing.map(\.firstContact.forMac))
             ),
             tools: tools(item),
             hosts: hosts(item),
@@ -50,8 +51,28 @@ extension ReferenceGrouper {
         )
     }
 
+    /// The key's actor and session, named as the first record with the weakest rule named it, with the lowest strength
+    /// and the weakest root fact of every record that came into the burst.
+    func subject(_ item: Item) -> Subject {
+        func rule(_ subject: Subject) -> Int {
+            subject.basis.rule.map { MatchRule.allCases.count - (MatchRule.allCases.firstIndex(of: $0) ?? 0) } ?? 0
+        }
+        func root(_ running: Observed<Bool>) -> Int {
+            [.known(false), .unknown(.notCovered), .unknown(.notReported), .known(true)].firstIndex(of: running) ?? 0
+        }
+        let subjects = item.subjects
+        guard let weakestRule = subjects.map(rule).min(),
+              let named = subjects.first(where: { rule($0) == weakestRule }),
+              let strength = subjects.map(\.basis.strength).min()
+        else {
+            preconditionFailure("a burst with no record")
+        }
+        let roots = subjects.compactMap(\.basis.sessionRootRunning)
+        return named.with(strength: strength, sessionRootRunning: roots.min { root($0) < root($1) })
+    }
+
     func line(_ item: Item) -> Burst.Line {
-        guard let hold = item.hold else {
+        guard item.isHeld, let hold = item.hold else {
             return Self.kind(item.line) == "stopped" ? .stopped(reason: item.stopReason) : .flowing
         }
         let amounts = item.members.map { lastHolds[$0]?.attempted }
@@ -70,7 +91,7 @@ extension ReferenceGrouper {
             }
             attempted = .known(UInt64(clamping: total))
         }
-        return .held(Burst.Hold(id: hold.id, outcome: hold.outcome, attempted: attempted))
+        return .held(Burst.Hold(id: hold.id, outcome: hold.outcome, attempted: attempted, gapInside: item.gapInside))
     }
 
     func bytes(_ item: Item) -> Observed<ByteCounts> {
@@ -102,6 +123,8 @@ extension ReferenceGrouper {
         return latest.map { .through($0) }
     }
 
+    /// The tools of the records that placed connections, the first few to come named, those of the connections in it
+    /// now counted.
     func tools(_ item: Item) -> Burst.Tools {
         func key(_ tool: ConnectionActivity.Tool) -> [UInt8]? {
             if case let .named(name) = tool {
@@ -111,13 +134,13 @@ extension ReferenceGrouper {
             }
         }
         var kept: [([UInt8], ObservedString)] = []
-        for id in item.everJoined {
-            guard let tool = firstRecords[id]?.tool, case let .named(name) = tool, let key = key(tool) else { continue }
+        for joining in item.joinings {
+            guard case let .named(name) = joining.record.tool, let key = key(joining.record.tool) else { continue }
             if !kept.contains(where: { $0.0 == key }), kept.count < configuration.tools {
                 kept.append((key, name))
             }
         }
-        let tools = item.members.compactMap { firstRecords[$0]?.tool }
+        let tools = item.members.compactMap { item.placed[$0]?.record.tool }
         let keys = tools.compactMap(key)
         return Burst.Tools(
             named: kept.filter { entry in keys.contains(entry.0) }.map(\.1),
@@ -135,13 +158,13 @@ extension ReferenceGrouper {
 
     func hosts(_ item: Item) -> Burst.Hosts {
         var kept: [HostName] = []
-        for id in item.everJoined {
-            guard let host = firstRecords[id]?.destination.naming.boundHost else { continue }
+        for joining in item.joinings {
+            guard let host = joining.record.destination.naming.boundHost else { continue }
             if !kept.contains(host), kept.count < configuration.hosts {
                 kept.append(host)
             }
         }
-        let hosts = item.members.map { firstRecords[$0]?.destination.naming.boundHost }
+        let hosts = item.members.map { item.placed[$0]?.record.destination.naming.boundHost }
         return Burst.Hosts(
             named: kept.filter { hosts.contains($0) },
             leftOut: hosts.count { host in host.map { !kept.contains($0) } ?? false },

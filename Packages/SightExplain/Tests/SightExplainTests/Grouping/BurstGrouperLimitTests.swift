@@ -117,7 +117,8 @@ struct BurstGrouperLimitTests {
         #expect(bursts.contains { $0.line == .held(Burst.Hold(
             id: hold.id,
             outcome: .waiting,
-            attempted: .known(1_200_000)
+            attempted: .known(1_200_000),
+            gapInside: false
         )) })
         #expect(bursts.contains { $0.line == .stopped(reason: .never) })
         #expect(bursts.contains { $0.firstContact.forActor == .known(true) })
@@ -174,6 +175,32 @@ struct BurstGrouperLimitTests {
         #expect(burst.connections == BurstGrouper.openConnectionLimit + 1)
         #expect(burst.untracked == 1)
         #expect(burst.openConnections == BurstGrouper.openConnectionLimit)
+        #expect(burst.bytes == .unknown(.notReported))
+    }
+
+    @Test func `the later record of a connection not followed counts it twice, so the burst never has an amount`(
+    ) throws {
+        let app = try Subjects.observed("app-a")
+        let code = try Places.service("code-host", host: "api.code.example")
+        let ids = (0 ... BurstGrouper.openConnectionLimit).map { _ in ConnectionID() }
+        func record(_ index: Int, ended: Bool) throws -> BurstGrouper.Input {
+            let start = Double(index) / 1000
+            return try .connection(Flow.record(
+                ids[index],
+                subject: app,
+                destination: code,
+                firstSeen: start,
+                end: ended ? 10 + start : nil
+            ))
+        }
+        var grouper = BurstGrouper()
+        try grouper.apply(ids.indices.map { try record($0, ended: false) })
+        try grouper.apply(ids.indices.map { try record($0, ended: true) })
+        let burst = try #require(grouper.bursts.first)
+        // Every connection has ended, and each was counted with known bytes, but one of them twice.
+        #expect(burst.openConnections == 0)
+        #expect(burst.untracked == 1)
+        #expect(burst.connections == BurstGrouper.openConnectionLimit + 2)
         #expect(burst.bytes == .unknown(.notReported))
     }
 }

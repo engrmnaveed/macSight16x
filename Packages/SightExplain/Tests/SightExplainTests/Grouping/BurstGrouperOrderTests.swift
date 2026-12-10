@@ -90,12 +90,68 @@ struct BurstGrouperOrderTests {
         let app = try Subjects.observed("app-a")
         let code = try Places.host("h0.code.example")
         var grouper = BurstGrouper()
-        let sealed = try grouper.apply([Flow.ended(app, code, from: 0, to: 1), Marks.watermark(61)])
+        let sealed = try grouper.apply([Flow.ended(app, code, from: 0, to: 1), Marks.watermark(61.5)])
         #expect(sealed.map(\.seal?.reason) == [.quiet])
         let late = try grouper.apply([Flow.ended(app, code, from: 30, to: 31)])
         #expect(late.isEmpty)
         #expect(grouper.bursts.map(\.connections) == [1])
         #expect(grouper.bursts.first?.id == BurstID(serial: 2))
+    }
+
+    @Test func `a late connection that would spread a burst over M or more has a burst of its own, sealed`() throws {
+        let app = try Subjects.observed("app-a")
+        let code = try Places.host("h0.code.example")
+        let late = ConnectionID()
+        var grouper = BurstGrouper()
+        try grouper.apply([
+            .connection(Flow.record(subject: app, destination: code, firstSeen: 100)),
+            Flow.ended(app, code, from: 690, to: 690),
+        ])
+        try grouper.apply([
+            .connection(Flow.record(late, subject: app, destination: code, firstSeen: 50, lastSeen: 691)),
+            Marks.watermark(692),
+        ])
+        let bursts = grouper.bursts
+        #expect(bursts.map(\.connections) == [2, 1], "\(outline(bursts))")
+        #expect(bursts.first?.seal == nil)
+        #expect(bursts.first?.firstSighting.time == Clock.at(100))
+        #expect(bursts.last?.firstSighting.time == Clock.at(50))
+        #expect(bursts.last?.seal == Burst.Seal(reason: .span, time: Clock.at(650)))
+        // One that keeps every member within M of it joins, and the burst is first seen when it was.
+        try grouper.apply([Flow.ended(app, code, from: 91, to: 693)])
+        #expect(grouper.bursts.map(\.connections) == [3, 1])
+        #expect(grouper.bursts.first?.firstSighting.time == Clock.at(91))
+    }
+
+    @Test func `a connection first seen exactly Q after the last activity joins, in calls as in a batch`() throws {
+        let app = try Subjects.observed("app-a")
+        let code = try Places.host("h0.code.example")
+        let inputs = try [
+            Flow.ended(app, code, from: 0, to: 0),
+            .connection(Flow.record(subject: app, destination: code, firstSeen: 60, end: 61)),
+            Marks.watermark(60),
+        ]
+        var grouper = BurstGrouper()
+        let calls = inputs.flatMap { grouper.apply([$0]) } + grouper.bursts
+        let batch = BurstGrouper.group(inputs)
+        #expect(batch.map(\.connections) == [2], "\(outline(batch))")
+        #expect(calls.sorted { $0.id < $1.id } == batch)
+    }
+
+    @Test func `a watermark behind time already reached changes nothing`() throws {
+        let app = try Subjects.observed("app-a")
+        let code = try Places.host("h0.code.example")
+        let other = try Places.host("h1.code.example")
+        var grouper = BurstGrouper()
+        try grouper.apply([
+            Flow.ended(app, code, from: 0, to: 0),
+            .connection(Flow.record(subject: app, destination: other, firstSeen: 10, lastSeen: 100)),
+        ])
+        #expect(grouper.apply([Marks.watermark(70)]).isEmpty)
+        #expect(grouper.bursts.map(\.seal) == [nil, nil])
+        // Time reaches the quiet's end only with the stream: a connection first seen before it still joins.
+        try grouper.apply([Flow.ended(app, code, from: 50, to: 101)])
+        #expect(grouper.bursts.map(\.connections) == [2, 1])
     }
 
     @Test func `records of one connection go by their moments, an end last, and otherwise as they came`() throws {

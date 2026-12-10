@@ -11,12 +11,15 @@ public extension BurstGrouper {
         case connection(ConnectionActivity)
 
         /// A stretch in which a stream could not observe. A gap of the connection stream seals every open burst at
-        /// its start. A gap of the process stream changes no burst: connections were still observed through it, and
-        /// who made them is the adapter's to say (M2-07).
+        /// its start, but a held line. A gap of the process stream seals nothing, and is accepted so (the lead's
+        /// ruling W7): connections were still observed through it, so no burst would state that one was or was not
+        /// made, and who made them is the adapter's to say (M2-07), marking in the subject's basis an attribution made
+        /// without process coverage, which a burst carries at its weakest.
         case gap(StreamGap)
 
         /// How far the streams have been read. Only the connection stream's moment counts: a burst is sealed for
-        /// being quiet, or for its span, only once that stream has been read past the time it would be sealed.
+        /// being quiet, or for its span, only once that stream has been read past the time it would be sealed. A
+        /// watermark that reads it to before a moment already applied changes nothing.
         case watermark(Watermark)
     }
 }
