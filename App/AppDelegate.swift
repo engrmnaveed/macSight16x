@@ -53,8 +53,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
         let glance = GlanceController(wiring: wiring, presenter: presenter, board: board, statusItem: controller)
-        // The main window is made when it first opens, from Glance's footer or the item's menu.
-        let mainWindow = MainWindowController(isDemo: wiring.isDemo)
+        // The main window is made when it first opens, from Glance's footer or the item's menu. Its System section is
+        // fed from the same provider, the history the store publishes and the per-process sampler, and claims on the
+        // same board.
+        let mainWindow = MainWindowController(isDemo: wiring.isDemo) { [wiring, board] range in
+            SystemFeed(
+                provider: wiring.provider,
+                now: wiring.now,
+                sources: { await wiring.sources() },
+                history: wiring.history,
+                processes: wiring.processes,
+                board: board,
+                range: range
+            )
+        }
         glance.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow

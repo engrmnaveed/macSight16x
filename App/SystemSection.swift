@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import Observation
+import SightPresentation
+import SightUI
+import SwiftUI
+
+/// Runs the System section of the main window (docs/engineering/views.md §10): makes its feed with the window,
+/// tells it which page can be seen and which range the toolbar shows, and lets it go when the window closes.
+///
+/// A page can be seen while the window is open, on screen (its occlusion state: not covered, not on another Space),
+/// not minimized, the app not hidden, and System selected (`SystemPresence`). AppKit reports each of those; the
+/// window's state reports the section, the page and the range. The displays sleeping and the session switched out are
+/// the attention board's to judge. It lives as long as the app, so its observers of the app are never removed.
+@MainActor
+final class SystemSectionController {
+    private let state: MainWindowState
+    private let makeFeed: @MainActor (SystemRange) -> SystemFeed
+    private var presence = SystemPresence()
+    private var windowObservers: [any NSObjectProtocol] = []
+    private var appObservers: [any NSObjectProtocol] = []
+
+    /// The feed while the window exists, or `nil` while it is closed.
+    private(set) var feed: SystemFeed?
+
+    /// Makes the controller for a window's state, with the way to make a feed at a range.
+    init(state: MainWindowState, makeFeed: @escaping @MainActor (SystemRange) -> SystemFeed) {
+        self.state = state
+        self.makeFeed = makeFeed
+        observeApp(NSApplication.didHideNotification) { $0.appIsHidden = true }
+        observeApp(NSApplication.didUnhideNotification) { $0.appIsHidden = false }
+        observeState()
+    }
+
+    /// A feed for a window being made, at the toolbar's range.
+    func feedForNewWindow() -> SystemFeed {
+        let feed = makeFeed(state.systemRange)
+        self.feed = feed
+        return feed
+    }
+
+    /// The window was shown or brought to the front: it is open and taken to be on screen until its occlusion state
+    /// says otherwise, which AppKit reports once the window server has placed it.
+    func windowShown(_ window: NSWindow) {
+        if !presence.windowIsOpen {
+            windowObservers.append(NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification,
+                object: window,
+                queue: .main
+            ) { [weak self, weak window] _ in
+                // Delivered on the main queue, as asked.
+                MainActor.assumeIsolated {
+                    guard let self, let window else { return }
+                    self.presence.windowIsOnScreen = window.occlusionState.contains(.visible)
+                    self.update()
+                }
+            })
+        }
+        presence.windowIsOpen = true
+        presence.windowIsOnScreen = true
+        presence.windowIsMinimized = false
+        update()
+    }
+
+    /// The window was minimized to the Dock, or brought back.
+    func windowMinimized(_ isMinimized: Bool) {
+        presence.windowIsMinimized = isMinimized
+        update()
+    }
+
+    /// The window is closing: the feed stops, withdraws its claim and is let go, so nothing of it is kept while the
+    /// window is closed (NFR-2).
+    func windowClosing() {
+        for observer in windowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        windowObservers = []
+        presence.windowIsOpen = false
+        feed?.close()
+        feed = nil
+    }
+
+    /// Tells the feed the range and the page that can be seen now.
+    private func update() {
+        presence.section = state.section
+        presence.route = state.systemRoute
+        feed?.setRange(state.systemRange)
+        feed?.setPage(presence.page)
+    }
+
+    /// Follows the section, the page and the range, for as long as the app runs.
+    private func observeState() {
+        withObservationTracking {
+            _ = state.section
+            _ = state.systemRoute
+            _ = state.systemRange
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.update()
+                self?.observeState()
+            }
+        }
+    }
+
+    private func observeApp(_ name: Notification.Name, _ change: @escaping @MainActor (inout SystemPresence) -> Void) {
+        let center = NotificationCenter.default
+        appObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            // Delivered on the main queue, as asked.
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                change(&self.presence)
+                self.update()
+            }
+        })
+    }
+}
+
+/// The System section's content: the overview from the feed once it has one, which takes a moment after the window
+/// opens; until then the empty content area. The CPU detail (B17) and its entry from the CPU panel come with their own
+/// pull requests, so the CPU panel is not a button yet.
+struct SystemSection: View {
+    let feed: SystemFeed
+
+    var body: some View {
+        if let overview = feed.overview {
+            SystemOverviewView(overview, onRefresh: { [feed] in feed.refresh() })
+        } else {
+            SectionPlaceholder()
+        }
+    }
+}
