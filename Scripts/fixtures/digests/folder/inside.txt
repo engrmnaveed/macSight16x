@@ -1,0 +1,1 @@
+Example data inside a folder, for the digest check.
