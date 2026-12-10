@@ -22,9 +22,8 @@ public struct SessionChain: Sendable, Codable, Hashable {
     public var leftOut: Int
 
     /// Whether nothing lies outside the outermost listed session. False when the sessions further out are not
-    /// known: the walk stopped before `launchd`, or what was remembered of them was dropped. Also false when a
-    /// root came back to an agent it ran before and the chain that session was first given cannot be named
-    /// whole again.
+    /// known: the walk stopped before `launchd`, or what was remembered of them was dropped, including the chain
+    /// a session was first given when its root comes back to it.
     public var isComplete: Bool
 
     /// Makes a chain.
@@ -46,11 +45,10 @@ extension SessionChain {
     /// When the root process was in `outer` and replaced its program with another agent's, `outer` is the session
     /// it replaced, and it stays in the chain: a process never leaves a session by replacing its program. A
     /// session is never inside itself. If `root` is already in the chain, its process has come back to an agent
-    /// it ran before: it is that session again, and keeps only what lies outside it there. Everything after it
-    /// in the chain is a session the same process ran later, since a session's chain lists only sessions whose
-    /// roots started no later than its own. When sessions were left out between the outermost and `root`, some
-    /// may have been in the chain `root` was first given and cannot be named again, so the chain says it may be
-    /// incomplete.
+    /// it ran before and the memory no longer holds the chain that session was first given (it let it go): the
+    /// chain keeps what lies outside the session there and says it may be incomplete, since the limit may have
+    /// left out some of what it was first given. Everything after the session in the chain is a session the same
+    /// process ran later, since a session's chain lists only sessions whose roots started no later than its own.
     static func startedInside(
         _ outer: SessionRoot,
         chain outerChain: SessionChain,
@@ -60,12 +58,7 @@ extension SessionChain {
         sessions.append(outer)
         if let again = sessions.firstIndex(of: root) {
             sessions.removeSubrange(again...)
-            guard again > 0 else {
-                // The sessions left out lie just inside the outermost, so they go with it when it is the one cut.
-                return SessionChain(sessions: sessions, leftOut: 0, isComplete: outerChain.isComplete)
-            }
-            let leftOut = outerChain.leftOut
-            return SessionChain(sessions: sessions, leftOut: leftOut, isComplete: outerChain.isComplete && leftOut == 0)
+            return SessionChain(sessions: sessions, leftOut: outerChain.leftOut, isComplete: false)
         }
         var leftOut = outerChain.leftOut
         let excess = sessions.count - limit
