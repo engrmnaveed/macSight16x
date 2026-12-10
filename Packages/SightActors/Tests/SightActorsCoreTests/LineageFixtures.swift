@@ -166,8 +166,9 @@ struct FixtureRecognizer: SessionRootRecognizer {
     static let assistant = AgentKey(rawValue: "example-assistant")
     static let pathAgent = AgentKey(rawValue: "example-path-agent")
 
-    /// Where the agent recognized by its path alone lives: a folder the person can write to.
-    static let pathAgentPath = "/Users/Shared/example/bin/example-path-agent"
+    /// Where the agent recognized by its path alone lives. Whatever can write a file to that folder is recognized as
+    /// this agent: that is what a path rule is worth.
+    static let pathAgentPath = "/opt/example/tools/example-path-agent"
 
     private static let known: [String: AgentKey] = [
         "EXAMPLETM1 com.example.agent": exampleAgent,

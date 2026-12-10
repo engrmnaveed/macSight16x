@@ -23,7 +23,7 @@ struct RandomRegistry {
 
     static let teams = ["EXAMPLETM1", "EXAMPLETM2", "EXAMPLETK1"]
     static let identifiers = ["com.example.agent", "com.example.Kit", "com.example.worker"]
-    static let folders = ["/opt/example/bin", "/opt/Example/bin", "/Users/Shared/example/bin"]
+    static let folders = ["/opt/example/bin", "/opt/Example/bin", "/opt/example/tools"]
     static let names = ["example-agent", "Kit", "Example Agent"]
 
     let seed: UInt64

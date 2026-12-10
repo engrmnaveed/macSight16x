@@ -88,6 +88,24 @@ enum RegistryText {
         }
     }
 
+    /// The first components of the folders a path rule may not name, in lower case: temporary and variable data
+    /// (`/tmp`, `/var`, and `/private`, where they and `/etc` really live), `/etc` and `/dev`, `/cores`, mounted
+    /// disks (`/Volumes`) and every person's folder (`/Users`: schema 1 has no rule relative to a home folder, so a
+    /// path there could only name one account, in a public file, or the folder shared by all).
+    private static let sharedTops: Set<[UInt8]> = Set(
+        ["tmp", "var", "private", "etc", "dev", "cores", "volumes", "users"].map { Array($0.utf8) }
+    )
+
+    /// Whether an absolute folder is under one that every account or any mounted disk can write to, that holds
+    /// system data, or that belongs to a person (`sharedTops`). Letter case is ignored, as for `isSystemFolder`.
+    ///
+    /// This is a list, not a test of who can write where: Sight cannot tell from a registry file who may write to
+    /// any other folder, so a path rule is a weaker kind of rule whatever its folder (actors-and-agents §3).
+    static func isSharedFolder(_ text: String) -> Bool {
+        guard let top = components(of: text).first else { return false }
+        return sharedTops.contains(lowercased(top))
+    }
+
     /// Shells, interpreters and launchers: each runs whatever it is given, so a rule naming one would match any
     /// program it runs. Matched ignoring letter case and a version after the name (`python3.12`, `bash-5.2`). Every
     /// name the probe reports as a shell or interpreter (`Scripts/probe`, `KnownShells`) is here. Not complete:

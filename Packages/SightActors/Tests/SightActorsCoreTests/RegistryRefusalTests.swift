@@ -237,7 +237,8 @@ struct RegistryRefusalTests {
         // The rest are reached in the structural pass's tests, the limits and the path and host rules.
         let elsewhere: Set<RegistryRefusal> = [
             .tooLarge, .notUTF8, .notJSON, .nestedTooDeep, .duplicateKey, .tooManyMembers, .textTooLong,
-            .tooManyEntries, .badRuleCount, .badPath, .systemFolder, .interpreter, .badHost, .tooManyHosts,
+            .tooManyEntries, .badRuleCount, .badPath, .systemFolder, .sharedFolder, .interpreter, .badHost,
+            .tooManyHosts,
         ]
 
         #expect(reached.union(elsewhere) == Set(RegistryRefusal.allCases))

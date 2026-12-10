@@ -65,7 +65,7 @@ enum FixtureRegistry {
           "surface": "cli",
           "sessionRoot": true,
           "match": [
-            { "kind": "executablePath", "directory": "/Users/Shared/example/bin", "name": "example-path-agent" }
+            { "kind": "executablePath", "directory": "/opt/example/tools", "name": "example-path-agent" }
           ],
           "modelHosts": [],
           "defaultScope": "model-only"

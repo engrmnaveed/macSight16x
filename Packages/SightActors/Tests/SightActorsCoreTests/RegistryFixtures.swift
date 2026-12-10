@@ -5,8 +5,8 @@ import SightActorsCore
 import SightCore
 
 // Fixtures for the registry. Every team, signing identifier, path, host, name and vendor here is made up: teams
-// are EXAMPLETM1 to EXAMPLETM9, identifiers are com.example.*, paths are under /opt/example or /Users/Shared/example,
-// hosts end in .example. None is a real product's fingerprint (hard rule 8).
+// are EXAMPLETM1 to EXAMPLETM9, identifiers are com.example.*, paths are under /opt/example or in an invented
+// /Applications/Example… app, hosts end in .example. None is a real product's fingerprint (hard rule 8).
 
 /// A JSON value written by a test, member order and repeated keys included, so that a file can be made with exactly
 /// one thing wrong.
