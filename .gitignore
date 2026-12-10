@@ -18,12 +18,20 @@ DerivedData/
 .claude/settings.local.json
 .claude/worktrees/
 
-# Signing material never belongs in the repository
+# Signing material never belongs in the repository (Scripts/check-signing-material fails if any of it is tracked).
+# Your own signing settings go in Config/Signing.local.xcconfig, which is never committed; the committed example is
+# Config/Signing.local.xcconfig.example.
+Config/Signing.local.xcconfig
+*.local.xcconfig
 *.p12
+*.pfx
 *.cer
+*.p8
 *.mobileprovision
 *.provisionprofile
-*.p8
+*.certSigningRequest
+*.keychain
+*.keychain-db
 
 # The design export's browser runtime is third-party code that is not part of
 # the design and carries no license we can pass on. See docs/design/handoff/design-outcome.md §1.

@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Your own signing settings. To use them:
+//
+//     cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
+//
+// then replace each placeholder below. The copy is ignored by git and must never be committed:
+// Scripts/check-signing-material fails if it, or your Team ID, is. The settings apply only to a build that asks for
+// signing, such as
+//
+//     Scripts/build-app --signed
+//
+// Every other build ignores them and is signed to run locally, with no team.
+//
+// Set only the keys below. Do not set DEVELOPMENT_TEAM, CODE_SIGN_IDENTITY or PROVISIONING_PROFILE_SPECIFIER here or
+// in project.yml: Config/Signing.xcconfig derives them from these keys, and only when a build asks for signing.
+
+// The ten characters of your team, from the Membership details page of your Apple developer account.
+SIGHT_LOCAL_TEAM = <your Team ID>
+
+// The start of the name of the certificate to sign with, or its full name. The default is enough when your
+// keychain holds one Apple Development certificate for your team.
+SIGHT_LOCAL_IDENTITY = Apple Development
+
+// The names of the provisioning profiles, as your developer account shows them. Only a target that carries
+// entitlements uses them, and none does yet.
+SIGHT_APP_PROFILE = <the name of the app's profile>
+SIGHT_FILTER_PROFILE = <the name of the filter's profile>

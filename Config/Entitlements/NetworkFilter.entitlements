@@ -1,0 +1,24 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  The entitlements of the network filter's system extension, for a build signed with a team (Config/Signing.xcconfig).
+  No target uses this file yet: the filter spike and M2-01 name it as their target's CODE_SIGN_ENTITLEMENTS, through
+  the SIGHT_SIGN switch.
+
+  The Network Extension capability, with its value from SIGHT_NE_FILTER_VALUE, and the same group as the app's, which
+  the filter and the app share (the group is the prefix of the filter's Mach service name). Xcode fills in
+  TeamIdentifierPrefix from the signing team, so no Team ID is written here. No sandbox key: the target turns the
+  sandbox on with ENABLE_APP_SANDBOX, as Xcode's template does, so a variant without it is one setting.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>$(SIGHT_NE_FILTER_VALUE)</string>
+	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(TeamIdentifierPrefix)$(SIGHT_BUNDLE_ID_PREFIX)</string>
+	</array>
+</dict>
+</plist>
