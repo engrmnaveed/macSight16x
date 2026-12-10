@@ -42,32 +42,40 @@ package struct ProcessRead<Calls: ProcessCalls>: Sendable {
         self.personUserID = personUserID
     }
 
-    /// Every process the system lists, each read once, or why the list could not be read.
+    /// Every process the system lists, each read once, or why the list could not be read. A list that does not hold
+    /// the process reading it, as an empty one, is not a list of what runs: read as whole, it would end every process,
+    /// so it is a failed read (`notSupported`), cut or not.
     package func list() -> Result<ProcessList, ReadFailure> {
-        calls.processIDs().map { listed in
-            let order = Array(Set(listed.pids)).sorted(by: >)
-            var firsts: [Int32: (record: Result<KernelProcessRecord, ReadFailure>, turn: Int)] = [:]
-            for (turn, pid) in order.enumerated() {
-                firsts[pid] = (living(pid), turn)
-            }
-            var facts: [Int32: Result<ProcessFacts, ReadFailure>] = [:]
-            for pid in order {
-                guard let first = firsts[pid] else { continue }
-                facts[pid] = first.record.flatMap { record in
-                    self.facts(after: record) {
-                        // The parent's first record, if it was read after the child's; otherwise its key again now.
-                        if let parent = firsts[record.parentPID], parent.turn > first.turn {
-                            return try? parent.record.get().key
-                        }
-                        return parentKey(of: record)
+        calls.processIDs().flatMap { listed in
+            guard listed.pids.contains(calls.readerPID()) else { return .failure(.notSupported) }
+            return .success(read(listed))
+        }
+    }
+
+    /// Reads each listed process once.
+    func read(_ listed: PIDList) -> ProcessList {
+        let order = Array(Set(listed.pids)).sorted(by: >)
+        var firsts: [Int32: (record: Result<KernelProcessRecord, ReadFailure>, turn: Int)] = [:]
+        for (turn, pid) in order.enumerated() {
+            firsts[pid] = (living(pid), turn)
+        }
+        var facts: [Int32: Result<ProcessFacts, ReadFailure>] = [:]
+        for pid in order {
+            guard let first = firsts[pid] else { continue }
+            facts[pid] = first.record.flatMap { record in
+                self.facts(after: record) {
+                    // The parent's first record, if it was read after the child's; otherwise its key again now.
+                    if let parent = firsts[record.parentPID], parent.turn > first.turn {
+                        return try? parent.record.get().key
                     }
+                    return parentKey(of: record)
                 }
             }
-            return ProcessList(
-                processes: listed.pids.map { ProcessReading(pid: $0, facts: facts[$0] ?? .failure(.gone)) },
-                isComplete: listed.isComplete
-            )
         }
+        return ProcessList(
+            processes: listed.pids.map { ProcessReading(pid: $0, facts: facts[$0] ?? .failure(.gone)) },
+            isComplete: listed.isComplete
+        )
     }
 
     /// One process, read on its own.
