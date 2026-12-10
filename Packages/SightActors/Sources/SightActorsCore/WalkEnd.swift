@@ -17,12 +17,14 @@ public enum WalkEnd: Sendable, Codable, Hashable {
     /// set back can each cause it.
     case parentNotOlder
 
-    /// The walk used every link it may (`LineageResolver.depthLimit`) and was cut short, at a process with no
-    /// remembered session. Nothing was remembered from it, and a session it found is `incomplete`.
+    /// The walk used every link it may (`LineageResolver.depthLimit`) and was cut short, and no process on it
+    /// had a remembered session. Nothing was remembered from it, and a session it found, which only the
+    /// recognizer could show, is `incomplete`.
     case depthLimit
 
-    /// The walk used every link it may and was cut short, at a process with a remembered session, which
-    /// anchors what lies below it.
+    /// The walk used every link it may and was cut short, and a process on it had a remembered session. The
+    /// highest such process anchors what lies below it, which is remembered as a whole walk's would be. An
+    /// answer that rests on that memory is `remembered`.
     case depthLimitAnchored
 
     /// The process asked about is not in the table.
