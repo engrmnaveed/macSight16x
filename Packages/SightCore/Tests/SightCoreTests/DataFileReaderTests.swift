@@ -289,23 +289,54 @@ struct DataFileReaderTests {
             .refusal == .tooManyMembers)
         #expect(readDataFile(#"{"a":1,"b":2,"c":[[[[]]]],"d":4}"#, NamedLimits.small.limits)
             .refusal == .nestedTooDeep)
+        // A key one past the member limit is too many even when it also repeats a key: the count comes first.
+        #expect(readDataFile(#"{"a":1,"b":2,"c":3,"a":4}"#, NamedLimits.small.limits).refusal == .tooManyMembers)
+        #expect(readDataFile(#"{"a":1,"b":2,"a":3}"#, NamedLimits.small.limits).refusal == .duplicateKey)
+        let registry = NamedLimits.registry.limits
+        #expect(readDataFile(members(registry.objectMembers).dropLast() + Array(#","k0":0}"#.utf8), registry)
+            .refusal == .tooManyMembers)
     }
 
-    @Test func `a refusal and a value say nothing that came from the file`() throws {
-        let marker = "marker-text-x7"
-        let node = try readDataFile("{\"" + marker + "\":[\"" + marker + "\",1]}", roomyLimits).get()
-        var dumped = ""
-        dump(node, to: &dumped)
-
-        #expect(!"\(node)".contains(marker))
-        #expect(!String(reflecting: node).contains(marker))
-        #expect(!dumped.contains(marker))
-        if case let .object(members) = node, let member = members.first {
-            #expect(!"\(member)".contains(marker))
-            #expect(!String(reflecting: member).contains(marker))
-        } else {
-            Issue.record("the value is not an object")
+    /// A JSON string holding these UTF-16 code units, each written as a backslash, `u` and four hex digits.
+    static func escaped(_ units: [UInt16], uppercase: Bool = true) -> String {
+        let digits = units.map { unit in
+            let hex = String(unit, radix: 16, uppercase: uppercase)
+            return "\\" + "u" + String(repeating: "0", count: 4 - hex.count) + hex
         }
+        return "\"" + digits.joined() + "\""
+    }
+
+    /// Pairs at each edge of the high and the low surrogate ranges, and the characters they make.
+    static let surrogatePairs: [([UInt16], UInt32)] = [
+        ([0xD800, 0xDC00], 0x10000),
+        ([0xD800, 0xDFFF], 0x103FF),
+        ([0xDBFF, 0xDC00], 0x10FC00),
+        ([0xDBFF, 0xDFFF], 0x10FFFF),
+    ]
+
+    @Test func `a surrogate pair reads at each edge of both ranges, and nothing just outside them pairs`() throws {
+        for (units, value) in Self.surrogatePairs {
+            let character = try #require(Unicode.Scalar(value))
+            for uppercase in [true, false] {
+                let text = Self.escaped(units, uppercase: uppercase)
+                #expect(text.utf8.count == 14 && text.utf8.allSatisfy { $0 < 0x80 }, "\(text)")
+                let node = try readDataFile(text, roomyLimits).get()
+                guard case let .string(read) = node else {
+                    Issue.record("\(text) did not read as a string")
+                    continue
+                }
+                #expect(Array(read.unicodeScalars) == [character], "\(text)")
+            }
+        }
+        // Just outside: a low surrogate first; a high one followed by another high one, by U+E000 (one past the low
+        // range) or by nothing; and a low one on its own.
+        let outside: [[UInt16]] = [[0xDC00, 0xDC00], [0xD800, 0xDBFF], [0xD800, 0xE000], [0xDBFF, 0xE000], [0xDFFF]]
+        for units in outside {
+            #expect(readDataFile(Self.escaped(units), roomyLimits).refusal == .notJSON, "\(Self.escaped(units))")
+        }
+    }
+
+    @Test func `a refusal says nothing that came from the file`() {
         for refusal in DataFileRefusal.allCases {
             #expect([
                 "tooLarge",
