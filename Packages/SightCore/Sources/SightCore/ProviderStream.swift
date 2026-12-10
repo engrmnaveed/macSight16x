@@ -8,11 +8,11 @@
 public enum ProviderStream {
     /// The most events a provider holds for one subscriber that has not read them yet.
     ///
-    /// A subscriber that falls further behind loses events. It then receives a `fellBehind` gap over the time it
-    /// lost, then `appeared` again for everything still open, which it reads as an update.
+    /// What a subscriber that falls further behind receives, a gap with the reason `subscriberFellBehind`, a resync
+    /// and the `resynchronized` marker, is the stream contract's: see `ConnectionProvider` and `ProcessProvider`.
     public static let bufferLimit = 8192
 
     /// The most open records one stream reports at a time: one buffer less the gap and the marker that bracket a
-    /// resync, so a whole resync always fits one buffer. A provider that holds more counts them and leaves them out.
+    /// resync, so a whole resync always fits one buffer. Beyond it a record waits, as the stream contract says.
     public static let openRecordLimit = bufferLimit - 2
 }

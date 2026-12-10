@@ -21,11 +21,14 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     /// that finds it or its process gone.
     public var unreadableProcesses: Observed<UInt32>
 
-    /// How many open connections it holds beyond `ProviderStream.openRecordLimit`, which no stream reports, open or
-    /// ended. Once a stream reports the limit's worth, a new connection waits until one of those ends.
+    /// How many open connections wait over the limit, not reported. Not known until it has counted (`notReported`).
     ///
-    /// Counted at each look, or as it changes for a provider that does not look at intervals. Not known until it
-    /// has counted (`notReported`).
+    /// Over the limit, a record waits. While a stream holds `ProviderStream.openRecordLimit` open records, a record
+    /// that would be new is not reported. It is reported later, as `appeared`, if it is still open when one that was
+    /// reported has ended: at the next look for a provider that looks at intervals, at once for one with exact times;
+    /// oldest first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
+    /// ended while it waited is never reported, open or ended. The count over the limit is how many are open and not
+    /// reported at the latest look (now, for a provider with exact times): a present figure, not a running total.
     public var connectionsOverLimit: Observed<UInt32>
 
     /// How well it knows each kind of fact, for the processes in its scope.
