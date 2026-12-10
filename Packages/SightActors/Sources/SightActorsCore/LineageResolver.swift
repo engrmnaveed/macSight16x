@@ -195,14 +195,15 @@ extension LineageResolver {
 
     /// One process's session, from its own match, what was remembered for it, and its parent's session.
     ///
-    /// A process that runs an agent keeps a remembered session of that agent, joins its parent's session of
-    /// that agent, or else starts its own. A new session carries the session the process was in, else its
-    /// parent's, as the one it was started inside, or none if the walk reached `launchd` with neither. Once the
-    /// memory may have lost sessions, a chain built afresh lists what is left and says it may be incomplete.
-    /// Any other process keeps what was remembered for it, or joins its parent's session. So only a process's
-    /// own `exec` into another agent moves it into a new session, and that session still carries the one it
-    /// left, even when the process was that session's root. A root that comes back to an agent it ran before is
-    /// that session again, with the chain it had.
+    /// A process that runs an agent keeps a remembered session of that agent; if nothing is remembered for it,
+    /// joins its parent's session of that agent; or else starts its own. So a process with a session of its own
+    /// never joins another by `exec`. A new session carries the session the process was in, else its parent's,
+    /// as the one it was started inside, or none if the walk reached `launchd` with neither. Once the memory may
+    /// have lost sessions, a chain built afresh lists what is left and says it may be incomplete. Any other
+    /// process keeps what was remembered for it, or joins its parent's session. So only a process's own `exec`
+    /// into another agent moves it into a new session, and that session still carries the one it left, even
+    /// when the process was that session's root. A root that comes back to an agent it ran before is that
+    /// session again, with the chain it had.
     static func decide(
         _ place: Place,
         above: FoundSession?,
@@ -220,7 +221,8 @@ extension LineageResolver {
             if let kept, kept.agent == match.agent {
                 return keeping(kept, kept.process == key ? .itself : link(to: kept, under: above))
             }
-            if let above, above.root.agent == match.agent {
+            // Only a process in no session joins: one in a session would shed the sessions it was in.
+            if kept == nil, let above, above.root.agent == match.agent {
                 return FoundSession(root: above.root, link: above.link.oneFurther, chain: above.chain)
             }
             let root = SessionRoot(process: key, agent: match.agent, rule: match.rule)
