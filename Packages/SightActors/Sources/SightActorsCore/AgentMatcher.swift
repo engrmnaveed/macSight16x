@@ -32,9 +32,11 @@ public struct AgentMatcher: SessionRootRecognizer {
     /// A matcher that recognizes nothing: what the app uses when no registry file can be used (architecture §11).
     ///
     /// Its registry lists no entry and comes from no file. So its identity has sequence 0, which no file's has, and a
-    /// digest of 32 zero bytes, and changing to it or from it always empties the attribution memory. Its registry's
-    /// day, 1970-01-01, stands for no day and is not one to show: what a person is told comes from the outcome that
-    /// chose this matcher.
+    /// digest of 32 zero bytes, and changing to it or from it always empties the attribution memory.
+    ///
+    /// Its registry's day, 1970-01-01, is a placeholder, and a real file may carry the same day. So anything shown to
+    /// a person about the registry in use takes its words from the outcome that chose this matcher, never from that
+    /// day.
     public static let empty = AgentMatcher(.empty, digest: .noFile)
 
     /// The agent this process starts a session of, if the registry recognizes it and its entry starts sessions.

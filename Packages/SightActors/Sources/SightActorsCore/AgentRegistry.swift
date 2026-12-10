@@ -42,7 +42,8 @@ public struct AgentRegistry: Sendable, Equatable {
 
 extension AgentRegistry {
     /// A registry that lists nothing, so that nothing is recognized: what is used when no registry file can be. It
-    /// comes from no file, so its sequence is 0, which no file may have, and its day is the earliest a file may give.
+    /// comes from no file, so its sequence is 0, which no file may have, and its day is a placeholder, the earliest a
+    /// file may give, which a real file may also give: it is never shown (`AgentMatcher.empty`).
     static let empty = AgentRegistry(listingNothing: ())
 
     private init(listingNothing _: Void) {
