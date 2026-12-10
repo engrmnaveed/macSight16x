@@ -4,8 +4,8 @@
 ///
 /// A plain click on the menu bar item opens Glance and a second one closes it. Everything else that can happen while
 /// it is open closes it: Escape, a click elsewhere (the panel loses key), the item's menu opening, a change of Space
-/// or of the displays, and the meter going out of sight. The app's panel only reports these; the decision is here, so
-/// a test can drive it without a window.
+/// or of the displays, the meter going out of sight, and opening the main window from Glance's footer. The app's
+/// panel only reports these; the decision is here, so a test can drive it without a window.
 public struct GlanceToggle: Sendable, Equatable {
     /// Something that happened to Glance or around it.
     public enum Event: Sendable, Equatable {
@@ -24,6 +24,8 @@ public struct GlanceToggle: Sendable, Equatable {
         case screensChanged
         /// The meter can no longer be seen: the displays sleep or the person's session is switched out.
         case meterHidden
+        /// "Open 16x Sight" in Glance's footer was pressed: the main window takes over (M1-13).
+        case openingApp
     }
 
     /// What the panel is to do.
@@ -46,7 +48,8 @@ public struct GlanceToggle: Sendable, Equatable {
             return isOpen ? .open : .close
         case .lostKey(duringItemClick: true):
             return nil
-        case .escape, .lostKey(duringItemClick: false), .menuOpening, .spaceChanged, .screensChanged, .meterHidden:
+        case .escape, .lostKey(duringItemClick: false), .menuOpening, .spaceChanged, .screensChanged, .meterHidden,
+             .openingApp:
             guard isOpen else { return nil }
             isOpen = false
             return .close

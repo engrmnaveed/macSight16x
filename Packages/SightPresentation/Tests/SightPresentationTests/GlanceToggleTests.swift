@@ -21,6 +21,7 @@ struct GlanceToggleTests {
 
     @Test(arguments: [
         Event.escape, .lostKey(duringItemClick: false), .menuOpening, .spaceChanged, .screensChanged, .meterHidden,
+        .openingApp,
     ])
     func `everything but a click on the item closes an open Glance and leaves a closed one closed`(event: Event) {
         #expect(Self.changes([.itemClicked, event]) == [.open, .close])
@@ -50,7 +51,9 @@ struct GlanceToggleTests {
     }
 
     @Test func `a closed Glance opens again after any way of closing it`() {
-        let ways: [Event] = [.escape, .lostKey(duringItemClick: false), .menuOpening, .spaceChanged, .screensChanged]
+        let ways: [Event] = [
+            .escape, .lostKey(duringItemClick: false), .menuOpening, .spaceChanged, .screensChanged, .openingApp,
+        ]
         for way in ways {
             #expect(Self.changes([.itemClicked, way, .itemClicked]) == [.open, .close, .open], "after \(way)")
         }
