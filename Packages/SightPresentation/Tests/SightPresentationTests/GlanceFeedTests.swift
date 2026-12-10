@@ -120,7 +120,9 @@ struct GlanceFeedTests {
     @Test func `inside a gap a tile has no reading, with the gap's reason`() async throws {
         let provider = ScriptedProvider(table: GlanceTable.laptop)
         await Self.calmMinute(provider)
-        let gap = ObservationGap(from: Fix.at(60).addingTimeInterval(0.005), to: Fix.at(61), reason: .sourceFailed)
+        let gap = try #require(
+            ObservationGap(from: Fix.at(60).addingTimeInterval(0.005), to: Fix.at(61), reason: .sourceFailed)
+        )
         await provider.record(gap, of: MeterSources.memory)
         let glance = Self.glance(provider)
         await glance.feed.open()
