@@ -81,12 +81,17 @@ struct DemoVitals: Sendable {
         let hour = Double(Self.hourSeconds)
         // How far the clock is behind "now". A read `s` seconds before now has been made when s >= behind, and is
         // less than an hour old when s < behind + 3600.
+        // A clock time that is not a number, or is infinite, is outside the hour and has read nothing.
         let behind = now.timeIntervalSince(clockTime)
         guard behind > -hour, behind < hour else { return [] }
+        // As the sampler answers, a `since` that is not a number asks for nothing; an infinite one is before every
+        // read or after every one.
+        let sinceAgo = now.timeIntervalSince(since)
+        guard !sinceAgo.isNaN else { return [] }
         let newest = max(0, Int(behind.rounded(.up)))
         var oldest = min(Self.hourSeconds - 1, Int((behind + hour).rounded(.up)) - 1)
         // At or after `since`: s <= now - since.
-        let sinceLimit = min(max(now.timeIntervalSince(since), -1), hour)
+        let sinceLimit = min(max(sinceAgo, -1), hour)
         oldest = min(oldest, Int(sinceLimit.rounded(.down)))
         let interval = source.interval
         let first = (newest + interval - 1) / interval * interval
@@ -106,10 +111,12 @@ struct DemoVitals: Sendable {
     /// Every read of the hour later than `time`, in the order the sampler records them: by time, and within one
     /// second in the order of the sources.
     func reads(after time: Date) -> [Read] {
+        // A time that is not a number has no reads after it (the comparison is false for it); one that is infinitely
+        // early is before every read, as the start of the hour is.
         let behind = now.timeIntervalSince(time)
         guard behind > 0 else { return [] }
         // Later than `time`: s < behind.
-        let oldest = min(Self.hourSeconds - 1, Int(behind.rounded(.up)) - 1)
+        let oldest = behind >= Double(Self.hourSeconds) ? Self.hourSeconds - 1 : Int(behind.rounded(.up)) - 1
         var reads: [Read] = []
         for seconds in stride(from: oldest, through: 0, by: -1) {
             for (index, source) in sources.enumerated() where seconds % source.interval == 0 {
