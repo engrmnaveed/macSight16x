@@ -81,7 +81,9 @@ public struct LookScheduler: Sendable, Equatable {
     /// When the next look should begin, or `nil` while a look is under way or the provider is turned off.
     ///
     /// The next look's slot. After a look that ended later than that slot: at once if the end is still within the
-    /// slot's tolerance, otherwise the first slot after the end.
+    /// slot's tolerance, otherwise the first slot of the slot's own interval at or after the end. So a change of
+    /// attention that comes at or after the time the next look was due leaves it due then, which is now: the slot it
+    /// keeps due keeps its interval, and the look is not put off to the grid of the new one.
     public func nextDue() -> Duration? {
         guard !isSwitchedOff, !isLooking else { return nil }
         let slot = dueSlot
@@ -89,7 +91,7 @@ public struct LookScheduler: Sendable, Equatable {
         if lastEnded <= slot.time + GapRules.wakeTolerance(for: slot.interval) {
             return lastEnded
         }
-        return Self.slot(of: Self.interval(for: requestedAttention), atOrAfter: lastEnded)
+        return Self.slot(of: slot.interval, atOrAfter: lastEnded)
     }
 
     /// Begins a look at `now`: the attention asked for is put in force, and the look learns what went wrong since the
