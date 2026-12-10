@@ -136,6 +136,54 @@ struct SamplingLimitTests {
         #expect(run.violations.isEmpty)
     }
 
+    @Test func `a look says what the table let go of: an exit nothing needs any more, and one past its minute`() {
+        // The review's S7. The waiting process names an exited parent, which the table keeps past its minute; once the
+        // waiting process is gone, that look releases the parent. Later, an exit with nothing naming it is released by
+        // the look whose events move the table's clock past its minute.
+        var run = Run(limit: 2)
+        let root = Fixture.key(9, started: 1)
+        let middle = Fixture.key(7, started: 2)
+        let waiting = Fixture.key(5, started: 3)
+        let brief = Fixture.key(40, started: 70)
+        let later = Fixture.key(41, started: 150)
+        #expect(run.look(0, Fixture.findings([
+            Fixture.facts(root), Fixture.facts(middle, parent: root), Fixture.facts(waiting, parent: middle),
+        ])).released.isEmpty)
+        #expect(run.state.processesWaiting.map(\.key) == [waiting])
+        // The middle exits while the waiting process cannot be read, so it waits on and keeps the middle's record.
+        let refused = { (extra: [ProcessKey]) in
+            LookFindings(
+                processes: .success(ProcessList(
+                    processes: [
+                        ProcessReading(pid: 9, facts: .success(Fixture.facts(root))),
+                        ProcessReading(pid: 5, facts: .failure(.refused)),
+                    ] + extra.map { ProcessReading(pid: $0.pid, facts: .success(Fixture.facts($0))) },
+                    isComplete: true
+                )),
+                signing: [:],
+                sockets: [root: .complete([])].merging(extra.map { ($0, .complete([])) }) { first, _ in first }
+            )
+        }
+        var released: [ProcessKey] = []
+        for moment in stride(from: 5.0, through: 80, by: 5) {
+            released += run.look(moment, refused(moment == 70 ? [brief] : [])).released
+        }
+        #expect(run.processEvents.map(\.summary).suffix(2) == ["appeared 40", "exited 40"])
+        #expect(run.state.table.latest == Fixture.at(75))
+        #expect(released.isEmpty)
+        #expect(run.state.table.process(middle)?.exit != nil)
+        // The waiting process is gone: nothing names the middle any more, and its minute is long past.
+        let gone = run.look(90, Fixture.findings([Fixture.facts(root)]))
+        #expect(gone.released == [middle])
+        #expect(run.state.table.process(middle) == nil)
+        // The brief process's exit at 75 goes once a look's events move the clock past 135.
+        #expect(run.look(140, Fixture.findings([Fixture.facts(root)])).released.isEmpty)
+        let moved = run.look(150, Fixture.findings([Fixture.facts(root), Fixture.facts(later)]))
+        #expect(moved.processEvents.map(\.summary) == ["appeared 41"])
+        #expect(moved.released == [brief])
+        #expect(run.violations.isEmpty)
+    }
+
     @Test func `at the stream's own limit, 8,190 processes are reported and the rest wait`() {
         var run = Run()
         let keys = Self.keys(ProviderStream.openRecordLimit + 10, from: 1000)
