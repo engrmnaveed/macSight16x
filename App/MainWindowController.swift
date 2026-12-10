@@ -17,7 +17,8 @@ import SwiftUI
 ///
 /// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
 /// kept in the user's defaults; depth and range last only while the app runs (`MainWindowState`), and System always
-/// opens on its overview.
+/// opens on its overview. System's content is fed by a `SystemFeed` made with the window and let go with it
+/// (`SystemSectionController`).
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     /// The name AppKit keeps the window's frame under in the user's defaults.
@@ -29,15 +30,22 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let state: MainWindowState
     private let subtitle: String?
     private let defaults: UserDefaults
+    private let system: SystemSectionController
     private var presence = WindowPresence()
     private var window: MainWindow?
 
-    /// Makes the controller, with the section kept from the last run. In demo mode the window's subtitle says the data
-    /// is sample data, not this Mac's (copy guide §5).
-    init(isDemo: Bool, defaults: UserDefaults = .standard) {
+    /// Makes the controller, with the section kept from the last run, and the way to make System's feed at a range.
+    /// In demo mode the window's subtitle says the data is sample data, not this Mac's (copy guide §5).
+    init(
+        isDemo: Bool,
+        defaults: UserDefaults = .standard,
+        makeSystemFeed: @escaping @MainActor (SystemRange) -> SystemFeed
+    ) {
         self.defaults = defaults
-        state = MainWindowState(section: MainSection.restored(defaults.string(forKey: Self.sectionKey)))
+        let state = MainWindowState(section: MainSection.restored(defaults.string(forKey: Self.sectionKey)))
+        self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
+        system = SystemSectionController(state: state, makeFeed: makeSystemFeed)
         super.init()
     }
 
@@ -52,13 +60,16 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             window.deminiaturize(nil)
         }
         window.makeKeyAndOrderFront(nil)
+        system.windowShown(window)
     }
 
     // MARK: NSWindowDelegate
 
-    /// Keeps the section, lets the window and its content go, and puts Sight back in the menu bar only.
+    /// Keeps the section, stops System's feed, lets the window and its content go, and puts Sight back in the menu
+    /// bar only.
     func windowWillClose(_: Notification) {
         defaults.set(state.section.rawValue, forKey: Self.sectionKey)
+        system.windowClosing()
         let closing = window
         closing?.saveFrame(usingName: Self.frameName)
         window = nil
@@ -72,13 +83,28 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Minimized to the Dock: System's page cannot be seen, so its claim is released.
+    func windowDidMiniaturize(_: Notification) {
+        system.windowMinimized(true)
+    }
+
+    /// Back from the Dock: System's page can be seen again.
+    func windowDidDeminiaturize(_: Notification) {
+        system.windowMinimized(false)
+    }
+
     // MARK: Making the window
 
     private func makeWindow() -> MainWindow {
         state.prepareForOpening()
-        // System's screens arrive with pull requests D (B16) and E (B17); until then its area is empty.
-        let root = MainWindowView(state: state, subtitle: subtitle) { _ in
-            SectionPlaceholder()
+        let feed = system.feedForNewWindow()
+        // System shows its overview (B16); the CPU detail (B17) comes with its own pull request.
+        let root = MainWindowView(state: state, subtitle: subtitle) { section in
+            if section == .system {
+                SystemSection(feed: feed)
+            } else {
+                SectionPlaceholder()
+            }
         }
         let hosting = NSHostingController(rootView: root)
         // The window's size is set here and kept by AppKit, not taken from the content.
