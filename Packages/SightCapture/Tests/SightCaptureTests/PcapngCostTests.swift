@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Foundation
+@testable import SightCapture
+import Testing
+
+/// What the cost tests are asked to do, from the environment.
+private enum Measure {
+    static let mode = ProcessInfo.processInfo.environment["SIGHT_MEASURE"]
+    /// A folder to keep the files in, so that a second run can read them alone. Without it they go to a temporary
+    /// folder and are removed.
+    static let folder = ProcessInfo.processInfo.environment["SIGHT_MEASURE_DIR"]
+        .map { URL(filePath: $0, directoryHint: .isDirectory) }
+}
+
+/// Measures what writing and reading a large file costs, and the memory the reader holds. It is only meaningful in a
+/// release build, so it runs only when asked for, in two runs so that the memory run reads with nothing else
+/// before it in its process:
+///
+///     SIGHT_MEASURE=pcapng SIGHT_MEASURE_DIR=/path/to/folder swift test -c release -Xswiftc -enable-testing \
+///         --package-path Packages/SightCapture --filter PcapngCostTests
+///     SIGHT_MEASURE=pcapng-memory SIGHT_MEASURE_DIR=/path/to/folder SIGHT_MEASURE_FILE=ordinary.pcapng \
+///         swift test -c release -Xswiftc -enable-testing --package-path Packages/SightCapture --filter PcapngCostTests
+///
+/// and the second again with `SIGHT_MEASURE_FILE=largest.pcapng`. The first writes about 1.4 GB. The results are
+/// printed; the figures in docs/engineering/architecture.md §10.1
+/// come from these tests.
+@Suite(.serialized)
+struct PcapngCostTests {
+    /// The two files: a gigabyte of ordinary packets, and the largest blocks the reader reads.
+    static let ordinaryName = "ordinary.pcapng"
+    static let largestName = "largest.pcapng"
+
+    /// The time spent encoding blocks, and the time to write the whole file including the disk.
+    struct Writing {
+        var encoding = Duration.zero
+        var total = Duration.zero
+    }
+
+    /// The bytes of the heap in use now.
+    static func heapInUse() -> Int {
+        var statistics = malloc_statistics_t()
+        malloc_zone_statistics(nil, &statistics)
+        return Int(statistics.size_in_use)
+    }
+
+    /// The process's memory footprint now, and the most it has been since the process started, in bytes.
+    static func footprint() -> (current: Int, peak: Int) {
+        var info = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
+            }
+        }
+        guard result == 0 else { return (0, 0) }
+        return (Int(info.ri_phys_footprint), Int(info.ri_lifetime_max_phys_footprint))
+    }
+
+    static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+
+    static func mebibytesPerSecond(_ bytes: Int, _ duration: Duration) -> String {
+        String(format: "%.3f s, %.0f MiB/s", seconds(duration), Double(bytes) / 1_048_576 / seconds(duration))
+    }
+
+    /// The folder to write to, and whether to remove it afterwards.
+    static func withFolder(_ body: (URL) throws -> Void) throws {
+        if let folder = Measure.folder {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try body(folder)
+            return
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "sight-pcapng-cost-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try body(folder)
+    }
+
+    /// Writes the packets `make` gives for 0 ..< count to a new file, flushing each 256 KiB or so.
+    static func write(
+        to url: URL,
+        interface: PcapngInterface,
+        count: Int,
+        make: (Int) -> PcapngPacket
+    ) throws -> Writing {
+        FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        var writer = PcapngWriter()
+        var output: [UInt8] = []
+        let clock = ContinuousClock()
+        var writing = Writing()
+        let start = clock.now
+        try writer.write(.section(PcapngSection(byteOrder: .littleEndian)), into: &output)
+        try writer.write(.interface(interface), into: &output)
+        for index in 0 ..< count {
+            let packet = make(index)
+            writing.encoding += try clock.measure {
+                try writer.write(.packet(packet), into: &output)
+            }
+            if output.count >= PcapngLimits.readAheadBytes {
+                try handle.write(contentsOf: output)
+                output.removeAll(keepingCapacity: true)
+            }
+        }
+        try handle.write(contentsOf: output)
+        try handle.synchronize()
+        writing.total = clock.now - start
+        return writing
+    }
+
+    /// What reading a file gave: its packets, the time, and the most the heap grew while a block was held.
+    struct Reading {
+        var packets = 0
+        var took = Duration.zero
+        var heapGrowth = 0
+    }
+
+    /// Reads the file for the time alone, then again sampling the heap every `every` blocks while the block is held.
+    static func read(_ url: URL, sampling every: Int) throws -> Reading {
+        var reading = Reading()
+        let start = ContinuousClock.now
+        var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
+        while let block = try reader.next() {
+            if case .packet = block {
+                reading.packets += 1
+            }
+        }
+        reading.took = ContinuousClock.now - start
+
+        let before = heapInUse()
+        var sampled = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
+        var index = 0
+        while let block = try sampled.next() {
+            if index.isMultiple(of: every) {
+                reading.heapGrowth = max(reading.heapGrowth, heapInUse() - before)
+            }
+            index += 1
+            withExtendedLifetime(block) {}
+        }
+        return reading
+    }
+
+    @Test(.enabled(if: Measure.mode == "pcapng"))
+    func `writing and reading a gigabyte of ordinary packets`() throws {
+        try Self.withFolder { folder in
+            let url = folder.appending(path: Self.ordinaryName)
+            let count = 1_048_576
+            let data = (0 ..< 1000).map { UInt8(truncatingIfNeeded: $0) }
+            let interface = PcapngInterface(linkType: .ethernet, snapLength: 65535, timestampResolution: .nanoseconds)
+
+            let writing = try Self.write(to: url, interface: interface, count: count) { index in
+                PcapngPacket(
+                    interfaceID: 0,
+                    timestamp: 1_796_000_000_000_000_000 + UInt64(index) * 1000,
+                    originalLength: 1000,
+                    data: data,
+                    flags: PcapngPacketFlags(direction: index.isMultiple(of: 2) ? .outbound : .inbound),
+                    processes: [PcapngPacket.ProcessThread(processID: 4242, threadID: 0)]
+                )
+            }
+            let reading = try Self.read(url, sampling: 64)
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+            let size = try #require(attributes[.size] as? Int)
+            print("\(count) packets of 1,000 bytes with flags and a process, \(size) bytes")
+            print("  encode \(Self.mebibytesPerSecond(size, writing.encoding))")
+            print("  write with the disk \(Self.mebibytesPerSecond(size, writing.total))")
+            print("  read \(Self.mebibytesPerSecond(size, reading.took))")
+            print("  heap above where it was, holding a block, every 64th: at most \(reading.heapGrowth) bytes")
+
+            #expect(reading.packets == count)
+            #expect(reading.heapGrowth < PcapngLimits.readerMemoryBytes)
+        }
+    }
+
+    @Test(.enabled(if: Measure.mode == "pcapng"))
+    func `writing and reading the largest blocks the reader reads`() throws {
+        try Self.withFolder { folder in
+            let url = folder.appending(path: Self.largestName)
+            let count = 256
+            let size = PcapngLimits.blockBytes - BlockType.packetMinimumBytes
+            let data = (0 ..< size).map { UInt8(truncatingIfNeeded: $0) }
+
+            let writing = try Self.write(to: url, interface: PcapngInterface(linkType: .raw), count: count) { index in
+                PcapngPacket(interfaceID: 0, timestamp: UInt64(index), originalLength: UInt32(size), data: data)
+            }
+            let reading = try Self.read(url, sampling: 1)
+            let bytes = count * PcapngLimits.blockBytes
+            print("\(count) packets of \(size) bytes, the largest a block holds, \(bytes + 48) bytes")
+            print("  encode \(Self.mebibytesPerSecond(bytes, writing.encoding))")
+            print("  write with the disk \(Self.mebibytesPerSecond(bytes, writing.total))")
+            print("  read \(Self.mebibytesPerSecond(bytes, reading.took))")
+            print("  heap above where it was, holding each block: at most \(reading.heapGrowth) bytes")
+
+            #expect(reading.packets == count)
+            #expect(reading.heapGrowth < PcapngLimits.readerMemoryBytes)
+        }
+    }
+
+    /// Run alone, in its own process, on the files the run above kept: the process's peak footprint while reading,
+    /// less its footprint before, bounds all the reader held, transient buffers included.
+    @Test(.enabled(if: Measure.mode == "pcapng-memory" && Measure.folder != nil))
+    func `the reader's peak memory`() throws {
+        let folder = try #require(Measure.folder)
+        // One file a run gives each its own process; with none named, both are read in turn.
+        let named = ProcessInfo.processInfo.environment["SIGHT_MEASURE_FILE"]
+        for name in named.map({ [$0] }) ?? [Self.ordinaryName, Self.largestName] {
+            let url = folder.appending(path: name)
+            let before = Self.footprint()
+            var reader = try PcapngReader(fileHandle: FileHandle(forReadingFrom: url))
+            var blocks = 0
+            while try reader.next() != nil {
+                blocks += 1
+            }
+            let after = Self.footprint()
+            let growth = after.peak - before.current
+            print("\(name): \(blocks) blocks; peak footprint \(growth) bytes above the footprint before reading")
+            #expect(growth < PcapngLimits.readerMemoryBytes, "\(name)")
+        }
+    }
+}

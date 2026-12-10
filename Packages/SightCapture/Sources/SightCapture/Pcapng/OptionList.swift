@@ -117,7 +117,7 @@ enum OptionList {
 
     /// A custom option: a private enterprise number of four bytes, then text or bytes.
     private static func custom(code: UInt16, _ value: inout BlockCursor) throws(PcapngReadError) -> PcapngCustomOption {
-        guard value.remaining >= 4 else { throw .badOptionLength }
+        // The value's cursor refuses a value of fewer than four bytes as a bad option length.
         let enterprise = try value.uint32()
         let isText = code == OptionCode.customTextCopyable || code == OptionCode.customText
         let isCopyable = code == OptionCode.customTextCopyable || code == OptionCode.customBinaryCopyable

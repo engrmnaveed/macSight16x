@@ -156,7 +156,7 @@ struct PcapngReaderTests {
     static let unreadableVersions: [(UInt16, UInt16)] = [(2, 0), (1, 1), (0, 0), (1, 3), (UInt16.max, 0)]
 
     @Test(arguments: unreadableVersions)
-    func `a section of a version this reader does not read is skipped to the next section Raw.header`(
+    func `a section of a version this reader does not read is skipped to the next section header`(
         _ major: UInt16,
         minor: UInt16
     ) {
@@ -197,8 +197,13 @@ struct PcapngReaderTests {
         #expect(readAll(file(length + 4)).error == .sectionLengthDisagrees)
         #expect(readAll(file(length + 4, then: Raw.header)).error == .sectionLengthDisagrees)
         #expect(readAll(file(0)).error == .sectionLengthDisagrees)
-        #expect(readAll(file(UInt64(bitPattern: -2))).error == .sectionLengthDisagrees)
         #expect(readAll(file(UInt64(bitPattern: -1))).error == nil)
+        // A negative length other than -1 is refused at the header, before any block of its section.
+        for negative: Int64 in [-2, Int64.min] {
+            let read = readAll(file(UInt64(bitPattern: negative)))
+            #expect(read.error == .sectionLengthDisagrees)
+            #expect(read.blocks.isEmpty)
+        }
         // A short stated length is refused at the block that passes it, not at the end.
         #expect(readAll(file(20)).blocks.count == 2)
     }

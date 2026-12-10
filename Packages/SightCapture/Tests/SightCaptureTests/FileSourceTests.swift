@@ -112,6 +112,24 @@ struct FileSourceTests {
         }
     }
 
+    @Test func `the file source refuses to read or skip past the end, whatever it is asked`() throws {
+        try Self.withTemporaryFolder { folder in
+            let url = folder.appending(path: "six.bin")
+            try Data([1, 2, 3, 4, 5, 6]).write(to: url)
+            var source = try FileSource(handle: FileHandle(forReadingFrom: url))
+            var buffer: [UInt8] = []
+            #expect(throws: PcapngReadError.truncated) { try source.read(7, appendingTo: &buffer) }
+            #expect(throws: PcapngReadError.truncated) { try source.read(-1, appendingTo: &buffer) }
+            #expect(throws: PcapngReadError.truncated) { try source.skip(7) }
+            #expect(throws: PcapngReadError.truncated) { try source.skip(-1) }
+            try source.skip(2)
+            try source.read(3, appendingTo: &buffer)
+            #expect(buffer == [3, 4, 5])
+            #expect(source.remaining == 1)
+            #expect(throws: PcapngReadError.truncated) { try source.read(2, appendingTo: &buffer) }
+        }
+    }
+
     @Test func `an empty file is refused as cut`() throws {
         try Self.withTemporaryFolder { folder in
             let url = folder.appending(path: "empty.pcapng")

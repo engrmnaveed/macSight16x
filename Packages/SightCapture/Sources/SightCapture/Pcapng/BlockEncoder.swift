@@ -51,7 +51,6 @@ enum BlockEncoder {
         into output: inout [UInt8]
     ) throws(PcapngWriteError) {
         let captured = packet.data.count
-        guard captured <= PcapngLimits.blockBytes - BlockType.packetMinimumBytes else { throw .blockTooLarge }
         guard Int(packet.originalLength) >= captured else { throw .originalShorterThanCaptured }
         guard context.snapLength == 0 || captured <= Int(context.snapLength) else { throw .longerThanSnapLength }
         try check(packet)
@@ -78,13 +77,13 @@ enum BlockEncoder {
         guard !BlockType.isReservedForWriting(other.blockType) else { throw .reservedBlockType }
         guard case let .kept(body) = other.content else { throw .otherBlockWithoutBody }
         guard body.count % 4 == 0 else { throw .bodyNotAligned }
-        guard body.count <= PcapngLimits.blockBytes - BlockType.minimumBytes else { throw .blockTooLarge }
         try block(other.blockType, order: order, into: &output) { out throws(PcapngWriteError) in
             out.append(contentsOf: body)
         }
     }
 
-    /// Appends a block's type, its length, what `body` appends, and its length again.
+    /// Appends a block's type, its length, what `body` appends, and its length again. It refuses a block longer than
+    /// `PcapngLimits.blockBytes` once it has its length; the writer then takes back what was appended.
     private static func block(
         _ type: UInt32,
         order: PcapngByteOrder,
