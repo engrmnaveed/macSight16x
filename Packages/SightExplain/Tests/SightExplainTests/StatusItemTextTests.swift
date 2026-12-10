@@ -15,6 +15,12 @@ struct StatusItemTextTests {
         #expect(StatusItemText.quit.hasSuffix(SightProduct.name))
     }
 
+    /// The same words as Glance's footer button (A3, A5), with the product's name from its constant.
+    @Test func `the item that opens the main window names the product`() {
+        #expect(StatusItemText.openApp == "Open \(SightProduct.name)")
+        #expect(StatusItemText.openApp.hasPrefix("Open "))
+    }
+
     @Test func `the action that opens the menu says so`() {
         #expect(StatusItemText.showMenu == "Show menu")
     }

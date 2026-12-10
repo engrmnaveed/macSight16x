@@ -5,14 +5,21 @@ import SightCore
 
 /// The words of the menu bar item's menu and of its VoiceOver actions, in M1.
 ///
-/// The menu opens on a right-click or a Control-click; its first line in demo mode is the copy guide's demo mode note
-/// (§5). VoiceOver and keyboard users reach the same two things through the item's own actions: show the menu, and
-/// quit (a lead's ruling on M1-10). The item's spoken label is `GlanceStatusText.statusItemLabel(isDemo:)`.
+/// The menu opens on a right-click or a Control-click: in demo mode its first line is the copy guide's demo mode note
+/// (§5), then "Open 16x Sight" (M1-13) and Quit. VoiceOver and keyboard users reach the menu and quitting through the
+/// item's own actions (a lead's ruling on M1-10). The item's spoken label is
+/// `GlanceStatusText.statusItemLabel(isDemo:)`.
 public enum StatusItemText {
     /// The first line of the menu in demo mode, so it is always clear the data is not this Mac's (copy guide §5).
     public static let demoModeNotice = String(
         localized: "Demo mode: sample data, not this Mac",
         comment: "Menu line shown when the app was started in demo mode and shows built-in sample data."
+    )
+
+    /// The menu item that opens the main window (M1-13), the same words as Glance's footer button.
+    public static let openApp = String(
+        localized: "Open \(SightProduct.name)",
+        comment: "Menu item that opens the main window. The argument is the product name."
     )
 
     /// The menu item that quits the app, and the item's VoiceOver action that does the same.
