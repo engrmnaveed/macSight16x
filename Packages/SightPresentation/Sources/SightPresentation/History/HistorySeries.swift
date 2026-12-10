@@ -6,25 +6,29 @@ import SightUI
 import SightVitals
 
 /// The series a chart over a range takes, from the metrics store's buckets and the sampler's own recent readings
-/// (M1-13 plan §2, §3), with what the chart says about the history it does not draw.
+/// (M1-13 plan §2, §3, and the rulings C1 to C10 of its review), with what the chart says about the history it does
+/// not draw.
 ///
-/// - **The store's buckets.** A bucket with a summary is a known point at its midpoint, its `average`. A bucket still
-///   being recorded is drawn no later than where the store's record ends. An unknown bucket is an unknown point, so the
-///   line breaks there. A bucket in which no read was due makes no point, so the line joins across it (store.md §5).
-///   The store's gaps are not drawn: the buckets already break the line, and a gap placed beside a bucket's midpoint
-///   could be taken as ended by it. They are left for words, which the buckets give too.
-/// - **The sampler's tail** covers what the store has not recorded yet: the first minutes after a start, and the
-///   minute or two each pull lags. It takes over from the first bucket it covers whole. At 1 h it is drawn as it was
-///   read, with its gaps; at longer ranges it is put into the range's buckets as the store would (`TailBuckets`).
+/// - **The store's buckets**, laid on the range's grid (`StoredGrid`). A bucket with a summary is a known point at its
+///   midpoint, its `average`; one still being recorded is drawn no later than where the store's record ends. An
+///   unknown bucket, one the store gave nothing for, and one holding a value that cannot be right are unknown points,
+///   so the line breaks there. A bucket in which no read was due makes no point, so the line joins across it. The
+///   store's gaps are not drawn: the buckets already break the line.
+/// - **The sampler's tail is never dropped for a store that has not recorded it** (C1). At longer ranges it takes over
+///   from the bucket that holds its first reading or gap, unless the store recorded that bucket whole and knows it,
+///   and is put into the range's buckets as the store would (`TailBuckets`). At 1 h it is drawn as read; a line whose
+///   tail reaches the window's start takes nothing from the store (C4), and one that does not takes the store's
+///   minutes before its first reading, with a break between them.
+/// - **A line breaks wherever nothing was read** (C2, C6): at a gap, at a reading that gave nothing or cannot be right
+///   in the unit, and between two readings further apart than twice the source's slowest interval.
 /// - **Nothing is dated after now.** Every point is at or before now, and a reading dated after now is left out.
-/// - **The hold.** The series has the source's read interval, so its newest point is held to now only while that
-///   reading is recent, as a sparkline's is (`VitalSeries.lines(in:as:)`). That point is the sampler's own reading, or
-///   the newest bucket of the tail drawn at its newest reading; an open gap or a newest reading that gave nothing is
-///   kept, so nothing is held across it.
-/// - **Where the record begins.** Buckets before the first one that holds a record are left out, and the note says
-///   where the record begins when that is inside the window.
+/// - **The hold.** The newest point is held to now only when it is the sampler's own newest reading, and only while
+///   that reading is recent (`VitalSeries.lines(in:as:)`); the series has no read interval otherwise. A gap still
+///   open and a newest reading that gave nothing are kept in every range, so nothing is held across them.
+/// - **The note** is worked out from the window alone (C10): where the record begins, history that could not be had
+///   and what is shown instead (C3), and the breaks, the newest of which may go on until now (C5).
 public struct HistorySeries: Sendable, Hashable {
-    /// The points and gaps to draw, with the source's read interval.
+    /// The points and gaps to draw, with the source's read interval when the newest point is the sampler's.
     public let series: VitalSeries
 
     /// What the chart says about the history it does not draw.
@@ -32,132 +36,72 @@ public struct HistorySeries: Sendable, Hashable {
 
     /// Works out a chart's series over a range that ends now, in a unit, from what the store gave and the sampler's
     /// tail.
-    public init(range: ChartRange, now: Date, unit _: VitalUnit, stored: StoredHistory, tail: HistoryTail) {
+    public init(range: ChartRange, now: Date, unit: VitalUnit, stored: StoredHistory, tail: HistoryTail) {
         let window = range.window(endingAt: now)
-        let recorded = stored.recorded
-        let resolution = recorded?.resolution ?? Self.resolution(for: range)
         let isRaw = range == .lastHour
-        // The tail takes over from the first bucket it covers whole, or with no store from where it begins, and is put
-        // into buckets from one bucket before the window at the earliest, so a line still crosses the left edge.
+        let reaches = tail.reaches(window.start, at: now)
+        let recorded = isRaw && reaches ? nil : stored.recorded
+        let resolution = recorded?.resolution ?? Self.resolution(for: range)
         let earliest = resolution.bucketStart(containing: window.start.addingTimeInterval(-resolution.interval))
+        let grid = recorded.map { StoredGrid($0, earliest: earliest, now: now, unit: unit) }
         let tailStart = tail.coverageStart(at: now).map { coverage -> Date in
             guard !isRaw else { return coverage }
-            let first = recorded == nil
-                ? resolution.bucketStart(containing: coverage) : resolution.bucketStart(atOrAfter: coverage)
-            return max(first, earliest)
+            let first = resolution.bucketStart(containing: coverage)
+            let storeKeeps = first < coverage && grid?.knowsWhole(first) == true
+            return max(storeKeeps ? first.addingTimeInterval(resolution.interval) : first, earliest)
         }
-        var steps: [HistoryStep] = []
+        var steps = grid?.steps(until: tailStart ?? .distantFuture, now: now) ?? []
+        if isRaw, grid != nil, let tailStart, resolution.bucketStart(containing: tailStart) < tailStart {
+            // After a launch: between the store's last minute and the sampler's first reading nothing was read.
+            let boundary = resolution.bucketStart(containing: tailStart)
+            steps.append(.unknown(.notReported, at: boundary, span: DateInterval(start: boundary, end: tailStart)))
+        }
         var gaps: [ObservationGap] = []
-        if let recorded {
-            steps += Self.storeSteps(recorded, until: tailStart ?? .distantFuture, now: now)
-            if isRaw, let tailStart, resolution.bucketStart(containing: tailStart) < tailStart {
-                // After a launch: between the store's last bucket and the sampler's first reading nothing was read.
-                let boundary = resolution.bucketStart(containing: tailStart)
-                steps.append(.unknown(.notReported, at: boundary, span: DateInterval(start: boundary, end: tailStart)))
-            }
-        }
         if let tailStart {
-            let previous = steps.last { $0.point != nil }?.point?.time
             let part = isRaw
-                ? Self.rawSteps(of: tail, from: tailStart, after: previous, now: now)
-                : Self.bucketSteps(of: tail, from: tailStart, resolution: resolution, now: now)
+                ? Self.rawSteps(of: tail, unit: unit, from: tailStart, now: now)
+                : Self.bucketSteps(of: tail, unit: unit, from: tailStart, resolution: resolution, now: now)
             steps += part.steps
             gaps = part.gaps
         }
         // Before the first bucket that holds a record there is nothing to draw: the record begins there.
-        let kept = steps.drop { !$0.isRecorded && $0.span.duration > 0 }
-        series = VitalSeries(readInterval: tail.series.readInterval, points: kept.compactMap(\.point), gaps: gaps)
-        let begins = steps.first(where: \.isRecorded)?.span.start
-        let needsStore = !tail.reaches(window.start, at: now)
-        note = ChartNote(
+        let points = steps.drop { !$0.isRecorded && $0.span.duration > 0 }.compactMap(\.point)
+        let holds = points.last.map { $0.time == tail.series.current(at: now)?.time } ?? false
+        series = VitalSeries(readInterval: holds ? tail.series.readInterval : nil, points: points, gaps: gaps)
+        note = Self.note(steps.filter { !$0.isBefore(window) }, range: range, now: now, stored: stored, tail: tail)
+    }
+
+    /// What a chart says, from its steps inside the window.
+    private static func note(
+        _ steps: [HistoryStep],
+        range: ChartRange,
+        now: Date,
+        stored: StoredHistory,
+        tail: HistoryTail
+    ) -> ChartNote {
+        let window = range.window(endingAt: now)
+        let begins = steps.first(where: \.isRecorded)?.recordStart
+        let (breaks, goesOn) = HistoryStep.breaks(in: steps, window: window)
+        var missing: MissingHistory?
+        if !tail.reaches(window.start, at: now), let reason = Self.missingReason(stored) {
+            let holdsHour = range != .lastHour && tail.reaches(now.addingTimeInterval(-3600), at: now)
+            let shown: MissingHistory.Shown = holdsHour ? .lastHour : begins.map { .since($0) } ?? .nothing
+            missing = MissingHistory(reason: reason, shown: shown)
+        }
+        return ChartNote(
             recordedSince: begins.flatMap { $0 > window.start.addingTimeInterval(tail.startTolerance) ? $0 : nil },
-            missingHistory: isRaw || !needsStore ? nil : Self.missing(stored),
-            breaks: HistoryStep.breaks(in: steps, window: window)
+            missingHistory: missing,
+            breaks: breaks,
+            endsInBreak: goesOn
         )
     }
 
-    /// Why history from before the sampler's hour is missing, from what the store gave.
-    private static func missing(_ stored: StoredHistory) -> MissingHistory? {
+    /// Why history from before the sampler's readings is missing, from what the store gave.
+    private static func missingReason(_ stored: StoredHistory) -> MissingHistory.Reason? {
         switch stored {
-        case .unavailable: MissingHistory(reason: .notOpen, shown: .lastHour)
-        case .readFailed: MissingHistory(reason: .notRead, shown: .lastHour)
+        case .unavailable: .notOpen
+        case .readFailed: .notRead
         case .notRead, .recorded: nil
         }
-    }
-
-    /// The store's buckets that end by a time and start by now, as steps.
-    private static func storeSteps(_ history: RecordedHistory, until end: Date, now: Date) -> [HistoryStep] {
-        let length = history.resolution.interval
-        return history.buckets.sorted { $0.start < $1.start }.compactMap { bucket in
-            let span = DateInterval(start: bucket.start, duration: length)
-            guard span.end <= end, bucket.start <= now else { return nil }
-            var time = min(span.start.addingTimeInterval(length / 2), now)
-            if let through = history.recordedThrough, span.end > through {
-                // Still being recorded: drawn no later than the store's record reaches.
-                time = max(span.start, min(time, through))
-            }
-            switch bucket.content {
-            case let .summary(summary) where summary.average.isFinite:
-                return .known(summary.average, at: time, span: span)
-            case .summary:
-                return .unknown(.notReported, at: time, span: span)
-            case .noReadDue:
-                return .quiet(span)
-            case let .unknown(reason):
-                return .unknown(reason, at: time, span: span)
-            }
-        }
-    }
-
-    /// The sampler's readings from a time to now as they were read, with the gaps that break them. A gap that started
-    /// at or before the reading before it was ended by that reading (architecture §6.3), and breaks nothing.
-    private static func rawSteps(
-        of tail: HistoryTail,
-        from start: Date,
-        after previous: Date?,
-        now: Date
-    ) -> (steps: [HistoryStep], gaps: [ObservationGap]) {
-        let points = tail.series.points.filter { $0.time >= start && $0.time <= now }
-        let gaps = tail.series.gaps.filter { $0.from <= now && $0.to > start }.compactMap {
-            ObservationGap(from: max($0.from, start), to: $0.to, reason: $0.reason)
-        }
-        var steps: [HistoryStep] = []
-        var last = previous
-        var index = gaps.startIndex
-        for point in points {
-            while index < gaps.endIndex, let ended = last, gaps[index].from <= ended {
-                index += 1
-            }
-            while index < gaps.endIndex, gaps[index].from < point.time {
-                steps.append(.missing(DateInterval(start: gaps[index].from, end: point.time)))
-                index += 1
-            }
-            steps.append(.reading(point))
-            last = point.time
-        }
-        for gap in gaps[index...] where last.map({ gap.from > $0 }) ?? true {
-            steps.append(.missing(DateInterval(start: gap.from, end: max(gap.from, min(gap.to, now)))))
-        }
-        return (steps, gaps)
-    }
-
-    /// The sampler's tail in buckets from a bucket boundary to now, then what keeps the newest bucket from being held
-    /// to now: a newest reading that gave nothing, and a gap still open.
-    private static func bucketSteps(
-        of tail: HistoryTail,
-        from start: Date,
-        resolution: HistoryResolution,
-        now: Date
-    ) -> (steps: [HistoryStep], gaps: [ObservationGap]) {
-        var steps = TailBuckets.steps(of: tail, from: start, resolution: resolution, now: now)
-        let placed = steps.last { $0.point != nil }?.point?.time
-        if let current = tail.series.current(at: now), current.time >= start,
-           HistoryStep.reading(current).kind == .unknown, placed.map({ current.time > $0 }) ?? true
-        {
-            steps.append(.unknown(.notReported, at: current.time, span: DateInterval(start: current.time, duration: 0)))
-        }
-        guard let open = tail.series.openGap(at: now), open.from >= start else { return (steps, []) }
-        steps.append(.missing(DateInterval(start: open.from, end: max(open.from, min(open.to, now)))))
-        return (steps, [open])
     }
 }
