@@ -10,13 +10,15 @@ import SwiftUI
 /// What happens is reported to `GlanceToggle`, which decides: the item's plain click, Escape and a lost key from the
 /// panel, the item's menu, a change of Space or of the displays, and the meter going out of sight. Opening builds the
 /// first model, then shows the panel with it, highlighted item and all; closing orders it out and stops the feed.
+/// It lives as long as the app, so its observers are never removed.
 @MainActor
 final class GlanceController {
     private let feed: GlanceFeed
     private let statusItem: StatusItemController
     private var toggle = GlanceToggle()
-    private var panel: GlancePanel?
-    private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
+    /// The panel and what hosts Glance in it, made at the first opening and kept.
+    private var shown: (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>)?
+    private var observers: [any NSObjectProtocol] = []
 
     /// Hooks Glance to the item's plain click and its menu, and to the system's changes of Space and of displays.
     init(feed: GlanceFeed, statusItem: StatusItemController) {
@@ -73,34 +75,36 @@ final class GlanceController {
     }
 
     private func show(click: CGPoint?) {
-        let panel = panel ?? makePanel()
-        self.panel = panel
-        guard let content = panel.contentView, let item = statusItem.buttonFrameOnScreen else { return }
+        let (panel, hosting) = shown ?? makePanel()
+        shown = (panel, hosting)
+        guard let item = statusItem.buttonFrameOnScreen else { return }
+        // Glance's size for the model it now has, worked out by SwiftUI at once: its width is fixed, its height is
+        // its content's.
+        let size = hosting.sizeThatFits(in: CGSize(width: GlanceWindow.width, height: .greatestFiniteMagnitude))
         let screens = NSScreen.screens.map { GlanceScreen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
-        let frame = GlancePlacement.frame(size: content.fittingSize, item: item, click: click, screens: screens)
-        panel.setFrame(frame, display: true)
+        panel.setFrame(GlancePlacement.frame(size: size, item: item, click: click, screens: screens), display: true)
         // Key without activating the app: the person's app stays in front.
         panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(content)
+        panel.makeFirstResponder(hosting.view)
         panel.invalidateShadow()
         statusItem.setHighlighted(true)
     }
 
     private func close() {
         feed.close()
-        panel?.orderOut(nil)
+        shown?.panel.orderOut(nil)
         statusItem.setHighlighted(false)
     }
 
-    private func makePanel() -> GlancePanel {
-        let hosting = NSHostingView(rootView: GlanceRootView(feed: feed))
-        // The panel's frame is set from the view's own size at each opening, not by the hosting view.
+    private func makePanel() -> (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>) {
+        let hosting = NSHostingController(rootView: GlanceRootView(feed: feed))
+        // The panel's frame is set from Glance's own size at each opening, not by the hosting controller.
         hosting.sizingOptions = []
-        let panel = GlancePanel(content: hosting)
+        let panel = GlancePanel(content: hosting.view)
         panel.onEscape = { [weak self] in self?.handle(.escape) }
         panel.onLostKey = { [weak self] in self?.handle(.lostKey(duringItemClick: $0)) }
         panel.isItemWindow = { [weak statusItem] in statusItem?.isItemWindow($0) ?? false }
-        return panel
+        return (panel, hosting)
     }
 
     /// Where a mouse click was on the screen, or `nil` when Glance was not opened by one (VoiceOver, the keyboard).
@@ -121,7 +125,7 @@ final class GlanceController {
                 self?.handle(event)
             }
         }
-        observers.append((center, token))
+        observers.append(token)
     }
 }
 
