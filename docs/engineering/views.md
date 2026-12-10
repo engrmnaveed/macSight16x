@@ -267,7 +267,7 @@ What pull requests D and E (B16, B17), C (the feed) and the M2 sections use:
 | `MainWindowView(state:subtitle:detail:)` | The app passes a section's content in `detail`; it is laid out from the top left and fills the area |
 | `MainSection` | The ordered sections; flip `isBuilt` to add one to the sidebar; `depths`; `hasSystemRange` |
 | `SystemRange`, `SystemRoute` | The range's `seconds`, `shown` and `spoken`; the overview or the CPU detail |
-| `Depth`, `\.sightDepth` | What a view shows at 4× and 16× |
+| `Depth` (in `SightCore`), `\.sightDepth` | What a view shows at 4× and 16× |
 | `WindowLayout` | `contentInsets`; `contentWidth(window:)` (924 at 1180, 704 at 960: D's columns are worked out from it); `detailSize(window:)`; `firstSize`, `minimumSize`, `sidebarWidth`, `toolbarHeight` |
 | `SectionPlaceholder` | A built section's area until its screen arrives |
 | `WindowPresence` | A window that later makes Sight a regular app (Settings, onboarding) adds a case |

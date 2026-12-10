@@ -54,7 +54,7 @@ Swift packages under `Packages/`. Everything testable with `swift test` and no e
 
 | Package | Contents | May import |
 |---|---|---|
-| `SightCore` | IDs, units, time, byte formatting, `Result` types, logging facade, the words the provider seam shares (§16), the strict reader for data files (`DataFileReader`: strict JSON with each kind's limits passed in, and its structural refusals; §11.1) | Foundation |
+| `SightCore` | IDs, units, time, byte formatting, `Result` types, logging facade, the words the provider seam shares (§16), the strict reader for data files (`DataFileReader`: strict JSON with each kind's limits passed in, and its structural refusals; §11.1), the depth type (`Depth`: 1×, 4×, 16×) | Foundation |
 | `SightIPC` | XPC protocols and Codable payloads, peer validation helpers | SightCore |
 | `SightActors` | The process side of the provider seam (§16), process identity, lineage walk, registry model and matcher, session model. Split into `Core` (pure plus `libproc`) and `Sessions` (app only: sessions, and the signature check and choice of copy for signed data files, §11.1, with CryptoKit) | SightCore |
 | `SightNet` | The connection side of the provider seam (§16), flow model, endpoint parsing, registrable-domain logic, destination knowledge base, name-source tracking, TLS ClientHello and DNS answer parsers | SightCore |
