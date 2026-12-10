@@ -67,7 +67,7 @@ struct MeterQuantizerTests {
 
     // MARK: - No value
 
-    /// A lead's ruling on M1-10: a row with no current value is drawn unlit, never as a level it does not have.
+    /// Decision #43: a row with no current value is drawn unlit, never as a level it does not have.
     @Test func `a row with no current reading is unlit`() {
         let picture = Self.firstPicture(Fix.readings(at: Fix.start, cpu: nil, memory: nil, received: nil, sent: 0))
         #expect(picture.rows == [0, 0, 0, 0])

@@ -3,7 +3,7 @@
 import Foundation
 import SightUI
 
-/// Where each row of the meter changes level: the provisional boundaries of a lead's ruling on M1-10, after the
+/// Where each row of the meter changes level: the provisional boundaries of decision #43 (docs/decisions.md), after the
 /// rows of design-system §3. They are pinned by tests and wait for design (docs/engineering/views.md §6.3).
 enum MeterBoundaries {
     /// How far past a boundary a value must be for its row to change level on one read (spike S5 §6.2): 3 points of
