@@ -11,6 +11,12 @@ import Foundation
 ///
 /// It takes the time as an argument and reads no clock. Ask it about a running session: whether an ended one was idle
 /// is not a question it answers.
+///
+/// **What the engine passes.** The time is stream time, never the wall clock. Pass a `now` no earlier than any moment
+/// of
+/// evidence, any gap's end and the first sighting: a moment dated after `now` is taken as at `now`, which can only keep
+/// the session from being called idle, never make it so. Do not ask while a gap is still open, since its end is not
+/// known yet: pass `latestGapEnd` once observing has resumed.
 public enum IdleRule {
     /// How long the quiet must last, in seconds of observed time, before the session is idle: five minutes, a starting
     /// value to check on real installs. Exactly this long is not yet idle.
@@ -18,7 +24,8 @@ public enum IdleRule {
 
     /// What is known of whether a session is idle at `now`, on the stream's clock.
     ///
-    /// `latestGapEnd` is the end of the latest gap in observation that overlaps the session, if there is one.
+    /// `latestGapEnd` is the end of the latest gap in observation that overlaps the session, if there is one. A moment
+    /// dated after `now` is taken as at `now`.
     public static func idleness(
         of activity: SessionActivity,
         firstSeen: Date,
@@ -32,6 +39,9 @@ public enum IdleRule {
         }
         if let gapEnd = latestGapEnd, gapEnd > quietSince {
             quietSince = gapEnd
+        }
+        if quietSince > now {
+            quietSince = now
         }
         if now.timeIntervalSince(quietSince) > quietLimit {
             return .idle(since: quietSince)

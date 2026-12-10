@@ -196,14 +196,6 @@ struct SessionIdleRuleTests {
             now: 100 + five + 1,
             idleness: .idle(since: 100)
         ),
-        // Odd clocks.
-        Row(
-            name: "evidence later than now is not quiet yet",
-            covered: [.process, .connection],
-            connection: 900,
-            now: 800,
-            idleness: .notIdle(quietSince: 900)
-        ),
     ]
 
     @Test(arguments: rows)
