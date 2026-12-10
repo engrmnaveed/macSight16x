@@ -220,10 +220,11 @@ struct DNSAnswerAliasTests {
         #expect(readDNS(message.bytes) == .malformed(.conflictingAliases))
     }
 
-    @Test func `the same CNAME record twice is one link`() throws {
+    @Test(arguments: [(UInt32(50), UInt32(40)), (40, 50)])
+    func `the same CNAME record twice is one link, with the smaller time to live`(early: UInt32, late: UInt32) throws {
         let message = Message(asking: "www.example.com", [
-            .alias("www.example.com", to: "one.example.net", ttl: 50),
-            .alias("WWW.example.com", to: "ONE.example.net", ttl: 40),
+            .alias("www.example.com", to: "one.example.net", ttl: early),
+            .alias("WWW.example.com", to: "ONE.example.net", ttl: late),
             .address("one.example.net", first),
         ])
         let answer = try #require(readDNS(message.bytes).answer)

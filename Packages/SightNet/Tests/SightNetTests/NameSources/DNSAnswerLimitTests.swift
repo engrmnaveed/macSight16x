@@ -37,11 +37,12 @@ struct DNSAnswerLimitTests {
         #expect(answer.limitsReached == [.addresses])
     }
 
-    @Test func `the same address twice is kept once, with the smaller time to live`() throws {
+    @Test(arguments: [(UInt32(90), UInt32(20)), (20, 90)])
+    func `the same address twice is kept once, with the smaller time to live`(early: UInt32, late: UInt32) throws {
         let message = plain([
-            .address("api.example.com", first, ttl: 90),
+            .address("api.example.com", first, ttl: early),
             .address("api.example.com", second, ttl: 90),
-            .address("API.example.com", first, ttl: 20),
+            .address("API.example.com", first, ttl: late),
         ])
         let answer = try #require(readDNS(message.bytes).answer)
 

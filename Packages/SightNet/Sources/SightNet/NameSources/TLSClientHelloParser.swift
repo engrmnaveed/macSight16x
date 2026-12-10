@@ -53,7 +53,6 @@ public enum TLSClientHelloParser {
         while true {
             let fragment = try recordLength(bytes, at: position)
             let start = position + recordHeaderBytes
-            guard start < NameSourceLimits.tlsBytesExamined else { throw .tooLarge }
             let before = message.count
             if let total {
                 try checkFragment(start: start, length: fragment, before: before, total: total)
