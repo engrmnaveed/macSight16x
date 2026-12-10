@@ -53,10 +53,10 @@ struct NamedLimits: Sendable, CustomTestStringConvertible {
 /// Values that make no limit matter, for tests of what JSON the reader accepts.
 let roomyLimits = DataFileLimits(
     fileBytes: 1_048_576,
-    depth: 64,
+    depth: DataFileLimits.maximumDepth,
     stringBytes: 65536,
     numberBytes: 1024,
-    objectMembers: 1024
+    objectMembers: DataFileLimits.maximumObjectMembers
 )
 
 /// A value as Foundation's reader gives it, to compare the two readers.
@@ -200,7 +200,7 @@ struct DataFileReaderTests {
             .refusal == nil)
     }
 
-    @Test func `limits of zero or below refuse what they bound, and the largest refuse nothing, with no trap`() throws {
+    @Test func `limits of zero or below refuse what they bound, and the largest stop at the maximums`() throws {
         let zero = DataFileLimits(fileBytes: 0, depth: 0, stringBytes: 0, numberBytes: 0, objectMembers: 0)
         #expect(readDataFile([], zero).refusal == .notJSON)
         #expect(readDataFile(" ", zero).refusal == .tooLarge)
@@ -213,24 +213,23 @@ struct DataFileReaderTests {
         #expect(readDataFile("{}", roomy(except: .objectMembers, from: zero)).refusal == nil)
         #expect(readDataFile("{\"a\":1}", roomy(except: .objectMembers, from: zero)).refusal == .tooManyMembers)
 
-        // A limit below zero acts as zero, but for the size, which then refuses even no bytes at all.
+        // A limit below zero is held to zero.
         let negative = DataFileLimits(fileBytes: -1, depth: -1, stringBytes: -1, numberBytes: -1, objectMembers: -1)
-        #expect(readDataFile([], negative).refusal == .tooLarge)
+        #expect(negative == zero)
+        #expect(readDataFile([], negative).refusal == .notJSON)
+        #expect(readDataFile(" ", negative).refusal == .tooLarge)
         #expect(readDataFile("[]", roomy(except: .depth, from: negative)).refusal == .nestedTooDeep)
         #expect(readDataFile("\"\"", roomy(except: .stringBytes, from: negative)).refusal == nil)
         #expect(readDataFile("\"a\"", roomy(except: .stringBytes, from: negative)).refusal == .textTooLong)
         #expect(readDataFile("0", roomy(except: .numberBytes, from: negative)).refusal == .textTooLong)
         #expect(readDataFile("{}", roomy(except: .objectMembers, from: negative)).refusal == nil)
-        let largest = DataFileLimits(
-            fileBytes: .max,
-            depth: .max,
-            stringBytes: .max,
-            numberBytes: .max,
-            objectMembers: .max
-        )
-        #expect(try readDataFile(#"{"a":["b",1,true]}"#, largest).get() == .object([
+
+        // The largest a caller can ask for reads a plain value. Depth and members are held to their maximums, which
+        // `DataFileLimitsTests` reads at and one past.
+        #expect(try readDataFile(#"{"a":["b",1,true]}"#, largestLimits).get() == .object([
             DataFileMember(key: "a", value: .array([.string("b"), .number("1"), .bool(true)])),
         ]))
+        #expect(readDataFile(nesting(DataFileLimits.maximumDepth + 1), largestLimits).refusal == .nestedTooDeep)
     }
 
     @Test func `an object that names a key twice is refused, however the key is written, compared byte for byte`() {

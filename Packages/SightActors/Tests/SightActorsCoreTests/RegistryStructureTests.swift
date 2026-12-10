@@ -18,6 +18,17 @@ struct RegistryStructureTests {
         ))
     }
 
+    @Test func `the registry's limits are far below the reader's maximums, which so change nothing it reads`() {
+        let structure = RegistryLimits.structure
+
+        #expect(RegistryLimits.depth * 8 <= DataFileLimits.maximumDepth)
+        #expect(RegistryLimits.objectMembers * 4 <= DataFileLimits.maximumObjectMembers)
+        #expect([structure.fileBytes, structure.depth, structure.stringBytes, structure.numberBytes] == [
+            RegistryLimits.fileBytes, RegistryLimits.depth, RegistryLimits.stringBytes, RegistryLimits.numberBytes,
+        ])
+        #expect(structure.objectMembers == RegistryLimits.objectMembers)
+    }
+
     @Test(arguments: DataFileRefusal.allCases)
     func `each refusal of the reader is the registry's refusal of the same name`(_ structural: DataFileRefusal) {
         let refusal = RegistryRefusal(structural)
