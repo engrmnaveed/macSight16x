@@ -2,7 +2,7 @@
 
 **Everything your Mac does, in plain sight.**
 
-> **Status: pre-alpha.** The design and the plans are finished. **No app exists yet, and there is nothing to download or install.** Work has started on the first milestone, M0 (foundations). Wherever this page describes the product, it describes what is planned.
+> **Status: pre-alpha.** The design and the plans are finished, and the first milestones are under way. **There is nothing to download or install yet.** An app can be built from source: it shows a menu bar meter, Glance (the panel that opens from it) and the main window's shell, with this Mac's vitals or, in demo mode, sample data. Everything else this page describes is planned.
 
 ## What it is
 
@@ -24,7 +24,7 @@ Sight will not replace macOS security, grant permissions or decide for you. It i
 
 ## What is planned
 
-Nothing in this section exists yet.
+Of this section, only the first vitals screens exist yet: the meter, Glance and the main window's shell.
 
 | Ring | What it covers |
 |---|---|
@@ -38,17 +38,17 @@ The work is planned in milestones:
 
 | Milestone | Planned outcome |
 |---|---|
-| **M0** Foundations (started) | Project skeleton, continuous integration, design tokens, a demo mode that runs on sample data, and seven short technical spikes |
-| **M1** Vitals (alpha) | Menu bar meter, the Glance popover, metric dropdowns, a System section, alerts. Needs no permissions |
-| **M2** See (beta 1) | Connections attributed to apps, agents and bots, observed only: nothing is blocked in this milestone |
-| **M3** Control (beta 2) | Scopes per agent, Watch, Guard and Lockdown modes, a review queue, a hold prompt, pause |
-| **M4** Inspect | Connection inspector, packet capture scoped to one agent session, export in the pcapng format Wireshark opens |
+| **M0** Foundations (under way) | Project skeleton, continuous integration, design tokens, a demo mode that runs on sample data, and seven short technical spikes |
+| **M1** Vitals (alpha, under way) | Menu bar meter, the Glance popover, metric dropdowns, a System section, alerts. Needs no permissions |
+| **M2** See (beta 1, under way) | Connections attributed to apps, agents and bots, observed only: nothing is blocked in this milestone |
+| **M3** Control (beta 2, started) | Scopes per agent, Watch, Guard and Lockdown modes, a review queue, a hold prompt, pause |
+| **M4** Inspect (started) | Connection inspector, packet capture scoped to one agent session, export in the pcapng format Wireshark opens |
 | **M5** Access and permission watch | Keys (names and locations only, never values), connected tools, programs reachable from the network, startup items. Permission grants and observed use where macOS gives a signal, which depends on an entitlement from Apple |
 | **M6** Release | Hardening, signed updates, clean uninstall, a signed and notarized 1.0 |
 
 What needs nothing from Apple comes first. The network filter needs a paid Apple developer account, which the project does not have yet, and the permission watch needs the Endpoint Security entitlement, which Apple grants case by case. Both are planned behind a seam, so they can be added without reshaping the app, and the app should be useful without them.
 
-The planned target is macOS 26 or later on Apple silicon. That is a recommendation, not yet a final decision. Details are in the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
+The target is macOS 26 or later on Apple silicon, and releases are planned as a signed, notarized direct download, beside building from source; there will be no Mac App Store edition ([decision 46](docs/decisions.md)). Details are in the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
 
 ## Commitments
 
@@ -60,7 +60,7 @@ The planned target is macOS 26 or later on Apple silicon. That is a recommendati
 
 ## What it will not be able to see
 
-Stated before anything else is built, on purpose. Even when every planned milestone is done:
+Stated before the product is built, on purpose. Even when every planned milestone is done:
 
 - **What was said.** Most traffic is encrypted. Sight is planned to show who talked to whom and how much, not the content.
 - **Some names.** Encrypted DNS, Encrypted Client Hello and connections to bare addresses hide where a connection goes. Sight will say "name hidden".
@@ -76,8 +76,9 @@ The full lists are in [docs/engineering/security-privacy.md](docs/engineering/se
 
 ## Follow or help today
 
-There is no app to try yet. You can:
+There is no app to download yet. You can:
 
+- **Build it from source** by following [CONTRIBUTING.md](CONTRIBUTING.md), and run it with `--demo` to see the meter, Glance and the main window's shell on sample data. No Apple developer account is needed.
 - **Read the plans** and tell us what is wrong or unclear by opening an issue. Start with the [vision](docs/product/VISION.md), then the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
 - **Watch the repository.** Work arrives as pull requests, starting with milestone M0.
 - **Contribute** by following [CONTRIBUTING.md](CONTRIBUTING.md). Every commit carries a Developer Certificate of Origin sign-off (`git commit -s`). Later, the easiest way to help will be adding agents and services to the lists Sight uses to name them. That path opens in milestone M2.

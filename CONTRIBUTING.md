@@ -4,15 +4,15 @@ Thank you for looking. 16x Sight is an open-source macOS menu bar app that shows
 
 ## Where the project stands
 
-The project is at its very start. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and a first skeleton of the code. The skeleton builds and its tests pass. The app shows only the menu bar meter, its CPU, memory and network rows read from the Mac or, with `--demo`, from built-in sample data, and a menu with Quit. There has been no release.
+The project is at its start. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and the code built so far, which builds and passes its tests. The app shows the menu bar meter and Glance, the panel that opens from it, with vitals read from the Mac or, with `--demo`, from built-in sample data; a menu with "Open 16x Sight" and Quit; and the main window's shell, whose System section is still empty. There has been no release.
 
 ## What you can do today
 
 - **Tell us what is wrong or unclear in the plan.** Start with [the vision](docs/product/VISION.md), then [the requirements](docs/product/PRD.md) and [the architecture](docs/engineering/architecture.md). An issue that points at a confusing sentence, a gap, or a claim that goes too far is useful.
 - **Check platform facts.** Statements marked **Verify** in the docs are hypotheses about how macOS behaves. If you know the answer, open an issue with a source or an observation someone else can repeat.
-- **Tell us which agents and services Sight should recognize.** Use the "Add or correct an agent" and "Add or correct a service" issue forms. The data files and the tool that collects agent fingerprints are planned, so for now a request records what is needed and where it is documented.
+- **Tell us which agents and services Sight should recognize.** Use the "Add or correct an agent" and "Add or correct a service" issue forms. The tool that collects agent fingerprints exists (`Scripts/probe`), but the bundled list of agents is still empty and the way to contribute to the data files is planned (M2-19), so for now a request records what is needed and where it is documented.
 - **Review the design.** The screens and their notes are in [docs/design/](docs/design/). Interface wording follows [the copy guide](docs/design/copy-guide.md).
-- **Build the skeleton** by following [Building from source](#building-from-source), and open an issue if a step does not work on your Mac.
+- **Build the app** by following [Building from source](#building-from-source), and open an issue if a step does not work on your Mac.
 - **Propose an idea** with the idea form. Section 8 of the vision explains how close calls are decided.
 
 ## Ground rules
@@ -85,7 +85,7 @@ The network filter, the helper and the Endpoint Security extension will run with
 
 ## Building from source
 
-What builds today is the skeleton: the app shell and the Swift packages from [the architecture](docs/engineering/architecture.md), most of them still empty. No Apple developer account is needed.
+What builds today is the app and the Swift packages from [the architecture](docs/engineering/architecture.md), some of them still empty. No Apple developer account is needed.
 
 You need a Mac with Apple silicon, Xcode 27 or later, and three tools from Homebrew:
 
@@ -105,11 +105,11 @@ CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, Sw
 
 `Sight.xcodeproj` is generated from `project.yml` by `xcodegen generate`. Never edit it by hand or commit it. A single package builds and tests on its own with `swift test --package-path Packages/<Name>`.
 
-The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample connections and processes, with no extension, helper or permission. No screen shows them yet; the menu says the app is in demo mode.
+The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample vitals, connections and processes, with no extension, helper or permission. The meter and Glance show the sample vitals; no screen shows the connections or processes yet. The menu, and the main window's subtitle, say the app is in demo mode.
 
 Planned, and not built yet:
 
-- Screens that show the demo data, and sample vitals in demo mode.
+- Screens that show the demo connections and processes.
 - Running the network filter needs a paid Apple developer account, for the Network Extension capability.
 - The Endpoint Security extension needs an entitlement that Apple grants to a developer team on request.
 
