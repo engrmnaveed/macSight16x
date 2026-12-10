@@ -7,6 +7,10 @@ extension EnvironmentValues {
     /// Whether to draw for Increase Contrast. `nil` follows the system's setting; previews and frame checks set
     /// `false`, so a render does not depend on the Mac that draws it. SwiftUI's own value cannot be set.
     @Entry var sightIncreasedContrast: Bool?
+
+    /// Whether to draw for Reduce Transparency. `nil` follows the system's setting; previews and frame checks set
+    /// `false`. SwiftUI's own value cannot be set.
+    @Entry var sightReducedTransparency: Bool?
 }
 
 extension View {
@@ -32,6 +36,7 @@ struct FixedRendering: ViewModifier {
         content
             .environment(\.colorScheme, scheme)
             .environment(\.sightIncreasedContrast, false)
+            .environment(\.sightReducedTransparency, false)
             .environment(\.dynamicTypeSize, .large)
             .environment(\.legibilityWeight, .regular)
             .environment(\.layoutDirection, .leftToRight)
