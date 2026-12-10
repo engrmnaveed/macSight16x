@@ -162,13 +162,14 @@ extension HistorySeriesTests {
                 Point(-210, 0.5),
                 Point(-150, 0.5),
                 Point(-90, nil),
-                Point(-30, 0.5),
+                Point(-2, 0.5),
                 Point(30, nil),
                 Point(90, nil),
                 Point(131, 0.5),
             ],
-            lines: [[-210, -150], [-30], [131, 140]], breaks: [[-120, -2], [0, 131]], recordedSince: -239,
-            about: "a gap that touches either read makes the minute between them unknown, as the store judges it"
+            lines: [[-210, -150], [-2], [131, 140]], breaks: [[-120, -2], [0, 131]], recordedSince: -239,
+            about: "a gap that touches either read makes the minute between them unknown, as the store judges it;"
+                + " the minute that ends the break is drawn where the break ends"
         ),
         Case(
             stored: Fix.stored(

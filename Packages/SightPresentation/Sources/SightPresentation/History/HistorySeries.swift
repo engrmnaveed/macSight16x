@@ -64,6 +64,7 @@ public struct HistorySeries: Sendable, Hashable {
             steps += part.steps
             gaps = part.gaps
         }
+        HistoryStep.place(&steps)
         // Before the first bucket that holds a record there is nothing to draw: the record begins there.
         let points = steps.drop { !$0.isRecorded && $0.span.duration > 0 }.compactMap(\.point)
         let holds = points.last.map { $0.time == tail.series.current(at: now)?.time } ?? false
