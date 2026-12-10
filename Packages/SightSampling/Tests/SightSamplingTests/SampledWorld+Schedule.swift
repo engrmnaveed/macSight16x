@@ -88,6 +88,17 @@ extension SampledWorld {
         cases.insert("attention changed \(place)")
     }
 
+    /// Now and then a timer fires before the look is due: the begin is refused, and the scheduler is left as it was.
+    mutating func tryEarlyBeginNowAndThen() {
+        guard let due = scheduler.nextDue()?.milliseconds, due > 0, random.chance(10) else { return }
+        let early = max(0, due - 1 - Int64(random.below(Int(min(due, 2000)))))
+        let before = scheduler
+        if scheduler.beginLook(at: .milliseconds(early)) != nil || scheduler != before {
+            mismatches.append("seed \(seed), look \(looks): a begin before the look was due was not refused")
+        }
+        cases.insert("a timer fired before the look was due")
+    }
+
     mutating func switchOffNowAndThen() {
         guard random.chance(2) else { return }
         scheduler.switchOff()

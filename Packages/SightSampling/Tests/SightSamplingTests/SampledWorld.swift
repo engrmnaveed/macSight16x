@@ -91,7 +91,11 @@ struct SampledWorld {
         switchOffNowAndThen()
         guard let began = awaitLook() else { return }
         mac.advance(to: began, busy: true)
-        let start = scheduler.beginLook(at: .milliseconds(began))
+        tryEarlyBeginNowAndThen()
+        guard let start = scheduler.beginLook(at: .milliseconds(began)) else {
+            mismatches.append("seed \(seed), look \(looks): a look at or after its due time was refused")
+            return
+        }
         let judgement = plainSchedule.begin(at: began)
         let plainReason = judgement.reason
         if GapRules.reason(for: start.causes) != plainReason {

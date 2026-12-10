@@ -12,7 +12,8 @@ import SightCore
 /// one it comes within a second. A change that comes at or after the slot then due leaves that slot, and its
 /// interval, as they were: the look is due at once, and is late or not as any look is. A look is late only if it
 /// began more than its slot's tolerance after the slot, and more than the slot's interval plus that tolerance after
-/// the look before it began (`GapRules.lateness`). The scheduler never looks several times to catch up: a look that
+/// the look before it began (`GapRules.lateness`). A look begins only at or after `nextDue()`: an early begin is
+/// refused. The scheduler never looks several times to catch up: a look that
 /// overran, or a wakeup that came late, moves the next look to the grid's next slot, and the look that follows says
 /// why the span before it was lost.
 public struct LookScheduler: Sendable, Equatable {
@@ -97,7 +98,16 @@ public struct LookScheduler: Sendable, Equatable {
     /// Begins a look at `now`: the attention asked for is put in force, and the look learns what went wrong since the
     /// look before it (a late wakeup, an overrun, being turned off). A look begun while the provider is turned off
     /// turns it on.
-    public mutating func beginLook(at now: Duration) -> LookStart {
+    ///
+    /// `nil`, with nothing changed, when no look may begin at `now`: one is under way, or `now` is before
+    /// `nextDue()`. An early begin is refused rather than moved to the due time, since a look's time stamps what it
+    /// reads: the caller reads `nextDue()` again and waits for it. `now` is the time just read from the clock, never
+    /// the due time.
+    public mutating func beginLook(at now: Duration) -> LookStart? {
+        guard !isLooking else { return nil }
+        if !isSwitchedOff, let due = nextDue(), now < due {
+            return nil
+        }
         let slot = dueSlot
         attentionInForce = requestedAttention
         notBefore = nil
@@ -125,8 +135,9 @@ public struct LookScheduler: Sendable, Equatable {
         return LookStart(elapsed: now, attention: attentionInForce, interval: interval, causes: causes)
     }
 
-    /// Notes that the look under way ended at `now`.
+    /// Notes that the look under way ended at `now`. Nothing happens if no look is under way.
     public mutating func endLook(at now: Duration) {
+        guard isLooking else { return }
         lastEnded = now
         isLooking = false
     }

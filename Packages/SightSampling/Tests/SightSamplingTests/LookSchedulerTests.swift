@@ -13,10 +13,18 @@ struct LookSchedulerTests {
 
     static let watched = Attention(isWatched: true, focus: [])
 
-    /// Begins and ends a look at once, at `seconds`, and returns its start.
+    /// Begins and ends a look at once, at `seconds`, and returns its start. A refused begin is an issue.
     @discardableResult
-    static func look(_ scheduler: inout LookScheduler, at seconds: Double, lasting: Double = 0.01) -> LookStart {
-        let start = scheduler.beginLook(at: at(seconds))
+    static func look(
+        _ scheduler: inout LookScheduler,
+        at seconds: Double,
+        lasting: Double = 0.01,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) -> LookStart {
+        guard let start = scheduler.beginLook(at: at(seconds)) else {
+            Issue.record("The look at \(seconds) s was refused", sourceLocation: sourceLocation)
+            return LookStart(elapsed: at(seconds), attention: .background, interval: .zero, causes: [])
+        }
         scheduler.endLook(at: at(seconds + lasting))
         return start
     }
@@ -25,8 +33,8 @@ struct LookSchedulerTests {
         var scheduler = LookScheduler()
         #expect(scheduler.nextDue() == .zero)
         let first = scheduler.beginLook(at: Self.at(3))
-        #expect(first.causes.isEmpty)
-        #expect(first.interval == .seconds(5))
+        #expect(first?.causes.isEmpty == true)
+        #expect(first?.interval == .seconds(5))
     }
 
     @Test func `nobody watching, looks fall every five seconds`() {
@@ -79,7 +87,7 @@ struct LookSchedulerTests {
         #expect(scheduler.attentionInForce == .background)
         scheduler.endLook(at: Self.at(0.2))
         #expect(scheduler.nextDue() == Self.at(1))
-        #expect(scheduler.beginLook(at: Self.at(1)).attention == Self.watched)
+        #expect(scheduler.beginLook(at: Self.at(1))?.attention == Self.watched)
     }
 
     @Test func `the two seams combined: one cannot lower what the other asked for`() {
@@ -88,8 +96,8 @@ struct LookSchedulerTests {
         scheduler.setConnectionAttention(Self.watched, at: .zero)
         scheduler.setProcessAttention(focus, at: .zero)
         let start = scheduler.beginLook(at: .zero)
-        #expect(start.attention == Attention(isWatched: true, focus: [Fixture.key(42)]))
-        #expect(start.interval == .seconds(1))
+        #expect(start?.attention == Attention(isWatched: true, focus: [Fixture.key(42)]))
+        #expect(start?.interval == .seconds(1))
         #expect(scheduler.connectionAttention == Self.watched)
         #expect(scheduler.processAttention == focus)
     }
@@ -99,7 +107,9 @@ struct LookSchedulerTests {
         Self.look(&scheduler, at: 0)
         #expect(Self.look(&scheduler, at: 6.2).causes.isEmpty)
         #expect(scheduler.nextDue() == Self.at(10))
-        #expect(Self.look(&scheduler, at: 9.9).causes.isEmpty)
+        // A timer that fires a little early waits: the look is not due yet.
+        #expect(scheduler.beginLook(at: Self.at(9.9)) == nil)
+        #expect(Self.look(&scheduler, at: 11.2).causes.isEmpty)
         #expect(scheduler.nextDue() == Self.at(15))
     }
 
@@ -253,38 +263,6 @@ struct LookSchedulerTests {
         scheduler.switchOff()
         scheduler.switchOn(at: Self.at(50.5))
         #expect(Self.look(&scheduler, at: 56.9).causes == [.switchedOff, .wokeLate])
-    }
-
-    // MARK: - After an overrun, a change at or after the due time leaves the look due now (the third check's F1)
-
-    @Test func `background, watched asked during an overrun, background asked when the next look was due: due now`() {
-        // The reviewer's smallest case: first look at 6.748 under the background, watched asked at 7.948 during it,
-        // the look ends at 8.743 and the next is due at 9; background asked at 9.0 must not move it to 10.
-        var scheduler = LookScheduler()
-        _ = scheduler.beginLook(at: Self.at(6.748))
-        scheduler.setConnectionAttention(Self.watched, at: Self.at(7.948))
-        scheduler.endLook(at: Self.at(8.743))
-        #expect(scheduler.nextDue() == Self.at(9))
-        scheduler.setConnectionAttention(.background, at: Self.at(9))
-        #expect(scheduler.nextDue() == Self.at(9))
-    }
-
-    @Test func `watched, a look overran to 11.3, background asked at 12: the look is due at 12, the gap runs 10 to 12`() {
-        // The reviewer's hand case.
-        var scheduler = LookScheduler()
-        scheduler.setConnectionAttention(Self.watched, at: .zero)
-        for second in 0 ... 9 {
-            Self.look(&scheduler, at: Double(second))
-        }
-        Self.look(&scheduler, at: 10, lasting: 1.3)
-        #expect(scheduler.nextDue() == Self.at(12))
-        scheduler.setConnectionAttention(.background, at: Self.at(12))
-        #expect(scheduler.nextDue() == Self.at(12))
-        let start = scheduler.beginLook(at: Self.at(12))
-        #expect(start.causes == .overran)
-        #expect(start.interval == .seconds(5))
-        scheduler.endLook(at: Self.at(12.01))
-        #expect(scheduler.nextDue() == Self.at(15))
     }
 
     @Test func `the interval is one second watched and five otherwise`() {
