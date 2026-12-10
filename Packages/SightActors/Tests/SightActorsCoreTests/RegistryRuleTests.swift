@@ -43,10 +43,23 @@ struct RegistryPathRuleTests {
     }
 
     @Test(arguments: [
-        "node", "python3", "python3.12", "Python3", "bash", "sh", "zsh", "ZSH", "env", "osascript", "ruby", "perl5.34",
-        "deno", "bun", "lua5.4", "npx", "pwsh", "fish",
+        "node", "python3", "python3.12", "Python3", "bash", "bash-5.2", "sh", "zsh", "ZSH", "env", "osascript", "ruby",
+        "perl5.34", "deno", "bun", "lua5.4", "npx", "pwsh", "fish", "node-22",
     ])
     func `a rule naming a shell, an interpreter or a launcher is refused`(_ name: String) {
+        #expect(File.refusal(Self.file("/opt/example/bin", name)) == .interpreter)
+    }
+
+    /// The names `Scripts/probe` reports as a shell or interpreter (`KnownShells.names`), copied here because the
+    /// probe is a package of its own. A program the probe flags can never be named by a path rule.
+    static let probeShells = [
+        "sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "ash", "nu", "nushell", "elvish", "xonsh", "pwsh",
+        "powershell", "node", "nodejs", "bun", "deno", "tsx", "python", "pypy", "ruby", "perl", "php", "lua", "luajit",
+        "java", "osascript", "tclsh", "rscript", "julia", "dotnet",
+    ]
+
+    @Test(arguments: probeShells)
+    func `every name the probe reports as a shell or interpreter is refused`(_ name: String) {
         #expect(File.refusal(Self.file("/opt/example/bin", name)) == .interpreter)
     }
 

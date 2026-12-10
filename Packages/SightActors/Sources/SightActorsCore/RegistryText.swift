@@ -89,13 +89,15 @@ enum RegistryText {
     }
 
     /// Shells, interpreters and launchers: each runs whatever it is given, so a rule naming one would match any
-    /// program it runs. Matched ignoring letter case and a version after the name (`python3.12`). Not complete:
+    /// program it runs. Matched ignoring letter case and a version after the name (`python3.12`, `bash-5.2`). Every
+    /// name the probe reports as a shell or interpreter (`Scripts/probe`, `KnownShells`) is here. Not complete:
     /// review of each entry is the other guard.
     static let interpreters: Set<[UInt8]> = Set([
         // Shells.
-        "sh", "bash", "zsh", "dash", "ksh", "mksh", "tcsh", "csh", "fish", "nu", "pwsh", "xonsh", "elvish",
+        "sh", "ash", "bash", "zsh", "dash", "ksh", "mksh", "tcsh", "csh", "fish", "nu", "nushell", "pwsh",
+        "powershell", "xonsh", "elvish",
         // Interpreters and runtimes.
-        "node", "nodejs", "deno", "bun", "python", "pythonw", "pypy", "ruby", "perl", "php", "lua", "luajit",
+        "node", "nodejs", "deno", "bun", "tsx", "python", "pythonw", "pypy", "ruby", "perl", "php", "lua", "luajit",
         "tclsh", "wish", "expect", "osascript", "java", "jshell", "rscript", "r", "julia", "swift", "dotnet",
         "erl", "escript", "elixir", "guile", "racket", "sbcl", "awk", "gawk",
         // Launchers.
@@ -105,7 +107,7 @@ enum RegistryText {
     /// Whether a file name is a shell, an interpreter or a launcher, perhaps with a version after it.
     static func isInterpreter(_ name: String) -> Bool {
         var bytes = lowercased(Array(name.utf8)[...])
-        while let last = bytes.last, isDigit(last) || last == dot {
+        while let last = bytes.last, isDigit(last) || last == dot || last == hyphen {
             bytes.removeLast()
         }
         return interpreters.contains(bytes)
