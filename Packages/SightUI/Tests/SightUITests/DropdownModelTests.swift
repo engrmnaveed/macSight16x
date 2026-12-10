@@ -135,14 +135,16 @@ struct DropdownModelTests {
         #expect(detail(.unknown(.notReported)) == nil)
     }
 
-    /// Installed memory is written whole (decision #32); memory used above installed memory cannot be right and takes
-    /// the dash.
+    /// Installed memory is written whole, through its own formatter ("8 GB", not "8.0 GB": decision #32); memory used
+    /// above installed memory cannot be right and takes the dash.
     @Test func `memory used is written against installed memory`() {
         let detail = { (used: Double, installed: Observed<Int64>) in
             memory(used: used, installed: installed).detail(formatter)
         }
         #expect(detail(14.6 * Self.gigabyte, .known(Int64(24 * Self.gigabyte)))
             == DropdownDetail(shown: "15 GB used of 24 GB", spoken: "15 gigabytes used of 24 gigabytes"))
+        #expect(detail(5 * Self.gigabyte, .known(Int64(8 * Self.gigabyte)))
+            == DropdownDetail(shown: "5.0 GB used of 8 GB", spoken: "5.0 gigabytes used of 8 gigabytes"))
         #expect(detail(30 * Self.gigabyte, .known(Int64(24 * Self.gigabyte)))
             == DropdownDetail(shown: "— used of 24 GB", spoken: "no valid reading used of 24 gigabytes"))
         #expect(detail(5 * Self.gigabyte, .unknown(.notReported)) == nil)
@@ -172,6 +174,20 @@ struct DropdownModelTests {
     }
 
     // MARK: Bars
+
+    /// The bar of installed memory is drawn only when all three parts and the installed size are known and the parts
+    /// fit inside it.
+    @Test func `the bar of installed memory is drawn only when its parts fit`() {
+        let installed = Observed<Int64>.known(Int64(24 * Self.gigabyte))
+        let parts = { (values: [Double?]) in values.map { $0.map { $0 * Self.gigabyte } } }
+        #expect(memory(used: 1, installed: installed, parts: parts([12, 6, 6])).barShares() == [0.5, 0.25, 0.25])
+        #expect(memory(used: 1, installed: installed, parts: parts([12, 6, 6.1])).barShares() == nil)
+        #expect(memory(used: 1, installed: installed, parts: parts([12, nil, 6])).barShares() == nil)
+        #expect(memory(used: 1, installed: .unknown(.notReported)).barShares() == nil)
+        #expect(memory(used: 1, installed: .known(0)).barShares() == nil)
+        #expect(DropdownSamples.memory.barShares()?.count == 3)
+        #expect(DropdownSamples.memoryStates.barShares() == nil, "compressed is unavailable in the states sample")
+    }
 
     /// A top user's bar is its share of the Mac's figure; a figure above it fills the bar and reads no share; a
     /// figure or whole that cannot be right in its unit has no bar and no share (decision #37 d).

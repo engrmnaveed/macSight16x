@@ -26,6 +26,12 @@ struct DropdownDetail: Hashable {
     }
 }
 
+/// The key that returns from a dropdown to Glance: Command-[, as Back does across macOS.
+@MainActor
+enum DropdownKeys {
+    static let back = KeyboardShortcut("[", modifiers: .command)
+}
+
 /// What every metric dropdown shares (A7): a header with the metric's name, a second line and the value now; the
 /// middle; and a footer when there is somewhere to go. Past the height limit the middle scrolls between the header
 /// and the footer, as Glance's does at its limit (A4).
@@ -87,7 +93,7 @@ struct DropdownScaffold<Middle: View>: View {
                         .font(TypeStyle.control.font)
                 }
                 .buttonStyle(.sightQuietGlyph)
-                .keyboardShortcut("[", modifiers: .command)
+                .keyboardShortcut(DropdownKeys.back)
                 .spoken(DropdownSpoken.back)
                 .frameProbe("header.back")
             }
