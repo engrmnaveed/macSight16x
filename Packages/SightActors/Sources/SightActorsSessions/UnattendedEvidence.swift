@@ -8,6 +8,10 @@ import SightActorsCore
 /// Both pieces apply to command-line and service agents only. An agent in a desktop app, an editor or a browser is
 /// started by `launchd` like every app is, and is meant to stay open for as long as the app does, so neither would say
 /// anything about it (decision #60 f).
+///
+/// **What the engine passes.** `observedFor` is taken from stream time: the stream's now, less the stream's time of the
+/// first sighting. Never subtract a process's start time, which is the kernel's wall clock, and never use the wall
+/// clock itself. The host is the one worked out at the root's first sight.
 public struct UnattendedEvidence: Sendable, Hashable, Codable {
     /// How long a session must have been seen alive, in seconds, before that counts: more than 24 hours, a starting
     /// value to check on real installs. Exactly this long does not count.
