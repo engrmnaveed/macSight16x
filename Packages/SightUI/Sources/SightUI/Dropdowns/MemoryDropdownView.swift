@@ -39,7 +39,7 @@ public struct MemoryDropdownView: View {
     public var body: some View {
         DropdownScaffold(
             title: VitalsText.memory,
-            detail: detail,
+            detail: model.detail(formatter),
             readout: readout(model.usedShare),
             onBack: onBack,
             onOpenSystem: onOpenSystem
@@ -87,17 +87,6 @@ public struct MemoryDropdownView: View {
         }
     }
 
-    /// "14.6 GB used of 24 GB", when both are known.
-    private var detail: String? {
-        guard let used = model.used.currentValue(at: model.now),
-              let usedBytes = Int64(exactly: used.rounded()),
-              case let .known(installed) = model.installed,
-              let installedText = formatter.installedMemoryQuantity(installed)?.text,
-              let usedText = formatter.memorySizeQuantity(usedBytes)?.text
-        else { return nil }
-        return DropdownText.usedOf(usedText, installedText)
-    }
-
     /// The pressure in words, or the state in its place (A7b: no line above it).
     private var pressure: some View {
         let shown = pressureReadout
@@ -137,22 +126,17 @@ public struct MemoryDropdownView: View {
     }
 
     /// Installed memory as a bar: app, wired and compressed each as a share of it, the rest unfilled. Drawn only when
-    /// all three and the installed size are known and the parts fit inside it; otherwise nothing is drawn.
+    /// all three and the installed size are known and the parts fit inside it (`MemoryDropdown.barShares()`);
+    /// otherwise nothing is drawn.
     private var partsBar: some View {
-        let parts = [model.app, model.wired, model.compressed].compactMap { $0.currentValue(at: model.now) }
-        let installed: Double? = if case let .known(bytes) = model.installed, bytes > 0 {
-            Double(bytes)
-        } else {
-            nil
-        }
-        let fits = installed.map { parts.count == 3 && parts.reduce(0, +) <= $0 * (1 + 1e-9) } ?? false
+        let shares = model.barShares()
         return VStack(spacing: 0) {
             HairlineDivider()
             Group {
-                if fits, let installed {
+                if let shares {
                     ShareBar(
-                        parts: zip(parts, [ChartLine.solid, .dashed, .dotted]).map {
-                            ShareBar.Part(share: $0 / installed, fill: $1.barFill)
+                        parts: zip(shares, [ChartLine.solid, .dashed, .dotted]).map {
+                            ShareBar.Part(share: $0, fill: $1.barFill)
                         },
                         height: DropdownLayout.tallBarHeight
                     )
@@ -167,7 +151,7 @@ public struct MemoryDropdownView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(DropdownText.memoryInUse)
         .accessibilityValue(partsSpoken)
-        .accessibilityHidden(!fits)
+        .accessibilityHidden(shares == nil)
     }
 
     /// "Of 24 gigabytes: app, 9.8 gigabytes, wired, 3.1 gigabytes, compressed, 1.7 gigabytes".

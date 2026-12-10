@@ -36,7 +36,7 @@ public struct CPUDropdownView: View {
         let usage = readout(model.usage)
         DropdownScaffold(
             title: VitalsText.cpu,
-            detail: detail,
+            detail: model.detail(formatter),
             readout: usage,
             onBack: onBack,
             onOpenSystem: onOpenSystem
@@ -73,12 +73,6 @@ public struct CPUDropdownView: View {
                 .frameProbe("topUsers")
             }
         }
-    }
-
-    /// The core count: "12 cores".
-    private var detail: String? {
-        guard case let .known(count) = model.coreCount, count >= 0 else { return nil }
-        return DropdownText.coreCount(formatter.count(count), isOne: count == 1)
     }
 
     /// User and system now, with the bar that splits CPU time between them (A7a).

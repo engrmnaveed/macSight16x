@@ -66,7 +66,8 @@ struct ShareBar: View {
         GeometryReader { proxy in
             HStack(spacing: 0) {
                 ForEach(Array(Self.widths(parts, total: proxy.size.width).enumerated()), id: \.offset) { index, width in
-                    BarPartFill(fill: parts[index].fill).frame(width: width)
+                    // A pattern's shape runs past its part's edges, so each part is cut to its own rectangle.
+                    BarPartFill(fill: parts[index].fill).frame(width: width).clipped()
                 }
                 Spacer(minLength: 0)
             }
@@ -103,7 +104,8 @@ private struct BarPartFill: View {
 }
 
 /// Diagonal stripes rising to the right, as wide and as far apart as a chart's dashes (`stroke-dash-on`,
-/// `stroke-dash-off`; A7b: `.hbar > b.v2`).
+/// `stroke-dash-off`; A7b: `.hbar > b.v2`). The stripes cover the whole rectangle and run past it; `ShareBar` clips
+/// each part to its own.
 private struct DiagonalStripes: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()

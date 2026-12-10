@@ -113,12 +113,13 @@ enum DropdownText {
         comment: "VoiceOver: the bar of installed memory split into app, wired and compressed (A7b)."
     )
 
-    /// Memory in use of installed memory: "14.6 GB used of 24 GB". The arguments are formatted.
+    /// Memory in use of installed memory: "15 GB used of 24 GB". The arguments are formatted, and the first is the
+    /// dash, or its words for VoiceOver, when the figure cannot be right.
     static func usedOf(_ used: String, _ installed: String) -> String {
         String(
             localized: "\(used) used of \(installed)",
             bundle: .module,
-            comment: "Memory dropdown's second line (A7b). The arguments are formatted sizes."
+            comment: "Memory dropdown's second line (A7b). Formatted sizes; the first may be an em dash or its words."
         )
     }
 

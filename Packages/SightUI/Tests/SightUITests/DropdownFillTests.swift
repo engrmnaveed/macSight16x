@@ -59,6 +59,51 @@ struct DropdownFillTests {
         expectFill(pixels, at: CGPoint(x: bar.maxX - 4, y: bar.midY), over(.surface3, .surface1, scheme), "the rest")
     }
 
+    /// The pixels of a bar in a band of columns beside an edge, every row but the first and last (`from` and `to` in
+    /// points, at 2×).
+    private func band(_ pixels: Pixels, _ bar: CGRect, from: CGFloat, to: CGFloat) -> [[Int]] {
+        let rows = Int(bar.minY * 2) + 1 ..< Int(bar.maxY * 2) - 1
+        let columns = Int((from * 2).rounded(.up)) ..< Int((to * 2).rounded(.down))
+        return rows.flatMap { row in columns.compactMap { pixels[$0, row] } }
+    }
+
+    private func near(_ pixel: [Int], _ color: [Int]) -> Bool {
+        zip(pixel.prefix(3), color.prefix(3)).allSatisfy { abs($0 - $1) <= 2 }
+    }
+
+    /// A striped part is cut to its own share: just before it, the part on its left is solid `viz-1`; just after it,
+    /// no pixel carries its `viz-2` (A7a: system ends at its 6%; A7b: wired neither covers the end of app nor runs into
+    /// compressed).
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `a striped part never spills past its share`(scheme: ColorScheme) throws {
+        let cpu = try drawn(DropdownPreviewContent.cpu(), scheme)
+        let split = try #require(cpu.0["userAndSystem.bar"])
+        let shares = [DropdownSamples.cpu.user, DropdownSamples.cpu.system].compactMap {
+            $0.currentValue(at: DropdownSamples.now)
+        }
+        let cpuWidths = ShareBar.widths(shares.map { ShareBar.Part(share: $0, fill: .neutral) }, total: split.width)
+        let userEnd = split.minX + cpuWidths[0]
+        let systemEnd = userEnd + cpuWidths[1]
+        let beforeSystem = band(cpu.1, split, from: userEnd - 3, to: userEnd - 0.5)
+        #expect(!beforeSystem.isEmpty && beforeSystem.allSatisfy { near($0, over(.viz1, .surface3, scheme)) })
+        let afterSystem = band(cpu.1, split, from: systemEnd + 0.5, to: systemEnd + 9)
+        #expect(!afterSystem.isEmpty && afterSystem.allSatisfy { near($0, over(.surface3, .surface1, scheme)) })
+
+        let memory = try drawn(DropdownPreviewContent.memory(), scheme)
+        let bar = try #require(memory.0["partsBar.bar"])
+        let memoryShares = try #require(DropdownSamples.memory.barShares())
+        let memoryWidths = ShareBar.widths(
+            memoryShares.map { ShareBar.Part(share: $0, fill: .neutral) },
+            total: bar.width
+        )
+        let appEnd = bar.minX + memoryWidths[0]
+        let wiredEnd = appEnd + memoryWidths[1]
+        let beforeWired = band(memory.1, bar, from: appEnd - 12, to: appEnd - 0.5)
+        #expect(!beforeWired.isEmpty && beforeWired.allSatisfy { near($0, over(.viz1, .surface3, scheme)) })
+        let afterWired = band(memory.1, bar, from: wiredEnd + 0.5, to: wiredEnd + 13)
+        #expect(!afterWired.isEmpty && !afterWired.contains { near($0, over(.viz2, .surface3, scheme)) })
+    }
+
     /// Text is sampled at its most inked pixel (see `GlanceFillTests`).
     @Test(arguments: [ColorScheme.light, .dark])
     func `text is drawn in its token's color`(scheme: ColorScheme) throws {
