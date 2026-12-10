@@ -128,4 +128,14 @@ extension RegistryRefusal {
         case .textTooLong: self = .textTooLong
         }
     }
+
+    /// The registry's refusal for a refusal of the fields every kind of data file shares (`DataFileFields`): the case
+    /// of the same name. The switch has no default, so a case added there has to be given a case here.
+    init(_ field: DataFileFieldRefusal) {
+        switch field {
+        case .unknownField: self = .unknownField
+        case .missingField: self = .missingField
+        case .wrongType: self = .wrongType
+        }
+    }
 }
