@@ -2,7 +2,7 @@
 
 How the product in `../product/PRD.md` gets built, in what order, and where a human has to step in. Tickets are in `backlog.md`. Decisions referred to by number are in `../decisions.md`.
 
-As of 10 December 2026 the design is finished, M1 is well under way and M2 has started. No milestone is complete. The app builds and launches, and shows only a menu bar item; the meter and Glance arrive with M1-10.
+As of 10 December 2026 the design is finished, M1 and M2 are well under way, and M3 and M4 have started with work that needs nothing from Apple. No milestone is complete. The app builds and launches, and shows the menu bar meter, Glance and the main window's shell, live for vitals or in demo mode (M1-10, M1-13).
 
 ## 1. Approach
 
