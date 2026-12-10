@@ -2,6 +2,7 @@
 
 import Foundation
 @testable import SightActorsSessions
+import SightCore
 import Testing
 
 // Rule 3 (decision #60 d): the full path is never shown by default and never logged. Every value a project is made of
@@ -18,7 +19,7 @@ struct ProjectPrivacyTests {
         session.observe(ProjectFixture.observed(Self.path), rule: ProjectFixture.rule)
         session.observe(ProjectFixture.observed("/Users/example/dev/\(Self.canary)/other"), rule: ProjectFixture.rule)
         var ledger = ProjectLedger()
-        _ = ledger.identifier(for: folder) { UUID() }
+        _ = ledger.identifier(for: folder) { ProjectID() }
         let labels = ProjectNaming.labels(for: [folder])
         let label = try #require(labels[folder])
 

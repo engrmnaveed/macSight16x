@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightActorsCore
+import SightCore
 
 /// Whose flows a rule covers, from the narrowest to the widest (policy-engine §2).
 ///

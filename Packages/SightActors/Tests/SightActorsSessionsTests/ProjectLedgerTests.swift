@@ -2,6 +2,7 @@
 
 import Foundation
 @testable import SightActorsSessions
+import SightCore
 import Testing
 
 // Rule 3 (decision #60 d), the part about a project's identifier: random, assigned at first sight, and never a hash of
@@ -14,13 +15,14 @@ struct ProjectLedgerTests {
     final class Counter {
         private(set) var asked = 0
 
-        func next() -> UUID {
+        func next() -> ProjectID {
             asked += 1
-            return Self.uuid(asked)
+            return Self.project(asked)
         }
 
-        static func uuid(_ number: Int) -> UUID {
-            UUID(uuidString: "00000000-0000-4000-8000-" + String(format: "%012d", number)) ?? UUID()
+        static func project(_ number: Int) -> ProjectID {
+            let raw = UUID(uuidString: "00000000-0000-4000-8000-" + String(format: "%012d", number)) ?? UUID()
+            return ProjectID(rawValue: raw)
         }
     }
 
@@ -29,8 +31,8 @@ struct ProjectLedgerTests {
         let counter = Counter()
         let folder = try ProjectFixture.folder("/Users/example/dev/acme-api")
 
-        #expect(ledger.identifier(for: folder, makeIdentifier: counter.next) == Counter.uuid(1))
-        #expect(ledger.identifier(of: folder) == Counter.uuid(1))
+        #expect(ledger.identifier(for: folder, makeIdentifier: counter.next) == Counter.project(1))
+        #expect(ledger.identifier(of: folder) == Counter.project(1))
     }
 
     @Test func `the same folder keeps its identifier and the generator is not asked again`() throws {
@@ -53,7 +55,8 @@ struct ProjectLedgerTests {
             var ledger = ProjectLedger()
             let counter = Counter()
             for (turn, index) in order.enumerated() {
-                #expect(ledger.identifier(for: folders[index], makeIdentifier: counter.next) == Counter.uuid(turn + 1))
+                let given = ledger.identifier(for: folders[index], makeIdentifier: counter.next)
+                #expect(given == Counter.project(turn + 1))
             }
         }
     }
@@ -63,8 +66,8 @@ struct ProjectLedgerTests {
         var one = ProjectLedger()
         var other = ProjectLedger()
 
-        let first = one.identifier(for: folder) { UUID() }
-        let second = other.identifier(for: folder) { UUID() }
+        let first = one.identifier(for: folder) { ProjectID() }
+        let second = other.identifier(for: folder) { ProjectID() }
 
         #expect(first != nil)
         #expect(first != second)
@@ -89,7 +92,7 @@ struct ProjectLedgerTests {
 
     @Test func `a generator that repeats itself never gives two folders one identifier`() throws {
         var ledger = ProjectLedger()
-        let same = Counter.uuid(7)
+        let same = Counter.project(7)
         let first = try ProjectFixture.folder("/Users/example/dev/acme-api")
         let second = try ProjectFixture.folder("/Users/example/dev/storefront-web")
 
@@ -105,13 +108,13 @@ struct ProjectLedgerTests {
         let first = try ProjectFixture.folder("/Users/example/dev/acme-api")
         let second = try ProjectFixture.folder("/Users/example/dev/storefront-web")
 
-        _ = ledger.identifier(for: first) { Counter.uuid(1) }
+        _ = ledger.identifier(for: first) { Counter.project(1) }
         let identifier = ledger.identifier(for: second) {
             calls += 1
-            return calls == 1 ? Counter.uuid(1) : Counter.uuid(2)
+            return calls == 1 ? Counter.project(1) : Counter.project(2)
         }
 
-        #expect(identifier == Counter.uuid(2))
+        #expect(identifier == Counter.project(2))
         #expect(calls == 2)
     }
 }

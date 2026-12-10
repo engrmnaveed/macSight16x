@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
+import SightCore
 
 /// Which identifier each project folder was given.
 ///
@@ -12,14 +12,14 @@ public struct ProjectLedger: Sendable, Hashable {
     /// How often a generator may repeat an identifier already given to another folder before the ledger gives up.
     static let attempts = 8
 
-    private var assigned: [ProjectFolder: UUID] = [:]
-    private var inUse: Set<UUID> = []
+    private var assigned: [ProjectFolder: ProjectID] = [:]
+    private var inUse: Set<ProjectID> = []
 
     /// Makes an empty ledger.
     public init() {}
 
     /// The identifier a folder was given, or `nil` if the ledger has not seen it.
-    public func identifier(of folder: ProjectFolder) -> UUID? {
+    public func identifier(of folder: ProjectFolder) -> ProjectID? {
         assigned[folder]
     }
 
@@ -28,7 +28,7 @@ public struct ProjectLedger: Sendable, Hashable {
     /// Two folders never share an identifier, since a scope given to one project would then cover both. If the
     /// generator gives one already in use, it is asked again, and after a few repeats the answer is `nil`, with nothing
     /// assigned.
-    public mutating func identifier(for folder: ProjectFolder, makeIdentifier: () -> UUID) -> UUID? {
+    public mutating func identifier(for folder: ProjectFolder, makeIdentifier: () -> ProjectID) -> ProjectID? {
         if let existing = assigned[folder] {
             return existing
         }
