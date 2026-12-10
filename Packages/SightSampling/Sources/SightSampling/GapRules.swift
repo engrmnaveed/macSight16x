@@ -24,9 +24,10 @@ public enum GapRules {
     ///
     /// A look is late only if both hold: it began more than the tolerance after its slot, and more than the interval
     /// plus the tolerance after `previousBegan`, when the look before it began (or, for the first look after the
-    /// provider was turned on, when it was turned on). So no gap covers a span no longer than the interval plus the
-    /// tolerance. Late because the look before it overran when that look ended after the slot plus the tolerance; late
-    /// because the provider did not get to run otherwise. A provider's first look (no look before it) is never late.
+    /// provider was turned on, when it was turned on). So no gap for lateness covers a span no longer than the interval
+    /// plus the tolerance; a gap for a cap, for being turned off or for a failed source may. Late because the look
+    /// before it overran when that look ended after the slot plus the tolerance; late because the provider did not get
+    /// to run otherwise. A provider's first look (no look before it) is never late.
     public static func lateness(
         slot: Duration,
         interval: Duration,

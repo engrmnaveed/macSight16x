@@ -73,6 +73,59 @@ extension LookSchedulerTests {
         #expect(scheduler.nextDue() == Self.at(13))
     }
 
+    // MARK: - The mutations the third check found surviving
+
+    @Test func `a change exactly at the due slot keeps that slot, with its interval and its tolerance`() {
+        // Taken as a change before the slot, it would move the look to the one-second grid, and a look at 10.3 would
+        // be late for it.
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        Self.look(&scheduler, at: 5)
+        scheduler.setConnectionAttention(Self.watched, at: Self.at(10))
+        #expect(scheduler.nextDue() == Self.at(10))
+        let start = Self.look(&scheduler, at: 10.3)
+        #expect(start.causes.isEmpty)
+        #expect(start.interval == .seconds(1))
+        #expect(scheduler.nextDue() == Self.at(11))
+    }
+
+    @Test func `a look in a kept slot is judged on time by the slot's interval, not by the interval asked for`() {
+        // On time for the five-second slot at 10 (tolerance 1.25 s), though late by the one-second grid asked for.
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        Self.look(&scheduler, at: 5)
+        scheduler.setConnectionAttention(Self.watched, at: Self.at(10.1))
+        #expect(Self.look(&scheduler, at: 11.2).causes.isEmpty)
+        #expect(scheduler.nextDue() == Self.at(12))
+    }
+
+    @Test func `after an overrun, whether the next look comes at once is judged by the slot's interval`() {
+        // Watched; a look at 10 ends at 11.5, past the one-second slot's tolerance; background asked at 11.6 keeps that
+        // slot. Judged by the five-second interval asked for, 11.5 would be within the tolerance and the look due at
+        // 11.5; judged by the slot's own, it is due at 12.
+        var scheduler = LookScheduler()
+        scheduler.setConnectionAttention(Self.watched, at: .zero)
+        for second in 0 ... 9 {
+            Self.look(&scheduler, at: Double(second))
+        }
+        Self.look(&scheduler, at: 10, lasting: 1.5)
+        scheduler.setConnectionAttention(.background, at: Self.at(11.6))
+        #expect(scheduler.nextDue() == Self.at(12))
+        #expect(Self.look(&scheduler, at: 12).causes == .overran)
+    }
+
+    // MARK: - Nested intervals
+
+    @Test func `the watched interval divides the background interval, so the two grids are nested`() {
+        let background = LookScheduler.backgroundInterval.components
+        let watched = LookScheduler.watchedInterval.components
+        let backgroundNanoseconds = background.seconds * 1_000_000_000 + background.attoseconds / 1_000_000_000
+        let watchedNanoseconds = watched.seconds * 1_000_000_000 + watched.attoseconds / 1_000_000_000
+        #expect(watchedNanoseconds > 0)
+        #expect(backgroundNanoseconds > watchedNanoseconds)
+        #expect(backgroundNanoseconds % watchedNanoseconds == 0)
+    }
+
     @Test func `no look begins while one is under way`() {
         var scheduler = LookScheduler()
         #expect(scheduler.beginLook(at: .zero) != nil)

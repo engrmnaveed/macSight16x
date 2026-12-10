@@ -17,11 +17,19 @@ import SightCore
 /// overran, or a wakeup that came late, moves the next look to the grid's next slot, and the look that follows says
 /// why the span before it was lost.
 public struct LookScheduler: Sendable, Equatable {
-    /// The interval while nobody is watching.
-    public static let backgroundInterval: Duration = .seconds(5)
-
     /// The interval while someone watches connections or processes (spike S7 §4.5).
     public static let watchedInterval: Duration = .seconds(1)
+
+    /// How many watched intervals make the background interval.
+    static let backgroundMultiple = 5
+
+    /// The interval while nobody is watching: a whole multiple of the watched interval, by construction.
+    ///
+    /// The two grids must be nested. Every background slot is then a watched slot too, so however attention changes
+    /// back and forth, a span with no look and no gap stays within the background interval and its tolerance
+    /// (6.25 s). With intervals that do not divide, such as three seconds and five, it could reach their least common
+    /// multiple and a tolerance, 16.25 s (the third check of M2-00's second part).
+    public static let backgroundInterval: Duration = watchedInterval * backgroundMultiple
 
     /// The interval for an attention.
     public static func interval(for attention: Attention) -> Duration {

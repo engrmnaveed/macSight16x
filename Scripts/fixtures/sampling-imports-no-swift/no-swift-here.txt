@@ -1,0 +1,5 @@
+SPDX-License-Identifier: Apache-2.0
+
+This folder holds no Swift file on purpose. Scripts/check-imports.swift points its
+SightSampling rule at it and fails unless the rule refuses it: a rule that scans an
+existing folder with nothing in it to check proves nothing.
