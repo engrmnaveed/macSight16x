@@ -30,8 +30,9 @@ public struct HistorySeries: Sendable, Hashable {
     /// What the chart says about the history it does not draw.
     public let note: ChartNote
 
-    /// Works out a chart's series over a range that ends now, from what the store gave and the sampler's tail.
-    public init(range: ChartRange, now: Date, stored: StoredHistory, tail: HistoryTail) {
+    /// Works out a chart's series over a range that ends now, in a unit, from what the store gave and the sampler's
+    /// tail.
+    public init(range: ChartRange, now: Date, unit _: VitalUnit, stored: StoredHistory, tail: HistoryTail) {
         let window = range.window(endingAt: now)
         let recorded = stored.recorded
         let resolution = recorded?.resolution ?? Self.resolution(for: range)
@@ -76,10 +77,10 @@ public struct HistorySeries: Sendable, Hashable {
     }
 
     /// Why history from before the sampler's hour is missing, from what the store gave.
-    private static func missing(_ stored: StoredHistory) -> ChartNote.MissingHistory? {
+    private static func missing(_ stored: StoredHistory) -> MissingHistory? {
         switch stored {
-        case .unavailable: .notOpen
-        case .readFailed: .notRead
+        case .unavailable: MissingHistory(reason: .notOpen, shown: .lastHour)
+        case .readFailed: MissingHistory(reason: .notRead, shown: .lastHour)
         case .notRead, .recorded: nil
         }
     }

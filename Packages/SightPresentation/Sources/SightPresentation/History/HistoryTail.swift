@@ -6,20 +6,24 @@ import SightVitals
 
 /// What the sampler holds of one metric for a chart: its points and its source's gaps from the last hour, how often
 /// the source is read now, and the slowest its rule reads it.
+///
+/// The slowest interval has no default (ruling C7 of the M1-13 review): without it a source read once a minute while
+/// nobody watched, and every second now, would show a break every other minute.
 public struct HistoryTail: Sendable, Hashable {
     /// The points and gaps, oldest first, with the interval the source is read at now (`VitalSeries.readInterval`),
     /// which sets how long the newest reading is held to now.
     public let series: VitalSeries
 
-    /// The slowest interval the source's rule reads it at, in seconds, or `nil` to take the series' interval. Two
-    /// reads less than twice this apart, with no gap between them, followed one another, so a minute between them
-    /// with no reading had none due (store.md §5).
-    public let slowestInterval: TimeInterval?
+    /// The slowest interval the source's rule reads it at, in seconds, at least one. Two reads less than twice this
+    /// apart, with no gap between them or touching either, followed one another, so a minute between them with no
+    /// reading had none due (store.md §5); reads further apart have a break between them.
+    public let slowestInterval: TimeInterval
 
-    /// Makes a tail. A slowest interval that is not positive and finite is none.
-    public init(series: VitalSeries, slowestInterval: TimeInterval? = nil) {
+    /// Makes a tail. A slowest interval that is not a number of seconds of at least one is one second, the shortest
+    /// a rule has, so a wrong one errs toward a break, never toward a line across a miss.
+    public init(series: VitalSeries, slowestInterval: TimeInterval) {
         self.series = series
-        self.slowestInterval = slowestInterval.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        self.slowestInterval = slowestInterval.isFinite ? max(slowestInterval, 1) : 1
     }
 
     /// Makes a tail whose slowest interval is its source's rule's: the interval while nobody watches, or while
@@ -29,7 +33,7 @@ public struct HistoryTail: Sendable, Hashable {
     }
 
     /// A tail with nothing in it.
-    public static let empty = HistoryTail(series: .empty)
+    public static let empty = HistoryTail(series: .empty, slowestInterval: 1)
 
     /// Where the tail's record begins: its first point or gap at or before now. Before it the sampler holds nothing,
     /// because its hour does not reach back so far or it was not running.
@@ -50,11 +54,11 @@ public struct HistoryTail: Sendable, Hashable {
     /// How long after a window's start the tail's first reading may come and still count as reaching the start: one
     /// read at the slowest interval, plus the slack a read takes to arrive.
     var startTolerance: TimeInterval {
-        (slowestInterval ?? series.readInterval ?? 0) + VitalSeries.holdSlack
+        slowestInterval + VitalSeries.holdSlack
     }
 
-    /// The interval that judges whether two reads followed one another, at least a second (store.md §5).
+    /// The interval that judges whether two reads followed one another (store.md §5).
     var quietInterval: TimeInterval {
-        max(slowestInterval ?? series.readInterval ?? 1, 1)
+        slowestInterval
     }
 }

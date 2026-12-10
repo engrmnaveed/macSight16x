@@ -133,7 +133,7 @@ struct HistoryRequestTests {
             Fix.buckets(from: -1800, .quarterHour, [Fix.summary(0.2), Fix.summary(0.3)])
         )
         let tail = Fix.tail(Fix.readings(from: 0, to: 139, 0.5))
-        let history = HistorySeries(range: .last24Hours, now: Fix.now, stored: stored, tail: tail)
+        let history = HistorySeries(range: .last24Hours, now: Fix.now, unit: .fraction, stored: stored, tail: tail)
         #expect(Fix.points(history) == [Fix.Point(-1350, 0.2), Fix.Point(-450, 0.3), Fix.Point(139, 0.5)])
     }
 }

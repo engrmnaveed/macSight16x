@@ -16,7 +16,7 @@ struct HistorySeriesTests {
     @Test(arguments: storeCases + tailCases + hourCases + missingCases)
     func `a chart's series from the store and the sampler`(test: Case) {
         let now = Fix.at(test.now)
-        let history = HistorySeries(range: test.range, now: now, stored: test.stored, tail: test.tail)
+        let history = HistorySeries(range: test.range, now: now, unit: .fraction, stored: test.stored, tail: test.tail)
         #expect(Fix.points(history) == test.points)
         if let lines = test.lines {
             #expect(Fix.lines(history, test.range, now: now) == lines)
@@ -35,7 +35,7 @@ struct HistorySeriesTests {
         }
         let gaps = [Fix.gap(-2000.5, -1990), Fix.gap(-100.5, -95)]
         let tail = Fix.tail(points, gaps: gaps)
-        let history = HistorySeries(range: .lastHour, now: Fix.now, stored: .notRead, tail: tail)
+        let history = HistorySeries(range: .lastHour, now: Fix.now, unit: .fraction, stored: .notRead, tail: tail)
         #expect(history.series == tail.series)
         #expect(history.note.recordedSince == nil)
         #expect(history.note.missingHistory == nil)

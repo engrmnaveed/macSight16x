@@ -19,7 +19,7 @@ extension HistorySeriesTests {
         var lines: [[TimeInterval]]?
         var breaks: [[TimeInterval]] = []
         var recordedSince: TimeInterval?
-        var missing: ChartNote.MissingHistory?
+        var missing: MissingHistory?
         var gaps: [ObservationGap] = []
         let about: String
         var testDescription: String {
@@ -240,14 +240,14 @@ extension HistorySeriesTests {
             stored: .unavailable,
             tail: Fix.tail(Fix.readings(from: 0, to: 139, 0.5)),
             points: [Point(30, 0.5), Point(90, 0.5), Point(139, 0.5)],
-            lines: [[30, 90, 139, 140]], recordedSince: 0, missing: .notOpen,
+            lines: [[30, 90, 139, 140]], recordedSince: 0, missing: .init(reason: .notOpen, shown: .lastHour),
             about: "a day with no store shows the sampler's tail and says why"
         ),
         Case(
             range: .last30Days, stored: .readFailed,
             tail: Fix.tail(Fix.readings(from: 0, to: 139, 0.5)),
             points: [Point(139, 0.5)],
-            lines: [[139, 140]], recordedSince: 0, missing: .notRead,
+            lines: [[139, 140]], recordedSince: 0, missing: .init(reason: .notRead, shown: .lastHour),
             about: "thirty days whose read failed show the quarter hour in progress and say why"
         ),
     ]

@@ -90,7 +90,7 @@ enum History {
         _ points: [VitalPoint],
         gaps: [ObservationGap] = [],
         interval: TimeInterval? = 1,
-        slowest: TimeInterval? = nil
+        slowest: TimeInterval = 5
     ) -> HistoryTail {
         HistoryTail(series: VitalSeries(readInterval: interval, points: points, gaps: gaps), slowestInterval: slowest)
     }
