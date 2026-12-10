@@ -8,7 +8,9 @@ import SightNet
 /// both endpoints. A connection is one process's holding of one such socket.
 ///
 /// A socket that several processes hold, as after a fork, is one connection: reported under the holder that already
-/// reports it, or else under the holder that started first.
+/// reports it, or else under the holder that started first. When that holder lets go while another still holds the
+/// socket, the connection continues under the other, the one that started first, with its record unchanged: its
+/// `process` stays the process that opened or accepted it, as first reported, and its first sighting stays.
 public struct SocketIdentity: Sendable, Hashable {
     /// The system's handle for the socket. In memory only.
     public var handle: SocketHandle

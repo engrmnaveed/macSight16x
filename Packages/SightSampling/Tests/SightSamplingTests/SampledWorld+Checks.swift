@@ -37,6 +37,9 @@ extension SampledWorld {
         {
             mismatches.append("\(place): the connections held differ")
         }
+        if plain.open.contains(where: { key, record in record.process != .known(key.process) }) {
+            cases.insert("a shared socket handed on to another holder")
+        }
     }
 
     static func sameEvents<Event: Equatable>(_ actual: [Event], _ expected: [Event]) -> Bool {
