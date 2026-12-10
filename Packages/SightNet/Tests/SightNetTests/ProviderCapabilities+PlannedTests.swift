@@ -139,6 +139,11 @@ struct PlannedCapabilitiesTests {
     }
 
     @Test(arguments: planned)
+    func `a planned table expects to read every process in its scope`(table: ProviderCapabilities) {
+        #expect(table.unreadableProcesses == 0)
+    }
+
+    @Test(arguments: planned)
     func `a planned table survives coding unchanged`(table: ProviderCapabilities) throws {
         #expect(try Coding.throughJSON(table) == table)
         #expect(try Coding.throughPropertyList(table) == table)

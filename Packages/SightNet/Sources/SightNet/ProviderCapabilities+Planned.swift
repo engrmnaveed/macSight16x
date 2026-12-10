@@ -13,6 +13,8 @@ public extension ProviderCapabilities {
         provider: .sampling,
         // Every interface that lists sockets per process refuses other accounts' processes (S7 §4.1).
         scope: .sameUser,
+        // Spike S7 read every one of the person's own processes (§4.1). A running provider counts its refusals.
+        unreadableProcesses: 0,
         coverage: ConnectionCoverage(
             // A connection shorter than the interval can be missed (S7 §4.4).
             existence: .sampled,
@@ -43,6 +45,8 @@ public extension ProviderCapabilities {
         ProviderCapabilities(
             provider: .contentFilter,
             scope: .allProcesses,
+            // The system tells it about every connection, so there is nothing for it to read.
+            unreadableProcesses: 0,
             coverage: ConnectionCoverage(
                 // Unverified (S1): whether connections to this Mac itself (loopback) are reported.
                 existence: .exact,
@@ -71,6 +75,7 @@ public extension ProviderCapabilities {
     static let demo = ProviderCapabilities(
         provider: .demo,
         scope: .allProcesses,
+        unreadableProcesses: 0,
         coverage: ConnectionCoverage(
             existence: .exact,
             process: .exact,

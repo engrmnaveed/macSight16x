@@ -12,6 +12,11 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     /// Whose processes it can see.
     public var scope: ProcessScope
 
+    /// How many processes in its scope the system would not let it read at its latest look. Their connections
+    /// are missing from the stream, so the interface says "Could not be read" with this count. Zero for a
+    /// provider the system tells about every connection.
+    public var unreadableProcesses: Int
+
     /// How well it knows each kind of fact, for the processes in its scope.
     public var coverage: ConnectionCoverage
 
@@ -31,6 +36,7 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     public init(
         provider: ConnectionProviderID,
         scope: ProcessScope,
+        unreadableProcesses: Int,
         coverage: ConnectionCoverage,
         nameSources: Set<NameSource>,
         interval: Duration?,
@@ -39,6 +45,7 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     ) {
         self.provider = provider
         self.scope = scope
+        self.unreadableProcesses = unreadableProcesses
         self.coverage = coverage
         self.nameSources = nameSources
         self.interval = interval
