@@ -45,8 +45,8 @@ struct HostAppDisplayNameTests {
     }
 
     @Test(arguments: [
-        // A line break, a control character, a direction override or a zero-width space, as the display function has
-        // it.
+        // A line break, a control character, a direction override or a zero-width space, as the display function
+        // shows it.
         ("/Applications/Ex\nample.app", "Ex ample"),
         ("/Applications/Ex\u{1B}[0mample.app", "Ex[0mample"),
         ("/Applications/Example\u{202E}ppa.app", "Exampleppa"),

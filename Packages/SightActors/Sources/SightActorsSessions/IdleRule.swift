@@ -13,10 +13,9 @@ import Foundation
 /// is not a question it answers.
 ///
 /// **What the engine passes.** The time is stream time, never the wall clock. Pass a `now` no earlier than any moment
-/// of
-/// evidence, any gap's end and the first sighting: a moment dated after `now` is taken as at `now`, which can only keep
-/// the session from being called idle, never make it so. Do not ask while a gap is still open, since its end is not
-/// known yet: pass `latestGapEnd` once observing has resumed.
+/// of evidence, any gap's end and the first sighting: a moment dated after `now` is taken as at `now`, which can only
+/// keep the session from being called idle, never make it so. Do not ask while a gap is still open, since its end is
+/// not known yet: pass `latestGapEnd` once observing has resumed.
 public enum IdleRule {
     /// How long the quiet must last, in seconds of observed time, before the session is idle: five minutes, a starting
     /// value to check on real installs. Exactly this long is not yet idle.
