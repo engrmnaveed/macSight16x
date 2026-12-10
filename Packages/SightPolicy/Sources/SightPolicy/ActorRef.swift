@@ -27,7 +27,7 @@ public struct ActorRef: Sendable, Hashable, Codable {
     /// An agent or bot, refusing a key that is not 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, the registry's
     /// rule for its keys.
     public static func agent(key: AgentKey) throws(ModelRefusal) -> ActorRef {
-        guard PolicyText.isKey(key.rawValue) else { throw .keyNotAllowed }
+        try PolicyText.check(key)
         return ActorRef(kind: .agent(key))
     }
 

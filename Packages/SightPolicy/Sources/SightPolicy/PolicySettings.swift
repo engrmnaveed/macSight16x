@@ -28,7 +28,8 @@ public struct PolicySettings: Sendable, Hashable, Codable {
     /// What a timed-out hold of an app becomes.
     public let appTimeout: TimeoutVerdict
 
-    /// Makes settings, refusing a Note threshold above the Hold threshold, and a hold timeout or cap of zero.
+    /// Makes settings, refusing a Note threshold above the Hold threshold, a hold timeout or cap of zero, and a
+    /// timeout above the cap. Bounds on the thresholds come with the signals (M3-02), which define the score's range.
     public init(
         noteFrom: Int16,
         holdFrom: Int16,
@@ -39,7 +40,7 @@ public struct PolicySettings: Sendable, Hashable, Codable {
     ) throws(ModelRefusal) {
         guard noteFrom <= holdFrom else { throw .noteAboveHold }
         guard holdTimeoutSeconds > 0, holdCapSeconds > 0 else { throw .holdTimeZero }
-        // Written test-first: refusing a timeout above its cap arrives in the next commit.
+        guard holdTimeoutSeconds <= holdCapSeconds else { throw .holdTimeoutAboveCap }
         self.init(
             checked: noteFrom,
             holdFrom,

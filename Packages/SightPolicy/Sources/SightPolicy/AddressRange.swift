@@ -57,11 +57,8 @@ public struct AddressRange: Sendable, Hashable, Codable {
     /// This Mac as the far end of an inbound flow: loopback alone. A packet whose source is the unspecified address
     /// comes from the network, such as a DHCP client's.
     public static let thisMacAsSource: [AddressRange] = [
-        // Written test-first: loopback alone arrives in the next commit.
         AddressRange(checked: .ipv4, length: 8, high: 0, low: 0x7F00_0000),
-        AddressRange(checked: .ipv4, length: 32, high: 0, low: 0),
         AddressRange(checked: .ipv6, length: 128, high: 0, low: 1),
-        AddressRange(checked: .ipv6, length: 128, high: 0, low: 0),
     ]
 
     /// This Mac as the far end of a flow in `direction`: `thisMacAsDestination` outbound, `thisMacAsSource` inbound.

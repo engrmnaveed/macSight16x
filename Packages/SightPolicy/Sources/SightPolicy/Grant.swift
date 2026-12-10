@@ -65,12 +65,9 @@ public struct Grant: Sendable, Hashable, Codable {
         expires: PolicyTime
     ) throws(ModelRefusal) {
         guard issued < expires else { throw .grantEndsBeforeItStarts }
-        if kind == .session {
-            if case .actor = subject.kind {
-                throw .sessionGrantWithoutSession
-            }
-            // Written test-first: the limit for every grant arrives in the next commit.
-            guard expires <= issued.adding(microseconds: Self.longest) else { throw .grantTooLong }
+        guard expires <= issued.adding(microseconds: Self.longest) else { throw .grantTooLong }
+        if kind == .session, case .actor = subject.kind {
+            throw .sessionGrantWithoutSession
         }
         self.id = id
         self.subject = subject
