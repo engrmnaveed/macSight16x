@@ -180,39 +180,53 @@ struct RandomHostileInputTests {
         var outcome: String
         var took: Duration
         var problem: String?
+        /// Whether the structural pass's value was held against Foundation's reader. It is not where the two are
+        /// documented to differ (`ReaderDifferences`), and it is not when the structural pass refuses the input.
+        var compared = false
     }
 
     static func trial(seed: UInt64) -> Trial {
-        let bytes = input(seed: seed)
+        trial(bytes: input(seed: seed), name: "seed \(seed)")
+    }
+
+    static func trial(bytes: [UInt8], name: String) -> Trial {
         var result: Result<JSONNode, RegistryRefusal> = .failure(.notJSON)
         var refusal: RegistryRefusal?
         let took = ContinuousClock().measure {
             result = structure(bytes)
             refusal = File.refusal(bytes)
         }
-        let late = took > readingBudget ? "seed \(seed): took \(took)" : nil
+        let late = took > readingBudget ? "\(name): took \(took)" : nil
         switch result {
         case let .success(node):
-            // Whatever the structural pass reads, Foundation's reader reads to the same value.
+            let outcome = refusal.map { "\($0)" } ?? "read"
+            // Foundation's reader is held to the structural pass only where the two are documented to agree. Where
+            // they are documented to differ, the structural pass decides, and the difference has cases of its own.
+            guard !ReaderDifferences.involves(node) else {
+                return Trial(outcome: outcome, took: took, problem: late)
+            }
             let theirs = try? JSONSerialization.jsonObject(with: Data(bytes), options: .fragmentsAllowed)
             let agrees = theirs.map { foundationValue(node).isEqual($0) } ?? false
-            let problem = agrees ? late : "seed \(seed): the structural pass read what Foundation's reader did not"
-            return Trial(outcome: refusal.map { "\($0)" } ?? "read", took: took, problem: problem)
+            let problem = agrees ? late : "\(name): the structural pass read what Foundation's reader did not"
+            return Trial(outcome: outcome, took: took, problem: problem, compared: true)
         case let .failure(structural):
-            let problem = refusal == structural ? late : "seed \(seed): refused for a reason besides its structure"
+            let problem = refusal == structural ? late : "\(name): refused for a reason besides its structure"
             return Trial(outcome: "\(structural)", took: took, problem: problem)
         }
     }
 
-    @Test func `every input is refused or read, quickly, and what is read agrees with Foundation's reader`() {
+    @Test func `every input is refused or read quickly, and agrees with Foundation's reader where both agree`() {
         let trials = Self.seeds.map(Self.trial)
         let problems = trials.compactMap(\.problem)
         let outcomes = Dictionary(trials.map { ($0.outcome, 1) }, uniquingKeysWith: +)
         let slowest = trials.map(\.took).max() ?? .zero
+        let compared = trials.filter(\.compared).count
         print("Random hostile input: \(Self.seeds.count) inputs, slowest \(slowest)")
+        print("Held against Foundation's reader: \(compared); the rest are refused or in a documented difference")
         print("Outcomes: \(outcomes.sorted { $0.key < $1.key })")
 
         #expect(problems.isEmpty, "\(problems.prefix(5))")
+        #expect(compared > 0, "no input was held against Foundation's reader")
         // The inputs reach every structural refusal and the typed checks behind them.
         for expected in ["notJSON", "notUTF8", "nestedTooDeep", "duplicateKey", "textTooLong", "tooLarge", "read"] {
             #expect(outcomes[expected, default: 0] > 0, "no input was \(expected)")
