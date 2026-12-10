@@ -25,6 +25,8 @@ public enum LogCategory: String, Sendable, CaseIterable {
     case userInterface = "SightUI"
     /// The `SightDemo` package.
     case demo = "SightDemo"
+    /// The `SightPresentation` package.
+    case presentation = "SightPresentation"
     /// The app target.
     case app = "App"
     /// The network filter system extension.
