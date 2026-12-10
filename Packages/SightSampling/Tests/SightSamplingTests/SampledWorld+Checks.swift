@@ -180,6 +180,12 @@ extension SampledWorld {
         if case let .known(parent) = process.parent, !history.parents.contains(parent) {
             madeUp.append("\(place): a parent it never had")
         }
+        if case let .known(signing) = process.signing, case let .known(path) = process.executablePath,
+           let program = SimulatedMac.programs.indices.first(where: { SimulatedMac.path($0) == path.untrusted }),
+           signing != SimulatedMac.signing(program)
+        {
+            madeUp.append("\(place): a signature of another program than its path's")
+        }
         if case let .known(signing) = process.signing, !history.signings.contains(signing) {
             madeUp.append("\(place): a signature it never had")
         }
