@@ -129,7 +129,10 @@ struct SeamsTests {
             let elapsed = time.elapsed(at: clock.continuousTime())
             guard let due = scheduler.nextDue() else { break }
             clock.advance(by: max(.zero, due - elapsed), settingWallBy: -3600)
-            let start = scheduler.beginLook(at: time.elapsed(at: clock.continuousTime()))
+            guard let start = scheduler.beginLook(at: time.elapsed(at: clock.continuousTime())) else {
+                Issue.record("A look at its due time was refused")
+                break
+            }
             let found = Self.findings(processes: processes, sockets: readers, signing: readers)
             let outcome = state.look(at: time.moment(afterElapsed: start.elapsed), causes: start.causes, found: found)
             outcome.processEvents.forEach { processAudit.check($0) }
