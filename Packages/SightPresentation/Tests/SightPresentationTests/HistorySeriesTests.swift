@@ -25,7 +25,7 @@ struct HistorySeriesTests {
         #expect(history.note.recordedSince.map(Fix.seconds) == test.recordedSince)
         #expect(history.note.missingHistory == test.missing)
         #expect(history.series.gaps == test.gaps)
-        #expect(history.series.readInterval == test.tail.series.readInterval)
+        #expect(history.series.readInterval == (test.held ? test.tail.series.readInterval : nil))
     }
 
     /// The hour, when the sampler holds all of it, is exactly the sampler's readings and gaps.

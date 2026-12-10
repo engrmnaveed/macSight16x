@@ -135,4 +135,64 @@ enum History {
     static func breaks(_ history: HistorySeries) -> [[TimeInterval]] {
         history.note.breaks.map { [seconds($0.start), seconds($0.end)] }
     }
+
+    // MARK: The review's reproductions
+
+    /// US English in UTC, as the views' tests use.
+    static let formatter = SightFormatter(
+        locale: Locale(identifier: "en_US"),
+        calendar: Calendar(identifier: .gregorian),
+        timeZone: TimeZone(identifier: "UTC") ?? .gmt
+    )
+
+    /// A chart's series of a share, at `now` seconds from `base`.
+    static func history(
+        _ range: ChartRange,
+        now: TimeInterval,
+        stored: StoredHistory,
+        tail: HistoryTail
+    ) -> HistorySeries {
+        HistorySeries(range: range, now: at(now), unit: .fraction, stored: stored, tail: tail)
+    }
+
+    /// What the store gives for a range's request: every bucket of the request, known (`value`) in the buckets that
+    /// end by `knownUntil`, unknown after; recorded through `through`.
+    static func storeOver(
+        _ range: ChartRange,
+        now: TimeInterval,
+        tails: [HistoryTail],
+        knownUntil: TimeInterval,
+        through: TimeInterval?,
+        value: Double = 0.3
+    ) -> StoredHistory {
+        guard let request = HistorySeries.request(for: range, now: at(now), tails: tails) else { return .notRead }
+        let resolution = request.resolution
+        let buckets = resolution.bucketStarts(covering: request.range).map { start in
+            let end = start.addingTimeInterval(resolution.interval)
+            return HistoryBucket(start: start, content: seconds(end) <= knownUntil ? summary(value) : unknown)
+        }
+        return .recorded(RecordedHistory(
+            metric: metric,
+            resolution: resolution,
+            buckets: buckets,
+            gaps: [],
+            recordedThrough: through.map(at)
+        ))
+    }
+
+    /// What VoiceOver reads of a series' breaks, and its caption, at `now` seconds from `base`.
+    static func words(_ history: HistorySeries, now: TimeInterval) -> (spoken: String?, caption: String?) {
+        (
+            history.note.spokenBreaks(now: at(now), formatter: formatter),
+            history.note.caption(now: at(now), formatter: formatter)
+        )
+    }
+
+    /// The readings of a tail, at or before now, that are values that can be right in a share.
+    static func validReadings(_ tail: HistoryTail, now: TimeInterval) -> [VitalPoint] {
+        tail.series.points.filter { point in
+            guard case let .known(value) = point.reading else { return false }
+            return point.time <= at(now) && VitalUnit.fraction.value(of: value) != nil
+        }
+    }
 }

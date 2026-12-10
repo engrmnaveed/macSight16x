@@ -21,6 +21,8 @@ extension HistorySeriesTests {
         var recordedSince: TimeInterval?
         var missing: MissingHistory?
         var gaps: [ObservationGap] = []
+        /// Whether the newest point is the sampler's own newest reading, so the series has its read interval.
+        var held = true
         let about: String
         var testDescription: String {
             about
@@ -31,40 +33,48 @@ extension HistorySeriesTests {
 
     static let storeCases: [Case] = [
         Case(
+            now: 0,
             stored: Fix.stored(
                 .minute,
                 Fix.buckets(from: -180, .minute, [Fix.summary(0.3), Fix.unknown, Fix.summary(0.4)])
             ),
             points: [Point(-150, 0.3), Point(-90, nil), Point(-30, 0.4)],
-            lines: [[-150], [-30]], breaks: [[-120, -60]], recordedSince: -180,
+            lines: [[-150], [-30]], breaks: [[-120, -60]], recordedSince: -180, held: false,
             about: "a summary is a point at its bucket's midpoint, and an unknown bucket breaks the line"
         ),
         Case(
+            now: 0,
             stored: Fix.stored(
                 .minute,
                 Fix.buckets(from: -180, .minute, [Fix.summary(0.3), .noReadDue, Fix.summary(0.4)])
             ),
             points: [Point(-150, 0.3), Point(-30, 0.4)],
-            lines: [[-150, -30]], recordedSince: -180,
+            lines: [[-150, -30]], recordedSince: -180, held: false,
             about: "a bucket in which no read was due makes no point, and the line joins across it"
         ),
         Case(
+            now: 0,
             stored: Fix.stored(
                 .minute,
                 Fix.buckets(from: -180, .minute, [Fix.summary(0.3), Fix.unknown, Fix.summary(0.4)]),
                 gaps: [Fix.gap(-160, -70)]
             ),
             points: [Point(-150, 0.3), Point(-90, nil), Point(-30, 0.4)],
-            lines: [[-150], [-30]], breaks: [[-120, -60]], recordedSince: -180,
+            lines: [[-150], [-30]], breaks: [[-120, -60]], recordedSince: -180, held: false,
             about: "a gap that starts inside a bucket: the buckets break the line, and the store's gap is not drawn"
         ),
         Case(
+            now: 0,
             stored: Fix.stored(
                 .minute,
-                Fix.buckets(from: -300, .minute, [Fix.unknown, Fix.unknown, Fix.summary(0.3), Fix.summary(0.4)])
+                Fix.buckets(
+                    from: -300,
+                    .minute,
+                    [Fix.unknown, Fix.unknown, Fix.summary(0.3), Fix.summary(0.4), Fix.summary(0.4)]
+                )
             ),
-            points: [Point(-150, 0.3), Point(-90, 0.4)],
-            lines: [[-150, -90]], recordedSince: -180,
+            points: [Point(-150, 0.3), Point(-90, 0.4), Point(-30, 0.4)],
+            lines: [[-150, -90, -30]], recordedSince: -180, held: false,
             about: "history younger than the range starts where it begins, with nothing to its left"
         ),
         Case(
@@ -74,7 +84,7 @@ extension HistorySeriesTests {
                 Fix.buckets(from: -900, .quarterHour, [Fix.summary(0.2), Fix.summary(0.3)])
             ),
             points: [Point(-450, 0.2), Point(120, 0.3)],
-            recordedSince: -900,
+            recordedSince: -900, held: false,
             about: "a stored bucket still being recorded is placed where its record ends, not at its midpoint"
         ),
         Case(
@@ -85,13 +95,14 @@ extension HistorySeriesTests {
             ),
             tail: Fix.tail([Fix.point(130, 0.7), Fix.point(135, 0.7), Fix.point(150, 0.9)]),
             points: [Point(90, 0.4), Point(140, 0.5)],
-            recordedSince: 60,
+            recordedSince: 60, held: false,
             about: "after the clock was set back, no point is dated after now"
         ),
         Case(
+            now: 0,
             stored: Fix.stored(.minute, Fix.buckets(from: -120, .minute, [Fix.summary(.nan), Fix.summary(0.4)])),
             points: [Point(-30, 0.4)],
-            recordedSince: -60,
+            recordedSince: -60, held: false,
             about: "an average that is not a number is unknown, never a value"
         ),
     ]
@@ -128,8 +139,15 @@ extension HistorySeriesTests {
                 interval: 60,
                 slowest: 60
             ),
-            points: [Point(-150, 0.5), Point(-30, 0.5), Point(30, nil), Point(90, nil), Point(131, 0.5)],
-            lines: [[-150, -30], [131, 140]], breaks: [[0, 120]], recordedSince: -180,
+            points: [
+                Point(-210, 0.5),
+                Point(-150, 0.5),
+                Point(-30, 0.5),
+                Point(30, nil),
+                Point(90, nil),
+                Point(131, 0.5),
+            ],
+            lines: [[-210, -150, -30], [131, 140]], breaks: [[0, 131]], recordedSince: -239,
             about: "a minute between two reads of a slow source had none due; between reads too far apart, unknown"
         ),
         Case(
@@ -141,6 +159,7 @@ extension HistorySeriesTests {
                 slowest: 60
             ),
             points: [
+                Point(-210, 0.5),
                 Point(-150, 0.5),
                 Point(-90, nil),
                 Point(-30, 0.5),
@@ -148,7 +167,7 @@ extension HistorySeriesTests {
                 Point(90, nil),
                 Point(131, 0.5),
             ],
-            lines: [[-150], [-30], [131, 140]], breaks: [[-120, -60], [0, 120]], recordedSince: -180,
+            lines: [[-210, -150], [-30], [131, 140]], breaks: [[-120, -2], [0, 131]], recordedSince: -239,
             about: "a gap that touches either read makes the minute between them unknown, as the store judges it"
         ),
         Case(
@@ -191,7 +210,7 @@ extension HistorySeriesTests {
             stored: Fix.stored(.minute, []),
             tail: Fix.tail(Fix.readings(from: 0, to: 138, 0.5) + [Fix.unknownPoint(139)]),
             points: [Point(30, 0.5), Point(90, 0.5), Point(138, 0.5), Point(139, nil)],
-            lines: [[30, 90, 138]], recordedSince: 0,
+            lines: [[30, 90, 138]], breaks: [[139, 140]], recordedSince: 0,
             about: "a newest reading that gave nothing is kept, so nothing is held across it"
         ),
     ]
@@ -228,8 +247,8 @@ extension HistorySeriesTests {
             range: .lastHour, stored: .unavailable,
             tail: Fix.tail(Fix.readings(from: 0, to: 139, 0.5)),
             points: (0 ... 139).map { Point(Double($0), 0.5) },
-            recordedSince: 0,
-            about: "an hour with no store says where the sampler's record begins"
+            recordedSince: 0, missing: .init(reason: .notOpen, shown: .since(Fix.at(0))),
+            about: "an hour with no store says since when the sampler has read"
         ),
     ]
 
@@ -240,15 +259,15 @@ extension HistorySeriesTests {
             stored: .unavailable,
             tail: Fix.tail(Fix.readings(from: 0, to: 139, 0.5)),
             points: [Point(30, 0.5), Point(90, 0.5), Point(139, 0.5)],
-            lines: [[30, 90, 139, 140]], recordedSince: 0, missing: .init(reason: .notOpen, shown: .lastHour),
-            about: "a day with no store shows the sampler's tail and says why"
+            lines: [[30, 90, 139, 140]], recordedSince: 0, missing: .init(reason: .notOpen, shown: .since(Fix.at(0))),
+            about: "a day with no store shows the sampler's tail and says since when"
         ),
         Case(
             range: .last30Days, stored: .readFailed,
             tail: Fix.tail(Fix.readings(from: 0, to: 139, 0.5)),
             points: [Point(139, 0.5)],
-            lines: [[139, 140]], recordedSince: 0, missing: .init(reason: .notRead, shown: .lastHour),
-            about: "thirty days whose read failed show the quarter hour in progress and say why"
+            lines: [[139, 140]], recordedSince: 0, missing: .init(reason: .notRead, shown: .since(Fix.at(0))),
+            about: "thirty days whose read failed show the quarter hour in progress and say since when"
         ),
     ]
 }
