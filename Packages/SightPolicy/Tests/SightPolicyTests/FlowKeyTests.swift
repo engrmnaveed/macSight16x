@@ -119,4 +119,46 @@ struct FlowKeyTests {
         let decoded = try JSONDecoder().decode(FlowDestination.self, from: JSONSerialization.data(withJSONObject: full))
         #expect(decoded.namesLeftOut == Int.max)
     }
+
+    /// The review's probe, which no longer compiles, because the checked properties are constants:
+    ///
+    ///     var session = try FlowSession(root: valid, kind: .agent, chain: .none, project: .unknown(.notReported))
+    ///     session.root = SessionRoot(process: valid.process, agent: AgentKey(rawValue: ""), rule: .codeSignature)
+    ///     session.chain = SessionChain(sessions: [session.root], leftOut: 0, isComplete: true)
+    ///
+    /// The test below checks the same at run time, for every stored property of every checked type.
+    @Test func `a checked value cannot be changed after it is made`() {
+        func writable<Root, Value>(_ path: KeyPath<Root, Value>) -> Bool {
+            path is WritableKeyPath<Root, Value>
+        }
+        let paths: [(String, Bool)] = [
+            ("FlowSession.root", writable(\FlowSession.root)),
+            ("FlowSession.kind", writable(\FlowSession.kind)),
+            ("FlowSession.chain", writable(\FlowSession.chain)),
+            ("FlowSession.project", writable(\FlowSession.project)),
+            ("ActorRef.kind", writable(\ActorRef.kind)),
+            ("RuleSubject.kind", writable(\RuleSubject.kind)),
+            ("GrantSubject.kind", writable(\GrantSubject.kind)),
+            ("Grant.subject", writable(\Grant.subject)),
+            ("Grant.kind", writable(\Grant.kind)),
+            ("Grant.issued", writable(\Grant.issued)),
+            ("Grant.expires", writable(\Grant.expires)),
+            ("PolicySettings.noteFrom", writable(\PolicySettings.noteFrom)),
+            ("PolicySettings.holdFrom", writable(\PolicySettings.holdFrom)),
+            ("PolicySettings.holdTimeoutSeconds", writable(\PolicySettings.holdTimeoutSeconds)),
+            ("PolicySettings.holdCapSeconds", writable(\PolicySettings.holdCapSeconds)),
+            ("AppSignature.team", writable(\AppSignature.team)),
+            ("AppSignature.signingIdentifier", writable(\AppSignature.signingIdentifier)),
+            ("CategoryKey.rawValue", writable(\CategoryKey.rawValue)),
+            ("ServiceKey.rawValue", writable(\ServiceKey.rawValue)),
+            ("PortRange.lowest", writable(\PortRange.lowest)),
+            ("PortRange.highest", writable(\PortRange.highest)),
+            ("AddressRange.length", writable(\AddressRange.length)),
+            ("FlowDestination.names", writable(\FlowDestination.names)),
+            ("FlowDestination.namesLeftOut", writable(\FlowDestination.namesLeftOut)),
+        ]
+        for (name, isWritable) in paths {
+            #expect(!isWritable, "\(name)")
+        }
+    }
 }
