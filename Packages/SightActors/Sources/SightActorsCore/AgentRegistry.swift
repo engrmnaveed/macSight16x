@@ -170,6 +170,7 @@ extension AgentRegistry {
             let name = try fields.string(Field.name)
             guard RegistryText.isFolder(folder), RegistryText.isFileName(name) else { throw .badPath }
             guard !RegistryText.isSystemFolder(folder) else { throw .systemFolder }
+            guard !RegistryText.isSharedFolder(folder) else { throw .sharedFolder }
             guard !RegistryText.isInterpreter(name) else { throw .interpreter }
             return .executablePath(folder: ObservedString(folder), name: ObservedString(name))
         }

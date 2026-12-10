@@ -33,12 +33,34 @@ struct RegistryPathRuleTests {
         #expect(File.refusal(Self.file(directory)) == .systemFolder)
     }
 
+    /// Folders that every account, or any mounted disk, can write to, that hold system data or that belong to a
+    /// person. A path rule there would be met by whatever writes a file to it, and every home folder would put an
+    /// account name in a public file.
+    static let sharedFolders = [
+        "/tmp", "/tmp/example", "/private", "/private/tmp/example", "/private/var/folders/xx/example",
+        "/private/var/db", "/private/etc", "/private/example", "/var", "/var/tmp/example", "/var/db/example", "/etc",
+        "/etc/example", "/dev", "/dev/example", "/cores", "/cores/example", "/Volumes", "/Volumes/Example/bin",
+        "/Users", "/Users/Shared/example/bin", "/Users/example/bin",
+        "/Users/example/Library/Application Support/Example",
+        // Letter case does not matter on the Mac's usual volume.
+        "/TMP/example", "/Tmp", "/Private/Var/example", "/VAR/db", "/Etc", "/DEV", "/Cores", "/VOLUMES/Example",
+        "/users/shared", "/USERS/example", "/uSeRs",
+    ]
+
+    @Test(arguments: sharedFolders)
+    func `a folder that every account or any disk can write to, or a person's own, is refused`(_ directory: String) {
+        #expect(File.refusal(Self.file(directory)) == .sharedFolder)
+    }
+
     @Test(arguments: [
-        "/usr/local/bin", "/USR/Local/bin", "/usr/local", "/opt/example/bin", "/Users/Shared/example/bin",
+        "/usr/local/bin", "/USR/Local/bin", "/usr/local", "/opt/example/bin", "/opt/example/tools",
         "/Library/Application Support/Example/bin", "/Applications/Example Agent.app/Contents/MacOS", "/usrx/bin",
         "/binaries", "/Library/Example",
+        // Only the first component is a shared folder: these names merely contain or start with one.
+        "/tmpfiles/bin", "/variable/bin", "/etcetera", "/devices", "/coresight", "/VolumesX/example", "/Usersx/bin",
+        "/Users2/bin", "/opt/tmp/example", "/opt/var/example", "/opt/Users/example", "/Library/Users/example",
     ])
-    func `a folder macOS does not own reads`(_ directory: String) {
+    func `a folder macOS does not own and that is not shared reads`(_ directory: String) {
         #expect(File.refusal(Self.file(directory)) == nil)
     }
 

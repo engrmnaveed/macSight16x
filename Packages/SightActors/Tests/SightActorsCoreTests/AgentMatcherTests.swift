@@ -7,7 +7,7 @@ import Testing
 /// A registry of made-up entries, one for each thing the matcher must tell apart.
 enum MatcherFixture {
     static let agentPath = "/opt/example/bin/example-agent"
-    static let pathAgentPath = "/Users/Shared/example/bin/example-path-agent"
+    static let pathAgentPath = "/opt/example/tools/example-path-agent"
 
     static let file = File.file(agents: [
         // Recognized by its signature, and by its path.
@@ -16,7 +16,7 @@ enum MatcherFixture {
         File.entry(
             key: "example-path-agent",
             name: "Example Path Agent",
-            match: [File.path(directory: "/Users/Shared/example/bin", name: "example-path-agent")]
+            match: [File.path(directory: "/opt/example/tools", name: "example-path-agent")]
         ),
         // An app: named by its signature, never a session.
         File.entry(
