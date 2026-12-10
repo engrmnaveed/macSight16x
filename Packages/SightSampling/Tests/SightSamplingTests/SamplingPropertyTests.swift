@@ -18,6 +18,11 @@ struct SamplingPropertyTests {
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
+    @Test func `a subscriber that joins between two looks gets an opening that keeps both contracts`() {
+        let broken = Self.worlds.flatMap(\.lateSubscribers)
+        #expect(broken.isEmpty, "\(broken.prefix(5))")
+    }
+
     @Test func `every look equals the plain rules: events, counts and what is held`() {
         let mismatches = Self.worlds.flatMap(\.mismatches)
         #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
@@ -42,6 +47,7 @@ struct SamplingPropertyTests {
             "admitted after waiting", "wall clock set back", "wall clock set forward", "process list failed",
             "woke late", "switched off and on", "socket shared after a fork", "inbound connection reported",
             "gap: fellBehind", "gap: notRunning", "gap: sourceFailed", "gap: switchedOff",
+            "a subscriber joined between looks",
         ]
         for name in needed {
             #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")

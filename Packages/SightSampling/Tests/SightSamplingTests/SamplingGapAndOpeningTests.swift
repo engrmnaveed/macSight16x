@@ -123,6 +123,17 @@ struct SamplingGapAndOpeningTests {
         #expect(connectionAudit.violations.isEmpty)
     }
 
+    @Test func `the opening lists a parent before a child whose pid is lower`() {
+        var run = Run()
+        let parent = Fixture.key(900, started: 1)
+        let child = Fixture.key(30, started: 2)
+        let grandchild = Fixture.key(20, started: 3)
+        run.look(0, Fixture.findings([
+            Fixture.facts(grandchild, parent: child), Fixture.facts(child, parent: parent), Fixture.facts(parent),
+        ]))
+        #expect(run.state.processOpening().map(\.summary) == ["appeared 900", "appeared 30", "appeared 20"])
+    }
+
     @Test func `in the opening, what the latest look could not read keeps its last sighting and comes first`() throws {
         var run = Run()
         let sockets: [ProcessKey: SocketsReading] = [

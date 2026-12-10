@@ -21,6 +21,8 @@ struct SampledWorld {
     /// The program each process's signature was read for, as a signing queue would have it.
     var signed: [ProcessKey: String] = [:]
     var mismatches: [String] = []
+    /// What both audits found in the streams of subscribers that joined between two looks.
+    var lateSubscribers: [String] = []
     var madeUp: [String] = []
     var cases: Set<String> = []
     var looks = 0
@@ -83,10 +85,15 @@ struct SampledWorld {
         let (found, exiting) = read()
         let moment = streamTime.moment(afterElapsed: start.elapsed)
         let tableBefore = state.table
+        // Now and then a subscriber joins between two looks: its opening, then this look's events.
+        let opening = random.chance(15) ? (state.processOpening(), state.connectionOpening()) : nil
         let outcome = state.look(at: moment, causes: start.causes, found: found)
         let expected = plain.look(at: moment, causes: start.causes, found: found, table: tableBefore)
         compare(outcome, expected)
         check(outcome, at: moment)
+        if let opening {
+            checkLateSubscriber(opening.0 + outcome.processEvents, opening.1 + outcome.connectionEvents)
+        }
         signQueued()
         let duration = random.chance(overruns)
             ? start.interval.milliseconds * Int64(2 + random.below(2))
