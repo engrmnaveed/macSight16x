@@ -60,4 +60,18 @@ public struct Scope: Sendable, Hashable, Codable {
         case .mayReach: mayReach
         }
     }
+
+    /// How one list may be used for the destination: `decides` if any of its entries decides, else `floor` if any is
+    /// a floor, else `nil`. The owner's agent key names the model provider and connected services its entries mean.
+    public func use(_ list: ScopeList, for destination: FlowDestination, expansion: some TargetExpansion) -> MatchUse? {
+        var best: MatchUse?
+        for entry in entries(list) {
+            switch entry.use(for: destination, verdict: list.verdict, agent: owner.agent, expansion: expansion) {
+            case .decides: return .decides
+            case .floor: best = .floor
+            case nil: break
+            }
+        }
+        return best
+    }
 }

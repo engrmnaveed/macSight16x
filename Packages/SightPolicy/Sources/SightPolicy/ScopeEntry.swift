@@ -70,42 +70,48 @@ public struct ScopeEntry: Sendable, Hashable, Codable {
         self.direction = direction
     }
 
-    /// Whether the entry's port range and direction admit the destination.
+    /// What the entry's port range and direction admit the destination on, or `nil` if they do not.
     ///
-    /// An entry covers only flows of its own direction, and an unknown direction is covered by none. An entry with a
-    /// port range covers only a known remote port inside it, and an unknown port is covered by no port range.
-    public func admits(_ destination: FlowDestination) -> Bool {
-        guard destination.direction == .known(direction) else { return false }
-        guard let ports else { return true }
-        guard let port = destination.port else { return false }
-        return ports.contains(port)
+    /// An entry covers flows of its own direction only, and an entry with a port range covers remote ports inside it
+    /// only. Where the direction or the port is not known, an entry that tightens admits the flow unconfirmed and an
+    /// entry that loosens does not admit it.
+    public func admission(_ destination: FlowDestination, effect _: EntryEffect) -> MatchBasis? {
+        // Written test-first: the ruling on unknown facts arrives in the next commit.
+        guard destination.direction == .known(direction) else { return nil }
+        guard let ports else { return .confirmed }
+        guard let port = destination.port else { return nil }
+        return ports.contains(port) ? .confirmed : nil
     }
 
-    /// What a match of the entry with the destination rests on, the strongest basis of any of its patterns, or `nil`
-    /// if they do not match. It expands the target first, which may allocate; each comparison after that does not.
+    /// What a match of the entry with the destination rests on, or `nil` if they do not match for an entry of this
+    /// effect: the weaker of what the port and direction admit it on and the strongest basis of any of its
+    /// patterns. An entry that loosens matches only on what is confirmed. It expands the target first, which may
+    /// allocate; each comparison after that does not.
     public func match(
-        _ destination: FlowDestination,
-        agent: AgentKey?,
-        expansion: some TargetExpansion
-    ) -> MatchBasis? {
-        guard admits(destination) else { return nil }
-        var best: MatchBasis?
-        for pattern in target.patterns(agent: agent, expansion: expansion) {
-            if let basis = pattern.match(destination), best.map({ basis > $0 }) ?? true {
-                best = basis
-            }
-        }
-        return best
-    }
-
-    /// Whether the entry matches the destination on a basis its effect accepts: an entry that loosens only through a
-    /// bound name or the address.
-    public func matches(
         _ destination: FlowDestination,
         effect: EntryEffect,
         agent: AgentKey?,
         expansion: some TargetExpansion
-    ) -> Bool {
-        match(destination, agent: agent, expansion: expansion).map(effect.accepts) ?? false
+    ) -> MatchBasis? {
+        guard let admitted = admission(destination, effect: effect) else { return nil }
+        var best: MatchBasis?
+        for pattern in target.patterns(agent: agent, expansion: expansion) {
+            if let basis = pattern.match(destination, effect: effect), best.map({ basis > $0 }) ?? true {
+                best = basis
+            }
+        }
+        return best.map { min($0, admitted) }
+    }
+
+    /// How a match of the entry, in a list or rule that gives `verdict`, may be used for the destination, or `nil` if
+    /// it does not match in a way that counts (`MatchUse`).
+    public func use(
+        for destination: FlowDestination,
+        verdict: Verdict,
+        agent: AgentKey?,
+        expansion: some TargetExpansion
+    ) -> MatchUse? {
+        match(destination, effect: EntryEffect(verdict), agent: agent, expansion: expansion)
+            .flatMap { MatchUse(verdict: verdict, basis: $0) }
     }
 }

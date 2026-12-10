@@ -12,28 +12,32 @@ public enum DestinationPattern: Sendable, Hashable, Codable {
     /// Every destination.
     case anywhere
 
-    /// What a match of this pattern with the destination rests on, or `nil` if they do not match. Port and direction
-    /// are the entry's to check.
+    /// What a match of this pattern with the destination rests on, or `nil` if they do not match for an entry of
+    /// this effect. Port and direction are the entry's to check.
     ///
-    /// A name pattern is tried against the bound names first, then against the claimed ones. Comparing allocates
-    /// nothing.
-    public func match(_ destination: FlowDestination) -> MatchBasis? {
+    /// A bound name or the address confirms a match. Only for an entry that tightens, a name the program supplied,
+    /// or an IPv4 address read out of the well-known NAT64 prefix `64:ff9b::/96`, gives an unconfirmed one. Comparing
+    /// allocates nothing.
+    public func match(_ destination: FlowDestination, effect: EntryEffect) -> MatchBasis? {
         switch self {
         case let .domain(domain):
             if destination.boundNames.contains(where: { $0.isWithin(domain) }) {
-                return .boundNameOrAddress
+                return .confirmed
             }
-            return destination.claimedNames.contains { $0.isWithin(domain) } ? .claimedName : nil
+            guard effect == .tightens else { return nil }
+            return destination.claimedNames.contains { $0.isWithin(domain) } ? .unconfirmed : nil
         case let .host(host):
             if destination.boundNames.contains(where: { $0.isExactly(host) }) {
-                return .boundNameOrAddress
+                return .confirmed
             }
-            return destination.claimedNames.contains { $0.isExactly(host) } ? .claimedName : nil
+            guard effect == .tightens else { return nil }
+            return destination.claimedNames.contains { $0.isExactly(host) } ? .unconfirmed : nil
         case let .range(range):
+            // Written test-first: the NAT64 reading arrives in the next commit.
             guard let address = destination.address, range.contains(address) else { return nil }
-            return .boundNameOrAddress
+            return .confirmed
         case .anywhere:
-            return .boundNameOrAddress
+            return .confirmed
         }
     }
 }

@@ -11,12 +11,14 @@ import Testing
 struct ScopeEntryTests {
     static let expansion = StandInExpansion()
 
+    /// The entry's match, for an entry that loosens unless stated.
     static func match(
         _ entry: ScopeEntry,
         _ destination: FlowDestination,
+        effect: EntryEffect = .loosens,
         agent: AgentKey? = Fixture.agent
     ) -> MatchBasis? {
-        entry.match(destination, agent: agent, expansion: expansion)
+        entry.match(destination, effect: effect, agent: agent, expansion: expansion)
     }
 
     /// A target, a destination it covers and one it does not.
@@ -45,7 +47,7 @@ struct ScopeEntryTests {
             "a category, by a block in it",
             .category(.codeHosting),
             Fixture.at(Address.v4("198.51.100.20")),
-            Fixture.at(Address.v4("198.51.101.20"))
+            Fixture.at(Address.v4("203.0.113.20"))
         ),
         Kind(
             "a service",
@@ -101,7 +103,7 @@ struct ScopeEntryTests {
     func `every kind of entry matches what it names and nothing else`(_ index: Int) {
         let kind = Self.kinds[index]
         let entry = ScopeEntry(kind.target)
-        #expect(Self.match(entry, kind.covered) == .boundNameOrAddress, "\(kind.what): covered")
+        #expect(Self.match(entry, kind.covered) == .confirmed, "\(kind.what): covered")
         #expect(Self.match(entry, kind.missed) == nil, "\(kind.what): missed")
     }
 
@@ -143,34 +145,60 @@ struct ScopeEntryTests {
         #expect((Self.match(entry, destination) != nil) == hit, "\(bounds) at \(port)")
     }
 
-    @Test func `an unknown port misses every entry with a port range, and no other`() throws {
+    @Test func `an unknown port is no port for an entry that loosens, and unconfirmed for one that tightens`() {
+        // The review's case: a Never entry on code.example port 22, and a flow whose remote end is not known.
         let destination = Fixture.destination([Fixture.name("api.code.example")], address: nil)
-        let withPorts = try ScopeEntry(.domain(Fixture.domain("code.example")), ports: PortRange(0, 65535))
+        let withPorts = ScopeEntry(.domain(Fixture.domain("code.example")), ports: PortRange(22))
         let withoutPorts = ScopeEntry(.domain(Fixture.domain("code.example")))
-        #expect(Self.match(withPorts, destination) == nil)
-        #expect(Self.match(withoutPorts, destination) == .boundNameOrAddress)
+        #expect(Self.match(withPorts, destination, effect: .loosens) == nil)
+        #expect(Self.match(withPorts, destination, effect: .tightens) == .unconfirmed)
+        #expect(Self.match(withoutPorts, destination, effect: .loosens) == .confirmed)
+        #expect(Self.match(withoutPorts, destination, effect: .tightens) == .confirmed)
+        #expect(withPorts.use(for: destination, verdict: .stop, agent: nil, expansion: Self.expansion) == .decides)
+        #expect(withPorts.use(for: destination, verdict: .hold, agent: nil, expansion: Self.expansion) == .floor)
+        #expect(withPorts.use(for: destination, verdict: .pass, agent: nil, expansion: Self.expansion) == nil)
     }
 
-    /// The entry's direction, the flow's, and whether they match.
+    /// The entry's direction, the flow's, and the match for an entry that loosens and one that tightens.
     @Test(arguments: [
-        (Direction.outbound, Observed<Direction>.known(.outbound), true),
-        (.outbound, .known(.inbound), false),
-        (.outbound, .unknown(.notReported), false),
-        (.outbound, .unknown(.notCovered), false),
-        (.inbound, .known(.inbound), true),
-        (.inbound, .known(.outbound), false),
-        (.inbound, .unknown(.notReported), false),
+        (
+            Direction.outbound,
+            Observed<Direction>.known(.outbound),
+            MatchBasis?.some(.confirmed),
+            MatchBasis?.some(.confirmed)
+        ),
+        (.outbound, .known(.inbound), nil, nil),
+        (.outbound, .unknown(.notReported), nil, .unconfirmed),
+        (.outbound, .unknown(.notCovered), nil, .unconfirmed),
+        (.inbound, .known(.inbound), .confirmed, .confirmed),
+        (.inbound, .known(.outbound), nil, nil),
+        (.inbound, .unknown(.notReported), nil, .unconfirmed),
     ])
-    func `an entry covers only flows of its own direction`(
+    func `an entry covers only flows of its own direction, and an unknown direction only unconfirmed`(
         _ entryDirection: Direction,
         flowDirection: Observed<Direction>,
-        hit: Bool
+        loosening: MatchBasis?,
+        tightening: MatchBasis?
     ) {
+        // The review's case: a Never entry for anywhere and a flow whose direction is not known.
         for target in [ScopeEntry.Target.anywhere, .range(Address.range("192.0.2.0/24"))] {
             let entry = ScopeEntry(target, direction: entryDirection)
             let destination = Fixture.destination(direction: flowDirection)
-            #expect((Self.match(entry, destination) != nil) == hit, "\(target)")
+            #expect(Self.match(entry, destination, effect: .loosens) == loosening, "\(target)")
+            #expect(Self.match(entry, destination, effect: .tightens) == tightening, "\(target)")
         }
+    }
+
+    @Test func `the strongest basis among an entry's patterns counts`() {
+        // Code hosting stands for code.example and 198.51.100.0/24. A server name in the first and an address in the
+        // second: the address confirms the match, whichever pattern comes first.
+        let destination = Fixture.destination(
+            [Fixture.name("api.code.example", .tlsClientHello)],
+            address: Address.v4("198.51.100.20")
+        )
+        let entry = ScopeEntry(.category(.codeHosting))
+        #expect(Self.match(entry, destination, effect: .loosens) == .confirmed)
+        #expect(Self.match(entry, destination, effect: .tightens) == .confirmed)
     }
 
     @Test func `an entry is outbound unless stated`() {

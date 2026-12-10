@@ -53,22 +53,24 @@ struct DestinationPatternTests {
         hostHit: Bool
     ) {
         let destination = Fixture.named(text)
-        #expect((Self.domain.match(destination) != nil) == domainHit, "domain: \(what)")
-        #expect((Self.host.match(destination) != nil) == hostHit, "host: \(what)")
+        for effect in EntryEffect.allCases {
+            #expect((Self.domain.match(destination, effect: effect) != nil) == domainHit, "domain: \(what)")
+            #expect((Self.host.match(destination, effect: effect) != nil) == hostHit, "host: \(what)")
+        }
     }
 
     @Test func `a Kelvin sign is not the letter K`() {
         let host = DestinationPattern.host(Fixture.domain("kit.example"))
         // Swift's own comparison calls these equal once lower-cased; matching must not.
         #expect("\u{212A}it.example".lowercased() == "kit.example")
-        #expect(host.match(Fixture.named("\u{212A}it.example")) == nil)
-        #expect(host.match(Fixture.named("Kit.example")) != nil)
+        #expect(host.match(Fixture.named("\u{212A}it.example"), effect: .tightens) == nil)
+        #expect(host.match(Fixture.named("Kit.example"), effect: .loosens) != nil)
     }
 
     @Test func `a 4,097-byte name under the domain matches nothing`() {
         let text = String(repeating: "a.", count: 2042) + "api.code.example"
         #expect(text.utf8.count == 4100)
-        #expect(Self.domain.match(Fixture.named(text)) == nil)
+        #expect(Self.domain.match(Fixture.named(text), effect: .tightens) == nil)
     }
 
     @Test func `the longest name that is not cut still matches`() {
@@ -76,8 +78,8 @@ struct DestinationPatternTests {
         let labels = [label(63), label(63), label(63), label(48)]
         let text = (labels + ["code", "example"]).joined(separator: ".")
         #expect(text.utf8.count == 253)
-        #expect(Self.domain.match(Fixture.named(text)) != nil)
-        #expect(Self.domain.match(Fixture.named("a" + text)) == nil)
+        #expect(Self.domain.match(Fixture.named(text), effect: .loosens) != nil)
+        #expect(Self.domain.match(Fixture.named("a" + text), effect: .tightens) == nil)
     }
 
     private func label(_ count: Int) -> String {
@@ -85,13 +87,13 @@ struct DestinationPatternTests {
     }
 
     @Test func `a name pattern does not match a destination with no name`() {
-        #expect(Self.domain.match(Fixture.at(Fixture.documentationAddress)) == nil)
-        #expect(Self.host.match(Fixture.at(Fixture.documentationAddress)) == nil)
+        #expect(Self.domain.match(Fixture.at(Fixture.documentationAddress), effect: .tightens) == nil)
+        #expect(Self.host.match(Fixture.at(Fixture.documentationAddress), effect: .tightens) == nil)
     }
 
     @Test func `anywhere matches every destination, with or without a name or an address`() {
-        #expect(DestinationPattern.anywhere.match(Fixture.named("code.example")) == .boundNameOrAddress)
-        #expect(DestinationPattern.anywhere.match(Fixture.destination(address: nil)) == .boundNameOrAddress)
+        #expect(DestinationPattern.anywhere.match(Fixture.named("code.example"), effect: .loosens) == .confirmed)
+        #expect(DestinationPattern.anywhere.match(Fixture.destination(address: nil), effect: .loosens) == .confirmed)
     }
 
     /// A block, an address, and whether the block holds it.
@@ -149,7 +151,7 @@ struct DestinationPatternTests {
         ("64:ff9b::/96", "10.0.0.1", false),
         ("::ffff:192.0.2.0/120", "192.0.2.5", true),
         ("::ffff:192.0.2.0/120", "::ffff:192.0.2.5", true),
-        ("::ffff:192.0.2.0/120", "192.0.3.5", false),
+        ("::ffff:192.0.2.0/120", "198.51.100.5", false),
     ])
     func `a block holds an address only within its prefix and family`(
         _ block: String,
@@ -157,10 +159,10 @@ struct DestinationPatternTests {
         holds: Bool
     ) {
         let pattern = DestinationPattern.range(Address.range(block))
-        let basis = pattern.match(Fixture.at(Address.any(address)))
+        let basis = pattern.match(Fixture.at(Address.any(address)), effect: .loosens)
         #expect((basis != nil) == holds, "\(block) holding \(address)")
         if holds {
-            #expect(basis == .boundNameOrAddress)
+            #expect(basis == .confirmed)
         }
     }
 
@@ -170,21 +172,51 @@ struct DestinationPatternTests {
         ("127.255.255.255", true),
         ("126.255.255.255", false),
         ("128.0.0.0", false),
+        ("0.0.0.0", true),
+        ("0.0.0.1", false),
         ("::1", true),
+        ("::", true),
         ("::ffff:127.0.0.1", true),
-        ("::", false),
+        ("::ffff:0.0.0.0", true),
         ("::2", false),
         ("::127.0.0.1", false),
         ("192.0.2.1", false),
     ])
-    func `loopback is 127.0.0.0/8 and ::1 in every form`(_ address: String, isLoopback: Bool) {
+    func `this Mac is loopback and the unspecified addresses, in every form`(_ address: String, isThisMac: Bool) {
         let destination = Fixture.at(Address.any(address))
-        let hit = AddressRange.loopback.contains { DestinationPattern.range($0).match(destination) != nil }
-        #expect(hit == isLoopback, "\(address)")
+        let hit = AddressRange.thisMac
+            .contains { DestinationPattern.range($0).match(destination, effect: .loosens) != nil }
+        #expect(hit == isThisMac, "\(address)")
+    }
+
+    /// A block, an address in the well-known NAT64 prefix, and the match for an entry that loosens and one that
+    /// tightens.
+    @Test(arguments: [
+        ("203.0.113.0/24", "64:ff9b::cb00:7107", MatchBasis?.none, MatchBasis?.some(.unconfirmed)),
+        ("203.0.113.7/32", "64:ff9b::203.0.113.7", nil, .unconfirmed),
+        ("203.0.113.8/32", "64:ff9b::203.0.113.7", nil, nil),
+        ("10.0.0.0/8", "64:ff9b::a00:1", nil, .unconfirmed),
+        ("64:ff9b::/96", "64:ff9b::a00:1", .confirmed, .confirmed),
+        ("10.0.0.0/8", "64:ff9b:1::a00:1", nil, nil),
+        ("10.0.0.0/8", "64:ff9a::a00:1", nil, nil),
+        ("10.0.0.0/8", "64:ff9b:0:0:1::a00:1", nil, nil),
+        ("10.0.0.0/8", "::10.0.0.1", nil, nil),
+    ])
+    func `an IPv4 block covers a NAT64 address unconfirmed, and only for an entry that tightens`(
+        _ block: String,
+        address: String,
+        loosening: MatchBasis?,
+        tightening: MatchBasis?
+    ) {
+        let pattern = DestinationPattern.range(Address.range(block))
+        let destination = Fixture.at(Address.v6(address))
+        #expect(pattern.match(destination, effect: .loosens) == loosening, "\(block) holding \(address)")
+        #expect(pattern.match(destination, effect: .tightens) == tightening, "\(block) holding \(address)")
     }
 
     @Test func `a block does not match a destination whose address is unknown`() {
         let pattern = DestinationPattern.range(Address.range("0.0.0.0/0"))
-        #expect(pattern.match(Fixture.destination([Fixture.name("code.example")], address: nil)) == nil)
+        #expect(pattern
+            .match(Fixture.destination([Fixture.name("code.example")], address: nil), effect: .tightens) == nil)
     }
 }

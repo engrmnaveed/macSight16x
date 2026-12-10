@@ -19,11 +19,8 @@ public enum ScopeList: String, Sendable, Codable, Hashable, CaseIterable {
         }
     }
 
-    /// Whether an entry of the list can loosen a verdict, which decides the names it may match.
+    /// Whether an entry of the list can loosen a verdict, which decides what it may match on.
     public var effect: EntryEffect {
-        switch self {
-        case .never, .alwaysAsk: .tightens
-        case .mayReach: .loosens
-        }
+        EntryEffect(verdict)
     }
 }

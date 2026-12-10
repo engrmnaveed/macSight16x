@@ -9,8 +9,16 @@ import SightNet
 /// program supplied count as bound. Names that break matching's rules are kept for the record and match nothing.
 /// What matching compares is read once, here, so that comparing allocates nothing.
 public struct FlowDestination: Sendable, Equatable, Codable {
-    /// The names given for the destination, at most one per source, in the order they were given. Untrusted.
+    /// The most names kept from one source. Past it, names are left out and counted.
+    public static let namesPerSource = 16
+
+    /// The names given for the destination, up to `namesPerSource` from each source, in the order they were given.
+    /// Untrusted.
     public let names: [ObservedHostName]
+
+    /// How many names were left out past `namesPerSource`. A name left out could only have matched an entry that
+    /// tightens, so where this is not zero the evaluator cannot rule out a Never match by name.
+    public let namesLeftOut: Int
 
     /// The other end of the flow.
     public let remote: Observed<Endpoint>
@@ -27,60 +35,89 @@ public struct FlowDestination: Sendable, Equatable, Codable {
     /// The remote address, IPv4-mapped read as IPv4, if it is known.
     let address: PolicyAddress?
 
+    /// The IPv4 address the remote address carries, if it is in the well-known NAT64 prefix `64:ff9b::/96`.
+    let nat64Address: PolicyAddress?
+
     /// The remote port, if it is known.
     let port: UInt16?
 
-    /// Makes a destination. Of several names from one source only the first is kept.
+    /// Makes a destination, keeping up to `namesPerSource` names from each source and counting the rest.
     public init(names: [ObservedHostName], remote: Observed<Endpoint>, direction: Observed<Direction>) {
+        // Written test-first: every name of a source, up to the cap, arrives in the next commit.
         var kept: [ObservedHostName] = []
         for name in names where !kept.contains(where: { $0.source == name.source }) {
             kept.append(name)
         }
-        self.names = kept
+        self.init(kept: kept, leftOut: 0, remote: remote, direction: direction)
+    }
+
+    private init(kept: [ObservedHostName], leftOut: Int, remote: Observed<Endpoint>, direction: Observed<Direction>) {
+        names = kept
+        namesLeftOut = leftOut
         self.remote = remote
         self.direction = direction
         boundNames = kept.filter { NameBinding($0.source) == .bound }.compactMap { ObservedName($0.name) }
         claimedNames = kept.filter { NameBinding($0.source) == .claimed }.compactMap { ObservedName($0.name) }
         if case let .known(endpoint) = remote {
-            address = PolicyAddress(endpoint.address)
+            let read = PolicyAddress(endpoint.address)
+            address = read
+            nat64Address = read.nat64
             port = endpoint.port
         } else {
             address = nil
+            nat64Address = nil
             port = nil
         }
     }
 
-    /// Compares the names byte for byte, with their sources and whether they were cut, and the remote end and the
-    /// direction.
+    /// Compares the names byte for byte, with their sources and whether they were cut, how many were left out, and
+    /// the remote end and the direction.
     public static func == (lhs: FlowDestination, rhs: FlowDestination) -> Bool {
         lhs.names.count == rhs.names.count
             && zip(lhs.names, rhs.names).allSatisfy { left, right in
                 left.source == right.source && left.name.isTruncated == right.name.isTruncated
                     && PolicyText.same(left.name.untrusted, right.name.untrusted)
             }
-            && lhs.remote == rhs.remote && lhs.direction == rhs.direction
+            && lhs.namesLeftOut == rhs.namesLeftOut && lhs.remote == rhs.remote && lhs.direction == rhs.direction
     }
 
     private enum CodingKeys: String, CodingKey {
         case names
+        case namesLeftOut
         case remote
         case direction
     }
 
-    /// Decodes a destination and sorts its names again.
+    /// Decodes a destination and sorts its names again. Names past the cap are left out and added to the count.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        try self.init(
+        let read = try FlowDestination(
             names: container.decode([ObservedHostName].self, forKey: .names),
             remote: container.decode(Observed<Endpoint>.self, forKey: .remote),
             direction: container.decode(Observed<Direction>.self, forKey: .direction)
         )
+        let recorded = try container.decode(Int.self, forKey: .namesLeftOut)
+        guard recorded >= 0 else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .namesLeftOut,
+                in: container,
+                debugDescription: "A count of names left out is not negative."
+            )
+        }
+        let (total, overflow) = read.namesLeftOut.addingReportingOverflow(recorded)
+        self.init(
+            kept: read.names,
+            leftOut: overflow ? Int.max : total,
+            remote: read.remote,
+            direction: read.direction
+        )
     }
 
-    /// Encodes the names, the remote end and the direction.
+    /// Encodes the names, how many were left out, the remote end and the direction.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(names, forKey: .names)
+        try container.encode(namesLeftOut, forKey: .namesLeftOut)
         try container.encode(remote, forKey: .remote)
         try container.encode(direction, forKey: .direction)
     }
