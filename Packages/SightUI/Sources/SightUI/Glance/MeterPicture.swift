@@ -56,11 +56,30 @@ public extension MeterPicture {
     }
 
     /// The sixteen cells, row by row, at a multiple of the menu bar glyph: 1 for the menu bar, 2 for Glance's
-    /// header. The same mapping serves the SwiftUI meter here and the menu bar's own drawing (M1-10).
+    /// header. The same mapping serves the SwiftUI meter here and the menu bar's own drawing (`MeterGlyph`).
+    ///
+    /// This is the design's geometry, with the token's inset as written. Drawing for a known display scale takes
+    /// `cells(multiple:scale:)`, which puts every edge on a device pixel.
     func cells(multiple: CGFloat) -> [MeterCell] {
+        cells(multiple: multiple, inset: BarGlyph.inset * multiple)
+    }
+
+    /// The sixteen cells at a multiple of the menu bar glyph, with the inset rounded down to the device pixel grid of
+    /// a display scale (spike S5 §1, finding 1).
+    ///
+    /// The token's 0.5 pt inset is one whole pixel at 2× but half a pixel at 1×, where it would smear every 3 px cell
+    /// over 4 px. Rounded down, the menu bar glyph's inset is 0 at 1× and 0.5 pt at 2×; the 32 pt header meter keeps
+    /// its 1 pt at both. Cells and gaps are whole points, so at a whole-number scale every edge falls on a pixel. A
+    /// scale below 1, or one that is not finite, is taken as 1.
+    func cells(multiple: CGFloat, scale: CGFloat) -> [MeterCell] {
+        let pixels = scale.isFinite && scale >= 1 ? scale : 1
+        let inset = (BarGlyph.inset * multiple * pixels).rounded(.down) / pixels
+        return cells(multiple: multiple, inset: inset)
+    }
+
+    private func cells(multiple: CGFloat, inset: CGFloat) -> [MeterCell] {
         let cell = BarGlyph.cell * multiple
         let step = (BarGlyph.cell + BarGlyph.gap) * multiple
-        let inset = BarGlyph.inset * multiple
         return (0 ..< Self.size).flatMap { row in
             (0 ..< Self.size).map { column in
                 MeterCell(
