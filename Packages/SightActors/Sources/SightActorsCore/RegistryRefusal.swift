@@ -82,7 +82,8 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     /// A path rule's folder is under one that every account or any mounted disk can write to, or that belongs to a
     /// person: temporary and variable folders, mounted disks, and every home folder.
     case sharedFolder
-    /// A path rule names a shell, an interpreter or a launcher, which runs whatever it is given.
+    /// A path rule's file name is a listed shell, interpreter or launcher, which runs whatever it is given, or a
+    /// listed name followed by a digit and anything after it. The list is of what is known, not complete.
     case interpreter
     /// Two path rules name the same file, ignoring the letter case of ASCII letters.
     case repeatedPath

@@ -40,7 +40,7 @@ The requirement is the fixed text `anchor apple generic`, written in the source 
 
 ### Shells and interpreters
 
-A process that runs a script has the path of the interpreter, not of the script. `shell or interpreter: yes` says that a rule on the path alone cannot recognize the agent, and that the registry entry needs something else (for example the signature of a wrapper). The list is fixed in the source (shells such as `zsh` and `bash`, and runtimes such as `node`, `python`, `ruby`, `bun`, `deno`); a version at the end of a name (`python3.12`) is ignored.
+A process that runs a script has the path of the interpreter, not of the script. `shell or interpreter: yes` says that a rule on the path alone cannot recognize the agent, and that the registry entry needs something else (for example the signature of a wrapper). The list is fixed in the source (shells such as `zsh` and `bash`, runtimes such as `node`, `python`, `ruby`, `bun`, `deno`, and launchers such as `env` and `sudo`, which run whatever they are given). A name that is a listed name and then a digit and anything after it is flagged too, so a version (`python3.12`), a free-threaded or universal build (`python3.13t`, `python3-intel64`) and a pre-release (`luajit-2.1.0-beta3`) all are. A name with no digit after the listed name (`python-example`) is not. The list is of what is known and cannot be complete, so `shell or interpreter: no` does not say a program is not one: read the entry's rules yourself too. The registry keeps the same list to refuse a path rule that names one.
 
 ## Build and run
 

@@ -106,29 +106,47 @@ enum RegistryText {
         return sharedTops.contains(lowercased(top))
     }
 
-    /// Shells, interpreters and launchers: each runs whatever it is given, so a rule naming one would match any
-    /// program it runs. Matched ignoring letter case and a version after the name (`python3.12`, `bash-5.2`). Every
-    /// name the probe reports as a shell or interpreter (`Scripts/probe`, `KnownShells`) is here. Not complete:
-    /// review of each entry is the other guard.
+    /// Shells, interpreters and launchers that are known: each runs whatever it is given, so a rule naming one would
+    /// match any program it runs. Every name in lower case, with no version.
+    ///
+    /// This is a list of what is known, and it cannot be complete: an interpreter nobody has listed passes, so
+    /// review of every entry is the guard that remains (actors-and-agents §3). `Scripts/probe` keeps a list of its
+    /// own (`KnownShells`), because it is a package of its own. The two are the same list, and
+    /// `InterpreterCases` in the tests and `KnownShellsTests` pin it.
     static let interpreters: Set<[UInt8]> = Set([
         // Shells.
         "sh", "ash", "bash", "zsh", "dash", "ksh", "mksh", "tcsh", "csh", "fish", "nu", "nushell", "pwsh",
-        "powershell", "xonsh", "elvish",
+        "pwsh-preview", "powershell", "xonsh", "elvish", "yash", "oksh",
         // Interpreters and runtimes.
         "node", "nodejs", "deno", "bun", "tsx", "python", "pythonw", "pypy", "ruby", "perl", "php", "lua", "luajit",
-        "tclsh", "wish", "expect", "osascript", "java", "jshell", "rscript", "r", "julia", "swift", "dotnet",
-        "erl", "escript", "elixir", "guile", "racket", "sbcl", "awk", "gawk",
-        // Launchers.
-        "env", "sudo", "xargs", "nohup", "npx", "bunx", "pipx", "uvx",
+        "tclsh", "wish", "expect", "osascript", "java", "jshell", "rscript", "r", "julia", "swift", "dotnet", "erl",
+        "escript", "elixir", "guile", "racket", "sbcl", "awk", "gawk", "electron", "qjs", "jsc", "wasmtime",
+        // Launchers, and a program that is many.
+        "env", "sudo", "xargs", "nohup", "npx", "bunx", "pipx", "uvx", "busybox",
     ].map { Array($0.utf8) })
 
-    /// Whether a file name is a shell, an interpreter or a launcher, perhaps with a version after it.
+    /// Whether a file name is a listed shell, interpreter or launcher, ignoring letter case, in either of two ways.
+    ///
+    /// - The name is a listed name and then only a version: digits, `.` and `-` (`bash-5.2`).
+    /// - The name is a listed name, perhaps a hyphen, a digit, and then anything: `python3.13t` and `python3t`
+    ///   (CPython built free-threaded), `python3-intel64` (its universal build), `luajit-2.1.0-beta3`. A name with
+    ///   no digit straight after the listed name, such as `python-example`, is a different program.
     static func isInterpreter(_ name: String) -> Bool {
-        var bytes = lowercased(Array(name.utf8)[...])
-        while let last = bytes.last, isDigit(last) || last == dot || last == hyphen {
-            bytes.removeLast()
+        let bytes = lowercased(Array(name.utf8)[...])
+        if let digit = bytes.firstIndex(where: isDigit) {
+            var head = bytes[..<digit]
+            if head.last == hyphen {
+                head.removeLast()
+            }
+            if interpreters.contains(Array(head)) {
+                return true
+            }
         }
-        return interpreters.contains(bytes)
+        var bare = bytes[...]
+        while let last = bare.last, isDigit(last) || last == dot || last == hyphen {
+            bare.removeLast()
+        }
+        return interpreters.contains(Array(bare))
     }
 
     /// A model host: lower-case ASCII labels of letters, digits and inner hyphens, at least two of them, 253 bytes at
