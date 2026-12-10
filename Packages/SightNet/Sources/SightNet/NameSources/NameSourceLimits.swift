@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// The most the DNS answer parser and the TLS ClientHello parser will read, keep or follow.
 ///
 /// Every input to these parsers was written by a program Sight does not control, so what reading one may cost is
@@ -12,11 +14,12 @@ public enum NameSourceLimits {
     public static let nameWireBytes = 255
 
     /// The longest name as text, in bytes, without a final dot: the wire's 255 less its first length byte and its
-    /// final zero byte.
-    public static let nameTextBytes = 253
+    /// final zero byte. The host-name rule's limit (`HostName.maximumBytes`), which both parsers apply.
+    public static let nameTextBytes = HostName.maximumBytes
 
-    /// The longest label, in bytes (RFC 1035 §2.3.4; RFC 2181 §11). Its length byte has six bits for it.
-    public static let labelBytes = 63
+    /// The longest label, in bytes (RFC 1035 §2.3.4; RFC 2181 §11). Its length byte has six bits for it. The
+    /// host-name rule's limit (`HostName.maximumLabelBytes`).
+    public static let labelBytes = HostName.maximumLabelBytes
 
     // MARK: DNS answers
 

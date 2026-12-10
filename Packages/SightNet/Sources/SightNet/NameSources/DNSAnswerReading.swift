@@ -22,7 +22,7 @@ public enum DNSUnusedReason: String, Sendable, Codable, Hashable, CaseIterable {
     case notOneQuestion
     /// Its question is not of class IN.
     case notClassIN
-    /// The asked name breaks the name rule, or is the root.
+    /// The asked name breaks the host-name rule, a last label that starts with a digit included, or is the root.
     case askedNameUnusable
 }
 

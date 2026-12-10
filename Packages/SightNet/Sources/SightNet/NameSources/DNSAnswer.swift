@@ -21,7 +21,9 @@ public struct DNSAnswer: Sendable, Codable, Hashable {
         }
     }
 
-    /// The name in the question, in lowercase ASCII without a final dot. Untrusted.
+    /// The name in the question, in lowercase ASCII without a final dot. It followed the observed host-name rule
+    /// (`HostName`) when this answer was made; a consumer makes a `HostName` from it, which checks it again, so an
+    /// answer that was decoded or crossed a process boundary is checked where it is used. Untrusted.
     public var askedName: ObservedString
 
     /// The distinct addresses given for the asked name, directly or through CNAME links, in the message's order.
@@ -36,7 +38,7 @@ public struct DNSAnswer: Sendable, Codable, Hashable {
     /// How many of those were not an A, AAAA or CNAME record of class IN reached from the asked name.
     public var recordsSkipped: Int
 
-    /// How many names in A, AAAA or CNAME records of class IN broke the name rule and so could not be used.
+    /// How many names in A, AAAA or CNAME records of class IN broke the host-name rule and so could not be used.
     public var unusableNames: Int
 
     /// Whether the server marked the message as truncated. Only the records that arrived whole are used.

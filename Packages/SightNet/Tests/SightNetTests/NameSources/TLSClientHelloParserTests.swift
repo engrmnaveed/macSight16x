@@ -96,16 +96,16 @@ struct TLSClientHelloSummaryTests {
         #expect(summary.highestVersion == .tls10)
     }
 
-    @Test func `the server name is lowercased and its final dot is kept`() throws {
+    @Test func `the server name is lowercased and its final dot is dropped`() throws {
         let upper = try #require(readHello(hello(replacing: 0, with: .serverName("WWW.Example.COM")).bytes).summary)
         let dotted = try #require(readHello(hello(replacing: 0, with: .serverName("www.example.com.")).bytes).summary)
 
         #expect(upper.nameText == "www.example.com")
-        #expect(dotted.nameText == "www.example.com.")
+        #expect(dotted.nameText == "www.example.com")
     }
 
     static let usableNames = [
-        "example", "_acme-challenge.example.com", "a-b_c.example", "192.0.2.1", "x.example",
+        "example", "_acme-challenge.example.com", "a-b_c.example", "x.example",
         String(repeating: "a", count: 63) + ".example",
         [String](repeating: String(repeating: "a", count: 63), count: 3).joined(separator: ".") + "."
             + String(repeating: "b", count: 53) + ".example",
@@ -121,6 +121,7 @@ struct TLSClientHelloSummaryTests {
     static let unusableNames: [[UInt8]] = [
         Array("www example.com".utf8), Array("*.example.com".utf8), Array(".example.com".utf8),
         Array("www..example.com".utf8), Array("example.com..".utf8), Array(".".utf8),
+        Array("192.0.2.1".utf8), Array("host.1a".utf8), Array("1".utf8),
         Array("[2001:db8::1]".utf8), Array("caf\u{E9}.example".utf8), [0x61, 0x00, 0x62], [0x61, 0x0A],
         Array("a/b.example".utf8), Array("xn--caf-dma.example\u{7F}".utf8),
         Array((String(repeating: "a", count: 64) + ".example").utf8),
@@ -129,7 +130,9 @@ struct TLSClientHelloSummaryTests {
     ]
 
     @Test(arguments: unusableNames)
-    func `a name with any other byte, an empty label or past DNS's lengths is counted, never given`(name: [UInt8]) {
+    func `a name with any other byte, an empty label, past DNS's lengths or read as an address is counted, never given`(
+        name: [UInt8]
+    ) {
         let entry: (type: UInt8, name: [UInt8]) = (0, name)
         let summary = readHello(hello(replacing: 0, with: .serverNameList([entry])).bytes).summary
         #expect(summary?.serverName == nil)
