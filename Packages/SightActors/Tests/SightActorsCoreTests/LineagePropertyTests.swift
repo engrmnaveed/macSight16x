@@ -32,7 +32,9 @@ struct SeededGenerator: RandomNumberGenerator {
 /// A process started with a parent in a session is in that session, unless it runs an agent other than the
 /// session's, which starts a new session inside it. A process replacing its program keeps its session, unless
 /// the new program is another agent: then it joins its parent's session of that agent, or starts a new one
-/// inside the session it was in, else its parent's. A process in no session takes its responsible process's.
+/// inside the session it was in, else its parent's. A session keeps the chain it was first given, and that
+/// chain lists the session the process was in even when the process was its root. A process in no session
+/// takes its responsible process's.
 struct SessionRule {
     var own: [ProcessKey: SessionRoot] = [:]
     var chains: [SessionRoot: SessionChain] = [:]
@@ -66,7 +68,6 @@ struct SessionRule {
         if chains[root] == nil {
             var sessions = outer.map { (chains[$0]?.sessions ?? []) + [$0] } ?? []
             var leftOut = outer.flatMap { chains[$0]?.leftOut } ?? 0
-            sessions.removeAll { $0.process == key }
             while sessions.count > SessionChain.limit {
                 sessions.remove(at: 1)
                 leftOut += 1

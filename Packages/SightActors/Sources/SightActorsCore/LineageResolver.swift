@@ -208,7 +208,8 @@ extension LineageResolver {
     /// memory may have lost sessions, a chain built afresh lists what is left and says it may be incomplete.
     /// Any other process keeps what was remembered for it, or joins its parent's session. So only a process's
     /// own `exec` into another agent moves it into a new session, and that session still carries the one it
-    /// left.
+    /// left, even when the process was that session's root. A root that comes back to an agent it ran before is
+    /// that session again, with the chain it had.
     static func decide(
         _ place: Place,
         above: FoundSession?,
@@ -234,9 +235,10 @@ extension LineageResolver {
                 // The same session seen again, for example after its root replaced its program and came back.
                 held
             } else if let kept {
-                .startedInside(kept, chain: memory.chain(of: kept) ?? .notKnown, by: key)
+                // The session the process was in stays in the chain, even when the process is its root.
+                .startedInside(kept, chain: memory.chain(of: kept) ?? .notKnown, root: root)
             } else if let above {
-                .startedInside(above.root, chain: above.chain, by: key)
+                .startedInside(above.root, chain: above.chain, root: root)
             } else {
                 reachedLaunchd ? .none : .notKnown
             }

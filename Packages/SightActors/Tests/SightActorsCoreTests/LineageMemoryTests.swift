@@ -242,10 +242,10 @@ struct MemoryAgainstTableTests {
         let root = refreshed.resolve(agent, in: tree.snapshot, memory: &memory)
         let member = refreshed.resolve(child, in: tree.snapshot, memory: &memory)
 
-        // Matched under its new name, it starts a new session. One process is never inside itself, so the new
-        // session carries what the old one was inside: nothing.
+        // Matched under its new name, it starts a new session. The resolver cannot tell this from the process
+        // replacing its program, so the new session keeps the one the process was in (decision #60 b).
         #expect(root.actor == Fixture.session(agent, RenamingRecognizer.renamed))
-        #expect(root.enclosing == SessionChain.none)
+        #expect(root.enclosing == Fixture.inside(Fixture.root(agent)))
         // The member still holds the session it was found in until the memory is emptied.
         #expect(member.actor == Fixture.session(agent))
         #expect(member.link == .remembered)
