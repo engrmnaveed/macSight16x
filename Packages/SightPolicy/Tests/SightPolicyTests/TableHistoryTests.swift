@@ -41,6 +41,38 @@ struct TableHistoryTests {
         #expect(try TableDecoder.decode(TableEncoder.encode(table)) == table)
     }
 
+    /// Registrable domains of about 70 bytes each, all different.
+    static func longDomains(_ count: Int) -> Set<KnownDestination> {
+        Set((0 ..< count).map { index in
+            let number = String(index)
+            let label = String(repeating: "x", count: 62 - number.count) + number
+            return KnownDestination.name(TableFixture.observed("\(label).example"))
+        })
+    }
+
+    @Test func `all agents paused, with 20,000 long domains past the strings cap, compiles and carries the pause`()
+        throws
+    {
+        var policy = CompileCase.policy()
+        policy.paused.allAgents = true
+        // 72 bytes of the pool each, 1.4 MB in all: past the 1 MiB the pool holds, while their 12-byte records and the
+        // rest fit 4 MiB with room to spare. Only the cap on the pool leaves some out.
+        let many = DestinationHistory(byActor: [:], onThisMac: Self.longDomains(20000), usualUpload: [:])
+        let table = try Self.compiler.compile(policy, history: many)
+        #expect(table.header.allAgentsPaused && table.header.knownShed && !table.header.usualUploadsShed)
+        let pool = table.strings.reduce(0) { $0 + 2 + $1.bytes.count }
+        #expect(pool <= TableSection.strings.maximumCount)
+        // One more domain would not have fitted.
+        #expect(pool > TableSection.strings.maximumCount - 72)
+        #expect(table.knownNames.count > 10000 && table.knownNames.count < 20000)
+        #expect(table.encodedByteCount < TableLimits.totalBytes / 2)
+        #expect(try TableDecoder.decode(TableEncoder.encode(table)) == table)
+        // Short of the cap, the same history is kept whole.
+        let fewer = DestinationHistory(byActor: [:], onThisMac: Self.longDomains(14000), usualUpload: [:])
+        let kept = try Self.compiler.compile(policy, history: fewer)
+        #expect(kept.header.allAgentsPaused && !kept.header.knownShed && kept.knownNames.count == 14000)
+    }
+
     @Test func `more than 1,024 actors named only by history compiles, and every usual upload is kept`() throws {
         let readers = (0 ..< 1100).map { Self.agent("reader-\($0)") }
         // The uploaders sort after every reader, so only taking them first keeps their usual uploads.
