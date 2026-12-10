@@ -113,10 +113,11 @@ enum DestinationFileReader {
 
         /// A service's domains and shared domains: their counts, the file's count so far, then each domain's rules.
         ///
-        /// A domain may not be a public suffix under either section: a private-section suffix, such as one company's
-        /// ending for its customers' pages, would name every customer as the company. A shared domain may not be one of
-        /// the ICANN section. A list that was refused or not read gives `.notKnown`, which neither check takes for a
-        /// suffix: the knowledge base then treats every match as shared (`DestinationSuffixCheck`).
+        /// A domain may not be a public suffix under either section, nor have one beneath it: a private-section
+        /// suffix, such as one company's ending for its customers' pages, would name every customer under it as the
+        /// company, and so would any name above it. Such a name may only be shared. A shared domain may not be a suffix
+        /// of the ICANN section. A list that was refused or not read knows no suffix, which none of these checks takes
+        /// for "none": the knowledge base then treats every match as shared (`DestinationSuffixCheck`).
         private mutating func domainLists(_ fields: Fields) throws(DestinationRefusal) -> ([HostName], [HostName]) {
             let domainNodes = try fields.array(Field.domains)
             let sharedNodes = try fields.array(Field.sharedDomains)
@@ -129,6 +130,7 @@ enum DestinationFileReader {
             for domainNode in domainNodes {
                 let domain = try Self.domain(domainNode)
                 guard suffixes.registrableDomain(of: domain, in: .icannAndPrivate) != .none else { throw .publicSuffix }
+                guard !suffixes.knowsPublicSuffix(beneath: domain) else { throw .publicSuffixBeneath }
                 domains.append(domain)
             }
             var sharedDomains: [HostName] = []

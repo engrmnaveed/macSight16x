@@ -43,10 +43,12 @@ struct DestinationHostileInputTests {
         ),
     ]
 
-    /// Text that must never be read as a domain: look-alikes, Unicode, public suffixes, one label, addresses.
+    /// Text that must never be read as a service's own domain: look-alikes, Unicode, public suffixes, a name with one
+    /// beneath it, one label, addresses. A private suffix and a name with a suffix beneath it may be shared.
     static let notDomains = [
         "c\u{043E}de.example", "code\u{FF0E}example", "code\u{3002}example", "\u{212A}.example", "\u{0131}.example",
-        "xn--cde-tdd.example", "co.example", "pages.example", "x.wild.example", "example", "test", "192.0.2.7",
+        "xn--cde-tdd.example", "co.example", "pages.example", "x.wild.example", "wild.example", "example", "test",
+        "192.0.2.7",
         "[2001:db8::1]", "code.example:443", "code.example.", "*.code.example", "CODE.example", "code.local",
         "a.b.arpa", "code..example", "-code.example", "",
     ]
@@ -135,65 +137,6 @@ struct DestinationHostileInputTests {
         }
     }
 
-    /// What every file the reader reads must hold, checked by rules written here, apart from the reader's own; the
-    /// first broken, or `nil`.
-    static func brokenRule(_ knowledge: DestinationKnowledgeBase) -> String? {
-        guard knowledge.sequence >= 1, knowledge.services.count <= DestinationLimits.services else { return "counts" }
-        var all: Set<[UInt8]> = []
-        var keys: Set<[UInt8]> = []
-        for service in knowledge.services {
-            guard keys.insert(Array(service.key.rawValue.utf8)).inserted else { return "a repeated key" }
-            guard (1 ... 32).contains(service.domains.count), service.sharedDomains.count <= 8 else { return "a count" }
-            let names = service.domains.map(\.untrustedBytes) + service.sharedDomains.map(\.untrustedBytes)
-            for name in names {
-                guard all.insert(name).inserted else { return "a repeated domain" }
-                if let broken = brokenRule(name, among: names) {
-                    return broken
-                }
-            }
-            for domain in service.domains
-                where FixtureSuffixes.list.registrableDomain(of: domain, in: .icannAndPrivate) == .none
-            {
-                return "a public suffix"
-            }
-            for domain in service.sharedDomains
-                where FixtureSuffixes.list.registrableDomain(of: domain, in: .icann) == .none
-            {
-                return "an ICANN suffix shared"
-            }
-        }
-        return nil
-    }
-
-    /// The first rule one domain breaks, among the domains of its service, or `nil`.
-    static func brokenRule(_ name: [UInt8], among names: [[UInt8]]) -> String? {
-        guard !name.isEmpty, name.count <= 253, name.allSatisfy(isWrittenByte) else { return "a byte" }
-        let labels = name.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
-        guard labels.count >= 2 else { return "one label" }
-        for label in labels {
-            guard (1 ... 63).contains(label.count), label.first != UInt8(ascii: "-"),
-                  label.last != UInt8(ascii: "-") else { return "a label" }
-            guard label.count < 4 || label.dropFirst(2).prefix(2).elementsEqual(Array("--".utf8)) == false else {
-                return "a reserved label"
-            }
-        }
-        guard let last = labels.last, let first = last.first, !(0x30 ... 0x39).contains(first) else {
-            return "a digit first in the last label"
-        }
-        let special = ["localhost", "local", "internal", "invalid", "onion", "arpa"].map { Array($0.utf8) }
-        guard !special.contains(Array(last)) else { return "a special-use name" }
-        for other in names where other != name && name.count > other.count {
-            if name.suffix(other.count).elementsEqual(other), name[name.count - other.count - 1] == UInt8(ascii: ".") {
-                return "a nested domain"
-            }
-        }
-        return nil
-    }
-
-    static func isWrittenByte(_ byte: UInt8) -> Bool {
-        (0x61 ... 0x7A).contains(byte) || (0x30 ... 0x39).contains(byte) || byte == 0x2D || byte == 0x2E
-    }
-
     /// What reading one input gave: "read" or the refusal's name; the rule what was read breaks, if any; and how long
     /// it took.
     struct Read {
@@ -257,6 +200,7 @@ struct DestinationHostileInputTests {
                 .badDomainCount,
                 .badDomain,
                 .publicSuffix,
+                .publicSuffixBeneath,
                 .sharedICANNSuffix,
                 .reservedLabel,
                 .specialUseName,
@@ -294,5 +238,86 @@ struct DestinationHostileInputTests {
         }
 
         #expect(read > 0)
+    }
+}
+
+/// The rules every file the reader reads must hold, written here apart from the reader's own.
+extension DestinationHostileInputTests {
+    /// What every file the reader reads must hold, checked by rules written here, apart from the reader's own; the
+    /// first broken, or `nil`.
+    static func brokenRule(_ knowledge: DestinationKnowledgeBase) -> String? {
+        guard knowledge.sequence >= 1, knowledge.services.count <= DestinationLimits.services else { return "counts" }
+        var all: Set<[UInt8]> = []
+        var keys: Set<[UInt8]> = []
+        for service in knowledge.services {
+            guard keys.insert(Array(service.key.rawValue.utf8)).inserted else { return "a repeated key" }
+            guard (1 ... 32).contains(service.domains.count), service.sharedDomains.count <= 8 else { return "a count" }
+            let names = service.domains.map(\.untrustedBytes) + service.sharedDomains.map(\.untrustedBytes)
+            for name in names {
+                guard all.insert(name).inserted else { return "a repeated domain" }
+                if let broken = brokenRule(name, among: names) {
+                    return broken
+                }
+            }
+            for domain in service.domains
+                where FixtureSuffixes.list.registrableDomain(of: domain, in: .icannAndPrivate) == .none
+            {
+                return "a public suffix"
+            }
+            for domain in service.domains where suffixBeneath.contains(domain.untrustedBytes) {
+                return "a public suffix beneath a domain"
+            }
+            for domain in service.sharedDomains
+                where FixtureSuffixes.list.registrableDomain(of: domain, in: .icann) == .none
+            {
+                return "an ICANN suffix shared"
+            }
+        }
+        return nil
+    }
+
+    /// The names of the fixture list with a public suffix beneath them, worked out here from its rules' text: every
+    /// name a plain rule or an exception is under, and a wildcard's base and every name above it.
+    static let suffixBeneath: Set<[UInt8]> = {
+        var names: Set<[UInt8]> = []
+        for rule in FixtureSuffixes.icann + FixtureSuffixes.privateRules {
+            // The leftmost label goes in every case: a wildcard's `*`, an exception's `!` and its label, or a plain
+            // rule's own first label. What is left, and every name above it, has the rule beneath it.
+            var labels = rule.split(separator: ".").map(String.init).dropFirst()
+            while !labels.isEmpty {
+                names.insert(Array(labels.joined(separator: ".").utf8))
+                labels.removeFirst()
+            }
+        }
+        return names
+    }()
+
+    /// The first rule one domain breaks, among the domains of its service, or `nil`.
+    static func brokenRule(_ name: [UInt8], among names: [[UInt8]]) -> String? {
+        guard !name.isEmpty, name.count <= 253, name.allSatisfy(isWrittenByte) else { return "a byte" }
+        let labels = name.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
+        guard labels.count >= 2 else { return "one label" }
+        for label in labels {
+            guard (1 ... 63).contains(label.count), label.first != UInt8(ascii: "-"),
+                  label.last != UInt8(ascii: "-") else { return "a label" }
+            guard label.count < 4 || label.dropFirst(2).prefix(2).elementsEqual(Array("--".utf8)) == false else {
+                return "a reserved label"
+            }
+        }
+        guard let last = labels.last, let first = last.first, !(0x30 ... 0x39).contains(first) else {
+            return "a digit first in the last label"
+        }
+        let special = ["localhost", "local", "internal", "invalid", "onion", "arpa"].map { Array($0.utf8) }
+        guard !special.contains(Array(last)) else { return "a special-use name" }
+        for other in names where other != name && name.count > other.count {
+            if name.suffix(other.count).elementsEqual(other), name[name.count - other.count - 1] == UInt8(ascii: ".") {
+                return "a nested domain"
+            }
+        }
+        return nil
+    }
+
+    static func isWrittenByte(_ byte: UInt8) -> Bool {
+        (0x61 ... 0x7A).contains(byte) || (0x30 ... 0x39).contains(byte) || byte == 0x2D || byte == 0x2E
     }
 }

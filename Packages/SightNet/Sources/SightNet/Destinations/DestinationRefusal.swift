@@ -97,6 +97,10 @@ public enum DestinationRefusal: Error, Sendable, Hashable, CaseIterable, Publicl
     /// A service's domain is a public suffix, under either section of the public suffix list, so it would name every
     /// customer under it as that service. Such a name may be listed only as a shared domain.
     case publicSuffix
+    /// A service's domain has a public suffix beneath it, under either section of the public suffix list: a rule of
+    /// the list is under it, or a wildcard rule is on it or under it. Every customer under that suffix has a name of
+    /// their own, so the domain would name them all as that service. Such a name may be listed only as a shared domain.
+    case publicSuffixBeneath
     /// A shared domain is a public suffix of the ICANN section, such as a country's own ending. Only endings of the
     /// private section, under which one company's customers get names, and registrable names may be shared.
     case sharedICANNSuffix

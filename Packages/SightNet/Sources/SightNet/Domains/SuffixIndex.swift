@@ -5,7 +5,9 @@ import SightCore
 /// The rules of a public suffix list, indexed so that a lookup tries each suffix of a host once.
 ///
 /// One table maps a rule's encoded name to what it is: a plain rule, the base of a wildcard, or an exception, in which
-/// section. The names' bytes are kept in one buffer and the table's keys are slices of it.
+/// section. It also marks every name with a public suffix beneath it, so that the knowledge base can refuse such a name
+/// as a service's own domain with one lookup. The names' bytes are kept in one buffer and the table's keys are slices
+/// of it.
 struct SuffixIndex: Sendable {
     /// What one name is in the list. A name can be a plain rule and a wildcard base at once (`ck` and `*.ck` could
     /// both be listed), so these are bits.
@@ -18,12 +20,15 @@ struct SuffixIndex: Sendable {
         static let privateWildcard = Kinds(rawValue: 1 << 3)
         static let icannException = Kinds(rawValue: 1 << 4)
         static let privateException = Kinds(rawValue: 1 << 5)
+        /// A name with a public suffix beneath it, in either section: a plain rule or an exception is under it, or a
+        /// wildcard's base is the name or under it. It is no rule, and no lookup of a host's suffix takes notice of it.
+        static let suffixBeneath = Kinds(rawValue: 1 << 6)
 
         static let rules: Kinds = [.icannRule, .privateRule]
         static let wildcards: Kinds = [.icannWildcard, .privateWildcard]
         static let exceptions: Kinds = [.icannException, .privateException]
 
-        /// The kinds a lookup in `sections` takes notice of.
+        /// The kinds a lookup in `sections` takes notice of. `suffixBeneath` is never one of them.
         static func used(by sections: PublicSuffixSections) -> Kinds {
             switch sections {
             case .icann: [.icannRule, .icannWildcard, .icannException]
@@ -87,8 +92,34 @@ struct SuffixIndex: Sendable {
         for (rule, range) in zip(rules, ranges) {
             table[Key(bytes: buffer[range]), default: []].formUnion(Kinds(rule))
         }
+        for (rule, range) in zip(rules, ranges) {
+            Self.markSuffixBeneath(rule, buffer[range], in: &table)
+        }
         self.table = table
         ruleCount = rules.count
+    }
+
+    /// Marks every name a rule puts a public suffix beneath: for a wildcard, its base and every name above it; for a
+    /// plain rule or an exception, every name above it. The names are slices of the rule's own bytes, so no byte is
+    /// copied. The walk up stops at the first name already marked, since every name above that one was marked with
+    /// it: each name is marked once, and many rules under one long name cost one step each.
+    private static func markSuffixBeneath(_ rule: SuffixRule, _ name: ArraySlice<UInt8>, in table: inout [Key: Kinds]) {
+        var start = name.startIndex
+        if rule.kind != .wildcard {
+            guard let dot = name.firstIndex(of: NameBytes.dot) else { return }
+            start = dot + 1
+        }
+        while table[Key(bytes: name[start...]), default: []].insert(.suffixBeneath).inserted,
+              let dot = name[start...].firstIndex(of: NameBytes.dot)
+        {
+            start = dot + 1
+        }
+    }
+
+    /// Whether a public suffix sits beneath the name, in either section: a plain rule or an exception is under it,
+    /// or a wildcard's base is the name or under it. One lookup, which allocates nothing.
+    func hasSuffixBeneath(_ name: HostName) -> Bool {
+        table[Key(bytes: name.untrustedBytes[...])]?.contains(.suffixBeneath) ?? false
     }
 
     /// The number of labels in the host's public suffix, under the rules of `sections`: always at least one, and at
