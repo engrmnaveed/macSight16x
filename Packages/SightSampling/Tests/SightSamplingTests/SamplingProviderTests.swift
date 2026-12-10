@@ -76,7 +76,9 @@ final class ChangingProcesses: ProcessReader {
 }
 
 /// The provider itself on scripted seams and a clock moved by hand: the timer's rules, both seams, the signing queue,
-/// and streams that start and end.
+/// and streams that start and end. Each test has a time limit, the suite's, so a provider that stops looking or never
+/// wakes a subscriber fails its test instead of hanging the run (a review's mutation once hung it for ten minutes).
+@Suite(.timeLimit(.minutes(1)))
 struct SamplingProviderTests {
     static let origin = Duration.seconds(100)
     static let tool = Fixture.key(40, started: 3)
