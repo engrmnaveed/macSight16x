@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightCore
 @testable import SightNet
 import Testing
@@ -145,6 +146,20 @@ struct DestinationLookupTests {
         #expect(text.isTruncated)
         #expect(text.untrusted == kept)
         #expect(Self.knowledge.lookUp(text) == .notAHostName)
+    }
+
+    @Test func `a short host decoded as cut is never looked up, though its text is a known name`() throws {
+        let text = try JSONDecoder().decode(
+            ObservedString.self,
+            from: Data(#"{"text":"api.code.example","truncated":true}"#.utf8)
+        )
+
+        #expect(text.isTruncated)
+        #expect(text.untrusted == "api.code.example")
+        #expect(Self.knowledge.lookUp(text) == .notAHostName)
+        #expect(Self.knowledge.lookUp(farEnd: .ipv4(192, 0, 2, 7), name: text, direction: .outbound) == .notAHostName)
+        #expect(Self.answer(Self.knowledge.lookUp(ObservedString("api.code.example")))
+            == "example-code-host via code.example")
     }
 
     @Test func `a host name gives the same answer as its text`() throws {
