@@ -1,0 +1,81 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Generates the Xcode project and builds the app (scheme Sight, Debug), with the commit it was made from recorded in it,
+# so its About panel can say which build it is (M1-27). Prints the built app's path as its last line.
+#
+#   Scripts/build-app [DERIVED_DATA_PATH]
+#
+# DERIVED_DATA_PATH is where the build goes; it defaults to .build/DerivedData in the repository. The commit and whether
+# tracked files differ from it are worked out when the script runs, by Scripts/build-settings, and passed to xcodebuild
+# as build settings. Nothing is generated or changed in the repository by the build. In a folder that is not a git
+# checkout both are empty, and the About panel shows the plain version, as it does for any build made without this
+# script.
+#
+# Needs Xcode 27 or later and xcodegen. If Xcode is not the selected developer directory, point DEVELOPER_DIR at it for
+# this command only:
+#
+#   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/build-app
+
+set -euo pipefail
+
+if [ "$#" -gt 1 ]; then
+    echo "usage: Scripts/build-app [DERIVED_DATA_PATH]" >&2
+    exit 2
+fi
+
+# A relative path is read from where the script was started, not from the repository root.
+derived=${1:-}
+case "$derived" in
+    "" | /*) ;;
+    *) derived="$PWD/$derived" ;;
+esac
+
+cd "$(dirname "$0")/.."
+root=$(pwd -P)
+if [ -z "$derived" ]; then
+    derived="$root/.build/DerivedData"
+fi
+
+for tool in xcodegen xcodebuild; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "Missing: $tool (install Xcode, then: brew install xcodegen)" >&2
+        exit 1
+    fi
+done
+if ! xcodebuild -version >/dev/null 2>&1; then
+    echo "xcodebuild cannot find Xcode. Run with" >&2
+    echo "  DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/build-app" >&2
+    exit 1
+fi
+
+xcodegen generate --quiet
+
+settings_text=$("$root/Scripts/build-settings")
+settings=()
+while IFS= read -r setting; do
+    settings+=("$setting")
+done <<<"$settings_text"
+
+xcodebuild \
+    -quiet \
+    -project Sight.xcodeproj \
+    -scheme Sight \
+    -configuration Debug \
+    -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath "$derived" \
+    build \
+    "${settings[@]}"
+
+products="$derived/Build/Products/Debug"
+apps=()
+for candidate in "$products"/*.app; do
+    if [ -d "$candidate" ]; then
+        apps+=("$candidate")
+    fi
+done
+if [ "${#apps[@]}" -ne 1 ]; then
+    echo "Expected one app in $products, found ${#apps[@]}." >&2
+    exit 1
+fi
+printf '%s\n' "${apps[0]}"
