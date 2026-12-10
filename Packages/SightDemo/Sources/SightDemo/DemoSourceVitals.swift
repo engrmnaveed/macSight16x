@@ -32,11 +32,41 @@ struct DemoSourceVitals: Sendable {
 struct DemoSeries: Sendable {
     let id: MetricID
     let reading: @Sendable (Int) -> Observed<Double>
+    /// The counter this series counts, when it is a byte counter, so the history can carry it back past the hour.
+    let counter: DemoCounter?
+    /// What the series reads more than an hour before "now", when that is not the same function as the hour's: a
+    /// figure that follows a model of its own before the hour, as the battery does.
+    let earlier: (@Sendable (Int) -> Observed<Double>)?
+
+    private init(
+        id: MetricID,
+        reading: @escaping @Sendable (Int) -> Observed<Double>,
+        counter: DemoCounter? = nil,
+        earlier: (@Sendable (Int) -> Observed<Double>)? = nil
+    ) {
+        self.id = id
+        self.reading = reading
+        self.counter = counter
+        self.earlier = earlier
+    }
 
     /// A metric whose every reading is known.
     init(_ name: MetricName, _ instance: MetricInstance? = nil, value: @escaping @Sendable (Int) -> Double) {
-        id = MetricID(name, instance: instance)
-        reading = { .known(value($0)) }
+        self.init(id: MetricID(name, instance: instance), reading: { .known(value($0)) })
+    }
+
+    /// A byte count: what `counter` says, carried back by its rate before the hour.
+    init(_ name: MetricName, _ instance: MetricInstance? = nil, count counter: DemoCounter) {
+        self.init(
+            id: MetricID(name, instance: instance),
+            reading: { .known(counter.count(secondsBeforeNow: $0)) },
+            counter: counter
+        )
+    }
+
+    /// The same metric reading `earlier` more than an hour before "now". The hour is unchanged.
+    func before(_ earlier: @escaping @Sendable (Int) -> Observed<Double>) -> DemoSeries {
+        DemoSeries(id: id, reading: reading, counter: counter, earlier: earlier)
     }
 
     /// A metric whose readings follow a curve.
@@ -52,8 +82,7 @@ struct DemoSeries: Sendable {
     /// A metric the source covers that has no reading all hour: it does not apply now, as the time to full while the
     /// battery runs down.
     init(notReported name: MetricName) {
-        id = MetricID(name)
-        reading = { _ in .unknown(.notReported) }
+        self.init(id: MetricID(name), reading: { _ in .unknown(.notReported) })
     }
 }
 

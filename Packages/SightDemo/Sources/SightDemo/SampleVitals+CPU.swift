@@ -13,35 +13,39 @@ extension SampleVitals {
 
     /// Share of the processor spent in user mode: 17% at now (A7a), so that with the kernel's 6% the total is the
     /// guide's 23%.
-    static let cpuUser = VitalsCurve(seed: 101, ripple: .absolute(0.025), bounds: 0 ... 1, [
-        (at(9, 2), 0.10), (at(9, 11, 50), 0.10), (at(9, 12, 5), 0.24), (at(9, 12, 40), 0.13),
-        (at(9, 13, 55), 0.12), (at(9, 14, 10), 0.36), (at(9, 15, 20), 0.34), (at(9, 16), 0.15),
-        (at(9, 25, 55), 0.13), (at(9, 26, 2), 0.27), (at(9, 26, 8), 0.14), (at(9, 31), 0.15),
-        (at(9, 31, 4), 0.19), (at(9, 31, 10), 0.14), (at(9, 40, 5), 0.14), (at(9, 40, 30), 0.16),
-        (at(9, 41), 0.13), (at(9, 57, 55), 0.13), (at(9, 58, 3), 0.20), (at(9, 58, 10), 0.14),
-        (at(10, 1, 40), 0.15), (now, 0.17),
-    ])
+    static let cpuUser = VitalsCurve(
+        seed: 101, ripple: .absolute(0.025), bounds: 0 ... 0.5, shape: SampleHistory.processor, [
+            (at(9, 2), 0.10), (at(9, 11, 50), 0.10), (at(9, 12, 5), 0.24), (at(9, 12, 40), 0.13),
+            (at(9, 13, 55), 0.12), (at(9, 14, 10), 0.36), (at(9, 15, 20), 0.34), (at(9, 16), 0.15),
+            (at(9, 25, 55), 0.13), (at(9, 26, 2), 0.27), (at(9, 26, 8), 0.14), (at(9, 31), 0.15),
+            (at(9, 31, 4), 0.19), (at(9, 31, 10), 0.14), (at(9, 40, 5), 0.14), (at(9, 40, 30), 0.16),
+            (at(9, 41), 0.13), (at(9, 57, 55), 0.13), (at(9, 58, 3), 0.20), (at(9, 58, 10), 0.14),
+            (at(10, 1, 40), 0.15), (now, 0.17),
+        ]
+    )
 
     /// Share of the processor spent in the kernel: 6% at now (A7a).
-    static let cpuSystem = VitalsCurve(seed: 102, ripple: .absolute(0.008), bounds: 0 ... 1, [
-        (at(9, 2), 0.040), (at(9, 12, 5), 0.070), (at(9, 12, 40), 0.045), (at(9, 14, 10), 0.090),
-        (at(9, 15, 20), 0.085), (at(9, 16), 0.045), (at(9, 31, 2), 0.060), (at(9, 31, 10), 0.045),
-        (at(9, 58, 3), 0.065), (at(9, 58, 10), 0.045), (at(10, 1, 40), 0.050), (now, 0.06),
-    ])
+    static let cpuSystem = VitalsCurve(
+        seed: 102, ripple: .absolute(0.008), bounds: 0 ... 0.1, shape: SampleHistory.processor, [
+            (at(9, 2), 0.040), (at(9, 12, 5), 0.070), (at(9, 12, 40), 0.045), (at(9, 14, 10), 0.090),
+            (at(9, 15, 20), 0.085), (at(9, 16), 0.045), (at(9, 31, 2), 0.060), (at(9, 31, 10), 0.045),
+            (at(9, 58, 3), 0.065), (at(9, 58, 10), 0.045), (at(10, 1, 40), 0.050), (now, 0.06),
+        ]
+    )
 
     /// Load averages over one, five and fifteen minutes: 2.41, 2.18 and 1.96 at now (the guide and A7a). The longer
     /// the average, the smoother and later it follows the install at 09:14.
     static let loads = [
-        VitalsCurve(seed: 111, ripple: .absolute(0.03), [
+        VitalsCurve(seed: 111, ripple: .absolute(0.03), shape: SampleHistory.load, [
             (at(9, 2), 1.62), (at(9, 12), 1.70), (at(9, 13), 1.95), (at(9, 14), 1.90), (at(9, 16), 4.60),
             (at(9, 20), 3.20), (at(9, 26), 2.50), (at(9, 27), 2.70), (at(9, 31), 2.30), (at(9, 40), 2.05),
             (at(9, 50), 1.90), (at(9, 58), 2.00), (at(9, 59), 2.35), (now, 2.41),
         ]),
-        VitalsCurve(seed: 112, ripple: .absolute(0.008), [
+        VitalsCurve(seed: 112, ripple: .absolute(0.008), shape: SampleHistory.load, [
             (at(9, 2), 1.74), (at(9, 14), 1.80), (at(9, 19), 3.15), (at(9, 30), 2.55), (at(9, 45), 2.10),
             (at(9, 55), 2.00), (now, 2.18),
         ]),
-        VitalsCurve(seed: 113, ripple: .absolute(0.003), [
+        VitalsCurve(seed: 113, ripple: .absolute(0.003), shape: SampleHistory.load, [
             (at(9, 2), 1.81), (at(9, 14), 1.82), (at(9, 24), 2.35), (at(9, 40), 2.20), (at(9, 55), 2.00),
             (now, 1.96),
         ]),

@@ -35,10 +35,14 @@ extension SampleVitals {
             ),
             facts: nil,
             series: [
-                DemoSeries(BatteryMetric.charge, curve: batteryCharge),
-                DemoSeries(BatteryMetric.state, constant: Double(BatteryState.onBattery.rawValue)),
-                DemoSeries(BatteryMetric.timeToEmpty, curve: batteryTimeToEmpty),
-                DemoSeries(notReported: BatteryMetric.timeToFull),
+                DemoSeries(BatteryMetric.charge, curve: batteryCharge)
+                    .before { .known(BatteryHistory.charge(secondsBeforeNow: $0)) },
+                DemoSeries(BatteryMetric.state, constant: Double(BatteryState.onBattery.rawValue))
+                    .before { .known(Double(BatteryHistory.state(secondsBeforeNow: $0).rawValue)) },
+                DemoSeries(BatteryMetric.timeToEmpty, curve: batteryTimeToEmpty)
+                    .before { BatteryHistory.timeToEmpty(secondsBeforeNow: $0) },
+                DemoSeries(notReported: BatteryMetric.timeToFull)
+                    .before { BatteryHistory.timeToFull(secondsBeforeNow: $0) },
                 DemoSeries(notReported: BatteryMetric.current),
             ]
         )
@@ -54,7 +58,8 @@ extension SampleVitals {
             capabilities: SourceCapabilities(coverage: coverage, rule: powerRule),
             facts: PowerFacts(hasBattery: true, adapter: nil),
             series: [
-                DemoSeries(PowerMetric.supply, constant: Double(PowerSupply.battery.rawValue)),
+                DemoSeries(PowerMetric.supply, constant: Double(PowerSupply.battery.rawValue))
+                    .before { .known(Double(BatteryHistory.supply(secondsBeforeNow: $0).rawValue)) },
                 DemoSeries(PowerMetric.lowPowerMode, constant: Double(LowPowerMode.disabled.rawValue)),
                 DemoSeries(notReported: PowerMetric.adapterRating),
             ]

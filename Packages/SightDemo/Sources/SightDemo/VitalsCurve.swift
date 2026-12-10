@@ -6,6 +6,9 @@
 /// every run and every Mac: no clock, no random number generator, and no sine or exponent, whose last bits can differ
 /// between system libraries. The ripple is zero at "now", so the value there is the last anchor's, bounded and
 /// rounded to the step.
+///
+/// Before the hour a curve holds its first value, and a curve with a shape (`HistoryShape`) moves it by the shape's
+/// factor, so the same curve serves the history. The hour's own values do not change.
 struct VitalsCurve: Sendable {
     /// A value the line passes through, at a clock time of the sample day in seconds from midnight.
     struct Anchor: Sendable {
@@ -35,6 +38,8 @@ struct VitalsCurve: Sendable {
     let seed: UInt64
     let bounds: ClosedRange<Double>
     let step: Step?
+    /// How the line moves before the hour, or `nil` to hold its first value.
+    let shape: HistoryShape?
 
     /// Makes a curve through `anchors`, given as clock times of the sample day (seconds from midnight) and values. The
     /// last one should be at "now", 10:02.
@@ -43,6 +48,7 @@ struct VitalsCurve: Sendable {
         ripple: Ripple? = nil,
         bounds: ClosedRange<Double> = 0 ... .greatestFiniteMagnitude,
         step: Step? = nil,
+        shape: HistoryShape? = nil,
         _ anchors: [(Int, Double)]
     ) {
         self.anchors = anchors.map { Anchor(time: $0.0, value: $0.1) }.sorted { $0.time < $1.time }
@@ -50,11 +56,15 @@ struct VitalsCurve: Sendable {
         self.seed = seed
         self.bounds = bounds
         self.step = step
+        self.shape = shape
     }
 
     /// The value a number of whole seconds before "now".
     func value(secondsBeforeNow seconds: Int) -> Double {
-        let line = line(at: SampleDay.now - seconds)
+        var line = line(at: SampleDay.now - seconds)
+        if let shape, seconds > DemoVitals.hourSeconds {
+            line *= shape.factor(secondsBeforeNow: seconds)
+        }
         var value = line
         if let ripple, seconds != 0 {
             let swing = 2 * Self.noise(seed: seed, second: seconds) - 1
