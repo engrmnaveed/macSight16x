@@ -46,7 +46,7 @@ The work is planned in milestones:
 | **M5** Access and permission watch | Keys (names and locations only, never values), connected tools, programs reachable from the network, startup items. Permission grants and observed use where macOS gives a signal, which depends on an entitlement from Apple |
 | **M6** Release | Hardening, signed updates, clean uninstall, a signed and notarized 1.0 |
 
-What needs nothing from Apple comes first. The network filter needs a paid Apple developer account, which the project does not have yet, and the permission watch needs the Endpoint Security entitlement, which Apple grants case by case. Both are planned behind a seam, so they can be added without reshaping the app, and the app should be useful without them.
+What needs nothing from Apple comes first. The network filter needs a paid Apple developer account, which the project now has, though the filter itself has not been run yet. The permission watch needs the Endpoint Security entitlement, which Apple grants case by case. Both are planned behind a seam, so they can be added without reshaping the app, and the app should be useful without them. Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing with a team is local and optional ([CONTRIBUTING.md](CONTRIBUTING.md#signing)).
 
 The target is macOS 26 or later on Apple silicon, and releases are planned as a signed, notarized direct download, beside building from source; there will be no Mac App Store edition ([decision 46](docs/decisions.md)). Details are in the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
 

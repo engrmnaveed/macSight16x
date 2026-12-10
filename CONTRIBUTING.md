@@ -38,7 +38,7 @@ These apply to every change, in every lane.
 
   Scripts carry the same identifier in their own comment syntax, on the line after `#!`. In a `Package.swift`, it goes on the line after `// swift-tools-version:`, which SwiftPM requires to come first. [`Scripts/check-license-headers`](Scripts/check-license-headers) checks this, and CI runs it on every pull request. To add a file type to the check, add its extension to the `HEADERS` table at the top of the script.
 
-- **Written for a public reader.** No secrets, keys, tokens, signing material, personal data or private notes in code, comments, commit messages or issues. Logs and screenshots from your own Mac can contain user names, project names and host names. Remove them before you post.
+- **Written for a public reader.** No secrets, keys, tokens, signing material, personal data or private notes in code, comments, commit messages or issues. Logs and screenshots from your own Mac can contain user names, project names and host names, and the logs of a signed build name your Apple developer team. Remove them before you post. `Scripts/check` fails if a profile, a certificate, a key or a Team ID is committed ([Signing](#signing)).
 - **No claims the code cannot back.** Documentation describes what the code does today. A planned feature is labeled as planned. Wherever a page says what Sight can see, it also says what it cannot.
 - **Watch software, never people.** Changes that would capture screen contents, keystrokes, the clipboard, messages or browsing history, or let Sight run hidden, are declined, whoever asks.
 - **No telemetry.** The only network calls the app may make are its update and registry checks.
@@ -99,7 +99,7 @@ Xcode must be the selected developer directory, not the Command Line Tools: Swif
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/check
 ```
 
-From the repository root, `Scripts/check` runs everything a change must pass: formatting (`swiftformat --lint`), lint (`swiftlint --strict`), the import rules between packages, generating the Xcode project, a Debug build with no warnings, `swift test` in every package, and the build and tests of the probe tool (`Scripts/probe`). Logs go to `.build/check-logs/`. To fix formatting, run `swiftformat .`.
+From the repository root, `Scripts/check` runs everything a change must pass: formatting (`swiftformat --lint`), lint (`swiftlint --strict`), the import rules between packages, the check that no signing material is committed, generating the Xcode project, a Debug build with no warnings, a look at the built app's signature (it must be the unsigned build described under [Signing](#signing)), `swift test` in every package, and the build and tests of the probe tool (`Scripts/probe`). Logs go to `.build/check-logs/`. To fix formatting, run `swiftformat .`.
 
 CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, SwiftLint 0.65.1 and XcodeGen 2.49.0, set in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Homebrew installs the newest release of each tool, and a newer SwiftFormat or SwiftLint can format or lint differently. If formatting or lint passes on your Mac and fails in CI, or the other way round, compare the versions `Scripts/check` prints first with these.
 
@@ -108,6 +108,22 @@ CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, Sw
 To build the app and know which commit a build came from, run `Scripts/build-app`. It generates the project, builds the Debug app, and records the short hash of `HEAD` in it, so the About panel (the "About 16x Sight" item of the app menu, shown while the main window is open) reads "Version 0.0.1 (1, 1371ed8)", with ", with local changes" added when a tracked file differs from that commit. It takes an optional derived-data folder (`Scripts/build-app .build/DerivedData`) and prints the built app's path as its last line. `Scripts/check` builds the same way. A build made without it, such as a plain `xcodebuild` or a build in Xcode, records nothing, and the panel shows the plain version, "Version 0.0.1 (1)". So does a build in a folder that is not a git checkout. The commit travels as a build setting passed on the command line, not through a script phase, and a build never changes a tracked file.
 
 The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample vitals, connections and processes, with no extension, helper or permission. The meter and Glance show the sample vitals; no screen shows the connections or processes yet. The menu, and the main window's subtitle, say the app is in demo mode.
+
+### Signing
+
+**A fresh clone needs nothing.** Every build is signed to run on your Mac only (an "ad hoc" signature): no team, no provisioning profile and no entitlement that Apple grants. That is what `Scripts/build-app`, `Scripts/check`, a build in Xcode, and CI make. `Scripts/check` shows it on every run: its "Unsigned build" step looks at the app it built and fails if the app carries a team, one of those entitlements or an embedded profile. (A Debug build holds one entitlement, `get-task-allow`, which Xcode adds by itself.)
+
+**Signing with your own team is optional.** It is only for trying a build that needs a team, and nothing in this repository depends on it:
+
+1. Copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig`. Git ignores the copy.
+2. Fill in your Team ID and the name of your certificate. Set only the keys the example lists; do not set `DEVELOPMENT_TEAM` or `CODE_SIGN_IDENTITY` yourself, in `project.yml` or in Xcode's Signing and Capabilities tab.
+3. Run `Scripts/build-app --signed`. It signs the app with your team, with none of the project's entitlements, and ends by saying yes or no to whether the app is signed with a team and whether it is yours. It builds into `.build/DerivedData-signed`, so it never replaces the unsigned build.
+
+Only a build asked for signing on the command line (`SIGHT_SIGN=YES`, which `--signed` passes) reads that file. Xcode, `Scripts/check` and every other build ignore it, so keeping it does not change what they make. A linked git worktree has no copy of the file; copy or link it there. The file is [`Config/Signing.xcconfig`](Config/Signing.xcconfig), and [the architecture](docs/engineering/architecture.md) (§12) says how it works.
+
+**Never commit signing material.** That means a Team ID, a certificate, a private key, a provisioning profile, a keychain, a certificate signing request, or `Config/Signing.local.xcconfig`. Git ignores their usual file types, and `Scripts/check-signing-material` (a step of `Scripts/check`) fails if any is tracked, if a Team ID stands where one is written, or, when your local file exists, if your own Team ID appears in any tracked file or in a commit message you have not pushed. For tests and documents, use a made-up Team ID that starts with `EXAMPLE`, such as `EXAMPLETM1`. If you want the check before every commit, you can add it as a pre-commit hook of your own: `Scripts/check-signing-material --staged`. The logs and error messages of a signed build name your team, so remove it before you share them. `Scripts/inspect-profile PROFILE` tells you, in yes and no lines, what a provisioning profile gives (its kind, expiry, App ID, entitlements and app groups) without showing the team or any device, so its output is safe to paste.
+
+**The network filter needs more, and is not supported for other teams yet.** Running it takes the Network Extension capability, an App ID and a provisioning profile under the team that signs it, and a spare Mac (never your main one). The project's own App IDs belong to the project's team, so a build for your team would need other identifiers. How that works is decided with the first filter ticket. Until then, the filter is built and tested by the maintainers.
 
 Planned, and not built yet:
 
