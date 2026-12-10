@@ -480,6 +480,7 @@ The app logs a choice once, as one line of fixed text: the kind and the case, su
 
 - Xcode 27, Swift 6 language mode with strict concurrency, warnings as errors in CI.
 - `xcodegen generate` produces the project. Packages build and test with SwiftPM alone.
+- `Scripts/build-app` builds the Debug app and records the commit it was made from: it passes `SIGHT_BUILD_COMMIT` (the short hash of `HEAD`) and `SIGHT_BUILD_MODIFIED` (`1` when a tracked file differs from it) to `xcodebuild` as build settings, worked out by `Scripts/build-settings`, which `Scripts/check` also uses. They expand into two keys of `App/Info.plist` (`SightBuildCommit`, `SightBuildModified`), which Xcode merges the generated keys into. The app reads them in one place (`AboutPanel`) and `AboutText` in SightExplain decides what the About panel's version line shows; the plist is untrusted, so a commit counts only when it is 7 to 40 characters of `0-9` and `a-f`. There is no script phase (user script sandboxing stays on) and no generated file. A build without the settings leaves both empty, and the panel shows the plain version.
 - CI builds everything and runs package tests. Tests that need a live filter run on the test Mac (they cannot be approved unattended).
 - Signing identities, provisioning profiles and notarization credentials never enter the repository. See the human gates in `../planning/roadmap.md` §4.
 
