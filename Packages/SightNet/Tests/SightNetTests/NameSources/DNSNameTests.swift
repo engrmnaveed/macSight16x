@@ -138,13 +138,14 @@ struct DNSCompressionTests {
 
 @Suite("DNS names: length")
 struct DNSNameLengthTests {
-    /// A name of `wireBytes` bytes on the wire: labels of 63 and one shorter label, then the final zero.
+    /// A name of `wireBytes` bytes on the wire: labels of up to 63 letters, then "example" and the final zero.
     static func name(wireBytes: Int) -> String {
-        var labels: [String] = []
-        var left = wireBytes - 1
+        // "example" and its length byte take 8 bytes, and the final zero byte 1.
+        var labels = ["example"]
+        var left = wireBytes - 1 - 8
         while left > 0 {
             let size = min(63, left - 1)
-            labels.append(String(repeating: "a", count: size))
+            labels.insert(String(repeating: "a", count: size), at: 0)
             left -= size + 1
         }
         return labels.joined(separator: ".")

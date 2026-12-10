@@ -62,11 +62,11 @@ struct NameSourceCostTests {
         ]
     }
 
-    /// A name of 254 bytes on the wire, 126 labels, that differs from the others only in its last two letters.
+    /// A name of 252 bytes on the wire, 122 labels, that differs from the others only in two letters near its end.
     static func longName(_ last: Int) -> String {
-        [String](repeating: "a", count: 125).joined(separator: ".") + "."
+        [String](repeating: "a", count: 120).joined(separator: ".") + "."
             + String(UnicodeScalar(UInt8(ascii: "a") + UInt8(last % 26)))
-            + String(UnicodeScalar(UInt8(ascii: "0") + UInt8(last / 26)))
+            + String(UnicodeScalar(UInt8(ascii: "0") + UInt8(last / 26))) + ".example"
     }
 
     /// Sixteen links of long names, then A records whose owners all point to one more long name outside the chain:
@@ -103,9 +103,9 @@ struct NameSourceCostTests {
         return message.bytes
     }
 
-    /// 256 A records, each owner reaching a 127-label asked name through a chain of 126 pointers.
+    /// 256 records, the A records' owners each reaching a 124-label asked name of 255 bytes through 126 pointers.
     static func pointerChains() -> [UInt8] {
-        let longest = [String](repeating: "a", count: 127).joined(separator: ".")
+        let longest = [String](repeating: "a", count: 123).joined(separator: ".") + ".example"
         var message = DNSMessageBuilder(asking: longest, [
             DNSMessageBuilder.Record(owner: .pointer(12), type: 16, data: []),
         ])
