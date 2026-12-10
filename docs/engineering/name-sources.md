@@ -11,7 +11,7 @@ A destination's name comes from, in order (`architecture.md` §5.2): the flow's 
 | Parser | Reads | Gives |
 |---|---|---|
 | `DNSAnswerParser.parse(_:)` | One DNS message, without TCP's two-byte length | `DNSAnswerReading`: an answer (the asked name, and each address the message gives for it with its time to live), "not used" with a reason, or malformed with a reason |
-| `TLSClientHelloParser.parse(_:)` | The first bytes a program sent on a TCP connection, which may not hold all of the hello yet | `TLSClientHelloReading`: not TLS, need more bytes, a summary, malformed with a reason, or too large |
+| `TLSClientHelloParser.parse(_:)` | The first bytes a program sent on a TCP connection, which may not hold all of the hello yet | `TLSClientHelloReading`: not TLS, need at least so many more bytes, a summary, malformed with a reason, or too large |
 
 Every byte they read was written by a program Sight does not control. Both are written as if every input were made to break them.
 
@@ -111,11 +111,32 @@ A ClientHello may be split over several handshake records (RFC 8446 §5.1). The 
 
 - Every record is a handshake record (22) with a 3.x version, and is neither empty nor longer than 2^14 bytes. A later record whose major version is not 3 is malformed, though RFC 8446 §5.1 says a receiver ignores the record version (§4.1). Another record type before the hello is complete is malformed: handshake messages are not interleaved with other records.
 - The hello must end where a record ends, since a ClientHello is aligned with a record boundary (§5.1). Bytes after it in the same record make it malformed. Records after it are never read.
-- At most 16,389 bytes are examined, record headers included: one full record. A hello in one record always fits, and so does one split over several records while its headers and fragments together are no larger. A hello made of tiny records to make the reading slow does not: a hello of 2,731 bytes in one-byte records fits, one of 2,732 does not. Past the limit the answer is "too large", given as soon as the stated lengths show the hello cannot fit.
+- At most 16,389 bytes are examined, record headers included: one full record. A hello in one record always fits, and so does one split over several records while its headers and fragments together are no larger. A hello made of tiny records to make the reading slow does not: a hello of 2,731 bytes in one-byte records fits, one of 2,732 does not. Past the limit the answer is "too large", given as soon as the hello's stated length and the record being read show it cannot fit. The header of a record still to come is not counted then, so a hello that only that header would take past the limit is refused when the header arrives.
 
 **More bytes never change a definite answer.** Every answer but "need more bytes" is decided from bytes already read, in the same order whatever follows, and is checked against the fewest bytes the hello could still need. The tests check this for every prefix of every hello they build (§6.3).
 
-From a record that has not fully arrived, only what the handshake header still lacks is copied, since the hello cannot end inside it. So asking again as bytes arrive costs little.
+From a record that has not fully arrived, only what the handshake header still lacks is copied, since the hello cannot end inside it.
+
+**How many more bytes.** An answer that needs more says how many at least, `needMoreBytes(atLeast:)`, so that a caller that reads again from the start waits for them instead of reading after every byte. The count is the fewest further bytes after which the input could hold a whole hello, as far as the record and handshake lengths that have wholly arrived tell. With fewer than that many further bytes the answer cannot be a hello. A refusal (not TLS, malformed, too large) may still come sooner, and a definite answer never changes with more bytes. The count is at least 1.
+
+The message's length counts once its four-byte handshake header has arrived. Before that, the message is taken to be as short as it could be: 45 bytes (the header and the 41 fixed bytes of §4.3), or the bytes of the records whose length has arrived, whichever is more, since it ends where a record ends.
+
+| Where the bytes end | The count |
+|---|---|
+| In a record's header, 0 to 4 of its 5 bytes arrived | The message bytes still missing, and what the header still lacks; this record is taken to carry the rest of the message. Before anything has arrived that is 50, one record of 5 and 45 bytes; after the first byte, 49 |
+| Inside a record whose header has arrived | What the record still lacks of the message, and, if the message is longer than the records so far with this one, 5 for one more record's header and the rest of the message |
+
+So for a hello in one record, once its header has arrived, the count is exactly the bytes still missing. For the hello of 16,050 bytes in one-byte records that a review measured, after 50 bytes it is 2,670: the 2,667 message bytes still missing and the 3 that the ninth record's header lacks.
+
+The count is exactly the fewest further bytes a whole hello needs, and the tests build a hello of exactly that many more bytes after every prefix of every hello they build where no length has partly arrived (§6.6). In three cases it is less, and still a lower bound:
+
+- **A length partly arrived** counts for nothing until all of it has: the first byte of a record's length, or the first one or two of the handshake length. After `22 3 1 64` the count is 46, though a first record of at least 16,384 bytes needs more. Each such place costs a caller that waits for the count one more reading at most, since the length has wholly arrived by the next.
+- **A body already broken** gets a count all the same: the body is read only once the message is whole. No hello can come of it.
+- **The limit** is left out of the count. In a hello split over several records the count can take the input past the 16,389 bytes examined: by up to 5 bytes once the handshake length has arrived (the next record's header), and by up to 18 before (three one-byte records come before a record of 2^14 bytes, which the count takes to carry the whole message). No hello can then be read, and the parser refuses the input when the next record's header or the handshake length has arrived, before the count is reached. So a caller that waits for the count never holds more than 16,407 bytes.
+
+The count belongs to the reading's `Codable` form, `{"needMoreBytes":{"atLeast":46}}`; the form written before it, `{"needMoreBytes":{}}`, no longer decodes. Nothing stores a reading or sends one to another process.
+
+A caller that waits each time for the count reads a hello again a few dozen times at most, instead of once a byte (§7).
 
 ### 4.3 The body
 
@@ -167,7 +188,7 @@ Each rule has a passing input and a failing one that differs from it in that one
 
 ### 6.2 Cuts and length fields
 
-`NameSourceBoundaryTests` cuts every valid message at every byte. A DNS message cut anywhere is "cut short", or with the truncation bit set gives a smaller answer. A hello cut anywhere needs more bytes. Every length and count field the builders write is set to 0, 1, its largest value and one past what is left. Nothing traps, every answer is the same when read twice, and a field that claims more than is left is never read as if it fit.
+`NameSourceBoundaryTests` cuts every valid message at every byte. A DNS message cut anywhere is "cut short", or with the truncation bit set gives a smaller answer. A hello cut anywhere needs more bytes, and how many is tested in §6.6. Every length and count field the builders write is set to 0, 1, its largest value and one past what is left. Nothing traps, every answer is the same when read twice, and a field that claims more than is left is never read as if it fit.
 
 ### 6.3 More bytes never change a definite answer
 
@@ -189,15 +210,17 @@ There is no fuzzing toolchain, and none is added (`security-privacy.md` §5 item
 | Changed inputs past the framing | 66% | 47% |
 | Changed inputs at the deepest level | 13% | 34% |
 
-**Long run.** 10,000,000 inputs for each parser from seed 20261210, in a release build on Apple silicon, both tests at once, on the code as it stands: DNS in 57.0 s and ClientHellos in 69.6 s. Nothing trapped and no check failed. Every outcome was reached but two of the DNS parser's, `tooLarge` (no input was made that large) and `tooManyPointerJumps`; each has its own test.
+**Long run.** 10,000,000 inputs for each parser from seed 20261210, in a release build on Apple silicon, both tests at once, on the code of part 1's parsers: DNS in 57.0 s and ClientHellos in 69.6 s. Nothing trapped and no check failed. Every outcome was reached but two of the DNS parser's, `tooLarge` (no input was made that large) and `tooManyPointerJumps`; each has its own test.
+
+Once the parser said how many more bytes it needs, the ClientHello run was repeated on that code, from the same seed, with the test that follows the count (§6.6) beside it, both at once: 10,000,000 inputs each, in 84.5 s and 109.3 s. Nothing trapped and no check failed. Every outcome of the parser was reached; 46.4% of the changed inputs got past the framing and 33.7% reached the deepest level. The 30,000,000 callers read 55,850,602 times in all, at most 13 times from the first byte, and for 4,177,959 inputs the answer came from a whole message, so a caller had to come to rest exactly where it first came.
 
 ### 6.5 Breaking each check
 
-Each check in the two parsers was broken once, in a copy, and the tests run: 106 changes in all, by a script kept out of the repository. The first run found checks no test caught; each got a test, or was removed where it could never fail, and is listed here as it stands now. A review then broke six parts of checks that the first run had broken only as a whole, and found six no test caught: the last letter of each case, one byte in the printable range, one part of the truncation rule, one part of the class rule and one bound of a jump. Each got a test, seen failing against its change.
+Each check in the two parsers was broken once, in a copy, and the tests run: 106 changes in all, by a script kept out of the repository. The first run found checks no test caught; each got a test, or was removed where it could never fail, and is listed here as it stands now. A review then broke six parts of checks that the first run had broken only as a whole, and found six no test caught: the last letter of each case, one byte in the printable range, one part of the truncation rule, one part of the class rule and one bound of a jump. Each got a test, seen failing against its change. When the parser came to say how many more bytes it needs (§4.2), the four changes to the code that count touched were made again: one that changed no answer before now changes the count, and is caught.
 
-- **96 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
+- **97 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
 - **3 could never fail**, so the check was removed: the "usable owner" tests on addresses and on links (a name in the chain is always usable, so an owner equal to one is too), and a cap on where a record starts before the hello's length is known (the length is known within four bytes, and from then on every record is held to the limit).
-- **7 change no answer.** Four are backed by a later check that gives the same answer, and are kept because they say what is meant; one only saves work; two are the limit on addresses, which no message can reach since 64 records are read and each address is a record.
+- **6 change no answer.** Three are backed by a later check that gives the same answer, and are kept because they say what is meant; one only saves work; two are the limit on addresses, which no message can reach since 64 records are read and each address is a record.
 
 | Check broken | Caught by |
 |---|---|
@@ -268,16 +291,16 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 106
 | Record start held to the limit before the length is known (removed: cannot fail) | Survived; the check could not fail, and was removed |
 | Hello not ending at its record's end accepted | bytes in the hello's last record after the hello are malformed; random and changed hellos never trap, read the same twice, and a definite answer never changes |
 | Five bytes over the limit accepted | a stated hello length of up to 2^24 - 1 is too large as soon as it is read; a hello that fills one full record is read, and one byte more is too large |
-| Incomplete record copied whole | Survived. Equivalent: it saves work and changes no answer |
-| Incomplete record not answered at once | Survived. Equivalent: the next record header is then past the end, which needs more bytes |
+| Incomplete record copied whole | Survived. Equivalent: it saves work and changes no answer, nor the count, which takes the bytes of a record that have arrived from the input, not from what was copied |
+| Incomplete record not answered at once | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello. Before the count it changed no answer, since the next record's header is then past the end, which needs more bytes; now the count it gives is too high |
 | Later record of another type accepted | another record type before the hello is complete is malformed; random and changed hellos never trap, read the same twice, and a definite answer never changes |
 | Record major version below 3 accepted | a handshake record whose version is not 3.x is not TLS after two bytes |
 | Empty record accepted | a later record must be 3.x, not empty and not longer than 2^14 bytes; an empty record is malformed, and a record longer than 2^14 bytes too |
 | Record over 2^14 bytes accepted | an empty record is malformed, and a record longer than 2^14 bytes too; a later record must be 3.x, not empty and not longer than 2^14 bytes |
-| Handshake type not checked | a handshake that is not a client hello is not TLS after six bytes |
+| Handshake type not checked | a handshake that is not a client hello is not TLS after six bytes; a refusal can come before the count |
 | Hello shorter than its fixed fields not refused first | a hello shorter than its fixed fields is malformed |
 | Later record's type reported as not TLS | another record type before the hello is complete is malformed; random and changed hellos never trap, read the same twice, and a definite answer never changes |
-| Sixth byte read before it arrived | The span's own bounds check stopped the process, in: every TLS length field set to 0, 1, its largest value or one past what is left reads safely |
+| Sixth byte read before it arrived | The span's own bounds check stopped the process at the first reading of five bytes, in: a handshake that is not a client hello is not TLS after six bytes |
 | Session id of 33 bytes accepted | a session id of 32 bytes is read, and 33 is malformed |
 | Odd cipher suite length accepted | one cipher suite is read, and none or an odd length is malformed |
 | No cipher suite accepted | one cipher suite is read, and none or an odd length is malformed |
@@ -308,6 +331,47 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 106
 | Legacy version used over supported versions | the highest version comes from supported versions, outside the TLS 1.x family ignored |
 | Extension running past the block reported as the block's error | an extension whose data runs past the block is malformed; random and changed hellos never trap, read the same twice, and a definite answer never changes |
 
+### 6.6 How many more bytes
+
+`TLSClientHelloCountTests` and a second seeded random test check the count of §4.2. The tests were written before the count: with a count of 1 everywhere, every test of its value failed, and the tests of its soundness passed, as they should, since 1 is always sound; they were seen failing against the changes below.
+
+- **It is sound.** The inputs are every hello the corpus builds and the shortest one there can be (a 45-byte message), each in one record and in 18 splits around 45 bytes and the two headers; the largest hellos that fit the limit; and every broken hello of §6.2 and §6.3 (each length field set to 0, 1, its largest value and one past what is left, and a byte changed every seventh); all read at every prefix up to 3,000 bytes, and at a sample of longer inputs. Then 60 hellos split at random, read near the start of each record and at every 17th byte. Each count is at least 1. When the answer for the whole input was read from a whole message, a hello or a fault in its body, no prefix asks for more than reach the shortest prefix that gives that answer: so no shorter extension holds a whole hello. For a valid hello, the prefix extended by exactly the count of its own bytes needs more again, or is the hello.
+- **It is the fewest.** For a hello in one record, the count is exactly the bytes still missing once its header has arrived, and 50 less those that have arrived before. For a split hello, it is what §4.2's table gives, worked out from the hello's layout without the parser. And after every prefix where no length has partly arrived, a hello of exactly that many more bytes is built without the parser, the records so far, the rest of the record being read and the rest of the message in one more record, and the parser reads it as a hello. Where a length has partly arrived, the tests check that this is the only reason none was built.
+- **A caller that follows it.** A caller that starts with 0, 1 or 6 bytes and waits each time for the count reads every hello above at most 60 times, comes to the same answer as reading it whole, and never waits past its end. On the review's hello of 16,050 bytes in one-byte records it reads 38 times (§7).
+- **Past the limit.** Two inputs that cannot fit, one with its length known and one with three one-byte records before a record of 2^14 bytes, ask for up to 5 and 18 bytes past the limit, and each is refused before the count is reached.
+- **Seeded random.** `NameSourceFuzzTests` reads the inputs of §6.4 again, and from the first byte and from two random cuts follows the count. Every count is at least 1 and at most 18 bytes past the limit, the caller reads at most 60 times, and when the input's answer was read from a whole message the caller comes to rest exactly where that answer first comes, never past it. It honours `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT`, and takes about 3 s in a debug build with its default 12,000 inputs.
+
+**Breaking the count.** The count was broken one way at a time, in the parser itself, and every SightNet test run; the script is kept out of the repository. First one byte more and one fewer in each of the six states it is computed in, then each of its terms. All 26 changes were caught. A count one byte too high in a record's header, or in a first record shorter than 45 bytes, was first caught only by the tests of its exact value: no hello built was as short as a hello can be, so a sound count had room. The shortest hello was then added to the inputs, and the tests of soundness catch both.
+
+| Count broken | Caught by |
+|---|---|
+| In a record's header, the length not known: one more | with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello; before the first record's header has arrived, the count is the shortest hello's 50 bytes less those |
+| In a record's header, the length not known: one fewer | before the first record's header has arrived, the count is the shortest hello's 50 bytes less those; in a split hello, the count is the message bytes missing, and a header if this record cannot end it |
+| In a record's header, the length known: one more | with fewer bytes than the count, no hello comes, in hellos split at random; a caller that waits for the count each time reads the reviewer's hello again at most 60 times |
+| In a record's header, the length known: one fewer | in a split hello, the count is the message bytes missing, and a header if this record cannot end it; a hello the count more bytes long is built after every prefix where no length has partly arrived |
+| In a record that can end the message, the length not known: one more | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello |
+| In a record that can end the message, the length not known: one fewer | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; a refusal can come before the count |
+| In a record that cannot end the message, the length not known: one more | with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello; in a split hello, the count is the message bytes missing, and a header if this record cannot end it |
+| In a record that cannot end the message, the length not known: one fewer | in a split hello, the count is the message bytes missing, and a header if this record cannot end it; a hello the count more bytes long is built after every prefix where no length has partly arrived |
+| In the record that ends the message, the length known: one more | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; random and changed hellos ask for a byte or more, and a caller waiting for it never passes a hello |
+| In the record that ends the message, the length known: one fewer | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello (a count of 0) |
+| In a record that does not end the message, the length known: one more | with fewer bytes than the count, no hello comes, in hellos split at random; random and changed hellos ask for a byte or more, and a caller waiting for it never passes a hello |
+| In a record that does not end the message, the length known: one fewer | in a split hello, the count is the message bytes missing, and a header if this record cannot end it; a hello the count more bytes long is built after every prefix where no length has partly arrived |
+| What a header lacks left out | before the first record's header has arrived, the count is the shortest hello's 50 bytes less those; in a hello in one record, the count is exactly the bytes still missing once its header has arrived |
+| A whole header counted though part of it has arrived | before the first record's header has arrived, the count is the shortest hello's 50 bytes less those; with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello |
+| In a header, the message bytes in whole records not taken off | with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello; a caller that waits for the count each time reads the reviewer's hello again at most 60 times |
+| The shortest message taken as 46 bytes | before the first record's header has arrived, the count is the shortest hello's 50 bytes less those; a refusal can come before the count |
+| The shortest message taken as 44 bytes | before the first record's header has arrived, the count is the shortest hello's 50 bytes less those; in a hello in one record, the count is exactly the bytes still missing once its header has arrived |
+| Before the handshake length, the bytes of the records whose length has arrived not counted | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; a count past the limit comes only for a hello that cannot fit, refused before the count is reached |
+| The stated length not used once it has arrived | in a split hello, the count is the message bytes missing, and a header if this record cannot end it; a caller that waits for the count each time reads the reviewer's hello again at most 60 times |
+| In a record, the next record's header never added | in a split hello, the count is the message bytes missing, and a header if this record cannot end it; a hello the count more bytes long is built after every prefix where no length has partly arrived |
+| In a record, the next record's header always added | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello |
+| In a record, the next header added also when the record ends the message | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; a refusal can come before the count |
+| In a record, the bytes of it that have arrived not taken off | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; with fewer bytes than the count, no hello comes, in hellos split at random |
+| In a record, only the bytes copied taken off | with fewer bytes than the count, no hello and no fault in its body come, in a built or broken hello; random and changed hellos ask for a byte or more, and a caller waiting for it never passes a hello |
+| In a record, before the handshake length, only the records before it counted | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; a count past the limit comes only for a hello that cannot fit, refused before the count is reached |
+| A first record whose fragment has not started taken as a header partly arrived | in a hello in one record, the count is exactly the bytes still missing once its header has arrived; a hello the count more bytes long is built after every prefix where no length has partly arrived |
+
 ## 7. What a reading costs
 
 Mean time of one reading in a release build on Apple silicon, from `NameSourceCostTests` (`SIGHT_MEASURE=1 swift test -c release --filter NameSourceCost`). The figures are the lower of two runs, each test run alone (`--filter "reading DNS answers"`, then `--filter "reading ClientHellos"`); on a busier machine the same inputs measured up to two and a half times as long.
@@ -326,6 +390,18 @@ Mean time of one reading in a release build on Apple silicon, from `NameSourceCo
 | ClientHello: 2,525 records of one byte each | 15,150 | 11 µs |
 
 The worst DNS input found costs about 0.15 ms (the last DNS row). A review found it: a chain of the longest links the limit allows, of the longest names a message can hold (127 labels, 255 bytes), then repeats of the last link up to the limit on records, each repeat's owner and target reached through 127 pointers. Each name is read in full, and each is compared in full with the names of the chain, since the names differ only in their last label. With the earlier limits of 256 records and 16 links the same input cost 0.73 ms, measured the same way on the same machine, which is why the limits were lowered. A program that sends itself such answers can spend that much of the filter's time on each; `NameSourceCostTests` builds this input from the limits, so it follows them if they change. The worst ClientHello found costs 16 µs. A first measurement found 276 µs for 8,000 protocol names, from making a buffer for each name; names are now checked in place and copied only when kept.
+
+**Reading a hello again as its bytes arrive.** The network filter will hold a connection's first bytes and read them again from the start each time more arrive, so what a hello costs is the sum of its readings. A review measured 89 ms, on its own machine, for reading after every byte a hello of 16,050 bytes sent in one-byte records; that cost grows with the square of the hello's size. A caller that waits each time for the count (§4.2) reads it 38 times. From `NameSourceCostTests` (`--filter "reading a hello again"`), each reading of a view of the first bytes with no copy, the lower of two runs:
+
+| Input | Bytes | After every byte | Waiting for the count |
+|---|---|---|---|
+| The review's hello: 2,675 records of one byte | 16,050 | 16,050 readings, 126 ms | 38 readings, 0.41 ms |
+| As many one-byte records as fit the limit, 2,731 | 16,386 | 16,386 readings, 102 ms | 38 readings, 0.38 ms |
+| Typical: browser-like, one record | 1,689 | 1,689 readings, 0.28 ms | 3 readings, 3.4 µs |
+
+In one-byte records each byte of the message takes six bytes of input, so each count brings about a sixth of the message bytes still missing, and what is missing shrinks by about a sixth each time. The readings grow with the logarithm of the hello's size, and the bytes read with its size times that logarithm. Across the long seeded run, a caller from the first byte read at most 13 times (§6.4).
+
+These figures, and the ClientHello rows above measured again with the count, were taken while the machine was busier than for the rows above: the DNS parser, which the count did not touch, measured about a tenth slower (1.7 µs for the typical answer, 0.16 ms for the worst), and the ClientHello rows by about as much (2.9 µs for the typical hello, 0.16 µs for its last byte, 18 µs for one full record of empty extensions, 16 µs for 8,000 protocol names, 12 µs for 2,525 one-byte records). The table above keeps the earlier figures, measured on one day.
 
 ## 8. Sources
 
