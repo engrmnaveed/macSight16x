@@ -307,6 +307,11 @@ public extension SamplingCore {
         connectionBuffers[id]?.heldCount ?? processBuffers[id]?.heldCount ?? 0
     }
 
+    /// How many events subscriber `id`'s buffer stores, delivered ones not yet dropped included.
+    internal func storedEvents(for id: UInt64) -> Int {
+        connectionBuffers[id]?.storedCount ?? processBuffers[id]?.storedCount ?? 0
+    }
+
     /// How many events wait for subscriber `id`.
     func pendingEvents(for id: UInt64) -> Int {
         connectionBuffers[id]?.pendingCount ?? processBuffers[id]?.pendingCount ?? 0

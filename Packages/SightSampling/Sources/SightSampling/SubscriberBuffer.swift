@@ -22,7 +22,8 @@ import SightCore
 ///   from the end of the one before (from the moment it had before the resync's gap, if that gap was not delivered
 ///   either), and a new resync from the beginning.
 /// - **Bounded.** It holds at most `limit` events, the identifiers of what the subscriber holds open (no more than the
-///   stream has open), and final records of those.
+///   stream has open), and final records of those. Its storage stays within twice the limit, delivered events
+///   included, and holds nothing once the subscriber has taken everything.
 public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
     /// The most events held that the subscriber has not been given.
     public let limit: Int
@@ -69,6 +70,11 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
     /// How many records the buffer counts the subscriber as holding open, outside a run under way.
     var heldCount: Int {
         held.count
+    }
+
+    /// How many events the buffer stores, delivered ones not yet dropped included: what its memory holds.
+    var storedCount: Int {
+        pending.count
     }
 
     /// Whether the subscriber has fallen behind and not yet asked since.
@@ -127,6 +133,11 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
         guard head < pending.count else { return nil }
         let event = pending[head]
         head += 1
+        // Everything delivered: nothing is kept, so a subscriber that keeps up holds no storage between looks.
+        if head == pending.count {
+            pending.removeAll(keepingCapacity: true)
+            head = 0
+        }
         deliver(event)
         return event
     }
