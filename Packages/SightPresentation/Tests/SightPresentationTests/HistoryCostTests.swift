@@ -14,7 +14,7 @@ import Testing
 ///         --package-path Packages/SightPresentation --filter HistoryCostTests
 ///
 /// Each figure is the median and the slowest of 15 rounds, a round being the mean of 40 runs in a row. The figures in
-/// docs/engineering/views.md §7.6 come from this test.
+/// docs/engineering/views.md §8.6 come from this test.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "history"))
 struct HistoryCostTests {
     typealias Fix = History
