@@ -114,7 +114,8 @@ struct VitalReadoutTests {
         #expect(result.spoken == "100%")
     }
 
-    /// Every share a tile can show is between 0% and 100%, so the widest-text test covers it with "100%".
+    /// Every share a tile can show is between 0% and 100%, or "<1%" for a share above zero that rounds to none, so
+    /// the widest-text test covers it with "100%".
     @Test func `no share a tile shows is wider than 100%`() {
         let shares = (0 ... 1100).map { Double($0) / 1000 } + [0.9951, 0.99999, 1 + 1e-10, 1.0049, 99.4]
         let written = Set(shares.map { readout(Fix.metric(
@@ -128,7 +129,7 @@ struct VitalReadoutTests {
             #expect(readout.shown == .invalid)
             return nil
         })
-        #expect(written == Set((0 ... 100).map { "\($0)%" }))
+        #expect(written == Set((0 ... 100).map { "\($0)%" } + ["<1%"]))
     }
 
     /// 2a: a source that stopped ten minutes ago with no gap recorded does not show its last value as current.

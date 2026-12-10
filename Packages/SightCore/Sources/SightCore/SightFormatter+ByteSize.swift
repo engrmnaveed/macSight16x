@@ -21,6 +21,25 @@ public extension SightFormatter {
         memorySizeQuantity(bytes)?.text ?? Self.placeholder
     }
 
+    /// The Mac's installed memory, as a whole number of binary gigabytes, as macOS shows it: "8 GB",
+    /// "24 GB", never "8.0 GB" (copy guide §7). Halves round up. Under half a gigabyte, which no
+    /// Mac has, it reads as `memorySize(_:)`. A negative size gives the placeholder.
+    func installedMemory(_ bytes: Int64) -> String {
+        installedMemoryQuantity(bytes)?.text ?? Self.placeholder
+    }
+
+    /// `installedMemory(_:)` with the number and the unit apart. `nil` where `installedMemory(_:)`
+    /// gives the placeholder.
+    func installedMemoryQuantity(_ bytes: Int64) -> Quantity? {
+        guard bytes >= 0 else { return nil }
+        let gigabyte: Int128 = 1_073_741_824
+        let whole = Self.roundedQuotient(Int128(bytes), gigabyte)
+        guard whole > 0 else { return memorySizeQuantity(bytes) }
+        let number = integer(Int64(clamping: whole))
+        let unit = Self.byteUnits[2]
+        return Quantity(number: number, unit: unit.symbol, spokenText: "\(number) \(unit.words)")
+    }
+
     /// A transfer rate, the size of one second's worth followed by "/s": "4.2 MB/s", "310 KB/s".
     ///
     /// The rate is rounded to whole bytes first. A negative, non-finite or out-of-range rate
