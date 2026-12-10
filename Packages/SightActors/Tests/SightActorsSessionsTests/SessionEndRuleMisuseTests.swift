@@ -42,6 +42,23 @@ struct SessionEndRuleMisuseTests {
         #expect(life(rootRunning: false, [other, agent]) == .running(heldOpenBy: .otherProcessesOfTheAgent))
     }
 
+    @Test func `a process listed twice holds the session open if one entry runs the agent and another is running`() {
+        // Merged, the process is running (one entry says so) and runs the agent (the other says so).
+        let agentGone = SessionFixture.member(102, .runsTheAgent, running: false)
+        let otherRunning = SessionFixture.member(102, .runsSomethingElse, running: true)
+
+        #expect(life(rootRunning: false, [agentGone, otherRunning]) == .running(heldOpenBy: .otherProcessesOfTheAgent))
+        #expect(life(rootRunning: false, [otherRunning, agentGone]) == .running(heldOpenBy: .otherProcessesOfTheAgent))
+    }
+
+    @Test func `a process listed twice that no entry says is running does not hold the session open`() {
+        let agentGone = SessionFixture.member(102, .runsTheAgent, running: false)
+        let otherGone = SessionFixture.member(102, .runsSomethingElse, running: false)
+
+        #expect(life(rootRunning: false, [agentGone, otherGone]) == .ended(stillRunning: 0))
+        #expect(life(rootRunning: false, [otherGone, agentGone]) == .ended(stillRunning: 0))
+    }
+
     @Test func `a root listed among the members, running the agent, does not hold the session open`() {
         let entry = SessionFixture.member(100, .runsTheAgent, running: true)
 
@@ -112,15 +129,23 @@ struct SessionEndRuleMisuseTests {
         return result
     }
 
+    /// The plain reading of the rule: the root left out, each process once. A process is running if any entry of it
+    /// says so, and runs the agent if any entry of it says so.
     private static func reference(rootRunning: Bool, _ members: [SessionMember]) -> SessionLife {
-        let others = members.filter { $0.process != root.process }
         if rootRunning {
             return .running(heldOpenBy: .root)
         }
-        if others.contains(where: { $0.role == .runsTheAgent && $0.isRunning }) {
+        var running: [ProcessKey: Bool] = [:]
+        var runsTheAgent: [ProcessKey: Bool] = [:]
+        for member in members where member.process != root.process {
+            running[member.process] = (running[member.process] ?? false) || member.isRunning
+            runsTheAgent[member.process] = (runsTheAgent[member.process] ?? false) || member.role == .runsTheAgent
+        }
+        let live = running.filter(\.value).map(\.key)
+        if live.contains(where: { runsTheAgent[$0] == true }) {
             return .running(heldOpenBy: .otherProcessesOfTheAgent)
         }
-        return .ended(stillRunning: Set(others.filter(\.isRunning).map(\.process)).count)
+        return .ended(stillRunning: live.count)
     }
 
     @Test func `all 3,770 combinations of up to three entries agree with the reference`() {
@@ -133,7 +158,9 @@ struct SessionEndRuleMisuseTests {
                 #expect(life == expected)
                 for entry in members {
                     let standing = SessionEndRule.standing(of: entry, in: Self.root, life: life)
-                    if entry.role == .runsTheAgent || entry.process == Self.root.process {
+                    let processRunsTheAgent = members
+                        .contains { $0.process == entry.process && $0.role == .runsTheAgent }
+                    if processRunsTheAgent || entry.process == Self.root.process {
                         #expect(standing != .stillRunningAfterTheEnd)
                     }
                 }

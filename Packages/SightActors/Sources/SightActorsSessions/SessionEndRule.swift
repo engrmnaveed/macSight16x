@@ -26,18 +26,21 @@ public enum SessionEndRule {
         if rootIsRunning {
             return .running(heldOpenBy: .root)
         }
-        var agentProcessRunning = false
-        var otherProgramsRunning: Set<ProcessKey> = []
-        for member in members where member.process != root.process && member.isRunning {
-            switch member.role {
-            case .runsTheAgent: agentProcessRunning = true
-            case .runsSomethingElse: otherProgramsRunning.insert(member.process)
+        // Each process once: it is running if any entry of it says so, and runs the agent if any entry of it says so.
+        var running: Set<ProcessKey> = []
+        var runsTheAgent: Set<ProcessKey> = []
+        for member in members where member.process != root.process {
+            if member.isRunning {
+                running.insert(member.process)
+            }
+            if member.role == .runsTheAgent {
+                runsTheAgent.insert(member.process)
             }
         }
-        if agentProcessRunning {
+        if !running.isDisjoint(with: runsTheAgent) {
             return .running(heldOpenBy: .otherProcessesOfTheAgent)
         }
-        return .ended(stillRunning: otherProgramsRunning.count)
+        return .ended(stillRunning: running.count)
     }
 
     /// What a member of the session of `session` is, given the session's `life`.
