@@ -70,14 +70,9 @@ enum Loopback {
         return descriptor
     }
 
-    /// A port on 127.0.0.1 that nothing holds now: one the system picked for a listener of the test's, which is closed.
-    static func freePort() throws -> UInt16 {
-        let (descriptor, port) = try listener()
-        close(descriptor)
-        return port
-    }
-
-    /// A TCP socket whose connection to `port` on 127.0.0.1 was refused, kept open: a socket in the closed state.
+    /// A TCP socket whose connection to `port` on 127.0.0.1 was refused, kept open: a socket in the closed state. The
+    /// port must be one no socket listens on, such as the local port of one of the test's own connected sockets: no
+    /// listener can hold that port while the test's socket does, so nothing else on this Mac is reached.
     static func refused(to port: UInt16) throws -> Int32 {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
         guard descriptor >= 0 else { throw Failure.call("socket", errno) }

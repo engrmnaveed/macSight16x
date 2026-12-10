@@ -134,8 +134,10 @@ struct LiveSocketReaderTests {
     }
 
     @Test func `a socket whose loopback connect was refused is no connection, and its process stays readable`() throws {
-        let port = try Loopback.freePort()
-        let refused = try Loopback.refused(to: port)
+        // The client's own port: the test's connected socket holds it, so no listener can, and a connect is refused.
+        let pair = try Pair()
+        defer { pair.close() }
+        let refused = try Loopback.refused(to: pair.clientPort)
         defer { Darwin.close(refused) }
         guard let own = Self.key(getpid()) else {
             Issue.record("The test process could not be read")
@@ -147,10 +149,20 @@ struct LiveSocketReaderTests {
             return
         }
         expectQuietly(read.unclassified == 0, "every socket record of the test process checks out")
-        let target = Endpoint(address: Self.loopback, port: port)
         expectQuietly(
-            !list.contains { ($0.local == target && $0.state != .other) || $0.state == .connected(remote: target) },
+            !list.contains { socket in
+                socket.state == .connected(remote: pair.clientEnd) && socket.local != pair.listening
+                    || socket.state == .listening && socket.local.port == pair.clientPort
+            },
             "the refused socket is neither a listener nor a connection"
+        )
+        expectQuietly(
+            list.count { $0.local == pair.listening && $0.state == .connected(remote: pair.clientEnd) } == 1,
+            "the pair's accepted end is read as before"
+        )
+        expectQuietly(
+            list.count { $0.local == pair.clientEnd && $0.state == .connected(remote: pair.listening) } == 1,
+            "the pair's client is read as before"
         )
     }
 
