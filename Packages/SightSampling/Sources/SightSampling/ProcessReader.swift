@@ -12,6 +12,11 @@ public protocol ProcessReader: Sendable {
     /// Every process the system lists now, each with what could be read of it, or why the list could not be read.
     func readProcessList() -> Result<ProcessList, ReadFailure>
 
+    /// Every process the system lists now, as `readProcessList()` reads it: each read whole, or, with a `baseline`
+    /// from an earlier scan, compared with it through a cheaper record and read whole only if new or changed. The
+    /// scan's baseline is the one to compare the next with.
+    func scanProcesses(comparedWith baseline: ProcessBaseline?) -> Result<ProcessScan, ReadFailure>
+
     /// One process, read on its own: for a child the fork watch has just found.
     func readProcess(_ pid: Int32) -> ProcessReading
 

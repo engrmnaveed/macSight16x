@@ -138,12 +138,13 @@ public struct LookScheduler: Sendable, Equatable {
         // it. On the same grid that is the due slot for a look on time, and the grid's latest slot for a late one; a
         // look in a slot kept under another interval takes the new grid's latest slot, so the next look does not
         // follow it at once (the third check's F3).
-        lastSlot = max(slot.time, Self.slot(of: interval, atOrBefore: now))
+        let ownSlot = max(slot.time, Self.slot(of: interval, atOrBefore: now))
+        lastSlot = ownSlot
         lastBegan = now
         isLooking = true
         isSwitchedOff = false
         wasSwitchedOff = false
-        return LookStart(elapsed: now, attention: attentionInForce, interval: interval, causes: causes)
+        return LookStart(elapsed: now, attention: attentionInForce, interval: interval, causes: causes, slot: ownSlot)
     }
 
     /// Notes that the look under way ended at `now`. Nothing happens if no look is under way.
@@ -241,11 +242,15 @@ public struct LookStart: Sendable, Equatable {
     /// What went wrong since the look before it, as far as the schedule can tell.
     public var causes: SpanCauses
 
+    /// The look's own slot on the grid, from which the next is counted: a whole multiple of its interval.
+    public var slot: Duration
+
     /// Makes the start of a look.
-    public init(elapsed: Duration, attention: Attention, interval: Duration, causes: SpanCauses) {
+    public init(elapsed: Duration, attention: Attention, interval: Duration, causes: SpanCauses, slot: Duration) {
         self.elapsed = elapsed
         self.attention = attention
         self.interval = interval
         self.causes = causes
+        self.slot = slot
     }
 }

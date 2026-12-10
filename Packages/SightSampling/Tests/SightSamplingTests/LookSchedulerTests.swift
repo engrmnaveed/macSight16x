@@ -23,7 +23,7 @@ struct LookSchedulerTests {
     ) -> LookStart {
         guard let start = scheduler.beginLook(at: at(seconds)) else {
             Issue.record("The look at \(seconds) s was refused", sourceLocation: sourceLocation)
-            return LookStart(elapsed: at(seconds), attention: .background, interval: .zero, causes: [])
+            return LookStart(elapsed: at(seconds), attention: .background, interval: .zero, causes: [], slot: .zero)
         }
         scheduler.endLook(at: at(seconds + lasting))
         return start

@@ -16,6 +16,10 @@ struct ScriptedProcesses: ProcessReader {
         list
     }
 
+    func scanProcesses(comparedWith _: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
+        list.map { ProcessScan(list: $0, baseline: ProcessBaseline(), readWhole: $0.processes.count, unchanged: 0) }
+    }
+
     func readProcess(_ pid: Int32) -> ProcessReading {
         guard case let .success(found) = list, let reading = found.processes.first(where: { $0.pid == pid }) else {
             return ProcessReading(pid: pid, facts: .failure(.gone))

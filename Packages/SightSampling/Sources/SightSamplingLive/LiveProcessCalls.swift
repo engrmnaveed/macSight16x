@@ -98,7 +98,7 @@ struct LiveProcessCalls: ProcessCalls {
     func recheck(of pid: Int32) -> Result<ProcessRecheck, ReadFailure> {
         switch longRecord(of: pid) {
         case let .success(info):
-            return .success(ProcessRecheck(
+            .success(ProcessRecheck(
                 startMicroseconds: ProcessKey(
                     pid: pid,
                     startSeconds: Int64(clamping: info.pbi_start_tvsec),
@@ -110,10 +110,15 @@ struct LiveProcessCalls: ProcessCalls {
                 hasExited: Self.hasExited(status: info.pbi_status, flags: info.pbi_flags)
             ))
         case .failure(.refused):
-            break
+            shortRecord(of: pid)
         case let .failure(failure):
-            return .failure(failure)
+            .failure(failure)
         }
+    }
+
+    /// The short record (`PROC_PIDT_SHORTBSDINFO`, about 0.2 µs), which the system gives for every account's
+    /// processes, with no start time.
+    func shortRecord(of pid: Int32) -> Result<ProcessRecheck, ReadFailure> {
         var info = proc_bsdshortinfo()
         let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
         errno = 0

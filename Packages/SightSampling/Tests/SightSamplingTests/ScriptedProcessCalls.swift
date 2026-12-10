@@ -27,6 +27,8 @@ final class ScriptedProcessCalls: ProcessCalls {
         var firstRecords: [Int32: Int] = [:]
         var folderAsks: [Int32] = []
         var calls = 0
+        var shortRecords = 0
+        var pathReads = 0
 
         /// The next record of a pid in the script.
         mutating func next(_ pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
@@ -97,9 +99,35 @@ final class ScriptedProcessCalls: ProcessCalls {
         }
     }
 
+    func shortRecord(of pid: Int32) -> Result<ProcessRecheck, ReadFailure> {
+        state.withLock { state in
+            state.shortRecords += 1
+            return state.next(pid).map { record in
+                ProcessRecheck(
+                    startMicroseconds: nil,
+                    parentPID: record.parentPID,
+                    ownerUserID: record.ownerUserID,
+                    name: record.name,
+                    hasExited: record.hasExited
+                )
+            }
+        }
+    }
+
+    /// How many short records were read.
+    var shortRecords: Int {
+        state.withLock(\.shortRecords)
+    }
+
+    /// How many paths were read.
+    var pathReads: Int {
+        state.withLock(\.pathReads)
+    }
+
     func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure> {
         state.withLock { state in
             state.calls += 1
+            state.pathReads += 1
             return state.script.paths[pid] ?? .failure(.gone)
         }
     }
