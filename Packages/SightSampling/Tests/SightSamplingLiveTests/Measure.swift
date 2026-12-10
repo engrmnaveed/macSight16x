@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Dispatch
+import Foundation
+import SightCore
+import SightSampling
+@testable import SightSamplingLive
+
+/// What the provider's measurements share: which one was asked for, their settings, and a provider over the test's
+/// own processes. A measurement reads no program but the test process, its parent chain and processes it starts
+/// itself, and prints counts and times only.
+enum Measure {
+    /// The measurement asked for (`SIGHT_MEASURE`).
+    static var asked: String? {
+        ProcessInfo.processInfo.environment["SIGHT_MEASURE"]
+    }
+
+    /// A whole-number setting from the environment, or `value`.
+    static func setting(_ name: String, default value: Int) -> Int {
+        ProcessInfo.processInfo.environment[name].flatMap(Int.init) ?? value
+    }
+
+    /// Whether the real-interval runs read the test's processes as another account's (`SIGHT_MEASURE_ACCOUNT=other`):
+    /// along that path, with no folder and no sockets read, since the provider then takes another account for the
+    /// person's.
+    static var asAnotherAccount: Bool {
+        ProcessInfo.processInfo.environment["SIGHT_MEASURE_ACCOUNT"] == "other"
+    }
+
+    /// Whether the real-interval runs read on a queue of a higher quality of service than the provider's own
+    /// (`SIGHT_MEASURE_QUEUE=user-initiated`), to see what the quality of service does to the CPU time a look takes.
+    static var onUserInitiatedQueue: Bool {
+        ProcessInfo.processInfo.environment["SIGHT_MEASURE_QUEUE"] == "user-initiated"
+    }
+
+    /// A read queue like `SerialReadQueue`, of the user-initiated quality of service.
+    struct UserInitiatedQueue: SamplingReadQueue {
+        let queue = DispatchQueue(label: SightProduct.bundleIdentifierPrefix + ".measure.reads", qos: .userInitiated)
+
+        func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+            await withCheckedContinuation { continuation in
+                queue.async {
+                    continuation.resume(returning: work())
+                }
+            }
+        }
+    }
+
+    /// A provider on the live socket and signing readers, the live clock and read queue, listing the test's own
+    /// processes only.
+    static func provider(
+        over tree: OwnTree,
+        signing: SigningQueue = SigningQueue(reader: LiveSigningReader()),
+        asAnotherAccount: Bool = false
+    ) -> SamplingProvider {
+        SamplingProvider(
+            configuration: SamplingConfiguration(
+                personUserID: asAnotherAccount ? UInt32.max - 1 : LiveProcessReader.currentUserID,
+                connectionIDBase: UUID()
+            ),
+            processes: OwnTreeReader(tree, asAnotherAccount: asAnotherAccount),
+            sockets: LiveSocketReader(),
+            signing: signing,
+            queue: onUserInitiatedQueue ? UserInitiatedQueue() : SerialReadQueue(),
+            clock: LiveSamplingClock()
+        )
+    }
+
+    /// CPU seconds `work` takes, run `times` times back to back, per run.
+    static func cpu(times: Int, _ work: () -> Void) -> Double {
+        let before = Usage.now().cpu
+        for _ in 0 ..< times {
+            work()
+        }
+        return (Usage.now().cpu - before) / Double(times)
+    }
+}
