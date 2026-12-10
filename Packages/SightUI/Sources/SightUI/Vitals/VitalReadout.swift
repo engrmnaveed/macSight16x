@@ -91,7 +91,7 @@ public struct VitalReadout: Sendable, Hashable {
     }
 
     /// A value as drawn and as spoken, or `nil` when it cannot be right in its unit or the formatter cannot write it.
-    private static func written(
+    static func written(
         _ reading: Double,
         _ unit: VitalUnit,
         _ formatter: SightFormatter,
@@ -101,7 +101,15 @@ public struct VitalReadout: Sendable, Hashable {
         switch unit {
         case .fraction:
             let text = formatter.percent(fraction: value)
+            return text == SightFormatter.placeholder ? nil : (.text(text), formatter.spokenPercent(fraction: value))
+        case .load:
+            let text = formatter.loadAverage(value)
             return text == SightFormatter.placeholder ? nil : (.text(text), text)
+        case .memoryBytes:
+            guard let bytes = Int64(exactly: value.rounded(.toNearestOrAwayFromZero)),
+                  let quantity = formatter.memorySizeQuantity(bytes)
+            else { return nil }
+            return (.quantity(quantity), quantity.spokenText)
         case .bytesPerSecond:
             let quantity = compactRates
                 ? formatter.compactByteRateQuantity(bytesPerSecond: value)

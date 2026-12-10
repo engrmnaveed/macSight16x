@@ -13,6 +13,8 @@ public struct SightButtonStyle: ButtonStyle {
         case plain
         /// No fill or border until hovered.
         case quiet
+        /// A quiet button that holds one glyph, square at the least click target (A7: the rows' chevrons).
+        case quietGlyph
     }
 
     private let kind: Kind
@@ -42,6 +44,11 @@ public extension ButtonStyle where Self == SightButtonStyle {
     static var sightQuiet: SightButtonStyle {
         SightButtonStyle(.quiet)
     }
+
+    /// The quiet button that holds one glyph.
+    static var sightQuietGlyph: SightButtonStyle {
+        SightButtonStyle(.quietGlyph)
+    }
 }
 
 private struct SightButtonBody: View {
@@ -59,7 +66,8 @@ private struct SightButtonBody: View {
             .sightType(.control)
             .lineLimit(1)
             .foregroundStyle(kind == .prominent ? SightColor.surface1 : SightColor.ink)
-            .padding(.horizontal, SightSpacing.space3)
+            .padding(.horizontal, kind == .quietGlyph ? 0 : SightSpacing.space3)
+            .frame(width: kind == .quietGlyph ? SightSize.sizeHit : nil)
             .frame(minWidth: SightSize.sizeHit, minHeight: SightSize.sizeHit)
             .background(fill, in: shape)
             .overlay(shape.strokeBorder(border, lineWidth: HairlineDivider.width))
@@ -75,7 +83,7 @@ private struct SightButtonBody: View {
         switch kind {
         case .prominent: isLit ? SightColor.ink2 : SightColor.ink
         case .plain: isLit ? SightColor.surface3 : SightColor.surface1
-        case .quiet: isLit ? SightColor.surface3 : .clear
+        case .quiet, .quietGlyph: isLit ? SightColor.surface3 : .clear
         }
     }
 
@@ -84,7 +92,8 @@ private struct SightButtonBody: View {
         case .prominent: isLit ? SightColor.ink2 : SightColor.ink
         case .plain: SightColor.lineStrong
         // Increase Contrast gives quiet buttons an outline (tokens.json `increaseContrast.rules`).
-        case .quiet: increasedContrast(contrastOverride, system: contrast) ? SightColor.lineStrong : .clear
+        case .quiet, .quietGlyph:
+            increasedContrast(contrastOverride, system: contrast) ? SightColor.lineStrong : .clear
         }
     }
 }
