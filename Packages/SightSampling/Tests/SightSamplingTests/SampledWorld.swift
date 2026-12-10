@@ -126,6 +126,7 @@ struct SampledWorld {
         scheduler.endLook(at: .milliseconds(began + duration))
         overranLast = duration > start.interval.milliseconds
         plainSchedule.end(at: began + duration)
+        checkNoReadAtOnce(began: began, interval: start.interval)
         for process in exiting {
             mac.exit(process)
         }

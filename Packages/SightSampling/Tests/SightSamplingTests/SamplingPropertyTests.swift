@@ -55,7 +55,8 @@ struct SamplingPropertyTests {
             "attention changed during a look",
             "attention changed right after an overrun", "attention changed while the look is awaited",
             "the timer fired late", "late for its slot, not for the look before",
-            "a timer fired before the look was due",
+            "a timer fired before the look was due", "attention changed after the slot, before the look",
+            "the timer fired late, within the tolerance",
             "on time after a speed-up, longer than its interval after the look before",
         ]
         for name in needed {

@@ -55,6 +55,24 @@ extension LookSchedulerTests {
         #expect(Self.look(&scheduler, at: 11.25).causes == .wokeLate)
     }
 
+    // MARK: - No wasted read after a kept slot (F3)
+
+    @Test func `an on-time look in a kept slot takes the new grid's latest slot, so no read follows at once`() {
+        // The reviewer's case: after a kept 5 s slot, watched asked at 11 and a look at 11.2, on time for its slot at
+        // 10, put the next look at 11.21: a whole read 10 ms after the one before.
+        var scheduler = LookScheduler()
+        Self.look(&scheduler, at: 0)
+        Self.look(&scheduler, at: 5)
+        scheduler.setConnectionAttention(Self.watched, at: Self.at(11))
+        #expect(scheduler.nextDue() == Self.at(10))
+        let start = Self.look(&scheduler, at: 11.2)
+        #expect(start.causes.isEmpty)
+        #expect(start.interval == .seconds(1))
+        #expect(scheduler.nextDue() == Self.at(12))
+        #expect(Self.look(&scheduler, at: 12).causes.isEmpty)
+        #expect(scheduler.nextDue() == Self.at(13))
+    }
+
     @Test func `no look begins while one is under way`() {
         var scheduler = LookScheduler()
         #expect(scheduler.beginLook(at: .zero) != nil)

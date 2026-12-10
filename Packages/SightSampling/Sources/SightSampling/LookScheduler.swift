@@ -126,8 +126,11 @@ public struct LookScheduler: Sendable, Equatable {
         if wasSwitchedOff || isSwitchedOff {
             causes.insert(.switchedOff)
         }
-        let onTime = now <= slot.time + GapRules.wakeTolerance(for: slot.interval)
-        lastSlot = onTime ? slot.time : max(slot.time, Self.slot(of: interval, atOrBefore: now))
+        // The look's slot is the later of the slot it was due for and the last slot of its own interval at or before
+        // it. On the same grid that is the due slot for a look on time, and the grid's latest slot for a late one; a
+        // look in a slot kept under another interval takes the new grid's latest slot, so the next look does not
+        // follow it at once (the third check's F3).
+        lastSlot = max(slot.time, Self.slot(of: interval, atOrBefore: now))
         lastBegan = now
         isLooking = true
         isSwitchedOff = false
