@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightActorsCore
+import SightCore
 
 /// The rule for when a session ends (decision #60 a, actors-and-agents §4).
 ///
@@ -8,36 +9,52 @@ import SightActorsCore
 /// root counts while it runs, whatever program it runs, so a root that replaced its program in place keeps the session
 /// open. There is no timeout: no figure tells a long build from a forgotten daemon, so a process that runs something
 /// else never holds a session open. It stays attributed, and is shown as still running after the end.
+///
+/// **What the engine passes.** Whether the root is running comes from the process table, and is passed on its own. The
+/// members are the session's other processes as the table and the recognizer say. The rule does not trust them to be
+/// tidy: it leaves the root out of them, and it counts each process once, so that an entry for the root, or the same
+/// process twice, changes nothing. Where one process is listed twice with different answers it counts as running, and
+/// as running the agent if either entry says so: the rule claims an end less. A running process of the agent is never
+/// shown as merely still running after the end.
 public enum SessionEndRule {
     /// The life of the session of `root`, from whether the root is running and from its other members.
-    ///
-    /// List each other process of the session once. `members` may include the root; its entry is ignored, since
-    /// `rootIsRunning` is what the table says of it.
     public static func life(
         of root: SessionRoot,
         rootIsRunning: Bool,
         members: some Sequence<SessionMember>
     ) -> SessionLife {
+        if rootIsRunning {
+            return .running(heldOpenBy: .root)
+        }
         var agentProcessRunning = false
-        var otherProgramsRunning = 0
+        var otherProgramsRunning: Set<ProcessKey> = []
         for member in members where member.process != root.process && member.isRunning {
             switch member.role {
             case .runsTheAgent: agentProcessRunning = true
-            case .runsSomethingElse: otherProgramsRunning += 1
+            case .runsSomethingElse: otherProgramsRunning.insert(member.process)
             }
-        }
-        if rootIsRunning {
-            return .running(heldOpenBy: .root)
         }
         if agentProcessRunning {
             return .running(heldOpenBy: .otherProcessesOfTheAgent)
         }
-        return .ended(stillRunning: otherProgramsRunning)
+        return .ended(stillRunning: otherProgramsRunning.count)
     }
 
-    /// What a member is, given the life of its session.
-    public static func standing(of member: SessionMember, in life: SessionLife) -> MemberStanding {
+    /// What a member of the session of `session` is, given the session's `life`.
+    ///
+    /// The root's standing follows the life alone, whatever its own entry says: it is in the session while it holds it
+    /// open, and has exited otherwise. After the end, no process that runs the agent is running, so an entry that says
+    /// one is running is out of date and reads as exited, never as an agent process that merely carries on.
+    public static func standing(
+        of member: SessionMember,
+        in session: SessionRoot,
+        life: SessionLife
+    ) -> MemberStanding {
+        if member.process == session.process {
+            return life == .running(heldOpenBy: .root) ? .inTheSession : .exited
+        }
         guard member.isRunning else { return .exited }
-        return life.isEnded ? .stillRunningAfterTheEnd : .inTheSession
+        guard life.isEnded else { return .inTheSession }
+        return member.role == .runsTheAgent ? .exited : .stillRunningAfterTheEnd
     }
 }

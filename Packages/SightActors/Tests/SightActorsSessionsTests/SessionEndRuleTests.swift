@@ -162,7 +162,7 @@ struct SessionEndRuleTests {
     ) {
         let member = SessionFixture.member(101, .runsSomethingElse, running: running)
 
-        #expect(SessionEndRule.standing(of: member, in: life) == standing)
+        #expect(SessionEndRule.standing(of: member, in: Self.root, life: life) == standing)
     }
 
     @Test func `the life says whether the session is over`() {
