@@ -264,20 +264,20 @@ struct DNSAnswerAliasTests {
         return Message(asking: names[0], records)
     }
 
-    @Test func `sixteen links are followed`() throws {
-        let answer = try #require(readDNS(Self.chain(links: 16).bytes).answer)
+    @Test func `eight links are followed`() throws {
+        let answer = try #require(readDNS(Self.chain(links: 8).bytes).answer)
 
-        #expect(answer.aliasLinks == 16)
-        #expect(answer.addresses.count == 17)
+        #expect(answer.aliasLinks == 8)
+        #expect(answer.addresses.count == 9)
         #expect(answer.limitsReached.isEmpty)
     }
 
-    @Test func `the seventeenth link is not followed, and the limit is flagged`() throws {
-        let answer = try #require(readDNS(Self.chain(links: 17).bytes).answer)
+    @Test func `the ninth link is not followed, and the limit is flagged`() throws {
+        let answer = try #require(readDNS(Self.chain(links: 9).bytes).answer)
 
-        #expect(answer.aliasLinks == 16)
-        #expect(answer.addresses.count == 17)
-        #expect(!answer.addressList.contains(.ipv4(192, 0, 2, 17)))
+        #expect(answer.aliasLinks == 8)
+        #expect(answer.addresses.count == 9)
+        #expect(!answer.addressList.contains(.ipv4(192, 0, 2, 9)))
         #expect(answer.limitsReached == [.aliasLinks])
     }
 }

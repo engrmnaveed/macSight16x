@@ -30,11 +30,13 @@ struct DNSAnswerLimitTests {
         #expect(answer.limitsReached.isEmpty)
     }
 
-    @Test func `the sixty-fifth address is not kept, and the limit is flagged`() throws {
+    /// Each address comes from its own record, and 64 records are examined, so the limit of 64 addresses is never
+    /// reached: the limit on records is.
+    @Test func `with 65 address records, 64 addresses are kept and the records limit is flagged`() throws {
         let answer = try #require(readDNS(plain(Self.addresses(65)).bytes).answer)
 
         #expect(answer.addressList == Self.addresses(64).map { InternetAddress(octets: $0.data)! })
-        #expect(answer.limitsReached == [.addresses])
+        #expect(answer.limitsReached == [.records])
     }
 
     @Test(arguments: [(UInt32(90), UInt32(20)), (20, 90)])
@@ -52,22 +54,22 @@ struct DNSAnswerLimitTests {
         ])
     }
 
-    @Test func `the first 256 records are examined`() throws {
-        let records = Array(repeating: Record.text("api.example.com", [0x61]), count: 255)
+    @Test func `the first 64 records are examined`() throws {
+        let records = Array(repeating: Record.text("api.example.com", [0x61]), count: 63)
             + [.address("api.example.com", first)]
         let answer = try #require(readDNS(plain(records).bytes).answer)
 
-        #expect(answer.recordsExamined == 256)
+        #expect(answer.recordsExamined == 64)
         #expect(answer.addressList == [first])
         #expect(answer.limitsReached.isEmpty)
     }
 
-    @Test func `the record after the first 256 is not examined, and the limit is flagged`() throws {
-        let records = Array(repeating: Record.text("api.example.com", [0x61]), count: 256)
+    @Test func `the record after the first 64 is not examined, and the limit is flagged`() throws {
+        let records = Array(repeating: Record.text("api.example.com", [0x61]), count: 64)
             + [.address("api.example.com", first)]
         let answer = try #require(readDNS(plain(records).bytes).answer)
 
-        #expect(answer.recordsExamined == 256)
+        #expect(answer.recordsExamined == 64)
         #expect(answer.addresses.isEmpty)
         #expect(answer.limitsReached == [.records])
     }

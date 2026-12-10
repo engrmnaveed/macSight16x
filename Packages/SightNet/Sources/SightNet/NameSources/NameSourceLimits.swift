@@ -25,13 +25,16 @@ public enum NameSourceLimits {
     public static let dnsMessageBytes = 65535
 
     /// The most answer records examined in one message. Real answers hold a handful; this bounds the work a message
-    /// with tens of thousands of tiny records could ask for.
-    public static let dnsRecordsExamined = 256
+    /// with tens of thousands of tiny records could ask for, and with `dnsAliasLinks` the most that comparing each
+    /// record's names with the names of the chain can cost.
+    public static let dnsRecordsExamined = 64
 
-    /// The most CNAME links followed from the asked name. Resolvers give up on chains far shorter than this.
-    public static let dnsAliasLinks = 16
+    /// The most CNAME links followed from the asked name. A few links are usual; a longer chain is flagged and not
+    /// followed, so that the work a message can ask for stays low.
+    public static let dnsAliasLinks = 8
 
-    /// The most addresses kept from one message. More than this for one name is not an answer a program uses.
+    /// The most addresses kept from one message. More than this for one name is not an answer a program uses. Each
+    /// address comes from its own record, so while `dnsRecordsExamined` is no larger than this, no message reaches it.
     public static let dnsAddresses = 64
 
     /// The most compression pointers followed while reading one name. A name has at most 127 labels in its 255

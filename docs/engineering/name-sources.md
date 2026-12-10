@@ -32,7 +32,7 @@ The one copy a parser makes is the ClientHello's handshake message, put together
 
 - Synchronous, with no I/O, logging, clock or mutable global state. The answer depends only on the bytes.
 - No force unwrap, `try!`, unsafe pointer, or arithmetic that can trap. Every read is preceded by a check of what is left: most go through `NameSourceWire`, and the DNS name walk and the TLS record header check their own bounds the same way. The span's own index check stays as a second line: if a check were wrong, the read would stop the process rather than read memory outside the input. In the network filter that stop would drop connections, which is why the random tests run with every test run.
-- Every limit is a named constant in `NameSourceLimits` with its reason (§2.4). Memory is bounded by the limits alone. Time grows at most in proportion to the input, by a factor the limits bound: a DNS record of 16 bytes can make the parser read a compressed name of 255 bytes and compare it with the 17 names of a full CNAME chain. §7 gives the worst cases measured.
+- Every limit is a named constant in `NameSourceLimits` with its reason (§2.4). Memory is bounded by the limits alone. Time grows at most in proportion to the input, by a factor the limits bound: a DNS record of 16 bytes can make the parser read a compressed name of 255 bytes and compare it with the 9 names of a full CNAME chain. §7 gives the worst cases measured.
 - Every refusal is a fixed enum case that carries nothing from the input. Text leaves a parser only as `ObservedString`.
 
 ### 2.3 The name rule
@@ -49,9 +49,9 @@ In a DNS message each label carries its own length, so a dot inside a label is a
 | `nameTextBytes` | 253 | The same name as text, without a final dot |
 | `labelBytes` | 63 | The longest label (RFC 1035 §2.3.4) |
 | `dnsMessageBytes` | 65,535 | TCP carries a DNS message's length in two bytes (RFC 1035 §4.2.2), and no UDP datagram is larger |
-| `dnsRecordsExamined` | 256 | Real answers hold a handful of records. This bounds a message of tens of thousands of tiny records |
-| `dnsAliasLinks` | 16 | Resolvers give up on CNAME chains far shorter than this |
-| `dnsAddresses` | 64 | More addresses than this for one name is not an answer a program uses |
+| `dnsRecordsExamined` | 64 | Real answers hold a handful of records. This bounds a message of tens of thousands of tiny records, and, with the limit on links, what comparing each record's names with the names of the chain can cost (§7) |
+| `dnsAliasLinks` | 8 | A few links are usual. A longer chain is flagged and not followed, so that the work a message can ask for stays low |
+| `dnsAddresses` | 64 | More addresses than this for one name is not an answer a program uses. Each address comes from its own record and 64 records are examined, so no message reaches it |
 | `dnsPointerJumps` | 127 | A name has at most 127 labels, and a compressor needs at most one pointer for each |
 | `tlsRecordFragmentBytes` | 16,384 | The largest record (RFC 8446 §5.1) |
 | `tlsBytesExamined` | 16,389 | One full record, its 5-byte header included (§4.2) |
@@ -67,10 +67,10 @@ Only the answer section is read. Authority and additional records, and anything 
 
 ### 3.2 The answer
 
-- **CNAME links** are followed from the asked name, wherever the records are in the section. One name may have only one target (RFC 2181 §10.1): two different targets for one name make the message malformed, so no two readers can follow different chains. The same record twice is one link. A target already in the chain is a loop and malformed. A target that breaks the name rule ends the chain and is counted. At most 16 links are followed; a 17th is flagged and not followed.
-- **Addresses** are taken from A records (four bytes, RFC 1035 §3.4.1) and AAAA records (sixteen bytes, RFC 3596 §2.2) of class IN whose owner is the asked name or a name the chain reaches. Data of any other length is malformed. The same address twice is kept once. At most 64 are kept, and the limit is flagged.
+- **CNAME links** are followed from the asked name, wherever the records are in the section. One name may have only one target (RFC 2181 §10.1): two different targets for one name make the message malformed, so no two readers can follow different chains. The same record twice is one link. A target already in the chain is a loop and malformed. A target that breaks the name rule ends the chain and is counted. At most 8 links are followed; a 9th is flagged and not followed.
+- **Addresses** are taken from A records (four bytes, RFC 1035 §3.4.1) and AAAA records (sixteen bytes, RFC 3596 §2.2) of class IN whose owner is the asked name or a name the chain reaches. Data of any other length is malformed. The same address twice is kept once. At most 64 are kept. Each address comes from its own record and at most 64 records are read, so a message cannot reach this limit: the limit on records is flagged first.
 - **Time to live.** A value with its top bit set counts as 0 (RFC 2181 §8). An address reached through links is given the smallest time to live on the way to it, its own and that of each link, since the asked name maps to it only while every link holds; a repeated address keeps its smallest.
-- **Everything else** (other types, other classes, other owners) is skipped by its stated length and counted. At most 256 records are read; more is flagged.
+- **Everything else** (other types, other classes, other owners) is skipped by its stated length and counted. At most 64 records are read; more is flagged.
 - The answer also says how many records were read and skipped, how many names in A, AAAA or CNAME records of class IN broke the name rule, and which limits stopped the reading.
 
 ### 3.3 Names and compression
@@ -192,9 +192,9 @@ There is no fuzzing toolchain, and none is added (`security-privacy.md` §5 item
 
 Each check in the two parsers was broken once, in a copy, and the tests run: 100 changes in all, by a script kept out of the repository. The first run found checks no test caught; each got a test, or was removed where it could never fail, and is listed here as it stands now.
 
-- **92 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
+- **90 are caught** by a named test. Eight are caught because the read past the checked length stops the process at the span's own bounds check; the test running then is named.
 - **3 could never fail**, so the check was removed: the "usable owner" tests on addresses and on links (a name in the chain is always usable, so an owner equal to one is too), and a cap on where a record starts before the hello's length is known (the length is known within four bytes, and from then on every record is held to the limit).
-- **5 change no answer.** Four are backed by a later check that gives the same answer, and are kept because they say what is meant; one only saves work.
+- **7 change no answer.** Four are backed by a later check that gives the same answer, and are kept because they say what is meant; one only saves work; two are the limit on addresses, which no message can reach since 64 records are read and each address is a record.
 
 | Check broken | Caught by |
 |---|---|
@@ -235,9 +235,9 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 100
 | Wrong bit read as truncation | an A record for the asked name gives its address and time to live; every DNS length field set to 0, 1, its largest value or one past what is left reads safely |
 | Question of another class used | only a question of class IN is used |
 | Asked name that breaks the rule used | the root as the asked name is not used; an asked name with any other byte is not used |
-| More than 256 records read | the record after the first 256 is not examined, and the limit is flagged |
+| More than 64 records read | the record after the first 64 is not examined, and the limit is flagged |
 | Cut answer section accepted without the truncation bit | every DNS length field set to 0, 1, its largest value or one past what is left reads safely; with the truncation bit clear, a cut answer section is malformed |
-| Record limit not flagged | the record after the first 256 is not examined, and the limit is flagged |
+| Record limit not flagged | the record after the first 64 is not examined, and the limit is flagged |
 | Time to live with its top bit kept | a time to live with its top bit set counts as zero; random and changed DNS messages never trap, read the same twice and give only usable names |
 | Records of another class used | an address of the wrong length in another class is skipped; a record of another class or type is skipped by its stated length |
 | Address data of any length accepted | an address of the wrong length is malformed |
@@ -245,12 +245,12 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 100
 | CNAME name read past its data before the check | Survived. Equivalent: the check that the name ends where its data ends gives the same answer |
 | Address's time to live ignores its links | the same CNAME record twice is one link; the time to live through links is the smallest on the way |
 | Repeated address keeps the last time to live | the same address twice is kept once, with the smaller time to live |
-| 65th address kept | the sixty-fifth address is not kept, and the limit is flagged |
-| Address limit not flagged | the sixty-fifth address is not kept, and the limit is flagged |
+| 65th address kept | Survived. Equivalent: each address is its own record and 64 records are read, so no message holds a 65th address; the check stays as a second bound |
+| Address limit not flagged | Survived. Equivalent: the same; the records limit is flagged first |
 | Two CNAME targets for one name accepted | two CNAME records with different targets for one name are malformed |
 | CNAME target that breaks the rule followed | a CNAME target that breaks the name rule ends the chain and is counted |
 | CNAME loop not refused | a CNAME chain that comes back to itself is malformed |
-| 17th link followed | the seventeenth link is not followed, and the limit is flagged |
+| 9th link followed | the ninth link is not followed, and the limit is flagged |
 | Link's time to live not carried down the chain | the time to live through links is the smallest on the way |
 | Repeated CNAME keeps the last time to live | the same CNAME record twice is one link, with the smaller time to live |
 | Usable-owner test on addresses (removed: cannot fail) | Survived; the check could not fail, and was removed |
@@ -301,21 +301,22 @@ Each check in the two parsers was broken once, in a copy, and the tests run: 100
 
 ## 7. What a reading costs
 
-Mean time of one reading in a release build on Apple silicon, from `NameSourceCostTests` (`SIGHT_MEASURE=1 swift test -c release --filter NameSourceCost`). The figures are the lower of two runs, each test run alone; on a busier machine the same inputs measured up to two and a half times as long.
+Mean time of one reading in a release build on Apple silicon, from `NameSourceCostTests` (`SIGHT_MEASURE=1 swift test -c release --filter NameSourceCost`). The figures are the lower of two runs, each test run alone (`--filter "reading DNS answers"`, then `--filter "reading ClientHellos"`); on a busier machine the same inputs measured up to two and a half times as long.
 
 | Input | Bytes | One reading |
 |---|---|---|
-| DNS, typical: two CNAME links, an A and an AAAA | 200 | 2.0 µs |
-| DNS: 16 links of long names, then A records whose 254-byte owners differ from every name in the chain only near their end, as many as fit | 65,416 | 0.45 ms |
-| DNS: the same, with 239 A records whose owners all point to one such name | 12,580 | 0.50 ms |
-| DNS: 255 A records whose owners each reach a 255-byte name through 127 pointers | 4,615 | 0.27 ms |
-| ClientHello, typical: browser-like, with GREASE, a 1,216-byte key share and ECH | 1,689 | 4.0 µs |
-| ClientHello, typical but its last byte (need more bytes) | 1,688 | 0.2 µs |
-| ClientHello: one full record of 4,062 empty extensions | 16,387 | 25 µs |
-| ClientHello: 8,000 one-byte protocol names | 16,118 | 22 µs |
-| ClientHello: 2,525 records of one byte each | 15,150 | 16 µs |
+| DNS, typical: two CNAME links, an A and an AAAA | 200 | 1.5 µs |
+| DNS: 8 links of long names, then A records whose 252-byte owners differ from every name in the chain only near their end, as many as fit | 19,276 | 0.078 ms |
+| DNS: the same, with 55 A records whose owners all point to one such name | 5,524 | 0.078 ms |
+| DNS: 63 A records whose owners each reach a 255-byte name through 127 pointers | 1,543 | 0.063 ms |
+| DNS: 8 links of names of 127 labels, then 54 repeats of the last link, whose owner and target each take 127 pointers | 5,715 | 0.146 ms |
+| ClientHello, typical: browser-like, with GREASE, a 1,216-byte key share and ECH | 1,689 | 2.6 µs |
+| ClientHello, typical but its last byte (need more bytes) | 1,688 | 0.13 µs |
+| ClientHello: one full record of 4,062 empty extensions | 16,387 | 16 µs |
+| ClientHello: 8,000 one-byte protocol names | 16,118 | 15 µs |
+| ClientHello: 2,525 records of one byte each | 15,150 | 11 µs |
 
-The worst DNS inputs cost about 0.5 ms: 256 records, each owner read in full and compared in full with a chain of 17 names of 254 bytes. A program that sends itself such answers can spend that much of the filter's time on each. The limits bound it, but a reviewer may want them lower (§2.4). The worst ClientHello found costs 25 µs. A first measurement found 276 µs for 8,000 protocol names, from making a buffer for each name; names are now checked in place and copied only when kept.
+The worst DNS input found costs about 0.15 ms (the last DNS row). A review found it: a chain of the longest links the limit allows, of the longest names a message can hold (127 labels, 255 bytes), then repeats of the last link up to the limit on records, each repeat's owner and target reached through 127 pointers. Each name is read in full, and each is compared in full with the names of the chain, since the names differ only in their last label. With the earlier limits of 256 records and 16 links the same input cost 0.73 ms, measured the same way on the same machine, which is why the limits were lowered. A program that sends itself such answers can spend that much of the filter's time on each; `NameSourceCostTests` builds this input from the limits, so it follows them if they change. The worst ClientHello found costs 16 µs. A first measurement found 276 µs for 8,000 protocol names, from making a buffer for each name; names are now checked in place and copied only when kept.
 
 ## 8. Sources
 
