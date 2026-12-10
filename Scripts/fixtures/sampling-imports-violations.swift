@@ -45,6 +45,11 @@ let bytes = try? Data(contentsOf: URL(filePath: "/opt/example/data")) // expect:
 let text = try? String(contentsOf: URL(filePath: "/opt/example/text"), encoding: .utf8) // expect: refused
 let used = getrusage(0, &usage) // expect: refused
 @_silgen_name("example_call") let declared: Int // expect: refused
+let wall = Foundation.time(nil) // expect: refused
+let ticks = clock() // expect: refused
+let stream = fopen("/opt/example/data", "r") // expect: refused
+let descriptor = open("/opt/example/data", O_RDONLY) // expect: refused
+let qualified = Darwin.open("/opt/example/data", O_RDONLY) // expect: refused
 
 // What the pass may use: values given to it, and Foundation's plain types.
 let base = UUID(uuidString: "5A3F0000-0000-4000-8000-000000000000")
@@ -57,3 +62,13 @@ let slot = LookStart(time: span).time(after: span)
 func time(after span: Duration) -> Duration {
     span
 }
+
+func clock(after span: Duration) -> Duration {
+    span
+}
+
+func open(_ span: Duration) -> Duration {
+    span
+}
+
+let reopened = slot.open(span)
