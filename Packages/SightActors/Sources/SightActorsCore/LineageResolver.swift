@@ -267,14 +267,14 @@ extension LineageResolver {
 
     /// The recognizer's match, if the record has what the claimed rule needs.
     ///
-    /// A signature rule needs a valid signature with a team that is not ad hoc. A path rule needs a known
-    /// path. Nothing else can start a session.
+    /// A signature rule needs a signature anchored to Apple, with a team, that is not ad hoc. A path rule needs a
+    /// known path. Nothing else can start a session.
     func acceptedMatch(for record: ObservedProcess) -> AgentMatch? {
         guard let match = recognizer.sessionRoot(record) else { return nil }
         switch match.rule {
         case .codeSignature:
             guard case let .known(signing) = record.signing,
-                  signing.isValid,
+                  signing.validity == .anchoredToApple,
                   !signing.isAdHoc,
                   let team = signing.teamIdentifier,
                   !team.untrusted.isEmpty

@@ -3,6 +3,9 @@
 import SightCore
 
 /// Who signed a process's program, as the system reports it. The identifiers are untrusted text.
+///
+/// The identifiers and flags say who the signature claims, and `validity` says how far that claim was checked. Only
+/// a signature anchored to Apple lets the team and signing identifier be trusted.
 public struct SigningIdentity: Sendable, Codable, Hashable {
     /// The identifier in the signature. Untrusted.
     public var signingIdentifier: ObservedString
@@ -16,8 +19,8 @@ public struct SigningIdentity: Sendable, Codable, Hashable {
     /// Whether it is signed ad hoc, with no identity behind the signature.
     public var isAdHoc: Bool
 
-    /// Whether the signature was valid when the provider checked.
-    public var isValid: Bool
+    /// How far the provider checked the signature, and against what.
+    public var validity: SignatureValidity
 
     /// Makes a signing identity from what the system reported.
     public init(
@@ -25,12 +28,12 @@ public struct SigningIdentity: Sendable, Codable, Hashable {
         teamIdentifier: ObservedString?,
         isPlatformBinary: Bool,
         isAdHoc: Bool,
-        isValid: Bool
+        validity: SignatureValidity
     ) {
         self.signingIdentifier = signingIdentifier
         self.teamIdentifier = teamIdentifier
         self.isPlatformBinary = isPlatformBinary
         self.isAdHoc = isAdHoc
-        self.isValid = isValid
+        self.validity = validity
     }
 }

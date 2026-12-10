@@ -42,34 +42,52 @@ struct RecognizingAnAgentTests {
     }
 
     @Test func `match rules are the registry's two kinds, strongest first, and none of them is a name alone`() {
-        // actors-and-agents §3: team and signing identifier together, then a name with a path constraint.
-        // The registry (M2-05) adds kinds; the resolver does not lead it.
+        // actors-and-agents §3: team and signing identifier together, then an exact folder and file name.
+        // The registry (M2-05) has exactly these two kinds; the resolver does not lead it.
         #expect(MatchRule.allCases == [.codeSignature, .executablePath])
         #expect(MatchRule.codeSignature > MatchRule.executablePath)
     }
 
     /// A signature with every field given, to change one at a time.
-    static func signing(valid: Bool = true, adHoc: Bool = false, team: String? = "EXAMPLETM9") -> SigningIdentity {
+    static func signing(
+        validity: SignatureValidity = .anchoredToApple,
+        adHoc: Bool = false,
+        team: String? = "EXAMPLETM9"
+    ) -> SigningIdentity {
         SigningIdentity(
             signingIdentifier: ObservedString("com.example.claimed"),
             teamIdentifier: team.map(ObservedString.init),
             isPlatformBinary: false,
             isAdHoc: adHoc,
-            isValid: valid
+            validity: validity
         )
     }
 
     static let path = Observed.known(ObservedString("/opt/example/bin/claimed"))
 
     @Test(arguments: [
-        ("a valid signature by a team", Program(path: path, signing: .known(signing())), true),
-        ("a signature that is not valid", Program(path: path, signing: .known(signing(valid: false))), false),
+        ("a valid signature by a team, anchored to Apple", Program(path: path, signing: .known(signing())), true),
+        (
+            "a signature that is not valid",
+            Program(path: path, signing: .known(signing(validity: .invalid))),
+            false
+        ),
+        (
+            "a signature not checked",
+            Program(path: path, signing: .known(signing(validity: .notChecked))),
+            false
+        ),
+        (
+            "a valid signature not shown to lead to Apple, as a self-made certificate gives",
+            Program(path: path, signing: .known(signing(validity: .validWithoutAppleAnchor))),
+            false
+        ),
         ("an ad hoc signature", Program(path: path, signing: .known(signing(adHoc: true))), false),
         ("a signature with no team", Program(path: path, signing: .known(signing(team: nil))), false),
         ("a signature with an empty team", Program(path: path, signing: .known(signing(team: ""))), false),
         ("a signature not read", Program(path: path, signing: .unknown(.notReported)), false),
     ])
-    func `a signature match is accepted only from a valid signature by a team`(
+    func `a signature match is accepted only from a signature by a team, anchored to Apple`(
         _ case: String,
         program: Program,
         accepted: Bool
