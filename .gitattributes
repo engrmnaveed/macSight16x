@@ -5,3 +5,6 @@ Resources/Registry/public_suffix_list.dat -text
 # The bundled agent registry: the app checks its exact bytes against a digest compiled into it
 # (docs/engineering/architecture.md §11.1), so no tool may change its line endings.
 Resources/Registry/agents.json -text
+
+# The digest check's fixture files: their digests are written in Scripts/fixtures/digests/CompiledDigests-violations.swift.
+Scripts/fixtures/digests/*.txt -text

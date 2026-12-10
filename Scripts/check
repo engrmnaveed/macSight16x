@@ -8,11 +8,12 @@
 #   3. import rules     swift Scripts/check-imports.swift
 #   4. logging rules    swift Scripts/check-logging.swift
 #   5. SQL rules        swift Scripts/check-sql.swift
-#   6. design tokens    Scripts/gen-tokens --check
-#   7. generate         xcodegen generate
-#   8. build            the Sight app, Debug, with no warnings
-#   9. package tests    swift test in every folder under Packages/
-#  10. probe tool       swift build and swift test in Scripts/probe, with no warnings
+#   6. data file digests swift Scripts/check-digests.swift
+#   7. design tokens    Scripts/gen-tokens --check
+#   8. generate         xcodegen generate
+#   9. build            the Sight app, Debug, with no warnings
+#  10. package tests    swift test in every folder under Packages/
+#  11. probe tool       swift build and swift test in Scripts/probe, with no warnings
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -85,6 +86,9 @@ swift Scripts/check-logging.swift || fail "logging rules"
 
 step "SQL rules"
 swift Scripts/check-sql.swift || fail "SQL rules"
+
+step "Data file digests"
+swift Scripts/check-digests.swift || fail "data file digests: a bundled file and its digest in CompiledDigests.swift differ (see above)"
 
 step "Design tokens (Scripts/gen-tokens --check)"
 Scripts/gen-tokens --check || fail "design tokens: run 'Scripts/gen-tokens' to regenerate"
