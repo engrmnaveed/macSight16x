@@ -92,6 +92,41 @@ struct SamplingLimitTests {
         #expect(run.violations.isEmpty)
     }
 
+    @Test func `the exited parent of a waiting process is kept, so a later look still orders it after its ancestor`() {
+        var run = Run(limit: 2)
+        let root = Fixture.key(9, started: 1)
+        let middle = Fixture.key(7, started: 2)
+        let waiting = Fixture.key(5, started: 3)
+        run.look(0, Fixture.findings([
+            Fixture.facts(root), Fixture.facts(middle, parent: root), Fixture.facts(waiting, parent: middle),
+        ]))
+        // The middle process exits; the waiting one cannot be read for two minutes, so it waits on.
+        run.look(5, Fixture.findings([Fixture.facts(root), Fixture.facts(waiting)]))
+        let refused = LookFindings(
+            processes: .success(ProcessList(
+                processes: [
+                    ProcessReading(pid: 9, facts: .success(Fixture.facts(root))),
+                    ProcessReading(pid: 5, facts: .failure(.refused)),
+                ],
+                isComplete: true
+            )),
+            signing: [:],
+            sockets: [root: .complete([])]
+        )
+        for moment in stride(from: 10.0, through: 130, by: 10) {
+            run.look(moment, refused)
+        }
+        #expect(run.state.table.process(middle) != nil)
+        // Admitted, then both it and the root change in one look: the root comes first, through the exited middle.
+        let admitted = run.look(135, Fixture.findings([Fixture.facts(root), Fixture.facts(waiting)]))
+        #expect(admitted.processEvents.map(\.summary) == ["appeared 5"])
+        let both = run.look(140, Fixture.findings([
+            Fixture.facts(root, program: "example-other"), Fixture.facts(waiting, program: "example-other"),
+        ]))
+        #expect(both.processEvents.map(\.summary) == ["changed 9", "changed 5"])
+        #expect(run.violations.isEmpty)
+    }
+
     @Test func `at the stream's own limit, 8,190 processes are reported and the rest wait`() {
         var run = Run()
         let keys = Self.keys(ProviderStream.openRecordLimit + 10, from: 1000)
