@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Security
+
+/// Who signed the program a running process runs, checked against the one fixed requirement text.
+///
+/// Self-contained, needing Foundation and Security only, so that the network filter can take this file as it is
+/// (M2-01). The requirement is the literal `anchor apple generic`, written once, at the one call in the repository
+/// that makes a requirement; `Scripts/check-signing.swift` refuses a call that makes one anywhere else, or this one
+/// with anything but that literal. "Anchored to Apple" means the certificate chain ends at an Apple root: Developer
+/// ID, the App Store and Apple's own software all do. It does not mean that Apple made the program.
+///
+/// - The process is found by pid (`SecCodeCopyGuestWithAttributes`, `kSecGuestAttributePid`), never by opening a path.
+/// - One `SecCodeCheckValidity` call against the requirement: success means valid and anchored; `errSecCSReqFailed`
+///   means valid but not anchored, since the signature is checked before the requirement (`<Security/SecCode.h>`);
+///   a failure of the signature itself means invalid; anything else means it was not checked.
+/// - The check does no network work (`kSecCSNoNetworkAccess`, `<Security/CSCommon.h>`). Without it, validation may
+///   check certificate revocation and notarization online, and Sight makes no network call but those hard rule 6
+///   allows.
+/// - The identifiers, the platform identifier and the ad hoc flag come from `SecCodeCopySigningInformation`
+///   (`kSecCSSigningInformation`).
+enum AppleAnchorCheck {
+    /// How the check against the requirement came out.
+    enum Validity: Sendable, Equatable {
+        case anchoredToApple
+        case validWithoutAppleAnchor
+        case invalid
+    }
+
+    /// What the system said of the program's signature. The identifiers are untrusted text.
+    struct Signature: Sendable, Equatable {
+        var identifier: String?
+        var teamIdentifier: String?
+        var isPlatformBinary: Bool
+        var isAdHoc: Bool
+        var validity: Validity
+    }
+
+    /// Why the signature could not be read.
+    enum Failure: Error, Sendable, Equatable {
+        case noSuchProcess
+        case notPermitted
+        case notChecked(OSStatus)
+    }
+
+    /// The signature of the program the process on `pid` runs, checked against the requirement.
+    static func check(pid: pid_t) -> Result<Signature, Failure> {
+        guest(pid: pid).flatMap { guest in
+            validity(of: guest).flatMap { validity in information(of: guest, validity: validity) }
+        }
+    }
+
+    /// The running code of the process on `pid`.
+    static func guest(pid: pid_t) -> Result<SecCode, Failure> {
+        var guest: SecCode?
+        let found = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &guest)
+        guard found == errSecSuccess, let guest else { return .failure(failure(found)) }
+        return .success(guest)
+    }
+
+    /// The one validity check, against the fixed requirement.
+    static func validity(of guest: SecCode) -> Result<Validity, Failure> {
+        var requirement: SecRequirement?
+        let made = SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement)
+        guard made == errSecSuccess, let requirement else { return .failure(.notChecked(made)) }
+        let status = SecCodeCheckValidity(guest, [.noNetworkAccess], requirement)
+        return validity(status: status)
+    }
+
+    /// What a status of the validity check says.
+    static func validity(status: OSStatus) -> Result<Validity, Failure> {
+        switch status {
+        case errSecSuccess: .success(.anchoredToApple)
+        case errSecCSReqFailed: .success(.validWithoutAppleAnchor)
+        case _ where invalidSignatureStatuses.contains(status): .success(.invalid)
+        default: .failure(failure(status))
+        }
+    }
+
+    /// The identifiers and flags of the signature, read from the code on disk that the running code was loaded from.
+    static func information(of guest: SecCode, validity: Validity) -> Result<Signature, Failure> {
+        var staticCode: SecStaticCode?
+        let copied = SecCodeCopyStaticCode(guest, [], &staticCode)
+        guard copied == errSecSuccess, let staticCode else { return .failure(failure(copied)) }
+        var information: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
+        let read = SecCodeCopySigningInformation(staticCode, flags, &information)
+        if read == errSecCSUnsigned {
+            return .success(Signature(
+                identifier: nil,
+                teamIdentifier: nil,
+                isPlatformBinary: false,
+                isAdHoc: false,
+                validity: .invalid
+            ))
+        }
+        guard read == errSecSuccess, let values = information as NSDictionary? else { return .failure(failure(read)) }
+        // Code with no signature flags has none set, so it is not ad hoc signed.
+        let signatureFlags = (values[kSecCodeInfoFlags] as? NSNumber)?.uint32Value ?? 0
+        let platform = (values[kSecCodeInfoPlatformIdentifier] as? NSNumber)?.intValue ?? 0
+        return .success(Signature(
+            identifier: values[kSecCodeInfoIdentifier] as? String,
+            teamIdentifier: values[kSecCodeInfoTeamIdentifier] as? String,
+            isPlatformBinary: platform != 0,
+            isAdHoc: signatureFlags & SecCodeSignatureFlags.adhoc.rawValue != 0,
+            validity: validity
+        ))
+    }
+
+    /// The statuses `SecCodeCheckValidity` returns when the signature itself fails: there is none, it is damaged,
+    /// or it no longer matches what runs (`<Security/CSCommon.h>`). Any other failure means the check did not run to
+    /// an answer, which is not the same as a bad signature.
+    static let invalidSignatureStatuses: Set<OSStatus> = [
+        errSecCSUnsigned, errSecCSSignatureFailed, errSecCSSignatureUnsupported, errSecCSSignatureInvalid,
+        errSecCSBadObjectFormat, errSecCSBadBundleFormat, errSecCSBadDictionaryFormat, errSecCSInfoPlistFailed,
+        errSecCSResourcesNotSealed, errSecCSResourcesNotFound, errSecCSResourcesInvalid, errSecCSBadResource,
+        errSecCSResourceRulesInvalid, errSecCSResourceDirectoryFailed, errSecCSNoMainExecutable,
+        errSecCSUnsignedNestedCode, errSecCSBadNestedCode, errSecCSStaticCodeChanged, errSecCSGuestInvalid,
+    ]
+
+    /// The Security framework reports a missing process as `errSecCSNoSuchCode`, or as a system error number plus
+    /// 100,000 (`kPOSIXErrorBase` in CoreServices' `MacErrors.h`).
+    static func failure(_ status: OSStatus) -> Failure {
+        switch status {
+        case errSecCSNoSuchCode, posixBase + ESRCH: .noSuchProcess
+        case posixBase + EPERM, posixBase + EACCES: .notPermitted
+        default: .notChecked(status)
+        }
+    }
+
+    /// `kPOSIXErrorBase`: the Security framework's statuses for system error numbers start here.
+    static let posixBase: OSStatus = 100_000
+}

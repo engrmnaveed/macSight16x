@@ -114,6 +114,7 @@ struct LiveProcessReaderTests {
         for _ in 0 ..< 5 {
             expectQuietly(Self.reader.readProcess(child.pid).facts == .failure(.gone), "a zombie reads gone")
             expectQuietly(Self.reader.readChildren(of: key) == .failure(.gone), "a zombie has no children to list")
+            expectQuietly(LiveSigningReader().readSigning(of: key) == .failure(.gone), "a zombie has no signature")
         }
         if case let .success(list) = Self.reader.readProcessList() {
             let listed = list.processes.filter { $0.pid == child.pid }

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+
+/// The call the live signing reader makes: who signed the program the process on a pid runs, and how far that was
+/// checked against the one fixed requirement (`Live/AppleAnchorCheck.swift`).
+protocol SignatureCalls: Sendable {
+    /// The signature of the program the process on `pid` runs now, or why it could not be read: `gone` when no
+    /// process holds the pid.
+    func signature(of pid: Int32) -> Result<SignatureFacts, ReadFailure>
+}
+
+/// What the system said of one running program's signature. The identifiers are untrusted text.
+struct SignatureFacts: Sendable, Hashable {
+    /// The identifier the signature names, or `nil` when it names none, as for a program with no signature.
+    var identifier: String?
+
+    /// The team the signature names, or `nil` when it names none.
+    var teamIdentifier: String?
+
+    var isPlatformBinary: Bool
+    var isAdHoc: Bool
+
+    /// How the check against `anchor apple generic` came out.
+    var validity: SignatureValidity
+}
+
+/// The rule that makes one signature reading for one process (architecture §16.9).
+///
+/// The path a signature is read for is the path the process reader reports for the same program: the same call
+/// (`proc_pidpath`) decoded the same way (`ProcessRead.executablePath(of:)`), never a path from the Security
+/// framework, which may differ (symlinks, firmlinks, `/private`) and would make every signature "not known" in the
+/// pass. It is read before the signature and again after it; if the pid went to another process, the process exited
+/// or its program's path changed in between, the reading is `gone`, since the signature may be of either program.
+struct SigningRead<Calls: ProcessCalls, Signatures: SignatureCalls>: Sendable {
+    let process: ProcessRead<Calls>
+    let signatures: Signatures
+
+    /// Who signed the program this very process runs, with the path it was read for.
+    func reading(of key: ProcessKey) -> Result<SignatureReading, ReadFailure> {
+        let before: ObservedString
+        switch process.executablePath(of: key) {
+        case let .success(path): before = path
+        case let .failure(failure): return .failure(failure)
+        }
+        let facts: SignatureFacts
+        switch signatures.signature(of: key.pid) {
+        case let .success(read): facts = read
+        case let .failure(failure): return .failure(failure)
+        }
+        switch process.executablePath(of: key) {
+        case let .success(after) where after == before: break
+        case .success: return .failure(.gone)
+        case let .failure(failure): return .failure(failure)
+        }
+        // A signature that names no identifier cannot be a `SigningIdentity`: the record says the signature was not
+        // read. (Code with no signature at all is rare on Apple silicon, where native code must be signed.)
+        guard let identifier = facts.identifier else { return .failure(.notSupported) }
+        return .success(SignatureReading(
+            identity: SigningIdentity(
+                signingIdentifier: ObservedString(identifier),
+                teamIdentifier: facts.teamIdentifier.map(ObservedString.init),
+                isPlatformBinary: facts.isPlatformBinary,
+                isAdHoc: facts.isAdHoc,
+                validity: facts.validity
+            ),
+            path: before
+        ))
+    }
+}
