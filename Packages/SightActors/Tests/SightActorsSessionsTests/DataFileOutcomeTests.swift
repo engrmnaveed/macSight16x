@@ -57,6 +57,15 @@ struct DataFileOutcomeTests {
         }
     }
 
+    @Test func `an outcome is logged as an error when no copy is in use, and as a notice otherwise`() {
+        for outcome in AgentsOutcome.allCases {
+            let expected: DataFileLogLevel = (10 ... 12).contains(caseNumber(outcome)) ? .error : .notice
+            #expect(outcome.logLevel == expected, "\(outcome)")
+        }
+        #expect(AgentsOutcome.bundledDigestMismatch.logLevel == .error)
+        #expect(AgentsOutcome.refreshedNotVerified.logLevel == .notice)
+    }
+
     @Test func `each outcome's text is its case, in ASCII, and no two are alike`() {
         let texts = AgentsOutcome.allCases.map(String.init(describing:))
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()".utf8)

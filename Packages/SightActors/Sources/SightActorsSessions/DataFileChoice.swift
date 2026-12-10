@@ -24,14 +24,12 @@ public struct DataFileChoice<File: SignedDataFile>: Sendable {
     /// The newest file of each kind used, with this choice's kind brought up to date.
     public let accepted: AcceptedDataFiles
 
-    /// Writes the outcome to the log as one line: the kind and the name of the outcome's case. It is fixed text only,
-    /// with nothing from either copy, no path and no key. A bundled copy refused is an error, since a release never
-    /// ships one (the digest is compiled from the file in the same build).
+    /// Writes the outcome to the log as one line, at the outcome's level (`logLevel`): the kind and the name of the
+    /// outcome's case. It is fixed text only, with nothing from either copy, no path and no key.
     public func log(to log: SightLog = SightLog(.actors)) {
-        if outcome.copyInUse == nil {
-            log.error("Data file \(File.kind, privacy: .public): \(outcome, privacy: .public)")
-        } else {
-            log.notice("Data file \(File.kind, privacy: .public): \(outcome, privacy: .public)")
+        switch outcome.logLevel {
+        case .error: log.error("Data file \(File.kind, privacy: .public): \(outcome, privacy: .public)")
+        case .notice: log.notice("Data file \(File.kind, privacy: .public): \(outcome, privacy: .public)")
         }
     }
 }

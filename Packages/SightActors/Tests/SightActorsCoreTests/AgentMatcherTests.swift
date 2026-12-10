@@ -127,6 +127,8 @@ struct AgentMatcherTests {
         #expect(records.allSatisfy { empty.recognize($0) == nil && empty.sessionRoot($0) == nil })
         #expect(empty.registry.entries.isEmpty)
         #expect(empty.identity.sequence == 0)
+        #expect(empty.identity.digest.bytes == [UInt8](repeating: 0, count: RegistryDigest.byteCount))
+        #expect([empty.registry.updated.year, empty.registry.updated.month, empty.registry.updated.day] == [1970, 1, 1])
         #expect(empty.identity != emptyFile.identity)
         #expect(File.refusal(File.file(sequence: 0, agents: [])) == .badSequence)
     }
