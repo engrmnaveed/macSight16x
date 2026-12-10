@@ -25,6 +25,9 @@ public struct DemoSession: Sendable {
     /// serves.
     public let history: DemoHistoryProvider
 
+    /// The sample day's per-process figures at its "now": the apps that use the most, with their processes.
+    public let processUsage: DemoProcessUsageProvider
+
     /// Makes a session that plays `scenario`, waiting at the start of its day.
     public init(scenario: DemoScenario) {
         let clock = DemoClock(start: scenario.dayStart)
@@ -36,6 +39,7 @@ public struct DemoSession: Sendable {
         let sampleVitals = DemoVitals(now: scenario.now)
         vitals = DemoVitalsProvider(vitals: sampleVitals, clock: clock)
         history = DemoHistoryProvider(vitals: sampleVitals, clock: clock)
+        processUsage = DemoProcessUsageProvider(scenario: scenario, clock: clock)
     }
 
     /// Plays the sample day up to its "now". Call it once the consumers are listening.
