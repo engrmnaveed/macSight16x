@@ -13,7 +13,9 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     public var scope: ProcessScope
 
     /// How many processes of its scope it tried to read at its latest look and was refused. A process that exited
-    /// before it could be read is not counted. The interface says "Could not be read" with this count.
+    /// before it could be read is not counted. A process counts as refused when any read of its sockets was refused or
+    /// is not supported, even if others were read; one read only up to a cap does not. The interface says "Could not
+    /// be read" with this count.
     ///
     /// Not known before the first look (`notReported`), and never for a provider that reads no process
     /// (`notCovered`). New connections of such a process are missing from the stream. One it already reported stays
@@ -25,8 +27,9 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     ///
     /// Over the limit, a record waits. While a stream holds `ProviderStream.openRecordLimit` open records, a record
     /// that would be new is not reported. It is reported later, as `appeared`, if it is still open when one that was
-    /// reported has ended: at the next look for a provider that looks at intervals, at once for one with exact times;
-    /// oldest first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
+    /// reported has ended: for a provider that looks at intervals, at the look after the one that reports the end,
+    /// since a look admits only into the room left after the look before it; at once for one with exact times; oldest
+    /// first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
     /// ended while it waited is never reported, open or ended. The count over the limit is how many are open and not
     /// reported at the latest look (now, for a provider with exact times): a present figure, not a running total.
     public var connectionsOverLimit: Observed<UInt32>
