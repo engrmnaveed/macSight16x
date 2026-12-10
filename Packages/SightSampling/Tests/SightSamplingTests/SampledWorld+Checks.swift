@@ -40,6 +40,9 @@ extension SampledWorld {
         if plain.open.contains(where: { key, record in record.process != .known(key.process) }) {
             cases.insert("a shared socket handed on to another holder")
         }
+        if plain.keptForUnreadHolder > 0 {
+            cases.insert("a connection kept for a holder that could not be read")
+        }
     }
 
     static func sameEvents<Event: Equatable>(_ actual: [Event], _ expected: [Event]) -> Bool {

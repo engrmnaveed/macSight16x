@@ -43,6 +43,9 @@ public struct SamplingState: Sendable, Equatable {
     var open: [ConnectionKey: OpenConnection] = [:]
     /// Open connections seen but not reported, waiting over the limit.
     var waitingConnections: [ConnectionKey: WaitingConnection] = [:]
+    /// For the socket of each open connection, the processes last known to hold it: seen holding it at a look, and
+    /// not read since.
+    var socketHolders: [SocketIdentity: Set<ProcessKey>] = [:]
     var ids: ConnectionIDs
     /// What went wrong since the last completed look that the next one must report, on each stream.
     var pendingProcessCauses: SpanCauses = []

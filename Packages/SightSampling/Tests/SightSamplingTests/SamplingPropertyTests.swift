@@ -50,7 +50,7 @@ struct SamplingPropertyTests {
             "a subscriber joined between looks", "a reading says gone, the process lives on",
             "read alive after its exit", "a signature read for the program before an exec",
             "an owner could not be read", "a process left the person's scope",
-            "a shared socket handed on to another holder",
+            "a shared socket handed on to another holder", "a connection kept for a holder that could not be read",
             "attention changed on waking",
             "attention changed during a look",
             "attention changed right after an overrun", "attention changed while the look is awaited",

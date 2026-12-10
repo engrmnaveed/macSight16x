@@ -28,6 +28,10 @@ struct PlainSampler {
     var waiting: [ProcessKey: ObservedProcess] = [:]
     var open: [Open: ObservedConnection] = [:]
     var waitingConnections: [Open: WaitingConnection] = [:]
+    /// For each open connection's socket, the processes that may still hold it: seen holding it, and not read since.
+    var mayHold: [SocketIdentity: Set<ProcessKey>] = [:]
+    /// How many times a look kept a connection because a process known to hold it could not be read.
+    var keptForUnreadHolder = 0
     var last: Date?
     var processCauses: SpanCauses = []
     var connectionCauses: SpanCauses = []
