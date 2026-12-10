@@ -9,7 +9,7 @@ struct ProcessEventTests {
     static let events: [ProcessEvent] = [
         .appeared(Sample.ownProcess),
         .changed(Sample.ownProcess),
-        .exited(Sample.ownProcess.key, ProcessExit(time: Sample.seen.addingTimeInterval(30), isExact: true)),
+        .exited(Sample.ownProcessExited),
         .gap(Sample.gap),
     ]
 
@@ -32,6 +32,36 @@ struct ProcessEventTests {
         #expect(gap.from == Sample.seen)
         #expect(gap.to == Sample.seen.addingTimeInterval(90))
         #expect(gap.reason == .notRunning)
+    }
+
+    @Test func `an exit event carries the final record, with its exit and its last sighting`() throws {
+        guard case let .exited(record) = ProcessEvent.exited(Sample.ownProcessExited) else {
+            Issue.record("not an exit")
+            return
+        }
+        #expect(record.key == Sample.ownProcess.key)
+        let exit = try #require(record.exit)
+        #expect(!exit.isExact)
+        #expect(record.lastSeen <= exit.time)
+        #expect(record.parent == Sample.ownProcess.parent)
+        #expect(try Coding.object(ProcessEvent.exited(record)).keys.sorted() == ["kind", "process"])
+    }
+
+    @Test func `an exit event whose record has no exit does not decode`() throws {
+        var object = try Coding.object(ProcessEvent.appeared(Sample.ownProcess))
+        object["kind"] = "exited"
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ProcessEvent.self, from: object)
+        }
+    }
+
+    @Test(arguments: ["appeared", "changed"])
+    func `a running event whose record has an exit does not decode`(kind: String) throws {
+        var object = try Coding.object(ProcessEvent.exited(Sample.ownProcessExited))
+        object["kind"] = kind
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ProcessEvent.self, from: object)
+        }
     }
 
     @Test func `an event of a kind this version does not know does not decode`() throws {

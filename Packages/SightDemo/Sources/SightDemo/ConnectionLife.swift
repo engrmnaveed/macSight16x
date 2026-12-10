@@ -5,8 +5,8 @@ import SightNet
 
 /// One sample connection from start to end, and what a provider reports about it along the way.
 ///
-/// It appears with nothing carried yet, its byte counts are reported once (when it ends, or a few seconds in
-/// for one still open at "now"), and it ends at an exact moment.
+/// It appears with nothing carried yet and ends at an exact moment. Its byte counts are reported once: in its end,
+/// which carries its final record, or a few seconds in for one still open at "now".
 struct ConnectionLife: Sendable, Equatable {
     /// The connection as it stands once everything about it has been reported.
     let final: ObservedConnection
@@ -32,12 +32,17 @@ struct ConnectionLife: Sendable, Equatable {
 
     /// Everything a provider reports about it, in order.
     var changes: [Timed<ConnectionEvent>] {
-        var changes = [
-            Timed(time: final.firstSeen, event: ConnectionEvent.appeared(record(at: final.firstSeen))),
-            Timed(time: reported, event: .updated(record(at: reported))),
-        ]
+        let first = record(at: final.firstSeen)
+        var changes = [Timed(time: final.firstSeen, event: ConnectionEvent.appeared(first))]
         if let end = final.end {
-            changes.append(Timed(time: end.time, event: .ended(final.id, end)))
+            changes.append(Timed(time: end.time, event: .ended(final)))
+        } else {
+            // An update only for a fact that changed: the counts, unless the connection carried nothing.
+            var counted = record(at: reported)
+            counted.lastSeen = first.lastSeen
+            if counted != first {
+                changes.append(Timed(time: reported, event: .updated(record(at: reported))))
+            }
         }
         return changes
     }

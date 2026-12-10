@@ -122,11 +122,11 @@ final class Collector<Event: Sendable>: Sendable {
 }
 
 extension ConnectionEvent {
-    /// The record an `appeared` or `updated` event carries.
+    /// The record an `appeared`, `updated` or `ended` event carries.
     var record: ObservedConnection? {
         switch self {
-        case let .appeared(connection), let .updated(connection): connection
-        case .ended, .gap: nil
+        case let .appeared(connection), let .updated(connection), let .ended(connection): connection
+        case .gap: nil
         }
     }
 
@@ -138,23 +138,31 @@ extension ConnectionEvent {
         }
     }
 
+    var isUpdated: Bool {
+        if case .updated = self {
+            true
+        } else {
+            false
+        }
+    }
+
     /// The moment the event reports.
     var time: Date {
         switch self {
         case let .appeared(connection): connection.firstSeen
         case let .updated(connection): connection.lastSeen
-        case let .ended(_, end): end.time
+        case let .ended(connection): connection.end?.time ?? connection.lastSeen
         case let .gap(gap): gap.to
         }
     }
 }
 
 extension ProcessEvent {
-    /// The record an `appeared` or `changed` event carries.
+    /// The record an `appeared`, `changed` or `exited` event carries.
     var record: ObservedProcess? {
         switch self {
-        case let .appeared(process), let .changed(process): process
-        case .exited, .gap: nil
+        case let .appeared(process), let .changed(process), let .exited(process): process
+        case .gap: nil
         }
     }
 

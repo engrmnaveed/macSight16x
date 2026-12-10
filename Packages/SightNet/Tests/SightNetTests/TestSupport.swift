@@ -78,6 +78,19 @@ enum Sample {
         end: ConnectionEnd(time: seen.addingTimeInterval(12), isExact: true)
     )
 
+    /// The sampled connection as the sampling provider ends it: found gone at a later look, so the end is not
+    /// the moment it closed.
+    static let sampledEnded = ended(sampled, at: seen.addingTimeInterval(10), isExact: false)
+
+    /// The filtered connection while it is still open, before its final counts.
+    static let filteredOpen: ObservedConnection = {
+        var connection = filtered
+        connection.bytes = .known(ByteCounts(sent: 600, received: 16000))
+        connection.lastSeen = seen.addingTimeInterval(6)
+        connection.end = nil
+        return connection
+    }()
+
     /// A filter flow the system gave no process, endpoint or name for. It is still a connection.
     static let unattributed = ObservedConnection(
         id: ConnectionID(rawValue: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!),
@@ -96,4 +109,14 @@ enum Sample {
     )
 
     static let gap = ObservationGap(from: seen, to: seen.addingTimeInterval(90), reason: .fellBehind)
+
+    /// A connection's final record: `connection` with its end, last seen open at the end if the end is exact.
+    static func ended(_ connection: ObservedConnection, at time: Date, isExact: Bool) -> ObservedConnection {
+        var record = connection
+        record.end = ConnectionEnd(time: time, isExact: isExact)
+        if isExact {
+            record.lastSeen = time
+        }
+        return record
+    }
 }

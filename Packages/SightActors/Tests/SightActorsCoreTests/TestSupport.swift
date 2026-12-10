@@ -88,4 +88,17 @@ enum Sample {
     )
 
     static let gap = ObservationGap(from: seen, to: seen.addingTimeInterval(90), reason: .notRunning)
+
+    /// The person's process as the sampling scanner ends it: found gone at a later pass.
+    static let ownProcessExited = exited(ownProcess, at: seen.addingTimeInterval(30), isExact: false)
+
+    /// A process's final record: `process` with its exit, last seen running at the exit if the exit is exact.
+    static func exited(_ process: ObservedProcess, at time: Date, isExact: Bool) -> ObservedProcess {
+        var record = process
+        record.exit = ProcessExit(time: time, isExact: isExact)
+        if isExact {
+            record.lastSeen = time
+        }
+        return record
+    }
 }

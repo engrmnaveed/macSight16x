@@ -9,16 +9,42 @@ import Testing
 /// The protocol has to fit three shapes of provider. None of these observes anything: each stands in for a
 /// shape, to show that it conforms under strict concurrency and delivers events.
 struct ProcessProviderTests {
+    /// The person's process, a sleep after the pass that last saw it, and the pass that found it gone.
     static let script: [ProcessEvent] = [
         .appeared(Sample.ownProcess),
-        .gap(Sample.gap),
-        .exited(Sample.ownProcess.key, ProcessExit(time: Sample.seen.addingTimeInterval(95), isExact: false)),
+        .gap(
+            ObservationGap(
+                from: Sample.ownProcess.lastSeen,
+                to: Sample.seen.addingTimeInterval(90),
+                reason: .notRunning
+            )
+        ),
+        .exited(Sample.exited(Sample.ownProcess, at: Sample.seen.addingTimeInterval(95), isExact: false)),
     ]
 
-    @Test func `an actor that scans on a timer can be a provider`() async {
+    @Test func `the script each shape plays keeps the stream contract`() {
+        #expect(ProcessStreamAudit.violations(in: Self.script, capabilities: .sampling, personUserID: 501).isEmpty)
+    }
+
+    @Test func `an actor that scans on a timer can be a provider, and takes attention`() async {
         let scanner = ScannerShaped(passes: [[Self.script[0]], Array(Self.script[1...])])
         #expect(await collect(from: scanner.events()) == Self.script)
         #expect(await scanner.capabilities() == .sampling)
+
+        await scanner.setAttention(Attention(isWatched: true, focus: [Sample.ownProcess.key]))
+        #expect(await scanner.capabilities().interval == .seconds(1))
+        #expect(await scanner.watched() == [Sample.ownProcess.key])
+    }
+
+    @Test func `code above the seam tells any provider what matters most the same way`() async {
+        let scanner = ScannerShaped(passes: [Self.script])
+        let providers: [any ProcessProvider] = [scanner, EventClientShaped(), FixtureShaped(script: Self.script)]
+        for provider in providers {
+            await provider.setAttention(.background)
+            await provider.setAttention(Attention(isWatched: false, focus: [Sample.parent]))
+        }
+        #expect(await scanner.watched() == [Sample.parent])
+        #expect(await scanner.capabilities().interval == .seconds(5))
     }
 
     @Test func `a class fed by callbacks from another process can be a provider`() async {
@@ -49,13 +75,25 @@ struct ProcessProviderTests {
 /// Shaped like the in-process scanner: an actor that owns its state and reports what each pass found.
 private actor ScannerShaped: ProcessProvider {
     private var passes: [[ProcessEvent]]
+    private var attention = Attention.background
 
     init(passes: [[ProcessEvent]]) {
         self.passes = passes
     }
 
     func capabilities() -> ProcessCapabilities {
-        .sampling
+        var capabilities = ProcessCapabilities.sampling
+        capabilities.interval = attention.isWatched ? .seconds(1) : .seconds(5)
+        return capabilities
+    }
+
+    func setAttention(_ attention: Attention) {
+        self.attention = attention
+    }
+
+    /// The processes it watches for children.
+    func watched() -> Set<ProcessKey> {
+        attention.focus
     }
 
     nonisolated func events() -> AsyncStream<ProcessEvent> {
@@ -84,6 +122,8 @@ private final class EventClientShaped: ProcessProvider {
     func capabilities() async -> ProcessCapabilities {
         .demo
     }
+
+    func setAttention(_: Attention) async {}
 
     func events() -> AsyncStream<ProcessEvent> {
         let (stream, continuation) = AsyncStream.makeStream(of: ProcessEvent.self)
@@ -118,6 +158,8 @@ private struct FixtureShaped: ProcessProvider {
     func capabilities() async -> ProcessCapabilities {
         .demo
     }
+
+    func setAttention(_: Attention) async {}
 
     func events() -> AsyncStream<ProcessEvent> {
         AsyncStream { continuation in

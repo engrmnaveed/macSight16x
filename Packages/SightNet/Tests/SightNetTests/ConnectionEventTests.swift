@@ -8,8 +8,8 @@ import Testing
 struct ConnectionEventTests {
     static let events: [ConnectionEvent] = [
         .appeared(Sample.sampled),
-        .updated(Sample.filtered),
-        .ended(Sample.sampled.id, ConnectionEnd(time: Sample.seen.addingTimeInterval(10), isExact: false)),
+        .updated(Sample.filteredOpen),
+        .ended(Sample.sampledEnded),
         .gap(Sample.gap),
     ]
 
@@ -39,14 +39,34 @@ struct ConnectionEventTests {
         #expect(Set(coded.keys) == ["from", "to", "reason"])
     }
 
-    @Test func `an end event names the connection and says whether the time is exact`() {
-        let end = ConnectionEnd(time: Sample.seen, isExact: false)
-        guard case let .ended(id, reported) = ConnectionEvent.ended(Sample.sampled.id, end) else {
+    @Test func `an end event carries the final record, with its end, its last sighting and its counts`() throws {
+        guard case let .ended(record) = ConnectionEvent.ended(Sample.filtered) else {
             Issue.record("not an end")
             return
         }
-        #expect(id == Sample.sampled.id)
-        #expect(!reported.isExact)
+        #expect(record.id == Sample.filtered.id)
+        let end = try #require(record.end)
+        #expect(end.isExact)
+        #expect(record.lastSeen == end.time)
+        #expect(record.bytes == .known(ByteCounts(sent: 1200, received: 48000)))
+        #expect(try Coding.object(ConnectionEvent.ended(record)).keys.sorted() == ["connection", "kind"])
+    }
+
+    @Test func `an end event whose record has no end does not decode`() throws {
+        var object = try Coding.object(ConnectionEvent.appeared(Sample.sampled))
+        object["kind"] = "ended"
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ConnectionEvent.self, from: object)
+        }
+    }
+
+    @Test(arguments: ["appeared", "updated"])
+    func `an open event whose record has an end does not decode`(kind: String) throws {
+        var object = try Coding.object(ConnectionEvent.ended(Sample.sampledEnded))
+        object["kind"] = kind
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ConnectionEvent.self, from: object)
+        }
     }
 
     @Test func `an event of a kind this version does not know does not decode`() throws {
