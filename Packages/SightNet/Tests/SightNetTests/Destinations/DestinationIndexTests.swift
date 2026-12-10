@@ -47,6 +47,19 @@ struct DestinationIndexTests {
         #expect(try index.longestMatch(host("a.example"))?.isShared == true)
     }
 
+    @Test func `service keys are equal only byte for byte, and equal keys hash alike`() {
+        let composed = DestinationServiceKey(checked: "caf\u{E9}")
+        let decomposed = DestinationServiceKey(checked: "cafe\u{301}")
+        let again = DestinationServiceKey(checked: "caf\u{E9}")
+
+        // Swift's == on text calls these two equal; keys never do.
+        #expect("caf\u{E9}" == "cafe\u{301}")
+        #expect(composed != decomposed)
+        #expect(composed == again)
+        #expect(composed.hashValue == again.hashValue)
+        #expect(Set([composed, decomposed, again]).count == 2)
+    }
+
     @Test func `a service with more domains than an entry can count is refused, not trapped`() throws {
         let many = (0 ... Int(UInt16.max)).map { "d\($0).example" }
         let services = try [Self.service("first", domains: many)]
