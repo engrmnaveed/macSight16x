@@ -2,7 +2,7 @@
 
 How 16x Sight turns a host name into a service and a category ("GitHub, code hosting"). Ticket M2-09. This document describes the parts that exist today and grows as the ticket's pull requests land.
 
-**Status:** `SightNet` reads the bundled public suffix list (§1), turns observed text into host names (§2), works out registrable domains (§3) and says from an address alone whether a connection stays on this Mac (§4). Nothing in the app calls this code yet, and the app does not ship the file yet. The knowledge base of services (`destinations.json`) and its lookup arrive with the next pull request of M2-09.
+**Status:** `SightNet` reads the bundled public suffix list (§1), works out registrable domains (§3) and says from an address alone whether a connection stays on this Mac (§4). The one rule host names are read by (§2) is `HostName` in `SightCore`, which the policy, the registry and the name parsers use too. Nothing in the app calls this code yet, and the app does not ship the file yet. The knowledge base of services (`destinations.json`) and its lookup arrive with a later pull request of M2-09.
 
 ## 1. The public suffix list
 
@@ -68,7 +68,7 @@ The file is under the Mozilla Public License 2.0, as its own header says. Everyt
   - A rule: an ASCII capital; an empty label; an ASCII byte other than lower-case letters, digits and `-` (so `_`, `/` and `:` are refused); a `*` that is not the whole leftmost label, or is the whole rule; a `!` anywhere but first, with a `*`, or leaving no label once its leftmost label is removed; a label already in Punycode (`xn--`), since the list writes such labels in Unicode; a label or a rule past its limit once encoded.
   - Rules against each other: a rule twice, in one section or across both, or as a plain rule and an exception; an exception without its wildcard in its own section; an exception under another exception, since the Format page does not say which of two matching exceptions prevails.
 - **Unicode labels are encoded once, at load,** by our own RFC 3492 encoder (`Punycode`), written from the RFC's prose with every overflow checked and its output bounded. There is no decoder. Each encoded label gets the `xn--` prefix, the form observed host names arrive in.
-- **No Unicode tables at run time.** Whether the list's Unicode labels are NFC, lower case, and made only of letters, marks, digits and hyphens is checked by a test on the bundled file, not by the app, so the same bytes give the same rules on every macOS. The same test target checks the encoder against the publisher's own notes of the Punycode form above 167 of the list's internationalized rules.
+- **No Unicode tables at run time.** Whether the list's Unicode labels are NFC, lower case, and made only of letters, marks, digits and hyphens is checked by a test on the bundled file, not by the app, so the same bytes give the same rules on every macOS. The same test target checks the encoder against the publisher's own notes of the Punycode form above 167 of the list's internationalized rules. So the reader itself would read a list with a Unicode space (such as U+00A0) or an upper-case Unicode letter in a rule: the rule is encoded as it stands, and no observed name, which arrives in lower-case A-labels, can match it. The test on the bundled file is what keeps such a list out.
 - **A refused list does not stop the app.** Services are still named from the knowledge base; only registrable domains are then `.notKnown`, and are shown as unknown, never as none. `PublicSuffixList.notRead` stands for a file that could not be read at all, with the same effect.
 
 ### 1.5 Updating the file
@@ -84,30 +84,41 @@ Done by a pull request, before a release:
 
 ## 2. Host names
 
-`HostName` in `SightNet`: a host name a provider observed, once it has passed the rules that let it be looked up. It is made only from an `ObservedString`; there is no way to make one from a `String`.
+`HostName` in `SightCore`: the one rule the product reads host names by, and the one type that holds them. The public suffix list, the policy (`policy-engine.md` §3.1), the registry's model hosts (`actors-and-agents.md` §3) and the name parsers (`name-sources.md` §2.3) all use it, and there is no other copy. It is in `SightCore`, beside `ObservedString`, because the registry may import nothing else. A verdict can rest on a name from one of these meeting a name from another, and two rules that accepted different names would let one never match, or match what it should not.
 
-Observed text is not a host name, and is never looked up, folded or repaired, if:
+The rule has two forms. They differ only where a person or a file writes the name:
 
-- it was cut (`ObservedString.isTruncated`), even where the part kept ends in a known name;
+| | Observed | Written |
+|---|---|---|
+| For | Text a program or the network gave | Text a data file, stored policy or a person wrote |
+| Made by | `HostName(_:)` from an `ObservedString`; `HostName(observedBytes:)` from bytes a parser read; `HostName.isObservedName(_:)` asks without making one | `HostName(written:)`; `HostName(typed:)` for a person, which folds ASCII capitals and drops one final dot first |
+| Bytes in a label | ASCII letters, digits, `-` and `_`; capitals are folded | Lower-case letters, digits and `-`, not first or last in a label |
+| Labels | One or more | Two or more, so no rule can name a top-level domain such as `com` |
+| A final dot | One is dropped | Refused |
+| When refused | No name, and no reason given | The first rule broken, as a `HostNameRefusal`, in a fixed order: empty, not ASCII, too long, a final dot, then each label from the left (empty, too long, a byte, a hyphen at an edge), one label, the last label |
+
+Every written name is an observed name in the same bytes, so a name in a rule can always meet a name a program gives. In either form, text is not a host name, and is never looked up, folded or repaired, if:
+
+- it was cut (`ObservedString.isTruncated`, for observed text), even where the part kept ends in a known name;
 - it has a byte of 0x80 or above. Nothing is folded: not Cyrillic letters, the dotless i, the Kelvin sign, or the full-width dots U+3002, U+FF0E and U+FF61, which IDNA would treat as dots;
 - it is over 253 bytes once one final dot is dropped. That bounds it to 127 labels, so a 4 KiB host of one-byte labels is refused before any lookup;
 - it has an empty label or one over 63 bytes;
 - it has a byte other than ASCII letters, digits, `-` and `_` between its dots: a space, NUL, `:`, `/`, `@`, `%`, `\`, `*` or `[`, among others;
 - it reads as an address: its last label starts with a digit. That covers `203.0.113.7`, `0x7f000001`, `1.2.3.0x4`, `1e1` and `host.1a`; a URL parser reads a last label that is a number, or `0x` and hex digits, as the end of an IPv4 address, and no top-level domain starts with a digit. A digit at the start of another label is fine: `1password.example` is a host name.
 
-Otherwise its ASCII capitals are made lower case and one final dot is dropped; nothing else changes. Internationalized names arrive as `xn--` labels and are compared as plain ASCII, so a look-alike is simply another name.
+Otherwise, in the observed form, its ASCII capitals are made lower case and one final dot is dropped; nothing else changes. Internationalized names arrive as `xn--` labels and are compared as plain ASCII, so a look-alike is simply another name; no form decodes or checks Punycode. Two names are equal when their bytes are, and `isWithin(_:)` says whether a name is a domain or under it, at a label boundary, comparing from the end.
 
-This is the same rule as the policy's (`policy-engine.md` §3.1: `ObservedName` for observed names, whose address rule `DomainName` shares). The tests hold a copy of `ObservedName`'s whole table, and both give the same answer on every row. The product keeps one rule for observed host names.
+A `HostName` is still untrusted text. It is reached only through `untrusted` and `untrustedBytes`, and printing or dumping it gives a placeholder, `<host name>`.
 
-A `HostName` is still untrusted text. It is reached only through `untrusted`, and printing or dumping it gives a placeholder.
+**How it became one.** Before M2-09 the rule had five copies: `HostName` here, the policy's `ObservedName` and `DomainName`, the name parsers' `NameSourceText`, and the registry's model-host rule, with a sixth in the parsers' random test. A differential test (`OneHostNameDifferentialTests` in `SightPolicy`'s tests) holds the single rule to frozen copies of the old ones, refusals included, on structured inputs (every string over `aA1-_.` up to five symbols, every byte in every position of short names, names around every length limit) and seeded random text, through the parsers' and the registry's own entry points. It allows exactly the changes listed in `name-sources.md` §2.3, at the parsers, and the placeholder an observed name prints in the policy, which was `<observed name>`; it asserts each. Breaking each check of the rule once (the 253- and 63-byte limits, the underscore, a hyphen at an edge, one label, the last label's digit, the final dot, the order of refusals, the written form's capitals) made at least one test fail.
 
 ## 3. Registrable domains
 
 `PublicSuffixList.registrableDomain(of:in:)` gives a host's registrable domain: `.domain(name)`, its public suffix and one label more, which may be the host itself; `.none`, when the host is itself a public suffix or has one label; or `.notKnown`, when the list was refused or not read. It never throws.
 
-- **The algorithm is the publisher's** (the Format page, "Formal algorithm"): the rules that match the host; an exception prevails, with its leftmost label removed; otherwise the matching rule with the most labels; with no match, the default rule `*`, one label. Rules are compared byte for byte, in their encoded form.
+- **The algorithm is the publisher's** (the Format page, "Formal algorithm"): the rules that match the host; an exception prevails, with its leftmost label removed; otherwise the matching rule with the most labels; with no match, the default rule `*`, one label. Rules are compared byte for byte, in their encoded form. One departure: the publisher's steps take the host as given, a final dot included, where a `HostName` has already dropped one final dot (§2), so `example.co.uk.` and `example.co.uk` have one registrable domain here.
 - **One pass.** The index is one table from a rule's encoded name to what it is (a plain rule, the base of a wildcard, or an exception, in which section). A lookup tries each suffix of the host once, shortest first, and allocates only its answer. Because the reader refuses an exception under another, at most one exception can match a host.
-- **The two sections are kept apart.** A lookup names the sections it uses: `.icann` alone, or `.icannAndPrivate`. Under the ICANN section `example.github.io` has the registrable domain `github.io`; under both, `example.github.io`. Unrecognized hosts are grouped under both sections. A name a company's customers share (a private-section suffix) is what the knowledge base's shared domains are for (M2-09, next pull request).
+- **The two sections are kept apart.** A lookup names the sections it uses: `.icann` alone, or `.icannAndPrivate`. Under the ICANN section `example.github.io` has the registrable domain `github.io`; under both, `example.github.io`. Unrecognized hosts are grouped under both sections. A name a company's customers share (a private-section suffix) is what the knowledge base's shared domains are for (M2-09, a later pull request).
 - **Proved against the publisher's algorithm written out literally.** A reference in the test target reads the list's text apart from the product's reader and applies the seven steps to every rule. The fast lookup agrees with it, in both sections, on every rule of the bundled list with none, one and two labels put in front (31,725 hosts), on 4,000 random hosts made from the list's labels, and on 300 random lists with nested wildcards and exceptions in both sections. A registrable domain always ends the host at a label boundary and is one label longer than the public suffix.
 
 ## 4. Addresses: This Mac only
@@ -120,25 +131,28 @@ A `HostName` is still untrusted text. It is reached only through `untrusted`, an
 | `.unspecified` | `0.0.0.0`, `::`, and `0.0.0.0` as an IPv4-mapped address (`::ffff:0.0.0.0`) | As the far end of an outbound connection, this Mac only: a program that connects to it reaches this Mac. As the source of an inbound one, the network: a DHCP client sends from `0.0.0.0`, and so can any host on the local link |
 | `.other` | Every other address | With no name, a bare, unrecognized address |
 
-- An address alone cannot know its direction, so `.unspecified` is a class of its own and the caller, which knows the direction, decides. This is the policy's split (`policy-engine.md` §3, `AddressRange.thisMacAsDestination` and `AddressRange.thisMacAsSource`): the two classes outbound, loopback alone inbound.
+- **One definition of this Mac.** The classes are made of four blocks, `AddressClass.blocks`, in this order: `127.0.0.0/8` and `0.0.0.0/32`, then `::1/128` and `::/128`. The policy's two ranges (`policy-engine.md` §3, `AddressRange.thisMacAsDestination` and `AddressRange.thisMacAsSource`) are made from the same blocks, in the same order, so the knowledge base and the policy cannot disagree on what this Mac is.
+- An address alone cannot know its direction, so `.unspecified` is a class of its own and the caller, which knows the direction, decides with `AddressClass.isThisMac(asFarEndOf:)`: the two classes outbound, loopback alone inbound. That is the policy's split, and its ranges are chosen the same way.
 - That a connection to `0.0.0.0` or `::` reaches this Mac is how BSD systems have behaved; **Verify** on macOS 26.
-- No other IPv6 form is read as IPv4: the old IPv4-compatible form (`::127.0.0.1`) and translated addresses (`64:ff9b::/96`) are other addresses, as in policy matching (`policy-engine.md` §3.1).
+- **One reading of an IPv4-mapped address.** `InternetAddress.ipv4MappedAsIPv4` reads `::ffff:0:0/96` as the IPv4 address it carries, and nothing else: the old IPv4-compatible form (`::127.0.0.1`) and translated addresses (`64:ff9b::/96`) are other addresses. The classes and the policy's matching (`policy-engine.md` §3.1) both read an address through it.
+- When the definition became one (M2-09), the differential test of §2 held the classes, the two ranges and `isThisMac` to frozen copies of the old definitions on about 120,000 addresses; the probe behind the change had found them equal on 138.8 million, all of `0.0.0.0/8` and `127.0.0.0/8` among them. Moving or dropping any block, letting the unspecified addresses count inbound, or reading another IPv6 form as IPv4 made tests fail.
 
 ## 5. Cost
 
-Measured on 10 December 2026 on one Mac (Apple silicon, macOS 27.2.1, release build, other work running), with `PublicSuffixCostTests`, each test alone in its process, in two passes. The range covers both. Targets are the M2-09 plan's.
+Measured again on 10 December 2026, with the one host-name rule (§2), on one Mac (Apple silicon, macOS 27.2.1, release build, other work running), with `PublicSuffixCostTests`, each test alone in its process, in two passes. The range covers both. Targets are the M2-09 plan's.
 
 | Measure | Measured | Target |
 |---|---|---|
-| Loading the bundled list (10,575 rules), digest compared, every rule read, encoded and indexed | 5.4 to 6.0 ms median of 30, 6.8 ms at most; the first load 5.5 to 6.0 ms (three passes) | 30 ms |
+| Loading the bundled list (10,575 rules), digest compared, every rule read, encoded and indexed | 4.5 to 4.6 ms median of 30, 6.0 ms at most; the first load 4.8 to 5.0 ms | 30 ms |
+| Loading the costliest list inside the limits: one wildcard over 125 one-byte labels and 4,110 exceptions under it, 1 MiB, every rule read, encoded, checked against the others and indexed, no digest | 68.5 to 69.0 ms median of 10, 71.0 ms at most (158.7 ms before the check of nested exceptions looked up slices of each rule instead of copies) | none; the test holds it under 100 ms |
 | Memory kept by the loaded list | 0.68 MB | 2 MB |
-| Peak memory while loading, above the heap before | 1.6 MB, sampled from a second thread about 200 times during the load | 32 MB |
-| A lookup, over every rule of the list under one or two labels (10,580 hosts, both sections) | median 99 to 102 ns, 99th percentile 298 to 307 ns | 2 µs median, with the knowledge base's lookup (next pull request) |
-| The costliest host there is, 127 one-byte labels | 10.3 to 10.7 µs | none |
-| Heap blocks in use over a million lookups | did not grow (3,075 before, 2,074 after) | does not grow |
-| Making a `HostName` from observed text | 65 to 77 ns for a 15 to 18 byte name; 330 to 341 ns for 253 bytes | none |
+| Peak memory while loading, above the heap before | 1.6 MB, sampled from a second thread about 150 times during the load | 32 MB |
+| A lookup, over every rule of the list under one or two labels (10,580 hosts, both sections) | median 82 to 90 ns, 99th percentile 248 to 287 ns | 2 µs median, with the knowledge base's lookup (a later pull request) |
+| The costliest host there is, 127 one-byte labels, with the bundled list | 9.3 to 10.0 µs | none |
+| Heap blocks in use over a million lookups | did not grow (3,148 before, 2,147 after) | does not grow |
+| Making a `HostName` from observed text | 41 to 57 ns for a 15 to 18 byte name; 282 to 289 ns for 253 bytes | none |
 | A 4 KiB host of one-byte labels | refused before any lookup (§2) | refused before any lookup |
 
-Each host's time is the average of 50 lookups in a row, the fastest of three such runs. A lookup allocates only its answer. To reproduce: `SIGHT_MEASURE=suffixes`, release build with `-enable-testing`, filter `PublicSuffixCostTests/.loading` (then `.a lookup`, `.the heap` and `.normalizing`).
+Each host's time is the average of 50 lookups in a row, the fastest of three such runs. A lookup allocates only its answer. To reproduce: `SIGHT_MEASURE=suffixes`, release build with `-enable-testing`, filter `PublicSuffixCostTests/.loading the bundled` (then `.loading the costliest`, `.a lookup`, `.the heap` and `.normalizing`).
 
 Hostile input, in the debug build the tests run in (`SuffixHostileInputTests`): 60 seeded mutations of the bundled file (cut, bytes changed, a byte order mark, a carriage return, NUL, a high byte, U+FEFF, a long line, a repeated rule, a marker removed, runs of dots) were each read or refused without a trap, the slowest in 0.23 to 0.31 s. Files built to be costly are refused fast: 64 MiB in microseconds, a 1 MiB line after its first 1,025 bytes, a million line feeds in 0.03 to 0.06 s.
