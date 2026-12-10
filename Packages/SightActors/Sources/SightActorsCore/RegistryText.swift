@@ -89,14 +89,13 @@ enum RegistryText {
     }
 
     /// A path rule's folder: absolute, printable ASCII, not `/` itself, with no empty, `.` or `..` component, so no
-    /// `/` at the end, and no space at the end. A space at the end would match, since a path is compared byte for
-    /// byte, but a reviewer reading the file could miss it.
+    /// `/` at the end, and no component that starts or ends with a space, so no space at the end either. Such a
+    /// space would match, since a path is compared byte for byte, but a reviewer reading the file could miss it.
     static func isFolder(_ text: String) -> Bool {
-        guard text.utf8.first == slash, text.utf8.count > 1, text.utf8.last != space,
-              text.utf8.allSatisfy(isPrintable)
-        else { return false }
+        guard text.utf8.first == slash, text.utf8.count > 1, text.utf8.allSatisfy(isPrintable) else { return false }
         return components(of: text).allSatisfy { part in
-            !part.isEmpty && !part.elementsEqual([dot]) && !part.elementsEqual([dot, dot])
+            !part.isEmpty && !part.elementsEqual([dot]) && !part.elementsEqual([dot, dot]) && part.first != space
+                && part.last != space
         }
     }
 

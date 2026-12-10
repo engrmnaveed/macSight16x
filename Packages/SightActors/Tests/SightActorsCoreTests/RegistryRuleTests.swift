@@ -16,6 +16,9 @@ struct RegistryPathRuleTests {
         "/opt/example/bin\t", "/opt/ex\u{0}ample", "/opt/exämple/bin", "/opt/example/bin\u{7F}",
         // A space at the end, which a reviewer reading the file could miss.
         "/opt/example/bin ", "/opt/example/bin  ", "/opt/example ",
+        // A space at the start or the end of any folder in it, beside a slash.
+        "/opt/example /bin", "/opt/ example/bin", "/ opt/example/bin", "/opt /example", "/opt/ /bin",
+        "/Applications/Example Agent.app /Contents/MacOS", "/Applications/ Example Agent.app/Contents/MacOS",
     ])
     func `a folder that is not plain, absolute and printable ASCII is refused`(_ directory: String) {
         #expect(File.refusal(Self.file(directory)) == .badPath)
