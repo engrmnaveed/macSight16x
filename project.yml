@@ -77,6 +77,11 @@ targets:
     platform: macOS
     sources:
       - path: App
+      # The bundled agent registry, copied byte for byte into the app's resources. The app checks
+      # it against its digest in CompiledDigests (SightActorsSessions) before using it, and reads it
+      # at launch from M2-06 on (docs/engineering/architecture.md §11.1).
+      - path: Resources/Registry/agents.json
+        buildPhase: resources
     dependencies:
       - package: SightCore
       - package: SightVitals
