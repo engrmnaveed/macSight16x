@@ -104,6 +104,27 @@ struct SystemGeometryTests {
         expectRect(rects, "table.coverage", top: 634, height: 28)
     }
 
+    /// Words are text and only a count is a number: "Your processes" is set in `caption`, as wide as the same words
+    /// drawn alone in `caption` (a mono face would be wider), and the count "214" in `data`, as wide as the same
+    /// figure drawn alone in `data`. A change of either style fails here.
+    @Test(arguments: schemes)
+    func `the coverage line sets its words in text and its count in numbers`(scheme: ColorScheme) throws {
+        let rects = rects(depth: .detail, scheme: scheme)
+        let alone = WindowCheck.rects(
+            of: VStack(alignment: .leading) {
+                Text(verbatim: "Your processes").sightType(.caption).fixedSize().frameProbe("words")
+                Text(verbatim: "Your processes").sightType(.data).fixedSize().frameProbe("wordsInData")
+                Text(verbatim: "214").sightType(.data).fixedSize().frameProbe("count")
+            },
+            scheme: scheme
+        )
+        let words = try #require(alone["words"])
+        let wordsInData = try #require(alone["wordsInData"])
+        #expect(wordsInData.width - words.width > 20, "the two styles must differ enough to tell apart")
+        expectRect(rects, "table.coverage.scope.value", width: words.width, height: words.height)
+        expectRect(rects, "table.coverage.notReadable.value", width: alone["count"]?.width)
+    }
+
     /// Two rows of panels and the table fit the first window without scrolling at 4×: 662 of 708, with the 20 pt inset
     /// below.
     @Test func `at 4 times the table fits the first window`() throws {
