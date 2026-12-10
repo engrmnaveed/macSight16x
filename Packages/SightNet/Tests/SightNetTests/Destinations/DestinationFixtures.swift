@@ -66,6 +66,25 @@ enum FixtureJSON: Sendable, ExpressibleByStringLiteral, ExpressibleByIntegerLite
         Array(text.utf8)
     }
 
+    /// How deep objects and arrays nest in the value, as the strict reader counts it: an object or an array is one
+    /// deeper than the deepest value in it, and anything else is 0. Text written as it is counts 0.
+    var depth: Int {
+        switch self {
+        case let .object(members): 1 + (members.map(\.1.depth).max() ?? 0)
+        case let .array(elements): 1 + (elements.map(\.depth).max() ?? 0)
+        case .string, .number, .bool, .null, .raw: 0
+        }
+    }
+
+    /// `count` arrays, each inside the one before, the innermost empty: `count` deep.
+    static func arrays(_ count: Int) -> FixtureJSON {
+        var value: FixtureJSON = []
+        for _ in 1 ..< max(1, count) {
+            value = [value]
+        }
+        return value
+    }
+
     /// The same object with members added at the end and others taken out.
     func with(_ extra: [(String, FixtureJSON)] = [], without omitted: Set<String> = []) -> FixtureJSON {
         guard case let .object(members) = self else { return self }
