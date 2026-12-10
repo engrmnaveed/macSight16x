@@ -13,7 +13,7 @@ The public suffix list is a list of the endings under which people and companies
 Sight needs it for two things:
 
 - **Grouping hosts that no entry names.** For a host such as `cdn7.static.shop.example.co.uk`, the list says that `co.uk` is a public suffix, so the registrable domain is `example.co.uk`. Sight can then show the hosts of one owner together and say "Owner not known" once, instead of once per host.
-- **Refusing an entry that claims too much.** The knowledge base may not list a public suffix as one service's domain. If it listed `github.io` as GitHub's, every customer's page there would be named as GitHub. The policy's compiler applies the same rule, under both sections of the list, to every domain entry a person writes and to the knowledge base's domains it is given; a list that was refused or not read never counts as "not a suffix" (`policy-engine.md` §8.2, §8.3).
+- **Refusing an entry that claims too much.** The knowledge base may not list a public suffix as one service's domain. If it listed `github.io` as GitHub's, every customer's page there would be named as GitHub. The policy's compiler applies the same rule, under both sections of the list, to every domain entry a person writes, except one that stops (a Never entry or a Stop rule may name a suffix, to stop everything under it), and to the knowledge base's domains it is given; a list that was refused or not read never counts as "not a suffix" (`policy-engine.md` §8.2, §8.3). The compiler also uses the list to hold what each actor has already reached by registrable domain.
 
 It answers one question, where a registrable name starts. It does not say who owns a name or whether a destination is safe, and Sight does not use it for either.
 
