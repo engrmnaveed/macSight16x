@@ -93,7 +93,7 @@ In Glance the sentence can carry a short second line in `caption`: "2 agents wor
 - **Guard** — Agents stay within their scopes. Anything unusual is noted or held.
 - **Lockdown** — Only what scopes allow gets through. Everything else is stopped.
 
-The Watch line is the owner's (`../decisions.md` #51): a pause and the person's own Stop rules work in Watch, and Watch never holds. Lockdown stops agents, bots and any actor the person has given a scope, and lets other apps and macOS through (#51), so its line says more than Lockdown does, and needs new words before a screen shows it.
+The Watch line is the owner's (`../decisions.md` #51): a pause and the person's own Stop rules work in Watch, and Watch never holds. Lockdown stops agents, bots and any actor the person has given a scope, and lets other apps and macOS through (#51), so its line says more than Lockdown does, and needs new words before a screen shows it. Proposed, for the owner to accept or change: "Agents, bots and anything you gave a scope get only what their scopes allow. Other apps and macOS are not stopped."
 
 **The hold choices** each state their consequence under the label (C1):
 
