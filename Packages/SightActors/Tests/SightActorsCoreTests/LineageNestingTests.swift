@@ -90,6 +90,35 @@ struct SessionNestingTests {
         #expect(result.enclosing == Fixture.inside(Fixture.root(first)))
     }
 
+    @Test func `an inner session's chain is complete only when the outer session's is`() {
+        // The outer agent's parent is not known, so neither is what lies above it.
+        var tree = Tree()
+        let outer = tree.add(700, at: 20, parent: .unknown(.notReported), .agent)
+        let inner = tree.add(701, at: 21, parent: outer, .otherAgent)
+
+        let result = Fixture.resolve(inner, in: tree)
+
+        #expect(result.enclosing == SessionChain(sessions: [Fixture.root(outer)], leftOut: 0, isComplete: false))
+    }
+
+    @Test func `a member found through a remembered parent that is gone carries its session's chain`() {
+        var tree = Tree()
+        let outer = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let inner = tree.add(701, at: 21, parent: outer, .otherAgent)
+        let shell = tree.add(702, at: 22, parent: inner, .posixShell)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(shell, in: tree.snapshot, memory: &memory)
+        // A child of the shell is first seen after the shell has gone from the table.
+        let child = tree.add(703, at: 23, parent: shell, .worker)
+        tree.remove(shell)
+
+        let result = Fixture.resolver.resolve(child, in: tree.snapshot, memory: &memory)
+
+        #expect(result.walkEnd == .remembered)
+        #expect(result.session == Fixture.root(inner, FixtureRecognizer.otherAgent))
+        #expect(result.enclosing == Fixture.inside(Fixture.root(outer)))
+    }
+
     @Test func `a chain survives coding, including whether it is complete`() throws {
         let chain = SessionChain(
             sessions: [Fixture.root(Tree.key(700, at: 20))],
