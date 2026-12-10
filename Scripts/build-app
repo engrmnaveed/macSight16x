@@ -4,13 +4,22 @@
 # Generates the Xcode project and builds the app (scheme Sight, Debug), with the commit it was made from recorded in it,
 # so its About panel can say which build it is (M1-27). Prints the built app's path as its last line.
 #
-#   Scripts/build-app [DERIVED_DATA_PATH]
+#   Scripts/build-app [--signed] [DERIVED_DATA_PATH]
 #
 # DERIVED_DATA_PATH is where the build goes; it defaults to .build/DerivedData in the repository. The commit and whether
 # tracked files differ from it are worked out when the script runs, by Scripts/build-settings, and passed to xcodebuild
 # as build settings. Nothing is generated or changed in the repository by the build. In a folder that is not a git
 # checkout both are empty, and the About panel shows the plain version, as it does for any build made without this
 # script.
+#
+# Without --signed the app is signed to run on this Mac only (ad hoc): no team, no provisioning profile, and no Apple
+# developer account is needed. With --signed it is signed with the team and certificate named in
+# Config/Signing.local.xcconfig, a file that is never committed (copy Config/Signing.local.xcconfig.example and fill it
+# in; docs/engineering/architecture.md §12). The script refuses --signed when that file is missing or gives no team or
+# certificate, and it never prints the team, the certificate or the file's contents. When the build is done it says, in
+# yes and no lines on standard error, whether the app is signed with a team and whether that is the local one. A signed
+# build goes to .build/DerivedData-signed unless DERIVED_DATA_PATH says otherwise, so it never replaces the unsigned app
+# that Scripts/check builds. macOS may ask whether codesign can use your signing key: Allow is enough.
 #
 # Needs Xcode 27 or later and xcodegen. If Xcode is not the selected developer directory, point DEVELOPER_DIR at it for
 # this command only:
@@ -19,13 +28,26 @@
 
 set -euo pipefail
 
-if [ "$#" -gt 1 ]; then
-    echo "usage: Scripts/build-app [DERIVED_DATA_PATH]" >&2
-    exit 2
-fi
+signed=""
+derived=""
+for arg in "$@"; do
+    case "$arg" in
+        --signed) signed=1 ;;
+        -*)
+            echo "usage: Scripts/build-app [--signed] [DERIVED_DATA_PATH]" >&2
+            exit 2
+            ;;
+        *)
+            if [ -n "$derived" ]; then
+                echo "usage: Scripts/build-app [--signed] [DERIVED_DATA_PATH]" >&2
+                exit 2
+            fi
+            derived=$arg
+            ;;
+    esac
+done
 
 # A relative path is read from where the script was started, not from the repository root.
-derived=${1:-}
 case "$derived" in
     "" | /*) ;;
     *) derived="$PWD/$derived" ;;
@@ -34,7 +56,18 @@ esac
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
 if [ -z "$derived" ]; then
-    derived="$root/.build/DerivedData"
+    if [ -n "$signed" ]; then
+        derived="$root/.build/DerivedData-signed"
+    else
+        derived="$root/.build/DerivedData"
+    fi
+fi
+
+local_settings="$root/Config/Signing.local.xcconfig"
+if [ -n "$signed" ] && [ ! -f "$local_settings" ]; then
+    echo "--signed needs Config/Signing.local.xcconfig, which is not there. It holds your own team and certificate," >&2
+    echo "and is never committed. Copy Config/Signing.local.xcconfig.example to it and fill it in." >&2
+    exit 1
 fi
 
 for tool in xcodegen xcodebuild; do
@@ -57,6 +90,30 @@ while IFS= read -r setting; do
     settings+=("$setting")
 done <<<"$settings_text"
 
+team=""
+if [ -n "$signed" ]; then
+    # Ask the build what team and certificate it would sign with, and stop before it builds if there is none. The
+    # values are only tested here, never printed.
+    resolved=$(xcodebuild \
+        -project Sight.xcodeproj \
+        -scheme Sight \
+        -configuration Debug \
+        -destination 'platform=macOS,arch=arm64' \
+        -showBuildSettings \
+        SIGHT_SIGN=YES 2>/dev/null) || resolved=""
+    team=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *DEVELOPMENT_TEAM$/ { print $2; exit }')
+    identity=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *CODE_SIGN_IDENTITY$/ { print $2; exit }')
+    if ! [[ $team =~ ^[A-Z0-9]{10}$ ]]; then
+        echo "Config/Signing.local.xcconfig gives no Team ID (SIGHT_LOCAL_TEAM, ten capital letters and digits)." >&2
+        exit 1
+    fi
+    if [ -z "$identity" ] || [ "$identity" = "-" ]; then
+        echo "Config/Signing.local.xcconfig gives no certificate to sign with (SIGHT_LOCAL_IDENTITY)." >&2
+        exit 1
+    fi
+    settings+=("SIGHT_SIGN=YES")
+fi
+
 xcodebuild \
     -quiet \
     -project Sight.xcodeproj \
@@ -78,4 +135,24 @@ if [ "${#apps[@]}" -ne 1 ]; then
     echo "Expected one app in $products, found ${#apps[@]}." >&2
     exit 1
 fi
+
+if [ -n "$signed" ]; then
+    # What the signature says, as yes and no: never the team itself. codesign only reads.
+    signature=$(codesign -dv --verbose=4 "${apps[0]}" 2>&1) || signature=""
+    signed_team=$(printf '%s\n' "$signature" | sed -n 's/^TeamIdentifier=//p' | head -n 1)
+    has_team=no
+    is_local=no
+    if [[ $signed_team =~ ^[A-Z0-9]{10}$ ]]; then
+        has_team=yes
+        if [ "$signed_team" = "$team" ]; then
+            is_local=yes
+        fi
+    fi
+    echo "The app is signed with a team: $has_team" >&2
+    echo "The team is the one in Config/Signing.local.xcconfig: $is_local" >&2
+    if [ "$has_team" != yes ] || [ "$is_local" != yes ]; then
+        exit 1
+    fi
+fi
+
 printf '%s\n' "${apps[0]}"

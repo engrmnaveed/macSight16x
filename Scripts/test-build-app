@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test the signing options of Scripts/build-app, with stand-in tools.
+
+Usage:
+  Scripts/test-build-app
+
+Scripts/build-app is copied into a temporary folder with a made-up local settings file, and run with stand-ins for
+xcodegen, xcodebuild and codesign in front of the real ones on the path. The stand-ins build nothing and sign nothing:
+they say what the test tells them to, and record how they were called. So the test covers what the script itself does:
+whether it refuses to sign without a local team, whether it asks for signing only with --signed, the yes and no lines it
+prints at the end, and that no team or certificate is ever shown. Signing with a real certificate is not tested here:
+that takes the owner's certificate, and is the one check made by hand.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+# Written in pieces: the check for signing material reads this file too.
+TEAM = "Z9Z9Z9Z9" + "Z9"
+OTHER_TEAM = "Y8Y8Y8Y8" + "Y8"
+IDENTITY = "Made-up Identity"
+LOCAL_FILE = "// made up\nSIGHT_LOCAL" + "_TEAM = " + TEAM + "\n"
+
+XCODEBUILD = """#!/bin/bash
+echo "xcodebuild $*" >>"$STUB_LOG"
+for arg in "$@"; do
+    case "$arg" in
+        -version) echo "Xcode 27.0"; exit 0 ;;
+        -showBuildSettings)
+            echo "Build settings for action build and target Sight:"
+            echo "    DEVELOPMENT_TEAM = $STUB_TEAM"
+            echo "    CODE_SIGN_IDENTITY = $STUB_IDENTITY"
+            exit 0 ;;
+    esac
+done
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = "-derivedDataPath" ]; then derived=$2; fi
+    shift
+done
+mkdir -p "$derived/Build/Products/Debug/Stand In.app"
+"""
+XCODEGEN = """#!/bin/bash
+echo "xcodegen $*" >>"$STUB_LOG"
+"""
+CODESIGN = """#!/bin/bash
+echo "Identifier=com.example.stand-in" >&2
+echo "TeamIdentifier=$STUB_SIGNED_TEAM" >&2
+"""
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+class Sandbox:
+    """A copy of the script in a folder of its own, with the stand-in tools."""
+
+    def __init__(self, folder, local_file=LOCAL_FILE):
+        self.folder = folder
+        for name in ("build-app", "build-settings"):
+            os.makedirs(os.path.join(folder, "Scripts"), exist_ok=True)
+            shutil.copyfile(os.path.join(HERE, name), os.path.join(folder, "Scripts", name))
+            os.chmod(os.path.join(folder, "Scripts", name), 0o755)
+        if local_file is not None:
+            os.makedirs(os.path.join(folder, "Config"))
+            with open(os.path.join(folder, "Config", "Signing.local.xcconfig"), "w", encoding="utf-8") as handle:
+                handle.write(local_file)
+        self.bin = os.path.join(folder, "bin")
+        os.makedirs(self.bin)
+        for name, text in (("xcodebuild", XCODEBUILD), ("xcodegen", XCODEGEN), ("codesign", CODESIGN)):
+            path = os.path.join(self.bin, name)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+        self.log = os.path.join(folder, "calls.log")
+
+    def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set"):
+        env = {
+            "PATH": self.bin + ":/usr/bin:/bin",
+            "HOME": self.folder,
+            "STUB_LOG": self.log,
+            "STUB_TEAM": team,
+            "STUB_IDENTITY": identity,
+            "STUB_SIGNED_TEAM": signed_team,
+        }
+        command = [os.path.join(self.folder, "Scripts", "build-app"), *arguments]
+        result = subprocess.run(command, cwd=self.folder, env=env, capture_output=True)
+        return result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
+
+    def calls(self):
+        try:
+            with open(self.log, "r", encoding="utf-8") as handle:
+                return handle.read()
+        except OSError:
+            return ""
+
+
+def case(name, arguments, status, *, local_file=LOCAL_FILE, stdout_has=(), stderr_has=(), calls_have=(),
+         calls_lack=(), **stubs):
+    with tempfile.TemporaryDirectory() as folder:
+        sandbox = Sandbox(folder, local_file)
+        code, out, err = sandbox.run(arguments, **stubs)
+        calls = sandbox.calls()
+    problems = []
+    if code != status:
+        problems.append("exit {} instead of {}".format(code, status))
+    problems += ["stdout lacks " + text for text in stdout_has if text not in out]
+    problems += ["stderr lacks " + text for text in stderr_has if text not in err]
+    problems += ["not called: " + text for text in calls_have if text not in calls]
+    problems += ["called: " + text for text in calls_lack if text in calls]
+    shown = [secret for secret in (TEAM, OTHER_TEAM, IDENTITY) if secret in out + err]
+    if shown:
+        problems.append("shows a value from the settings")
+    expect(name, not problems, "; ".join(problems) + " | " + (out + err).strip().replace("\n", " | ")[:300])
+
+
+def main():
+    case("without --signed, no signing is asked for and the app's path is the last line", ["build"], 0,
+         local_file=None, calls_have=["xcodebuild -quiet"], calls_lack=["SIGHT_SIGN", "-showBuildSettings"],
+         stdout_has=["Stand In.app\n"])
+    case("without --signed, a local file changes nothing", ["build"], 0, calls_lack=["SIGHT_SIGN"])
+    case("--signed refuses when the local file is missing", ["--signed"], 1, local_file=None,
+         stderr_has=["Config/Signing.local.xcconfig", "never committed"], calls_lack=["xcodebuild", "xcodegen"])
+    case("--signed refuses when the build has no team", ["--signed"], 1, team="",
+         stderr_has=["gives no Team ID"], calls_lack=["xcodebuild -quiet"])
+    case("--signed refuses when the team is not a Team ID", ["--signed"], 1, team="not-a-team",
+         stderr_has=["gives no Team ID"], calls_lack=["xcodebuild -quiet"])
+    case("--signed refuses when the build has no certificate", ["--signed"], 1, identity="-",
+         stderr_has=["gives no certificate"], calls_lack=["xcodebuild -quiet"])
+    case("--signed asks for signing, and reports a team that is the local one", ["--signed"], 0,
+         signed_team=TEAM, calls_have=["SIGHT_SIGN=YES"], stdout_has=["DerivedData-signed", "Stand In.app\n"],
+         stderr_has=["signed with a team: yes", "is the one in Config/Signing.local.xcconfig: yes"])
+    case("--signed fails when the app is signed with no team", ["--signed"], 1, signed_team="not set",
+         stderr_has=["signed with a team: no"])
+    case("--signed fails when the team is another than the local one", ["--signed"], 1, signed_team=OTHER_TEAM,
+         stderr_has=["signed with a team: yes", "is the one in Config/Signing.local.xcconfig: no"])
+    case("a folder given is used, with or without --signed", ["--signed", "elsewhere"], 0, signed_team=TEAM,
+         stdout_has=["elsewhere/Build/Products/Debug/Stand In.app\n"])
+    case("an unknown option exits 2", ["--bogus"], 2, stderr_has=["usage"], calls_lack=["xcodebuild"])
+    case("two folders exit 2", ["one", "two"], 2, stderr_has=["usage"], calls_lack=["xcodebuild"])
+
+    print()
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("All cases passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
