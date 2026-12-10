@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightExplain
+import SightUI
+
+/// Limits of the meter's presenter that do not depend on its display.
+public enum MeterPresenterLimits {
+    /// The most images kept, one per picture and Increase Contrast setting: "a few dozen" (spike S5 §6.3).
+    public static let images = 32
+}
+
+/// Puts the meter on its display, touching the display only when what it shows changes (spike S5 §6, §10).
+///
+/// The presenter keeps the last thing shown: the picture, Increase Contrast and the accessibility label. Readings
+/// that give the same picture, a change of the bar's appearance (the image is a template) and anything else that
+/// leaves those three alone do not reach the display, not even as the same image again: S5 measured that as costly
+/// as a new one. The label is set only together with the picture. Images are kept by key, at most
+/// `MeterPresenterLimits.images`.
+///
+/// The app makes one presenter, gives it the readings once per sampler wakeup, and tells it when Increase Contrast
+/// changes. It does not keep its display alive.
+@MainActor
+public final class MeterPresenter<Display: MeterDisplay> {
+    /// What is on the display.
+    private struct Shown: Equatable {
+        let image: MeterImageKey
+        let label: String
+    }
+
+    private weak var display: Display?
+    private let label: String
+    private var increasedContrast: Bool
+    private var quantizer = MeterQuantizer()
+    private var images = MeterImageCache<Display.Image>(limit: MeterPresenterLimits.images)
+    private var shown: Shown?
+
+    /// The latest picture, or `nil` before the first readings. Glance's header draws the same one.
+    public private(set) var picture: MeterPicture?
+
+    /// Makes a presenter for a display. The label says demo mode in demo mode (`GlanceStatusText`).
+    public init(display: Display, isDemo: Bool, increasedContrast: Bool) {
+        self.display = display
+        label = GlanceStatusText.statusItemLabel(isDemo: isDemo)
+        self.increasedContrast = increasedContrast
+    }
+
+    /// Fills the network row's peak from the hour the sampler already holds. Call it once, before the first readings.
+    public func recordNetworkHour(received: VitalSeries, sent: VitalSeries, now: Date) {
+        quantizer.recordNetworkHour(received: received, sent: sent, now: now)
+    }
+
+    /// Works out the picture from one wakeup's readings, and shows it if anything shown changed.
+    public func present(_ readings: MeterReadings) {
+        picture = quantizer.picture(for: readings)
+        showIfChanged()
+    }
+
+    /// Takes the Increase Contrast setting, and shows the meter again only if it changed and a picture is shown.
+    public func setIncreasedContrast(_ isOn: Bool) {
+        increasedContrast = isOn
+        showIfChanged()
+    }
+
+    private func showIfChanged() {
+        guard let picture, let display else { return }
+        let next = Shown(image: MeterImageKey(picture: picture, increasedContrast: increasedContrast), label: label)
+        guard next != shown else { return }
+        let image = images.image(for: next.image) { display.makeImage(for: next.image) }
+        display.show(image, accessibilityLabel: next.label)
+        shown = next
+    }
+}

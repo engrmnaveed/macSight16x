@@ -17,7 +17,8 @@
 // declares as a source or a sampler, and uses nothing `import Foundation` brings in that reads the Mac or its clock
 // (`ProcessInfo`, `FileManager`, `sysctlbyname`, `Date()`, `TimeZone.current` and the like: see `DemoCheck.macReads`).
 //
-// A test target may import its module under test and whatever that module may import.
+// A test target may import its module under test, whatever that module may import, and the modules
+// `ImportRules.testImports` lists for it.
 // Outside SightDemo, system modules other than the interface frameworks are not restricted here.
 // Prints one line per violation and exits with status 1 if there is any.
 
@@ -48,7 +49,14 @@ enum ImportRules {
         "SightCapture": ["SightCore", "SightNet"],
         "SightUI": ["SightCore"],
         "SightDemo": modelModules.union(["SightCore"]),
+        // What the app shows, worked out from the vitals: the menu bar meter's quantizer and presenter. Only the app
+        // imports it, and it imports no interface framework: SightUI's model types, not its views.
+        "SightPresentation": ["SightCore", "SightVitals", "SightExplain", "SightUI"],
     ]
+
+    /// Sight modules a test target may import beyond its own module's rule. SightPresentation's tests check the meter
+    /// against demo mode's sample hour; the library itself never links demo mode (a lead's ruling on M1-10).
+    static let testImports: [String: Set<String>] = ["SightPresentation": ["SightDemo"]]
 
     /// Interface frameworks. A module may import one only if `uiImports` lists it for that module.
     static let uiFrameworks: Set<String> = ["AppKit", "Charts", "Cocoa", "SwiftUI", "UIKit", "WebKit"]
@@ -214,7 +222,7 @@ enum ImportCheck {
                 message: "\(module) has no import rule; add it to architecture §3 and to this script"
             )]
         }
-        let sightAllowed = isTest ? rule.union([module]) : rule
+        let sightAllowed = isTest ? rule.union([module]).union(ImportRules.testImports[module] ?? []) : rule
         let executables = Set(manifest.targets.filter { $0.type == "executable" }.map(\.name))
         let dependencyAllowed = isTest ? sightAllowed.union(executables) : sightAllowed
         let uiAllowed = ImportRules.uiImports[module] ?? []
