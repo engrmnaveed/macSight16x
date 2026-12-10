@@ -8,7 +8,8 @@ import SightCore
 /// that services are still named, but every match is then treated as shared, which never widens what a scope reaches
 /// (destinations.md §6.5). The app says so in one diagnostics line.
 public enum DestinationSuffixCheck: Sendable, Hashable, PubliclyLoggable {
-    /// Every domain was checked: none is a public suffix, and no shared domain is a suffix of the ICANN section.
+    /// Every domain was checked: none is a public suffix or has one beneath it, and no shared domain is a suffix of
+    /// the ICANN section.
     case checked
     /// The public suffix list was refused or not read, so no domain could be checked.
     case notChecked(PublicSuffixRefusal)

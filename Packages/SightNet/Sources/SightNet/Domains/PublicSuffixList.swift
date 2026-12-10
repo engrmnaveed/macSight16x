@@ -68,6 +68,17 @@ public struct PublicSuffixList: Sendable {
         return .domain(domain)
     }
 
+    /// Whether the list in use has a public suffix beneath the name, under either section: a rule of the list is under
+    /// it, or a wildcard rule is on it or under it. Worked out for every name when the list is loaded, so this is one
+    /// lookup.
+    ///
+    /// A list that was refused or not read knows no rule, so it knows of no suffix beneath any name: a caller that must
+    /// not take that for "none" asks `refusal` first, as the knowledge base does (`DestinationSuffixCheck`).
+    func knowsPublicSuffix(beneath name: HostName) -> Bool {
+        guard case let .rules(index) = state else { return false }
+        return index.hasSuffixBeneath(name)
+    }
+
     /// The host's public suffix under the rules of `sections`, or `nil` if the list was refused.
     func publicSuffix(of host: HostName, in sections: PublicSuffixSections) -> HostName? {
         guard case let .rules(index) = state else { return nil }

@@ -187,6 +187,16 @@ enum DestinationDomainRefusalCases {
             .publicSuffix
         ),
         RefusalCase(
+            "a wildcard's base as a domain, with a suffix beneath it",
+            with(KnowledgeFile.service(domains: ["wild.example"])),
+            .publicSuffixBeneath
+        ),
+        RefusalCase(
+            "a name with a suffix beneath it as one of several domains",
+            with(KnowledgeFile.service(domains: ["code.example", "wild.example"])),
+            .publicSuffixBeneath
+        ),
+        RefusalCase(
             "an ICANN suffix as a shared domain",
             with(KnowledgeFile.service(sharedDomains: ["co.example"])),
             .sharedICANNSuffix

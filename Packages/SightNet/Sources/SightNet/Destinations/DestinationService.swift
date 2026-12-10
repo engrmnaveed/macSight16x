@@ -25,8 +25,8 @@ public struct DestinationService: Sendable, Hashable {
     /// One line saying what the service is: the file's `description`. It describes the service, never an actor.
     public let summary: ObservedString
 
-    /// The domains the service runs on. Each covers itself and every name under it. None is a public suffix, and
-    /// none is under another of the same service.
+    /// The domains the service runs on. Each covers itself and every name under it. None is a public suffix or has
+    /// one beneath it, and none is under another of the same service.
     public let domains: [HostName]
 
     /// Names under which many customers' content is served, such as one company's ending for its customers' pages. A
