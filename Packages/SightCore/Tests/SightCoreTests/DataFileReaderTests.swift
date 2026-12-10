@@ -267,7 +267,7 @@ struct DataFileReaderTests {
         "--1", "NaN", "Infinity", "'a'", "{'a':1}", "{a:1}", "{\"a\" 1}", "{\"a\":}", "[1 2]", "{} {}", "{}x",
         "[1]]", "tru", "nul", "falsey", "\"a", "\"\\x\"", "\"\\u12\"", "\"\\u12G4\"", "\"\\uD800\"", "\"\\uDC00\"",
         "\"\\uD800\\u0041\"", "\"\\uD800x\"", "\"tab\there\"", "\"line\nfeed\"", "// comment\n1", "/* c */ 1",
-        "\u{FEFF}{}", "[1]\u{0}", "\u{A0}1", "\u{0B}1",
+        "\u{FEFF}{}", "[1]\u{0}", "\u{A0}1", "\u{0B}1", "\u{0C}1", "[1,\u{0C}2]", "trux", "nulL", "fals3", "[tRue]",
     ])
     func `anything but strict JSON is refused`(_ text: String) {
         #expect(readDataFile(text, roomyLimits).refusal == .notJSON, "\(Array(text.utf8))")
