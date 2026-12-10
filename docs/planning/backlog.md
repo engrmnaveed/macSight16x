@@ -1,6 +1,6 @@
 # 16x Sight — backlog
 
-Work in order within a milestone. M0 to M4 are written as tickets. M5 and M6 are outlined and get the same treatment when the milestone before them is under way. As of 10 December 2026, M1 and M2 are well under way, and M3 and M4 have started with work that needs nothing from Apple; each ticket carries its own state, and `../HANDOFF.md` §3 has the summary.
+Work in order within a milestone. M0 to M4 are written as tickets. M5 and M6 are outlined and get the same treatment when the milestone before them is under way. As of 10 December 2026, M1 and M2 are well under way, and M3 and M4 have started with work that needs nothing from Apple; each ticket carries its own state, and `../../HANDOFF.md` §3 has the summary.
 
 Each ticket: what to build, **Refs** (requirements, artboards, docs), and **Done when** (checks that must pass). "Test Mac" means the dedicated machine or VM, never the development machine.
 
