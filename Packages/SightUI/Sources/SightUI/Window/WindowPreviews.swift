@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
 import SwiftUI
 
 // Previews are for debug builds: previews and tests. A release build has none.

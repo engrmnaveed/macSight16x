@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Observation
+import SightCore
 
 /// What the main window holds while the app runs: the section shown, one depth per section, System's range and
 /// System's route (docs/engineering/views.md §7).

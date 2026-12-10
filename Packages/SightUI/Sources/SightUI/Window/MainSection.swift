@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// A section of the main window, in the order the frames' sidebar lists them (screen-spec B).
 ///
 /// Every section is here, built or not, so each later ticket flips one `isBuilt`. Only built sections are offered:

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
 import SwiftUI
 
 /// The main window's toolbar items in the frames' order (B16, B17): the back button on a detail page and the title at
