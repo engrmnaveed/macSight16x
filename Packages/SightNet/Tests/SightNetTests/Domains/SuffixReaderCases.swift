@@ -51,11 +51,12 @@ enum SuffixReaderCases {
         DomainCase("Punycode under a label", "a.xn--p1ai", .punycodeInList),
         DomainCase("Punycode in capitals", "XN--P1AI", .upperCase),
         DomainCase("a 64-byte ASCII label", String(repeating: "a", count: 64) + ".example", .labelTooLong),
-        DomainCase(
-            "a Unicode label over 63 bytes once encoded",
-            String(repeating: "\u{0436}", count: 60),
-            .labelTooLong
-        ),
+        // 57 of these letters encode to 63 bytes with xn--, the most a label may have; 58 encode to 64.
+        DomainCase("a Unicode label of 64 bytes once encoded", String(repeating: "\u{0436}", count: 58), .labelTooLong),
+        DomainCase("a Unicode label far over 63 bytes", String(repeating: "\u{10FFFF}", count: 200), .labelTooLong),
+        DomainCase("an ASCII capital in a Unicode label", "A\u{0436}.example", .upperCase),
+        DomainCase("an underscore in a Unicode label", "a_\u{0436}.example", .byteNotAllowed),
+        DomainCase("a wildcard joined to a Unicode label", "*\u{0436}.example", .badWildcard),
         DomainCase("254 bytes", "a" + longest, .ruleTooLong),
         DomainCase("a wildcard rule of 254 bytes", "*.a" + longestWildcard.dropFirst(2), .ruleTooLong),
         DomainCase("an exception of 254 bytes", "!a" + longest, .ruleTooLong),

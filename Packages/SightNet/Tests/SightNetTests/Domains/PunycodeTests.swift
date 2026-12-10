@@ -163,6 +163,13 @@ struct PunycodeTests {
         #expect(Punycode.encode([], maximumBytes: 63) == [])
     }
 
+    @Test func `basic code points and their delimiter count against the limit too`() {
+        #expect(Punycode.encode([0x61, 0x62], maximumBytes: 3) == Array("ab-".utf8))
+        #expect(Punycode.encode([0x61, 0x62], maximumBytes: 2) == nil)
+        let basic = [UInt32](repeating: 0x61, count: 59)
+        #expect(Punycode.encode(basic, maximumBytes: 59) == nil)
+    }
+
     @Test func `letters it writes are lower case, and digits stand for 26 to 35`() throws {
         // (B) has digits; every letter it writes for a non-basic code point is lower case.
         let encoded = try #require(Punycode.encode(Self.samples[1].input, maximumBytes: 63))
