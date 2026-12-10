@@ -35,7 +35,8 @@ public struct SessionTellApart: Sendable, Hashable, Comparable {
     }
 
     /// What decides the order, most important first: the project, the start, the host, and then everything that makes
-    /// up the root, so that two different sessions are never in no order.
+    /// up the root, so that two different sessions are never in no order. The agent's key is ordered by its bytes, as a
+    /// session root compares it: text order would put two keys that only read alike in no order.
     private var order: [OrderPart] {
         let parentName: String? = if case let .named(name) = project?.parent {
             name
@@ -53,7 +54,7 @@ public struct SessionTellApart: Sendable, Hashable, Comparable {
             .flag(host.displayName == nil),
             .text(host.displayName?.lowercased() ?? ""),
             .number(Int64(root.process.pid)),
-            .text(root.agent.rawValue),
+            .bytes(Array(root.agent.rawValue.utf8)),
             .text(root.rule.rawValue),
         ]
     }
@@ -64,12 +65,14 @@ public struct SessionTellApart: Sendable, Hashable, Comparable {
 private enum OrderPart: Comparable {
     case flag(Bool)
     case text(String)
+    case bytes([UInt8])
     case number(Int64)
 
     static func < (lhs: OrderPart, rhs: OrderPart) -> Bool {
         switch (lhs, rhs) {
         case let (.flag(first), .flag(second)): !first && second
         case let (.text(first), .text(second)): first < second
+        case let (.bytes(first), .bytes(second)): first.lexicographicallyPrecedes(second)
         case let (.number(first), .number(second)): first < second
         default: false
         }

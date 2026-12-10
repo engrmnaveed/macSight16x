@@ -155,6 +155,31 @@ struct ConcurrentSessionsTests {
         #expect(ordered == [["a-agent", "codeSignature"], ["a-agent", "executablePath"], ["b-agent", "codeSignature"]])
     }
 
+    @Test(arguments: [
+        // An accent written as one character, and as a letter and a combining mark: the second comes first, since
+        // its bytes do (0x65 before 0xC3).
+        ("cafe\u{301}-agent", "caf\u{E9}-agent"),
+        // The letter K, and the Kelvin sign.
+        ("K-agent", "\u{212A}-agent"),
+        // The letter A with a ring, and the Angstrom sign.
+        ("\u{C5}-agent", "\u{212B}-agent"),
+    ])
+    func `agent keys that read the same but differ in bytes are put in one order, by their bytes`(
+        first: String,
+        second: String
+    ) {
+        // Swift's == on text calls these equal, and its < puts neither before the other.
+        #expect(first == second)
+        let sooner = session(pid: 100, start: 1_795_000_000_000_000, agent: first)
+        let later = session(pid: 100, start: 1_795_000_000_000_000, agent: second)
+
+        #expect(sooner != later)
+        #expect(sooner < later)
+        #expect(!(later < sooner))
+        #expect([sooner, later].sorted() == [sooner, later])
+        #expect([later, sooner].sorted() == [sooner, later])
+    }
+
     @Test func `every order the sessions arrive in gives the one order`() {
         let sessions = [
             session(pid: 400, project: nil),
