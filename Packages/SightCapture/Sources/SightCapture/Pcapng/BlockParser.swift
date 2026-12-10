@@ -189,7 +189,7 @@ enum BlockParser {
         _ value: inout BlockCursor,
         length: (UInt8) -> Int?
     ) throws(PcapngReadError) -> (kind: UInt8, bytes: [UInt8]) {
-        guard value.remaining >= 1 else { throw .badOptionLength }
+        // The value's cursor refuses an empty value as a bad option length.
         let kind = try value.uint8()
         let bytes = Array(value.rest)
         if let expected = length(kind), bytes.count != expected {
