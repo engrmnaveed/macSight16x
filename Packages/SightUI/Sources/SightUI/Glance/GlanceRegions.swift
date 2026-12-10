@@ -89,18 +89,26 @@ public struct NetworkVisibilityCard: View {
 }
 
 /// The bottom of Glance (A3 §5): "Pause agents" on the left when agents can be paused (M3), "Open 16x Sight" on the
-/// right.
+/// right once there is a window to open (M1-13). A control without its callback is not shown.
 public struct GlanceFooter: View {
     private let onPauseAgents: (@MainActor () -> Void)?
-    private let onOpenApp: @MainActor () -> Void
+    private let onOpenApp: (@MainActor () -> Void)?
 
     /// Makes a footer. Without `onPauseAgents` it has only "Open 16x Sight", as in first run (A5).
     public init(
         onPauseAgents: (@MainActor () -> Void)? = nil,
-        onOpenApp: @escaping @MainActor () -> Void
+        onOpenApp: (@MainActor () -> Void)? = nil
     ) {
         self.onPauseAgents = onPauseAgents
         self.onOpenApp = onOpenApp
+    }
+
+    /// Whether a footer with these callbacks has a control to show. One with none is left out, line and all.
+    public static func hasControl(
+        onPauseAgents: (@MainActor () -> Void)?,
+        onOpenApp: (@MainActor () -> Void)?
+    ) -> Bool {
+        onPauseAgents != nil || onOpenApp != nil
     }
 
     public var body: some View {
@@ -111,9 +119,11 @@ public struct GlanceFooter: View {
                     .frameProbe("footer.pauseAgents")
             }
             Spacer(minLength: 0)
-            Button(GlanceText.openApp, action: onOpenApp)
-                .buttonStyle(.sightPlain)
-                .frameProbe("footer.openApp")
+            if let onOpenApp {
+                Button(GlanceText.openApp, action: onOpenApp)
+                    .buttonStyle(.sightPlain)
+                    .frameProbe("footer.openApp")
+            }
         }
         .padding(.horizontal, SightSpacing.space2)
         .frame(height: GlanceLayout.footerHeight)
