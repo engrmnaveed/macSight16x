@@ -33,7 +33,8 @@ struct NameSourceCostTests {
         for input in Self.dnsCases() {
             let reading = readDNS(input.bytes)
             let took = Self.mean(input.rounds) { readDNS(input.bytes) }
-            lines.append("DNS \(input.name): \(input.bytes.count) bytes, \(took) a reading; \(Self.outcome(reading))")
+            let result = Self.dnsOutcome(reading)
+            lines.append("DNS \(input.name): \(input.bytes.count) bytes, \(took) a reading; \(result)")
         }
         print(lines.joined(separator: "\n"))
     }
@@ -52,13 +53,23 @@ struct NameSourceCostTests {
         String("\(reading)".prefix(40))
     }
 
+    /// What a DNS reading came to, so that a measured input is seen to have been read to its end: an input that stops
+    /// early would look cheap.
+    static func dnsOutcome(_ reading: DNSAnswerReading) -> String {
+        guard let answer = reading.answer else { return outcome(reading) }
+        return "answer: \(answer.aliasLinks) links, \(answer.addresses.count) addresses, "
+            + "\(answer.recordsExamined) records examined, \(answer.recordsSkipped) skipped, "
+            + "limits \(answer.limitsReached.map { "\($0)" }.sorted())"
+    }
+
     static func dnsCases() -> [Case] {
         let typical = NameSourceCorpus.dns.first { $0.name == "links" }?.layout.bytes ?? []
         return [
             Case(name: "typical: two links, an A and an AAAA", bytes: typical, rounds: 200_000),
-            Case(name: "long names compared in full", bytes: longNamesCompared(), rounds: 200),
-            Case(name: "compressed long names compared in full", bytes: compressedNamesCompared(), rounds: 200),
-            Case(name: "owners through 127 pointers each", bytes: pointerChains(), rounds: 200),
+            Case(name: "long names compared in full", bytes: longNamesCompared(), rounds: 2000),
+            Case(name: "compressed long names compared in full", bytes: compressedNamesCompared(), rounds: 2000),
+            Case(name: "owners through 127 pointers each", bytes: pointerChains(), rounds: 2000),
+            Case(name: "last link repeated, names through 127 pointers", bytes: repeatedLink(), rounds: 2000),
         ]
     }
 
@@ -69,41 +80,88 @@ struct NameSourceCostTests {
             + String(UnicodeScalar(UInt8(ascii: "0") + UInt8(last / 26))) + ".example"
     }
 
-    /// Sixteen links of long names, then A records whose owners all point to one more long name outside the chain:
-    /// 256 records, each owner read in full and compared in full with every name in the chain.
+    /// The most links the limit allows, of long names, then A records whose owners all point to one more long name
+    /// outside the chain: as many records as the limit allows, each owner read in full and compared in full with
+    /// every name in the chain.
     static func compressedNamesCompared() -> [UInt8] {
+        let links = NameSourceLimits.dnsAliasLinks
         var message = DNSMessageBuilder(
             asking: longName(0),
-            (0 ..< 16).map { DNSMessageBuilder.Record.alias(longName($0), to: longName($0 + 1)) }
+            (0 ..< links).map { DNSMessageBuilder.Record.alias(longName($0), to: longName($0 + 1)) }
         )
         message.answers.append(DNSMessageBuilder.Record(
             owner: .pointer(12),
             type: 16,
             data: DNSMessageBuilder.labels(longName(99)) + [0]
         ))
-        let outside = message.layout().data[16]
-        message.answers += (0 ..< 239).map { _ in .address(.pointer(outside), .ipv4(192, 0, 2, 1)) }
+        let outside = message.layout().data[links]
+        let room = NameSourceLimits.dnsRecordsExamined - links - 1
+        message.answers += (0 ..< room).map { _ in .address(.pointer(outside), .ipv4(192, 0, 2, 1)) }
         return message.bytes
     }
 
-    /// The asked name and sixteen links of long names, and A records whose owners differ from every name in the
-    /// chain only in their last byte, so each comparison reads the whole name. As many records as fit.
+    /// The asked name and the most links the limit allows, of long names, and A records whose owners differ from
+    /// every name in the chain only in their last byte, so each comparison reads the whole name. As many records as
+    /// the limit allows.
     static func longNamesCompared() -> [UInt8] {
         let name = longName
-        var records = (0 ..< 16).map { DNSMessageBuilder.Record.alias(name($0), to: name($0 + 1)) }
+        let links = NameSourceLimits.dnsAliasLinks
+        var records = (0 ..< links).map { DNSMessageBuilder.Record.alias(name($0), to: name($0 + 1)) }
         var message = DNSMessageBuilder(asking: name(0), records)
-        var index = 17
+        var index = links + 1
         while message.bytes.count + 270 <= NameSourceLimits.dnsMessageBytes,
               records.count < NameSourceLimits.dnsRecordsExamined
         {
-            records.append(.address(name(index % 200 + 17), .ipv4(192, 0, 2, UInt8(index % 256))))
+            records.append(.address(name(index % 200 + links + 1), .ipv4(192, 0, 2, UInt8(index % 256))))
             message.answers = records
             index += 1
         }
         return message.bytes
     }
 
-    /// 256 records, the A records' owners each reaching a 124-label asked name of 255 bytes through 126 pointers.
+    /// A name of 127 labels of one letter each, 255 bytes on the wire: the longest a name can be. The names differ
+    /// only in their last label, so comparing two of them reads both to the end.
+    static func deepName(_ index: Int) -> String {
+        let last = String(UnicodeScalar(UInt8(ascii: "a") + UInt8(index)))
+        return ([String](repeating: "a", count: 126) + [last]).joined(separator: ".")
+    }
+
+    /// The worst input a review found: the longest chain the limit allows, of the longest names, then repeats of the
+    /// last link up to the limit on records. Each repeat's owner and target are reached through 127 pointers, so
+    /// each is read in full, and compared in full with the names of the chain.
+    static func repeatedLink() -> [UInt8] {
+        let links = NameSourceLimits.dnsAliasLinks
+        let repeats = NameSourceLimits.dnsRecordsExamined - links - 2
+        let hops = 126
+        var message = DNSMessageBuilder(
+            asking: deepName(0),
+            (0 ..< links).map { DNSMessageBuilder.Record.alias(deepName($0), to: deepName($0 + 1)) }
+        )
+        // Two records Sight skips, each holding a chain of 126 pointers. Each pointer leads to the one before it, and
+        // the first to the name the chain is for, so a name that points to the last takes 127 jumps in all.
+        for _ in 0 ..< 2 {
+            let blank = [UInt8](repeating: 0, count: 2 * hops)
+            message.answers.append(DNSMessageBuilder.Record(owner: .pointer(12), type: 16, data: blank))
+        }
+        let layout = message.layout()
+        var last: [Int] = []
+        for (index, end) in [layout.owners[links - 1], layout.data[links - 1]].enumerated() {
+            let start = layout.data[links + index]
+            var chain = DNSMessageBuilder.pointer(end)
+            for hop in 1 ..< hops {
+                chain += DNSMessageBuilder.pointer(start + 2 * (hop - 1))
+            }
+            message.answers[links + index].data = chain
+            last.append(start + 2 * (hops - 1))
+        }
+        for _ in 0 ..< repeats {
+            message.answers.append(.alias(.pointer(last[0]), to: .pointer(last[1])))
+        }
+        return message.bytes
+    }
+
+    /// As many records as the limit allows, the A records' owners each reaching a 124-label asked name of 255 bytes
+    /// through 126 pointers.
     static func pointerChains() -> [UInt8] {
         let longest = [String](repeating: "a", count: 123).joined(separator: ".") + ".example"
         var message = DNSMessageBuilder(asking: longest, [
@@ -116,7 +174,9 @@ struct NameSourceCostTests {
         }
         message.answers[0].data = chain
         let last = start + 2 * 125
-        message.answers += (0 ..< 255).map { _ in .address(.pointer(last), .ipv4(192, 0, 2, 1)) }
+        message.answers += (0 ..< NameSourceLimits.dnsRecordsExamined - 1).map { _ in
+            .address(.pointer(last), .ipv4(192, 0, 2, 1))
+        }
         return message.bytes
     }
 
