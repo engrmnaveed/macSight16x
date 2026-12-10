@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+
+/// The sampling provider's signing reader on this Mac: who signed the program one process runs, checked against the
+/// fixed requirement `anchor apple generic` (`AppleAnchorCheck`), with the path it was read for (architecture §16.9).
+///
+/// The path is the one the process reader reports for the same program, read the same way, before and after the
+/// signature (`SigningRead`). Each read costs about a millisecond or more, so the provider makes it through a
+/// `SigningQueue`, never on the pass's own actor.
+public struct LiveSigningReader: SigningReader {
+    let read: SigningRead<LiveProcessCalls, LiveSignatureCalls>
+
+    /// Makes a reader.
+    public init() {
+        read = SigningRead(
+            process: ProcessRead(calls: LiveProcessCalls(), personUserID: LiveProcessReader.currentUserID),
+            signatures: LiveSignatureCalls()
+        )
+    }
+
+    public func readSigning(of process: ProcessKey) -> Result<SignatureReading, ReadFailure> {
+        read.reading(of: process)
+    }
+}
+
+/// The signature call on this Mac, in the words of the seam.
+struct LiveSignatureCalls: SignatureCalls {
+    func signature(of pid: Int32) -> Result<SignatureFacts, ReadFailure> {
+        switch AppleAnchorCheck.check(pid: pid) {
+        case let .success(signature):
+            .success(SignatureFacts(
+                identifier: signature.identifier,
+                teamIdentifier: signature.teamIdentifier,
+                isPlatformBinary: signature.isPlatformBinary,
+                isAdHoc: signature.isAdHoc,
+                validity: Self.validity(signature.validity)
+            ))
+        case .failure(.noSuchProcess): .failure(.gone)
+        case .failure(.notPermitted): .failure(.refused)
+        case .failure(.notChecked): .failure(.notSupported)
+        }
+    }
+
+    static func validity(_ validity: AppleAnchorCheck.Validity) -> SignatureValidity {
+        switch validity {
+        case .anchoredToApple: .anchoredToApple
+        case .validWithoutAppleAnchor: .validWithoutAppleAnchor
+        case .invalid: .invalid
+        }
+    }
+}

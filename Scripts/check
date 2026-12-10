@@ -8,12 +8,13 @@
 #   3. import rules     swift Scripts/check-imports.swift
 #   4. logging rules    swift Scripts/check-logging.swift
 #   5. SQL rules        swift Scripts/check-sql.swift
-#   6. data file digests swift Scripts/check-digests.swift
-#   7. design tokens    Scripts/gen-tokens --check
-#   8. generate         xcodegen generate
-#   9. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
-#  10. package tests    swift test in every folder under Packages/
-#  11. probe tool       swift build and swift test in Scripts/probe, with no warnings
+#   6. signing rule     swift Scripts/check-signing.swift
+#   7. data file digests swift Scripts/check-digests.swift
+#   8. design tokens    Scripts/gen-tokens --check
+#   9. generate         xcodegen generate
+#  10. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
+#  11. package tests    swift test in every folder under Packages/
+#  12. probe tool       swift build and swift test in Scripts/probe, with no warnings
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -86,6 +87,9 @@ swift Scripts/check-logging.swift || fail "logging rules"
 
 step "SQL rules"
 swift Scripts/check-sql.swift || fail "SQL rules"
+
+step "Signing rule"
+swift Scripts/check-signing.swift || fail "signing rule: a code requirement is made only in AppleAnchorCheck.swift, from the fixed text"
 
 step "Data file digests"
 swift Scripts/check-digests.swift || fail "data file digests: a bundled file and its digest in CompiledDigests.swift differ (see above)"
