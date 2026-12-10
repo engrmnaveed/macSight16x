@@ -44,7 +44,20 @@ extension HistorySeries {
         for gap in gaps[index...] where last.map({ gap.from > $0 }) ?? true {
             steps.append(.missing(DateInterval(start: gap.from, end: max(gap.from, min(gap.to, now)))))
         }
+        if let silence = silenceStep(of: tail, unit: unit, now: now) {
+            steps.append(silence)
+        }
         return (steps, gaps)
+    }
+
+    /// A break from the newest reading to now for a source that simply stopped (ruling E4), with an unknown point
+    /// halfway, as between two readings, so nothing is held across it. Only after a known reading: one that gave
+    /// nothing has opened a break already.
+    static func silenceStep(of tail: HistoryTail, unit: VitalUnit, now: Date) -> HistoryStep? {
+        guard let silence = tail.silence(at: now), let last = tail.series.current(at: now),
+              HistoryStep.reading(last, unit: unit).kind == .known
+        else { return nil }
+        return .unknown(.notReported, at: silence.start.addingTimeInterval(silence.duration / 2), span: silence)
     }
 
     /// The sampler's tail in buckets from a bucket boundary to now, then what keeps the newest bucket from being held
@@ -72,6 +85,9 @@ extension HistorySeries {
             {
                 steps.append(.known(value, at: current.time, span: reading.span))
             }
+        }
+        if let silence = silenceStep(of: tail, unit: unit, now: now) {
+            steps.append(silence)
         }
         guard let open else { return (steps, []) }
         steps.append(.missing(DateInterval(start: open.from, end: max(open.from, min(open.to, now)))))

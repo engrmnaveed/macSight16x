@@ -56,6 +56,16 @@ public struct HistoryTail: Sendable, Hashable {
         }
     }
 
+    /// The stretch from the newest reading to now, when the source has not been read for twice its slowest interval or
+    /// more and no gap has started since (ruling E4): the rule two readings are judged by (C2), applied to the stretch
+    /// that ends at now. Nothing was read there, and nothing says why.
+    func silence(at now: Date) -> DateInterval? {
+        guard let last = series.current(at: now), now.timeIntervalSince(last.time) >= 2 * quietInterval,
+              !series.gaps.contains(where: { $0.from > last.time && $0.from <= now })
+        else { return nil }
+        return DateInterval(start: last.time, end: now)
+    }
+
     /// Whether the tail's record reaches back to a time: it begins no later than `startTolerance` after it.
     func reaches(_ start: Date, at now: Date) -> Bool {
         coverageStart(at: now).map { $0 <= start.addingTimeInterval(startTolerance) } ?? false
