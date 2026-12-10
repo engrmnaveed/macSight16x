@@ -181,7 +181,7 @@ There is no fuzzing toolchain, and none is added (`security-privacy.md` §5 item
 
 | | DNS answers | ClientHellos |
 |---|---|---|
-| Default count | 80,000 | 16,000 |
+| Default count | 60,000 | 12,000 |
 | Time in a debug build, every test running | about 2 s | about 2 s |
 | Changed inputs past the framing | 66% | 47% |
 | Changed inputs at the deepest level | 13% | 34% |
