@@ -7,12 +7,14 @@ import SightCore
 /// A pure value: the provider tells it the time on its continuous clock, measured from its start, and it never reads
 /// a clock. Looks fall on a grid of slots, whole multiples of the interval from the start: every five seconds, or
 /// every second while either seam is watched. A change of attention takes effect from the next look, never in the
-/// middle of one, and so does the interval: the next look is the first slot of the new interval after the last
-/// look's slot and not before the change, so from five seconds to one it comes within a second. A change never erases
-/// lateness: one that comes after the slot that was due before it, and that slot's tolerance, have passed notes then
-/// why that slot was lost, and the next look reports it. The scheduler never
-/// looks several times to catch up: a look that overran, or a wakeup that came late, moves the next look to the
-/// grid's next slot, and the look that follows says why the span before it was lost (`GapRules`).
+/// middle of one, and so does the interval. A change that comes before the slot then due moves it: the next look is
+/// the first slot of the new interval after the last look's slot and not before the change, so from five seconds to
+/// one it comes within a second. A change that comes at or after the slot then due leaves that slot, and its
+/// interval, as they were: the look is due at once, and is late or not as any look is. A look is late only if it
+/// began more than its slot's tolerance after the slot, and more than the slot's interval plus that tolerance after
+/// the look before it began (`GapRules.lateness`). The scheduler never looks several times to catch up: a look that
+/// overran, or a wakeup that came late, moves the next look to the grid's next slot, and the look that follows says
+/// why the span before it was lost.
 public struct LookScheduler: Sendable, Equatable {
     /// The interval while nobody is watching.
     public static let backgroundInterval: Duration = .seconds(5)
@@ -39,14 +41,17 @@ public struct LookScheduler: Sendable, Equatable {
 
     /// The slot of the last look begun.
     private var lastSlot: Duration?
+    /// When the last look began, or when the provider was turned on after it: what the next look's lateness is
+    /// measured from.
+    private var lastBegan: Duration?
     /// When the last look ended.
     private var lastEnded: Duration?
     private var isLooking = false
     /// The time of a change the next look must not come before: a change of attention, or turning on again.
     private var notBefore: Duration?
+    /// The slot that stays due because attention changed at or after it.
+    private var keptSlot: Slot?
     private var wasSwitchedOff = false
-    /// Why a slot was lost before a change of attention moved the schedule: reported by the next look.
-    private var lostBeforeChange: SpanCauses = []
 
     /// Makes a scheduler for a provider that has just started: its first look is due at once.
     public init() {}
@@ -61,19 +66,16 @@ public struct LookScheduler: Sendable, Equatable {
         Self.interval(for: attentionInForce)
     }
 
-    /// Notes what the connection seam asks for now. It takes effect from the next look; a slot already lost stays
-    /// lost.
+    /// Notes what the connection seam asks for now. It takes effect from the next look; a slot already due stays due.
     public mutating func setConnectionAttention(_ attention: Attention, at now: Duration) {
-        noteLateness(at: now)
+        noteChange(at: now)
         connectionAttention = attention
-        notBefore = now
     }
 
-    /// Notes what the process seam asks for now. It takes effect from the next look; a slot already lost stays lost.
+    /// Notes what the process seam asks for now. It takes effect from the next look; a slot already due stays due.
     public mutating func setProcessAttention(_ attention: Attention, at now: Duration) {
-        noteLateness(at: now)
+        noteChange(at: now)
         processAttention = attention
-        notBefore = now
     }
 
     /// When the next look should begin, or `nil` while a look is under way or the provider is turned off.
@@ -82,34 +84,39 @@ public struct LookScheduler: Sendable, Equatable {
     /// slot's tolerance, otherwise the first slot after the end.
     public func nextDue() -> Duration? {
         guard !isSwitchedOff, !isLooking else { return nil }
-        let slot = scheduledSlot
-        guard let lastEnded, lastEnded > slot else { return slot }
-        let interval = Self.interval(for: requestedAttention)
-        if lastEnded <= slot + GapRules.wakeTolerance(for: interval) {
+        let slot = dueSlot
+        guard let lastEnded, lastEnded > slot.time else { return slot.time }
+        if lastEnded <= slot.time + GapRules.wakeTolerance(for: slot.interval) {
             return lastEnded
         }
-        return Self.slot(of: interval, atOrAfter: lastEnded)
+        return Self.slot(of: Self.interval(for: requestedAttention), atOrAfter: lastEnded)
     }
 
     /// Begins a look at `now`: the attention asked for is put in force, and the look learns what went wrong since the
     /// look before it (a late wakeup, an overrun, being turned off). A look begun while the provider is turned off
     /// turns it on.
     public mutating func beginLook(at now: Duration) -> LookStart {
-        let slot = scheduledSlot
+        let slot = dueSlot
         attentionInForce = requestedAttention
         notBefore = nil
+        keptSlot = nil
         let interval = intervalInForce
-        let tolerance = GapRules.wakeTolerance(for: interval)
         var causes: SpanCauses = []
         if lastSlot != nil {
-            causes = GapRules.lateness(slot: slot, began: now, previousEnded: lastEnded, tolerance: tolerance)
+            causes = GapRules.lateness(
+                slot: slot.time,
+                interval: slot.interval,
+                began: now,
+                previousBegan: lastBegan,
+                previousEnded: lastEnded
+            )
         }
-        causes.formUnion(lostBeforeChange)
-        lostBeforeChange = []
         if wasSwitchedOff || isSwitchedOff {
             causes.insert(.switchedOff)
         }
-        lastSlot = now <= slot + tolerance ? slot : max(slot, Self.slot(of: interval, atOrBefore: now))
+        let onTime = now <= slot.time + GapRules.wakeTolerance(for: slot.interval)
+        lastSlot = onTime ? slot.time : max(slot.time, Self.slot(of: interval, atOrBefore: now))
+        lastBegan = now
         isLooking = true
         isSwitchedOff = false
         wasSwitchedOff = false
@@ -128,40 +135,48 @@ public struct LookScheduler: Sendable, Equatable {
         wasSwitchedOff = true
     }
 
-    /// Notes that the person turned the provider on again at `now`: the next look is the first slot from then.
+    /// Notes that the person turned the provider on again at `now`: the next look is the first slot from then, and
+    /// is late or not as measured from then.
     public mutating func switchOn(at now: Duration) {
         isSwitchedOff = false
         notBefore = now
+        keptSlot = nil
+        lastBegan = now
     }
 }
 
 private extension LookScheduler {
-    /// Before a change of attention moves the schedule, notes whether the slot due until then was already lost: its
-    /// tolerance has passed with no look. Lost because a look was still running, or because the provider did not get
-    /// to run. Nothing is noted before the first look or while the provider is turned off.
-    mutating func noteLateness(at now: Duration) {
-        guard lastSlot != nil, !isSwitchedOff, !wasSwitchedOff else { return }
-        let slot = scheduledSlot
-        let tolerance = GapRules.wakeTolerance(for: Self.interval(for: requestedAttention))
-        guard now > slot + tolerance else { return }
-        if isLooking {
-            lostBeforeChange.insert(.overran)
+    /// One slot on the grid of one interval.
+    struct Slot: Equatable {
+        var time: Duration
+        var interval: Duration
+    }
+
+    /// Before a change of attention takes effect: a change at or after the slot then due leaves that slot due, with
+    /// its interval; one before it moves the next slot to the first of the new interval not before the change.
+    mutating func noteChange(at now: Duration) {
+        guard keptSlot == nil else { return }
+        let due = dueSlot
+        if !isSwitchedOff, now >= due.time {
+            keptSlot = due
         } else {
-            lostBeforeChange.formUnion(
-                GapRules.lateness(slot: slot, began: now, previousEnded: lastEnded, tolerance: tolerance)
-            )
+            notBefore = now
         }
     }
 
-    /// The slot the next look belongs to: the first slot of the interval asked for after the last look's slot, and
-    /// not before a change still to take effect. The first look's slot is the start.
-    var scheduledSlot: Duration {
+    /// The slot the next look belongs to, on the grid of the interval it was due under: the slot a change of attention
+    /// left due, or else the first slot of the interval asked for after the last look's slot, and not before a change
+    /// still to take effect. The first look's slot is the start.
+    var dueSlot: Slot {
+        if let keptSlot {
+            return keptSlot
+        }
         let interval = Self.interval(for: requestedAttention)
         var slot = lastSlot.map { Self.slot(of: interval, after: $0) } ?? .zero
         if let notBefore, slot < notBefore {
             slot = Self.slot(of: interval, atOrAfter: notBefore)
         }
-        return slot
+        return Slot(time: slot, interval: interval)
     }
 
     /// The first whole multiple of `interval` strictly after `time`.

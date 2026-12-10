@@ -26,9 +26,40 @@ extension SampledWorld {
                 changeAttention(at: change, place: "while the look is awaited")
                 began = max(change, scheduler.nextDue()?.milliseconds ?? change)
             }
-            began += Int64(random.below(150))
+            began += timerDelay()
         }
         return began
+    }
+
+    /// How late the timer fires: a little, or now and then by up to one and a half intervals.
+    mutating func timerDelay() -> Int64 {
+        guard random.chance(timerDelays) else { return Int64(random.below(150)) }
+        let interval = connectionAttention.isWatched || processAttention.isWatched ? 1000 : 5000
+        cases.insert("the timer fired late")
+        return Int64(random.below(interval * 3 / 2))
+    }
+
+    /// Both directions of the gap rule, for a look after the one before (not the first, not after being turned off):
+    /// no gap over a span no longer than the slot's interval and its tolerance, and no look without one that began
+    /// more than that after the later of the look before and the change of attention that set its slot.
+    mutating func checkSpan(_ start: LookStart, _ judgement: PlainSchedule.Judgement, began: Int64) {
+        guard let reference = judgement.reference, !start.causes.contains(.switchedOff) else { return }
+        let place = "seed \(seed), look \(looks)"
+        let tolerance = judgement.interval / 4
+        let bound = judgement.interval + tolerance
+        let isLate = !start.causes.isDisjoint(with: [.overran, .wokeLate])
+        if isLate, began - reference <= bound {
+            mismatches.append("\(place): a gap over a span no longer than the interval and its tolerance")
+        }
+        if !isLate, began - max(reference, judgement.movedAt ?? reference) > bound {
+            mismatches.append("\(place): a span longer than the interval and its tolerance, with no gap")
+        }
+        if !isLate, began > judgement.slot + tolerance {
+            cases.insert("late for its slot, not for the look before")
+        }
+        if !isLate, began - reference > bound {
+            cases.insert("on time after a speed-up, longer than its interval after the look before")
+        }
     }
 
     /// The causes a plain reason stands for.

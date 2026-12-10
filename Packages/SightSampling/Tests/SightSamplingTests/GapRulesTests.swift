@@ -40,39 +40,51 @@ struct GapRulesTests {
         }
     }
 
-    /// A slot at 10 s with a tolerance of 1.25 s: when the look began, when the look before ended, and why it is late.
+    /// A slot at 10 s on a five-second grid, so a tolerance of 1.25 s: when the look before began and ended, when this
+    /// look began, and why it is late.
     struct LatenessCase: Sendable {
-        var began: Double
+        var previousBegan: Double?
         var ended: Double?
+        var began: Double
         var causes: SpanCauses
 
-        init(_ began: Double, _ ended: Double?, _ causes: SpanCauses) {
-            self.began = began
+        init(_ previousBegan: Double?, _ ended: Double?, _ began: Double, _ causes: SpanCauses) {
+            self.previousBegan = previousBegan
             self.ended = ended
+            self.began = began
             self.causes = causes
         }
     }
 
     static let lateness: [LatenessCase] = [
-        LatenessCase(10, 6, []),
-        LatenessCase(9.5, 6, []),
-        LatenessCase(11.25, 6, []),
-        LatenessCase(11.26, 6, .wokeLate),
-        LatenessCase(63, 6, .wokeLate),
-        LatenessCase(15, 11.4, .overran),
-        LatenessCase(15, 11.25, .wokeLate),
-        LatenessCase(11, 10.9, []),
+        LatenessCase(5, 6, 10, []),
+        LatenessCase(5, 6, 9.5, []),
+        LatenessCase(5, 6, 11.25, []),
+        LatenessCase(5, 6, 11.26, .wokeLate),
+        LatenessCase(5, 6, 63, .wokeLate),
+        LatenessCase(5, 11.4, 15, .overran),
+        LatenessCase(5, 11.25, 15, .wokeLate),
+        LatenessCase(5, 10.9, 11, []),
+        // Late for its slot, but within an interval and tolerance of the look before: nothing went unobserved for
+        // longer than the stream promises.
+        LatenessCase(6.2, 6.3, 11.4, []),
+        LatenessCase(6.2, 6.3, 12.45, []),
+        LatenessCase(6.2, 6.3, 12.46, .wokeLate),
+        LatenessCase(6.2, 12.0, 12.9, .overran),
         // A provider's first look has nothing before it to miss.
-        LatenessCase(63, nil, []),
+        LatenessCase(nil, nil, 63, []),
     ]
 
     @Test(arguments: lateness)
-    func `a look later than its slot's tolerance is late, for the reason the look before it gives`(row: LatenessCase) {
+    func `a look is late only if later than its slot's tolerance and than an interval after the look before`(
+        row: LatenessCase
+    ) {
         let found = GapRules.lateness(
             slot: .seconds(10),
+            interval: .seconds(5),
             began: .milliseconds(Int64(row.began * 1000)),
-            previousEnded: row.ended.map { .milliseconds(Int64($0 * 1000)) },
-            tolerance: .milliseconds(1250)
+            previousBegan: row.previousBegan.map { .milliseconds(Int64($0 * 1000)) },
+            previousEnded: row.ended.map { .milliseconds(Int64($0 * 1000)) }
         )
         #expect(found == row.causes)
     }
