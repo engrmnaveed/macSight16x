@@ -85,6 +85,11 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
         recentExits.count + heldExits.count
     }
 
+    /// The keys of the exited records it holds, the exit that came first first.
+    public var exitedKeys: [ProcessKey] {
+        (heldExits + recentExits).sorted().map(\.key)
+    }
+
     /// How many of them are of processes still running.
     public var runningCount: Int {
         records.count - exitedCount

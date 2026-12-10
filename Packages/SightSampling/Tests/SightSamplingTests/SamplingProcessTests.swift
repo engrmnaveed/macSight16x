@@ -249,4 +249,36 @@ struct SamplingProcessTests {
         #expect(run.state.runningProcesses.isEmpty)
         #expect(run.violations.isEmpty)
     }
+
+    @Test func `an exit is not let go in a look that cannot tell whether the process is still there`() {
+        // Found in 3,000 generated worlds: the gone reading, a long sleep, then a list cut at its cap that leaves the
+        // process out in the look where its exit would expire; the next look reads it alive.
+        var run = Run()
+        let tool = Fixture.facts(Self.tool)
+        let shell = Fixture.facts(Self.shell)
+        run.look(0, Fixture.findings([shell, tool]))
+        let gone = LookFindings(
+            processes: .success(ProcessList(
+                processes: [
+                    ProcessReading(pid: 100, facts: .success(shell)),
+                    ProcessReading(pid: 101, facts: .failure(.gone)),
+                ],
+                isComplete: true
+            )),
+            signing: [:],
+            sockets: [Self.shell: .complete([])]
+        )
+        #expect(run.look(5, gone).processEvents.map(\.summary) == ["exited 101"])
+        let capped = LookFindings(processes: Fixture.list([shell], complete: false), signing: [:], sockets: [:])
+        run.look(300, capped, causes: .wokeLate)
+        #expect(run.state.table.process(Self.tool)?.exit != nil)
+        let alive = run.look(305, Fixture.findings([shell, tool]))
+        #expect(!alive.processEvents.contains { $0.summary == "appeared 101" })
+        #expect(alive.counts?.processesReadAfterExit == 1)
+        // A complete list without it shows it gone for good, and its exit goes.
+        run.look(310, Fixture.findings([shell]))
+        run.look(400, Fixture.findings([shell]))
+        #expect(run.state.table.process(Self.tool) == nil)
+        #expect(run.violations.isEmpty)
+    }
 }
