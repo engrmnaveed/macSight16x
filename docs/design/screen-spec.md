@@ -378,6 +378,8 @@ A panel per metric: CPU, Memory, Network, Disk, Battery, Sensors, GPU, in three 
 
 Per-core bars split into performance and efficiency groups (they update once a second and ease over about 200 ms), a history chart with user and system stacked (dash as the second cue) and its peak named, load averages, uptime, chip, and a top-users table at 4× (actor, processes, CPU, energy impact) that expands to processes at 16× (process, PID, threads). An agent expands to the tools it ran.
 
+**What the build follows for B16 and B17** (`../decisions.md` #57, #58). The range control also offers 30 d, as PRD VIT-8 asks. System at 1× shows the panels only; 4× adds the table of top users, whose rows open to their processes. The energy column reads "Power", in watts: "energy impact" is Activity Monitor's undocumented score.
+
 ### B18 — Permission detail (L/D)
 
 One app and everything it has been given, answering three questions: what it was given, what it did with it, where it talks. Header: back to Access; app icon, name, kind, and "Set a scope". Summary sentence: "Zoom can use your microphone, camera and screen. This week it used the microphone for 3 h 10 min and talked to 9 services."

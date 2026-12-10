@@ -32,6 +32,7 @@ State these in the product's help and never imply otherwise.
 
 - Send data to a destination already in its scope (a repository it may push to, a paste to a permitted service). Scopes narrow where data can go. They do not judge the data.
 - Hide a destination's name with encrypted DNS, Encrypted Client Hello or a bare address. We show "name hidden" and score it, but cannot name it.
+- Reach another tenant of a shared address under a name in its scope, where the name was looked up and nothing on the wire contradicts it. A looked-up name bound to an address (M2-08, `../decisions.md` #61) names the address, not the service reached, and what travels inside the encrypted stream, such as a Host header that differs from the server name, is not seen.
 - Act through another program that has its own access: a browser, a cloud CLI with cached login, a connected tool running on the provider's side.
 - Do damage that needs no network at all: delete files, alter code. We are not a sandbox.
 - Race the scanner for process lineage before M5. Network attribution is not affected, since that happens at flow start.
@@ -46,6 +47,8 @@ State these in the product's help and never imply otherwise.
 | Process records (path, name, signature, parent, project folder) | App database | 30 days | Arguments are not stored; a redacted command summary is |
 | Vitals history | App database | 1 year, hourly after the first month | |
 | Scopes, rules, review decisions | App database and a JSON export | Until deleted | |
+| Decision table (M3) | Filter's data directory, sent by the app | Until replaced | Also holds which destinations each agent has already reached and its usual upload, so the filter keeps no history of its own (`../decisions.md` #50). It stays on the Mac |
+| Recent DNS answers (M2-08) | Memory only | At most a day | Only the system resolver's answers to its own queries. Never written, listed or sent; used only to name a connection that is made (`../decisions.md` #61, #62) |
 | Access ledger entries | App database | Until the item disappears | Type, name and location only. Never values |
 | Permission events and observed uses | App database | 1 year | Which app, which permission, when and for how long. Never what was captured |
 | Packet captures | Files under the app's data folder | 7 days | Created only on request, scoped to a process set, capped in time and size |

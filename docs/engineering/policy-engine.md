@@ -33,10 +33,10 @@ First match wins, with one exception: a match that is only a floor. How one entr
 1. **Paused.** The actor, or all agents, are paused → Stop (reason: "paused by you").
 2. **Explicit rules.** A rule the person wrote for this actor and destination → its verdict. Rules are applied by subject first: a session, then an agent in a project, then an actor, then everyone. Then by destination: a host or an address, then a domain or a block of addresses, then a category, a service or the agent's model provider, then anywhere. Then the stricter verdict first. The order the person lists them in is kept for display only, so it never changes an answer.
 3. **Time-boxed grants.** A grant for this session, or until a time such as one hour from now → Pass while it is live, from its issue up to its expiry. Every grant ends 24 hours after its issue at the latest, one until a time as well as one for a session: a grant is temporary, and a permission that lasts longer is a rule or a scope entry. "Allow once" is not a grant: it is the hold's answer for the flows joined to that hold. "Always" is a May reach entry.
-4. **Mode Watch.** Everything else → Pass. Signals are still computed and stored, so the learning summary can show what Guard would have done.
+4. **Mode Watch.** Everything else → Pass. Signals are still computed and stored, so the learning summary can show what Guard would have done. A pause (step 1) and the person's own Stop rules (step 2) come first, so they take effect in Watch; Watch never holds (`../decisions.md` #51).
 5. **Scope.** If the actor has a scope and the destination is in its "never" list → Stop. In its "always ask" list → Hold. In its "may reach" list → Pass. The lists are checked in that order, strictest first, so adding a May reach entry can never make a verdict stricter.
 6. **Outside scope, or no scope:**
-   - Mode **Lockdown** → Stop.
+   - Mode **Lockdown** → Stop, for agents, bots and any actor the person has given a scope. Other apps and macOS pass, as step 7 says for Guard (`../decisions.md` #51); otherwise Lockdown would stop the browser and software updates.
    - Mode **Guard** → score the signals (§4) and map the score to Pass, Note or Hold. For an agent with a scope, the scope's "when something new comes up" setting can raise the floor to Hold or Stop.
 7. **Person-driven apps and system actors** in Guard have no scope by default: Pass, with first-seen destinations recorded but not queued. The person is already driving those apps, so reviewing each new site a browser visits would only add noise.
 
@@ -125,7 +125,7 @@ The settings refuse a Note threshold above the Hold threshold, a hold timeout or
 Rules of the scoring:
 
 - A signal that cannot be evaluated contributes nothing. Never guess.
-- Scores are never shown as a number at 1× or 4×. People see the sentences. The number and weights appear at 16×.
+- Scores are never shown as a number, at any depth: people see the sentences, and each signal's strength as a word (`../decisions.md` #6 b, #50). Strong is a signal of 4 points or more, Medium 2 or 3, Light 1. The number and weights stay internal, for tests and replay.
 - The upload signal is evaluated during the flow, not at its start (§5).
 - No model, no cloud lookup, no reputation service in 1.0. Every input is local.
 
@@ -170,6 +170,9 @@ What the app sends to the filter. Compact, versioned, self-contained.
 - Grants: time-boxed, with expiry.
 - Destination classes: domain suffix → category bits needed for scoring (the subset of the knowledge base the filter needs).
 - Paused actor keys.
+- What each actor has already reached (`known`) and each actor's usual upload (`usualUpload`), for the signals that need history. The filter keeps no history and does no I/O at flow start, so the app compiles them into the table, which stays on the Mac (`../decisions.md` #50).
+
+Planned (#50): the table is at most 4 MiB, and its format version 1 is fixed when the compiler (M3-01 b) merges, and a later change is a new version.
 
 The evaluator is a pure function `(table, flowKey, signals) → (verdict, reasonCode, ruleID)`. It lives in `SightPolicy`, has no I/O, and is the single most heavily tested function in the product.
 
@@ -178,11 +181,11 @@ The evaluator is a pure function `(table, flowKey, signals) → (verdict, reason
 - Notes are grouped by actor and by destination, so "Claude Code reached 2 new services" is one card.
 - Batch actions: Add to scope (for the actor and project), Allow for this session, Stop these (adds to Never).
 - Every action has Undo until the queue view is left.
-- Items expire from the queue after seven days into history, without being decided, so the queue cannot grow without bound.
+- Items expire from the queue into history seven days after they were first seen, without being decided, and at most 1,000 wait, so the queue cannot grow without bound (`../decisions.md` #50).
 
 ## 10. Tests
 
 - **Table tests** for the evaluator: every row of §2 and every preset, including precedence ties.
 - **Replay tests:** recorded flow logs from real agent sessions run through the evaluator, asserting the count of Holds and Notes stays inside the targets. These are the regression suite for threshold changes.
-- **Property tests:** the same input always yields the same verdict; adding an allow entry never turns a Pass into a Stop; Watch never yields Hold or Stop.
+- **Property tests:** the same input always yields the same verdict; adding an allow entry never turns a Pass into a Stop; Watch never holds, and stops only for a pause or a Stop rule (`../decisions.md` #51).
 - **Integration** (test Mac): hold then allow, hold then timeout, pause during an upload, filter restart with holds pending.

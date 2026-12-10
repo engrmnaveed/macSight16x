@@ -78,7 +78,7 @@ Extensions/NetworkFilter/      NEFilterDataProvider system extension
 Extensions/EndpointSecurity/   (M5)
 Helper/                        Root daemon (M4)
 Packages/                      Swift packages listed above
-Resources/Registry/            agents.json, destinations.json (bundled, signed)
+Resources/Registry/            agents.json, destinations.json (bundled, signed); public_suffix_list.dat (bundled only)
 Scripts/                       gen-tokens, probe, traffic-lab, release
 Tests/Integration/             Tests that need a real filter (run on the test Mac)
 docs/                          This pack
@@ -146,7 +146,7 @@ Each source of vitals is a `MetricSource` with `capabilities()` and `sample(cont
 | Per-process CPU, memory, disk I/O, energy | `libproc` resource usage | The person's own processes, until the helper (M4); every list states its scope and how many processes could not be read (`../decisions.md` #33, [vitals/processes.md](vitals/processes.md)). Summed per session and actor (VIT-10) |
 | Disk space and I/O | The kernel's mount table and volume resource values; IOKit block storage statistics | Two sources, `disk.space` and `disk.io`. Volumes that are not local are listed but never asked anything. Health (S.M.A.R.T.) answers through IOKit's NVMe plug-in without root, but waits on a decision ([vitals/disk.md](vitals/disk.md)) |
 | Network throughput | Interface counters from the interface MIB `sysctl` (`ifmib(4)`). The route `sysctl`'s are wrapped at 32 bits and rounded down to 1 KiB for a process without a private entitlement (`../decisions.md` #29). **Verify** on each macOS release | Per-actor data comes from flows once the filter is on. Nothing documented gives network bytes per process (spike S7 §4.2). Notes in [vitals/network.md](vitals/network.md) |
-| Battery and power | IOKit power sources, documented keys only | Two sources, `battery` and `power` (`../decisions.md` #31). The battery's registry entry would add cycle count and power draw; it waits on a decision ([vitals/battery.md](vitals/battery.md)) |
+| Battery and power | IOKit power sources, documented keys only | Two sources, `battery` and `power` (`../decisions.md` #31). The battery's registry entry adds cycle count, power draw, voltage and maximum capacity, allowed by `../decisions.md` #42 and #59 and read from M1-07 on ([vitals/battery.md](vitals/battery.md)) |
 | Temperatures, fans, power rails | SMC and HID sensor services | Undocumented. Isolated in one file per source, behind capability checks. **Verify** per chip generation in spike S2 |
 | GPU | IOKit accelerator statistics | **Verify** |
 | Wi-Fi name | CoreWLAN | Needs Location permission. Ask only if the person turns the Wi-Fi name on |
@@ -414,6 +414,7 @@ Either way: captures are scoped to a process set, time- and size-capped, written
 - App updates: Sparkle 2 with EdDSA-signed appcast.
 - `agents.json` and `destinations.json`: bundled, and optionally refreshed from a 16xBrains host. A refreshed file is signed with a key whose public half is compiled into the app; the bundled copy is checked against a digest compiled into the app. An update that fails verification is ignored and the bundled copy stays.
 - Both checks can be turned off and both appear in the app's own activity.
+- The public suffix list (M2-09) is bundled only: never refreshed and never signed. Its digest is compiled into the app, and a newer list arrives with a newer release ([destinations.md](destinations.md) §1.4).
 
 ### 11.1 Signed data files as built (M2-05)
 
