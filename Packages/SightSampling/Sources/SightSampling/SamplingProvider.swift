@@ -41,6 +41,9 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     private var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
     private var nextSubscriber: UInt64 = 0
     private var wake: Task<Void, Never>?
+    /// Which timer is the one set now: each timer carries the number it was set with, and one that fires after another
+    /// was set in its place does nothing.
+    private var wakeNumber: UInt64 = 0
     private var hasStarted = false
     private var isOn = false
 
@@ -129,8 +132,7 @@ public extension SamplingProvider {
         guard isOn else { return }
         isOn = false
         core.switchOff()
-        wake?.cancel()
-        wake = nil
+        disarm()
     }
 }
 
@@ -144,25 +146,41 @@ private extension SamplingProvider {
 
     /// Sets the timer for the next look due, in place of any set before; none when no look is due.
     func arm() {
-        wake?.cancel()
-        wake = nil
+        disarm()
         guard isOn, let due = core.nextDue() else { return }
         let deadline = core.time.origin + max(.zero, due)
+        let number = wakeNumber
         wake = Task { [weak self, clock] in
             do {
                 try await clock.sleep(until: deadline, tolerance: Self.timerLeeway)
             } catch {
                 return
             }
-            await self?.look()
+            await self?.fired(number)
         }
+    }
+
+    /// Cancels the timer set now, if any. A timer that has already fired and waits to look finds another number set,
+    /// and does nothing.
+    func disarm() {
+        wake?.cancel()
+        wake = nil
+        wakeNumber &+= 1
+    }
+
+    /// The timer set with `number` fired. If another was set in its place meanwhile, that one is the timer and this
+    /// does nothing: it neither looks nor lets go of the one set now, which would leave that one running, unseen, to
+    /// wake the provider once more. Otherwise it is no longer the timer, and the look begins.
+    func fired(_ number: UInt64) async {
+        guard number == wakeNumber else { return }
+        // This task is no longer the timer: setting the timer again during the look must not cancel it.
+        wake = nil
+        await look()
     }
 
     /// One look: begin it at the time just read, read off the actor, run the pass, drive the signing queue, end it,
     /// give subscribers their events, and set the timer again.
     func look() async {
-        // This task is no longer the timer: setting the timer again during the look must not cancel it.
-        wake = nil
         guard isOn, let plan = core.beginLook(at: elapsed()) else {
             arm()
             return
