@@ -23,8 +23,9 @@ public struct ProcessCapabilities: Sendable, Codable, Equatable {
     ///
     /// Over the limit, a record waits. While a stream holds `ProviderStream.openRecordLimit` open records, a record
     /// that would be new is not reported. It is reported later, as `appeared`, if it is still open when one that was
-    /// reported has ended: at the next look for a provider that looks at intervals, at once for one with exact times;
-    /// oldest first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
+    /// reported has ended: for a provider that looks at intervals, at the look after the one that reports the end,
+    /// since a look admits only into the room left after the look before it; at once for one with exact times; oldest
+    /// first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
     /// ended while it waited is never reported, open or ended. The count over the limit is how many are open and not
     /// reported at the latest look (now, for a provider with exact times): a present figure, not a running total.
     public var processesOverLimit: Observed<UInt32>

@@ -22,9 +22,10 @@
 ///
 /// **The opening.** A stream starts with `appeared` for every connection the provider holds open, each with the
 /// `firstSeen` it was first given. The opening carries one moment as `lastSeen`: for a provider that looks at
-/// intervals, its first look's time; for one with exact times, the moment the subscription began. The one exception
-/// is a connection of a process the provider can no longer read, which keeps its last sighting and so comes first. A
-/// subscriber that joins late gets no earlier history.
+/// intervals, the time of its latest completed look, whose opening is sent at once and not held for the next look;
+/// for one with exact times, the moment the subscription began. The one exception is a connection the latest look did
+/// not read (its process could not be read, or was read only up to a cap), which keeps its last sighting and so comes
+/// first. A subscriber that joins late gets no earlier history.
 ///
 /// **One life per identifier.** A connection is reported `appeared`, then `updated` each time a fact other than
 /// `lastSeen` changes and never only to say it is still open, then `ended` once, with its final record. Nothing is
@@ -32,15 +33,20 @@
 /// `firstSeen` ≤ `lastSeen` ≤ its end; `lastSeen` never moves back; and `firstSeen`, `firstSeenIsStart`, `source`,
 /// `process`, `transport` and `direction` stay as first reported: a connection's direction is fixed at first sight. A
 /// connection of a process the provider can no longer read stays open, its facts ageing, until the look that finds it
-/// or its process gone ends it, not exactly.
+/// or its process gone ends it, not exactly. A process counts as refused when any read of its sockets at a look was
+/// refused or is not supported, even if others were read: the look then uses nothing of it, reporting none of its new
+/// connections and ending none of its open ones, since what it could not read may be a connection still open or the
+/// listener that tells a connection's direction. A process read only up to a cap is kept the same way but not counted
+/// as refused; the span after that look is a gap.
 ///
 /// **Honest records.** Every record names this provider and passes `ProviderCapabilities.contradictions(in:)`.
 ///
 /// **A limit on what is open.** A stream holds at most `ProviderStream.openRecordLimit` open connections.
 /// Over the limit, a record waits. While a stream holds `ProviderStream.openRecordLimit` open records, a record
 /// that would be new is not reported. It is reported later, as `appeared`, if it is still open when one that was
-/// reported has ended: at the next look for a provider that looks at intervals, at once for one with exact times;
-/// oldest first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
+/// reported has ended: for a provider that looks at intervals, at the look after the one that reports the end, since a
+/// look admits only into the room left after the look before it; at once for one with exact times; oldest first by
+/// first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
 /// ended while it waited is never reported, open or ended. The count over the limit is how many are open and not
 /// reported at the latest look (now, for a provider with exact times): a present figure, not a running total.
 /// For connections that count is `ProviderCapabilities.connectionsOverLimit`.
@@ -49,7 +55,8 @@
 /// `subscriberFellBehind` says the provider itself lost the span, as when a look overran or the filter's journal
 /// overflowed: the stream simply continues, and what was open before it stays open. For a provider that looks at
 /// intervals, such a gap runs from the time of the last look that completed to the time of the look that follows the
-/// lost span. No gap starts before the end of the gap before it.
+/// lost span. A look that hit a cap but sent its events counts as completed: the gap starts at the time of the last
+/// look whose events were sent, capped or not. No gap starts before the end of the gap before it.
 ///
 /// **Falling behind.** A subscriber holds at most `ProviderStream.bufferLimit` events it has not read. "Delivered"
 /// means returned to the subscriber from the stream (a provider holds the buffer itself, as a stream made with

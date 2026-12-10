@@ -30,9 +30,9 @@ import SightCore
 ///
 /// **The opening.** A stream starts with `appeared` for every process the provider holds as running, each with the
 /// `firstSeen` it was first given. In an opening, as in a look and in a resync, a process is never listed before an
-/// ancestor that is also listed; for a provider that looks at intervals the opening is its first look and carries
-/// that look's one time. For one with exact times it carries the moment the subscription began. A subscriber that
-/// joins late gets no earlier history.
+/// ancestor that is also listed; for a provider that looks at intervals the opening is its latest completed look, sent
+/// at once and not held for the next look, and carries that look's one time. For one with exact times it carries the
+/// moment the subscription began. A subscriber that joins late gets no earlier history.
 ///
 /// **One life per key.** A process is reported `appeared`, then `changed` each time a fact other than `lastSeen`
 /// changes and never only to say it is still running, then `exited` once, with its final record. Nothing is reported
@@ -46,8 +46,9 @@ import SightCore
 /// **A limit on what is running.** A stream holds at most `ProviderStream.openRecordLimit` running processes.
 /// Over the limit, a record waits. While a stream holds `ProviderStream.openRecordLimit` open records, a record
 /// that would be new is not reported. It is reported later, as `appeared`, if it is still open when one that was
-/// reported has ended: at the next look for a provider that looks at intervals, at once for one with exact times;
-/// oldest first by first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
+/// reported has ended: for a provider that looks at intervals, at the look after the one that reports the end, since a
+/// look admits only into the room left after the look before it; at once for one with exact times; oldest first by
+/// first sighting; stamped with the moment it is admitted, which is its `lastSeen`. A record that
 /// ended while it waited is never reported, open or ended. The count over the limit is how many are open and not
 /// reported at the latest look (now, for a provider with exact times): a present figure, not a running total.
 /// For processes that count is `ProcessCapabilities.processesOverLimit`.
@@ -55,8 +56,9 @@ import SightCore
 /// **Gaps.** A gap is sent once observing has resumed, so its end is exact. A gap with any reason but
 /// `subscriberFellBehind` says the provider itself lost the span, as when a look overran: the stream simply
 /// continues, and what was running before it is still running. For a provider that looks at intervals, such a gap
-/// runs from the time of the last look that completed to the time of the look that follows the lost span. No gap
-/// starts before the end of the gap before it.
+/// runs from the time of the last look that completed to the time of the look that follows the lost span. A look that
+/// hit a cap but sent its events counts as completed: the gap starts at the time of the last look whose events were
+/// sent, capped or not. No gap starts before the end of the gap before it.
 ///
 /// **Falling behind.** A subscriber holds at most `ProviderStream.bufferLimit` events it has not read. "Delivered"
 /// means returned to the subscriber from the stream (a provider holds the buffer itself, as a stream made with
