@@ -24,13 +24,18 @@ struct MainWindowToolbar: ToolbarContent {
             WindowTitle(state.title, subtitle: subtitle)
         }
         .sharedBackgroundVisibility(.hidden)
+        // On macOS a primary action sits at the toolbar's leading edge, against the title. The frames put the
+        // controls at the trailing edge, apart from each other: a flexible spacer takes them there, and a fixed
+        // one keeps the range control and the dial apart.
+        ToolbarSpacer(.flexible)
         if state.section.hasSystemRange {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .automatic) {
                 SystemRangeControl(range: $state.systemRange)
             }
             .sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.fixed)
         }
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItem(placement: .automatic) {
             DepthDial(depth: depth)
         }
         .sharedBackgroundVisibility(.hidden)
