@@ -317,12 +317,13 @@ struct TLSClientHelloBodyTests {
 
     @Test func `the ECH extension is an outer one that its fields fill`() {
         let inner = Extension.echType(1, rest: [])
+        let innerWithFields = Extension.echType(1, rest: [0, 1, 0, 1, 9, 0, 0, 0, 1, 0xEE])
         let unknown = Extension.echType(2, rest: [0, 1, 0, 1, 9, 0, 0, 0, 1, 0xEE])
         let emptyPayload = Extension.echOuter(enc: [1, 2], payload: [])
         let bare = Extension.other(Hello.echType, [])
         let cut = Extension.echType(0, rest: [0, 1, 0, 1, 9, 0, 0, 0, 2, 0xEE])
         let extra = Extension.echType(0, rest: [0, 1, 0, 1, 9, 0, 0, 0, 1, 0xEE, 0xEE])
-        for item in [inner, unknown, emptyPayload, bare, cut, extra] {
+        for item in [inner, innerWithFields, unknown, emptyPayload, bare, cut, extra] {
             #expect(readHello(hello(adding: item).bytes) == .malformed(.encryptedClientHello), "\(item)")
         }
         let emptyEnc = Extension.echOuter(enc: [], payload: [1])
