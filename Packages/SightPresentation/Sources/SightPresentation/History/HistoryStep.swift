@@ -91,6 +91,57 @@ struct HistoryStep: Equatable {
     func isBefore(_ window: DateInterval) -> Bool {
         span.end < window.start || (span.duration > 0 && span.end <= window.start)
     }
+
+    /// The same step with its point drawn at another time.
+    private func drawn(at time: Date) -> HistoryStep {
+        HistoryStep(
+            kind: kind,
+            span: span,
+            recordStart: recordStart,
+            point: point.map { VitalPoint(time: time, reading: $0.reading) }
+        )
+    }
+}
+
+extension HistoryStep {
+    /// Draws each known point where the chart's words agree with it (ruling E3 of the review's second check). A step
+    /// that begins the record or ends a break is drawn no earlier than where its record begins, so no point sits
+    /// before "since" or inside the break it ends: a bucket of the sampler's first read after its midpoint is drawn at
+    /// its first known reading. A step followed by a stretch in which nothing was read that begins inside it is drawn
+    /// no later than where that stretch begins, so no point sits inside the break that follows it: the store's bucket
+    /// that the sampler's newest reading falls in, when that reading gave nothing or the source stopped. Only a
+    /// bucket's point moves, and only within its bucket.
+    static func place(_ steps: inout [HistoryStep]) {
+        var begun = false
+        var inBreak = false
+        for index in steps.indices {
+            switch steps[index].kind {
+            case .known:
+                if !begun || inBreak, let time = steps[index].point?.time, time < steps[index].recordStart {
+                    steps[index] = steps[index].drawn(at: steps[index].recordStart)
+                }
+                begun = true
+                inBreak = false
+            case .unknown:
+                inBreak = begun
+            case .quiet:
+                begun = true
+            }
+        }
+        var limit = Date.distantFuture
+        for index in steps.indices.reversed() {
+            switch steps[index].kind {
+            case .unknown:
+                limit = min(limit, steps[index].span.start)
+            case .known:
+                if let time = steps[index].point?.time, time > limit {
+                    steps[index] = steps[index].drawn(at: max(limit, steps[index].recordStart))
+                }
+            case .quiet:
+                continue
+            }
+        }
+    }
 }
 
 extension HistoryStep {

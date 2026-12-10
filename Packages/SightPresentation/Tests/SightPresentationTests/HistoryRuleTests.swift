@@ -61,7 +61,8 @@ struct HistoryRuleTests {
         #expect(Fix.breaks(history).first == [-120, -1])
     }
 
-    /// M21: a quarter hour with no known minute is unknown when any minute is, even if others had no read due.
+    /// M21: a quarter hour with no known minute is unknown when any minute is, even if others had no read due. The
+    /// first quarter hour, read from 9:55, is drawn at that reading, not before it (ruling E3).
     @Test func `a quarter hour with an unknown minute and no known one is unknown`() {
         let tail = Fix.tail(
             [Fix.point(-300, 0.5), Fix.unknownPoint(10), Fix.unknownPoint(200), Fix.point(960, 0.5)],
@@ -69,7 +70,7 @@ struct HistoryRuleTests {
             slowest: 300
         )
         let history = Fix.history(.last7Days, now: 1000, stored: .unavailable, tail: tail)
-        #expect(Fix.points(history) == [Point(-450, 0.5), Point(450, nil), Point(960, 0.5)])
+        #expect(Fix.points(history) == [Point(-300, 0.5), Point(450, nil), Point(960, 0.5)])
         #expect(Fix.breaks(history) == [[0, 960]])
     }
 
