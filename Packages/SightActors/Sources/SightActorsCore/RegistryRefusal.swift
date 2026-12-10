@@ -62,7 +62,9 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case badKey
     /// Two entries have the same key.
     case repeatedKey
-    /// Two entries have the same name, byte for byte, so that a person cannot tell them apart where it is shown.
+    /// Two entries have the same name, compared under canonical equivalence (an accent written as one character or
+    /// as a letter and a combining mark, the Kelvin sign or the letter K), so that a person could not tell them
+    /// apart where they are shown.
     case repeatedName
     /// A name or vendor is empty, too long, has space at either end or a combining mark at the start, or has a
     /// character that may be drawn as nothing or as something else: a control, format, default-ignorable,
