@@ -34,6 +34,7 @@ State these in the product's help and never imply otherwise.
 - Hide a destination's name with encrypted DNS, Encrypted Client Hello or a bare address. We show "name hidden" and score it, but cannot name it.
 - Reach another tenant of a shared address under a name in its scope, where the name was looked up and nothing on the wire contradicts it. A looked-up name bound to an address (M2-08, `../decisions.md` #61) names the address, not the service reached, and what travels inside the encrypted stream, such as a Host header that differs from the server name, is not seen.
 - Act through another program that has its own access: a browser, a cloud CLI with cached login, a connected tool running on the provider's side.
+- Run an Electron app's own signed program as Node and be taken for that app, so a scope the person gives such an app is a scope for whatever its program is made to run.
 - Do damage that needs no network at all: delete files, alter code. We are not a sandbox.
 - Race the scanner for process lineage before M5. Network attribution is not affected, since that happens at flow start.
 - Use a granted permission in a way the system gives no signal for. Control of the computer through Accessibility and scripting of other apps through Automation are grant-only: Sight can show that the permission exists, not what was done with it.

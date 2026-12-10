@@ -191,9 +191,9 @@ An answer of the resolver, over a table of 600 processes, is compared below like
 
 Since M2-05 the fixture recognizer also asks the matcher about every record it sees (it compares its own answer with the matcher's answer for the registry file that states the same agents), so the harness's row of that name already includes the matcher and is the last row here, not a baseline. The matcher costs about 35 ns a record against 17 ns for the fixture recognizer without the cross-check. A 7-link answer puts 10 records to the recognizer (the chain up to `launchd`), so the matcher adds about 0.1 to 0.3 µs to an answer. The 7-link answer is about twice the 1.1 µs of §2 because it is another harness, one that walks 10 records through the terminal's chain to `launchd`: with no recognizer at all it takes the same 2.0 µs. It is not a regression. These figures move by a few tenths between runs. Reading the largest valid file, 213 KB, took about 6 ms, of which the structural pass took 1.9 ms; 256 KiB of `[` was refused in 6 µs, and a 10 MB file in under a microsecond. Moving the structural pass to `SightCore` (M2-09) left these costs unchanged within measurement: in an independent review's 31 rounds of the same test, before and after the move in turn, the medians were 5.96 and 5.99 ms for the largest valid file and 1.815 and 1.813 ms for the structural pass alone. The pass keeps the string limit in a local while it reads a string: read from the limits value at every byte instead, 1,200 strings of 200 bytes took about 960 µs against about 610 µs.
 
-Candidate list for launch, to confirm each is current and to fingerprint: Claude Code, the Claude desktop app, Codex CLI, the Codex and ChatGPT desktop apps, Cursor, Windsurf, VS Code with Copilot agent mode, Gemini CLI, Aider, OpenCode, Cline, Goose, pi, OpenClaw, and the local model runtimes Ollama and LM Studio (kind `app`, flagged as model hosts).
+Candidate list for launch, to confirm each is current and to fingerprint: Claude Code, the Claude desktop app, Codex CLI, the ChatGPT desktop app (M2-03 found it to be the Codex desktop app too: one program, signed as Codex), Cursor, Windsurf, VS Code with Copilot agent mode, Gemini CLI, Aider, OpenCode, Cline, Goose, pi, OpenClaw, and the local model runtimes Ollama and LM Studio (kind `app`, flagged as model hosts).
 
-**The first entries** (M2-03, sequence 2). Read with the probe on 10 December 2026, on macOS 27.2.1, from one installation of each product. Each rule is a signature rule, and each program it names had a valid signature anchored to Apple, with a team, and was not a platform program, ad hoc, or a shell or an interpreter.
+**The first entries** (M2-03, sequence 2). Read with the probe on 10 December 2026, on macOS 27.2.1, from one installation of each product. Each rule is a signature rule, and each program it names had a valid signature anchored to Apple, with a team, and was neither a platform program nor ad hoc. None was a shell or an interpreter as far as the probe can tell, and that rests only on its check of the program's file name against its list.
 
 | Entry | Kind | Starts sessions | Default scope | Verified with |
 |---|---|---|---|---|
@@ -207,12 +207,20 @@ Candidate list for launch, to confirm each is current and to fingerprint: Claude
 
 - A desktop app that ships an agent is an `app` beside the agent's own entry. An editor is an `app`, and its agent is an entry only once a signed program of its own is shown to tell the agent apart (§2, IDE agents); until then the agent's traffic is the editor's. A local model runtime is an `app`.
 - Schema 1 requires `defaultScope` on every entry, so an `app` entry carries the narrowest preset, `model-only`. The field is not applied to an entry of kind `app`: an app has no scope unless the person gives it one (policy-engine §2), and the preset in the file is only where that would start.
+- An Electron app's main program can be started as plain Node: Electron documents the `ELECTRON_RUN_AS_NODE` switch, which works unless the app has turned off its `runAsNode` fuse, and that fuse is on by default. So a matched signature of an Electron app says whose program is running, not that the app's own code is. This is one reason an app entry starts no session and is given no scope by the file.
 - `codex` is a bare name, and `com.electron.ollama` is the form Electron gives an app by default: each is an identity only together with its team.
 - Not entries: a helper that only starts an agent from its app, the apps' and editors' own helpers, Electron's shared helper identifier, the interpreters vendors ship (such as a signed `node`), and programs whose role a probe has not yet shown.
 - Left to do:
   - The Copilot runtime that Visual Studio Code ships. Its signature is read, its role is not. A probe run with `--ancestors` during an agent task must show what starts it, what it starts and how long it lives; if it lives as long as the editor, a session for it would hold a person's own work too.
   - Model hosts. No entry lists any, since the probe reads none. An agent's model hosts come from observation on real installs (M2-17), and are settled before Guard applies a scope to that agent.
   - Not verified, so not in the file: a second version of each, the same agents installed on their own for a terminal, and Gemini CLI, LM Studio, Windsurf, Aider, OpenCode, Cline, Goose, pi and OpenClaw.
+  - **Verify** on the next probe runs:
+    - the state of the `runAsNode` fuse in each Electron app's main program;
+    - whether Claude Code's program has a switch that makes it run as its own runtime;
+    - with `--ancestors`, what starts each `codex` and `claude` process the apps start, what each starts and how long each lives (a session may last as long as its app);
+    - the roles of `codex-code-mode-host`, `node_repl`, `bare-modifier-monitor` and the computer-use service;
+    - whether a Codex app installed on its own carries the ChatGPT app's pair (it would be shown as "ChatGPT");
+    - each app's helpers and display name.
 
 ### Verify
 
