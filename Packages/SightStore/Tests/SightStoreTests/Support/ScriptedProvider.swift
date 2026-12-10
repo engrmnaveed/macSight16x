@@ -82,7 +82,16 @@ actor ScriptedProvider: VitalsProvider {
 
     func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
         let cutoff = now.addingTimeInterval(-3600)
-        return (recordedGaps[source] ?? []).filter { $0.to >= date && $0.to > cutoff && $0.from <= now }
+        return (recordedGaps[source] ?? [])
+            .filter { (ignoresSince || $0.to >= date) && $0.to > cutoff && $0.from <= now }
+    }
+
+    /// Whether `gaps(of:since:)` also hands back gaps that end before the time asked, as the sampler never does, so
+    /// that a test can reach the store's own guard against them.
+    private var ignoresSince = false
+
+    func handBackGapsBeforeSince() {
+        ignoresSince = true
     }
 
     /// Has no facts: it stands in for the sampler's readings only.
