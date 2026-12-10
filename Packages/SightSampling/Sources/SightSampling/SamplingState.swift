@@ -117,6 +117,9 @@ public struct SamplingState: Sendable, Equatable {
         for event in processEvents {
             released += table.apply(event)
         }
+        // A process waiting over the limit is not in the table, but its chain of parents must stay whole until it is
+        // reported, so the order of the look that admits it follows the chain the stream's subscribers know.
+        released += table.holdParents(namedBy: waiting.values)
         let connections = compareConnections(census, sockets: found.sockets, at: moment)
         return LookOutcome(
             processEvents: processEvents,

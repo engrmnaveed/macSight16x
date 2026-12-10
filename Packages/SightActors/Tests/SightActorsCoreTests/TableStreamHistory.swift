@@ -18,6 +18,10 @@ struct TableStreamHistory {
     let keptAfterExit: Duration
     var random: SeededGenerator
     var events: [ProcessEvent] = []
+    /// Records the table's owner keeps outside the table, said after the event at each index.
+    var holds: [Int: [ObservedProcess]] = [:]
+    /// Every record the stream made, to draw outside records from.
+    var made: [ObservedProcess] = []
     var running: [ProcessKey: ObservedProcess] = [:]
     var exited: [ProcessKey] = []
     var created: [ProcessKey: Int] = [:]
@@ -46,6 +50,10 @@ struct TableStreamHistory {
 
     mutating func step() {
         now += 0.001 + Double(random.below(20000)) / 1000
+        if !events.isEmpty, !made.isEmpty, random.chance(10) {
+            holds[events.count - 1] = (0 ..< random.below(4)).map { _ in made[random.below(made.count)] }
+            cases.insert("parents held outside")
+        }
         let roll = random.below(100)
         if roll < 30 || running.isEmpty {
             start(at: now)
@@ -99,7 +107,7 @@ struct TableStreamHistory {
         if exited.contains(where: { $0.pid == pid }) {
             cases.insert("pid reused")
         }
-        return ObservedProcess(
+        let process = ObservedProcess(
             key: key,
             source: .sampling,
             parent: parent,
@@ -114,6 +122,8 @@ struct TableStreamHistory {
             lastSeen: Self.at(time),
             exit: nil
         )
+        made.append(process)
+        return process
     }
 
     mutating func parentForNew(among candidates: [ProcessKey]) -> Observed<ProcessKey> {

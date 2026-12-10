@@ -33,8 +33,12 @@ struct ProcessTableStatePropertyTests {
             var seen: Set<String> = history.cases
             for (index, event) in history.events.enumerated() {
                 let before = plain.all
-                let released = table.apply(event)
-                let expected = plain.apply(event)
+                var released = table.apply(event)
+                var expected = plain.apply(event)
+                if let outside = history.holds[index] {
+                    released += table.holdParents(namedBy: outside)
+                    expected.formUnion(plain.hold(namedBy: outside))
+                }
                 if Set(released) != expected || released.count != expected.count {
                     mismatches.append("seed \(history.seed), event \(index): released \(released.count)")
                 }
@@ -59,7 +63,7 @@ struct ProcessTableStatePropertyTests {
         // Every hard case is reached by a good share of the histories (the counts are printed for the record).
         let cases = [
             "pid reused", "parent exits before its children", "names an exited parent", "voided resync",
-            "left out of a resync", "let go of a parent with its child", "over the limit",
+            "left out of a resync", "let go of a parent with its child", "over the limit", "parents held outside",
         ]
         for name in cases {
             #expect(reached[name, default: 0] >= 10, "\(name): \(reached[name, default: 0]) of 300")
@@ -88,6 +92,10 @@ struct ProcessTableStatePropertyTests {
             for (index, event) in history.events.enumerated() {
                 table.apply(event)
                 _ = plain.apply(event)
+                if let outside = history.holds[index] {
+                    table.holdParents(namedBy: outside)
+                    _ = plain.hold(namedBy: outside)
+                }
                 guard checkpoints.contains(index) else { continue }
                 let snapshot = ProcessSnapshot(plain.kept)
                 let keys = plain.all.keys.sorted { ($0.pid, $0.startMicroseconds) < ($1.pid, $1.startMicroseconds) }

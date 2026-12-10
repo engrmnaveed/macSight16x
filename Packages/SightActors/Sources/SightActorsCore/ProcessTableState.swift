@@ -11,7 +11,8 @@ import SightCore
 /// - every process the stream reports running;
 /// - an exited process's final record while some record it keeps names that process as its parent, so a running
 ///   process's chain of parents stays whole, and for at least `keptAfterExit` after its exit, so a process can still
-///   be asked about after a short life (nothing orders the connection stream against this one);
+///   be asked about after a short life (nothing orders the connection stream against this one). Records its owner
+///   keeps outside the table count as naming their parents too, once it says so (`holdParents(namedBy:)`);
 /// - at most `exitedLimit` exited records. Past that it lets go of the exit that came first, even one still named as
 ///   a parent or still within `keptAfterExit`, and counts it in `exitsDroppedAtLimit`.
 ///
@@ -46,11 +47,13 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
 
     /// Every record the table holds, by key.
     private var records: [ProcessKey: ObservedProcess] = [:]
-    /// How many records the table holds that name each key as their parent.
+    /// How many records name each key as their parent: those the table holds, and those its owner keeps outside it.
     private var namedAsParent: [ProcessKey: Int] = [:]
+    /// The parents named by the records the owner keeps outside the table, as it last said.
+    private var parentsHeldOutside: Set<ProcessKey> = []
     /// Exited records still within `keptAfterExit`, oldest exit first.
     private var recentExits: [ExitOrder] = []
-    /// Exited records past `keptAfterExit` that a record the table holds names as its parent, oldest exit first.
+    /// Exited records past `keptAfterExit` that a record names as its parent, oldest exit first.
     private var heldExits: [ExitOrder] = []
     /// A resync under way: what it has reported so far, applied whole at its marker.
     private var resync: Resync?
@@ -128,6 +131,36 @@ public extension ProcessTableState {
             return []
         }
         return prune()
+    }
+
+    /// Keeps the parents that these records, kept by the table's owner outside the table, name, as if the records were
+    /// in it, and returns the keys it let go of because a parent is no longer named.
+    ///
+    /// The sampling provider keeps the processes waiting over its open-record limit this way: they are not in the
+    /// stream yet, but a chain of parents through them must stay whole until they are. Each call replaces the records
+    /// given before.
+    @discardableResult
+    mutating func holdParents(namedBy outside: some Sequence<ObservedProcess>) -> [ProcessKey] {
+        var parents: Set<ProcessKey> = []
+        for record in outside {
+            if case let .known(parent) = record.parent, parent != record.key {
+                parents.insert(parent)
+            }
+        }
+        for added in parents.subtracting(parentsHeldOutside) {
+            namedAsParent[added, default: 0] += 1
+        }
+        var released: [ProcessKey] = []
+        let removed = parentsHeldOutside.subtracting(parents)
+        parentsHeldOutside = parents
+        for key in removed.sorted(by: { ($0.pid, $0.startMicroseconds) < ($1.pid, $1.startMicroseconds) }) {
+            if unname(parent: .known(key), of: nil), let exit = records[key]?.exit,
+               contains(ExitOrder(time: exit.time, key: key), in: heldExits)
+            {
+                letGo(key, into: &released)
+            }
+        }
+        return released + prune()
     }
 }
 
@@ -225,9 +258,10 @@ private extension ProcessTableState {
         }
     }
 
-    /// Counts one fewer record naming `parent`, and returns whether none names it now.
+    /// Counts one fewer record naming `parent`, and returns whether none names it now. `key` is the record's own, or
+    /// `nil` for a record outside the table.
     @discardableResult
-    mutating func unname(parent: Observed<ProcessKey>, of key: ProcessKey) -> Bool {
+    mutating func unname(parent: Observed<ProcessKey>, of key: ProcessKey?) -> Bool {
         guard case let .known(parent) = parent, parent != key, let named = namedAsParent[parent] else { return false }
         if named > 1 {
             namedAsParent[parent] = named - 1

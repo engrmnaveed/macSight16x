@@ -15,6 +15,8 @@ struct PlainProcessTable {
     var latest: Date?
     var dropped = 0
     var resync: PlainResync?
+    /// The parents named by records the owner keeps outside the table.
+    var held: Set<ProcessKey> = []
 
     /// A resync under way, as the plain rule holds it.
     struct PlainResync {
@@ -93,6 +95,15 @@ struct PlainProcessTable {
         all[process.key] = process
     }
 
+    /// Holds the parents these outside records name, in place of those held before.
+    mutating func hold(namedBy outside: [ObservedProcess]) -> Set<ProcessKey> {
+        held = Set(outside.compactMap { record in
+            guard case let .known(parent) = record.parent, parent != record.key else { return nil }
+            return parent
+        })
+        return prune()
+    }
+
     mutating func note(_ time: Date) {
         if latest == nil || time > latest! {
             latest = time
@@ -126,7 +137,8 @@ struct PlainProcessTable {
             let records = kept
             for record in records {
                 guard let exit = record.exit, exit.time.addingTimeInterval(keptAfterExit) <= latest else { continue }
-                let named = records.contains { $0.key != record.key && $0.parent == .known(record.key) }
+                let named = held.contains(record.key)
+                    || records.contains { $0.key != record.key && $0.parent == .known(record.key) }
                 if !named {
                     lettingGo.insert(record.key)
                     released.insert(record.key)
