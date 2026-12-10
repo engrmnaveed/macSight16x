@@ -59,7 +59,12 @@ extension SamplingState {
         return ConnectionLook(events: events, unreadable: census.unreadable, hitCap: census.hitCap)
     }
 
-    /// The reported connections: still held and kept, not read and kept as they were, or ended.
+    /// The reported connections: still held and kept, not read and kept as they were, handed on, or ended.
+    ///
+    /// A socket can be held by several processes, and one connection stands for it, under the holder that reports it.
+    /// When that holder lets go (it is gone, or read whole without the socket) and another process is seen holding the
+    /// socket, the connection continues under that holder, the one that started first: it neither ends nor begins
+    /// again, and its record keeps the process that opened or accepted it and its first sighting.
     private func carryOpen(
         _ census: SocketCensus,
         at moment: Date,
@@ -75,6 +80,12 @@ extension SamplingState {
             case .unread:
                 nextOpen[key] = connection
             case .read, .gone:
+                if let holder = census.holder(of: key.socket) {
+                    var kept = connection
+                    kept.record.lastSeen = moment
+                    nextOpen[ConnectionKey(process: holder, socket: key.socket)] = kept
+                    continue
+                }
                 var final = connection.record
                 final.end = ConnectionEnd(time: moment, isExact: false)
                 ends.append(.ended(honest(final)))
@@ -183,6 +194,8 @@ struct SocketCensus {
     /// Every socket of each process read whole.
     private(set) var lists: [ProcessKey: [SocketReading]] = [:]
     private var held: [ProcessKey: Set<SocketIdentity>] = [:]
+    /// For each socket read, the holder that started first.
+    private var firstHolders: [SocketIdentity: ProcessKey] = [:]
     private var goneAtRead: Set<ProcessKey> = []
     /// The processes the look could not use: the person's whose sockets were refused or not supported, those whose
     /// owner could not be read, and those of another account that hold connections the stream has reported.
@@ -213,6 +226,19 @@ struct SocketCensus {
                 unreadable += 1
             }
         }
+        for (process, sockets) in held {
+            for socket in sockets {
+                if let other = firstHolders[socket], SamplingState.started(other, before: process) {
+                    continue
+                }
+                firstHolders[socket] = process
+            }
+        }
+    }
+
+    /// The process seen holding a socket that started first, if the look saw any.
+    func holder(of socket: SocketIdentity) -> ProcessKey? {
+        firstHolders[socket]
     }
 
     /// Notes what the look read of one of the person's processes' sockets.

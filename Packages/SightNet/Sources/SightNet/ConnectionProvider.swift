@@ -36,7 +36,9 @@
 /// `lastSeen` changes and never only to say it is still open, then `ended` once, with its final record. Nothing is
 /// reported for it before it appeared or after it ended, and its identifier is never used again. In every record
 /// `firstSeen` ≤ `lastSeen` ≤ its end; `lastSeen` never moves back; and `firstSeen`, `firstSeenIsStart`, `source`,
-/// `process`, `transport` and `direction` stay as first reported: a connection's direction is fixed at first sight. A
+/// `process`, `transport` and `direction` stay as first reported: a connection's direction is fixed at first sight,
+/// and its `process` is the process that opened or accepted it, even after that process lets go of a socket another
+/// process still holds, as after a fork: the connection continues, under the same identifier. A
 /// connection of a process the provider can no longer read stays open, its facts ageing, until the look that finds it
 /// or its process gone ends it, not exactly. A process counts as refused when any read of its sockets at a look was
 /// refused or is not supported, even if others were read: the look then uses nothing of it, reporting none of its new

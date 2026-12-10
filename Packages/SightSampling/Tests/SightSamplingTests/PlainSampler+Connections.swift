@@ -69,18 +69,21 @@ extension PlainSampler {
         var events: [ConnectionEvent] = []
         var stillOpen: [Open: ObservedConnection] = [:]
         for (key, record) in open {
-            if let held = Self.connected(key.process, read) {
-                if held.contains(key.socket) {
-                    var kept = record
-                    kept.lastSeen = moment
-                    stillOpen[key] = kept
-                } else {
-                    events.append(.ended(Self.ended(record, at: moment)))
-                }
-            } else if Self.isGone(key.process, read, list) {
-                events.append(.ended(Self.ended(record, at: moment)))
-            } else {
+            let holds = Self.connected(key.process, read)?.contains(key.socket)
+            if holds == nil, !Self.isGone(key.process, read, list) {
                 stillOpen[key] = record
+                continue
+            }
+            // Held still, or by another holder: the one that started first.
+            let holder = holds == true ? key.process : read.whole.keys.filter { process in
+                Self.connected(process, read)?.contains(key.socket) == true
+            }.min { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }
+            if let holder {
+                var kept = record
+                kept.lastSeen = moment
+                stillOpen[Open(process: holder, socket: key.socket)] = kept
+            } else {
+                events.append(.ended(Self.ended(record, at: moment)))
             }
         }
         var candidates: [WaitingConnection] = []

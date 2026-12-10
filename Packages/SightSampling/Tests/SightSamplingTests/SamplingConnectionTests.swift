@@ -180,11 +180,34 @@ struct SamplingConnectionTests {
         let shared = Fixture.connected(7)
         run.look(0, Self.look([Self.helper: .complete([shared]), Self.agent: .complete([shared])]))
         #expect(run.state.openConnections.map(\.process) == [.known(Self.agent)])
-        // The holder that reports it exits: its connection ends, and the other holder's is reported.
-        let outcome = run.look(5, Self.look([Self.helper: .complete([shared])], processes: [Self.processes()[1]]))
-        #expect(outcome.connectionEvents.map(\.summary) == ["ended 10", "appeared 10"])
-        #expect(run.state.openConnections.map(\.process) == [.known(Self.helper)])
         #expect(run.violations.isEmpty)
+    }
+
+    @Test func `when the holder that reports a shared socket lets go, the connection continues under another holder`() {
+        // The review's S3: the holder exits, or closes its copy, while another still holds the socket. The connection
+        // does not end and begin again; its record keeps the process that opened or accepted it, and its first
+        // sighting.
+        var run = Run()
+        let shared = Fixture.connected(7)
+        run.look(0, Self.look([Self.helper: .complete([shared]), Self.agent: .complete([shared])]))
+        let exited = run.look(5, Self.look([Self.helper: .complete([shared])], processes: [Self.processes()[1]]))
+        #expect(exited.connectionEvents.isEmpty)
+        let record = run.state.openConnections.first
+        #expect(record?.process == .known(Self.agent))
+        #expect(record?.firstSeen == Fixture.at(0))
+        #expect(record?.lastSeen == Fixture.at(5))
+        // Once the last holder lets go, it ends.
+        let closed = run.look(10, Self.look([Self.helper: .complete([])], processes: [Self.processes()[1]]))
+        #expect(closed.connectionEvents.map(\.summary) == ["ended 10"])
+        #expect(run.violations.isEmpty)
+
+        // A holder that closes its copy, read whole without it, hands it on the same way.
+        var again = Run()
+        again.look(0, Self.look([Self.helper: .complete([shared]), Self.agent: .complete([shared])]))
+        let closedCopy = again.look(5, Self.look([Self.helper: .complete([shared]), Self.agent: .complete([])]))
+        #expect(closedCopy.connectionEvents.isEmpty)
+        #expect(again.state.openConnections.first?.firstSeen == Fixture.at(0))
+        #expect(again.violations.isEmpty)
     }
 
     @Test func `a holder that cannot be read keeps the socket: another holder does not report it again`() {
@@ -201,7 +224,8 @@ struct SamplingConnectionTests {
         run.look(0, Self.look([Self.helper: .complete([Fixture.connected(1)])]))
         let reused = Fixture.key(201, started: 99)
         let processes = [Self.processes()[0], Fixture.facts(reused, parent: Self.agent)]
-        let outcome = run.look(5, Self.look([reused: .complete([Fixture.connected(1)])], processes: processes))
+        // Its own socket, to the same place: the old process's socket went with it.
+        let outcome = run.look(5, Self.look([reused: .complete([Fixture.connected(2)])], processes: processes))
         #expect(outcome.connectionEvents.map(\.summary) == ["ended 10", "appeared 10"])
         #expect(run.state.openConnections.map(\.process) == [.known(reused)])
         #expect(run.violations.isEmpty)
