@@ -5,8 +5,8 @@
 /// dots. None builds a pattern.
 enum DestinationDomainRules {
     /// The last labels of the names reserved for special use that never reach a service on the internet: a name that
-    /// ends in one of them is refused.
-    static let specialUse: [[UInt8]] = ["localhost", "local", "internal", "invalid", "onion", "arpa"]
+    /// ends in one of them is refused. `alt` is the one set aside for names outside the DNS (RFC 9476).
+    static let specialUse: [[UInt8]] = ["localhost", "local", "internal", "invalid", "onion", "arpa", "alt"]
         .map { Array($0.utf8) }
 
     /// Whether a label has `-` as its third and fourth bytes: the form reserved for internationalized names in

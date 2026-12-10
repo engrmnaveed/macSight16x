@@ -88,7 +88,7 @@ public enum DestinationRefusal: Error, Sendable, Hashable, CaseIterable, Publicl
     /// another form reserved for one.
     case reservedLabel
     /// A domain is, or is under, a name reserved for special use that never reaches a service on the internet:
-    /// `localhost`, `local`, `internal`, `invalid`, `onion` or `arpa`.
+    /// `localhost`, `local`, `internal`, `invalid`, `onion`, `arpa` or `alt`.
     case specialUseName
     /// The same domain appears twice in the file, in one service or in two, as a domain or as a shared domain.
     case repeatedDomain

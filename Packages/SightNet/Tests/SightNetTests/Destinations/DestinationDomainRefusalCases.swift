@@ -73,7 +73,7 @@ enum DestinationDomainRefusalCases {
             with(KnowledgeFile.service(domains: ["a.zz--z.code.example"])),
             .reservedLabel
         ),
-    ] + ["localhost", "local", "internal", "invalid", "onion", "arpa"].flatMap { label in
+    ] + ["localhost", "local", "internal", "invalid", "onion", "arpa", "alt"].flatMap { label in
         [
             RefusalCase(
                 "a name under .\(label)",
