@@ -58,8 +58,8 @@ public struct Grant: Sendable, Hashable, Codable {
     /// When it ends. It is no longer live at this moment.
     public let expires: PolicyTime
 
-    /// Makes a grant, refusing one that does not expire after it was issued, or a session grant that names no
-    /// session.
+    /// Makes a grant, refusing one that does not expire after it was issued, and a session grant that names no
+    /// session or lasts longer than `sessionBackstop`.
     public init(
         id: GrantID,
         subject: Subject,
@@ -69,8 +69,11 @@ public struct Grant: Sendable, Hashable, Codable {
         expires: PolicyTime
     ) throws(ModelRefusal) {
         guard issued < expires else { throw .grantEndsBeforeItStarts }
-        if kind == .session, case .actor = subject {
-            throw .sessionGrantWithoutSession
+        if kind == .session {
+            if case .actor = subject {
+                throw .sessionGrantWithoutSession
+            }
+            guard expires <= issued.adding(microseconds: Self.sessionBackstop) else { throw .sessionGrantTooLong }
         }
         self.id = id
         self.subject = subject

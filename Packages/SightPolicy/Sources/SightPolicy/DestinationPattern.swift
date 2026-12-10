@@ -33,9 +33,11 @@ public enum DestinationPattern: Sendable, Hashable, Codable {
             guard effect == .tightens else { return nil }
             return destination.claimedNames.contains { $0.isExactly(host) } ? .unconfirmed : nil
         case let .range(range):
-            // Written test-first: the NAT64 reading arrives in the next commit.
-            guard let address = destination.address, range.contains(address) else { return nil }
-            return .confirmed
+            if let address = destination.address, range.contains(address) {
+                return .confirmed
+            }
+            guard effect == .tightens, let carried = destination.nat64Address else { return nil }
+            return range.contains(carried) ? .unconfirmed : nil
         case .anywhere:
             return .confirmed
         }

@@ -13,11 +13,10 @@ public enum MatchUse: Sendable, Hashable, CaseIterable {
     /// A confirmed match decides. An unconfirmed one decides only when it stops; when it holds it is a floor, so a
     /// name the program chose can never put a Hold in place of a Stop; and it never lets anything through.
     public init?(verdict: Verdict, basis: MatchBasis) {
-        // Written test-first: the ruling arrives in the next commit. Until then an unconfirmed match decides for any
-        // entry that tightens, as before.
         switch (basis, verdict) {
         case (.confirmed, _): self = .decides
-        case (.unconfirmed, .stop), (.unconfirmed, .hold): self = .decides
+        case (.unconfirmed, .stop): self = .decides
+        case (.unconfirmed, .hold): self = .floor
         case (.unconfirmed, .pass), (.unconfirmed, .note): return nil
         }
     }

@@ -37,7 +37,8 @@ public struct PolicySettings: Sendable, Hashable, Codable {
         agentTimeout: TimeoutVerdict,
         appTimeout: TimeoutVerdict
     ) throws(ModelRefusal) {
-        // Written test-first: the checks arrive in the next commit.
+        guard noteFrom <= holdFrom else { throw .noteAboveHold }
+        guard holdTimeoutSeconds > 0, holdCapSeconds > 0 else { throw .holdTimeZero }
         self.init(
             checked: noteFrom,
             holdFrom,

@@ -43,12 +43,16 @@ public struct FlowDestination: Sendable, Equatable, Codable {
 
     /// Makes a destination, keeping up to `namesPerSource` names from each source and counting the rest.
     public init(names: [ObservedHostName], remote: Observed<Endpoint>, direction: Observed<Direction>) {
-        // Written test-first: every name of a source, up to the cap, arrives in the next commit.
         var kept: [ObservedHostName] = []
-        for name in names where !kept.contains(where: { $0.source == name.source }) {
-            kept.append(name)
+        var leftOut = 0
+        for name in names {
+            if kept.count(where: { $0.source == name.source }) < Self.namesPerSource {
+                kept.append(name)
+            } else {
+                leftOut += 1
+            }
         }
-        self.init(kept: kept, leftOut: 0, remote: remote, direction: direction)
+        self.init(kept: kept, leftOut: leftOut, remote: remote, direction: direction)
     }
 
     private init(kept: [ObservedHostName], leftOut: Int, remote: Observed<Endpoint>, direction: Observed<Direction>) {
