@@ -146,6 +146,10 @@ final class NotedSigning: SigningPlanner {
     var budgets: [SigningBudget] {
         state.withLock { $0.plans.map(\.1) }
     }
+
+    var forgotten: [ProcessKey] {
+        state.withLock(\.forgotten)
+    }
 }
 
 /// A process list the test changes between looks.
@@ -187,10 +191,11 @@ struct SamplingProviderTests {
     struct Setup {
         let clock = SteppedClock(continuous: SamplingProviderTests.origin)
         let processes = ChangingProcesses([Fixture.facts(SamplingProviderTests.tool)])
-        let signing = NotedSigning()
+        let signing: NotedSigning
         let provider: SamplingProvider
 
-        init() {
+        init(signing: NotedSigning = NotedSigning()) {
+            self.signing = signing
             provider = SamplingProvider(
                 configuration: Fixture.configuration(),
                 processes: processes,
@@ -292,6 +297,26 @@ struct SamplingProviderTests {
         _ = await iterator.next()
         _ = await iterator.next()
         #expect(setup.signing.budgets == [SigningBudget.proposed(for: .seconds(5))])
+    }
+
+    @Test func `the signatures known reach the look's records, and the queue forgets what the table let go`() async {
+        let reading = SignatureReading(
+            identity: Fixture.signing("tool"),
+            path: ObservedString("/opt/example/bin/example-tool")
+        )
+        let setup = Setup(signing: NotedSigning(known: [Self.tool: reading]))
+        await setup.provider.switchOn()
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
+        #expect(await setup.provider.state.runningProcesses.first?.signing == .known(Fixture.signing("tool")))
+        // The tool exits; a shell that runs another program at each look keeps the table's time moving, and once
+        // nothing names the tool and its minute is up, the table lets it go and the queue is told to forget it.
+        let shell = Fixture.key(10)
+        for look in 1 ... 16 {
+            setup.processes.set([Fixture.facts(shell, program: "example-\(look)")])
+            setup.clock.advance(to: Self.origin + .seconds(5 * look))
+            #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5 * (look + 1))))
+        }
+        #expect(setup.signing.forgotten.contains(Self.tool))
     }
 
     @Test func `a stream ends when its task is cancelled, and its subscriber is forgotten`() async {
