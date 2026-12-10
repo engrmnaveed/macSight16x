@@ -62,8 +62,13 @@ struct AddressRangeTests {
         #expect(AddressRange(exactly: Address.v6("2001:db8::7")) == Address.range("2001:db8::7/128"))
     }
 
-    @Test func `this Mac is loopback and the unspecified addresses`() {
-        #expect(AddressRange.thisMac == [
+    @Test func `this Mac is loopback alone as a source, and with the unspecified addresses as a destination`() {
+        #expect(AddressRange.thisMacAsSource == [Address.range("127.0.0.0/8"), Address.range("::1/128")])
+        #expect(AddressRange.thisMac(.inbound) == AddressRange.thisMacAsSource)
+        #expect(AddressRange.thisMac(.outbound) == AddressRange.thisMacAsDestination)
+        #expect(ScopeEntry.thisMac(.inbound).allSatisfy { $0.direction == .inbound })
+        #expect(ScopeEntry.thisMac(.outbound).allSatisfy { $0.direction == .outbound })
+        #expect(AddressRange.thisMacAsDestination == [
             Address.range("127.0.0.0/8"), Address.range("0.0.0.0/32"), Address.range("::1/128"),
             Address.range("::/128"),
         ])

@@ -47,12 +47,22 @@ struct PolicySettingsTests {
         #expect(try Self.settings(timeout: 1, cap: 1).holdCapSeconds == 1)
     }
 
+    @Test func `a timeout above its cap is refused, and an equal one is not`() throws {
+        #expect(throws: ModelRefusal.holdTimeoutAboveCap) { try Self.settings(timeout: 61, cap: 60) }
+        #expect(try Self.settings(timeout: 60, cap: 60).holdTimeoutSeconds == 60)
+    }
+
     @Test func `decoding checks settings again`() throws {
         #expect(try Coding.throughJSON(PolicySettings.standard) == .standard)
         let object = try #require(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(PolicySettings.standard)) as? [String: Any]
         )
-        for (key, value) in [("noteFrom", 9), ("holdTimeoutSeconds", 0), ("holdCapSeconds", 0)] {
+        for (key, value) in [
+            ("noteFrom", 9),
+            ("holdTimeoutSeconds", 0),
+            ("holdCapSeconds", 0),
+            ("holdTimeoutSeconds", 61),
+        ] {
             var changed = object
             changed[key] = value
             let data = try JSONSerialization.data(withJSONObject: changed)

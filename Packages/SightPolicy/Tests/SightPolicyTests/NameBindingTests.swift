@@ -270,4 +270,17 @@ struct NameBindingTests {
         #expect(decoded == destination)
         #expect(decoded.namesLeftOut == 2)
     }
+
+    @Test func `only a name that can match takes one of the places`() {
+        // Sixteen texts that are no name, then a real one, all from TLS: the real one is kept.
+        let junk = (0 ..< 16).map { Fixture.name("junk\($0).example:443", .tlsClientHello) }
+        let destination = Fixture.destination(junk + [Fixture.name("evil.example", .tlsClientHello)])
+        #expect(destination.names == [Fixture.name("evil.example", .tlsClientHello)])
+        #expect(destination.namesLeftOut == 16)
+        let never = ScopeEntry(.host(Fixture.domain("evil.example")))
+        #expect(never.use(for: destination, verdict: .stop, agent: nil, expansion: Self.expansion) == .decides)
+        let onlyJunk = Fixture.destination([Fixture.name("203.0.113.7", .flow), Fixture.name("", .dnsAnswer)])
+        #expect(onlyJunk.names.isEmpty)
+        #expect(onlyJunk.namesLeftOut == 2)
+    }
 }

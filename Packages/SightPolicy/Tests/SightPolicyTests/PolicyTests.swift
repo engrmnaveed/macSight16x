@@ -22,7 +22,7 @@ struct PolicyTests {
         let rules = [
             Rule(
                 id: RuleID(rawValue: Fixture.id(2)),
-                subject: .agentInProject(agent: Fixture.agent, project: Fixture.project),
+                subject: Fixture.projectSubject,
                 destination: ScopeEntry(.service(try! ServiceKey("example-service"))),
                 verdict: .pass
             ),
@@ -34,7 +34,7 @@ struct PolicyTests {
             ),
             Rule(
                 id: RuleID(rawValue: Fixture.id(4)),
-                subject: .session(root: Fixture.root),
+                subject: Fixture.sessionSubject,
                 destination: ScopeEntry(.address(Address.v6("2001:db8::7"))),
                 verdict: .hold
             ),

@@ -17,8 +17,8 @@ public struct Preset: Sendable, Hashable {
     /// What to do with a destination outside the scope.
     public let onNew: OnNew
 
-    /// This Mac only, outbound: loopback and the unspecified addresses.
-    private static let thisMac = AddressRange.thisMac.map { ScopeEntry(.range($0)) }
+    /// This Mac only, outbound.
+    private static let thisMac = ScopeEntry.thisMac(.outbound)
 
     /// The agent's model provider; code hosting; package registries; documentation; this Mac only. The score decides
     /// between Note and Hold.
@@ -53,7 +53,7 @@ public struct Preset: Sendable, Hashable {
         mayReach: [
             ScopeEntry(.ownModelProvider),
             ScopeEntry(.connectedServices),
-        ] + AddressRange.thisMac.map { ScopeEntry(.range($0), direction: .inbound) },
+        ] + ScopeEntry.thisMac(.inbound),
         onNew: .hold
     )
 

@@ -54,8 +54,8 @@ public enum ModelRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLogga
     case grantEndsBeforeItStarts
     /// A grant for this session names an actor and not a session.
     case sessionGrantWithoutSession
-    /// A grant for this session lasts longer than `Grant.sessionBackstop`.
-    case sessionGrantTooLong
+    /// A grant lasts longer than `Grant.longest`.
+    case grantTooLong
 
     // MARK: Settings
 
@@ -63,4 +63,6 @@ public enum ModelRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLogga
     case noteAboveHold
     /// A hold's timeout or its cap is zero.
     case holdTimeZero
+    /// A hold's timeout is longer than its cap.
+    case holdTimeoutAboveCap
 }

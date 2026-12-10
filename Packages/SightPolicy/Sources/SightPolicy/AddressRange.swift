@@ -45,14 +45,32 @@ public struct AddressRange: Sendable, Hashable, Codable {
         prefix = mapped
     }
 
-    /// This Mac: loopback (`127.0.0.0/8`, `::1/128`) and the unspecified addresses (`0.0.0.0`, `::`), which also
-    /// reach this Mac when a program connects to them.
-    public static let thisMac: [AddressRange] = [
+    /// This Mac as the far end of an outbound flow: loopback (`127.0.0.0/8`, `::1/128`) and the unspecified
+    /// addresses (`0.0.0.0`, `::`), which reach this Mac when a program connects to them.
+    public static let thisMacAsDestination: [AddressRange] = [
         AddressRange(checked: .ipv4, length: 8, high: 0, low: 0x7F00_0000),
         AddressRange(checked: .ipv4, length: 32, high: 0, low: 0),
         AddressRange(checked: .ipv6, length: 128, high: 0, low: 1),
         AddressRange(checked: .ipv6, length: 128, high: 0, low: 0),
     ]
+
+    /// This Mac as the far end of an inbound flow: loopback alone. A packet whose source is the unspecified address
+    /// comes from the network, such as a DHCP client's.
+    public static let thisMacAsSource: [AddressRange] = [
+        // Written test-first: loopback alone arrives in the next commit.
+        AddressRange(checked: .ipv4, length: 8, high: 0, low: 0x7F00_0000),
+        AddressRange(checked: .ipv4, length: 32, high: 0, low: 0),
+        AddressRange(checked: .ipv6, length: 128, high: 0, low: 1),
+        AddressRange(checked: .ipv6, length: 128, high: 0, low: 0),
+    ]
+
+    /// This Mac as the far end of a flow in `direction`: `thisMacAsDestination` outbound, `thisMacAsSource` inbound.
+    public static func thisMac(_ direction: Direction) -> [AddressRange] {
+        switch direction {
+        case .outbound: thisMacAsDestination
+        case .inbound: thisMacAsSource
+        }
+    }
 
     private init(checked family: InternetAddress.Family, length: UInt8, high: UInt64, low: UInt64) {
         self.family = family

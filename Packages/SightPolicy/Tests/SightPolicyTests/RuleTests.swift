@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightActorsCore
 import SightCore
 import SightPolicy
@@ -28,8 +29,8 @@ struct RuleTests {
 
     @Test func `subjects run from a session to everyone`() {
         let subjects: [RuleSubject] = [
-            .session(root: Fixture.root),
-            .agentInProject(agent: Fixture.agent, project: Fixture.project),
+            Fixture.sessionSubject,
+            Fixture.projectSubject,
             .actor(Self.agent),
             .everyone,
         ]
@@ -38,7 +39,7 @@ struct RuleTests {
     }
 
     @Test func `a narrower subject comes first, whatever its destination or verdict`() {
-        let session = Self.rule(9, .session(root: Fixture.root), .anywhere, .pass)
+        let session = Self.rule(9, Fixture.sessionSubject, .anywhere, .pass)
         let actor = Self.rule(1, .actor(Self.agent), Self.host, .stop)
         #expect(session.precedence < actor.precedence)
     }
@@ -68,8 +69,8 @@ struct RuleTests {
             Self.rule(1, .everyone, .anywhere, .note),
             Self.rule(2, .actor(Self.agent), Self.domain, .pass),
             Self.rule(3, .actor(Self.agent), Self.domain, .stop),
-            Self.rule(4, .session(root: Fixture.root), .category(.codeHosting), .hold),
-            Self.rule(5, .agentInProject(agent: Fixture.agent, project: Fixture.project), Self.host, .pass),
+            Self.rule(4, Fixture.sessionSubject, .category(.codeHosting), .hold),
+            Self.rule(5, Fixture.projectSubject, Self.host, .pass),
             Self.rule(6, .actor(.system), .address(Fixture.documentationAddress), .stop),
         ]
         let expected = [4, 5, 6, 3, 2, 1].map { RuleID(rawValue: Fixture.id($0)) }
@@ -112,27 +113,50 @@ struct RuleTests {
         #expect(Self.rule(1, .everyone, Self.domain, verdict).effect == effect)
     }
 
-    @Test func `subjects compare agent keys byte for byte`() {
-        let plain = RuleSubject.agentInProject(agent: AgentKey(rawValue: "agent-K"), project: Fixture.project)
-        let lookAlike = RuleSubject.agentInProject(
-            agent: AgentKey(rawValue: "agent-\u{212A}"),
-            project: Fixture.project
-        )
-        #expect("agent-K" == "agent-\u{212A}")
-        #expect(plain != lookAlike)
-        #expect(Set([plain, lookAlike]).count == 2)
+    /// The review's case: a Stop rule for the key "" was accepted and never applied, so it failed open.
+    @Test(arguments: ["", "agent-K", "agent-\u{212A}", "Example", String(repeating: "a", count: 65)])
+    func `a subject never holds an agent key the registry would refuse`(_ key: String) throws {
+        var root = Fixture.root
+        root.agent = AgentKey(rawValue: key)
+        #expect(throws: ModelRefusal.keyNotAllowed) {
+            try RuleSubject.agentInProject(agent: AgentKey(rawValue: key), project: Fixture.project)
+        }
+        #expect(throws: ModelRefusal.keyNotAllowed) { try RuleSubject.session(root: root) }
+        let json = try #require(String(data: JSONEncoder().encode(Fixture.projectSubject), encoding: .utf8))
+        let bad = json.replacingOccurrences(of: "example-agent", with: key)
+        #expect(throws: (any Error).self) { try Coding.decode(RuleSubject.self, json: bad) }
+        let rule = try #require(String(data: JSONEncoder().encode(Rule(
+            id: RuleID(rawValue: Fixture.id(1)),
+            subject: Fixture.sessionSubject,
+            destination: ScopeEntry(.anywhere),
+            verdict: .stop
+        )), encoding: .utf8))
+        #expect(rule.contains("example-agent"))
+        let badRule = rule.replacingOccurrences(of: "example-agent", with: key)
+        #expect(throws: (any Error).self) { try Coding.decode(Rule.self, json: badRule) }
     }
 
-    @Test func `sessions are told apart by the kind of rule that recognized them, and hash as they compare`() {
+    @Test func `subjects code and decode`() throws {
+        let subjects: [RuleSubject] = [
+            Fixture.sessionSubject, Fixture.projectSubject, .actor(Fixture.agentActor), .actor(.system), .everyone,
+        ]
+        #expect(try Coding.throughJSON(subjects) == subjects)
+        #expect(try Coding.throughPropertyList(subjects) == subjects)
+        for json in [#"{}"#, #"{"everyone":false}"#, #"{"everyone":true,"actor":{"system":true}}"#] {
+            #expect(throws: (any Error).self, "\(json)") { try Coding.decode(RuleSubject.self, json: json) }
+        }
+    }
+
+    @Test func `sessions are told apart by the kind of rule that recognized them, and hash as they compare`() throws {
         var byPath = Fixture.root
         byPath.rule = .executablePath
-        let bySignature = RuleSubject.session(root: Fixture.root)
-        let other = RuleSubject.session(root: byPath)
+        let bySignature = Fixture.sessionSubject
+        let other = try RuleSubject.session(root: byPath)
         #expect(bySignature != other)
         #expect(Set([bySignature, other]).count == 2)
-        #expect(Set([bySignature, RuleSubject.session(root: Fixture.root)]).count == 1)
+        #expect(Set([bySignature, Fixture.sessionSubject]).count == 1)
         let subjects: [RuleSubject] = [
-            bySignature, other, .agentInProject(agent: Fixture.agent, project: Fixture.project),
+            bySignature, other, Fixture.projectSubject,
             .actor(Fixture.agentActor), .actor(.system), .everyone,
         ]
         for first in subjects {

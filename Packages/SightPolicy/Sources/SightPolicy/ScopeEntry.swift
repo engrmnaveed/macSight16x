@@ -63,6 +63,12 @@ public struct ScopeEntry: Sendable, Hashable, Codable {
     /// The direction of the flows it covers.
     public var direction: Direction
 
+    /// Entries for this Mac as the far end of flows in `direction`, from `AddressRange.thisMac(_:)`, so that an
+    /// entry for inbound flows never takes the unspecified addresses.
+    public static func thisMac(_ direction: Direction) -> [ScopeEntry] {
+        AddressRange.thisMac(direction).map { ScopeEntry(.range($0), direction: direction) }
+    }
+
     /// Makes an entry, for outbound flows unless stated.
     public init(_ target: Target, ports: PortRange? = nil, direction: Direction = .outbound) {
         self.target = target

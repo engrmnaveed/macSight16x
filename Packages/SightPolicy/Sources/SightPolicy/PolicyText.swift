@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
+
 /// The byte rules the policy model reads text by. Every rule reads bytes; none builds a pattern, and none compares
 /// with `String ==`, which treats canonically equivalent text as equal (the Kelvin sign equals the letter `K`).
 enum PolicyText {
@@ -45,5 +47,26 @@ enum PolicyText {
             hasher.combine(byte)
         }
         hasher.combine(UInt8(0xFF))
+    }
+
+    /// Refuses an agent key that is not of the registry's form (`isKey`). Every type of the policy that holds an agent
+    /// key checks it through here when it is made or decoded.
+    static func check(_ key: AgentKey) throws(ModelRefusal) {
+        // Written test-first: the check arrives in the next commit.
+        _ = key
+    }
+
+    /// Whether two session roots are the same session: the same process, kind of rule and agent key, the key
+    /// compared byte for byte.
+    static func same(_ first: SessionRoot, _ second: SessionRoot) -> Bool {
+        first.process == second.process && first.rule == second.rule
+            && same(first.agent.rawValue, second.agent.rawValue)
+    }
+
+    /// Hashes a session root as `same` compares it.
+    static func hash(_ root: SessionRoot, into hasher: inout Hasher) {
+        hasher.combine(root.process)
+        hasher.combine(root.rule)
+        hash(root.agent.rawValue, into: &hasher)
     }
 }

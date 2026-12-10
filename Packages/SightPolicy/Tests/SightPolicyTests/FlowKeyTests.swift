@@ -10,7 +10,7 @@ import Testing
 /// A flow key carries what the evaluator reads, codes as itself, and compares names byte for byte.
 @Suite("Flow keys")
 struct FlowKeyTests {
-    static let session = FlowActor.Session(
+    static let session = try! FlowActor.Session(
         root: Fixture.root,
         kind: .agent,
         chain: SessionChain(sessions: [], leftOut: 0, isComplete: true),
@@ -67,5 +67,56 @@ struct FlowKeyTests {
         let marked = Fixture.destination([cut])
         #expect(whole != marked)
         #expect(whole == Fixture.destination([Fixture.name("code.example")]))
+    }
+
+    @Test func `a session never holds an agent key the registry would refuse, its own or an outer one`() throws {
+        var bad = Fixture.root
+        bad.agent = AgentKey(rawValue: "agent-\u{212A}")
+        let none = SessionChain(sessions: [], leftOut: 0, isComplete: true)
+        let outer = SessionChain(sessions: [bad], leftOut: 0, isComplete: true)
+        #expect(throws: ModelRefusal.keyNotAllowed) {
+            try FlowActor.Session(root: bad, kind: .agent, chain: none, project: .unknown(.notReported))
+        }
+        #expect(throws: ModelRefusal.keyNotAllowed) {
+            try FlowActor.Session(root: Fixture.root, kind: .bot, chain: outer, project: .unknown(.notReported))
+        }
+        let json = try #require(String(data: JSONEncoder().encode(Self.session), encoding: .utf8))
+        let badJSON = json.replacingOccurrences(of: "example-agent", with: "")
+        #expect(throws: (any Error).self) { try Coding.decode(FlowActor.Session.self, json: badJSON) }
+    }
+
+    @Test func `destinations differ when only the count of names left out differs`() throws {
+        let destination = Fixture.destination([Fixture.name("code.example")])
+        let object = try #require(JSONSerialization
+            .jsonObject(with: JSONEncoder().encode(destination)) as? [String: Any])
+        var counted = object
+        counted["namesLeftOut"] = 3
+        let decoded = try JSONDecoder().decode(
+            FlowDestination.self,
+            from: JSONSerialization.data(withJSONObject: counted)
+        )
+        #expect(decoded.namesLeftOut == 3)
+        #expect(decoded != destination)
+        #expect(decoded.names == destination.names)
+    }
+
+    @Test func `a negative count of names left out is refused, and a large one holds at the largest`() throws {
+        let object = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(Fixture.named("code.example"))) as? [String: Any]
+        )
+        var negative = object
+        negative["namesLeftOut"] = -1
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(FlowDestination.self, from: JSONSerialization.data(withJSONObject: negative))
+        }
+        // Seventeen names from one source leave one out, and a recorded count at the largest stays there.
+        let many = (0 ..< 17).map { Fixture.name("n\($0).example", .dnsAnswer) }
+        var full = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(Fixture.destination(many))) as? [String: Any]
+        )
+        full["names"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(many))
+        full["namesLeftOut"] = Int.max
+        let decoded = try JSONDecoder().decode(FlowDestination.self, from: JSONSerialization.data(withJSONObject: full))
+        #expect(decoded.namesLeftOut == Int.max)
     }
 }
