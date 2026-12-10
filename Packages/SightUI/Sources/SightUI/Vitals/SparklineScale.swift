@@ -55,6 +55,9 @@ public struct SparklineScale: Sendable, Hashable {
     /// Rounds a positive value up to one of `chartSteps` times a power of ten, counted in the largest unit of `base`
     /// (1000 or 1024) that leaves it at least 1; with no base, in plain numbers. A value that is not positive and
     /// finite gives 1.
+    ///
+    /// A value that rounds up to 1,000 of a unit becomes 1 of the next, as the formatter writes it: in units of
+    /// 1,024, 1,000 MB is written "1.0 GB", so the top is a whole gigabyte, the amount its label names.
     static func roundedUp(_ value: Double, base: Double?) -> Double {
         guard value.isFinite, value > 0 else { return 1 }
         var unit = 1.0
@@ -67,6 +70,9 @@ public struct SparklineScale: Sendable, Hashable {
         let magnitude = pow(10, log10(scaled).rounded(.down))
         // A hair of tolerance, so a value already round is not pushed to the next step by rounding error.
         let step = (chartSteps + [10]).first { $0 * magnitude >= scaled * (1 - 1e-12) } ?? 10
+        if let base, step * magnitude >= 1000 {
+            return unit * base
+        }
         return step * magnitude * unit
     }
 
