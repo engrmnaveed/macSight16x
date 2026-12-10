@@ -26,10 +26,11 @@ public struct AddressRange: Sendable, Hashable, Codable {
         let raw = PolicyAddress(unmapped: address)
         guard raw.high & ~Self.highMask(raw.family, length) == 0, raw.low & ~Self.lowMask(raw.family, length) == 0
         else { throw .hostBitsSet }
-        if length >= 96, raw.mapped.family != raw.family {
+        let mapped = PolicyAddress(address)
+        if length >= 96, mapped.family != raw.family {
             family = .ipv4
             self.length = length - 96
-            prefix = raw.mapped
+            prefix = mapped
         } else {
             family = raw.family
             self.length = length
@@ -46,26 +47,28 @@ public struct AddressRange: Sendable, Hashable, Codable {
     }
 
     /// This Mac as the far end of an outbound flow: loopback (`127.0.0.0/8`, `::1/128`) and the unspecified
-    /// addresses (`0.0.0.0`, `::`), which reach this Mac when a program connects to them.
-    public static let thisMacAsDestination: [AddressRange] = [
-        AddressRange(checked: .ipv4, length: 8, high: 0, low: 0x7F00_0000),
-        AddressRange(checked: .ipv4, length: 32, high: 0, low: 0),
-        AddressRange(checked: .ipv6, length: 128, high: 0, low: 1),
-        AddressRange(checked: .ipv6, length: 128, high: 0, low: 0),
-    ]
+    /// addresses (`0.0.0.0`, `::`), which reach this Mac when a program connects to them. The blocks of
+    /// `AddressClass.blocks` that are this Mac outbound, in their order.
+    public static let thisMacAsDestination: [AddressRange] = blocks(thisMacAsFarEndOf: .outbound)
 
     /// This Mac as the far end of an inbound flow: loopback alone. A packet whose source is the unspecified address
-    /// comes from the network, such as a DHCP client's.
-    public static let thisMacAsSource: [AddressRange] = [
-        AddressRange(checked: .ipv4, length: 8, high: 0, low: 0x7F00_0000),
-        AddressRange(checked: .ipv6, length: 128, high: 0, low: 1),
-    ]
+    /// comes from the network, such as a DHCP client's. The blocks of `AddressClass.blocks` that are this Mac
+    /// inbound, in their order.
+    public static let thisMacAsSource: [AddressRange] = blocks(thisMacAsFarEndOf: .inbound)
 
     /// This Mac as the far end of a flow in `direction`: `thisMacAsDestination` outbound, `thisMacAsSource` inbound.
     public static func thisMac(_ direction: Direction) -> [AddressRange] {
         switch direction {
         case .outbound: thisMacAsDestination
         case .inbound: thisMacAsSource
+        }
+    }
+
+    /// The blocks of the address classes that are this Mac as the far end of a flow in `direction`.
+    private static func blocks(thisMacAsFarEndOf direction: Direction) -> [AddressRange] {
+        AddressClass.blocks.filter { $0.addressClass.isThisMac(asFarEndOf: direction) }.map { block in
+            let first = PolicyAddress(unmapped: block.first)
+            return AddressRange(checked: first.family, length: block.length, high: first.high, low: first.low)
         }
     }
 

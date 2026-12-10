@@ -14,9 +14,6 @@ struct PolicyAddress: Sendable, Hashable {
     /// The last 64 bits of an IPv6 address, or the 32 bits of an IPv4 address in the low half.
     let low: UInt64
 
-    /// The bits an IPv4-mapped address has in its low word above the IPv4 address.
-    private static let mappedMarker: UInt64 = 0xFFFF
-
     init(family: InternetAddress.Family, high: UInt64, low: UInt64) {
         self.family = family
         self.high = high
@@ -37,16 +34,11 @@ struct PolicyAddress: Sendable, Hashable {
         self.init(family: address.family, high: high, low: low)
     }
 
-    /// The address as matching compares it: an IPv4-mapped IPv6 address (`::ffff:0:0/96`) becomes its IPv4 address.
-    /// Nothing else is translated: `64:ff9b::/96` and the deprecated IPv4-compatible form stay IPv6.
+    /// The address as matching compares it: an IPv4-mapped IPv6 address (`::ffff:0:0/96`) becomes its IPv4 address,
+    /// by the one reading `SightNet` gives (`InternetAddress.ipv4MappedAsIPv4`). Nothing else is translated:
+    /// `64:ff9b::/96` and the deprecated IPv4-compatible form stay IPv6.
     init(_ address: InternetAddress) {
-        self = PolicyAddress(unmapped: address).mapped
-    }
-
-    /// This address with an IPv4-mapped IPv6 address read as its IPv4 address.
-    var mapped: PolicyAddress {
-        guard family == .ipv6, high == 0, low >> 32 == Self.mappedMarker else { return self }
-        return PolicyAddress(family: .ipv4, high: 0, low: low & 0xFFFF_FFFF)
+        self.init(unmapped: address.ipv4MappedAsIPv4)
     }
 
     /// The IPv4 address an IPv6 address in the well-known NAT64 prefix `64:ff9b::/96` carries, or `nil`. A network's
