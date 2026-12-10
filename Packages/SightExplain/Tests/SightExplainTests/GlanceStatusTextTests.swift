@@ -26,7 +26,7 @@ struct GlanceStatusTextTests {
         #expect(offline == [.notConnected])
     }
 
-    /// The A5 frame's label, and the copy guide's for demo mode. Neither claims a value (lead's ruling Q4).
+    /// The A5 frame's label, and the copy guide's for demo mode. Neither claims a value (a lead's ruling on M1-10).
     @Test func `the menu bar item is read as the product, vitals only, or demo mode`() {
         #expect(GlanceStatusText.statusItemLabel(isDemo: false) == "\(SightProduct.name), vitals only")
         #expect(GlanceStatusText.statusItemLabel(isDemo: true) == "\(SightProduct.name), demo mode")
