@@ -136,7 +136,7 @@ struct BurstGrouperLimitTests {
             #expect(grouper.states.count <= grouper.open.count + grouper.index.count)
             #expect(grouper.spanQueue.count <= 2 * configuration.openBursts + 65)
             #expect(grouper.quietQueue.count <= 2 * configuration.openBursts + 65)
-            #expect(grouper.states.values.allSatisfy { $0.tools.kept.count <= configuration.tools })
+            #expect(grouper.states.all.allSatisfy { $0.tools.kept.count <= configuration.tools })
         }
         counted += grouper.bursts.reduce(0) { $0 + $1.connections }
         #expect(counted == seen)

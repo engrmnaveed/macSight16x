@@ -15,7 +15,8 @@ extension BurstGrouper {
 
     /// Takes in a connection's record: a new connection, or a change or the end of one it follows.
     mutating func receive(_ record: ConnectionActivity) {
-        if let member = index[record.id] {
+        if let slot = index.index(forKey: record.id) {
+            let member = index.values[slot]
             update(member, with: record)
         } else {
             admitNew(record)
@@ -35,35 +36,33 @@ extension BurstGrouper {
                 share: share
             )
         } else if record.end == nil {
-            states[target]?.untracked += 1
+            states.change(target) { $0.untracked += 1 }
         }
         settle(target)
     }
 
     private mutating func update(_ member: OpenConnection, with record: ConnectionActivity) {
-        guard var state = states[member.burst] else {
+        guard let key = states.read(member.burst, \.key) else {
             index[record.id] = nil
             return
         }
         let line = BurstKey.Line(record)
-        if state.key.line.movesTo(line) {
-            move(member, with: record, from: state.key, to: line)
+        if key.line.movesTo(line) {
+            move(member, with: record, from: key, to: line)
             return
         }
         var member = member
-        state.count(member.share, -1)
+        let before = member.share
         member.share.update(record)
-        state.count(member.share, 1)
-        state.note(record)
+        states.change(member.burst) { $0.replace(before, with: member.share, from: record) }
         member.lastSeen = record.lastSeen
         member.interval = record.interval
         if record.end == nil {
             index[record.id] = member
         } else {
-            state.openMembers.remove(record.id)
+            states.change(member.burst) { $0.openMembers.remove(record.id) }
             index[record.id] = nil
         }
-        states[member.burst] = state
         settle(member.burst)
     }
 
@@ -75,8 +74,10 @@ extension BurstGrouper {
         to line: BurstKey.Line
     ) {
         let source = member.burst
-        states[source]?.count(member.share, -1)
-        states[source]?.openMembers.remove(record.id)
+        states.change(source) { state in
+            state.count(member.share, -1)
+            state.openMembers.remove(record.id)
+        }
         var share = member.share
         share.update(record)
         let target = place(share, key: key.moved(to: line), record: record)
@@ -102,11 +103,12 @@ extension BurstGrouper {
             let seal = Burst.Seal(reason: .gap(gap.reason), time: gap.from)
             return openBurst(key, record: record, share: share, sealedBy: seal)
         }
-        if let id = open[key], let state = states[id] {
-            if state.accepts(share.sighting.time, configuration) {
-                return id
+        if let id = open[key] {
+            let refused = states.read(id) { state in
+                state.accepts(share.sighting.time, configuration) ? nil : state.dueSeal(configuration)
             }
-            seal(id, state.dueSeal(configuration))
+            guard let due = refused.flatMap(\.self) else { return id }
+            seal(id, due)
         }
         return openBurst(key, record: record, share: share, sealedBy: nil)
     }
@@ -118,15 +120,22 @@ extension BurstGrouper {
         into id: BurstID,
         isOpen: Bool
     ) {
-        guard var state = states[id] else { return }
-        let earliest = state.earliest
-        state.admit(share, from: record)
-        if isOpen {
-            state.openMembers.insert(record.id)
+        let configuration = configuration
+        let moved = states.change(id) { state -> BurstState? in
+            let earliest = state.earliest
+            state.admit(share, from: record)
+            if isOpen {
+                state.openMembers.insert(record.id)
+            }
+            return state.seal == nil && state.earliest != earliest ? state : nil
         }
-        states[id] = state
-        if state.seal == nil, state.earliest != earliest {
-            pushSpan(state)
+        // Rare: a connection reported after it was first seen, earlier than any in the burst.
+        if let state = moved.flatMap(\.self) {
+            pushSpan(state.spanDeadline(configuration), id)
+            let group = state.key.group
+            if let slot = groups[group]?.firstIndex(where: { $0.burst == id }) {
+                groups[group]?[slot] = DeadlineQueue.Entry(time: state.earliest.time, burst: id)
+            }
         }
     }
 
@@ -143,20 +152,20 @@ extension BurstGrouper {
         nextSerial += 1
         var state = BurstState(id: id, key: key, opener: record, share: share, configuration: configuration)
         state.seal = seal
-        states[id] = state
+        states.insert(state)
         if seal == nil {
             open[key] = id
-            groups[key.group, default: []].append(id)
-            pushSpan(state)
+            groups[key.group, default: []].append(DeadlineQueue.Entry(time: state.earliest.time, burst: id))
+            pushSpan(state.spanDeadline(configuration), id)
         }
         return id
     }
 
-    private mutating func pushSpan(_ state: BurstState) {
-        spanQueue.push(DeadlineQueue.Entry(time: state.spanDeadline(configuration), burst: state.id))
+    private mutating func pushSpan(_ deadline: Date, _ id: BurstID) {
+        spanQueue.push(DeadlineQueue.Entry(time: deadline, burst: id))
         if spanQueue.count > 2 * open.count + 64 {
             spanQueue.rebuild(open.values.compactMap { id in
-                states[id].map { DeadlineQueue.Entry(time: $0.spanDeadline(configuration), burst: id) }
+                states.read(id) { DeadlineQueue.Entry(time: $0.spanDeadline(configuration), burst: id) }
             })
         }
     }
@@ -164,14 +173,10 @@ extension BurstGrouper {
     /// Seals the oldest open burst of a subject and class at its limit, and the oldest of all at the limit in all.
     private mutating func makeRoom(in group: BurstKey.Group, at time: Date) {
         let seal = Burst.Seal(reason: .limit, time: time)
-        if let members = groups[group], members.count >= configuration.openBurstsPerSubjectAndClass {
-            let oldest = members.compactMap { states[$0] }.min { first, second in
-                first.earliest.time < second.earliest.time
-                    || (first.earliest.time == second.earliest.time && first.id < second.id)
-            }
-            if let oldest {
-                self.seal(oldest.id, seal)
-            }
+        if let members = groups[group], members.count >= configuration.openBurstsPerSubjectAndClass,
+           let oldest = members.min(by: { $0.comesBefore($1) })
+        {
+            self.seal(oldest.burst, seal)
         }
         if open.count >= configuration.openBursts, let oldest = oldestOpen() {
             self.seal(oldest, seal)
@@ -182,9 +187,7 @@ extension BurstGrouper {
     /// span queue, where every open burst has one.
     private mutating func oldestOpen() -> BurstID? {
         while let entry = spanQueue.first {
-            if let state = states[entry.burst], state.seal == nil,
-               state.spanDeadline(configuration) == entry.time
-            {
+            if states.read(entry.burst, { $0.seal == nil && $0.spanDeadline(configuration) == entry.time }) == true {
                 return entry.burst
             }
             spanQueue.popFirst()

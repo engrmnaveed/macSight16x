@@ -57,8 +57,9 @@ public struct BurstGrouper: Sendable {
     public let configuration: Configuration
 
     var open: [BurstKey: BurstID] = [:]
-    var states: [BurstID: BurstState] = [:]
-    var groups: [BurstKey.Group: [BurstID]] = [:]
+    var states = BurstTable()
+    /// The open bursts of each subject and class, each with its first sighting, to find the oldest without a lookup.
+    var groups: [BurstKey.Group: [DeadlineQueue.Entry]] = [:]
     var index: [ConnectionID: OpenConnection] = [:]
     var spanQueue = DeadlineQueue()
     var quietQueue = DeadlineQueue()
@@ -75,13 +76,11 @@ public struct BurstGrouper: Sendable {
     /// Applies inputs, and gives back the bursts that closed, in the order they opened.
     @discardableResult
     public mutating func apply(_ inputs: some Sequence<Input>) -> [Burst] {
-        let ordered = inputs.enumerated()
-            .compactMap { offset, input in
-                input.moment.flatMap { $0.timeIntervalSinceReferenceDate.isNaN ? nil : Arrival(offset, input, $0) }
-            }
-            .sorted { $0.comesBefore($1) }
-        for arrival in ordered {
-            let point = if case let .connection(record) = arrival.input, index[record.id] == nil {
+        let inputs = Array(inputs)
+        let order = inputs.indices.compactMap { Arrival(inputs[$0], at: $0) }.sorted { $0.comesBefore($1) }
+        for arrival in order {
+            let input = inputs[arrival.offset]
+            let point = if case let .connection(record) = input, index.index(forKey: record.id) == nil {
                 record.firstSeen
             } else {
                 arrival.moment
@@ -90,7 +89,7 @@ public struct BurstGrouper: Sendable {
                 sweep(until: point, inclusive: false)
                 frontier = point
             }
-            switch arrival.input {
+            switch input {
             case let .connection(record):
                 receive(record)
             case let .gap(gap):
@@ -108,7 +107,7 @@ public struct BurstGrouper: Sendable {
 
     /// The bursts not yet closed, open or sealed with a connection still open, in the order they opened.
     public var bursts: [Burst] {
-        states.values.sorted { $0.id < $1.id }.map { $0.burst(talking: talking(of: $0)) }
+        states.all.sorted { $0.id < $1.id }.map { $0.burst(talking: talking(of: $0)) }
     }
 
     /// Groups a batch of inputs in any order, and gives back every burst, closed or not, in the order they opened.
@@ -116,126 +115,5 @@ public struct BurstGrouper: Sendable {
         var grouper = BurstGrouper(configuration: configuration)
         let closed = grouper.apply(inputs)
         return (closed + grouper.bursts).sorted { $0.id < $1.id }
-    }
-}
-
-extension BurstGrouper {
-    /// An input with its moment and where it came in the call, for sorting.
-    struct Arrival: Sendable {
-        let offset: Int
-        let input: Input
-        let moment: Date
-
-        init(_ offset: Int, _ input: Input, _ moment: Date) {
-            self.offset = offset
-            self.input = input
-            self.moment = moment
-        }
-
-        func comesBefore(_ other: Arrival) -> Bool {
-            if moment != other.moment {
-                return moment < other.moment
-            }
-            if input.rank != other.input.rank {
-                return input.rank < other.input.rank
-            }
-            if input.comesBefore(other.input) {
-                return true
-            }
-            return !other.input.comesBefore(input) && offset < other.offset
-        }
-    }
-
-    /// Seals every open burst whose seal is due before `limit`, or at it when `inclusive`.
-    mutating func sweep(until limit: Date, inclusive: Bool) {
-        func isDue(_ time: Date) -> Bool {
-            inclusive ? time <= limit : time < limit
-        }
-        while let entry = spanQueue.first, isDue(entry.time) {
-            spanQueue.popFirst()
-            guard let state = states[entry.burst], state.seal == nil,
-                  state.spanDeadline(configuration) == entry.time else { continue }
-            seal(entry.burst, state.dueSeal(configuration))
-        }
-        while let entry = quietQueue.first, isDue(entry.time) {
-            quietQueue.popFirst()
-            guard var state = states[entry.burst], state.seal == nil else { continue }
-            guard state.openMembers.isEmpty else {
-                state.quietScheduled = false
-                states[entry.burst] = state
-                continue
-            }
-            let deadline = state.quietDeadline(configuration)
-            if deadline > entry.time {
-                quietQueue.push(DeadlineQueue.Entry(time: deadline, burst: entry.burst))
-            } else {
-                seal(entry.burst, state.dueSeal(configuration))
-            }
-        }
-    }
-
-    /// Seals every open burst at the start of a gap in the connection stream.
-    mutating func startGap(_ gap: ObservationGap) {
-        for id in open.values.sorted() {
-            seal(id, Burst.Seal(reason: .gap(gap.reason), time: gap.from))
-        }
-        spanQueue.removeAll()
-        quietQueue.removeAll()
-        if latestGap.map({ $0.from <= gap.from }) ?? true {
-            latestGap = gap
-        }
-    }
-
-    /// Seals a burst, and closes it if nothing in it is open.
-    mutating func seal(_ id: BurstID, _ seal: Burst.Seal) {
-        guard var state = states[id], state.seal == nil else { return }
-        state.seal = seal
-        states[id] = state
-        if open[state.key] == id {
-            open[state.key] = nil
-        }
-        let group = state.key.group
-        groups[group]?.removeAll { $0 == id }
-        if groups[group]?.isEmpty == true {
-            groups[group] = nil
-        }
-        settle(id)
-    }
-
-    /// Closes a sealed burst with nothing open, or puts an open one with nothing open in the quiet queue.
-    mutating func settle(_ id: BurstID) {
-        guard var state = states[id], state.openMembers.isEmpty else { return }
-        if state.seal != nil {
-            closed.append(state.burst(talking: nil))
-            states[id] = nil
-        } else if !state.quietScheduled {
-            state.quietScheduled = true
-            states[id] = state
-            quietQueue.push(DeadlineQueue.Entry(time: state.quietDeadline(configuration), burst: id))
-            if quietQueue.count > 2 * open.count + 64 {
-                quietQueue.rebuild(open.values.compactMap { id in
-                    states[id].flatMap { state in
-                        state.quietScheduled
-                            ? DeadlineQueue.Entry(time: state.quietDeadline(configuration), burst: id) : nil
-                    }
-                })
-            }
-        }
-    }
-
-    /// Until when a burst reads as talking: open connections seen since the latest gap, by their last sighting, their
-    /// provider's interval and the allowance; for as long as one stays open, if its provider has no interval.
-    func talking(of state: BurstState) -> Burst.Talking? {
-        var latest: Date?
-        for id in state.openMembers {
-            guard let member = index[id] else { continue }
-            if let gap = latestGap, member.lastSeen <= gap.from {
-                continue
-            }
-            guard let interval = member.interval else { return .whileOpen }
-            let until = member.lastSeen.adding(interval).adding(configuration.talkingAllowance)
-            latest = max(latest ?? until, until)
-        }
-        return latest.map { .through($0) }
     }
 }

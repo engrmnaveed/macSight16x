@@ -53,25 +53,6 @@ extension BurstGrouper.Input {
         case .watermark: 2
         }
     }
-
-    /// Whether this input comes before another of the same moment and rank. Connections go by their identifier, and of
-    /// two records of one connection an open one goes before one that ends it; records that tie keep the order they
-    /// came in (the caller's sort does that).
-    func comesBefore(_ other: BurstGrouper.Input) -> Bool {
-        switch (self, other) {
-        case let (.connection(first), .connection(second)):
-            if first.id != second.id {
-                first.id.rawValue < second.id.rawValue
-            } else {
-                first.end == nil && second.end != nil
-            }
-        case let (.gap(first), .gap(second)):
-            first.gap.to < second.gap.to
-                || (first.gap.to == second.gap.to && first.gap.reason.rawValue < second.gap.reason.rawValue)
-        default:
-            false
-        }
-    }
 }
 
 extension ConnectionActivity {
