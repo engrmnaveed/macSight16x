@@ -28,7 +28,7 @@ First match wins, with one exception: a match that is only a floor. How one entr
 - An unconfirmed match never lets a flow through: a May reach entry, a rule that passes, and a grant do not match on it.
 - So no name a program supplies, and no fact it hides (a remote address, a port, a direction), can weaken a verdict. Two limits remain, both stated in §3.1: a program that does not name its destination is not matched by any entry on a name; and an entry on an IPv6 block that holds a NAT64 address treats it as the IPv6 address it is.
 
-`MatchUse` in `SightPolicy` is that table, and the evaluator (M3-02) applies it. The evaluator compares session roots byte for byte, as the model compares agent keys and signatures; `SessionRoot` itself compares its agent key with `String ==` until its package changes.
+`MatchUse` in `SightPolicy` is that table, and the evaluator (M3-02) applies it. The evaluator compares session roots byte for byte, as the model compares agent keys and signatures, and `SessionRoot` itself compares and hashes its agent key byte for byte (M2-06).
 
 1. **Paused.** The actor, or all agents, are paused → Stop (reason: "paused by you").
 2. **Explicit rules.** A rule the person wrote for this actor and destination → its verdict. Rules are applied by subject first: a session, then an agent in a project, then an actor, then everyone. Then by destination: a host or an address, then a domain or a block of addresses, then a category, a service or the agent's model provider, then anywhere. Then the stricter verdict first. The order the person lists them in is kept for display only, so it never changes an answer.
