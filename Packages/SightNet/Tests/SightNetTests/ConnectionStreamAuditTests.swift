@@ -41,7 +41,7 @@ struct ConnectionStreamAuditTests {
     }
 
     static func gap(_ from: TimeInterval, _ to: TimeInterval, _ reason: GapReason = .notRunning) -> ConnectionEvent {
-        .gap(ObservationGap(from: at(from), to: at(to), reason: reason))
+        .gap(ObservationGap(from: at(from), to: at(to), reason: reason)!)
     }
 
     static func rules(_ events: [ConnectionEvent], _ capabilities: ProviderCapabilities = .sampling) -> [Rule] {

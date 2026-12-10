@@ -19,7 +19,7 @@ struct RecordedHistoryTests {
             HistoryBucket(start: start.addingTimeInterval(60), content: .noReadDue),
             HistoryBucket(start: start.addingTimeInterval(120), content: .unknown(.notReported)),
         ],
-        gaps: [ObservationGap(from: start, to: start.addingTimeInterval(5), reason: .sourceFailed)],
+        gaps: [ObservationGap(from: start, to: start.addingTimeInterval(5), reason: .sourceFailed)!],
         recordedThrough: start.addingTimeInterval(180)
     )
 

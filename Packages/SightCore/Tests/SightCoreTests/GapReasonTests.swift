@@ -5,7 +5,13 @@ import Testing
 
 struct GapReasonTests {
     @Test func `the reasons have stable names`() {
-        #expect(GapReason.allCases.map(\.rawValue) == ["notRunning", "switchedOff", "fellBehind", "sourceFailed"])
+        #expect(GapReason.allCases.map(\.rawValue) == [
+            "notRunning", "switchedOff", "fellBehind", "sourceFailed", "subscriberFellBehind",
+        ])
+    }
+
+    @Test func `only a subscriber that fell behind is told to expect a resync`() {
+        #expect(GapReason.allCases.filter(\.startsResync) == [.subscriberFellBehind])
     }
 
     @Test(arguments: GapReason.allCases)

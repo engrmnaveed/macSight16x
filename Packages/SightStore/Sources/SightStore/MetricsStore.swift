@@ -227,13 +227,15 @@ public actor MetricsStore {
                     }
                 }
             }
-            let gaps = await provider.gaps(of: source, since: max(time.addingTimeInterval(skew - 3600), floor)).map {
-                ObservationGap(
-                    from: max($0.from, floor).addingTimeInterval(-skew),
-                    to: $0.to.addingTimeInterval(-skew),
-                    reason: $0.reason
-                )
-            }
+            // A gap that ends before the floor has nothing left after it and is not taken.
+            let gaps = await provider.gaps(of: source, since: max(time.addingTimeInterval(skew - 3600), floor))
+                .compactMap {
+                    ObservationGap(
+                        from: max($0.from, floor).addingTimeInterval(-skew),
+                        to: $0.to.addingTimeInterval(-skew),
+                        reason: $0.reason
+                    )
+                }
             fetches.append(SourceFetch(source: source, slowestInterval: slowest, points: points, gaps: gaps))
         }
         return fetches
@@ -248,13 +250,17 @@ public actor MetricsStore {
             return fetches.compactMap { fetch in
                 let first = fetch.points.values.compactMap(\.first?.time).min() ?? now
                 guard first > from else { return nil }
-                return SourceGap(source: fetch.source, gap: ObservationGap(from: from, to: first, reason: .notRunning))
+                return ObservationGap(from: from, to: first, reason: .notRunning)
+                    .map { SourceGap(source: fetch.source, gap: $0) }
             }
         }
-        guard stored < window.start else { return [] }
-        let to = Date(timeIntervalSince1970: TimeInterval(window.start))
-        return fetches
-            .map { SourceGap(source: $0.source, gap: ObservationGap(from: from, to: to, reason: .fellBehind)) }
+        guard stored < window.start,
+              let gap = ObservationGap(
+                  from: from,
+                  to: Date(timeIntervalSince1970: TimeInterval(window.start)),
+                  reason: .fellBehind
+              ) else { return [] }
+        return fetches.map { SourceGap(source: $0.source, gap: gap) }
     }
 }
 

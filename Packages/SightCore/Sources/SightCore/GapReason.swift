@@ -13,4 +13,15 @@ public enum GapReason: String, Sendable, Codable, Hashable, CaseIterable {
     case fellBehind
     /// What it reads from stopped answering.
     case sourceFailed
+    /// The provider kept observing, but one subscriber fell more than `ProviderStream.bufferLimit` events behind
+    /// and lost what it had not read. A resync follows on that subscriber's stream (architecture §16.2).
+    case subscriberFellBehind
+}
+
+public extension GapReason {
+    /// Whether a resync follows this gap on the stream that reports it. Only a subscriber that fell behind is sent
+    /// everything again; after any other gap the stream simply continues.
+    var startsResync: Bool {
+        self == .subscriberFellBehind
+    }
 }

@@ -17,7 +17,7 @@ struct ProcessProviderTests {
                 from: Sample.ownProcess.lastSeen,
                 to: Sample.seen.addingTimeInterval(90),
                 reason: .notRunning
-            )
+            )!
         ),
         .exited(Sample.exited(Sample.ownProcess, at: Sample.seen.addingTimeInterval(95), isExact: false)),
     ]

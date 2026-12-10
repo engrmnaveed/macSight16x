@@ -17,7 +17,7 @@ struct ConnectionProviderTests {
                 from: Sample.sampled.lastSeen,
                 to: Sample.seen.addingTimeInterval(90),
                 reason: .notRunning
-            )
+            )!
         ),
         .ended(Sample.ended(Sample.sampled, at: Sample.seen.addingTimeInterval(95), isExact: false)),
     ]
@@ -47,7 +47,7 @@ struct ConnectionProviderTests {
                 from: Sample.seen.addingTimeInterval(100),
                 to: Sample.seen.addingTimeInterval(100),
                 reason: .sourceFailed
-            )
+            )!
         )
         #expect(await collect(from: stream) == Self.script + [lost])
         #expect(await client.capabilities() == .contentFilter(watchOnly: true))
@@ -164,7 +164,7 @@ private final class FilterClientShaped: ConnectionProvider {
     func connectionLost(at time: Date) {
         continuations.withLock { continuations in
             for continuation in continuations {
-                continuation.yield(.gap(ObservationGap(from: time, to: time, reason: .sourceFailed)))
+                continuation.yield(.gap(ObservationGap(from: time, to: time, reason: .sourceFailed)!))
                 continuation.finish()
             }
             continuations = []

@@ -108,7 +108,7 @@ enum Sample {
         end: nil
     )
 
-    static let gap = ObservationGap(from: seen, to: seen.addingTimeInterval(90), reason: .fellBehind)
+    static let gap = ObservationGap(from: seen, to: seen.addingTimeInterval(90), reason: .fellBehind)!
 
     /// A connection's final record: `connection` with its end, last seen open at the end if the end is exact.
     static func ended(_ connection: ObservedConnection, at time: Date, isExact: Bool) -> ObservedConnection {

@@ -12,7 +12,7 @@ struct VitalsSamplerTests {
     static let cpu: MetricSourceID = "cpu"
 
     static func gap(_ clock: ManualClock, _ from: Double, _ to: Double, _ reason: GapReason) -> ObservationGap {
-        ObservationGap(from: clock.date(from), to: clock.date(to), reason: reason)
+        ObservationGap(from: clock.date(from), to: clock.date(to), reason: reason)!
     }
 
     // MARK: - Rates

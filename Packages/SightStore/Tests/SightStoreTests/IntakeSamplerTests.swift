@@ -20,7 +20,11 @@ struct IntakeSamplerTests {
             MetricPoint(time: StoreFixture.at(59), value: .known(1)),
             MetricPoint(time: StoreFixture.at(121), value: .known(2)),
         ])
-        let gap = ObservationGap(from: StoreFixture.at(90), to: StoreFixture.at(100), reason: .sourceFailed)
+        let gap = try #require(ObservationGap(
+            from: StoreFixture.at(90),
+            to: StoreFixture.at(100),
+            reason: .sourceFailed
+        ))
         await fixture.provider.record(gap, of: source.id)
         try await IntakeTests.pullEveryMinute(fixture, until: 190)
         let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 180)
@@ -39,7 +43,11 @@ struct IntakeSamplerTests {
         await fixture.provider.record(source.metric, of: source.id, [59.95, 179.95, 240.03, 299.96, 360.02].map {
             MetricPoint(time: StoreFixture.at($0), value: .known($0))
         })
-        let gap = ObservationGap(from: StoreFixture.at(119.95), to: StoreFixture.at(179.95), reason: .sourceFailed)
+        let gap = try #require(ObservationGap(
+            from: StoreFixture.at(119.95),
+            to: StoreFixture.at(179.95),
+            reason: .sourceFailed
+        ))
         await fixture.provider.record(gap, of: source.id)
         try await IntakeTests.pullEveryMinute(fixture, until: 430)
         let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 360)
@@ -58,7 +66,11 @@ struct IntakeSamplerTests {
         await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
         let points = StoreFixture.points(from: 0, to: 1900, every: 5).filter { $0.time != StoreFixture.at(65) }
         await fixture.provider.record(source.metric, of: source.id, points)
-        let gap = ObservationGap(from: StoreFixture.at(65), to: StoreFixture.at(70), reason: .sourceFailed)
+        let gap = try #require(ObservationGap(
+            from: StoreFixture.at(65),
+            to: StoreFixture.at(70),
+            reason: .sourceFailed
+        ))
         await fixture.provider.record(gap, of: source.id)
         try await IntakeTests.pullEveryMinute(fixture, until: 1860)
         let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 1800)

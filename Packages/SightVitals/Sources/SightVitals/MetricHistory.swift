@@ -115,7 +115,8 @@ private struct SourceGaps: Sendable {
 
     mutating func add(_ gap: ObservationGap) {
         if isOpen, let last = gaps.last, last.reason == gap.reason {
-            gaps[gaps.count - 1] = ObservationGap(from: last.from, to: max(last.to, gap.to), reason: gap.reason)
+            // The merged gap starts where the last one did and ends at the later end, so it is never reversed.
+            gaps[gaps.count - 1] = ObservationGap(from: last.from, to: max(last.to, gap.to), reason: gap.reason) ?? last
         } else {
             gaps.append(gap)
             if gaps.count > MetricHistory.gapLimit {
