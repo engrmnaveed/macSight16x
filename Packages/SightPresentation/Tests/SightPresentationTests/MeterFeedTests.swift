@@ -164,10 +164,10 @@ struct MeterFeedTests {
         #expect(quantizer.picture(for: readings) == MeterPicture(cpu: 0, memory: 0, network: 0, agents: 0))
     }
 
-    @Test func `the readings carry each metric's points, its source's gaps and the interval in force`() async {
+    @Test func `the readings carry each metric's points, its source's gaps and the interval in force`() async throws {
         let provider = ScriptedProvider()
         await provider.record(MeterSample.memory(0.61, pressure: .warning, at: Fix.start))
-        let gap = ObservationGap(from: Fix.at(1), to: Fix.at(2), reason: .sourceFailed)
+        let gap = try #require(ObservationGap(from: Fix.at(1), to: Fix.at(2), reason: .sourceFailed))
         await provider.record(gap, of: MeterSources.memory)
         let readings = await MeterReadings.read(from: provider, watch: .background, now: { Fix.at(1) })
         #expect(readings.now == Fix.at(1))

@@ -78,7 +78,7 @@ struct VitalsMappingTests {
         VitalSeries(
             readInterval: 1,
             points: reading.map { [VitalPoint(time: time, reading: $0)] } ?? [],
-            gaps: gap ? [ObservationGap(from: Fix.at(1), to: Fix.at(2), reason: .sourceFailed)] : []
+            gaps: gap ? [ObservationGap(from: Fix.at(1), to: Fix.at(2), reason: .sourceFailed)!] : []
         )
     }
 

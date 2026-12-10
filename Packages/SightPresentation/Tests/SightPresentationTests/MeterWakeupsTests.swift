@@ -20,7 +20,7 @@ struct MeterWakeupsTests {
         .sampled(MetricSample(source: source, time: time, readings: [:]))
     }
 
-    static let gap = ObservationGap(from: Fix.at(1), to: Fix.at(2), reason: .sourceFailed)
+    static let gap = ObservationGap(from: Fix.at(1), to: Fix.at(2), reason: .sourceFailed)!
 
     /// What `take` says for each update in turn.
     static func decisions(_ updates: [VitalsUpdate], available: Set<MetricSourceID> = MeterSources.all) -> [Bool] {
