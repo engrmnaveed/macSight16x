@@ -224,7 +224,7 @@ Window 1180 × 760. Sidebar (`size-sidebar`, glass): Now, Activity, Agents, Netw
 
 ### B1 — Now, calm (L/D)
 
-- Status sentence in `display`: "All quiet." Second line in `body`, `ink-2`: "2 agents are working. Nothing new since 9:40."
+- Status sentence in `display`: "All quiet." Second line in `body`, `ink-2`: "2 agents are working. Nothing new since 09:40."
 - Below it, two columns, so nothing clips at 760 px: **Working now** on the left and **Since you last looked** on the right, as in B2.
 - **Working now**: one wide row per active agent or bot. Icon and badge, name, project and time active ("acme-api · 50 min"), a sentence of what it is doing ("Talking to Anthropic."), "14 services, 2 new", and a small flow sketch: the actor on the left, its top three services on the right with what each received, line thickness by data, names only.
 - **Since you last looked**: five feed sentences, newest first, with relative times, and "See all activity".
@@ -331,7 +331,7 @@ Summary sentence: "3 agents can use 9 keys and 6 connected tools. 1 thing is rea
 
 Under it, an in-page index (Keys, Connected tools, Exposure, Startup items, Permissions, with counts), then the sections two-up, so the Permissions table starts above the fold:
 
-- **Keys**: "Sight never reads or shows a key's value." Name ("AWS credentials · default profile"), where it lives and the last read when file insights are on ("In your home folder · last read by Claude Code, today 09:40"), and which agents can read it as an icon stack. Values are never shown.
+- **Keys**: "Sight never reads or shows a key's value." Name ("AWS credentials · default profile"), where it lives and the last read when file insights are on ("In your home folder · last read by Claude Code, today 09:39"), and which agents can read it as an icon stack. Values are never shown.
 - **Connected tools**: per agent, each MCP server or connector with what it reaches ("github · your repositories and issues").
 - **Exposure**: "Programs that accept incoming connections". "This Mac only" is neutral. "Any device on your network" carries `warn` with the triangle glyph.
 - **Startup items**: what launches by itself ("14 items · 1 added this week during a Claude Code session"), the new one flagged New.
