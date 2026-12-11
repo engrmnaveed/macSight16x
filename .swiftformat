@@ -3,7 +3,8 @@
 # SwiftFormat configuration. Check with `swiftformat --lint .`, fix with `swiftformat .`.
 
 --swift-version 6.2
---exclude .build,**/.build,DerivedData,*.xcodeproj,docs,Scripts/spikes
+# Spikes S2, S5 and S7 are throwaway probes. Spike S1 (Scripts/spikes/s1-filter) is formatted: it holds a network filter.
+--exclude .build,**/.build,DerivedData,*.xcodeproj,docs,Scripts/spikes/s2-probe,Scripts/spikes/s5-meter,Scripts/spikes/s7-probe
 
 # Every Swift file starts with the license line. Package.swift keeps its
 # swift-tools-version line first and the license line second.

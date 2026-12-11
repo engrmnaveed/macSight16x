@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check that the watch-only network filter cannot name a verdict that stops a flow.
+
+Usage:
+  Scripts/check-watch-only            the self-test, then every Swift file under Scripts/spikes/s1-filter
+  Scripts/check-watch-only FOLDER...  the self-test, then every Swift file under each folder given
+
+Spike S1's filter is built watch-only: it may allow a flow, or (in part 2 of the spike) ask to see its data, and
+nothing else. Two things make that hold. A guard in the sources stops any build made without the SIGHT_WATCH_ONLY
+condition, and this check keeps the sources from naming anything that could stop a flow, so that CI enforces it
+without building the extension. In every Swift file of a folder, with comments and the text of string literals taken
+out (the code inside an interpolation is kept and checked), the rules are:
+
+  verdict   a name that gives, or builds, a verdict or an action that can stop or hold a flow, as Swift spells it or
+            as Objective-C does: drop, dropVerdict, pause, pauseVerdict, needRules, needRulesVerdict, remediate and
+            every name that starts with it, resumeFlow, updateFlow, update (Swift's name for updateFlow:usingVerdict:
+            forDirection:), URLAppendStringVerdict, NEFilterActionDrop, NEFilterActionRemediate,
+            NEFilterControlVerdict and NEFilterRemediationVerdict
+  dynamic   a way to reach one of those without naming it: a selector or class from a string, perform, key-value
+            coding (the forKey: and forKeyPath: labels, which Dictionary's removeValue(forKey:) shares: write
+            `dictionary[key] = nil`), dlopen and dlsym, a symbol bound by name, unsafeBitCast, unarchiving, and building
+            a Network Extension value from its raw number (NEFilterAction(rawValue: 2), or `.init(rawValue:` anywhere)
+  guard     the folder holds no file with the guard: `#if !SIGHT_WATCH_ONLY` followed by `#error(`
+
+The rules are on names, so they also refuse our own names that happen to match (a function called `update`): pick
+another name. The whole folder is checked, host and tests included, so that no file can move into the filter's
+target unchecked.
+
+Before anything is scanned, the check runs on Scripts/fixtures/watch-only and fails unless it reports exactly the
+lines marked "// expect: <rule>" there, and, for a folder whose file holds "// expect-folder: guard", the missing
+guard.
+
+What the check cannot see: a verdict reached through code it does not read (a library, a framework), or through a
+name the lists above do not hold. Review covers those, and the guard covers a build made without the condition.
+
+Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import re
+import sys
+
+DEFAULT_FOLDERS = ["Scripts/spikes/s1-filter"]
+FIXTURES = "Scripts/fixtures/watch-only"
+SKIPPED = {".build", "DerivedData", ".swiftpm"}
+
+VERDICT_NAMES = [
+    "drop",
+    "dropVerdict",
+    "pause",
+    "pauseVerdict",
+    "needRules",
+    "needRulesVerdict",
+    "resumeFlow",
+    "updateFlow",
+    "update",
+    "NEFilterActionDrop",
+    "NEFilterActionRemediate",
+    "NEFilterControlVerdict",
+    "NEFilterRemediationVerdict",
+]
+DYNAMIC_NAMES = [
+    "NSSelectorFromString",
+    "NSClassFromString",
+    "Selector",
+    "perform",
+    "forKey",
+    "forKeyPath",
+    "dlopen",
+    "dlsym",
+    "_silgen_name",
+    "unsafeBitCast",
+    "NSKeyedUnarchiver",
+    "unarchivedObject",
+    "objc_msgSend",
+    "class_getMethodImplementation",
+    "method_getImplementation",
+]
+
+RULES = [
+    (
+        "verdict",
+        re.compile(
+            r"(?<![\w$])(?:" + "|".join(VERDICT_NAMES) + r"|[Rr]emediate\w*|URLAppendStringVerdict\w*)(?!\w)"
+        ),
+    ),
+    (
+        "dynamic",
+        re.compile(
+            r"(?<![\w$])(?:" + "|".join(DYNAMIC_NAMES) + r")(?!\w)|#selector\b"
+            r"|(?<![\w$])NE\w*\s*\(\s*rawValue\s*:|\.init\s*\(\s*rawValue\s*:"
+        ),
+    ),
+]
+MESSAGES = {
+    "verdict": "names a verdict or action that can stop or hold a flow; the filter may only allow",
+    "dynamic": "reaches code by a name made at run time, or builds a value from its raw number; the filter may not",
+    "guard": "holds no watch-only guard (#if !SIGHT_WATCH_ONLY, then #error) in any Swift file",
+}
+GUARD = re.compile(r"^[ \t]*#if[ \t]+!SIGHT_WATCH_ONLY[ \t]*\n(?:[ \t]*\n)*[ \t]*#error\(", re.MULTILINE)
+MARK = re.compile(r"//\s*expect:\s*([a-z-]+)")
+FOLDER_MARK = "// expect-folder: guard"
+
+
+def blank(chars, start, end):
+    """Replaces characters with spaces, keeping line breaks so that line numbers stay right."""
+    for index in range(start, end):
+        if chars[index] != "\n":
+            chars[index] = " "
+
+
+def clean(text):
+    """The text with comments and the text of string literals replaced by spaces, and code inside interpolations kept.
+
+    A small Swift lexer: line and nested block comments; string literals of one or three quotes, raw strings with any
+    number of #, escapes, and \\( ... ) interpolation (\\#( ... ) in a raw string), which may itself hold strings; and
+    regular expression literals written #/ ... /#.
+    """
+    chars = list(text)
+    length = len(chars)
+    index = 0
+    # Each entry is ("string", hashes, triple) or ("interpolation", depth).
+    stack = []
+
+    def code_at(position):
+        return not stack or stack[-1][0] == "interpolation"
+
+    while index < length:
+        char = chars[index]
+        if code_at(index):
+            if text.startswith("//", index):
+                end = text.find("\n", index)
+                end = length if end < 0 else end
+                blank(chars, index, end)
+                index = end
+                continue
+            if text.startswith("/*", index):
+                depth = 0
+                cursor = index
+                while cursor < length:
+                    if text.startswith("/*", cursor):
+                        depth += 1
+                        cursor += 2
+                    elif text.startswith("*/", cursor):
+                        depth -= 1
+                        cursor += 2
+                        if depth == 0:
+                            break
+                    else:
+                        cursor += 1
+                blank(chars, index, cursor)
+                index = cursor
+                continue
+            hashes = 0
+            while index + hashes < length and text[index + hashes] == "#":
+                hashes += 1
+            after = index + hashes
+            if hashes and text.startswith("/", after):
+                end = text.find("/" + "#" * hashes, after + 1)
+                end = length if end < 0 else end + 1 + hashes
+                blank(chars, index, end)
+                index = end
+                continue
+            if text.startswith('"', after):
+                triple = text.startswith('"""', after)
+                opening = after + (3 if triple else 1)
+                blank(chars, index, opening)
+                stack.append(("string", hashes, triple))
+                index = opening
+                continue
+            if stack and char == "(":
+                stack[-1] = ("interpolation", stack[-1][1] + 1)
+            elif stack and char == ")":
+                if stack[-1][1] == 0:
+                    chars[index] = " "
+                    stack.pop()
+                else:
+                    stack[-1] = ("interpolation", stack[-1][1] - 1)
+            index += 1
+            continue
+        _, hashes, triple = stack[-1]
+        escape = "\\" + "#" * hashes
+        if text.startswith(escape + "(", index):
+            blank(chars, index, index + len(escape) + 1)
+            stack.append(("interpolation", 0))
+            index += len(escape) + 1
+            continue
+        if text.startswith(escape, index):
+            blank(chars, index, min(length, index + len(escape) + 1))
+            index += len(escape) + 1
+            continue
+        closing = ('"""' if triple else '"') + "#" * hashes
+        if text.startswith(closing, index):
+            blank(chars, index, index + len(closing))
+            stack.pop()
+            index += len(closing)
+            continue
+        blank(chars, index, index + 1)
+        index += 1
+    return "".join(chars)
+
+
+def findings_in(text):
+    """(line, rule) for every refused name in a file's code."""
+    cleaned = clean(text)
+    found = []
+    for rule, pattern in RULES:
+        for match in pattern.finditer(cleaned):
+            found.append((cleaned.count("\n", 0, match.start()) + 1, rule))
+    return sorted(set(found))
+
+
+def swift_files(folder):
+    for current, folders, names in os.walk(folder):
+        folders[:] = sorted(name for name in folders if name not in SKIPPED and not name.endswith(".xcodeproj"))
+        for name in sorted(names):
+            if name.endswith(".swift"):
+                yield os.path.join(current, name)
+
+
+def check_folder(folder):
+    """Every finding in a folder: (path, line, rule); line 0 for the folder's guard."""
+    found = []
+    guarded = False
+    for path in swift_files(folder):
+        with open(path, "r", encoding="utf-8") as handle:
+            text = handle.read()
+        if GUARD.search(clean(text)):
+            guarded = True
+        found.extend((path, line, rule) for line, rule in findings_in(text))
+    if not guarded:
+        found.append((folder, 0, "guard"))
+    return found
+
+
+def expected_in(folder):
+    """What the fixtures in a folder mark as expected: (path, line, rule)."""
+    expected = []
+    for path in swift_files(folder):
+        with open(path, "r", encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        for number, line in enumerate(lines, start=1):
+            if FOLDER_MARK in line:
+                expected.append((folder, 0, "guard"))
+                continue
+            match = MARK.search(line)
+            if match:
+                expected.append((path, number, match.group(1)))
+    return expected
+
+
+def self_test(root):
+    """Problems with the check itself: every fixture folder must give exactly what it marks."""
+    base = os.path.join(root, FIXTURES)
+    try:
+        folders = sorted(os.path.join(base, name) for name in os.listdir(base))
+    except OSError:
+        return ["{}: the fixtures are missing".format(FIXTURES)]
+    problems = []
+    rules_seen = set()
+    for folder in folders:
+        if not os.path.isdir(folder):
+            continue
+        found = set(check_folder(folder))
+        expected = set(expected_in(folder))
+        rules_seen.update(rule for _, _, rule in expected)
+        for path, line, rule in sorted(expected - found):
+            problems.append("{}:{}: the check missed a {} finding".format(os.path.relpath(path, root), line, rule))
+        for path, line, rule in sorted(found - expected):
+            problems.append("{}:{}: the check reported a {} finding that is not marked".format(
+                os.path.relpath(path, root), line, rule))
+    for rule in MESSAGES:
+        if rule not in rules_seen:
+            problems.append("{}: no fixture has an example of {}".format(FIXTURES, rule))
+    return problems
+
+
+def main(arguments):
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+    problems = self_test(root)
+    if problems:
+        for problem in problems:
+            print(problem)
+        print("The self-test failed: fix the check or its fixtures before trusting it.")
+        return 2
+    folders = arguments or DEFAULT_FOLDERS
+    findings = []
+    for folder in folders:
+        path = folder if os.path.isabs(folder) else os.path.join(root, folder)
+        if not os.path.isdir(path):
+            print("{}: no such folder".format(folder))
+            return 2
+        findings.extend(check_folder(path))
+    for path, line, rule in findings:
+        place = os.path.relpath(path, root) + ("" if line == 0 else ":{}".format(line))
+        print("{}: {}: {}".format(place, rule, MESSAGES[rule]))
+    if findings:
+        return 1
+    print("Watch-only: {} checked, nothing that can stop a flow.".format(", ".join(folders)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
