@@ -35,9 +35,11 @@ final class Derived: Base {
 func allowedInitializers(_ value: Int, _ other: Any) -> [Any] {
     [
         Pair.init(high: 1, low: 2),
+        // swiftlint:disable:next syntactic_sugar
         Array<Int>.init(repeating: 0, count: 1),
         [Int].init(repeating: 0, count: 1),
         type(of: other).self,
+        // swiftlint:disable:next syntactic_sugar
         Optional<Int>.init(value),
         Data.init(count: 1),
         (value as Int?)?.description ?? "",
