@@ -25,6 +25,11 @@ struct InternetAddressSentenceTests {
         (ipv6([0x2001, 0xDB8, 0, 1, 0, 0, 0, 1]), "2001:db8:0:1::1"),
         (ipv6([0x2001, 0xDB8, 0, 1, 1, 1, 1, 1]), "2001:db8:0:1:1:1:1:1"),
         (ipv6([0x2001, 0x0DB8, 0x00AB, 0x0C00, 0xFFFF, 0x0001, 0x0010, 0x0100]), "2001:db8:ab:c00:ffff:1:10:100"),
+        // The well-known prefix for translating IPv4 (RFC 6052), in mixed notation (RFC 5952 §5; ruling R11).
+        (ipv6([0x64, 0xFF9B, 0, 0, 0, 0, 0xC000, 0x0201]), "64:ff9b::192.0.2.1"),
+        (ipv6([0x64, 0xFF9B, 0, 0, 0, 0, 0, 0]), "64:ff9b::0.0.0.0"),
+        // Only that prefix: one group off is written in hex.
+        (ipv6([0x64, 0xFF9B, 0, 0, 0, 1, 0xC000, 0x0201]), "64:ff9b::1:c000:201"),
     ])
     func `an address is written in its usual short form`(_ address: InternetAddress, _ text: String) {
         #expect(address.sentenceText == text)

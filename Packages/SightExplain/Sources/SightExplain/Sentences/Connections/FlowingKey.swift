@@ -3,13 +3,15 @@
 import Foundation
 
 /// The words of a flowing line at 1×, and at 16× with the tool beside the actor (`WordsKey` says how they are looked
-/// up). The lead "New:" is apart (`ConnectionPhrase`), so the timeline can style it; the ongoing form is
-/// `SentenceKey.isTalkingTo`, made before these.
+/// up), for a line whose every connection was seen to be opened on this Mac. A line with one that was not takes
+/// `NeutralKey`'s words where these say who reached whom. The lead "New:" is apart (`ConnectionPhrase`), so the
+/// timeline can style it; the ongoing form is `SentenceKey.isTalkingTo`, made before these.
 ///
 /// Words from the copy guide or the owner say so; the rest are proposals, listed for the guide.
 enum FlowingKey: WordsKey {
-    /// "Claude Code was last seen talking to Anthropic at 10:01.": an open connection Sight has not seen lately
-    /// (architecture §16.8). Proposal (plan part 5).
+    /// "Claude Code was last seen talking to Anthropic 4 min ago.": an open connection Sight has not seen lately
+    /// (architecture §16.8), with when as the formatter's timestamp gives it (`WhenPhrase`). Proposal (plan part 5;
+    /// the lead's ruling R7 on M2-10).
     case lastSeenTalkingTo
     /// "Claude Code contacted Toolchain telemetry for the first time.", after "New:" (copy guide §3, New).
     case contactedForTheFirstTime
@@ -26,18 +28,20 @@ enum FlowingKey: WordsKey {
     /// "Claude Code sent 1.2 MB to GitHub and received 3.4 MB.": both directions, the smaller at least a tenth of the
     /// larger. Proposal (plan part 3).
     case sentToAndReceived
-    /// "Claude Code opened a connection to GitHub. Nothing was sent or received." Proposal.
-    case nothingSentOrReceived
+    /// "Claude Code made 3 connections to GitHub. Nothing was sent or received.", or "made a connection" for one.
+    /// Proposal (the lead's ruling R5 on M2-10).
+    case madeConnections
     /// "Claude Code talked to GitHub.": no amount is known. Proposal (plan part 3); "OpenClaw talked to Gmail and
-    /// Telegram." is the owner's (§8, 03:10).
+    /// Telegram." is the owner's (§8, 03:10). "Talked to" is the guide's plain word for any connection (§1), so it says
+    /// nothing of who opened it.
     case talkedTo
 
     func resource(_ first: String, _ second: String, _ third: String, _ fourth: String) -> LocalizedStringResource {
         switch self {
         case .lastSeenTalkingTo:
             LocalizedStringResource(
-                "\(first) was last seen talking to \(second) at \(third).",
-                comment: "An open connection not seen lately (1×). Args: the actor, the service, a clock time."
+                "\(first) was last seen talking to \(second) \(third).",
+                comment: "An open connection not seen lately (1×). Args: the actor, the service, when ('4 min ago')."
             )
         case .contactedForTheFirstTime:
             LocalizedStringResource(
@@ -71,10 +75,10 @@ enum FlowingKey: WordsKey {
                 "\(first) sent \(second) to \(third) and received \(fourth).",
                 comment: "Data sent and received (1×). Args: the actor, a size, the service, a size."
             )
-        case .nothingSentOrReceived:
+        case .madeConnections:
             LocalizedStringResource(
-                "\(first) opened a connection to \(second). Nothing was sent or received.",
-                comment: "A connection that carried nothing (1×). Args: the actor, the service."
+                "\(first) made \(second) to \(third). Nothing was sent or received.",
+                comment: "Connections that carried nothing (1×). Args: the actor, a count ('3 connections'), where."
             )
         case .talkedTo:
             LocalizedStringResource(

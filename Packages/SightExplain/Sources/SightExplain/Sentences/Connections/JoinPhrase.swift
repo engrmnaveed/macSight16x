@@ -15,7 +15,8 @@ enum JoinPhrase: WordsKey {
     case namesAndOthers
     /// "Claude Code, through curl,": the actor and the one tool behind its connections, at 16× (B10).
     case throughTool
-    /// "a program left from Claude Code's session (node)": an actor phrase and the one tool behind its connections.
+    /// "a program left over from Claude Code's session (node)": an actor phrase and the one tool behind its
+    /// connections.
     /// Proposal (plan part 5).
     case withTool
 

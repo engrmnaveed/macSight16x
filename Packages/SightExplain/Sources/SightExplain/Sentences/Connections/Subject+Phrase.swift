@@ -24,7 +24,7 @@ extension Subject {
     ///   identify" (plan part 5, proposals).
     /// - A registry entry's name is never marked; an observed name is marked when it reads as another's ("a program
     ///   named …") and has words of its own when nothing readable is left (`SentenceName`).
-    /// - A subject with a session that does not act (`acts`) is "a program left from Claude Code's session" when
+    /// - A subject with a session that does not act (`acts`) is "a program left over from Claude Code's session" when
     ///   its root is known to have exited, and "a program from Claude Code's session" when that is not known, with
     ///   `tool` in brackets when one tool made every connection (proposals).
     ///
@@ -62,6 +62,21 @@ extension Subject {
             return atStart ? ActorPhraseKey.looksLikeMacOSAtStart.text() : ActorPhraseKey.looksLikeMacOS.text()
         }
         return ActorPhraseKey.macOS.text()
+    }
+
+    /// The name of the agent whose scope a hold's answer speaks of ("You added it to Claude Code's scope."), whether or
+    /// not the subject acts, since a scope is the agent's: the registry's name, or an observed name that reads as no
+    /// other and has something readable left; otherwise `nil`, and the answer says "its scope".
+    func scopeOwner(context: SentenceContext) -> String? {
+        switch name {
+        case let .registered(entry):
+            return SentenceName(agent: entry).shown
+        case let .observed(text):
+            let named = SentenceName(observed: text, reserved: context.reserved)
+            return named.readsAsAnother ? nil : named.shown
+        case .unnamed:
+            return nil
+        }
     }
 
     /// A tool's name inside a sentence: its name, "a program named …" when it reads as another's, or "a program with no

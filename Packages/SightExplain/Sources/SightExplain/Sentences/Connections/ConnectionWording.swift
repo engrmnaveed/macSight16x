@@ -5,9 +5,23 @@ import SightPolicy
 
 /// Puts a burst's form (`ConnectionForm`) into words at a depth: the actor, the tool, the destination and the amounts
 /// in their slots, each slot filled only from a `SentenceName`, a fixed phrase or the formatter.
+///
+/// A burst with any connection not known to be opened on this Mac (`isNeutral`) is worded only in the neutral family
+/// (`NeutralKey`, `NeutralRowKey`), at every depth and in every state: never with a verb that says who reached whom
+/// (the lead's ruling R3 on M2-10).
 struct ConnectionWording {
     let burst: Burst
     let context: SentenceContext
+
+    /// Whether the burst is worded in the neutral family: a connection in it is not known to be outbound.
+    var isNeutral: Bool {
+        burst.notKnownOutbound > 0
+    }
+
+    /// How many connections the line had, as far as it is known.
+    var count: ConnectionCount {
+        ConnectionCount(burst, formatter: context.formatter)
+    }
 
     /// The one tool behind every connection in the burst, or `nil` when the subject's own program, a tool not known,
     /// or more than one tool made them.
@@ -86,5 +100,26 @@ struct ConnectionWording {
         case let .atLeast(size) where atLeast: ConnectionPhrase.atLeast.text(size)
         case .atLeast, .unknown: ConnectionPhrase.data.text()
         }
+    }
+
+    /// The first sentence of a held line at 1× and 16×: "Claude Code tried to send 1.2 MB to files.drop.example.", or,
+    /// in the neutral family, "OpenClaw had a connection with 192.168.1.20 and tried to send 1.2 MB.".
+    func heldFirst(_ held: ConnectionForm.Held, atStart: Bool, through: Bool, atLeast: Bool) -> String {
+        let actor = actor(atStart: atStart, through: through)
+        let amount = heldAmount(held.amount, atLeast: atLeast)
+        guard isNeutral else { return HeldKey.triedToSend.text(actor, amount, destination) }
+        return NeutralKey.hadAndTriedToSend.text(actor, count.phrase, destination, amount)
+    }
+
+    /// The number a hold's answer at 1× is put in the singular or plural by: its "it" is what the actor tried, after
+    /// "tried to send …", and the connections, after the neutral "had 3 connections with …".
+    var answerNumber: Int {
+        isNeutral ? count.pluralNumber : 1
+    }
+
+    /// The agent whose scope a hold's answer added the destination to, by the name a sentence may show as it is, or
+    /// `nil` for "its scope".
+    var scopeOwner: String? {
+        burst.subject.scopeOwner(context: context)
     }
 }

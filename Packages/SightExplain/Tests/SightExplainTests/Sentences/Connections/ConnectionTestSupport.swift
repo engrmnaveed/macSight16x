@@ -59,7 +59,8 @@ enum Bursts {
         tools: [String] = [],
         subjectItself: Int? = nil,
         notKnown: Int = 0,
-        seal: Burst.Seal? = nil
+        seal: Burst.Seal? = nil,
+        unsealed: Bool = false
     ) -> Burst {
         Burst(
             id: BurstID(serial: id),
@@ -83,7 +84,7 @@ enum Bursts {
                 notKnown: notKnown
             ),
             hosts: Burst.Hosts(named: [], leftOut: 0, notNamed: connections),
-            seal: seal ?? Burst.Seal(reason: .quiet, time: first.addingTimeInterval(65))
+            seal: unsealed ? nil : seal ?? Burst.Seal(reason: .quiet, time: first.addingTimeInterval(65))
         )
     }
 
