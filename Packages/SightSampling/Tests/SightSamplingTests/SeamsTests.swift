@@ -126,7 +126,9 @@ struct SeamsTests {
     @Test func `a fork watch says when a process cannot be watched, and hands out its notices once`() {
         let shell = Fixture.key(10)
         let watch = ScriptedForkWatch(alive: [shell])
-        guard case .failure(.gone) = watch.watch(Fixture.key(12)), case .success = watch.watch(shell) else {
+        guard watch.watch(Fixture.key(12), waitingAtMost: .zero).failure == .gone,
+              watch.watch(shell, waitingAtMost: .zero).failure == nil
+        else {
             Issue.record("The watch did not say which process it could watch")
             return
         }

@@ -36,9 +36,11 @@ public struct ForkNotices: Sendable, Hashable {
 /// that come close together, two forks into one, or a fork and an exec into one, so their number and order carry
 /// nothing.
 public protocol ForkWatch: Sendable {
-    /// Starts watching this very process, or says why it cannot be watched: `gone` when it has exited or its pid went
-    /// to another process. Watching a process already watched changes nothing.
-    func watch(_ process: ProcessKey) -> Result<Void, ReadFailure>
+    /// Starts watching this very process, waiting at most `wait` for the system to register the watch, or says why it
+    /// cannot be watched: `gone` when it has exited or its pid went to another process, `notSupported` when the
+    /// system did not register it in time. Says too how long it waited. Watching a process already watched changes
+    /// nothing.
+    func watch(_ process: ProcessKey, waitingAtMost wait: Duration) -> WatchStart
 
     /// Stops watching a process. Nothing happens if it was not watched.
     func stopWatching(_ process: ProcessKey)
@@ -51,13 +53,38 @@ public protocol ForkWatch: Sendable {
     func setWake(_ wake: @escaping @Sendable () -> Void)
 }
 
+/// What came of starting to watch one process.
+public struct WatchStart: Sendable, Hashable {
+    /// Why the process is not watched, or `nil` when it is.
+    public var failure: ReadFailure?
+
+    /// How long the watch waited for the system to register it.
+    public var waited: Duration
+
+    /// Says what came of it.
+    public init(failure: ReadFailure?, waited: Duration) {
+        self.failure = failure
+        self.waited = waited
+    }
+
+    /// The process is watched.
+    public static func watched(after waited: Duration = .zero) -> WatchStart {
+        WatchStart(failure: nil, waited: waited)
+    }
+
+    /// The process is not watched, for that reason.
+    public static func failed(_ failure: ReadFailure, after waited: Duration = .zero) -> WatchStart {
+        WatchStart(failure: failure, waited: waited)
+    }
+}
+
 /// A fork watch that watches nothing: for a provider without one.
 public struct NoForkWatch: ForkWatch {
     /// Makes a watch that watches nothing.
     public init() {}
 
-    public func watch(_: ProcessKey) -> Result<Void, ReadFailure> {
-        .failure(.notSupported)
+    public func watch(_: ProcessKey, waitingAtMost _: Duration) -> WatchStart {
+        .failed(.notSupported)
     }
 
     public func stopWatching(_: ProcessKey) {}

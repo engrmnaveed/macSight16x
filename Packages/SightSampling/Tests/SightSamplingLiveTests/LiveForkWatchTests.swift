@@ -22,11 +22,8 @@ struct LiveForkWatchTests {
     }
 
     /// Why a watch could not start, or `nil` when it did.
-    static func failure(_ result: Result<Void, ReadFailure>) -> ReadFailure? {
-        if case let .failure(failure) = result {
-            return failure
-        }
-        return nil
+    static func failure(_ started: WatchStart) -> ReadFailure? {
+        started.failure
     }
 
     /// Counts the wakes a watch gives.
@@ -75,7 +72,7 @@ struct LiveForkWatchTests {
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
         let wakes = Wakes()
         watch.setWake { wakes.wake() }
-        guard case .success = watch.watch(key) else {
+        guard watch.watch(key).failure == nil else {
             Issue.record("The shell could not be watched")
             return
         }
@@ -104,7 +101,7 @@ struct LiveForkWatchTests {
             return
         }
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
-        guard case .success = watch.watch(key) else {
+        guard watch.watch(key).failure == nil else {
             Issue.record("The shell could not be watched")
             return
         }
@@ -125,6 +122,20 @@ struct LiveForkWatchTests {
         expectQuietly(watch.eventsHandled == 2, "the forks meanwhile came as one event")
         watch.stopWatching(key)
         expectQuietly(watch.watchedCount == 0, "a source suspended is stopped")
+    }
+
+    @Test func `a watch waits for its registration no longer than it is allowed, and says how long it waited`() throws {
+        let child = try ChildProcess("/bin/sleep", ["30"])
+        defer { child.stop() }
+        guard let key = Self.key(child.pid) else {
+            Issue.record("The child could not be read")
+            return
+        }
+        let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
+        let started = watch.watch(key, waitingAtMost: .milliseconds(50))
+        expectQuietly(started.failure == nil, "a watch allowed 50 ms is registered")
+        expectQuietly(started.waited <= .milliseconds(60), "it waited no longer than allowed")
+        watch.stopWatching(key)
     }
 
     @Test func `a process that exited, or a key its pid no longer holds, cannot be watched`() async throws {
@@ -155,7 +166,7 @@ struct LiveForkWatchTests {
             return
         }
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
-        guard case .success = watch.watch(key) else {
+        guard watch.watch(key).failure == nil else {
             Issue.record("The shell could not be watched")
             return
         }
@@ -243,5 +254,12 @@ struct LiveForkWatchTests {
             }
         }
         return (record, false)
+    }
+}
+
+extension LiveForkWatch {
+    /// Starts watching a process, waiting for its registration as long as one watch may.
+    func watch(_ key: ProcessKey) -> WatchStart {
+        watch(key, waitingAtMost: .milliseconds(100))
     }
 }

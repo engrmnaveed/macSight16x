@@ -159,8 +159,8 @@ struct CountedWatch: ForkWatch {
         tally.follow(base)
     }
 
-    func watch(_ process: ProcessKey) -> Result<Void, ReadFailure> {
-        let (result, nanos) = threadTime { base.watch(process) }
+    func watch(_ process: ProcessKey, waitingAtMost wait: Duration) -> WatchStart {
+        let (result, nanos) = threadTime { base.watch(process, waitingAtMost: wait) }
         tally.note {
             $0.watchStarts += 1
             $0.watchNanos += nanos

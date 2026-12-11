@@ -184,7 +184,7 @@ public enum WatchRoundReading {
         watch: any ForkWatch
     ) -> WatchRoundRead {
         var listing = Listing(plan: plan)
-        for key in plan.starts where listing.read.start(watching: key, through: watch) {
+        for key in plan.starts where listing.start(watching: key, through: watch) {
             if let root = plan.roots[key] {
                 listing.queue.append((key, root))
             }
@@ -208,12 +208,34 @@ public enum WatchRoundReading {
         var room: Int
         var calls: Int
         var watchRoom: [ProcessKey: Int]
+        /// What is left of the round's wait for the system to register the watches it starts.
+        var registration: Duration
 
         init(plan: WatchRoundPlan) {
             known = plan.known
             room = max(0, plan.childRoom)
             calls = max(0, plan.callRoom)
             watchRoom = plan.watchRoom
+            registration = max(.zero, plan.registrationWait)
+        }
+
+        /// Starts watching a process through `watch`, waiting at most what is left of the round's wait for
+        /// registrations, notes what came of it, and says whether it is watched. With nothing left it does not try:
+        /// the process is not watched (`notSupported`), and the next look asks for it again.
+        mutating func start(watching key: ProcessKey, through watch: any ForkWatch) -> Bool {
+            guard registration > .zero else {
+                read.notWatched[key] = .notSupported
+                return false
+            }
+            read.calls += 1
+            let started = watch.watch(key, waitingAtMost: registration)
+            registration -= min(registration, max(.zero, started.waited))
+            if let failure = started.failure {
+                read.notWatched[key] = failure
+                return false
+            }
+            read.watched.insert(key)
+            return true
         }
 
         /// Lists the children of each process queued, and of each new child watched, until none is left.
@@ -285,11 +307,13 @@ public enum WatchRoundReading {
                 calls += 1 + ForkWatchState.Cost.listing
                 return
             }
-            if read.start(watching: facts.key, through: watch) {
+            let before = read.calls
+            if start(watching: facts.key, through: watch) {
                 watchRoom[root, default: 0] -= 1
                 queue.append((facts.key, root))
             } else {
-                calls += ForkWatchState.Cost.listing
+                // Its children are not listed, and a watch not tried costs nothing.
+                calls += ForkWatchState.Cost.listing + (read.calls == before ? 1 : 0)
             }
         }
     }
@@ -319,21 +343,6 @@ public enum WatchRoundReading {
             left -= min(left, max(0, result.socketsRead))
         }
         read.socketsRead = max(0, plan.socketLimit) - left
-    }
-}
-
-extension WatchRoundRead {
-    /// Starts watching a process through `watch`, notes what came of it, and says whether it is watched.
-    mutating func start(watching key: ProcessKey, through watch: any ForkWatch) -> Bool {
-        calls += 1
-        switch watch.watch(key) {
-        case .success:
-            watched.insert(key)
-            return true
-        case let .failure(failure):
-            notWatched[key] = failure
-            return false
-        }
     }
 }
 
