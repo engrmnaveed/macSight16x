@@ -136,6 +136,24 @@ struct CopyGuideTimelineTests {
         }
     }
 
+    /// The rows above are sorted by time once the session starts are among them, so this holds the timeline to the
+    /// guide's order by itself: its connection lines, in the order it gives them, are the guide's connection rows.
+    @Test(arguments: Moment.allCases)
+    func `the timeline gives the guide's connection rows in the guide's order, by itself`(_ moment: Moment) throws {
+        let day = try SampleDay()
+        let starts = try day.starts.filter { $0.start <= moment.time }.map { start in
+            try Row(time: Self.formatter.clockTime(start.start), sentence: Self.sessionStart(start).text)
+        }
+        let expected = try Self.guideRows(at: moment).filter { $0.time != Self.read && !starts.contains($0) }
+        let lines = ConnectionTimeline.lines(
+            of: day.bursts(through: moment.time),
+            at: SampleTime.watermark(moment.time),
+            depth: .glance,
+            context: Self.context
+        )
+        #expect(lines.map { Row(time: Self.formatter.clockTime($0.time), sentence: $0.sentence.text) } == expected)
+    }
+
     @Test(arguments: Moment.allCases)
     func `the read of the credentials file has its row, once pull request E words it`(_ moment: Moment) throws {
         let expected = try Self.guideRows(at: moment)

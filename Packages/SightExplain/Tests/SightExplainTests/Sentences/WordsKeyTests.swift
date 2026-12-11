@@ -145,6 +145,30 @@ struct WordsKeyTests {
         #expect(!expected.contains("%@"), "a key has more placeholders than arguments")
     }
 
+    /// The names of the types that declare themselves a `WordsKey` in the package's sources, read from the files.
+    static func declaredKinds() throws -> Set<String> {
+        let sources = Repository.root.appending(path: "Packages/SightExplain/Sources/SightExplain")
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        let declaration = /(?:enum|struct|extension)\s+(\w+)\s*:[^{]*\bWordsKey\b/
+        var kinds: Set<String> = []
+        for case let file as URL in files where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for match in text.matches(of: declaration) {
+                kinds.insert(String(match.output.1))
+            }
+        }
+        return kinds
+    }
+
+    /// `Key.all` is a list kept by hand, so a kind of key left off it would escape every check above.
+    @Test func `every kind of key the sources declare is in the list of all keys`() throws {
+        let listed = Set(Key.all.map { String(describing: type(of: $0.key)) })
+        let declared = try Self.declaredKinds()
+        #expect(declared.count >= 16, "the sources were not read")
+        #expect(declared.subtracting(listed).isEmpty, "not listed: \(declared.subtracting(listed).sorted())")
+        #expect(listed.subtracting(declared).isEmpty)
+    }
+
     @Test func `no two keys share their English text`() {
         let keys = Key.all.map { $0.resource(["A", "B", "C", "D"]).key }
         #expect(Set(keys).count == keys.count)
