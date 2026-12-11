@@ -11,12 +11,18 @@ import Testing
 /// A shell's children as the system lists them: those running, and those that have exited but that the shell has not
 /// reaped yet, which are still listed and read gone. Counts every read of one process.
 final class ReapingShell: ProcessReader {
+    private struct State {
+        var running: [ProcessFacts]
+        var exited: Set<Int32>
+        var reads: [Int32: Int] = [:]
+    }
+
     let shell: ProcessKey
-    private let state: Mutex<(running: [ProcessFacts], exited: Set<Int32>, reads: [Int32: Int])>
+    private let state: Mutex<State>
 
     init(shell: ProcessKey, running: [ProcessFacts] = [], exited: Set<Int32> = []) {
         self.shell = shell
-        state = Mutex((running, exited, [:]))
+        state = Mutex(State(running: running, exited: exited))
     }
 
     /// How many times one process was read, of every pid.
@@ -69,7 +75,12 @@ struct ForkWatchCostTests {
         driver.round(at: 0.01, processes: reader, watch: watch)
         // The shell forks again and again; its exited children stay listed until it reaps them.
         for step in 1 ... 40 {
-            driver.round(at: 0.01 + Double(step) / 1000, processes: reader, watch: watch, notices: [.forked(Self.shell)])
+            driver.round(
+                at: 0.01 + Double(step) / 1000,
+                processes: reader,
+                watch: watch,
+                notices: [.forked(Self.shell)]
+            )
         }
         #expect(reader.reads(of: exited) == exited.count)
         #expect(driver.core.forkWatch.counts.childrenGone == UInt64(exited.count))
@@ -82,7 +93,7 @@ struct ForkWatchCostTests {
 
     /// A core with 1,000 running processes and a polled child, after 3,000 processes appeared and exited over twelve
     /// looks; with `lagging`, one process subscriber took its opening and stopped, so its buffer holds every exit.
-    static func busyCore(lagging: Bool) -> (CoreDriver, ScriptedProcesses, ScriptedForkWatch, Double) {
+    static func busyCore(lagging: Bool) -> BusyCore {
         let child = Fixture.key(11, started: 2)
         let watch = ScriptedForkWatch(alive: [shell, child])
         var driver = CoreDriver()
@@ -107,13 +118,21 @@ struct ForkWatchCostTests {
         }
         let world = ScriptedProcesses(list: Fixture.list([Fixture.facts(shell), Fixture.facts(child, parent: shell)]))
         driver.round(at: time, processes: world, watch: watch, notices: [.forked(shell)])
-        return (driver, world, watch, time)
+        return BusyCore(driver: driver, world: world, watch: watch, time: time)
+    }
+
+    /// A core after `busyCore(lagging:)`, with the world its child lives in, its watch, and the time it stands at.
+    struct BusyCore {
+        var driver: CoreDriver
+        var world: ScriptedProcesses
+        var watch: ScriptedForkWatch
+        var time: Double
     }
 
     /// The fastest of three runs of `rounds` rounds that each read the polled child again, in seconds: it finds nothing
     /// new, or, with `changing`, a new program each time, a process event.
     static func pollRounds(_ rounds: Int, lagging: Bool, changing: Bool = false) -> Double {
-        var (driver, world, watch, time) = busyCore(lagging: lagging)
+        var busy = busyCore(lagging: lagging)
         let child = Fixture.key(11, started: 2)
         let worlds = (0 ..< 2).map { step in
             ScriptedProcesses(list: Fixture.list([
@@ -126,9 +145,9 @@ struct ForkWatchCostTests {
         for _ in 0 ..< 3 {
             let start = clock.now
             for index in 0 ..< rounds {
-                time += 0.002
-                let read = changing ? worlds[index % 2] : world
-                driver.round(at: time, processes: read, watch: watch, notices: [.execed(child)])
+                busy.time += 0.002
+                let read = changing ? worlds[index % 2] : busy.world
+                busy.driver.round(at: busy.time, processes: read, watch: busy.watch, notices: [.execed(child)])
             }
             let spent = clock.now - start
             fastest = min(fastest, Double(spent.components.seconds) + Double(spent.components.attoseconds) / 1e18)

@@ -106,13 +106,15 @@ public struct ForkWatchState: Sendable, Equatable {
         return urgent.map { min($0, polls) } ?? polls
     }
 
-    /// What the cheapest work a notice or a look asked for costs, in reads, or `nil` when none waits.
+    /// What the cheapest work a notice or a look asked for costs, in reads, or `nil` when none waits that needs a
+    /// round of its own. The exit or exec of a child being polled does not: its next poll, at most a slot of the grid
+    /// away, is the round that takes it, so a short child costs its finding and its polls, not three rounds more.
     func cheapestWaitingWork() -> Int? {
-        if !exited.isEmpty {
+        if exited.contains(where: { polled[$0] == nil }) {
             return Cost.exit
         }
         var costs: [Int] = []
-        if !execed.subtracting(forked).isEmpty {
+        if execed.subtracting(forked).contains(where: { polled[$0] == nil }) {
             costs.append(Cost.exec)
         }
         if !forked.isEmpty {
@@ -124,23 +126,30 @@ public struct ForkWatchState: Sendable, Equatable {
         return costs.min()
     }
 
-    /// What each kind of work costs a round, in reads (`WatchBudget`): the calls through the seams it makes.
+    /// What each kind of work costs a round, in reads (`WatchBudget`): the calls through the seams it makes, a read of
+    /// one process the unit (about 10 µs of CPU on the development Mac, a read of its sockets and a watch started about
+    /// the same or less).
     enum Cost {
         /// An exit noticed: nothing to read.
         static let exit = 0
         /// An exec noticed: the process read again, and its sockets.
         static let exec = 2
+        /// A listing of a process's children: it confirms the process before and after, so it costs about four reads
+        /// (40 to 60 µs on the development Mac), and one more for every `listedPerRead` children it lists.
+        static let listing = 4
+        /// How many children a listing lists for each read more it costs.
+        static let listedPerRead = 40
         /// A fork noticed: the parent's children listed, the parent read again. Its sockets are read when its facts
         /// changed, or within the budget's room above the reserve (one more read).
-        static let fork = 2
+        static let fork = listing + 1
         /// A process a look asked to watch: the watch started, its children listed.
-        static let start = 2
+        static let start = 1 + listing
         /// A polled child read again, and its sockets.
         static let poll = 2
         /// A process's sockets read.
         static let sockets = 1
         /// A new child: read, its sockets read, watched, and its children listed.
-        static let child = 4
+        static let child = 3 + listing
     }
 }
 
@@ -258,8 +267,10 @@ public struct ForkWatchCounts: Sendable, Hashable {
     public var rounds: UInt64 = 0
     /// Times a polled child was read on its schedule.
     public var polls: UInt64 = 0
-    /// Times a polled child due was not read for want of budget: moved to its next slot, never made up.
+    /// Times a polled child due was left out of a round for want of budget: moved to its next slot, never made up.
     public var pollsPutOff: UInt64 = 0
+    /// Times a polled child was read a slot or more after its slot: the budget held the round back, or a look did.
+    public var pollsLate: UInt64 = 0
     /// Children found and read at once.
     public var childrenRead: UInt64 = 0
     /// Children found while `pollLimit` were polled, or while the budget had no room for their first reads: not read,

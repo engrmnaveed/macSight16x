@@ -66,10 +66,14 @@ struct WatchBudgetTests {
         _ = watch.complete(first, read: WatchRoundRead(calls: 20), isOn: true)
         // The round and its reads spent everything: the next fork waits until a round and a fork's reads are held.
         watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
-        #expect(watch.nextDue() == .seconds(1) + .milliseconds(1020), "\(String(describing: watch.nextDue()))")
+        #expect(
+            watch.nextDue() == .seconds(1) + .milliseconds(1000 + 10 * ForkWatchState.Cost.fork),
+            "\(String(describing: watch.nextDue()))"
+        )
         #expect(ForkWatchStateTests.plan(&watch, at: .seconds(2)) == nil)
         #expect(watch.hasNotices)
-        #expect(ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(1020))?.parents == [Self.shell])
+        #expect(ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(1000 + 10 * ForkWatchState.Cost.fork))?
+            .parents == [Self.shell])
     }
 
     @Test func `polls are read only above the reserve: below it a poll due moves to its next slot, never made up`() {
@@ -89,6 +93,49 @@ struct WatchBudgetTests {
         #expect(fork?.rereads == [Self.shell])
         #expect(watch.polled[child]?.next == .seconds(1) + .milliseconds(6))
         #expect(watch.counts.pollsPutOff == 1)
+    }
+
+    @Test func `the exit or exec of a child being polled waits for its next poll, not a round of its own`() {
+        var watch = Self.watching(.unlimited)
+        let child = Fixture.key(11, started: 2)
+        watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
+        guard let fork = ForkWatchStateTests.plan(&watch, at: .seconds(1)) else { return }
+        _ = watch.complete(fork, read: ForkWatchStateTests.found([child], watched: true), isOn: true)
+        watch.note(ForkNotices(notices: [.execed(child), .exited(child)], dropped: 0))
+        #expect(watch.nextDue() == .seconds(1) + .milliseconds(2))
+        let poll = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(2))
+        #expect(poll?.exits == [child])
+        #expect(poll?.rereads.isEmpty == true)
+        // The shell is watched and not polled: its exit asks for a round at once.
+        watch.note(ForkNotices(notices: [.exited(Self.shell)], dropped: 0))
+        #expect((watch.nextDue() ?? .seconds(9)) <= .seconds(1) + .milliseconds(2))
+    }
+
+    @Test func `a listing costs more the more children it lists`() {
+        let shell = Self.shell
+        let children = (100 ..< 180).map { Fixture.key(Int32($0), started: Int64($0)) }
+        let processes = ScriptedProcesses(list: Fixture.list([Fixture.facts(shell)]
+                + children.map { Fixture.facts($0, parent: shell) }))
+        let plan = WatchRoundPlan(
+            elapsed: .seconds(1),
+            parents: [shell],
+            rereads: [],
+            exits: [],
+            starts: [],
+            roots: [shell: shell],
+            known: Set([10] + children.map(\.pid)),
+            childRoom: 32,
+            watchRoom: [shell: 256],
+            personUserID: Fixture.person,
+            socketLimit: 100
+        )
+        let read = WatchRoundReading.read(
+            plan,
+            processes: processes,
+            sockets: LimitedSockets([:]),
+            watch: ScriptedForkWatch()
+        )
+        #expect(read.calls == ForkWatchState.Cost.listing + 80 / ForkWatchState.Cost.listedPerRead)
     }
 
     @Test func `children found apart are polled on the one grid, so their polls share rounds`() {
@@ -134,7 +181,7 @@ struct WatchBudgetTests {
         #expect(read.children.count == 3)
         #expect(read.childrenOverLimit == 7)
         // The parent's listing and read and its sockets, and three children's reads, sockets, watches and listings.
-        #expect(read.calls == 3 + 3 * ForkWatchState.Cost.child)
+        #expect(read.calls == ForkWatchState.Cost.fork + ForkWatchState.Cost.sockets + 3 * ForkWatchState.Cost.child)
     }
 }
 

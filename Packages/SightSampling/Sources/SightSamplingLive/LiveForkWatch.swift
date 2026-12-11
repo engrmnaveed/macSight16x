@@ -19,6 +19,10 @@ import Synchronization
 ///   counted as dropped. The system merges events that come while one waits to be handled, two forks into one, or a
 ///   fork and an exec into one (seen on the development Mac), so a notice carries neither a number nor an order. An
 ///   exit ends the process's source.
+/// - **One event a process until its notices are taken.** Once a source has given an event, it is suspended until
+///   the notices are taken: the system merges what the process does meanwhile into the source's next event, so a
+///   process that forks a thousand times while the provider's budget is spent costs the watch one event, not a
+///   thousand.
 /// - **Waking.** When a notice arrives while none waits to be taken, the watch calls the provider's wake, outside its
 ///   lock. Events are handled on one serial queue of the watch's own.
 ///
@@ -41,6 +45,9 @@ public final class LiveForkWatch: ForkWatch {
         var queued: Set<ForkNotice> = []
         var dropped = 0
         var wake: (@Sendable () -> Void)?
+        var events = 0
+        /// The processes whose sources are suspended until their notices are taken.
+        var suspended: Set<ProcessKey> = []
     }
 
     private let state = Mutex(State())
@@ -58,14 +65,27 @@ public final class LiveForkWatch: ForkWatch {
     }
 
     deinit {
-        for source in state.withLock({ Array($0.sources.values) }) {
-            source.cancel()
+        state.withLock { state in
+            for (key, source) in state.sources {
+                source.cancel()
+                // A source must not be let go while it is suspended.
+                if state.suspended.contains(key) {
+                    source.resume()
+                }
+            }
+            state.sources = [:]
+            state.suspended = []
         }
     }
 
     /// How many processes are watched now.
     public var watchedCount: Int {
         state.withLock(\.sources.count)
+    }
+
+    /// How many events the system has handed the watch's handler since it was made, each one or several notices.
+    public var eventsHandled: Int {
+        state.withLock(\.events)
     }
 
     public func watch(_ key: ProcessKey) -> Result<Void, ReadFailure> {
@@ -96,15 +116,28 @@ public final class LiveForkWatch: ForkWatch {
     }
 
     public func stopWatching(_ key: ProcessKey) {
-        state.withLock { $0.sources.removeValue(forKey: key) }?.cancel()
+        state.withLock { state in
+            guard let source = state.sources.removeValue(forKey: key) else { return }
+            source.cancel()
+            // A source must not be let go while it is suspended.
+            if state.suspended.remove(key) != nil {
+                source.resume()
+            }
+        }
     }
 
+    /// Takes the notices received since the last call, and lets the sources that gave them deliver again: what they
+    /// saw meanwhile comes merged into one event each.
     public func takeNotices() -> ForkNotices {
         state.withLock { state in
             defer {
                 state.pending = []
                 state.queued = []
                 state.dropped = 0
+                for key in state.suspended {
+                    state.sources[key]?.resume()
+                }
+                state.suspended = []
             }
             return ForkNotices(notices: state.pending, dropped: state.dropped)
         }
@@ -128,6 +161,7 @@ public final class LiveForkWatch: ForkWatch {
             notices.append(.exited(key))
         }
         let (wake, ended) = state.withLock { state -> ((@Sendable () -> Void)?, (any DispatchSourceProcess)?) in
+            state.events += 1
             let wasEmpty = state.pending.isEmpty && state.dropped == 0
             for notice in notices where !state.queued.contains(notice) {
                 if state.pending.count < Self.noticeLimit {
@@ -138,6 +172,11 @@ public final class LiveForkWatch: ForkWatch {
                 }
             }
             let ended = exited ? state.sources.removeValue(forKey: key) : nil
+            if !exited, let source = state.sources[key], state.suspended.insert(key).inserted {
+                // Its notices wait to be taken: until they are, the system merges what the process does into the
+                // source's next event, and does not hand the watch an event for each fork.
+                source.suspend()
+            }
             let hasNews = !state.pending.isEmpty || state.dropped > 0
             return (wasEmpty && hasNews ? state.wake : nil, ended)
         }

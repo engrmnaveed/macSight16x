@@ -39,6 +39,7 @@ struct ForkWatchMeasureTests {
         var firstReadMilliseconds: [Double] = []
         var cpu: Double = 0
         var counts = ForkWatchCounts()
+        var reads = ReadCounts()
         var accepted = 0
     }
 
@@ -60,7 +61,7 @@ struct ForkWatchMeasureTests {
                         watched ? String(format: "%.2f ms", added) : "-"
                     ))
                 }
-                Self.printCounts(with.counts, hold: hold, atOnce: atOnce)
+                Self.printCounts(with.counts, reads: with.reads, hold: hold, atOnce: atOnce)
                 if atOnce == 1 {
                     #expect(with.connections == 40, "the floor: every connection of a child run one at a time")
                 }
@@ -88,7 +89,7 @@ struct ForkWatchMeasureTests {
         )
         print("forkwatch: with 4 polled at once and 4 watched, 8 at once held 100 ms: \(outcome.connections) of 40 "
             + "connections seen")
-        printCounts(outcome.counts, hold: 100, atOnce: 8)
+        printCounts(outcome.counts, reads: outcome.reads, hold: 100, atOnce: 8)
     }
 
     /// The watch on an idle shell: what the provider costs with it and without it, at each interval.
@@ -123,7 +124,8 @@ struct ForkWatchMeasureTests {
         watched: Bool,
         forkWatch: Bool,
         state: ForkWatchState?,
-        collector: Collector? = nil
+        collector: Collector? = nil,
+        tally: ReadTally = ReadTally()
     ) async throws -> (SamplingProvider, ProcessKey) {
         let tree = OwnTree(descendantsToo: true)
         tree.add(shell.pid)
@@ -135,14 +137,16 @@ struct ForkWatchMeasureTests {
                 personUserID: LiveProcessReader.currentUserID,
                 connectionIDBase: UUID()
             ),
-            processes: OwnTreeReader(tree),
-            sockets: LiveSocketReader(),
+            processes: CountedProcesses(base: OwnTreeReader(tree), tally: tally),
+            sockets: CountedSockets(base: LiveSocketReader(), tally: tally),
             signing: SigningQueue(reader: LiveSigningReader()),
             queue: SerialReadQueue(),
             clock: LiveSamplingClock(),
-            forkWatch: forkWatch ? LiveForkWatch(personUserID: LiveProcessReader.currentUserID) : NoForkWatch(),
+            forkWatch: forkWatch
+                ? CountedWatch(base: LiveForkWatch(personUserID: LiveProcessReader.currentUserID), tally: tally)
+                : NoForkWatch(),
             forkWatchState: state ?? ForkWatchState(),
-            roundQueue: Measure.roundQueue
+            roundQueue: MarkedQueue(base: Measure.roundQueue, tally: tally)
         )
         await provider.setProcessAttention(Attention(isWatched: watched, focus: [shellKey]))
         collector?.follow(provider)
@@ -167,13 +171,16 @@ struct ForkWatchMeasureTests {
         defer { shell.stop() }
         try await Task.sleep(for: .milliseconds(100))
         let collector = Collector(remote: Endpoint(address: .ipv4(127, 0, 0, 1), port: listener.port))
+        let tally = ReadTally()
         let (provider, shellKey) = try await start(
             shell: shell,
             watched: true,
             forkWatch: forkWatch,
             state: state,
-            collector: collector
+            collector: collector,
+            tally: tally
         )
+        tally.reset()
         let before = Usage.now()
         shell.send("go")
         let deadline = ContinuousClock.now + .seconds(60)
@@ -186,6 +193,7 @@ struct ForkWatchMeasureTests {
         var outcome = collector.outcome(parent: shellKey)
         outcome.cpu = after.cpu - before.cpu
         outcome.counts = await provider.forkWatchCounts
+        outcome.reads = tally.counts
         outcome.accepted = listener.accepted
         await provider.switchOff()
         collector.stop()
@@ -193,13 +201,16 @@ struct ForkWatchMeasureTests {
     }
 
     /// Prints the fork watch's counts after a run.
-    static func printCounts(_ counts: ForkWatchCounts, hold: Int, atOnce: Int) {
+    static func printCounts(_ counts: ForkWatchCounts, reads: ReadCounts, hold: Int, atOnce: Int) {
         print("forkwatch: counts, \(hold) ms, \(atOnce) at once: \(counts.rounds) rounds, \(counts.polls) polls, "
+            + "\(reads.processReads) process reads (\(reads.gone) gone), \(reads.listings) listings, "
+            + "\(reads.socketReads) socket reads, \(reads.watchStarts) watch starts, "
             + "\(counts.childrenRead) children read, "
             + "\(counts.childrenLeftToPass) left to the pass over the poll limit, "
             + "\(counts.watchesLeftToPass) not watched over the watch limit, "
             + "\(counts.pollsEnded) polled a whole second, "
-            + "\(counts.watchFailures) watches that failed, \(counts.noticesDropped) notices dropped")
+            + "\(counts.watchFailures) watches that failed, \(counts.noticesDropped) notices dropped, "
+            + "\(counts.pollsPutOff) polls put off for want of budget and \(counts.pollsLate) late; \(reads.timings)")
     }
 
     /// The median, the 90th percentile and the largest of some times, in milliseconds.

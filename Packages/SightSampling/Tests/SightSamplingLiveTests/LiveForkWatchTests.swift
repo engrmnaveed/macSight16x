@@ -90,6 +90,43 @@ struct LiveForkWatchTests {
         expectQuietly(watch.watchedCount == 0, "the exit ended the source")
     }
 
+    @Test func `a process that forks again and again while its notices wait gives one event until they are taken`(
+    ) async throws {
+        let shell = try ChildProcess("/bin/sh", [
+            "-c",
+            "read x; i=0; while [ $i -lt 40 ]; do /usr/bin/true; "
+                + "i=$((i+1)); done; read y",
+        ])
+        defer { shell.stop() }
+        try await Task.sleep(for: .milliseconds(100))
+        guard let key = Self.key(shell.pid) else {
+            Issue.record("The shell could not be read")
+            return
+        }
+        let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
+        guard case .success = watch.watch(key) else {
+            Issue.record("The shell could not be watched")
+            return
+        }
+        shell.send("go")
+        // Forty children, one after another, with nobody taking the notices.
+        for _ in 0 ..< 300 where (try? LiveProcessCalls().childIDs(of: shell.pid).get().isEmpty) == false
+            || watch.eventsHandled == 0
+        {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        expectQuietly(watch.eventsHandled == 1, "one event until the notices are taken")
+        let first = watch.takeNotices().notices
+        expectQuietly(first.contains(.forked(key)), "the event said the shell forked")
+        // Taken, the source gives what it merged meanwhile as one more event.
+        let merged = await Self.notices(from: watch, for: .seconds(1)) { !$0.isEmpty }
+        expectQuietly(merged.contains(.forked(key)), "the forks meanwhile came merged")
+        expectQuietly(watch.eventsHandled == 2, "the forks meanwhile came as one event")
+        watch.stopWatching(key)
+        expectQuietly(watch.watchedCount == 0, "a source suspended is stopped")
+    }
+
     @Test func `a process that exited, or a key its pid no longer holds, cannot be watched`() async throws {
         let child = try ChildProcess("/bin/sleep", ["30"])
         guard let key = Self.key(child.pid) else {
