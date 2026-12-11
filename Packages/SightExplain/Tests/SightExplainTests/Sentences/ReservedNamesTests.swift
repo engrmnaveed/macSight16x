@@ -60,10 +60,15 @@ struct ReservedNamesTests {
         "\u{2022}\u{2022}  Busy",
     ]
 
+    /// A name that starts with a quotation mark has nothing to show (ruling N3), so it is not marked as a name; the
+    /// reading still finds the lead.
     @Test(arguments: leadsAfterSymbols)
     func `a lead word is found past characters that are not letters or digits`(_ text: String) {
-        #expect(Names.observed(text).readsAsAnother)
-        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
+        #expect(Registry.reserved.isReadAs(text))
+        #expect(ReservedNames.withoutRegistry.isReadAs(text))
+        let name = Names.observed(text)
+        #expect(name.readsAsAnother || !name.isReadable)
+        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother || !name.isReadable)
     }
 
     /// The first two words of this package's actor phrases (ruling R4 on M2-10), with the registry and without.
@@ -76,6 +81,26 @@ struct ReservedNamesTests {
     func `a name that starts as one of the package's actor phrases is marked`(_ text: String) {
         #expect(Names.observed(text).readsAsAnother)
         #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
+    }
+
+    // Ruling N1 on M2-10: "you" is the reader's word, read as the lead words are.
+
+    /// "You" alone, or followed past any white space by something that is not a letter, by the reading of the lead
+    /// words; and characters in front of it do not hide it.
+    static let readAsTheReader = ["You", "you", "YOU", "You:", "You.", "You're", "You 2", "\u{2022} You", "You-Tube"]
+
+    /// "You" followed by a letter, or inside a longer word.
+    static let notReadAsTheReader = ["You Need A Budget", "YouTube", "Yours", "Young", "Youtube Music", "Your App"]
+
+    @Test(arguments: readAsTheReader)
+    func `a name that starts with you alone is marked as the leads are`(_ text: String) {
+        #expect(Names.observed(text).readsAsAnother)
+        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
+    }
+
+    @Test(arguments: notReadAsTheReader)
+    func `a name where you is followed by a letter or is part of a word is not marked`(_ text: String) {
+        #expect(!Names.observed(text).readsAsAnother)
     }
 
     static let unmarked: [String] = [

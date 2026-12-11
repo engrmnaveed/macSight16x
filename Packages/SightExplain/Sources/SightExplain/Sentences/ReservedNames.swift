@@ -4,8 +4,8 @@ import Foundation
 import SightActorsCore
 import SightCore
 
-/// The names an observed name must not pass for: the product's, macOS, every name in the agent registry, and the leads
-/// of the timeline and the status sentences.
+/// The names an observed name must not pass for: the product's, macOS, every name in the agent registry, the leads of
+/// the timeline and the status sentences, and the reader's "you".
 ///
 /// **Reserved names.** A name is read as words: runs of letters and digits, split again where the case changes (a
 /// lower-case letter before a capital, and a run of capitals before a capital and a lower-case letter, so
@@ -23,6 +23,10 @@ import SightCore
 /// …". The first word is the first run of letters and digits, so characters in front of it do not hide it (":New:",
 /// "• Held: …", "“New: …"). "New York Times", "New Relic" and "Busy Bee" are not marked.
 ///
+/// **The reader's word.** "You", which these sentences use for the person reading them ("You kept it stopped."), is
+/// read as a lead word is (the lead's ruling N1 on M2-10): "You", "YOU", "You:", "You.", "You 2", "You're", "You-Tube"
+/// and "• You" are marked; "You Need A Budget", "YouTube", "Yours", "Young" and "Your App" are not.
+///
 /// **Phrase starts.** A name is marked when its first two words are "a tool" or "a program", the words this package's
 /// own sentences start an actor with where they do not name it as it is ("A tool Claude Code ran (npx)", "a program
 /// left over from Claude Code's session", "a program named …"), so that a name cannot read as one of them and pin an
@@ -34,10 +38,12 @@ import SightCore
 /// and marking too few could let a sentence say who did something falsely.
 ///
 /// Stated limits: look-alike letters from other scripts (a Cyrillic "а"), letters with no decomposition (ø is not o and
-/// a mark), digits for letters, and a reserved name, a lead or a phrase start inside a longer word or after other words
-/// ("Zoom: a tool Claude Code ran") are not caught, and an honest name that begins with a reserved name's words is
-/// marked ("CursorSense" reads as Cursor Sense) while "macOSx", which ends in a lower-case letter after capitals, is
-/// not. Such a name is still cleaned, cut and, if it is not ASCII, isolated.
+/// a mark), digits for letters, and a reserved name, a lead, the reader's word or a phrase start inside a longer word
+/// or after other words ("Zoom a tool Claude Code ran") are not caught, and an honest name that begins with a reserved
+/// name's words is marked ("CursorSense" reads as Cursor Sense) while "macOSx", which ends in a lower-case letter after
+/// capitals, is not. Such a name is still cleaned, cut and, if it is not ASCII, isolated. A name in which they follow
+/// sentence punctuation and a space ("Zoom: a tool Claude Code ran") stands in quotation marks instead
+/// (`SentenceName.isQuoted`).
 public struct ReservedNames: Sendable {
     /// A reserved name, and the vendor that may stand before it.
     struct Name {
@@ -81,8 +87,9 @@ public struct ReservedNames: Sendable {
         Name(SightProduct.name, vendor: nil), Name(SightProduct.shortName, vendor: nil), Name("macOS", vendor: "Apple"),
     ]
 
-    /// The leads of the copy guide's §3 and §4 ("New:", "Held:", "Stopped:", "Busy:") as their words alone, folded.
-    static let leads = ["new", "held", "stopped", "busy"]
+    /// The leads of the copy guide's §3 and §4 ("New:", "Held:", "Stopped:", "Busy:") as their words alone, folded,
+    /// and "you", the reader's word, read the same way.
+    static let leads = ["new", "held", "stopped", "busy", "you"]
 
     /// The first two words of this package's actor phrases, folded: "A tool … ran (…)", "A program …".
     static let phraseStarts = [["a", "tool"], ["a", "program"]]
