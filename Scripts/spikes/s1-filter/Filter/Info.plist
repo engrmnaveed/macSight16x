@@ -1,0 +1,29 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  The keys of the spike's filter beyond the ones Xcode generates from project.yml.
+
+  NetworkExtension names the provider class and the Mach service the filter listens on for the host. The service sits
+  under the app group the two share, the team's prefix and the bundle identifier prefix: Xcode fills in
+  TeamIdentifierPrefix from the signing team, so no Team ID is written here, and a build with signing off (the
+  compile-only build) sees an empty prefix. SightWatchOnly records that the build was made watch-only, for the build
+  script's check; the guard that makes it so is in Shared/WatchVerdict.swift.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NetworkExtension</key>
+	<dict>
+		<key>NEProviderClasses</key>
+		<dict>
+			<key>com.apple.networkextension.filter-data</key>
+			<string>$(PRODUCT_MODULE_NAME).FilterDataProvider</string>
+		</dict>
+		<key>NEMachServiceName</key>
+		<string>$(TeamIdentifierPrefix)$(SIGHT_BUNDLE_ID_PREFIX).filter</string>
+	</dict>
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>A test build of $(SIGHT_PRODUCT_NAME) for spike S1. It watches network connections and allows every one.</string>
+	<key>SightWatchOnly</key>
+	<string>$(SIGHT_WATCH_ONLY)</string>
+</dict>
+</plist>
