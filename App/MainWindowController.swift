@@ -125,6 +125,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             defer: true
         )
         window.contentViewController = hosting
+        // Escape goes back from a detail page, whatever in the window holds the keyboard's focus (views.md §11.6).
+        window.onEscape = { [state] in state.goBackOnEscape() }
         window.contentMinSize = WindowLayout.minimumSize
         window.toolbarStyle = .unified
         // Sight draws the title and subtitle in the toolbar in its own type; the window keeps them for the Window menu
@@ -168,8 +170,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 }
 
-/// The main window: closes on Command-W itself, so it closes whether or not the menu bar has a Close item.
+/// The main window: closes on Command-W itself, so it closes whether or not the menu bar has a Close item, and
+/// answers Escape itself, so the key works whatever in the window holds the keyboard's focus.
 private final class MainWindow: NSWindow {
+    /// Called for Escape that nothing in the window took; says whether it did anything.
+    var onEscape: (@MainActor () -> Bool)?
+
+    /// AppKit sends this for Escape, and for Command-period, once no view in the window has taken the key: to the
+    /// first responder, then up the responder chain to the window. With nowhere to go back to, nothing happens.
+    override func cancelOperation(_: Any?) {
+        _ = onEscape?()
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
            event.charactersIgnoringModifiers == "w"
