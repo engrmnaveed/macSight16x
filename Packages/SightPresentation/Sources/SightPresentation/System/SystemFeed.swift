@@ -15,8 +15,9 @@ import SightVitals
 /// new one once per sampler wakeup of the sources the page shows, at each pass of the per-process sampler, when the
 /// range changes, and when the view asks (`refresh()`, once a minute, so "now" and the words move on when nothing is
 /// read). Moving to the other page starts again for that page, as coming into sight does: the page left builds
-/// nothing more and keeps its last model to show again. Hidden, it withdraws its claim, stops listening and builds
-/// nothing, and keeps the last model of each page; closed (`close()`), it lets go of everything.
+/// nothing more and its model is let go, so coming back to it shows the empty content area until its first new model.
+/// Hidden, it withdraws its claim, stops listening and builds nothing, and keeps the model of the page last seen to
+/// show again; closed (`close()`), it lets go of everything.
 ///
 /// **What it reads when.** The sampler's hour of each of the page's chart lines once when shown and whenever the
 /// charts are worked out, and what is new at each wakeup in between. The charts (`SystemChart`) are worked out, the
@@ -58,6 +59,8 @@ public final class SystemFeed {
 
     @ObservationIgnored private var range: SystemRange
     @ObservationIgnored private(set) var page: SystemRoute?
+    /// The page last seen, kept while none can be: the one whose model the feed holds.
+    @ObservationIgnored private var lastSeen: SystemRoute?
     @ObservationIgnored private var session = 0
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
@@ -117,10 +120,16 @@ public final class SystemFeed {
 
     /// Takes the System page that can be seen now, or `nil` when none can: claims what it shows, and starts work for
     /// it when it comes into sight or the person moves to it; withdraws the claim and stops when none can be seen.
+    /// Coming to another page than the one last seen lets go of the left page's model at once: the window draws a page
+    /// as soon as its route changes, before it tells the feed, so a page come back to has no old model to draw.
     public func setPage(_ page: SystemRoute?) {
         let previous = self.page
         self.page = page
         board.claim(SystemPresence.claim(for: page), for: .window)
+        if let page, let left = lastSeen, left != page {
+            letGo(of: left)
+        }
+        lastSeen = page ?? lastSeen
         guard page != previous else { return }
         if previous != nil {
             stop()
@@ -148,6 +157,7 @@ public final class SystemFeed {
     /// Stops, withdraws the claim and lets go of both pages' models and everything read: the window closed.
     public func close() {
         setPage(nil)
+        lastSeen = nil
         overview = nil
         cpuDetail = nil
         tails = SystemTails()
@@ -227,8 +237,9 @@ public final class SystemFeed {
         } else {
             lists = nil
         }
-        request([.charts, .lists])
         isBeginning = false
+        // The first round reads the hour of this page's own lines and works its charts out.
+        request([.charts, .lists])
         return updates
     }
 
@@ -255,8 +266,17 @@ public final class SystemFeed {
         }
     }
 
+    /// Lets go of a page's model, which the window then cannot draw: the person left that page.
+    private func letGo(of page: SystemRoute) {
+        switch page {
+        case .overview: overview = nil
+        case .cpu: cpuDetail = nil
+        }
+    }
+
+    /// Asks for a round; refused while the page begins, before the source list is known, as begin asks for the first.
     private func request(_ work: Work) {
-        guard page != nil else { return }
+        guard page != nil, !isBeginning else { return }
         pending.formUnion(work)
         guard !isWorking else { return }
         Task { await self.work() }
