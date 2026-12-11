@@ -218,4 +218,38 @@ struct SessionEngineEndedTests {
         #expect(fixture.engine.sessions[ended]?.counts.agentMembersRunning ?? 0 == 0)
         #expect(fixture.engine.eventsAfterSettle == 0)
     }
+
+    @Test(arguments: [false, true])
+    func `an agent whose own answer first names the session that ended unseen above it starts its own inside it`(
+        withTool: Bool
+    ) throws {
+        // A program the old file does not know runs, with a child that runs the same program, and exits. The new file
+        // knows the program as an agent: the child's own walk is the first to name the program's session, which ended
+        // unseen. A tool beside the child is resolved after it, or not at all.
+        var world = EngineWorld()
+        let program = world.start(700, .otherAgent)
+        let child = world.start(701, .otherAgent, parent: program)
+        let tool = withTool ? world.start(702, .curl, parent: program) : nil
+        var engine = Engine.fixture(registry: EngineRegistry.matcher(other: false))
+        var applied = 0
+        engine.run(world, from: &applied)
+        world.tick()
+        world.exit(program)
+        engine.run(world, from: &applied)
+
+        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        engine.settle()
+
+        let ended = engineRoot(program, EngineRegistry.otherAgent)
+        #expect(engine.memory.hasEnded(ended))
+        #expect(engine.sessions[ended] == nil)
+        let own = engineRoot(child, EngineRegistry.otherAgent)
+        #expect(engine.answer(for: child)?.attribution.session == own)
+        let session = try #require(engine.sessions[own])
+        #expect(session.chain.sessions == [ended])
+        #expect(session.replaced == nil)
+        if let tool {
+            #expect(engine.answer(for: tool)?.attribution.session == ended)
+        }
+    }
 }
