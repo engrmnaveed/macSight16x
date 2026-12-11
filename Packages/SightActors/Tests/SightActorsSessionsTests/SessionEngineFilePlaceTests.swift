@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+@testable import SightActorsSessions
+import SightCore
+import Testing
+
+/// Where in the stream a new registry file comes, over the same seeded streams as the reference test: every change that
+/// came inside a moment is moved to the moment's end, or before the moment once the moment before it is settled, and
+/// the engine must give the same sessions and answers (actors-and-agents §4, "Order").
+@Suite("Session engine: where a new registry file comes")
+struct SessionEngineFilePlaceTests {
+    /// Where a change that came inside a moment is moved to.
+    enum Place {
+        /// Before the moment's first event, once the moment before is settled.
+        case beforeTheMoment
+        /// After the moment's last event, before it is settled.
+        case atTheMomentsEnd
+    }
+
+    /// The engine after a stream whose changes inside a moment were moved, and how many were.
+    static func moving(_ history: SessionStreamHistory, to place: Place) -> (engine: Engine, moved: Int) {
+        let events = history.world.events
+        var early: [Int: [AgentMatcher]] = [:]
+        var late: [Int: [AgentMatcher]] = [:]
+        var moved: Set<Int> = []
+        let opening = events.firstIndex(of: .resynchronized) ?? events.count
+        for moment in Self.moments(of: events, after: opening) {
+            for index in moment where index != moment.upperBound - 1 {
+                guard let change = history.registryChanges[index] else { continue }
+                moved.insert(index)
+                if place == .beforeTheMoment {
+                    early[moment.lowerBound, default: []].append(change)
+                } else {
+                    late[moment.upperBound - 1, default: []].append(change)
+                }
+            }
+        }
+        var engine = Engine.fixture(limits: history.limits, opened: false)
+        for (index, event) in events.enumerated() {
+            if let changes = early[index] {
+                engine.settle()
+                changes.forEach { engine.replaceRecognizer($0) }
+            }
+            engine.apply(event)
+            // Moved to the moment's end, they still come before the change after its last event.
+            late[index]?.forEach { engine.replaceRecognizer($0) }
+            if let change = history.registryChanges[index], !moved.contains(index) {
+                engine.replaceRecognizer(change)
+            }
+        }
+        engine.settle()
+        return (engine, moved.count)
+    }
+
+    /// The ranges of event indices that share one moment, after the opening's marker.
+    static func moments(of events: [ProcessEvent], after opening: Int) -> [Range<Int>] {
+        var moments: [Range<Int>] = []
+        var first = opening + 1
+        for index in events.indices.dropFirst(opening + 1) where index > first {
+            if SessionStreamHistory.moment(of: events[index]) != SessionStreamHistory.moment(of: events[index - 1]) {
+                moments.append(first ..< index)
+                first = index
+            }
+        }
+        if first < events.count {
+            moments.append(first ..< events.count)
+        }
+        return moments
+    }
+
+    @Test(arguments: [Place.atTheMomentsEnd, .beforeTheMoment])
+    func `a new file inside a moment gives the same sessions and answers as one at its end or before it`(
+        place: Place
+    ) {
+        var differences: [String] = []
+        var moved = 0
+        for history in SessionEnginePropertyTests.histories {
+            let inside = SessionEnginePropertyTests.final(history.world.events, history)
+            let elsewhere = Self.moving(history, to: place)
+            moved += elsewhere.moved
+            if inside.sessions != elsewhere.engine.sessions {
+                differences.append("seed \(history.seed): the sessions differ")
+            } else if inside.tracked.mapValues(\.answer) != elsewhere.engine.tracked.mapValues(\.answer) {
+                differences.append("seed \(history.seed): the answers differ")
+            } else if inside.memory.entries != elsewhere.engine.memory.entries {
+                differences.append("seed \(history.seed): the memories differ")
+            }
+        }
+        #expect(differences.isEmpty, "\(differences.prefix(5))")
+        // About one stream in three has a change inside a moment (110 changes in the 300 default streams).
+        #expect(moved >= SessionEnginePropertyTests.histories.count / 4, "\(moved) changes inside a moment")
+    }
+}

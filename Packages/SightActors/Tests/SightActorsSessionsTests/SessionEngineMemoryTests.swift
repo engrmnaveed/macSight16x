@@ -147,7 +147,7 @@ struct SessionEngineMemoryTests {
         #expect(engine.session(before)?.boundsAreKnown == false)
     }
 
-    @Test func `a registry change empties the memory and is resolved again; the same file changes nothing`() {
+    @Test func `a registry change keeps the memory and is resolved again; the same file changes nothing`() {
         var world = EngineWorld()
         let agent = world.start(700, .agent)
         let child = world.start(701, .curl, parent: agent)
@@ -156,37 +156,42 @@ struct SessionEngineMemoryTests {
         var applied = 0
         engine.run(world, from: &applied)
         engine.replaceRecognizer(EngineRegistry.matcher())
-        #expect(engine.memory.wasEmptied == false)
+        #expect(engine.memory.registryChanges == 0)
 
         engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2, other: false))
         engine.settle()
 
-        #expect(engine.memory.wasEmptied)
+        #expect(engine.memory.registryChanges == 1)
+        #expect(!engine.memory.wasEmptied)
         #expect(engine.answer(for: child)?.attribution.session == engineRoot(agent))
         #expect(engine.answer(for: child)?.attribution.enclosing?.isComplete == false)
-        // The other agent is not known to the new file; its session goes on while its root runs.
-        #expect(engine.answer(for: other)?.attribution.session == engineRoot(agent))
+        // The other agent is not known to the new file; its process keeps the session it was remembered in, which
+        // goes on while its root runs.
+        #expect(engine.answer(for: other)?.attribution.session == engineRoot(other, EngineRegistry.otherAgent))
         #expect(engine.session(other, EngineRegistry.otherAgent)?.life == .running(heldOpenBy: .root))
         #expect(engine.session(agent)?.chain.isComplete == false)
+        #expect(engine.session(agent)?.counts.membersRunning == 1)
     }
 
     @Test func `two sessions that differ only in the kind of rule stay two`() {
         var world = EngineWorld()
-        // A copy of the agent at its path rule, signed by no team, then the signed program in its place.
+        // A copy of the agent at its path rule, signed by no team; then another agent in its place; then the signed
+        // program, which is the agent by its signature: a session of its own, beside the one its path rule began.
         let copy = EngineProgram(path: EngineProgram.agent.path, signing: EngineProgram.pathAgent.signing)
         let process = world.start(700, copy)
+        world.tick()
+        world.exec(process, .otherAgent)
         world.tick()
         world.exec(process, .agent)
         var engine = Engine.fixture(registry: EngineRegistry.matcher(agentPath: true))
         var applied = 0
         engine.run(world, from: &applied)
-        // A new file: the memory is emptied, and the process is recognized afresh, by its signature.
-        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2, agentPath: true))
-        engine.settle()
 
         let byPath = engineRoot(process, rule: .executablePath)
         let bySignature = engineRoot(process)
-        #expect(Set(engine.sessions.keys) == [byPath, bySignature])
+        let other = engineRoot(process, EngineRegistry.otherAgent)
+        #expect(Set(engine.sessions.keys) == [byPath, other, bySignature])
+        #expect(engine.sessions[bySignature]?.chain.sessions == [byPath, other])
     }
 
     @Test func `a process the table lets go of is forgotten everywhere`() {

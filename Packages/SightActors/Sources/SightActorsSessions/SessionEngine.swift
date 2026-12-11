@@ -61,6 +61,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var settledThrough: Date?
     /// A run under way: the opening, until its marker, or a resync.
     var run: Run? = .opening
+    /// Whether the news held is only what a change of registry file restated after the moment under way was settled: it
+    /// waits for the next moment, to be resolved with that moment's news.
+    var restatesAwaitNextMoment = false
 
     /// Makes an engine for a stream from its first event, the start of its opening.
     ///

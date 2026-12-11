@@ -53,6 +53,10 @@ struct SessionReferenceModel {
     var released: [ProcessKey] = []
     var inOpening = true
     var moment: Date?
+    /// The moment under way when it was last settled.
+    var settledMoment: Date?
+    /// Whether what a change of file restated after the moment was settled waits for the next moment.
+    var restatesWait = false
 
     init(limits: SessionEngineLimits, startsAreExact: Bool = true) {
         table = ProcessTableState(exitedLimit: limits.exitedLimit, keptAfterExit: limits.keptAfterExit)
@@ -69,15 +73,13 @@ struct SessionReferenceModel {
             released += table.apply(event)
             inOpening = false
             moment = table.latest
-            settle()
+            // The marker resolves what the run held and closes no moment.
+            endMoment()
             return
         }
         let time = event == .exited(process) ? process.exit?.time ?? process.lastSeen : process.lastSeen
-        if !inOpening, let moment, moment != time {
-            settle()
-        }
         if !inOpening {
-            moment = time
+            enter(time)
         }
         let before = table.process(process.key)
         released += table.apply(event)
@@ -97,9 +99,34 @@ struct SessionReferenceModel {
         reported[process.key] = report
     }
 
+    /// A process event's moment: another moment ends the one under way, unless only what a change of file restated
+    /// after the moment was settled waits, which goes with the new moment's news.
+    mutating func enter(_ time: Date) {
+        if let settled = settledMoment, time <= settled {
+            restatesWait = false
+        }
+        if let moment, moment != time {
+            if restatesWait {
+                restatesWait = false
+                for key in reported.keys {
+                    reported[key]?.time = time
+                }
+            } else {
+                settle()
+            }
+        }
+        moment = time
+    }
+
     mutating func replaceRecognizer(_ recognizer: AgentMatcher) {
         if recognizer.identity != resolver.recognizer.identity {
-            memory.removeAll()
+            memory.noteRegistryChange()
+            for root in sessions.keys {
+                sessions[root]?.chain.isComplete = false
+            }
+            if !inOpening, moment != nil, settledMoment == moment, reported.values.allSatisfy(\.restated) {
+                restatesWait = true
+            }
             for record in table.processes where record.exit == nil && reported[record.key] == nil {
                 reported[record.key] = Report(live: false, restated: true, time: table.latest ?? EngineWorld.base)
             }
@@ -107,7 +134,18 @@ struct SessionReferenceModel {
         resolver = LineageResolver(recognizer: recognizer)
     }
 
+    /// Ends the moment under way, as the owner's `settle()` does between moments.
     mutating func settle() {
+        guard !inOpening else { return }
+        if let moment {
+            settledMoment = max(settledMoment ?? moment, moment)
+        }
+        endMoment()
+    }
+
+    /// Resolves what the moment reported, and works every session out again.
+    mutating func endMoment() {
+        restatesWait = false
         guard !inOpening else { return }
         for key in reported.keys.sorted(by: { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }) {
             resolve(key)

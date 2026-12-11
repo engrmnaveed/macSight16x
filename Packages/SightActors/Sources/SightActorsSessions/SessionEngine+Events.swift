@@ -42,21 +42,32 @@ public extension SessionEngine {
         resolveMoment()
     }
 
-    /// Changes the recognizer. When it reads another registry file, the memory is emptied at once and every running
-    /// process with no news is noted to be resolved again with the moment under way, and every chain built after that
-    /// says it may be incomplete. A session whose root the new file does not recognize goes on while its root runs, as
-    /// the end rule says, with the processes that still name it.
+    /// Changes the recognizer. When it reads another registry file, the memory keeps what it holds and is told of the
+    /// change at once, so every chain it holds, and every chain built after that, says it may be incomplete; and every
+    /// running process with no news is noted to be resolved again with the moment under way. A process remembered in a
+    /// session keeps it, unless the new file recognizes it as another agent (a session of its own inside the one it
+    /// was in) or as the agent of a session that ended (the same). A session whose agent the new file does not
+    /// recognize goes on while its root runs, as the end rule says, with its processes.
     ///
     /// It settles nothing and closes no moment, so it may be called at any time, in the middle of a moment too: what it
-    /// restates is resolved with the moment's own news when the moment ends, so the call gives the same sessions
-    /// wherever in the moment it comes. That is not always what a file read before the moment would give: while a
-    /// change empties the memory, the root of a session whose parent starts a session in that same moment answers the
-    /// parent's (actors-and-agents section 4, "Order").
+    /// restates is resolved with the moment's own news when the moment ends. Called once the moment under way was
+    /// settled, what it restates waits for the next moment and is resolved with that moment's news. So the call gives
+    /// the same sessions wherever in a moment it comes, at its end, or after the moment before it was settled
+    /// (actors-and-agents section 4, "Order"). A `settle()` after it, while the stream is quiet, resolves it at once.
     mutating func replaceRecognizer(_ recognizer: Recognizer) {
         let changed = recognizer.identity != resolver.recognizer.identity
         resolver = LineageResolver(recognizer: recognizer)
         if changed {
-            memory.removeAll()
+            memory.noteRegistryChange()
+            // Every session kept says so as well, whether or not any answer names it again.
+            var index = sessions.startIndex
+            while index != sessions.endIndex {
+                sessions.values[index].chain.isComplete = false
+                sessions.formIndex(after: &index)
+            }
+            if run == nil, let moment, settledThrough == moment, news.values.allSatisfy(\.isRestated) {
+                restatesAwaitNextMoment = true
+            }
             restate(table.processes.filter { $0.exit == nil }.map(\.key))
         }
     }
@@ -66,6 +77,7 @@ extension SessionEngine {
     /// Resolves every process with news, oldest start first, forgets what the table let go of, and brings each
     /// session it touched up to date. Whether the moment it ends is closed is the caller's to say.
     mutating func resolveMoment() {
+        restatesAwaitNextMoment = false
         guard !news.isEmpty || !released.isEmpty else { return }
         var touched: Set<SessionRoot> = []
         for key in news.keys.sorted(by: Self.startsFirst) {
@@ -89,14 +101,8 @@ extension SessionEngine {
     mutating func take(_ process: ObservedProcess, from event: ProcessEvent) {
         let key = process.key
         let moment = Self.moment(of: event, process)
-        if run == nil, let settled = settledThrough, moment <= settled {
-            eventsAfterSettle += 1
-        }
-        if run == nil, let current = self.moment, moment != current {
-            settle()
-        }
         if run == nil {
-            self.moment = moment
+            enter(moment)
         }
         let before = table.process(key)
         released += table.apply(event)
@@ -120,6 +126,28 @@ extension SessionEngine {
             break
         }
         news[key] = item
+    }
+
+    /// Notes the moment of a process event outside a run. An event at or before the moment last settled is counted. The
+    /// first event of another moment ends the one under way, unless all that waits is what a change of file restated
+    /// after that moment was settled: that is resolved with the new moment's news.
+    mutating func enter(_ moment: Date) {
+        if let settled = settledThrough, moment <= settled {
+            eventsAfterSettle += 1
+            // The settled moment was not closed after all: what waited goes with its news.
+            restatesAwaitNextMoment = false
+        }
+        if let current = self.moment, moment != current {
+            if restatesAwaitNextMoment {
+                restatesAwaitNextMoment = false
+                for key in Array(news.keys) {
+                    news[key]?.moment = moment
+                }
+            } else {
+                settle()
+            }
+        }
+        self.moment = moment
     }
 
     /// Ends a run at its marker. After a resync, every process the engine held and every one running is resolved

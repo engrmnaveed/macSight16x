@@ -162,8 +162,7 @@ struct SessionEngineSettleTests {
         #expect(again.sessions == plain.sessions)
         #expect(again.eventsAfterSettle == 0)
 
-        // A new file gives the same sessions wherever in the moment it came. Nothing ran before this moment, so
-        // here that is also what a file read before it gives.
+        // A new file gives the same sessions wherever in the moment it came, and the same as one read before it.
         var changed = chain.engine()
         chain.moment.prefix(count).forEach { changed.apply($0) }
         changed.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
@@ -235,7 +234,7 @@ struct SessionEngineSettleTests {
         #expect(first.engine.eventsAfterSettle == 0 && second.engine.eventsAfterSettle == 0)
     }
 
-    @Test func `a new file empties the memory at once, and what it restates is resolved when the moment ends`() {
+    @Test func `a new file marks the memory at once, and what it restates is resolved when the moment ends`() {
         var world = EngineWorld()
         let agent = world.start(700, .agent)
         let child = world.start(701, .curl, parent: agent)
@@ -245,11 +244,35 @@ struct SessionEngineSettleTests {
         #expect(engine.answer(for: child)?.attribution.enclosing?.isComplete == true)
 
         engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
-        #expect(engine.memory.wasEmptied)
+        #expect(engine.memory.registryChanges == 1)
+        #expect(engine.memory.chain(of: engineRoot(agent))?.isComplete == false)
         #expect(engine.answer(for: child)?.attribution.enclosing?.isComplete == true)
 
         engine.settle()
+        #expect(engine.answer(for: child)?.attribution.session == engineRoot(agent))
         #expect(engine.answer(for: child)?.attribution.enclosing?.isComplete == false)
         #expect(engine.eventsAfterSettle == 0)
+    }
+
+    @Test func `a resync that reports a record last seen before the moment settled is not counted`() throws {
+        // The second check's survivor N6: a resync may report a process's old record, which is allowed.
+        var world = EngineWorld()
+        let agent = world.start(700, .agent)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        world.tick()
+        world.start(701, .curl)
+        engine.run(world, from: &applied)
+        // The subscriber falls behind; the resync reports the agent with the record it last had, seen at the start.
+        let from = world.time
+        world.tick(5)
+        try engine.apply(.gap(#require(ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind))))
+        try engine.apply(.appeared(#require(world.records[agent])))
+        engine.apply(.resynchronized)
+        engine.settle()
+
+        #expect(engine.eventsAfterSettle == 0)
+        #expect(engine.session(agent)?.life == .running(heldOpenBy: .root))
     }
 }

@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+@testable import SightActorsSessions
+import SightCore
+import Testing
+
+// A change of registry file keeps the memory (actors-and-agents §4, "End" and "The memory"): a process remembered in a
+// session keeps it, unless the new file recognizes it as another agent, or as its ended session's agent; every running
+// process is resolved again by the new file; every chain says it may be incomplete.
+
+@Suite("Session engine: a change of registry file")
+struct SessionEngineRegistryTests {
+    @Test func `a session the new file does not recognize keeps its processes while its root runs`() throws {
+        // The review's smallest case: a shell, an agent the new file does not know, and a tool below it.
+        var world = EngineWorld()
+        let shell = world.start(600, .shell)
+        let root = world.start(700, .otherAgent, parent: shell)
+        let tool = world.start(701, .curl, parent: root)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+
+        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2, other: false))
+        engine.settle()
+
+        let session = engineRoot(root, EngineRegistry.otherAgent)
+        #expect(engine.answer(for: root)?.attribution.session == session)
+        #expect(engine.answer(for: tool)?.attribution.session == session)
+        #expect(engine.answer(for: tool)?.mayHaveLostSession == false)
+        let kept = try #require(engine.sessions[session])
+        #expect(kept.life == .running(heldOpenBy: .root))
+        #expect(kept.counts.membersRunning == 1)
+        #expect(!kept.chain.isComplete)
+        #expect(!kept.boundsAreKnown)
+
+        // An agent started afterwards from the same shell: the file used before may have missed a session above it.
+        world.tick()
+        let later = world.start(702, .agent, parent: shell)
+        engine.run(world, from: &applied)
+        #expect(engine.session(later)?.chain == SessionChain(sessions: [], leftOut: 0, isComplete: false))
+    }
+
+    @Test func `a process the new file calls another agent's root is a session inside its own; its tools stay outside`(
+    ) throws {
+        // The cost of keeping the memory: the tool was remembered in the outer session before the change and stays a
+        // member of it until it exits, while a tool started afterwards joins the newly recognized agent's session.
+        var world = EngineWorld()
+        let agent = world.start(700, .agent)
+        let inner = world.start(701, .otherAgent, parent: agent)
+        let tool = world.start(702, .curl, parent: inner)
+        var engine = Engine.fixture(registry: EngineRegistry.matcher(other: false))
+        var applied = 0
+        engine.run(world, from: &applied)
+        #expect(engine.answer(for: inner)?.attribution.session == engineRoot(agent))
+
+        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        world.tick()
+        let later = world.start(703, .curl, parent: inner)
+        engine.run(world, from: &applied)
+
+        let nested = engineRoot(inner, EngineRegistry.otherAgent)
+        let session = try #require(engine.sessions[nested])
+        #expect(session.chain.sessions == [engineRoot(agent)])
+        #expect(!session.chain.isComplete)
+        #expect(engine.answer(for: tool)?.attribution.session == engineRoot(agent))
+        #expect(engine.answer(for: later)?.attribution.session == nested)
+        #expect(engine.session(agent)?.counts.membersRunning == 1)
+    }
+
+    @Test func `a member of an ended session that the new file recognizes as its agent is a session of its own`(
+    ) throws {
+        // The review's smallest case: a file at the agent's path, unrecognized until a refresh adds that path rule.
+        var world = EngineWorld()
+        let agent = world.start(700, .agent)
+        let copy = EngineProgram(path: EngineProgram.agent.path, signing: EngineProgram.pathAgent.signing)
+        let member = world.start(701, copy, parent: agent)
+        world.tick()
+        world.exit(agent)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        #expect(engine.session(agent)?.life == .ended(stillRunning: 1))
+
+        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2, agentPath: true))
+        engine.settle()
+
+        let own = try #require(engine.session(member, rule: .executablePath))
+        #expect(own.chain.sessions == [engineRoot(agent)])
+        #expect(own.replaced == engineRoot(agent))
+        let ended = try #require(engine.session(agent))
+        #expect(ended.life == .ended(stillRunning: 0))
+        #expect(ended.counts.agentMembersRunning == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func `a file that comes after a settle waits for the next moment, unless the owner settles again`(
+        settlesAgain: Bool
+    ) {
+        // A program the old file does not know runs, and exits at the next moment. The new file knows it as an agent.
+        var world = EngineWorld()
+        let other = world.start(700, .otherAgent)
+        var engine = Engine.fixture(registry: EngineRegistry.matcher(other: false))
+        var applied = 0
+        engine.run(world, from: &applied)
+        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        if settlesAgain {
+            // The stream is quiet: the owner resolves the change at once, as of the latest moment.
+            engine.settle()
+        }
+        world.tick()
+        world.exit(other)
+        engine.run(world, from: &applied)
+
+        // Waiting, the process is resolved with its exit, as when the file comes inside that moment: a session that
+        // began and ended unseen is never claimed. Resolved at once, it was running the agent.
+        #expect((engine.session(other, EngineRegistry.otherAgent) != nil) == settlesAgain)
+        #expect(engine.eventsAfterSettle == 0)
+    }
+
+    /// The review's smallest stream: a shell and its agent child, which is the root of its own session; at the next
+    /// moment a new file comes, another process starts and the shell runs the agent in its place. Where the file comes:
+    /// after the moment before was settled, between the moment's two events, or at its end, before it is settled.
+    enum FileComes: CaseIterable {
+        case beforeTheMoment, insideTheMoment, atTheMomentsEnd
+    }
+
+    struct ShellAndChild {
+        var engine: Engine
+        let shell: ProcessKey
+        let child: ProcessKey
+    }
+
+    static func shellAndChild(file comes: FileComes) -> ShellAndChild {
+        var world = EngineWorld()
+        let shell = world.start(100, .shell)
+        let child = world.start(101, .agent, parent: shell)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        world.tick()
+        world.start(102, .curl)
+        world.exec(shell, .agent)
+        let file = EngineRegistry.matcher(sequence: 2)
+        for (index, event) in world.events[applied...].enumerated() {
+            if comes == .beforeTheMoment && index == 0 || comes == .insideTheMoment && index == 1 {
+                engine.replaceRecognizer(file)
+            }
+            engine.apply(event)
+        }
+        if comes == .atTheMomentsEnd {
+            engine.replaceRecognizer(file)
+        }
+        engine.settle()
+        return ShellAndChild(engine: engine, shell: shell, child: child)
+    }
+
+    @Test func `a new file gives the same sessions wherever it comes, and the child stays in its own session`() throws {
+        let runs = FileComes.allCases.map { Self.shellAndChild(file: $0) }
+        let first = try #require(runs.first)
+
+        for run in runs {
+            #expect(run.engine.sessions == first.engine.sessions)
+            #expect(run.engine.eventsAfterSettle == 0)
+        }
+        #expect(first.engine.answer(for: first.child)?.attribution.session == engineRoot(first.child))
+        let child = try #require(first.engine.session(first.child))
+        #expect(child.life == .running(heldOpenBy: .root))
+        #expect(first.engine.session(first.shell)?.firstSeenIsStart == true)
+        #expect(first.engine.sessions.count == 2)
+    }
+}
