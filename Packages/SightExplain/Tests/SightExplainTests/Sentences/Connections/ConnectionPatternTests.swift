@@ -4,6 +4,7 @@ import Foundation
 import SightCore
 @testable import SightExplain
 import SightNet
+import SightPolicy
 import Testing
 
 /// The copy guide's connection patterns (§3), each example read from the guide; the phrases of B4's rows at 4×; and the
@@ -34,6 +35,18 @@ struct ConnectionPatternTests {
         let bursts = try BurstGrouper.group(codex.build().map { .connection($0) })
         let burst = try #require(bursts.first)
         #expect(try Words.text(burst) == (Self.example("Stopped")))
+    }
+
+    /// The words for every other reason are M3-06's: until then a stop says only that it tried.
+    @Test(arguments: [ReasonCode?.none, .never, .pausedActor, .pausedAllAgents, .rule, .noScope, .outerSession])
+    func `a stop for a reason with no words yet says only that it tried`(_ reason: ReasonCode?) throws {
+        let burst = try Bursts.make(
+            subject: Subjects.registered("Codex"),
+            destination: Places.address(Destinations.codexAddress),
+            line: .stopped(reason: reason)
+        )
+        #expect(Words.text(burst) == "Stopped: Codex tried to reach an address Sight doesn't recognize (203.0.113.42).")
+        #expect(Words.text(burst, .detail) == "Tried to reach an address")
     }
 
     @Test func `through a helper, and new, read as the guide's examples, naming the service`() throws {

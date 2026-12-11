@@ -108,6 +108,8 @@ struct ConnectionTimelineTests {
         #expect(Self.lines(night, at: watermark, depth: .detail)
             .map(\.sentence.text) == ["Talked to Gmail and Telegram"])
         #expect(Self.lines(night, at: watermark).first?.bursts == night.map(\.id))
+        // The line is dated by the first burst it names: B4's 03:10:44.
+        #expect(Self.lines(night, at: watermark).first?.time == SampleTime.at(3, 10, 44))
     }
 
     @Test func `bursts that do not overlap, or are of another subject, or say more, keep lines of their own`() throws {
@@ -158,6 +160,64 @@ struct ConnectionTimelineTests {
             first: start.addingTimeInterval(1)
         )
         #expect(Self.lines([first, address]).count == 2)
+    }
+
+    @Test func `lines in the helper form keep it, each its own`() throws {
+        let agent = try Subjects.registered("Claude Code")
+        let unknown = Observed<ByteCounts>.unknown(.notReported)
+        let github = try Bursts.make(
+            id: 1,
+            subject: agent,
+            destination: Destinations.github(),
+            bytes: unknown,
+            tools: ["npx"]
+        )
+        let npm = try Bursts.make(
+            id: 2,
+            subject: agent,
+            destination: Destinations.npm(),
+            bytes: unknown,
+            first: Bursts.start.addingTimeInterval(1),
+            tools: ["npx"]
+        )
+        #expect(Self.lines([github, npm]).map(\.sentence.text) == [
+            "A tool Claude Code ran (npx) contacted npm.",
+            "A tool Claude Code ran (npx) contacted GitHub.",
+        ])
+    }
+
+    @Test func `bursts of one actor and session that name it differently keep lines of their own`() throws {
+        let id = ActorID()
+        let session = SessionID()
+        func bot(_ root: Observed<Bool>) throws -> Subject {
+            try Subject(
+                id: id,
+                session: session,
+                kind: .bot,
+                name: .observed(ObservedString("OpenClaw")),
+                basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: root)
+            )
+        }
+        let unknown = Observed<ByteCounts>.unknown(.notCovered)
+        let gmail = try ConnectionActivityTests.service(
+            "gmail",
+            "Gmail",
+            host: "mail.google.com",
+            category: "messaging"
+        )
+        let telegram = try ConnectionActivityTests.service("telegram", "Telegram", host: "api.telegram.org")
+        let running = try Bursts.make(id: 1, subject: bot(.known(true)), destination: gmail, bytes: unknown)
+        let left = try Bursts.make(
+            id: 2,
+            subject: bot(.known(false)),
+            destination: telegram,
+            bytes: unknown,
+            first: Bursts.start.addingTimeInterval(1)
+        )
+        #expect(Self.lines([running, left]).map(\.sentence.text) == [
+            "A program left from OpenClaw's session talked to Telegram.",
+            "OpenClaw talked to Gmail.",
+        ])
     }
 
     @Test func `more than three services are two names and a count, and a service is named once`() throws {
