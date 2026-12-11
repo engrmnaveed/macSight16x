@@ -168,6 +168,9 @@ struct SessionEngineEndedTests {
         let program: ProcessKey
         let server: ProcessKey
         let again: ProcessKey
+        /// Whether the program's session was marked ended once the moment of its exit was resolved, before any agent
+        /// process came to it: the mark the owner passes on, so that a resolver elsewhere refuses the agent run again.
+        let markedBeforeAgain: Bool
 
         init(file comes: FileComes) {
             var world = EngineWorld()
@@ -193,6 +196,7 @@ struct SessionEngineEndedTests {
             }
             applied = world.events.count
             engine.settle()
+            markedBeforeAgain = engine.memory.hasEnded(engineRoot(program, EngineRegistry.otherAgent))
             world.tick()
             again = world.start(703, .otherAgent, parent: server)
             engine.run(world, from: &applied)
@@ -206,6 +210,7 @@ struct SessionEngineEndedTests {
         let fixture = NeverKept(file: comes)
         let ended = engineRoot(fixture.program, EngineRegistry.otherAgent)
 
+        #expect(fixture.markedBeforeAgain)
         #expect(fixture.engine.memory.hasEnded(ended))
         #expect(fixture.engine.answer(for: fixture.server)?.attribution.session == ended)
         let own = engineRoot(fixture.again, EngineRegistry.otherAgent)
