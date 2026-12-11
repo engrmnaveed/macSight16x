@@ -50,6 +50,7 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 
 USAGE = "usage: Scripts/spikes/s1-filter/build [--compile-only]"
 SPIKE = "Scripts/spikes/s1-filter"
@@ -439,6 +440,11 @@ def build(mode, root):
     except Failed:
         say("  (details, private, never paste them: {})".format(log.shown))
         raise
+    except Exception:
+        # An error of the script's own. Its text could name a path or hold a tool's words, so it goes to the log.
+        log.add(["an error of the script's own"], traceback.format_exc())
+        say("  (details, private, never paste them: {})".format(log.shown))
+        raise Failed("the script stopped on an error of its own") from None
 
 
 def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, env):
@@ -544,6 +550,10 @@ def main(arguments):
         return 1
     except OSError:
         print("FAILED: a file could not be read or written", file=sys.stderr)
+        return 1
+    except Exception:
+        # Before the log exists. A traceback would name the script's path, which holds a home folder.
+        print("FAILED: the script stopped on an error of its own", file=sys.stderr)
         return 1
     return 0
 
