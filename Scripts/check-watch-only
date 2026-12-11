@@ -1,15 +1,28 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check that the watch-only network filter cannot name a verdict that stops a flow, and that nothing is compiled into
-it that this check did not read.
+"""A tripwire for names and known routes, not a proof: fail when the sources of spike S1's watch-only network filter
+name a verdict that stops a flow, make a value the system never gave, or when something is compiled into it that this
+check did not read.
 
 Usage:
   Scripts/check-watch-only            the self-test, then the folder Scripts/spikes/s1-filter
   Scripts/check-watch-only FOLDER...  the self-test, then each folder given, each as a spike of that layout
 
-Spike S1's filter is built watch-only: it may allow a flow, and nothing else. Two things make that hold. A guard in the
-sources stops any build made without the SIGHT_WATCH_ONLY condition, and this check keeps the sources from naming
-anything that could stop or hold a flow, so that CI enforces it without building the extension.
+Spike S1's filter is built watch-only: it may allow a flow, and nothing else. This check is one of four things that stand
+behind that promise, and it is the weakest of them:
+
+  - the code as reviewed: the filter's verdict code is small enough to read in full, and is read that way;
+  - the compile-time guard: a guard in the sources stops any build made without the SIGHT_WATCH_ONLY condition, and
+    Scripts/check proves it by compiling without the condition;
+  - this check;
+  - a full independent review of every change to the spike, which no tool replaces. A passing check is never a reason to
+    skip it.
+
+What this check is. It is a tripwire for names and for the routes found so far, not a proof. It reads text, so a route
+that nobody has thought of, or one that runs through code it does not read (a library, a framework), passes it, and its
+lists grow whenever a way round them is found. It keeps the sources from naming anything that could stop or hold a flow,
+or from making a value that the system never gave, so that CI refuses the known routes and the careless mistakes without
+building the extension. It does not say that the filter cannot do anything but allow.
 
 The check does not try to tell code from comments or text. It reads the raw text of every file the spike's targets
 compile, and a refused name is refused wherever it stands in one, in a comment or a string too (`dropLast` on a string
@@ -27,6 +40,22 @@ is a different name and stays allowed). Rules, by the name each finding carries:
             (`NEFilterAction.init`), a verdict class built with its own initializer, and a type alias (which hides a
             type's name from every list here)
   hold      a way to hang or end the filter: exit, abort, fatalError, kill, sleeping, a semaphore or a condition
+  forge     in Filter/ and Shared/ only (the host and the tests are outside them): a way to write a value's bytes, rebind
+            memory or turn a reference into a raw address, so that a value could be made that the system never gave, with
+            none of the names above: withMemoryRebound, assumingMemoryBound, bindMemory, Unmanaged, toOpaque, fromOpaque,
+            storeBytes, pointee, and the same family (OpaquePointer, memcpy, memmove, memset, bcopy, bzero,
+            initializeMemory, moveInitializeMemory); and a leading `.init(`, an initializer of whatever type the context
+            wants (`self.init(`, `super.init(` and `Type.init(` stay)
+  audited   in Filter/ and Shared/ only: withUnsafeMutableBytes and copyMemory, which write into memory, are allowed only
+            inside the blocks pinned in AUDITED by their exact text (white space at the ends of a line aside): three
+            places that write bytes into a number or a C structure the spike owns. An edit to a block, or a new use,
+            fails the check with the line that must be looked at again, and pinned again with that review
+  config    Config/Signing.xcconfig, which the spike's project.yml names for both configurations and which feeds the build
+            settings of both targets, sets a key outside the signing keys it sets today, sets one under a condition,
+            reads a file but the optional include of the local settings file, or has a line that is not a setting: a flag,
+            a header or a search path there changes what is compiled or linked, with no change to a source this check
+            reads. The git-ignored local file that it includes is held to the same keys by the build script, which
+            refuses to go on (and this check's self-test fails if the build script's list or reading differs)
   file      a file in a source folder that is not a Swift source or a property list listed here: a target compiles
             every file of the folders it names, and only the files read here are checked
   link      a symbolic link anywhere, which could lead the build to files that were not read
@@ -45,13 +74,15 @@ The rules are on names, so they also refuse our own names that happen to match (
 another name. Tests are read too.
 
 Before anything is scanned, the check tests itself: every fixture folder under Scripts/fixtures/watch-only must give
-exactly the findings it marks ("// expect: rule[, rule]" on a line), every refused name must have a fixture line, and
-a clean spike of the real layout, changed once in each way listed in STRUCTURE_CASES, must give exactly that change's
-finding. A bypass that is added is added there first.
+exactly the findings it marks ("// expect: rule[, rule]" on a line), every refused name must have a fixture line, the
+configuration files in config/ (the tracked file and a made-up local file, clean and with the second review's injected
+settings) must give exactly the lines they mark, and a clean spike of the real layout, changed once in each way listed
+in STRUCTURE_CASES, must give exactly that change's finding. A bypass that is added is added there first.
 
-What the check cannot see: a verdict reached through code it does not read (a library, a framework), or through a name
-the lists below do not hold. Review covers those, the guard covers a build made without the condition, and the lists
-grow whenever a way round them is found.
+What the check cannot see: a verdict reached through code it does not read (a library, a framework), through a name
+the lists below do not hold, or through a way nobody has found yet. The code as reviewed, the guard (which covers a build
+made without the condition) and the independent review of every change cover those, and the lists grow whenever a way
+round them is found.
 
 Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
 

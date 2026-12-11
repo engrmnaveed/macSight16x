@@ -12,11 +12,14 @@
 #   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and the
 #                       tests of it and of Scripts/inspect-profile (Scripts/test-check-signing-material,
 #                       Scripts/test-inspect-profile)
-#   8. watch-only       Scripts/check-watch-only (spike S1's content filter names nothing that can stop a flow, and
-#                       nothing is compiled into it that the check did not read), the proof that its guard stops a build
-#                       made without the watch-only condition (Scripts/spikes/s1-filter/prove-guard, which only
-#                       type-checks Shared/), and the spike's tests: its shared code (swift test; no extension is built
-#                       or loaded) and its build script (Scripts/spikes/s1-filter/test-build)
+#   8. watch-only       Scripts/check-watch-only (spike S1's content filter names nothing that can stop a flow or make a
+#                       value the system never gave, nothing is compiled into it that the check did not read, and
+#                       Config/Signing.xcconfig sets only the signing keys; a tripwire for names and known routes, not a
+#                       proof: the reviewed code, the guard and a review of every change stand behind it), the proof
+#                       that its guard stops a build made without the watch-only condition
+#                       (Scripts/spikes/s1-filter/prove-guard, which only type-checks Shared/), and the spike's tests:
+#                       its shared code (swift test; no extension is built or loaded) and its build script
+#                       (Scripts/spikes/s1-filter/test-build)
 #   9. data file digests swift Scripts/check-digests.swift
 #  10. design tokens    Scripts/gen-tokens --check
 #  11. generate         xcodegen generate
@@ -110,7 +113,7 @@ Scripts/test-check-signing-material || fail "signing material: the tests of the 
 Scripts/test-inspect-profile || fail "signing material: the tests of Scripts/inspect-profile (Scripts/test-inspect-profile)"
 
 step "Watch-only filter (spike S1)"
-Scripts/check-watch-only || fail "watch-only: spike S1's filter names something that can stop a flow (see above)"
+Scripts/check-watch-only || fail "watch-only: spike S1 holds something the check refuses, or the check's own tests fail (see above)"
 Scripts/spikes/s1-filter/prove-guard || fail "watch-only: the guard in spike S1's Shared/ does not stop a build made without SIGHT_WATCH_ONLY (see above)"
 s1_build_log="$log_dir/s1-test-build.log"
 if Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
