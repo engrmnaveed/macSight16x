@@ -15,10 +15,10 @@ enum ActorPhraseKey: WordsKey {
     case notIdentifiedAtStart
     /// "a program Sight couldn't identify", inside a sentence.
     case notIdentified
-    /// "A program left from Claude Code's session", where a sentence starts: the session's root is known to have
+    /// "A program left over from Claude Code's session", where a sentence starts: the session's root is known to have
     /// exited, so the agent is not said to act (actors-and-agents §2).
     case leftFromSessionAtStart
-    /// "a program left from Claude Code's session", inside a sentence.
+    /// "a program left over from Claude Code's session", inside a sentence.
     case leftFromSession
     /// "A program from Claude Code's session", where a sentence starts: whether the session's root still runs is not
     /// known, so the agent is not said to act either.
@@ -40,12 +40,12 @@ enum ActorPhraseKey: WordsKey {
             LocalizedStringResource("a program Sight couldn't identify", comment: "Inside a sentence.")
         case .leftFromSessionAtStart:
             LocalizedStringResource(
-                "A program left from \(first)'s session",
+                "A program left over from \(first)'s session",
                 comment: "Starts a sentence: a program still running after its agent's session ended. Arg: the agent."
             )
         case .leftFromSession:
             LocalizedStringResource(
-                "a program left from \(first)'s session",
+                "a program left over from \(first)'s session",
                 comment: "Inside a sentence: a program still running after its agent's session ended. Arg: the agent."
             )
         case .fromSessionAtStart:

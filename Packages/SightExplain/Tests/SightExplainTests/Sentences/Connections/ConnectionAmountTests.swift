@@ -42,7 +42,7 @@ struct ConnectionAmountTests {
     @Test func `the larger direction names the verb, and both are named when the smaller is a tenth or more`() throws {
         let agent = try Self.agent()
         let github = try Destinations.github()
-        let both = "Sent data to GitHub and received data"
+        let both = "Exchanged data with GitHub"
         let readings = [
             Reading(
                 bytes: ByteCounts(sent: 2_100_000, received: 209_999),
@@ -66,8 +66,8 @@ struct ConnectionAmountTests {
             ),
             Reading(
                 bytes: ByteCounts(sent: 0, received: 0),
-                glance: "Claude Code opened a connection to GitHub. Nothing was sent or received.",
-                row: "Opened a connection to GitHub, nothing sent or received"
+                glance: "Claude Code made a connection to GitHub. Nothing was sent or received.",
+                row: "Made a connection to GitHub, nothing sent or received"
             ),
         ]
         for reading in readings {
@@ -89,6 +89,38 @@ struct ConnectionAmountTests {
             == "Claude Code received 38 MB from GitHub.")
         #expect(Words.text(Bursts.make(subject: agent, destination: npm, bytes: upload))
             == "Claude Code sent 5.0 MB to npm.")
+    }
+
+    /// The two values ruling R11 names, at their edges: a download needs more than ten times as much back, and both
+    /// directions are named once the smaller is a tenth of the larger.
+    @Test func `a download needs more than ten times as much back`() throws {
+        let agent = try Self.agent()
+        let npm = try Destinations.npm()
+        #expect(ConnectionForm.downloadRatio == 10)
+        #expect(ConnectionForm.smallerDirectionShare == 10)
+        #expect(Words.text(Bursts.make(
+            subject: agent,
+            destination: npm,
+            bytes: .known(ByteCounts(sent: 1, received: 10))
+        ))
+            == "Claude Code sent 1 byte to npm and received 10 bytes.")
+        #expect(Words.text(Bursts.make(
+            subject: agent,
+            destination: npm,
+            bytes: .known(ByteCounts(sent: 1, received: 11))
+        ))
+            == "Claude Code downloaded 11 bytes from npm.")
+    }
+
+    @Test func `connections that carried nothing are counted`() throws {
+        let burst = try Bursts.make(
+            subject: Self.agent(),
+            destination: Destinations.github(),
+            connections: 3,
+            bytes: .known(ByteCounts(sent: 0, received: 0))
+        )
+        #expect(Words.text(burst) == "Claude Code made 3 connections to GitHub. Nothing was sent or received.")
+        #expect(Words.text(burst, .detail) == "Made 3 connections to GitHub, nothing sent or received")
     }
 
     @Test func `a sum past what the formatter shows gives no amount`() throws {

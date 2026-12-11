@@ -23,12 +23,17 @@ enum ConnectionForm: Equatable {
     /// 1. **New** (copy guide §3): Sight had not seen the subject contact the destination before. It wins over the
     ///    rest, as the guide's 09:26 row has no amount though the connection sent 8 KB (design-outcome §10).
     /// 2. **Talking**, while a connection is open and seen within its provider's interval of the watermark; **last
-    ///    seen**, with the time, while one is open but has not been seen lately (architecture §16.8). An open
-    ///    connection's bytes are not known yet.
+    ///    seen**, with when (`WhenPhrase`), while one is open but has not been seen lately (architecture §16.8). An
+    ///    open connection's bytes are not known yet.
     /// 3. **An amount**, once every connection ended with known counts (`Burst.bytes`): downloaded, from a package
-    ///    registry when more came in; otherwise the larger direction, and both when the smaller is at least a tenth of
-    ///    the larger (plan part 3); nothing, when both are zero.
+    ///    registry that sent back more than `downloadRatio` times what it was sent; otherwise the larger direction, and
+    ///    both when the smaller is at least one `smallerDirectionShare`th of the larger (plan part 3); nothing, when
+    ///    both are zero.
     /// 4. **Talked**, with no amount: a count Sight lacks is never worded as none.
+    ///
+    /// Which words say it, those that tell who opened the connections or neutral ones, is the wording's to choose by
+    /// the
+    /// burst's direction (`ConnectionWording.isNeutral`).
     enum Flowing: Equatable {
         case new
         case talking
@@ -75,6 +80,14 @@ enum ConnectionForm: Equatable {
         case notKnown
     }
 
+    /// A registry's download: it sent back more than this many times what it was sent. **Verify** against M2-17's
+    /// recordings (the lead's ruling R11 on M2-10).
+    static let downloadRatio: UInt128 = 10
+
+    /// Both directions are named when the smaller is at least one this-many-th of the larger, and otherwise only the
+    /// larger. **Verify** against M2-17's recordings (ruling R11).
+    static let smallerDirectionShare: UInt128 = 10
+
     /// The form of a burst's sentence, or `nil` for a flowing or stopped burst with no connection left: every one moved
     /// to the burst of another key, and the line it left says nothing. An emptied held line still has its hold's
     /// outcome, and is worded with no amount.
@@ -107,8 +120,8 @@ enum ConnectionForm: Equatable {
             if burst.isTalking(at: watermark) {
                 return .talking
             }
-            let time = formatter.clockTime(burst.lastActivity)
-            return time == SightFormatter.placeholder ? .talked : .lastSeen(time)
+            let when = WhenPhrase.moment(burst.lastActivity, now: watermark.now, formatter: formatter)
+            return when.map { .lastSeen($0) } ?? .talked
         }
         guard case let .known(bytes) = burst.bytes,
               let sent = size(bytes.sent, formatter),
@@ -122,10 +135,13 @@ enum ConnectionForm: Equatable {
         if out == 0, back == 0 {
             return .nothing
         }
-        if back > out, out * 10 < back {
-            return fromRegistry ? .downloaded(received) : .received(received)
+        if fromRegistry, out * downloadRatio < back {
+            return .downloaded(received)
         }
-        if out > back, back * 10 < out {
+        if back > out, out * smallerDirectionShare < back {
+            return .received(received)
+        }
+        if out > back, back * smallerDirectionShare < out {
             return .sent(sent)
         }
         return .sentAndReceived(sent: sent, received: received)

@@ -2,12 +2,13 @@
 
 import Foundation
 
-/// The phrase of a flowing line at 4×, beside the actor's name in its row (`WordsKey` says how they are looked up). The
-/// ongoing form is `SentenceKey.talkingToRow`, made before these.
+/// The phrase of a flowing line at 4×, beside the actor's name in its row (`WordsKey` says how they are looked up), for
+/// a line whose every connection was seen to be opened on this Mac; `NeutralRowKey` has the words for one with a
+/// connection that was not. The ongoing form is `SentenceKey.talkingToRow`, made before these.
 ///
 /// Words from B4 or the owner say so; the rest are proposals, listed for the guide.
 enum FlowingRowKey: WordsKey {
-    /// "Last seen talking to Anthropic at 10:01". Proposal.
+    /// "Last seen talking to Anthropic 4 min ago". Proposal.
     case lastSeenTalkingTo
     /// "Made first contact". Proposal, after B4's helper row.
     case madeFirstContact
@@ -23,10 +24,11 @@ enum FlowingRowKey: WordsKey {
     case sentDataTo
     /// "Received data from GitHub" (B4).
     case receivedDataFrom
-    /// "Sent data to GitHub and received data". Proposal.
-    case sentAndReceivedData
-    /// "Opened a connection to GitHub, nothing sent or received". Proposal.
-    case nothingSentOrReceived
+    /// "Exchanged data with GitHub": both directions, the smaller at least a tenth of the larger, whoever opened the
+    /// connections. Proposal (the lead's ruling R9 on M2-10).
+    case exchangedData
+    /// "Made 3 connections to GitHub, nothing sent or received", or "Made a connection" for one. Proposal (ruling R5).
+    case madeConnections
     /// "Talked to GitHub". Proposal.
     case talkedTo
 
@@ -35,8 +37,8 @@ enum FlowingRowKey: WordsKey {
         switch self {
         case .lastSeenTalkingTo:
             LocalizedStringResource(
-                "Last seen talking to \(first) at \(second)",
-                comment: "Row (4×). An open connection not seen lately. Args: the service, a clock time."
+                "Last seen talking to \(first) \(second)",
+                comment: "Row (4×). An open connection not seen lately. Args: the service, when ('4 min ago')."
             )
         case .madeFirstContact:
             LocalizedStringResource("Made first contact", comment: "Row (4×). A first contact.")
@@ -64,15 +66,15 @@ enum FlowingRowKey: WordsKey {
             LocalizedStringResource("Sent data to \(first)", comment: "Row (4×). The argument is the service.")
         case .receivedDataFrom:
             LocalizedStringResource("Received data from \(first)", comment: "Row (4×). The argument is the service.")
-        case .sentAndReceivedData:
+        case .exchangedData:
             LocalizedStringResource(
-                "Sent data to \(first) and received data",
-                comment: "Row (4×). The argument is the service."
+                "Exchanged data with \(first)",
+                comment: "Row (4×). Data went both ways. The argument is the service."
             )
-        case .nothingSentOrReceived:
+        case .madeConnections:
             LocalizedStringResource(
-                "Opened a connection to \(first), nothing sent or received",
-                comment: "Row (4×). The argument is the service."
+                "Made \(first) to \(second), nothing sent or received",
+                comment: "Row (4×). Args: 'a connection' or '3 connections', the service."
             )
         case .talkedTo:
             LocalizedStringResource("Talked to \(first)", comment: "Row (4×). The argument is one or more services.")

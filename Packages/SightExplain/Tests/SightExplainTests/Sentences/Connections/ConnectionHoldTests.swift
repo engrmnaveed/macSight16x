@@ -111,12 +111,77 @@ struct ConnectionHoldTests {
         let ends: [HoldFacts.Outcome: String] = [
             .stoppedAtTimeout: "No one answered, so it stopped by itself.",
             .allowedOnce: "You allowed it once.",
-            .allowedForSession: "You allowed it for this session.",
-            .addedToScope: "You added it to its scope.",
+            .allowedForSession: "You allowed it for that session.",
+            .addedToScope: "You added it to Claude Code's scope.",
         ]
         let burst = try Bursts.make(subject: Self.agent(), destination: Destinations.drop(), line: Bursts.hold(outcome))
         let sentence = Sentence.connection(burst, at: Self.watermark, depth: .glance, context: Words.context)
         #expect(sentence?.lead == lead)
         #expect(try sentence?.body.hasSuffix(#require(ends[outcome])) == true)
+    }
+
+    @Test func `a scope is the agent's, named whether or not it acts, and its scope when it has no name to show`(
+    ) throws {
+        let drop = try Destinations.drop()
+        let left = try Bursts.make(
+            subject: Self.agent(root: .known(false)),
+            destination: drop,
+            line: Bursts.hold(.addedToScope)
+        )
+        #expect(Words.text(left)?.hasSuffix("You added it to Claude Code's scope.") == true)
+        #expect(Words.text(left, .inspect)?.contains("you added it to Claude Code's scope.") == true)
+        let unnamed = try Bursts.make(subject: Subjects.notKnown(), destination: drop, line: Bursts.hold(.addedToScope))
+        #expect(Words.text(unnamed)?.hasSuffix("You added it to its scope.") == true)
+        let marked = try Bursts.make(
+            subject: Subjects.observed("macOS helper", kind: .program),
+            destination: drop,
+            line: Bursts.hold(.addedToScope)
+        )
+        #expect(Words.text(marked)?.hasSuffix("You added it to its scope.") == true)
+    }
+
+    /// Ruling R5: counts are worded as counts, "the connection" for one as B10 has it, "at least" where a gap fell
+    /// inside the hold, and no count where the grouper could not follow every connection.
+    @Test func `what Sight held is counted, and the answer agrees with the count`() throws {
+        let agent = try Self.agent()
+        let drop = try Destinations.drop()
+        let none = Observed.known(ByteCounts(sent: 0, received: 0))
+        let kept = Bursts.hold(.keptStoppedByYou)
+        let three = Bursts.make(subject: agent, destination: drop, line: kept, connections: 3, bytes: none)
+        #expect(Words.text(three, .inspect) == """
+        Claude Code tried to send 1.2 MB to files.drop.example. Sight held 3 connections and you kept them stopped. \
+        Nothing was sent.
+        """)
+        // At 1× the answer's "it" is what Claude Code tried.
+        #expect(Words.text(three)
+            == "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped.")
+        let gap = Bursts.make(
+            subject: agent,
+            destination: drop,
+            line: Bursts.hold(.allowedOnce, gapInside: true),
+            connections: 3
+        )
+        #expect(Words.text(gap, .inspect)?
+            .hasSuffix("Sight held at least 3 connections and you allowed them once.") == true)
+        let oneWithGap = Bursts.make(
+            subject: agent,
+            destination: drop,
+            line: Bursts.hold(.allowedOnce, gapInside: true)
+        )
+        #expect(Words.text(oneWithGap, .inspect)?.hasSuffix("Sight held a connection and you allowed it once.") == true)
+        let untracked = Bursts.make(subject: agent, destination: drop, line: kept, connections: 3, untracked: 1)
+        #expect(Words.text(untracked, .inspect)?.hasSuffix("Sight held a connection and you kept it stopped.") == true)
+        let neutral = Bursts.make(subject: agent, destination: drop, line: kept, connections: 3, notOutbound: 1)
+        #expect(Words.text(neutral) == """
+        Stopped: Claude Code had 3 connections with files.drop.example and tried to send 1.2 MB. You kept them stopped.
+        """)
+        let timeout = Bursts.make(
+            subject: agent,
+            destination: drop,
+            line: Bursts.hold(.stoppedAtTimeout),
+            connections: 2
+        )
+        #expect(Words.text(timeout, .inspect)?
+            .hasSuffix("Sight held 2 connections, and they stopped by themselves when no one answered.") == true)
     }
 }

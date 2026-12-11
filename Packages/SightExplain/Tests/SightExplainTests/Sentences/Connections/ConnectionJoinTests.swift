@@ -57,8 +57,8 @@ struct ConnectionJoinTests {
             tools: ["curl"]
         )
         #expect(Self.lines([node, curl]).map(\.sentence.text) == [
-            "A program left from Claude Code's session (curl) talked to Telegram.",
-            "A program left from Claude Code's session (node) talked to Gmail.",
+            "A program left over from Claude Code's session (curl) talked to Telegram.",
+            "A program left over from Claude Code's session (node) talked to Gmail.",
         ])
         let mixed = Bursts.make(
             id: 3,
@@ -70,8 +70,8 @@ struct ConnectionJoinTests {
             subjectItself: 1
         )
         #expect(Self.lines([node, mixed]).map(\.sentence.text) == [
-            "A program left from Claude Code's session talked to Telegram.",
-            "A program left from Claude Code's session (node) talked to Gmail.",
+            "A program left over from Claude Code's session talked to Telegram.",
+            "A program left over from Claude Code's session (node) talked to Gmail.",
         ])
         let alsoNode = Bursts.make(
             id: 4,
@@ -82,7 +82,7 @@ struct ConnectionJoinTests {
             tools: ["node"]
         )
         #expect(Self.lines([node, alsoNode]).map(\.sentence.text) == [
-            "A program left from Claude Code's session (node) talked to Gmail and Telegram.",
+            "A program left over from Claude Code's session (node) talked to Gmail and Telegram.",
         ])
     }
 
@@ -189,7 +189,7 @@ struct ConnectionJoinTests {
             first: Bursts.start.addingTimeInterval(1)
         )
         #expect(Self.lines([running, left]).map(\.sentence.text) == [
-            "A program left from OpenClaw's session talked to Telegram.",
+            "A program left over from OpenClaw's session talked to Telegram.",
             "OpenClaw talked to Gmail.",
         ])
     }

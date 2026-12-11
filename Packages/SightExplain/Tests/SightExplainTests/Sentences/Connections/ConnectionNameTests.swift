@@ -39,7 +39,8 @@ struct ConnectionNameTests {
             }
             let inspect = try #require(Words.text(burst, .inspect))
             #expect(inspect.contains("(203.0.113.5)"))
-            #expect(inspect.hasSuffix("Its first connection named api.anthropic.com, which Sight can't confirm."))
+            #expect(inspect
+                .hasSuffix("Its first connection sent the name api.anthropic.com, which Sight can't confirm."))
         }
     }
 
@@ -57,8 +58,8 @@ struct ConnectionNameTests {
         )
         let burst = try Bursts.make(subject: Self.agent(), destination: address, bytes: .unknown(.notReported))
         #expect(Words.text(burst, .inspect) == """
-        Claude Code talked to an address Sight doesn't recognize (203.0.113.5). Its first connection named \
-        cover.example beside Encrypted Client Hello, so the name may stand in for a hidden one.
+        Claude Code talked to an address Sight doesn't recognize (203.0.113.5). Its first connection sent the name \
+        cover.example with Encrypted Client Hello, so it may stand in for the real one.
         """)
     }
 
@@ -112,7 +113,7 @@ struct ConnectionNameTests {
     // MARK: Who
 
     @Test(arguments: [
-        (Observed<Bool>.known(false), "A program left from Claude Code's session (curl) sent 2.1 MB to GitHub."),
+        (Observed<Bool>.known(false), "A program left over from Claude Code's session (curl) sent 2.1 MB to GitHub."),
         (.unknown(.notCovered), "A program from Claude Code's session (curl) sent 2.1 MB to GitHub."),
         (.unknown(.notReported), "A program from Claude Code's session (curl) sent 2.1 MB to GitHub."),
     ])
@@ -185,8 +186,30 @@ struct ConnectionNameTests {
         let seen = SampleTime.watermark(SampleTime.at(10, 1, 2))
         #expect(Words.text(open, at: seen) == "Claude Code is talking to GitHub.")
         let stale = SampleTime.watermark(SampleTime.at(10, 5))
-        #expect(Words.text(open, at: stale) == "Claude Code was last seen talking to GitHub at 10:01\u{202F}AM.")
-        #expect(Words.text(open, .detail, at: stale) == "Last seen talking to GitHub at 10:01\u{202F}AM")
+        #expect(Words.text(open, at: stale) == "Claude Code was last seen talking to GitHub 4 min ago.")
+        #expect(Words.text(open, .detail, at: stale) == "Last seen talking to GitHub 4 min ago")
+    }
+
+    /// Ruling R7: when a line was last seen comes from the formatter's timestamp, so another day reads as another
+    /// day.
+    @Test(arguments: [
+        (SampleTime.now, "just now"),
+        (SampleTime.at(9, 50), "12 min ago"),
+        (SampleTime.at(8, 1), "at 8:01\u{202F}AM"),
+        (SampleTime.at(-1, 58), "yesterday at 11:58\u{202F}PM"),
+        (SampleTime.at(-25, 58), "on Dec 7 at 11:58\u{202F}PM"),
+    ])
+    func `last seen says when by the formatter's timestamp, with its day`(_ seen: Date, _ when: String) throws {
+        let open = try Bursts.make(
+            subject: Self.agent(),
+            destination: Destinations.github(),
+            bytes: .unknown(.notReported),
+            first: seen.addingTimeInterval(-60),
+            lastActivity: seen,
+            open: 1
+        )
+        #expect(Words.text(open) == "Claude Code was last seen talking to GitHub \(when).")
+        #expect(Words.text(open, .detail) == "Last seen talking to GitHub \(when)")
     }
 
     // MARK: Printing

@@ -3,7 +3,9 @@
 import Foundation
 
 /// The phrase of a held or stopped line at 4×, beside the actor's name in its row (`WordsKey` says how they are looked
-/// up). B4 names no destination in it: the row's Destination column does.
+/// up). B4 names no destination in it: the row's Destination column does. A held row says only what the actor tried to
+/// send, never who opened the connection, so it is the same for a line with a connection not known to be opened on this
+/// Mac; a stopped one that "tried to reach" is not, and takes `NeutralRowKey`'s words.
 ///
 /// Words from B4 say so; the rest are proposals, listed for the guide.
 enum HeldRowKey: WordsKey {
@@ -15,9 +17,11 @@ enum HeldRowKey: WordsKey {
     case triedToSendStoppedAtTimeout
     /// "Tried to send 1.2 MB, allowed once". Proposal, after B4.
     case triedToSendAllowedOnce
-    /// "Tried to send 1.2 MB, allowed for this session". Proposal, after B4.
+    /// "Tried to send 1.2 MB, allowed for that session". Proposal, after B4 ("that", as at 1×).
     case triedToSendAllowedForSession
-    /// "Tried to send 1.2 MB, added to its scope". Proposal, after B4.
+    /// "Tried to send 1.2 MB, added to its scope". Proposal, after B4: in a row, "its" is the row's actor, as "it" is
+    /// in
+    /// B4's "A tool it ran".
     case triedToSendAddedToScope
     /// "Tried to send 1.2 MB", for a line that closed while its hold still read as waiting. Proposal.
     case triedToSend
@@ -50,7 +54,7 @@ enum HeldRowKey: WordsKey {
             )
         case .triedToSendAllowedForSession:
             LocalizedStringResource(
-                "Tried to send \(first), allowed for this session",
+                "Tried to send \(first), allowed for that session",
                 comment: "Row (4×), held then allowed for the session. The argument is a size or 'data'."
             )
         case .triedToSendAddedToScope:

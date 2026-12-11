@@ -11,12 +11,9 @@ extension ConnectionWording {
     /// the 1× sentence names it, never as the agent.
     func row(_ form: ConnectionForm) -> Sentence {
         let body = switch form {
-        case let .flowing(flowing):
-            flowingRow(flowing)
-        case let .held(held):
-            heldRow(held)
-        case let .stopped(reason):
-            (reason == .lockdown ? HeldRowKey.triedToReachOutsideScope : HeldRowKey.triedToReach).text(rowDestination)
+        case let .flowing(flowing): flowingRow(flowing)
+        case let .held(held): heldRow(held)
+        case let .stopped(reason): stoppedRow(reason)
         }
         return Sentence(body: body)
     }
@@ -25,28 +22,56 @@ extension ConnectionWording {
         let helper = helperTool.map { Subject.toolPhrase($0, context: context) }
         switch flowing {
         case .new:
-            return helper.map { FlowingRowKey.toolMadeFirstContact.text($0) } ?? FlowingRowKey.madeFirstContact.text()
+            return newRow(helper: helper)
         case .talking:
             return SentenceKey.talkingToRow.text(rowDestination)
-        case let .lastSeen(time):
-            return FlowingRowKey.lastSeenTalkingTo.text(rowDestination, time)
-        case let .downloaded(size):
+        case let .lastSeen(when):
+            return FlowingRowKey.lastSeenTalkingTo.text(rowDestination, when)
+        case .downloaded, .sent, .received, .sentAndReceived:
+            return amountRow(flowing)
+        case .nothing:
+            let key: any WordsKey = isNeutral ? NeutralRowKey.hadNothingSentOrReceived : FlowingRowKey.madeConnections
+            return key.text(count.phrase, rowDestination)
+        case .talked:
+            guard let helper else { return FlowingRowKey.talkedTo.text(rowDestination) }
+            let key: any WordsKey = isNeutral ? NeutralRowKey.toolTalkedTo : FlowingRowKey.toolContacted
+            return key.text(helper, rowDestination)
+        }
+    }
+
+    /// A first contact's row: B4's "A tool it ran (npx) made first contact", or in the neutral family "Talked to
+    /// 192.168.1.20 for the first time".
+    private func newRow(helper: String?) -> String {
+        switch (helper, isNeutral) {
+        case let (helper?, false): FlowingRowKey.toolMadeFirstContact.text(helper)
+        case (nil, false): FlowingRowKey.madeFirstContact.text()
+        case let (helper?, true): NeutralRowKey.toolTalkedToForTheFirstTime.text(helper, rowDestination)
+        case (nil, true): NeutralRowKey.talkedToForTheFirstTime.text(rowDestination)
+        }
+    }
+
+    /// A row with an amount, which the columns show: "Sent data to GitHub", or in the neutral family "Talked to
+    /// 192.168.1.20 and sent data".
+    private func amountRow(_ flowing: ConnectionForm.Flowing) -> String {
+        switch (flowing, isNeutral) {
+        case let (.downloaded(size), false):
             // An amount is known only when the grouper followed every connection, so the count is a count of distinct
             // connections (`Burst.untracked` is zero).
             let count = burst.connections
             let key = Plural.key(for: count, one: FlowingRowKey.downloadedConnection, other: .downloadedConnections)
             return key.text(size, context.formatter.count(count))
-        case .sent:
+        case (.sent, false):
             return FlowingRowKey.sentDataTo.text(rowDestination)
-        case .received:
+        case (.received, false):
             return FlowingRowKey.receivedDataFrom.text(rowDestination)
-        case .sentAndReceived:
-            return FlowingRowKey.sentAndReceivedData.text(rowDestination)
-        case .nothing:
-            return FlowingRowKey.nothingSentOrReceived.text(rowDestination)
-        case .talked:
-            return helper.map { FlowingRowKey.toolContacted.text($0, rowDestination) }
-                ?? FlowingRowKey.talkedTo.text(rowDestination)
+        case (.sentAndReceived, _):
+            return FlowingRowKey.exchangedData.text(rowDestination)
+        case (.sent, true):
+            return NeutralRowKey.talkedToAndSentData.text(rowDestination)
+        case (.downloaded, true), (.received, true):
+            return NeutralRowKey.talkedToAndReceivedData.text(rowDestination)
+        case (.new, _), (.talking, _), (.lastSeen, _), (.nothing, _), (.talked, _):
+            return FlowingRowKey.talkedTo.text(rowDestination)
         }
     }
 
@@ -61,5 +86,13 @@ extension ConnectionWording {
         case .notKnown: .triedToSend
         }
         return key.text(heldAmount(held.amount, atLeast: true))
+    }
+
+    private func stoppedRow(_ reason: ReasonCode?) -> String {
+        let outsideScope = reason == .lockdown
+        guard isNeutral else {
+            return (outsideScope ? HeldRowKey.triedToReachOutsideScope : .triedToReach).text(rowDestination)
+        }
+        return (outsideScope ? NeutralRowKey.hadOutsideScope : .had).text(count.phrase, rowDestination)
     }
 }
