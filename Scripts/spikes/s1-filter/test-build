@@ -33,11 +33,15 @@ import importlib.util
 import io
 import os
 import plistlib
+import pty
+import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 PYTHON = sys.executable
@@ -99,6 +103,19 @@ RECORDER = """
 import os, sys
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
     handle.write(os.path.basename(sys.argv[0]) + " " + " ".join(sys.argv[1:]) + "\\n")
+# How the script ran this tool: where its standard input comes from, whether it is in the session of the script (and so
+# has its terminal), and whether it can open a terminal at all.
+if os.environ.get("STUB_FACTS"):
+    try:
+        os.close(os.open("/dev/tty", os.O_RDWR))
+        terminal = "open"
+    except OSError:
+        terminal = "none"
+    nowhere = os.path.samestat(os.fstat(0), os.stat(os.devnull))
+    own = os.getsid(0) != int(os.environ["STUB_HARNESS_SID"])
+    with open(os.environ["STUB_FACTS"], "a", encoding="utf-8") as handle:
+        handle.write("{} stdin={} session={} terminal={}\\n".format(
+            os.path.basename(sys.argv[0]), "nowhere" if nowhere else "inherited", "own" if own else "inherited", terminal))
 # A stand-in that is noisy says everything on its error output (which the script reads with the standard output).
 if os.environ.get("STUB_NOISE") == "1":
     sys.stderr.write(os.environ["STUB_NOISE_TEXT"] + "\\n")
@@ -162,6 +179,10 @@ if signed:
             handle.write(signed_teams[folder])
         with open(os.path.join(folder, "Contents", "_stub_entitlements.plist"), "wb") as handle:
             plistlib.dump(entitlements[folder], handle)
+logs = os.path.join(derived, "Logs", "Build")
+os.makedirs(logs, exist_ok=True)
+with open(os.path.join(logs, "made-up.xcactivitylog"), "w", encoding="utf-8") as handle:
+    handle.write(env["STUB_NOISE_TEXT"])
 print(env.get("STUB_BUILD_OUTPUT", "** BUILD SUCCEEDED **"))
 sys.exit(int(env.get("STUB_BUILD_STATUS", "0")))
 """
@@ -268,14 +289,29 @@ class Sandbox:
             if name not in without:
                 write_tool(os.path.join(self.bin, name), body)
         self.log = os.path.join(folder, "calls.log")
+        self.facts_log = os.path.join(folder, "facts.log")
+
+    def environment(self, **stubs):
+        env = {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.folder, "STUB_LOG": self.log, "STUB_TEAM": TEAM,
+               "STUB_IDENTITY": IDENTITY, "STUB_PROFILE": APP_PROFILE, "STUB_NOISE_TEXT": NOISE,
+               "STUB_FACTS": self.facts_log, "STUB_HARNESS_SID": str(os.getsid(0))}
+        env.update({key: value for key, value in stubs.items()})
+        return env
 
     def run(self, program, arguments, **stubs):
-        env = {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.folder, "STUB_LOG": self.log, "STUB_TEAM": TEAM,
-               "STUB_IDENTITY": IDENTITY, "STUB_PROFILE": APP_PROFILE, "STUB_NOISE_TEXT": NOISE}
-        env.update({key: value for key, value in stubs.items()})
         command = [PYTHON, os.path.join(self.spike, program), *arguments]
-        result = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, timeout=120)
+        # The script's standard input is a pipe that is not /dev/null, so that a tool that inherits it can be told.
+        result = subprocess.run(command, cwd=self.folder, env=self.environment(**stubs), input=b"",
+                                capture_output=True, timeout=120)
         return result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
+
+    def facts(self):
+        """What each tool found about how it was run, one line each."""
+        try:
+            with open(self.facts_log, "r", encoding="utf-8") as handle:
+                return handle.read().splitlines()
+        except OSError:
+            return []
 
     def calls(self):
         try:
@@ -299,10 +335,12 @@ class Sandbox:
 
 
 def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(),
-         calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, without=(), **stubs):
+         calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, without=(), quiet_tools=False,
+         stderr_is=None, **stubs):
     with tempfile.TemporaryDirectory() as folder:
         sandbox = Sandbox(folder, local, spec, without)
         code, out, err = sandbox.run(program, arguments, **stubs)
+        facts = sandbox.facts()
         calls = sandbox.calls()
         logs, modes = sandbox.build_logs()
         present = [path for path in files if os.path.exists(os.path.join(folder, path))]
@@ -318,6 +356,13 @@ def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, ha
     problems += ["missing file " + path for path in files if path not in present]
     problems += ["log lacks " + item for item in log_has if item not in logs]
     problems += ["log has " + item for item in log_lacks if item in logs]
+    if stderr_is is not None and err != stderr_is:
+        problems.append("the error output is {!r}, not {!r}".format(err, stderr_is))
+    if quiet_tools:
+        # Every tool ran with no standard input and in a session of its own, so that none could reach the terminal.
+        problems += ["a tool ran another way: " + line for line in facts if not line.endswith(QUIET)]
+        if not facts:
+            problems.append("no tool told how it was run")
     if private_log and (not modes or any(mode & 0o077 for mode in modes)):
         problems.append("the log folder or a log is readable by others: {}".format([oct(mode) for mode in modes]))
     # Nothing a made-up tool could say about a person, a team, a certificate or a profile reaches the terminal.
@@ -328,12 +373,210 @@ def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, ha
     expect(name, not problems, "; ".join(problems) + " | " + text.strip().replace("\n", " | ")[:400])
 
 
+QUIET = "stdin=nowhere session=own terminal=none"
+
+
 def load_build():
     loader = importlib.machinery.SourceFileLoader("s1build", os.path.join(HERE, "build"))
     spec = importlib.util.spec_from_loader("s1build", loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
+
+
+INTERRUPTER = RECORDER + r"""
+import signal, subprocess, time
+# Ends the script the way a person at the keyboard (SIGINT) or a closed window (SIGTERM) does, and then goes on running
+# as a tool that hangs would, with a child of its own: neither may be left running when the script has ended.
+child = subprocess.Popen(["/bin/sleep", "60"])
+# A build that is under way has written a log of its own, with the default permissions.
+if "-derivedDataPath" in sys.argv:
+    logs = os.path.join(sys.argv[sys.argv.index("-derivedDataPath") + 1], "Logs", "Build")
+    os.makedirs(logs, exist_ok=True)
+    with open(os.path.join(logs, "under-way.xcactivitylog"), "w", encoding="utf-8") as handle:
+        handle.write(os.environ["STUB_NOISE_TEXT"])
+with open(os.environ["STUB_PIDS"], "w", encoding="utf-8") as handle:
+    handle.write("{} {}\n".format(os.getpid(), child.pid))
+os.kill(os.getppid(), getattr(signal, os.environ["STUB_SIGNAL"]))
+time.sleep(60)
+"""
+TERMINAL_WRITER = RECORDER + r"""
+# A tool that says something to the terminal it was started from, as a tool that prompts for a password or prints a
+# certificate's name there would.
+try:
+    with open("/dev/tty", "w", encoding="utf-8") as terminal:
+        terminal.write("TTY-CANARY " + os.environ["STUB_NOISE_TEXT"].splitlines()[1] + "\n")
+except OSError:
+    pass
+print("** BUILD SUCCEEDED **")
+"""
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def test_interrupts():
+    """An interrupt prints one fixed line, never a traceback or a path, and leaves no tool running."""
+    for tool, arguments, name in (
+        ("xcodebuild", ["--compile-only"], "SIGINT"), ("swift", [], "SIGINT"), ("xcodegen", [], "SIGINT"),
+        ("xcodebuild", ["--compile-only"], "SIGTERM"), ("swift", ["--compile-only"], "SIGTERM"),
+    ):
+        with tempfile.TemporaryDirectory() as folder:
+            sandbox = Sandbox(folder, LOCAL_DEFAULT_IDENTITY)
+            write_tool(os.path.join(sandbox.bin, tool), INTERRUPTER)
+            pids = os.path.join(folder, "pids.txt")
+            began = time.time()
+            code, out, err = sandbox.run("build", arguments, STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1",
+                                         STUB_PIDS=pids, STUB_SIGNAL=name)
+            took = time.time() - began
+            text = out + err
+            try:
+                with open(pids, "r", encoding="utf-8") as handle:
+                    started = [int(word) for word in handle.read().split()]
+            except (OSError, ValueError):
+                started = []
+            deadline = time.time() + 5
+            while time.time() < deadline and any(alive(pid) for pid in started):
+                time.sleep(0.05)
+            left = [pid for pid in started if alive(pid)]
+            for pid in left:
+                os.kill(pid, signal.SIGKILL)
+            places = {folder, os.path.realpath(folder), HERE}
+            problems = []
+            if code != 1:
+                problems.append("exit {} instead of 1".format(code))
+            if err != "FAILED: interrupted\n":
+                problems.append("the error output is {!r}".format(err))
+            problems += ["shows {!r}".format(item) for item in ["Traceback", "File \""] if item in text]
+            problems += ["shows a folder" for place in places if place in text]
+            problems += ["shows {!r}".format(value) for value in SENSITIVE + [CANARY] if value in text]
+            if len(started) != 2:
+                problems.append("the stand-in did not start")
+            if took > 30:
+                problems.append("the script waited {:.0f} seconds for a tool that sleeps for 60".format(took))
+            if left:
+                problems.append("a tool or its child is still running: {}".format(left))
+            if tool == "xcodebuild":
+                derived = os.path.join(folder, ".build", "s1", "DerivedData-compile-only")
+                if made_private(os.path.join(derived, "Logs")) or stat.S_IMODE(os.stat(derived).st_mode) & 0o077:
+                    problems.append("the log of the build that was interrupted is open to others")
+            expect("{} ends the script with one fixed line while {} runs, and leaves nothing running".format(name, tool),
+                   not problems, "; ".join(problems) + " | " + text.strip().replace("\n", " | ")[:300])
+    for error, wanted in ((KeyboardInterrupt(), "FAILED: interrupted\n"),
+                          (SystemExit(3), "FAILED: the script stopped on an error of its own\n"),
+                          (GeneratorExit(), "FAILED: the script stopped on an error of its own\n")):
+        module = load_build()
+
+        def failing(mode, root, error=error):
+            raise error
+
+        module.build = failing
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = module.main(["--compile-only"])
+        expect("a {} reaching the top prints one fixed line".format(type(error).__name__),
+               status == 1 and out.getvalue() == "" and err.getvalue() == wanted, repr(out.getvalue() + err.getvalue()))
+
+
+def on_terminal(command, env, cwd):
+    """Runs a command with a terminal of its own, which only a process in its session can open as /dev/tty. Gives the
+    status and everything written to the terminal, standard output and error included."""
+    pid, master = pty.fork()
+    if pid == 0:
+        os.chdir(cwd)
+        os.execve(command[0], command, env)
+    chunks = []
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        ready, _, _ = select.select([master], [], [], 1)
+        if not ready:
+            continue
+        try:
+            data = os.read(master, 65536)
+        except OSError:
+            break
+        if not data:
+            break
+        chunks.append(data)
+    else:
+        os.kill(pid, signal.SIGKILL)
+    _, status = os.waitpid(pid, 0)
+    os.close(master)
+    return os.waitstatus_to_exitcode(status), b"".join(chunks).decode(errors="replace")
+
+
+def test_terminal():
+    """No tool can write to the terminal the script runs on, so what a tool says reaches the log and nothing else."""
+    for arguments, mode in (([], "signed"), (["--compile-only"], "compile-only")):
+        with tempfile.TemporaryDirectory() as folder:
+            sandbox = Sandbox(folder, LOCAL_DEFAULT_IDENTITY)
+            write_tool(os.path.join(sandbox.bin, "xcodebuild"), TERMINAL_WRITER)
+            env = sandbox.environment(STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1")
+            code, shown = on_terminal([PYTHON, os.path.join(sandbox.spike, "build"), *arguments], env, folder)
+            # The control: the same stand-in, run straight on a terminal, does reach it (so the test can see a leak).
+            control_code, control = on_terminal([os.path.join(sandbox.bin, "xcodebuild")], env, folder)
+            problems = []
+            if "TTY-CANARY" not in control:
+                problems.append("the control cannot see a tool write to a terminal")
+            if "==> Watch-only check" not in shown:
+                problems.append("the terminal shows nothing of the script")
+            problems += ["the terminal shows {!r}".format(item) for item in
+                         ["TTY-CANARY", PERSON, CERTIFICATE_NUMBER, "Apple Development:"] if item in shown]
+            expect("a tool that writes to /dev/tty does not reach the terminal ({})".format(mode), not problems,
+                   "; ".join(problems) + " | " + shown.strip().replace("\n", " | ")[:300])
+
+
+def made_private(folder):
+    """What under `folder` (itself too) is readable, writable or searchable by anyone but its owner."""
+    open_to_others = []
+    for current, folders, names in os.walk(folder):
+        for name in folders + names:
+            path = os.path.join(current, name)
+            if not os.path.islink(path) and stat.S_IMODE(os.lstat(path).st_mode) & 0o077:
+                open_to_others.append(os.path.relpath(path, folder))
+    if os.path.isdir(folder) and stat.S_IMODE(os.stat(folder).st_mode) & 0o077:
+        open_to_others.append(".")
+    return sorted(open_to_others)
+
+
+def test_xcode_logs():
+    """Xcode writes its own logs under the build's folder, with the lines the signing tools say; they are made private
+    like the script's own log, after any build, and when an earlier build left them open."""
+    for arguments, mode, stubs in (
+        ([], "signed", {}), (["--compile-only"], "compile-only", {}),
+        ([], "signed", {"STUB_BUILD_STATUS": "65"}), ([], "signed", {"STUB_FILTER_TEAM": OTHER_TEAM}),
+    ):
+        for earlier in (False, True):
+            with tempfile.TemporaryDirectory() as folder:
+                sandbox = Sandbox(folder, LOCAL_DEFAULT_IDENTITY)
+                derived = os.path.join(folder, ".build", "s1", "DerivedData-" + mode)
+                if earlier:
+                    old = os.path.join(derived, "Logs", "Build")
+                    os.makedirs(old, mode=0o755)
+                    with open(os.path.join(old, "earlier.xcactivitylog"), "w", encoding="utf-8") as handle:
+                        handle.write(NOISE)
+                    for current, folders, names in os.walk(derived):
+                        for name in folders + names:
+                            os.chmod(os.path.join(current, name), 0o755 if name in folders else 0o644)
+                    os.chmod(derived, 0o755)
+                sandbox.run("build", arguments, STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", **stubs)
+                logs = os.path.join(derived, "Logs")
+                # The folder itself, and everything in the logs: not the built app, which keeps its permissions.
+                open_to_others = made_private(logs)
+                if stat.S_IMODE(os.stat(derived).st_mode) & 0o077:
+                    open_to_others.append("the build's folder")
+                written = os.path.isfile(os.path.join(logs, "Build", "made-up.xcactivitylog"))
+                label = "{}{}{}".format(mode, " with " + sorted(stubs)[0] if stubs else "",
+                                        ", logs of an earlier build" if earlier else "")
+                expect("Xcode's own logs and their folder are private ({})".format(label),
+                       written and not open_to_others, "open to others: {}".format(open_to_others))
 
 
 def test_redaction():
@@ -568,8 +811,19 @@ def main():
     case("a compile-only build keeps what the tools said in a log of its own", ["--compile-only"], 0,
          STUB_NOISE="1", log_has=[CANARY], log_lacks=SENSITIVE, lacks=[CANARY], private_log=True)
 
+    # Every tool runs with no standard input and in a session of its own, in both modes, whatever step it is for.
+    case("every tool of a signed build runs with no input and no terminal", [], 0, quiet_tools=True,
+         has=["Packed for the test Mac"])
+    case("every tool of a compile-only build runs with no input and no terminal", ["--compile-only"], 0,
+         quiet_tools=True)
+    case("every tool runs with no input and no terminal when a step fails", [], 1, quiet_tools=True,
+         STUB_BUILD_STATUS="65")
+
     test_redaction()
     test_unexpected_errors()
+    test_interrupts()
+    test_terminal()
+    test_xcode_logs()
 
     # The proof of the guard, on its own: what Scripts/check runs.
     case("the guard proof passes when the code stops without the condition and compiles with it", [], 0,
