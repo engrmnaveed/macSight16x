@@ -93,6 +93,67 @@ struct ReportSchemaTests {
         #expect(SchemaWalker.problems(in: Tagged2(), named: "Tagged2").isEmpty)
     }
 
+    @Test func `the walk catches an enumeration with a case that carries text`() {
+        // A real enumeration, which a check of the kind of type passes, with one case that holds any text it is given.
+        enum Carrying: ReportEnum {
+            case plain
+            case named(String)
+
+            var rawValue: String {
+                switch self {
+                case .plain: "plain"
+                case let .named(text): text
+                }
+            }
+
+            init?(rawValue: String) {
+                self = rawValue == "plain" ? .plain : .named(rawValue)
+            }
+
+            static let allCases = [Carrying.plain, .named("safari")]
+        }
+        struct Carried: ReportRecord {
+            var count = 1
+            var tag = Carrying.named("safari")
+        }
+        struct CarriedLater: ReportRecord {
+            var count = 1
+            /// The sample holds the case with no text; the enumeration has another that does.
+            var tag = Carrying.plain
+        }
+        // The same, but its list of cases leaves out the one that holds text, and the sample holds it.
+        enum Omitting: ReportEnum {
+            case plain
+            case named(String)
+
+            var rawValue: String {
+                switch self {
+                case .plain: "plain"
+                case let .named(text): text
+                }
+            }
+
+            init?(rawValue: String) {
+                self = rawValue == "plain" ? .plain : .named(rawValue)
+            }
+
+            static let allCases = [Omitting.plain]
+        }
+        struct Omitted: ReportRecord {
+            var count = 1
+            var tag = Omitting.named("safari")
+        }
+        let carried = SchemaWalker.problems(in: Carried(), named: "Carried")
+        #expect(carried.count == 1, "\(carried)")
+        #expect(carried.contains { $0.hasPrefix("Carried.tag ") })
+        let later = SchemaWalker.problems(in: CarriedLater(), named: "CarriedLater")
+        #expect(later.count == 1, "\(later)")
+        #expect(later.contains { $0.hasPrefix("CarriedLater.tag ") })
+        let omitted = SchemaWalker.problems(in: Omitted(), named: "Omitted")
+        #expect(omitted.count == 1, "\(omitted)")
+        #expect(omitted.contains { $0.hasPrefix("Omitted.tag ") })
+    }
+
     @Test func `the JSON of a report holds no text but case names`() throws {
         for data in try [JSONEncoder().encode(Samples.hostReport), JSONEncoder().encode(Samples.snapshot)] {
             let object = try JSONSerialization.jsonObject(with: data)
@@ -120,10 +181,25 @@ enum SchemaWalker {
     }
 
     /// Whether a value is a leaf a report may hold (a number, a Boolean, a fixed case), and nothing to walk into. A
-    /// fixed case is a case of a real enumeration: a struct that conforms to `ReportEnum` can carry any text.
+    /// fixed case is a case of a real enumeration with no payload on any of its cases: a struct that conforms to
+    /// `ReportEnum` can carry any text, and so can a case of an enumeration that has an associated value.
     private static func isAllowedLeaf(_ value: Any) -> Bool {
-        value is Bool || value is Int || value is Int32 || value is Int64 || value is UInt32 || value is UInt64
-            || (value is any ReportEnum && Mirror(reflecting: value).displayStyle == .enum)
+        if value is Bool || value is Int || value is Int32 || value is Int64 || value is UInt32 || value is UInt64 {
+            return true
+        }
+        guard let fixed = value as? any ReportEnum else {
+            return false
+        }
+        return carriesNothing(fixed)
+    }
+
+    /// Whether a value and every case of its type are cases of an enumeration that carry nothing.
+    private static func carriesNothing<E: ReportEnum>(_ value: E) -> Bool {
+        func plainCase(_ value: Any) -> Bool {
+            let mirror = Mirror(reflecting: value)
+            return mirror.displayStyle == .enum && mirror.children.isEmpty
+        }
+        return plainCase(value) && E.allCases.allSatisfy { plainCase($0) }
     }
 
     private static func walk(_ value: Any, path: String, into found: inout [String]) {
