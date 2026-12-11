@@ -10,8 +10,8 @@ import SightActorsCore
 /// itself before a process can start a session; the engine also asks the recognizer which members of a session run
 /// its agent, to know whether they hold it open, and does not check that answer again.
 ///
-/// Two recognizers with the same `identity` must give the same answers: the engine empties its memory only when the
-/// identity changes.
+/// Two recognizers with the same `identity` must give the same answers: the engine tells its memory of a change, and
+/// resolves running processes again, only when the identity changes.
 public protocol SessionAgentRecognizer: SessionRootRecognizer {
     /// Which registry file it reads.
     var identity: RegistryIdentity { get }
