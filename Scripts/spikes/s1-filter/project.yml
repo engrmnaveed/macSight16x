@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# XcodeGen spec for spike S1: a small host app and a watch-only content-filter system extension. Throwaway spike code,
+# not product code; the product's filter is Extensions/NetworkFilter (M2-01). This spec is separate from the
+# repository's project.yml, so nothing here changes what Scripts/check, CI or a contributor builds.
+#
+# Build it only with the script next to this file, which passes the product's name and bundle identifier prefix from
+# the repository's project.yml (the one place they are set, decision #13) and the build's version:
+#
+#   Scripts/spikes/s1-filter/build --compile-only     compile everything, sign nothing (anyone, any Mac)
+#   Scripts/spikes/s1-filter/build                    sign with the local settings (the owner, for the test Mac)
+#
+# Signing follows Config/Signing.xcconfig: with no SIGHT_SIGN=YES on the command line a target gets no entitlements
+# and no profile. The generated S1Filter.xcodeproj is never committed (.gitignore).
+
+name: S1Filter
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  indentWidth: 4
+  tabWidth: 4
+  usesTabs: false
+  xcodeVersion: "27.2"
+
+configFiles:
+  Debug: ../../../Config/Signing.xcconfig
+  Release: ../../../Config/Signing.xcconfig
+
+settings:
+  base:
+    # The product's name and bundle identifier prefix. The build script reads them from the repository's project.yml
+    # and hands them to XcodeGen in the environment, which writes them into the generated project; they are never
+    # written in this file, so the two cannot drift apart. They have to be in the project itself: Xcode works out the
+    # name of the extension it embeds in the host without the settings given on xcodebuild's command line.
+    SIGHT_PRODUCT_NAME: "${SIGHT_PRODUCT_NAME}"
+    SIGHT_BUNDLE_ID_PREFIX: "${SIGHT_BUNDLE_ID_PREFIX}"
+    # The build's version comes from the build script, on the command line: the UTC time of the build.
+    MARKETING_VERSION: "0.1"
+    ARCHS: arm64
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: true
+    GCC_TREAT_WARNINGS_AS_ERRORS: true
+    ENABLE_USER_SCRIPT_SANDBOXING: true
+    ENABLE_HARDENED_RUNTIME: true
+    # audit_token_to_pid and audit_token_to_pidversion live in libbsm.
+    OTHER_LDFLAGS: "$(inherited) -lbsm"
+    # Shared/WatchVerdict.swift refuses to compile without this condition, in every target that holds it.
+    SIGHT_WATCH_ONLY: "1"
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SIGHT_WATCH_ONLY"
+
+targets:
+  S1Host:
+    type: application
+    platform: macOS
+    sources:
+      - path: Host
+      - path: Shared
+    dependencies:
+      # Embedded at Contents/Library/SystemExtensions, where OSSystemExtensionRequest looks for it.
+      - target: S1Filter
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        # Named for the product (ruling L3), so the approval screens on the test Mac are the real ones.
+        PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)
+        PRODUCT_MODULE_NAME: S1Host
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX)
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: $(SIGHT_PRODUCT_NAME)
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        ENABLE_APP_SANDBOX: false
+        SIGHT_ENTITLEMENTS_YES: $(SRCROOT)/../../../Config/Entitlements/Sight.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
+        SIGHT_PROFILE_YES: $(SIGHT_APP_PROFILE)
+        PROVISIONING_PROFILE_SPECIFIER: $(SIGHT_PROFILE_$(SIGHT_SIGN))
+
+  S1Filter:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: Filter
+        excludes:
+          - Info.plist
+      - path: Shared
+    settings:
+      base:
+        # A system extension's bundle is named for its identifier.
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX).filter
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
+        PRODUCT_MODULE_NAME: S1Filter
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_FILE: Filter/Info.plist
+        # The name System Settings shows says this is the spike (ruling L3).
+        INFOPLIST_KEY_CFBundleDisplayName: "$(SIGHT_PRODUCT_NAME) (S1 spike)"
+        # As Xcode's template for a Network Extension system extension. A variant without it is one setting (Q18).
+        ENABLE_APP_SANDBOX: true
+        SKIP_INSTALL: true
+        SIGHT_ENTITLEMENTS_YES: $(SRCROOT)/../../../Config/Entitlements/NetworkFilter.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
+        SIGHT_PROFILE_YES: $(SIGHT_FILTER_PROFILE)
+        PROVISIONING_PROFILE_SPECIFIER: $(SIGHT_PROFILE_$(SIGHT_SIGN))
+
+schemes:
+  S1Host:
+    build:
+      targets:
+        S1Host: all
+        S1Filter: all
+    run:
+      config: Release
+    archive:
+      config: Release
