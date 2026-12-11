@@ -185,6 +185,12 @@ XCRUN = RECORDER + r"""
 if os.environ.get("STUB_TYPECHECK_FAILS") == "1":
     print("Other.swift:1:1: error: a made-up problem that has nothing to do with the guard")
     sys.exit(1)
+if "-D" in sys.argv and os.environ.get("STUB_FAILS_WITH_CONDITION") == "1":
+    print("Other.swift:1:1: error: a made-up problem that only the watch-only build has")
+    sys.exit(1)
+if os.environ.get("STUB_GUARD_WARNS") == "1":
+    print("WatchVerdict.swift:7:12: warning: Spike S1's filter is watch-only: build it with SIGHT_WATCH_ONLY")
+    sys.exit(0)
 if "-D" in sys.argv or os.environ.get("STUB_GUARD_BROKEN") == "1":
     sys.exit(0)
 if os.environ.get("STUB_NO_GUARD_MESSAGE") == "1":
@@ -195,7 +201,8 @@ sys.exit(1)
 """
 
 SWIFT = RECORDER + r"""
-print("Test run with 3 tests in 1 suite " + ("failed." if os.environ.get("STUB_TESTS_FAIL") == "1" else "passed."))
+noise = " " + os.environ["STUB_NOISE_TEXT"].splitlines()[0] if os.environ.get("STUB_NOISE_SUMMARY") == "1" else ""
+print("Test run with 3 tests in 1 suite " + ("failed." if os.environ.get("STUB_TESTS_FAIL") == "1" else "passed.") + noise)
 sys.exit(1 if os.environ.get("STUB_TESTS_FAIL") == "1" else 0)
 """
 
@@ -235,7 +242,7 @@ def write_tool(path, body):
 class Sandbox:
     """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools."""
 
-    def __init__(self, folder, local=LOCAL, spec=SPEC):
+    def __init__(self, folder, local=LOCAL, spec=SPEC, without=()):
         self.folder = folder
         self.spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
         os.makedirs(os.path.join(self.spike, "Shared"))
@@ -256,7 +263,8 @@ class Sandbox:
         tools = {"xcodebuild": XCODEBUILD, "codesign": CODESIGN, "xcrun": XCRUN, "swift": SWIFT, "ditto": DITTO,
                  "xcodegen": XCODEGEN, "open": PLAIN, "cp": PLAIN}
         for name, body in tools.items():
-            write_tool(os.path.join(self.bin, name), body)
+            if name not in without:
+                write_tool(os.path.join(self.bin, name), body)
         self.log = os.path.join(folder, "calls.log")
 
     def run(self, program, arguments, **stubs):
@@ -289,9 +297,9 @@ class Sandbox:
 
 
 def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(),
-         calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, **stubs):
+         calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, without=(), **stubs):
     with tempfile.TemporaryDirectory() as folder:
-        sandbox = Sandbox(folder, local, spec)
+        sandbox = Sandbox(folder, local, spec, without)
         code, out, err = sandbox.run(program, arguments, **stubs)
         calls = sandbox.calls()
         logs, modes = sandbox.build_logs()
@@ -361,6 +369,12 @@ def test_redaction():
          [PERSON, OTHER_TEAM]),
         ("a certificate for a phone's distribution", "iPhone Distribution: {} ({})".format(PERSON, OTHER_TEAM),
          [PERSON, OTHER_TEAM]),
+        ("a company in brackets in a certificate's name",
+         'Apple Development: {} (Made Up Company) ({})'.format(PERSON, CERTIFICATE_NUMBER),
+         [PERSON, "Made Up Company", CERTIFICATE_NUMBER]),
+        ("an automatic profile's name with no quotes",
+         "using Mac Team Provisioning Profile: {} now".format(PREFIX), ["Mac Team Provisioning Profile"]),
+        ("a team's name as a setting", "DEVELOPMENT_TEAM_NAME = " + TEAM_NAME, [TEAM_NAME]),
         ("a team's display name in an error", 'Team "{}" does not have permission'.format(TEAM_NAME), [TEAM_NAME]),
         ("a team's display name after a label", "(in target S1Host; team: {})".format(TEAM_NAME), [TEAM_NAME]),
         ("an automatic profile's name",
@@ -488,7 +502,7 @@ def main():
          lacks=[CANARY, "error:", "Provisioning profile", "signing certificate", "Apple Development", "Team ID"],
          log_has=[CANARY, "<certificate>"], log_lacks=SENSITIVE, private_log=True)
     case("a signed build that works prints none of the noise the tools make", [], 0, local=LOCAL_DEFAULT_IDENTITY,
-         STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", has=["Packed for the test Mac"], lacks=[CANARY, "error:", "Apple Development"],
+         STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", STUB_NOISE_SUMMARY="1", has=["Packed for the test Mac"], lacks=[CANARY, "error:", "Apple Development"],
          log_has=[CANARY], log_lacks=SENSITIVE, private_log=True, files=[".build/s1/out/SHA256SUMS"])
     for name, arguments_and_stubs in (
         ("the watch-only check", {"STUB_WATCH_ONLY_FAILS": "1"}),
@@ -504,6 +518,11 @@ def main():
         case("a signed build that fails in {} prints no word of a tool".format(name), [], 1, local=LOCAL_DEFAULT_IDENTITY,
              STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", has=["FAILED: "], lacks=[CANARY, "error:", "warning:", "Apple Development"],
              log_lacks=SENSITIVE, private_log=True, **arguments_and_stubs)
+    case("a tool that is not there is named, and nothing else", ["--compile-only"], 1, without=("xcodegen",),
+         has=["FAILED: xcodegen could not be run"], lacks=["a file could not be read"], calls_lack=["xcodebuild"])
+    case("a line of the script's own that holds a local value has it taken out", [], 0,
+         local=LOCAL.replace(IDENTITY, "The host is named"), STUB_IDENTITY="The host is named",
+         has=["<local setting> for the product: yes"], lacks=["The host is named"])
     case("a failed compile-only build shows its error lines, with the home folder taken out", ["--compile-only"], 1,
          STUB_BUILD_STATUS="65", STUB_BUILD_OUTPUT="/Users/{}/x/File.swift:1:1: error: a made-up error".format(HOME_USER),
          has=["error: a made-up error", "/Users/<user>/x/File.swift", "FAILED: the build failed"],
@@ -523,6 +542,10 @@ def main():
          program="prove-guard", STUB_NO_GUARD_MESSAGE="1", has=["The guard does not hold"])
     case("the guard proof fails when the code does not compile with the condition", [], 1, program="prove-guard",
          STUB_TYPECHECK_FAILS="1", has=["The guard does not hold"])
+    case("the guard proof fails when the code only warns without the condition", [], 1, program="prove-guard",
+         STUB_GUARD_WARNS="1", has=["The guard does not hold"])
+    case("the guard proof fails when the code does not compile with the condition", [], 1, program="prove-guard",
+         STUB_FAILS_WITH_CONDITION="1", has=["The guard cannot be proved"])
     case("the guard proof takes no arguments", ["--x"], 2, program="prove-guard", has=["usage"], calls_lack=["xcrun"])
 
     print()
