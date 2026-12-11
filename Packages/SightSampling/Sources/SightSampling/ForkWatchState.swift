@@ -20,7 +20,7 @@ import SightCore
 ///   first, then the first reads of new children, then polls while its reserve would remain. Past it, new children are
 ///   counted and left to the pass, and the polls due move to their next slot, never made up.
 /// - **Rounds** run only between looks: the core asks for one only when no look is under way, so notices received
-///   during a look wait until it ends.
+///   during a look wait until it ends, and after a look that failed only once a look has completed.
 public struct ForkWatchState: Sendable, Equatable {
     /// The most children polled at once.
     public static let defaultPollLimit = 32
