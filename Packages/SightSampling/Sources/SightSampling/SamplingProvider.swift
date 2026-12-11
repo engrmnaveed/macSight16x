@@ -65,7 +65,11 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     var lookWaiters: [CheckedContinuation<Void, Never>] = []
     var looksWaiting = 0
     var poll: Task<Void, Never>?
+    var pollDeadline: Duration?
     var pollNumber: UInt64 = 0
+    /// Where a round's reads run: off the actor and the shared pool, as a look's do, but at a priority that lets a
+    /// round read a child within its short life.
+    let roundQueue: any SamplingReadQueue
 
     /// How many looks have completed.
     public private(set) var looksCompleted = 0
@@ -81,7 +85,8 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
         clock: any SamplingClock,
         socketLimit: Int = SamplingCore.defaultSocketLimit,
         forkWatch: any ForkWatch = NoForkWatch(),
-        forkWatchState: ForkWatchState = ForkWatchState()
+        forkWatchState: ForkWatchState = ForkWatchState(),
+        roundQueue: (any SamplingReadQueue)? = nil
     ) {
         core = SamplingCore(
             configuration: configuration,
@@ -95,6 +100,7 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
         self.queue = queue
         self.clock = clock
         self.forkWatch = forkWatch
+        self.roundQueue = roundQueue ?? queue
     }
 
     /// What the fork watch has done, in counts only.
@@ -156,7 +162,8 @@ public extension SamplingProvider {
             core.switchOn(at: elapsed())
         } else {
             forkWatch.setWake { [weak self] in
-                Task { await self?.noticesArrived() }
+                // A child lives tens of milliseconds: its round runs at the priority of a person's request.
+                Task(priority: .userInitiated) { await self?.noticesArrived() }
             }
         }
         hasStarted = true

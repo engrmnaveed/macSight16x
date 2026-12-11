@@ -52,6 +52,12 @@ public struct ForkWatchState: Sendable, Equatable {
     private var forked: Set<ProcessKey> = []
     private var execed: Set<ProcessKey> = []
     private var exited: Set<ProcessKey> = []
+    /// The pids of children left to the pass since the last look, so a later listing neither reads nor counts them
+    /// again. At most `leftToPassMemory`.
+    private var leftToPass: Set<Int32> = []
+
+    /// The most pids of children left to the pass remembered between two looks.
+    static let leftToPassMemory = 4096
 
     /// Makes an empty watch. Limits below one are one.
     public init(pollLimit: Int = Self.defaultPollLimit, watchLimit: Int = Self.defaultWatchLimit) {
@@ -94,41 +100,10 @@ extension ForkWatchState {
         personUserID: UInt32
     ) -> [ProcessKey] {
         let roots = focus.filter { running[$0]?.ownerUserID == .known(personUserID) }
-        var desired: [ProcessKey: ProcessKey] = [:]
-        var over: UInt32 = 0
-        if !roots.isEmpty {
-            var children: [ProcessKey: [ProcessKey]] = [:]
-            for record in Array(running.values) + lineage {
-                if let parent = record.parent.knownKey, parent != record.key {
-                    children[parent, default: []].append(record.key)
-                }
-            }
-            for root in roots.sorted(by: SamplingState.keyOrder) {
-                var queue = [root]
-                var seen: Set<ProcessKey> = [root]
-                var index = 0
-                var count = 0
-                while index < queue.count {
-                    let key = queue[index]
-                    index += 1
-                    if running[key]?.ownerUserID == .known(personUserID) {
-                        if count < watchLimit {
-                            desired[key] = root
-                            count += 1
-                        } else {
-                            over += 1
-                        }
-                    }
-                    // Another focus process is watched for its own; a loop in bad records is walked once.
-                    for child in (children[key] ?? []).sorted(by: SamplingState.keyOrder)
-                        where !roots.contains(child) && seen.insert(child).inserted
-                    {
-                        queue.append(child)
-                    }
-                }
-            }
-        }
+        let (desired, over) = descendants(of: roots, running: running, lineage: lineage, personUserID: personUserID)
         counts.overWatchLimit = over
+        // The look has read what was left to it.
+        leftToPass = []
         var stops: [ProcessKey] = []
         for key in Array(watched.keys) {
             if let wanted = desired[key] {
@@ -144,6 +119,50 @@ extension ForkWatchState {
         execed = execed.filter { watched[$0] != nil }
         exited = exited.filter { watched[$0] != nil }
         return stops.sorted(by: SamplingState.keyOrder)
+    }
+
+    /// The person's running descendants of each focus process, itself included, nearest generations first, within
+    /// `watchLimit` each, with the focus process each is watched for, and how many were over the limit. Another focus
+    /// process is watched for its own; a loop in bad records is walked once.
+    private func descendants(
+        of roots: Set<ProcessKey>,
+        running: [ProcessKey: ObservedProcess],
+        lineage: [ObservedProcess],
+        personUserID: UInt32
+    ) -> ([ProcessKey: ProcessKey], UInt32) {
+        guard !roots.isEmpty else { return ([:], 0) }
+        var children: [ProcessKey: [ProcessKey]] = [:]
+        for record in Array(running.values) + lineage {
+            if let parent = record.parent.knownKey, parent != record.key {
+                children[parent, default: []].append(record.key)
+            }
+        }
+        var desired: [ProcessKey: ProcessKey] = [:]
+        var over: UInt32 = 0
+        for root in roots.sorted(by: SamplingState.keyOrder) {
+            var queue = [root]
+            var seen: Set<ProcessKey> = [root]
+            var index = 0
+            var count = 0
+            while index < queue.count {
+                let key = queue[index]
+                index += 1
+                if running[key]?.ownerUserID == .known(personUserID) {
+                    if count < watchLimit {
+                        desired[key] = root
+                        count += 1
+                    } else {
+                        over += 1
+                    }
+                }
+                for child in (children[key] ?? []).sorted(by: SamplingState.keyOrder)
+                    where !roots.contains(child) && seen.insert(child).inserted
+                {
+                    queue.append(child)
+                }
+            }
+        }
+        return (desired, over)
     }
 
     /// Takes in what the watch received. A notice for a process not watched is dropped.
@@ -168,6 +187,7 @@ extension ForkWatchState {
         forked = []
         execed = []
         exited = []
+        leftToPass = []
         counts.overWatchLimit = 0
         return stops
     }
@@ -209,6 +229,7 @@ extension ForkWatchState {
             known.formUnion(watched.keys.map(\.pid))
             known.formUnion(polled.keys.map(\.pid))
             known.formUnion(starting.keys.map(\.pid))
+            known.formUnion(leftToPass)
         }
         let plan = WatchRoundPlan(
             elapsed: now,
@@ -252,7 +273,10 @@ extension ForkWatchState {
             }
         }
         counts.watchFailures += UInt64(read.notWatched.count)
-        counts.childrenLeftToPass += UInt64(max(0, read.childrenOverLimit))
+        for pid in read.leftToPass where leftToPass.count < Self.leftToPassMemory {
+            leftToPass.insert(pid)
+        }
+        counts.childrenLeftToPass += UInt64(read.childrenOverLimit)
         counts.watchesLeftToPass += UInt64(max(0, read.watchesOverLimit))
         counts.rounds += 1
         if !isOn {
@@ -299,7 +323,8 @@ public struct ForkWatchCounts: Sendable, Hashable {
     public var polls: UInt64 = 0
     /// Children found and read at once.
     public var childrenRead: UInt64 = 0
-    /// Children found while `pollLimit` were polled: not read, left to the pass.
+    /// Children found while `pollLimit` were polled: not read, left to the pass. Each is counted once between two
+    /// looks.
     public var childrenLeftToPass: UInt64 = 0
     /// Children found that could not be watched for want of room under their focus process: their own children are
     /// left to the pass.

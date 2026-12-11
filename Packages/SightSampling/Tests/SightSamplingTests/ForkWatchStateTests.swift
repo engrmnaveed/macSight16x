@@ -140,12 +140,22 @@ struct ForkWatchStateTests {
         #expect(plan.childRoom == 2)
         let children = [Fixture.key(11, started: 2), Fixture.key(12, started: 3)]
         var read = Self.found(children)
-        read.childrenOverLimit = 3
+        read.leftToPass = [13, 14, 15]
         _ = watch.complete(plan, read: read, isOn: true)
         #expect(watch.polled.count == 2)
         #expect(watch.counts.childrenLeftToPass == 3)
         watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
-        #expect(Self.plan(&watch, at: .seconds(1) + .milliseconds(1))?.childRoom == 0)
+        let next = Self.plan(&watch, at: .seconds(1) + .milliseconds(1))
+        #expect(next?.childRoom == 0)
+        // A later listing does not take them, or count them, again until the next look has read them.
+        #expect(next.map { Set([13, 14, 15]).isSubset(of: $0.known) } == true)
+        _ = watch.refocus(
+            [Self.shell],
+            running: Self.running([Fixture.facts(Self.shell)]),
+            personUserID: Fixture.person
+        )
+        watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
+        #expect(Self.plan(&watch, at: .seconds(2))?.known.contains(13) == false)
     }
 
     @Test func `an exit noticed lets the process go, and a round's watch room is what the limit leaves`() {

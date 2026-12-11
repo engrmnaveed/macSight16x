@@ -35,6 +35,24 @@ enum Measure {
         ProcessInfo.processInfo.environment["SIGHT_MEASURE_QUEUE"] == "user-initiated"
     }
 
+    /// The queue the fork watch's rounds read on: the live provider's (`SerialReadQueue` of the user-initiated
+    /// quality of service); with `SIGHT_MEASURE_ROUNDS=utility` one like the looks'; with `inline`, none: the reads run
+    /// on the caller, the provider's actor, to see what the hop to a queue costs a round.
+    static var roundQueue: any SamplingReadQueue {
+        switch ProcessInfo.processInfo.environment["SIGHT_MEASURE_ROUNDS"] {
+        case "utility": SerialReadQueue()
+        case "inline": OnTheCaller()
+        default: SerialReadQueue(qualityOfService: .userInitiated, label: "rounds")
+        }
+    }
+
+    /// Runs reads at once, on the caller: for measuring only.
+    struct OnTheCaller: SamplingReadQueue {
+        func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+            work()
+        }
+    }
+
     /// A read queue like `SerialReadQueue`, of the user-initiated quality of service.
     struct UserInitiatedQueue: SamplingReadQueue {
         let queue = DispatchQueue(label: SightProduct.bundleIdentifierPrefix + ".measure.reads", qos: .userInitiated)

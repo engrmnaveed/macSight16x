@@ -44,7 +44,11 @@ public final class LiveForkWatch: ForkWatch {
     }
 
     private let state = Mutex(State())
-    private let queue = DispatchQueue(label: SightProduct.bundleIdentifierPrefix + ".sampling.forks", qos: .utility)
+    /// A child lives tens of milliseconds: its notices are handled at the priority of a person's request.
+    private let queue = DispatchQueue(
+        label: SightProduct.bundleIdentifierPrefix + ".sampling.forks",
+        qos: .userInitiated
+    )
     private let process: ProcessRead<LiveProcessCalls>
 
     /// Makes a watch for the person whose processes run as `personUserID`.

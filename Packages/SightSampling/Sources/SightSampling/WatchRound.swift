@@ -88,8 +88,14 @@ public struct WatchRoundRead: Sendable, Equatable {
     /// The processes the round could not start watching, and why.
     public var notWatched: [ProcessKey: ReadFailure]
 
-    /// New children not read because the room under the limit on children polled at once was spent.
-    public var childrenOverLimit: Int
+    /// The pids of new children not read because the room under the limit on children polled at once was spent: left
+    /// to the pass.
+    public var leftToPass: [Int32]
+
+    /// How many new children it left to the pass.
+    public var childrenOverLimit: Int {
+        leftToPass.count
+    }
 
     /// New children of the person's not watched because their focus process had no room left.
     public var watchesOverLimit: Int
@@ -105,7 +111,7 @@ public struct WatchRoundRead: Sendable, Equatable {
         sockets: [ProcessKey: SocketsReading] = [:],
         watched: Set<ProcessKey> = [],
         notWatched: [ProcessKey: ReadFailure] = [:],
-        childrenOverLimit: Int = 0,
+        leftToPass: [Int32] = [],
         watchesOverLimit: Int = 0,
         socketsRead: Int = 0
     ) {
@@ -115,7 +121,7 @@ public struct WatchRoundRead: Sendable, Equatable {
         self.sockets = sockets
         self.watched = watched
         self.notWatched = notWatched
-        self.childrenOverLimit = childrenOverLimit
+        self.leftToPass = leftToPass
         self.watchesOverLimit = watchesOverLimit
         self.socketsRead = socketsRead
     }
@@ -193,7 +199,7 @@ public enum WatchRoundReading {
             watch: any ForkWatch
         ) {
             guard room > 0 else {
-                read.childrenOverLimit += 1
+                read.leftToPass.append(pid)
                 return
             }
             let reading = processes.readProcess(pid)
