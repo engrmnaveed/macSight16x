@@ -51,8 +51,9 @@ public extension SessionEngine {
     ///
     /// It settles nothing and closes no moment, so it may be called at any time, in the middle of a moment too: what it
     /// restates is resolved with the moment's own news when the moment ends. Called once the moment under way was
-    /// settled, by the owner or by a gap, what it restates waits for the next moment and is resolved with that moment's
-    /// news, once what the table let go of since is forgotten. So the call gives the same sessions wherever in a moment
+    /// settled, by the owner or by a gap, what it restates is resolved at the next moment, with that moment's news,
+    /// once what the table let go of since is forgotten; or at once, as of the latest moment, if a gap or a settle by
+    /// the owner comes before the next moment. So the call gives the same sessions wherever in a moment
     /// it comes, at its end, or after the moment before it was settled (actors-and-agents section 4, "Order"). On a
     /// stream that has gone quiet, the owner must call `settle()` after it for the change to apply: that resolves it at
     /// once, as of the latest moment.
