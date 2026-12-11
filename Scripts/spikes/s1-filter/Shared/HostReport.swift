@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// The fixed scenarios of the S1 runbook. The host marks one as running; the filter's snapshots say which it was.
+enum Scenario: String, ReportEnum {
+    case none
+    case idle
+    case safari
+    case firefox
+    case chrome
+    case commandLine
+    case dscacheutil
+    case labNames
+    case labLoopback
+    case networkQuality
+    case coexistence
+    case crash
+    case hang
+    case replace
+    case beforeLogin
+    case otherAccount
+    case codingAgent
+
+    /// The scenario of that name, if it is one of the fixed names. Text that is not one is refused, never kept.
+    static func named(_ name: String) -> Scenario? {
+        allCases.first { $0.rawValue == name }
+    }
+}
+
+/// What happened in the host, as a fixed name. An event's code and detail say the rest, as numbers.
+enum HostEventKind: String, ReportEnum {
+    case hostStarted
+    case extensionNotEmbedded
+    /// `code` is 1 when the system gave the host the app group's container, `detail` 1 when its path holds the team's
+    /// prefix (question 21, AG-3).
+    case appGroupContainer
+    case activationRequested
+    case activationNeedsApproval
+    /// `code` is the bundle version of the extension in place, `detail` the one replacing it (`BuildStamp.number`).
+    case activationReplacing
+    case activationCompleted
+    case activationCompletesAfterRestart
+    case activationFailed
+    case deactivationRequested
+    case deactivationNeedsApproval
+    case deactivationCompleted
+    case deactivationCompletesAfterRestart
+    case deactivationFailed
+    case filterLoadFailed
+    /// `code` is 1 when a saved filter configuration exists, `detail` 1 when it is enabled.
+    case filterStatus
+    case filterEnableSaved
+    case filterEnableFailed
+    case filterDisableSaved
+    case filterDisableFailed
+    case filterRemoved
+    case filterRemoveFailed
+    /// The system said the configuration changed. `code` is 1 when it is enabled.
+    case filterConfigurationChanged
+    case peerCheckUnavailable
+    case connectionInterrupted
+    case connectionInvalidated
+    case snapshotReceived
+    case snapshotFailed
+    case countersReset
+    case countersResetFailed
+    case scenarioStarted
+    case scenarioEnded
+    case scenarioMarkFailed
+    case reportSaved
+    case reportSaveFailed
+}
+
+/// Which family an error code comes from.
+enum ErrorDomainKind: String, ReportEnum {
+    case none
+    case systemExtension
+    case networkExtensionFilter
+    case cocoa
+    case posix
+    case mach
+    case xpc
+    case other
+}
+
+/// One event in the host, with the time on three clocks and numbers only.
+struct HostEvent: ReportRecord {
+    var kind: HostEventKind
+    var time: ClockReading
+    var domain = ErrorDomainKind.none
+    var code: Int64 = 0
+    var detail: Int64 = 0
+    var scenario = Scenario.none
+}
+
+/// The file the host saves: its events and the filter's snapshots. Numbers and fixed cases only (`ReportRecord`).
+struct HostReport: ReportRecord {
+    var format = ReportFormat.version
+    var osVersion = OSVersionRecord()
+    var hostBuild: BuildStamp?
+    var saved = ClockReading()
+    var events: [HostEvent] = []
+    var snapshots: [FilterSnapshot] = []
+}

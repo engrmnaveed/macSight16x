@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Foundation
+
+// What the spike writes down. Every report, from the filter or the host, is built from the two kinds below, numbers
+// and Booleans: no text of any kind, so no host name, address, path, user name or identifier can end up in one.
+// ReportSchemaTests walks a fully filled report and fails if a field of any other kind is added.
+
+/// A record in a report: numbers, Booleans, fixed enumerations and other records only, never text.
+protocol ReportRecord: Codable, Sendable, Equatable {}
+
+/// A fixed enumeration in a report. Its case names are the only text a report holds.
+protocol ReportEnum: Codable, Sendable, Equatable, CaseIterable, RawRepresentable where RawValue == String {}
+
+/// The version of the report format. A reader refuses a report of another version.
+enum ReportFormat {
+    static let version = 1
+}
+
+/// One moment, on three clocks.
+struct ClockReading: ReportRecord {
+    /// Milliseconds since 1 January 1970 UTC.
+    var wallMs: Int64 = 0
+    /// Nanoseconds since the Mac started, counting time asleep (`CLOCK_MONOTONIC_RAW`).
+    var continuousNs: UInt64 = 0
+    /// Nanoseconds since the Mac started, not counting time asleep (`CLOCK_UPTIME_RAW`).
+    var uptimeNs: UInt64 = 0
+
+    /// The clocks now.
+    static func now() -> ClockReading {
+        ClockReading(
+            wallMs: Int64(clamping: clock_gettime_nsec_np(CLOCK_REALTIME) / 1_000_000),
+            continuousNs: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW),
+            uptimeNs: clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        )
+    }
+}
+
+/// Nanoseconds on the clock the hot path times itself with. Reads no memory but the clock's.
+@inline(__always)
+func uptimeNanoseconds() -> UInt64 {
+    clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+}
+
+/// The macOS version a report was made on.
+struct OSVersionRecord: ReportRecord {
+    var major = 0
+    var minor = 0
+    var patch = 0
+
+    /// This Mac's version.
+    static func current() -> OSVersionRecord {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return OSVersionRecord(major: version.majorVersion, minor: version.minorVersion, patch: version.patchVersion)
+    }
+}
+
+/// A build's version as the spike's build script stamps it: the UTC date and time of the build, `yyyymmdd.HHMMSS`.
+struct BuildStamp: ReportRecord {
+    var date: Int64 = 0
+    var time: Int64 = 0
+
+    /// The stamp in a bundle version, or `nil` when the version is not of that form (a build made without the script).
+    static func parse(_ version: String?) -> BuildStamp? {
+        guard let version, version.utf8.count <= 20 else {
+            return nil
+        }
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0].utf8.count == 8, parts[1].utf8.count == 6,
+              parts.allSatisfy({ $0.utf8.allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") } }),
+              let date = Int64(parts[0]), let time = Int64(parts[1])
+        else {
+            return nil
+        }
+        return BuildStamp(date: date, time: time)
+    }
+
+    /// The stamp as one number, `yyyymmddHHMMSS`, for an event's detail.
+    var number: Int64 {
+        date * 1_000_000 + time
+    }
+}
+
+/// What a process has used, from `getrusage`.
+struct UsageRecord: ReportRecord {
+    var userCPUNs: UInt64 = 0
+    var systemCPUNs: UInt64 = 0
+    /// The most memory the process has held at once, in bytes.
+    var peakResidentBytes: UInt64 = 0
+
+    /// This process's use so far.
+    static func current() -> UsageRecord {
+        var usage = rusage()
+        guard getrusage(RUSAGE_SELF, &usage) == 0 else {
+            return UsageRecord()
+        }
+        return UsageRecord(
+            userCPUNs: nanoseconds(usage.ru_utime),
+            systemCPUNs: nanoseconds(usage.ru_stime),
+            peakResidentBytes: UInt64(clamping: usage.ru_maxrss)
+        )
+    }
+
+    private static func nanoseconds(_ time: timeval) -> UInt64 {
+        UInt64(clamping: time.tv_sec) &* 1_000_000_000 &+ UInt64(clamping: time.tv_usec) &* 1000
+    }
+}
