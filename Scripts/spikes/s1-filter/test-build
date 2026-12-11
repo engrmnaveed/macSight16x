@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/spikes/s1-filter/build with stand-in tools.
+
+Usage:
+  Scripts/spikes/s1-filter/test-build
+
+The build script is copied into a temporary folder laid out like the repository, with a made-up project.yml, a
+stand-in Scripts/check-watch-only and, for some cases, a made-up local settings file. It runs with stand-ins for
+xcodegen, xcodebuild, swift, xcrun, codesign, ditto and open in front of the real ones on the path. The stand-ins
+build, sign and open nothing: they answer as each case tells them to, make a fake app where the build would put
+one, and record how they were called.
+
+So this covers what the script itself does: its arguments; that it refuses to sign without complete local settings;
+that only the signed mode asks for signing, and the compile-only mode turns signing off; that it stops when the
+watch-only check, the guard, the tests or the build fail; the yes and no lines; packing; and that no team,
+certificate or profile name is ever printed, even from a failed build's errors. Building and signing for real are
+not tested here: the compile-only build is run by hand, and the signed one by the owner.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import plistlib
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+PYTHON = sys.executable
+# Made-up values (EXAMPLE... is no team; Scripts/check-signing-material accepts it).
+TEAM = "EXAMPLETM1"
+OTHER_TEAM = "EXAMPLETM2"
+IDENTITY = "Made-up Identity"
+APP_PROFILE = "Made-up App Profile"
+FILTER_PROFILE = "Made-up Filter Profile"
+PREFIX = "com.example.spike"
+NAME = "Example Product"
+SPEC = '# made up\nsettings:\n  base:\n    SIGHT_PRODUCT_NAME: "{}"\n    SIGHT_BUNDLE_ID_PREFIX: {}\n'.format(NAME, PREFIX)
+LOCAL = (
+    "// made up\nSIGHT_LOCAL" + "_TEAM = " + TEAM + "\nSIGHT_LOCAL_IDENTITY = " + IDENTITY
+    + "\nSIGHT_APP_PROFILE = " + APP_PROFILE + "\nSIGHT_FILTER_PROFILE = " + FILTER_PROFILE + "\n"
+)
+PLACEHOLDER_LOCAL = "SIGHT_LOCAL" + "_TEAM = <your Team ID>\nSIGHT_APP_PROFILE = x\nSIGHT_FILTER_PROFILE = y\n"
+
+RECORDER = """
+import os, sys
+with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
+    handle.write(os.path.basename(sys.argv[0]) + " " + " ".join(sys.argv[1:]) + "\\n")
+"""
+
+XCODEBUILD = RECORDER + r"""
+import plistlib
+args = sys.argv[1:]
+env = os.environ
+team = env.get("STUB_TEAM", "")
+if "-showBuildSettings" in args:
+    for target in ("S1Host", "S1Filter"):
+        print("Build settings for action build and target " + target + ":")
+        print("    DEVELOPMENT_TEAM = " + team)
+        print("    CODE_SIGN_IDENTITY = " + env.get("STUB_IDENTITY", ""))
+        print("    PROVISIONING_PROFILE_SPECIFIER = " + env.get("STUB_PROFILE", ""))
+        print("    CODE_SIGN_ENTITLEMENTS = /made/up.entitlements")
+    sys.exit(0)
+settings = dict(arg.split("=", 1) for arg in args if "=" in arg and not arg.startswith("-"))
+signed = settings.get("SIGHT_SIGN") == "YES"
+derived = args[args.index("-derivedDataPath") + 1]
+prefix = env["SIGHT_BUNDLE_ID_PREFIX"]
+name = env["SIGHT_PRODUCT_NAME"]
+stamp = settings["CURRENT_PROJECT_VERSION"]
+app = os.path.join(derived, "Build", "Products", "Release", name + ".app")
+extension = os.path.join(app, "Contents", "Library", "SystemExtensions", prefix + ".filter.systemextension")
+for folder in (app, extension):
+    os.makedirs(os.path.join(folder, "Contents"), exist_ok=True)
+group = team + "." + prefix
+service = (group if signed else prefix) + ".filter"
+with open(os.path.join(app, "Contents", "Info.plist"), "wb") as handle:
+    plistlib.dump({"CFBundleIdentifier": prefix, "CFBundleName": name, "CFBundleVersion": stamp}, handle)
+with open(os.path.join(extension, "Contents", "Info.plist"), "wb") as handle:
+    plistlib.dump({
+        "CFBundleIdentifier": prefix + ".filter",
+        "CFBundleDisplayName": name + " (S1 spike)",
+        "CFBundleVersion": stamp,
+        "NetworkExtension": {
+            "NEProviderClasses": {"com.apple.networkextension.filter-data": "S1Filter.FilterDataProvider"},
+            "NEMachServiceName": service,
+        },
+        "NSSystemExtensionUsageDescription": "made up",
+        "SightWatchOnly": env.get("STUB_WATCH_ONLY", "1"),
+    }, handle)
+if signed:
+    ne = [env.get("STUB_NE_VALUE", "content-filter-provider")]
+    signed_teams = {app: team, extension: env.get("STUB_FILTER_TEAM", team)}
+    entitlements = {
+        app: {"com.apple.developer.system-extension.install": True,
+              "com.apple.developer.networking.networkextension": ne,
+              "com.apple.security.application-groups": [group]},
+        extension: {"com.apple.developer.networking.networkextension": ne,
+                    "com.apple.security.application-groups": [group],
+                    "com.apple.security.app-sandbox": True},
+    }
+    for folder in (app, extension):
+        open(os.path.join(folder, "Contents", "embedded.provisionprofile"), "wb").close()
+        with open(os.path.join(folder, "Contents", "_stub_team"), "w", encoding="utf-8") as handle:
+            handle.write(signed_teams[folder])
+        with open(os.path.join(folder, "Contents", "_stub_entitlements.plist"), "wb") as handle:
+            plistlib.dump(entitlements[folder], handle)
+print(env.get("STUB_BUILD_OUTPUT", "** BUILD SUCCEEDED **"))
+sys.exit(int(env.get("STUB_BUILD_STATUS", "0")))
+"""
+
+CODESIGN = RECORDER + r"""
+bundle = sys.argv[-1]
+contents = os.path.join(bundle, "Contents")
+if "--entitlements" in sys.argv:
+    try:
+        sys.stdout.buffer.write(open(os.path.join(contents, "_stub_entitlements.plist"), "rb").read())
+    except OSError:
+        pass
+    sys.exit(0)
+try:
+    team = open(os.path.join(contents, "_stub_team"), encoding="utf-8").read()
+except OSError:
+    team = "not set"
+sys.stderr.write("Identifier=made.up\nCodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+1\n")
+sys.stderr.write("TeamIdentifier=" + team + "\n")
+"""
+
+XCRUN = RECORDER + r"""
+if "-D" in sys.argv or os.environ.get("STUB_GUARD_BROKEN") == "1":
+    sys.exit(0)
+print("WatchVerdict.swift:7:12: error: Spike S1's filter is watch-only: build it with SIGHT_WATCH_ONLY")
+sys.exit(1)
+"""
+
+SWIFT = RECORDER + r"""
+print("Test run with 3 tests in 1 suite " + ("failed." if os.environ.get("STUB_TESTS_FAIL") == "1" else "passed."))
+sys.exit(1 if os.environ.get("STUB_TESTS_FAIL") == "1" else 0)
+"""
+
+DITTO = RECORDER + r"""
+with open(sys.argv[-1], "wb") as handle:
+    handle.write(b"made-up archive")
+"""
+
+PLAIN = RECORDER
+
+WATCH_ONLY = RECORDER + r"""
+print("watch-only: " + ("a finding" if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else "nothing found"))
+sys.exit(1 if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else 0)
+"""
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def write_tool(path, body):
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("#!" + PYTHON + "\n" + body)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+
+class Sandbox:
+    """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools."""
+
+    def __init__(self, folder, local=LOCAL, spec=SPEC):
+        self.folder = folder
+        spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
+        os.makedirs(os.path.join(spike, "Shared"))
+        shutil.copyfile(os.path.join(HERE, "build"), os.path.join(spike, "build"))
+        with open(os.path.join(spike, "Shared", "WatchVerdict.swift"), "w", encoding="utf-8") as handle:
+            handle.write("// made up\n")
+        with open(os.path.join(folder, "project.yml"), "w", encoding="utf-8") as handle:
+            handle.write(spec)
+        write_tool(os.path.join(folder, "Scripts", "check-watch-only"), WATCH_ONLY)
+        if local is not None:
+            os.makedirs(os.path.join(folder, "Config"))
+            with open(os.path.join(folder, "Config", "Signing.local.xcconfig"), "w", encoding="utf-8") as handle:
+                handle.write(local)
+        self.bin = os.path.join(folder, "bin")
+        os.makedirs(self.bin)
+        tools = {"xcodebuild": XCODEBUILD, "codesign": CODESIGN, "xcrun": XCRUN, "swift": SWIFT, "ditto": DITTO,
+                 "xcodegen": PLAIN, "open": PLAIN, "cp": PLAIN}
+        for name, body in tools.items():
+            write_tool(os.path.join(self.bin, name), body)
+        self.log = os.path.join(folder, "calls.log")
+
+    def run(self, arguments, **stubs):
+        env = {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.folder, "STUB_LOG": self.log, "STUB_TEAM": TEAM,
+               "STUB_IDENTITY": IDENTITY, "STUB_PROFILE": APP_PROFILE}
+        env.update({key: value for key, value in stubs.items()})
+        command = [PYTHON, os.path.join(self.folder, "Scripts", "spikes", "s1-filter", "build"), *arguments]
+        result = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, timeout=120)
+        return result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
+
+    def calls(self):
+        try:
+            with open(self.log, "r", encoding="utf-8") as handle:
+                return handle.read()
+        except OSError:
+            return ""
+
+
+def case(name, arguments, status, *, local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(), calls_lack=(),
+         files=(), **stubs):
+    with tempfile.TemporaryDirectory() as folder:
+        sandbox = Sandbox(folder, local, spec)
+        code, out, err = sandbox.run(arguments, **stubs)
+        calls = sandbox.calls()
+        present = [path for path in files if os.path.exists(os.path.join(folder, path))]
+    text = out + err
+    problems = []
+    if code != status:
+        problems.append("exit {} instead of {}".format(code, status))
+    problems += ["output lacks " + item for item in has if item not in text]
+    problems += ["output has " + item for item in lacks if item in text]
+    problems += ["not called: " + item for item in calls_have if item not in calls]
+    problems += ["called: " + item for item in calls_lack if item in calls]
+    problems += ["missing file " + path for path in files if path not in present]
+    if any(secret in text for secret in (TEAM, OTHER_TEAM, IDENTITY, APP_PROFILE, FILTER_PROFILE)):
+        problems.append("shows a value from the local settings")
+    if "open " in calls or "\ncp " in "\n" + calls:
+        problems.append("opened or copied the app")
+    expect(name, not problems, "; ".join(problems) + " | " + text.strip().replace("\n", " | ")[:400])
+
+
+def main():
+    for arguments in (["--bogus"], ["--compile-only", "--compile-only"], ["extra"], ["--developer-id"]):
+        case("{} is a usage error and runs nothing".format(arguments), arguments, 2, has=["usage"],
+             calls_lack=["xcodebuild", "xcodegen", "swift", "check-watch-only"])
+
+    case("--compile-only builds with signing off, and asks for no signing", ["--compile-only"], 0,
+         calls_have=["check-watch-only", "xcrun swiftc -typecheck", "swift test", "xcodegen generate",
+                     "CODE_SIGNING_ALLOWED=NO", "CURRENT_PROJECT_VERSION="],
+         calls_lack=["SIGHT_SIGN", "-showBuildSettings", "codesign", "ditto"],
+         has=["The extension was built watch-only (SightWatchOnly is 1): yes", "Both bundles carry this build's "
+              "version: yes", "nothing is signed"],
+         lacks=[": no\n"])
+    case("--compile-only ignores the local settings", ["--compile-only"], 0, calls_lack=["SIGHT_SIGN"])
+    case("--compile-only needs no local settings", ["--compile-only"], 0, local=None)
+
+    case("signing refuses with no local settings, before any build", [], 1, local=None,
+         has=["Config/Signing.local.xcconfig is not there", "never committed"],
+         calls_lack=["xcodebuild", "xcodegen", "check-watch-only"])
+    case("signing refuses a placeholder for the team", [], 1, local=PLACEHOLDER_LOCAL,
+         has=["gives no value for SIGHT_LOCAL_TEAM"], calls_lack=["xcodebuild"])
+    case("signing refuses a build with no team", [], 1, STUB_TEAM="", has=["has no Team ID"],
+         calls_lack=[" build CURRENT"])
+    case("signing refuses a build with no profile", [], 1, STUB_PROFILE="", has=["has no provisioning profile"],
+         calls_lack=[" build CURRENT"])
+    case("signing refuses a build with no certificate", [], 1, STUB_IDENTITY="-", has=["has no certificate"])
+
+    case("a signed build is checked, packed and summed, and shows no signing value", [], 0,
+         calls_have=["SIGHT_SIGN=YES", "-showBuildSettings", "codesign -dv", "ditto -c -k --keepParent"],
+         calls_lack=["CODE_SIGNING_ALLOWED=NO"],
+         has=["Both are signed with the team in Config/Signing.local.xcconfig: yes",
+              "Both are in the app group of the team and the prefix: yes", "The extension is sandboxed: yes",
+              "The Mach service is inside that group: yes", "Packed for the test Mac", "Do not open the app"],
+         lacks=[": no\n"], files=[".build/s1/out/SHA256SUMS"])
+    case("an extension signed with another team fails, and is not packed", [], 1, STUB_FILTER_TEAM=OTHER_TEAM,
+         has=["Both are signed with the team in Config/Signing.local.xcconfig: no"], calls_lack=["ditto"])
+    case("a wrong Network Extension value fails", [], 1, STUB_NE_VALUE="content-filter-provider-systemextension",
+         has=["Both hold the content filter's Network Extension value: no"], calls_lack=["ditto"])
+
+    case("a failing watch-only check stops everything after it", ["--compile-only"], 1, STUB_WATCH_ONLY_FAILS="1",
+         has=["check-watch-only failed"], calls_lack=["xcodegen", "xcodebuild", "swift test"])
+    case("a guard that does not stop a build stops the script", ["--compile-only"], 1, STUB_GUARD_BROKEN="1",
+         has=["did not stop a build"], calls_lack=["xcodegen"])
+    case("failing tests stop the script", ["--compile-only"], 1, STUB_TESTS_FAIL="1",
+         has=["tests failed"], calls_lack=["xcodegen"])
+    case("a build with a warning fails", ["--compile-only"], 1, STUB_BUILD_OUTPUT="x.swift:1:1: warning: made up",
+         has=["has warnings"])
+    case("a build without the watch-only marker fails", ["--compile-only"], 1, STUB_WATCH_ONLY="0",
+         has=["The extension was built watch-only (SightWatchOnly is 1): no"])
+    case("a failed signed build's errors are shown without the team, the certificate or a profile", [], 1,
+         STUB_BUILD_STATUS="65",
+         STUB_BUILD_OUTPUT="error: No profile '" + APP_PROFILE + "' for team '" + TEAM
+         + "' with 'Apple Development: Made Up Person (" + TEAM + ")'",
+         has=["error: No profile", "<local setting>", "the build failed"])
+    case("a spec without the product name stops the script", ["--compile-only"], 1,
+         spec="settings:\n  base:\n    SIGHT_BUNDLE_ID_PREFIX: com.example.spike\n",
+         has=["sets SIGHT_PRODUCT_NAME 0 times"], calls_lack=["xcodebuild"])
+    case("a spec that sets the prefix twice stops the script", ["--compile-only"], 1,
+         spec=SPEC + "    SIGHT_BUNDLE_ID_PREFIX: com.example.other\n", has=["SIGHT_BUNDLE_ID_PREFIX 2 times"])
+
+    print()
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("All cases passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Build spike S1's host app and its watch-only content filter.
+
+Usage:
+  Scripts/spikes/s1-filter/build --compile-only   compile everything and sign nothing: any Mac, no Apple account
+  Scripts/spikes/s1-filter/build                  sign with Config/Signing.local.xcconfig, for the test Mac
+
+Both modes, from the repository root:
+
+  1. read SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml, the one place they are set;
+  2. run Scripts/check-watch-only, and show that the watch-only guard stops a build of Shared/ without the condition;
+  3. run the spike's tests (swift test in this folder);
+  4. generate S1Filter.xcodeproj with XcodeGen, then build the Release configuration with a version that is the UTC
+     time of the build (yyyymmdd.HHMMSS), so each build replaces the last on the test Mac;
+  5. answer yes or no to what the built app must be, and fail on any no.
+
+Signed mode also refuses to start without the local settings (a team, a certificate and the two profile names), checks
+the signatures, entitlements and profiles of both bundles, and packs the app with ditto, with a SHA256SUMS file, into
+.build/s1/out/ for the trip to the test Mac by USB drive.
+
+The script never opens the app, never copies it to /Applications, never activates anything, and never prints a Team
+ID, a certificate's name or a profile's name: it compares them and prints yes or no. The full logs are in
+.build/s1/logs/; a signed build's log holds the team and the certificate's name, so never paste it anywhere.
+
+Needs Xcode 27 or later, xcodegen and python3. If Xcode is not the selected developer directory, point DEVELOPER_DIR at
+it for this command only.
+
+Exit status: 0 when the build is made and every answer is yes, 1 when anything fails, 2 for a usage error.
+
+Uses only the Python 3 standard library, and the system's tools by name: xcodegen, xcodebuild, swift, swiftc (through
+xcrun), codesign (only to read a signature) and ditto.
+"""
+
+import hashlib
+import os
+import plistlib
+import re
+import subprocess
+import sys
+import time
+
+USAGE = "usage: Scripts/spikes/s1-filter/build [--compile-only]"
+SPIKE = "Scripts/spikes/s1-filter"
+FILTER_SUFFIX = ".filter"
+WATCH_ONLY_MESSAGE = "Spike S1's filter is watch-only"
+NE_KEY = "com.apple.developer.networking.networkextension"
+INSTALL_KEY = "com.apple.developer.system-extension.install"
+GROUP_KEY = "com.apple.security.application-groups"
+SANDBOX_KEY = "com.apple.security.app-sandbox"
+TEAM_SHAPE = re.compile(r"^[A-Z0-9]{10}$")
+NAME_SHAPE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ]{0,39}$")
+PREFIX_SHAPE = re.compile(r"^[a-z0-9]+(?:\.[a-z0-9-]+)+$")
+WARNING = re.compile(r"(^|: )warning: ", re.MULTILINE)
+ERROR = re.compile(r"(^|: )error: ")
+
+
+class Failed(Exception):
+    """A step failed; the message says which, and never holds a signing value."""
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def parse_arguments(arguments):
+    """The mode, or None for a usage error."""
+    if arguments == ["--compile-only"]:
+        return "compile-only"
+    if arguments == []:
+        return "signed"
+    return None
+
+
+def product_values(spec_text):
+    """SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml: each set exactly once."""
+    values = {}
+    for key, shape in (("SIGHT_PRODUCT_NAME", NAME_SHAPE), ("SIGHT_BUNDLE_ID_PREFIX", PREFIX_SHAPE)):
+        found = re.findall(r"^[ \t]+" + key + r":[ \t]*(.*?)[ \t]*$", spec_text, re.MULTILINE)
+        if len(found) != 1:
+            raise Failed("project.yml sets {} {} times; expected once".format(key, len(found)))
+        value = found[0]
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if not shape.match(value):
+            raise Failed("project.yml's {} is not of the expected form".format(key))
+        values[key] = value
+    return values["SIGHT_PRODUCT_NAME"], values["SIGHT_BUNDLE_ID_PREFIX"]
+
+
+LOCAL_KEYS = ("SIGHT_LOCAL_TEAM", "SIGHT_LOCAL_IDENTITY", "SIGHT_APP_PROFILE", "SIGHT_FILTER_PROFILE")
+CERTIFICATE = re.compile(
+    r"(?:Apple Development|Apple Distribution|Developer ID Application|Mac Developer)[ \t]*:[^\"'\n]*"
+)
+
+
+def local_values(path):
+    """The values the local settings file sets, by key, or None when there is no file. Never printed."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    values = {}
+    for key in LOCAL_KEYS:
+        match = re.search(r"^[ \t]*" + key + r"[ \t]*=[ \t]*(.*?)[ \t]*$", text, re.MULTILINE)
+        if match:
+            values[key] = match.group(1)
+    return values
+
+
+def local_settings_ready(values):
+    """Whether the local settings set a team and both profile names, without placeholders, and why not."""
+    if values is None:
+        return False, "Config/Signing.local.xcconfig is not there. Copy Config/Signing.local.xcconfig.example to it."
+    for key in ("SIGHT_LOCAL_TEAM", "SIGHT_APP_PROFILE", "SIGHT_FILTER_PROFILE"):
+        value = values.get(key, "")
+        if not value or "<" in value:
+            return False, "Config/Signing.local.xcconfig gives no value for {}.".format(key)
+    return True, ""
+
+
+def redact(text, secrets):
+    """The text with every signing value in it, and any certificate's name, replaced by a placeholder."""
+    for secret in sorted((value for value in secrets if value and len(value) >= 3), key=len, reverse=True):
+        text = text.replace(secret, "<local setting>")
+    return CERTIFICATE.sub("<certificate>", text)
+
+
+def run(command, log=None, env=None, cwd=None):
+    """Runs a command with an argument list. Its output goes to `log` (appended) when one is given."""
+    result = subprocess.run(command, capture_output=True, env=env, cwd=cwd)
+    output = result.stdout + result.stderr
+    if log:
+        with open(log, "ab") as handle:
+            handle.write(b"\n$ " + " ".join(command).encode() + b"\n" + output)
+    return result.returncode, output.decode("utf-8", errors="replace")
+
+
+def show_problems(output, log, secrets=()):
+    """Prints the error lines of a failed step, or its last lines, with every signing value taken out."""
+    lines = [line for line in output.splitlines() if ERROR.search(line)]
+    for line in (lines or output.splitlines()[-30:])[:40]:
+        say("  " + redact(line, secrets))
+    say("  (full log, which may hold signing values: {})".format(log))
+
+
+def guard_holds(root, log):
+    """Whether the shared sources fail to compile without SIGHT_WATCH_ONLY, and compile with it."""
+    shared = os.path.join(root, SPIKE, "Shared")
+    sources = sorted(os.path.join(shared, name) for name in os.listdir(shared) if name.endswith(".swift"))
+    base = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm64-apple-macos26.0"]
+    without, output = run(base + sources, log)
+    stopped = without != 0 and WATCH_ONLY_MESSAGE in output
+    with_status, _ = run(base + ["-D", "SIGHT_WATCH_ONLY"] + sources, log)
+    return stopped and with_status == 0
+
+
+def read_plist(path):
+    try:
+        with open(path, "rb") as handle:
+            value = plistlib.load(handle)
+    except (OSError, plistlib.InvalidFileException, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def settings_by_target(output):
+    """`xcodebuild -showBuildSettings` output as {target: {setting: value}}."""
+    targets = {}
+    current = None
+    for line in output.splitlines():
+        header = re.match(r"^Build settings for action \w+ and target (.+):$", line)
+        if header:
+            current = targets.setdefault(header.group(1), {})
+            continue
+        setting = re.match(r"^\s+([A-Z0-9_]+) = (.*)$", line)
+        if setting and current is not None:
+            current[setting.group(1)] = setting.group(2)
+    return targets
+
+
+def signature(bundle):
+    """The team, whether the hardened runtime is on, and the entitlements, as codesign reads them."""
+    _, details = run(["codesign", "-dv", "--verbose=4", bundle])
+    team = None
+    runtime = False
+    for line in details.splitlines():
+        if line.startswith("TeamIdentifier="):
+            team = line.split("=", 1)[1].strip()
+        if line.startswith("CodeDirectory ") and "(runtime)" in line:
+            runtime = True
+        if re.match(r"^flags=0x[0-9a-f]*\(.*runtime.*\)", line):
+            runtime = True
+    result = subprocess.run(["codesign", "-d", "--entitlements", ":-", bundle], capture_output=True)
+    try:
+        entitlements = plistlib.loads(result.stdout) if result.stdout.strip() else {}
+    except (plistlib.InvalidFileException, ValueError):
+        entitlements = {}
+    return team, runtime, entitlements if isinstance(entitlements, dict) else {}
+
+
+class Answers:
+    """The yes and no lines, printed as they are found."""
+
+    def __init__(self):
+        self.all_yes = True
+
+    def __call__(self, question, yes):
+        say("{}: {}".format(question, "yes" if yes else "no"))
+        if not yes:
+            self.all_yes = False
+
+
+def check_product(app, product_name, prefix, stamp, mode, team, answer):
+    """The yes and no lines about the built app. `team` is the local team in signed mode, never printed."""
+    host_info = read_plist(os.path.join(app, "Contents", "Info.plist"))
+    extensions_folder = os.path.join(app, "Contents", "Library", "SystemExtensions")
+    try:
+        embedded = sorted(name for name in os.listdir(extensions_folder) if name.endswith(".systemextension"))
+    except OSError:
+        embedded = []
+    extension_id = prefix + FILTER_SUFFIX
+    extension = os.path.join(extensions_folder, extension_id + ".systemextension")
+    info = read_plist(os.path.join(extension, "Contents", "Info.plist"))
+    network = info.get("NetworkExtension") if isinstance(info.get("NetworkExtension"), dict) else {}
+    providers = network.get("NEProviderClasses") if isinstance(network.get("NEProviderClasses"), dict) else {}
+    service = network.get("NEMachServiceName")
+    group = (team + "." + prefix) if team else prefix
+    expected_service = group + FILTER_SUFFIX if team else prefix + FILTER_SUFFIX
+
+    answer("The host's bundle identifier is the product's prefix", host_info.get("CFBundleIdentifier") == prefix)
+    answer("The host is named for the product", host_info.get("CFBundleName") == product_name)
+    answer(
+        "One system extension is embedded in Contents/Library/SystemExtensions, named for its identifier",
+        embedded == [extension_id + ".systemextension"],
+    )
+    answer("The extension's identifier is the prefix and .filter", info.get("CFBundleIdentifier") == extension_id)
+    answer(
+        "The extension's display name says it is the S1 spike",
+        isinstance(info.get("CFBundleDisplayName"), str) and "(S1 spike)" in info["CFBundleDisplayName"],
+    )
+    answer(
+        "The extension names a filter-data provider",
+        bool(providers.get("com.apple.networkextension.filter-data")),
+    )
+    answer(
+        "The extension's Mach service is the group's name and .filter"
+        + ("" if team else " (no team prefix in a compile-only build)"),
+        service == expected_service,
+    )
+    answer("The extension was built watch-only (SightWatchOnly is 1)", info.get("SightWatchOnly") == "1")
+    answer(
+        "The extension explains itself to System Settings",
+        bool(info.get("NSSystemExtensionUsageDescription")),
+    )
+    answer(
+        "Both bundles carry this build's version",
+        host_info.get("CFBundleVersion") == stamp and info.get("CFBundleVersion") == stamp,
+    )
+    if mode != "signed":
+        return
+    host_team, host_runtime, host_entitlements = signature(app)
+    filter_team, filter_runtime, filter_entitlements = signature(extension)
+    answer("The host is signed with a team", bool(host_team and TEAM_SHAPE.match(host_team)))
+    answer("The extension is signed with a team", bool(filter_team and TEAM_SHAPE.match(filter_team)))
+    answer(
+        "Both are signed with the team in Config/Signing.local.xcconfig",
+        bool(team) and host_team == team and filter_team == team,
+    )
+    answer("Both have the hardened runtime", host_runtime and filter_runtime)
+    answer(
+        "Both carry a provisioning profile",
+        all(os.path.isfile(os.path.join(path, "Contents", "embedded.provisionprofile")) for path in (app, extension)),
+    )
+    answer("The host may install system extensions", host_entitlements.get(INSTALL_KEY) is True)
+    answer(
+        "Both hold the content filter's Network Extension value",
+        host_entitlements.get(NE_KEY) == ["content-filter-provider"]
+        and filter_entitlements.get(NE_KEY) == ["content-filter-provider"],
+    )
+    answer(
+        "Both are in the app group of the team and the prefix",
+        host_entitlements.get(GROUP_KEY) == [group] and filter_entitlements.get(GROUP_KEY) == [group],
+    )
+    answer(
+        "The Mach service is inside that group",
+        isinstance(service, str) and service.startswith(group + "."),
+    )
+    answer("The extension is sandboxed", filter_entitlements.get(SANDBOX_KEY) is True)
+    answer("The host is not sandboxed", host_entitlements.get(SANDBOX_KEY) is not True)
+
+
+def pack(app, out_folder, stamp):
+    """Packs the app with ditto and writes SHA256SUMS. Gives back the archive's path."""
+    os.makedirs(out_folder, exist_ok=True)
+    name = "s1-host-{}.zip".format(stamp)
+    archive = os.path.join(out_folder, name)
+    status, output = run(["ditto", "-c", "-k", "--keepParent", app, archive])
+    if status != 0:
+        raise Failed("ditto could not pack the app: " + output.strip()[-200:])
+    digest = hashlib.sha256()
+    with open(archive, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    with open(os.path.join(out_folder, "SHA256SUMS"), "w", encoding="utf-8") as handle:
+        handle.write("{}  {}\n".format(digest.hexdigest(), name))
+    return archive
+
+
+def build(mode, root):
+    with open(os.path.join(root, "project.yml"), "r", encoding="utf-8") as handle:
+        product_name, prefix = product_values(handle.read())
+    secrets = ()
+    if mode == "signed":
+        values = local_values(os.path.join(root, "Config", "Signing.local.xcconfig"))
+        ready, reason = local_settings_ready(values)
+        if not ready:
+            raise Failed(reason + " It holds your own team, certificate and profile names, and is never committed.")
+        secrets = tuple(values.values())
+
+    stamp = time.strftime("%Y%m%d.%H%M%S", time.gmtime())
+    logs = os.path.join(root, ".build", "s1", "logs")
+    os.makedirs(logs, exist_ok=True)
+    log = os.path.join(logs, "build-{}-{}.log".format(mode, stamp))
+    env = dict(os.environ, NO_COLOR="1", SIGHT_PRODUCT_NAME=product_name, SIGHT_BUNDLE_ID_PREFIX=prefix)
+
+    say("==> Watch-only check")
+    status, output = run([os.path.join(root, "Scripts", "check-watch-only")], log, env, root)
+    if status != 0:
+        say(output.rstrip())
+        raise Failed("Scripts/check-watch-only failed")
+    say("Scripts/check-watch-only passed.")
+    if not guard_holds(root, log):
+        raise Failed("the watch-only guard did not stop a build of Shared/ without SIGHT_WATCH_ONLY (see the log)")
+    say("The guard in Shared/WatchVerdict.swift stops a build without SIGHT_WATCH_ONLY.")
+
+    say("==> Tests (swift test)")
+    status, output = run(["swift", "test", "--package-path", os.path.join(root, SPIKE)], log, env, root)
+    if status != 0 or WARNING.search(output):
+        show_problems(output, log)
+        raise Failed("the spike's tests failed or warned")
+    summary = [line for line in output.splitlines() if "Test run with" in line]
+    say(summary[-1].strip() if summary else "Tests passed.")
+
+    say("==> Generate the project")
+    status, output = run(["xcodegen", "generate", "--quiet", "--spec", os.path.join(root, SPIKE, "project.yml")], log,
+                         env, root)
+    if status != 0:
+        show_problems(output, log)
+        raise Failed("xcodegen failed")
+
+    project = os.path.join(root, SPIKE, "S1Filter.xcodeproj")
+    derived = os.path.join(root, ".build", "s1", "DerivedData-" + mode)
+    common = ["-project", project, "-scheme", "S1Host", "-configuration", "Release",
+              "-destination", "platform=macOS,arch=arm64"]
+    settings = ["CURRENT_PROJECT_VERSION=" + stamp]
+    team = None
+    if mode == "compile-only":
+        settings.append("CODE_SIGNING_ALLOWED=NO")
+    else:
+        settings.append("SIGHT_SIGN=YES")
+        status, output = run(["xcodebuild"] + common + ["-showBuildSettings"] + settings, log, env, root)
+        targets = settings_by_target(output)
+        if status != 0 or set(targets) != {"S1Host", "S1Filter"}:
+            raise Failed("xcodebuild could not report the signing settings (see the log)")
+        teams = {values.get("DEVELOPMENT_TEAM", "") for values in targets.values()}
+        if len(teams) != 1 or not TEAM_SHAPE.match(next(iter(teams))):
+            raise Failed("the build has no Team ID, or two (SIGHT_LOCAL_TEAM in Config/Signing.local.xcconfig)")
+        team = next(iter(teams))
+        for target, values in sorted(targets.items()):
+            if values.get("CODE_SIGN_IDENTITY", "-") in ("", "-"):
+                raise Failed("{} has no certificate to sign with (SIGHT_LOCAL_IDENTITY)".format(target))
+            if not values.get("PROVISIONING_PROFILE_SPECIFIER"):
+                raise Failed("{} has no provisioning profile (SIGHT_APP_PROFILE, SIGHT_FILTER_PROFILE)".format(target))
+            if not values.get("CODE_SIGN_ENTITLEMENTS"):
+                raise Failed("{} has no entitlements file".format(target))
+
+    say("==> Build ({}, Release, version {})".format(mode, stamp))
+    status, output = run(["xcodebuild"] + common + ["-derivedDataPath", derived, "build"] + settings, log, env, root)
+    secrets = secrets + ((team,) if team else ())
+    if status != 0:
+        show_problems(output, log, secrets)
+        raise Failed("the build failed")
+    warnings = sorted({line.strip() for line in output.splitlines() if WARNING.search(line)})
+    if warnings:
+        for line in warnings[:20]:
+            say("  " + redact(line, secrets))
+        raise Failed("the build has warnings (full log: {})".format(log))
+    app = os.path.join(derived, "Build", "Products", "Release", product_name + ".app")
+    if not os.path.isdir(app):
+        raise Failed("the build made no app at the expected place")
+    say("Built with no warnings.")
+
+    say("==> The built app")
+    answer = Answers()
+    check_product(app, product_name, prefix, stamp, mode, team, answer)
+    if not answer.all_yes:
+        raise Failed("the built app is not what it must be (see the no above)")
+
+    if mode == "compile-only":
+        say()
+        say("Compile-only build: nothing is signed, so it cannot be activated anywhere. Nothing to copy.")
+        return
+    archive = pack(app, os.path.join(root, ".build", "s1", "out"), stamp)
+    say()
+    say("Packed for the test Mac: " + os.path.relpath(archive, root))
+    say("Copy it and SHA256SUMS to the test Mac on a USB drive. Do not open the app on this Mac.")
+
+
+def main(arguments):
+    mode = parse_arguments(arguments)
+    if mode is None:
+        print(USAGE, file=sys.stderr)
+        return 2
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", ".."))
+    try:
+        build(mode, root)
+    except Failed as failure:
+        print("FAILED: {}".format(failure), file=sys.stderr)
+        return 1
+    except OSError as error:
+        print("FAILED: {}".format(error.strerror or "a file could not be read"), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
