@@ -28,8 +28,42 @@ public extension SessionEngine {
 
     /// Ends the moment under way: resolves every process with news, oldest start first, forgets what the table let go
     /// of, and brings each session it touched up to date. Does nothing inside a run.
+    ///
+    /// Call it only when no event of the latest moment can still come: between moments, when the stream has gone quiet.
+    /// A moment's processes are resolved oldest start first so that an ancestor comes before its descendants whatever
+    /// order the moment's events came in. Settling inside a moment brings the order of the events back: a launcher
+    /// that exits as its agent child appears would end its session before the child could join it. The engine keeps
+    /// the moment it settled through, and an event applied at or before it is counted in `eventsAfterSettle`.
     mutating func settle() {
-        guard run == nil, !news.isEmpty || !released.isEmpty else { return }
+        guard run == nil else { return }
+        if let moment {
+            settledThrough = max(settledThrough ?? moment, moment)
+        }
+        resolveMoment()
+    }
+
+    /// Changes the recognizer. When it reads another registry file, the memory is emptied at once and every running
+    /// process with no news is noted to be resolved again with the moment under way, and every chain built after that
+    /// says it may be incomplete. A session whose root the new file does not recognize goes on while its root runs, as
+    /// the end rule says, with the processes that still name it.
+    ///
+    /// It settles nothing and closes no moment, so it may be called at any time, in the middle of a moment too: what it
+    /// restates is resolved with the moment's own news when the moment ends, as if the file had come before it.
+    mutating func replaceRecognizer(_ recognizer: Recognizer) {
+        let changed = recognizer.identity != resolver.recognizer.identity
+        resolver = LineageResolver(recognizer: recognizer)
+        if changed {
+            memory.removeAll()
+            restate(table.processes.filter { $0.exit == nil }.map(\.key))
+        }
+    }
+}
+
+extension SessionEngine {
+    /// Resolves every process with news, oldest start first, forgets what the table let go of, and brings each
+    /// session it touched up to date. Whether the moment it ends is closed is the caller's to say.
+    mutating func resolveMoment() {
+        guard !news.isEmpty || !released.isEmpty else { return }
         var touched: Set<SessionRoot> = []
         for key in news.keys.sorted(by: Self.startsFirst) {
             if let item = news[key] {
@@ -48,26 +82,13 @@ public extension SessionEngine {
         dropEndedOverLimit()
     }
 
-    /// Changes the recognizer. When it reads another registry file, the memory is emptied, and every running process
-    /// is resolved again with the moment under way: a session found under the old file is not kept in the memory, and
-    /// every chain built after that says it may be incomplete. A session whose root the new file does not recognize
-    /// goes on while its root runs, as the end rule says, with the processes that still name it.
-    mutating func replaceRecognizer(_ recognizer: Recognizer) {
-        let changed = recognizer.identity != resolver.recognizer.identity
-        resolver = LineageResolver(recognizer: recognizer)
-        if changed {
-            memory.removeAll()
-            restate(table.processes.filter { $0.exit == nil }.map(\.key))
-        }
-        settle()
-    }
-}
-
-extension SessionEngine {
     /// Takes a process event: into the table, and into the news of its moment.
     mutating func take(_ process: ObservedProcess, from event: ProcessEvent) {
         let key = process.key
         let moment = Self.moment(of: event, process)
+        if run == nil, let settled = settledThrough, moment <= settled {
+            eventsAfterSettle += 1
+        }
         if run == nil, let current = self.moment, moment != current {
             settle()
         }
@@ -82,7 +103,7 @@ extension SessionEngine {
         if after.exit != nil, before == nil, news[key] == nil {
             return
         }
-        var item = news[key] ?? News(moment: moment)
+        var item = news[key].flatMap { $0.isRestated ? nil : $0 } ?? News(moment: moment)
         item.moment = moment
         item.isLive = item.isLive && run == nil
         switch event {
@@ -99,7 +120,8 @@ extension SessionEngine {
     }
 
     /// Ends a run at its marker. After a resync, every process the engine held and every one running is resolved
-    /// again, since what the run restated may differ from what was known.
+    /// again, since what the run restated may differ from what was known. The marker does not close the moment it
+    /// ends at: the stream may carry an event of that very moment after it, so it is not counted as settled through.
     mutating func finishRun() {
         guard let finished = run else { return }
         run = nil
@@ -108,14 +130,14 @@ extension SessionEngine {
             let running = table.processes.filter { $0.exit == nil }.map(\.key)
             restate(running + tracked.keys.filter { table.process($0) != nil })
         }
-        settle()
+        resolveMoment()
     }
 
     /// Notes processes whose answers are to be worked out again. One with no news yet is restated, not live news.
     mutating func restate(_ keys: some Sequence<ProcessKey>) {
         let now = table.latest ?? moment ?? Date(timeIntervalSince1970: 0)
         for key in keys where news[key] == nil {
-            news[key] = News(isLive: false, moment: now)
+            news[key] = News(isLive: false, isRestated: true, moment: now)
         }
     }
 
