@@ -34,7 +34,7 @@ struct SamplingCoreForkWatchTests {
         driver.core.setProcessAttention(Self.focus, at: .zero)
         let first = driver.look(at: 0, [Fixture.facts(Self.shell)])
         #expect(first?.watchStops == [])
-        #expect(driver.core.nextWatchDue() == .nanoseconds(1))
+        #expect(driver.core.nextWatchDue() == .microseconds(1))
         let processes = ScriptedProcesses(list: Fixture.list([Fixture.facts(Self.shell)]))
         #expect(driver.round(at: 0.02, processes: processes, watch: watch) != nil)
         #expect(watch.watched == [Self.shell])
@@ -48,14 +48,17 @@ struct SamplingCoreForkWatchTests {
         var driver = CoreDriver()
         driver.core.setProcessAttention(Self.focus, at: .zero)
         driver.look(at: 2, [Fixture.facts(Self.shell)])
-        #expect(driver.core.nextWatchDue() == .seconds(2) + .nanoseconds(1))
+        #expect(driver.core.nextWatchDue() == .seconds(2) + .microseconds(1))
         #expect(driver.core.beginWatchRound(at: .seconds(2)) == nil)
         #expect(driver.core.beginWatchRound(at: .seconds(1)) == nil)
         let processes = ScriptedProcesses(list: Fixture.list([Fixture.facts(Self.shell)]))
         #expect(driver.round(at: 2.001, processes: processes, watch: watch) != nil)
         driver.core.noteForkNotices(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
-        #expect(driver.core.nextWatchDue() == .milliseconds(2001) + .nanoseconds(1))
+        #expect(driver.core.nextWatchDue() == .milliseconds(2001) + .microseconds(1))
         #expect(driver.core.beginWatchRound(at: .milliseconds(2001)) == nil)
+        // The margin is a microsecond, above the resolution of the stream's dates: two moments never read as one.
+        #expect(driver.core.beginWatchRound(at: .milliseconds(2001) + .nanoseconds(999)) == nil)
+        #expect(driver.core.beginWatchRound(at: .milliseconds(2001) + .microseconds(1)) != nil)
     }
 
     @Test func `no round begins during a look, nor a look during a round; notices wait for the look to end`() {
@@ -66,7 +69,7 @@ struct SamplingCoreForkWatchTests {
             return
         }
         driver.core.noteForkNotices(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
-        #expect(driver.core.nextWatchDue() == .milliseconds(20) + .nanoseconds(1))
+        #expect(driver.core.nextWatchDue() == .milliseconds(20) + .microseconds(1))
         #expect(driver.core.beginWatchRound(at: .seconds(5) + .milliseconds(1)) == nil)
         let found = Fixture.findings([Fixture.facts(Self.shell)])
         _ = driver.core.completeLook(look, read: LookRead(

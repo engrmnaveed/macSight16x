@@ -59,6 +59,9 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     let forkWatch: any ForkWatch
     /// Whether the fork watch's rounds are being run now.
     var isPumping = false
+    /// Whether the watch woke the provider for notices it has not taken yet: left with the watch while the budget is
+    /// spent, they wake it no more, so the poll timer is set to take them.
+    var noticesWaiting = false
     /// Whether a round's reads are under way: a look waits for them.
     var roundInFlight = false
     /// Looks waiting for a round to end; no round begins while one waits.

@@ -15,12 +15,14 @@ public extension SamplingProvider {
 extension SamplingProvider {
     /// The fork watch received a notice while none waited.
     func noticesArrived() async {
+        noticesWaiting = true
         await runRounds()
     }
 
     /// Runs the fork watch's rounds while one is due and no look is under way or waits, then sets the poll timer for
     /// the next. Only one caller runs them at a time; another finds them running, and the one running takes what it
-    /// asked for at its next round.
+    /// asked for at its next round. The notices are taken from the watch only while the budget holds a fork's round:
+    /// left with it, they wake the provider no more, and the poll timer takes them once the budget has refilled.
     func runRounds() async {
         guard !isPumping else { return }
         isPumping = true
@@ -29,8 +31,12 @@ extension SamplingProvider {
             armPoll()
         }
         while isOn, looksWaiting == 0, !core.isLookUnderWay {
-            core.noteForkNotices(forkWatch.takeNotices())
-            guard let plan = core.beginWatchRound(at: elapsed()) else { break }
+            let now = elapsed()
+            if core.mayTakeNotices(at: now) {
+                noticesWaiting = false
+                core.noteForkNotices(forkWatch.takeNotices())
+            }
+            guard let plan = core.beginWatchRound(at: now) else { break }
             roundInFlight = true
             let read = await roundQueue.perform { [processes, sockets, forkWatch] in
                 WatchRoundReading.read(plan, processes: processes, sockets: sockets, watch: forkWatch)
@@ -59,7 +65,9 @@ extension SamplingProvider {
     /// It runs at the priority of a person's request: a child lives tens of milliseconds, and a timer of a lower
     /// priority may be put off by more than that.
     func armPoll() {
-        guard isOn, looksWaiting == 0, !core.isLookUnderWay, let due = core.nextWatchDue() else {
+        guard isOn, looksWaiting == 0, !core.isLookUnderWay,
+              let due = core.nextWatchDue(noticesWaiting: noticesWaiting)
+        else {
             disarmPoll()
             return
         }

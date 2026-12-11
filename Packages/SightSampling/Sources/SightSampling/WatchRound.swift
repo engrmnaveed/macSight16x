@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 
 /// What one round of the fork watch asks the readers for (`ForkWatchState.plan`): whose children to list, whom to read
@@ -27,17 +28,30 @@ public struct WatchRoundPlan: Sendable, Equatable {
     /// Pids already known, to the stream or the watch: a child on one of them is not new.
     public var known: Set<Int32>
 
-    /// How many new children the round may take: the room left under the limit on children polled at once.
+    /// How many new children of the person's the round may take: the room left under the limit on children polled at
+    /// once.
     public var childRoom: Int
 
     /// For each focus process, how many more processes may be watched for it.
     public var watchRoom: [ProcessKey: Int]
 
-    /// The account the person's processes run as: only theirs are watched, and have their sockets read.
+    /// The account the person's processes run as: only theirs are watched, polled, and have their sockets read.
     public var personUserID: UInt32
 
     /// The most socket records the round reads, of every family.
     public var socketLimit: Int
+
+    /// The most reads through the seams the round may spend on the new children it finds (`WatchBudget`): a new child
+    /// is read only while a child's reads remain (its read, its sockets, its watch and the listing of its children);
+    /// the rest are left to the pass.
+    public var callRoom: Int
+
+    /// Forked parents whose sockets are read only if their facts read again differ from these, which the stream holds:
+    /// the budget had no room above its reserve for reading them anyway.
+    public var socketsIfChanged: [ProcessKey: ProcessFacts]
+
+    /// The most the round waits in all for the system to register the watches it starts.
+    public var registrationWait: Duration
 
     /// Makes a plan.
     public init(
@@ -51,7 +65,10 @@ public struct WatchRoundPlan: Sendable, Equatable {
         childRoom: Int,
         watchRoom: [ProcessKey: Int],
         personUserID: UInt32,
-        socketLimit: Int
+        socketLimit: Int,
+        callRoom: Int = .max,
+        socketsIfChanged: [ProcessKey: ProcessFacts] = [:],
+        registrationWait: Duration = ForkWatchState.registrationWait
     ) {
         self.elapsed = elapsed
         self.parents = parents
@@ -64,6 +81,9 @@ public struct WatchRoundPlan: Sendable, Equatable {
         self.watchRoom = watchRoom
         self.personUserID = personUserID
         self.socketLimit = socketLimit
+        self.callRoom = callRoom
+        self.socketsIfChanged = socketsIfChanged
+        self.registrationWait = registrationWait
     }
 }
 
@@ -88,8 +108,8 @@ public struct WatchRoundRead: Sendable, Equatable {
     /// The processes the round could not start watching, and why.
     public var notWatched: [ProcessKey: ReadFailure]
 
-    /// The pids of new children not read because the room under the limit on children polled at once was spent: left
-    /// to the pass.
+    /// The pids of new children not read because the room under the limit on children polled at once, or the round's
+    /// room for reads, was spent: left to the pass.
     public var leftToPass: [Int32]
 
     /// How many new children it left to the pass.
@@ -110,6 +130,9 @@ public struct WatchRoundRead: Sendable, Equatable {
     /// How many socket records of every family the round read.
     public var socketsRead: Int
 
+    /// How many calls through the seams the round made: process reads, listings, socket reads and watches started.
+    public var calls: Int
+
     /// Makes what a round read.
     public init(
         children: [ProcessReading] = [],
@@ -122,7 +145,8 @@ public struct WatchRoundRead: Sendable, Equatable {
         readOnce: [Int32] = [],
         childrenGone: Int = 0,
         watchesOverLimit: Int = 0,
-        socketsRead: Int = 0
+        socketsRead: Int = 0,
+        calls: Int = 0
     ) {
         self.children = children
         self.childRoots = childRoots
@@ -135,20 +159,22 @@ public struct WatchRoundRead: Sendable, Equatable {
         self.childrenGone = childrenGone
         self.watchesOverLimit = watchesOverLimit
         self.socketsRead = socketsRead
+        self.calls = calls
     }
 }
 
 /// How a round of the fork watch reads through the seams. Pure: it calls only the readers and the watch it is given,
-/// and runs off the provider's actor (`SamplingReadQueue`).
+/// and runs off the provider's actor (`SamplingReadQueue`). It counts every call it makes.
 ///
 /// 1. It starts watching what the plan asks, and lists the children of each process it starts watching: a child forked
 ///    before the watch was in place is found by that listing.
 /// 2. It lists the children of each parent that forked. Each child on a pid not known is new: read at once while the
-///    plan's room for children lasts, and the rest counted. A new child of the person's is watched while its focus
-///    process has room, and its own children listed at once, so a grandchild forked before the watch was in place is
-///    found too.
+///    plan's room for children and for reads lasts, and the rest counted. A new child of the person's is watched while
+///    its focus process has room, and its own children listed at once, so a grandchild forked before the watch was in
+///    place is found too. Another account's child is read once, and neither watched nor polled.
 /// 3. It reads again each process the plan names.
-/// 4. It reads the sockets of each of the person's processes it read, until the plan's cap on socket records is spent.
+/// 4. It reads the sockets of each of the person's processes it read, until the plan's cap on socket records is spent:
+///    a forked parent named in `socketsIfChanged` only if its facts changed.
 public enum WatchRoundReading {
     /// Reads one round.
     public static func read(
@@ -167,6 +193,7 @@ public enum WatchRoundReading {
         listing.run(plan, processes: processes, watch: watch)
         var read = listing.read
         for key in plan.rereads {
+            read.calls += 1
             read.rereads[key] = processes.readProcess(key.pid)
         }
         readSockets(plan, processes: read, sockets: sockets, into: &read)
@@ -179,11 +206,13 @@ public enum WatchRoundReading {
         var queue: [(parent: ProcessKey, root: ProcessKey)] = []
         var known: Set<Int32>
         var room: Int
+        var calls: Int
         var watchRoom: [ProcessKey: Int]
 
         init(plan: WatchRoundPlan) {
             known = plan.known
             room = max(0, plan.childRoom)
+            calls = max(0, plan.callRoom)
             watchRoom = plan.watchRoom
         }
 
@@ -193,6 +222,7 @@ public enum WatchRoundReading {
             while next < queue.count {
                 let (parent, root) = queue[next]
                 next += 1
+                read.calls += 1
                 guard case let .success(pids) = processes.readChildren(of: parent) else { continue }
                 for pid in pids where known.insert(pid).inserted {
                     take(pid, root: root, plan: plan, processes: processes, watch: watch)
@@ -200,8 +230,9 @@ public enum WatchRoundReading {
             }
         }
 
-        /// A new child: read at once while there is room, and watched, and queued for its own children, while its
-        /// focus process has room, if it is the person's.
+        /// A new child: read at once while there is room for it and for its reads; if it is the person's, polled, and
+        /// watched and queued for its own children while its focus process has room. The reads it is given are a
+        /// child's whole share, and what it does not use goes back.
         mutating func take(
             _ pid: Int32,
             root: ProcessKey,
@@ -209,34 +240,45 @@ public enum WatchRoundReading {
             processes: any ProcessReader,
             watch: any ForkWatch
         ) {
-            guard room > 0 else {
+            guard room > 0, calls >= ForkWatchState.Cost.child else {
                 read.leftToPass.append(pid)
                 return
             }
+            calls -= ForkWatchState.Cost.child
+            read.calls += 1
             let reading = processes.readProcess(pid)
             guard case let .success(facts) = reading.facts, facts.key.pid == pid else {
                 read.readOnce.append(pid)
                 if case .failure(.gone) = reading.facts {
                     read.childrenGone += 1
                 }
+                calls += ForkWatchState.Cost.child - 1
+                return
+            }
+            read.children.append(reading)
+            read.childRoots[facts.key] = root
+            guard facts.ownerUserID == .known(plan.personUserID) else {
+                // Another account's child: read once, its sockets not readable, never watched or polled.
+                calls += ForkWatchState.Cost.child - 1
                 return
             }
             room -= 1
-            read.children.append(reading)
-            read.childRoots[facts.key] = root
-            guard facts.ownerUserID == .known(plan.personUserID) else { return }
             guard watchRoom[root, default: 0] > 0 else {
                 read.watchesOverLimit += 1
+                calls += 2
                 return
             }
             if read.start(watching: facts.key, through: watch) {
                 watchRoom[root, default: 0] -= 1
                 queue.append((facts.key, root))
+            } else {
+                calls += 1
             }
         }
     }
 
-    /// Reads the sockets of each of the person's processes the round identified, children first.
+    /// Reads the sockets of each of the person's processes the round identified, children first: a forked parent the
+    /// plan names in `socketsIfChanged` only if what was read of it differs from what the stream holds.
     private static func readSockets(
         _ plan: WatchRoundPlan,
         processes: WatchRoundRead,
@@ -245,13 +287,16 @@ public enum WatchRoundReading {
     ) {
         var identified: [ProcessFacts] = processes.children.compactMap { try? $0.facts.get() }
         for key in plan.rereads {
-            if case let .success(facts)? = processes.rereads[key]?.facts, facts.key == key {
-                identified.append(facts)
+            guard case let .success(facts)? = processes.rereads[key]?.facts, facts.key == key else { continue }
+            if let recorded = plan.socketsIfChanged[key], facts.saysTheSame(as: recorded) {
+                continue
             }
+            identified.append(facts)
         }
         var left = max(0, plan.socketLimit)
         for facts in identified where facts.ownerUserID == .known(plan.personUserID) && read.sockets[facts.key] == nil {
             guard left > 0 else { break }
+            read.calls += 1
             let result = sockets.readSockets(of: facts.key, limit: left)
             read.sockets[facts.key] = result.reading
             left -= min(left, max(0, result.socketsRead))
@@ -263,6 +308,7 @@ public enum WatchRoundReading {
 extension WatchRoundRead {
     /// Starts watching a process through `watch`, notes what came of it, and says whether it is watched.
     mutating func start(watching key: ProcessKey, through watch: any ForkWatch) -> Bool {
+        calls += 1
         switch watch.watch(key) {
         case .success:
             watched.insert(key)
@@ -271,5 +317,26 @@ extension WatchRoundRead {
             notWatched[key] = failure
             return false
         }
+    }
+}
+
+extension ProcessFacts {
+    /// The facts a stream's record of a process says.
+    init(saying record: ObservedProcess) {
+        self.init(
+            key: record.key,
+            parent: record.parent,
+            ownerUserID: record.ownerUserID,
+            executablePath: record.executablePath,
+            name: record.name,
+            workingDirectory: record.workingDirectory
+        )
+    }
+
+    /// Whether these facts say what `other` says of the same process: the same owner, program, short name and folder.
+    /// The parent is left out: it stays as first reported.
+    func saysTheSame(as other: ProcessFacts) -> Bool {
+        key == other.key && ownerUserID == other.ownerUserID && executablePath == other.executablePath
+            && name == other.name && workingDirectory == other.workingDirectory
     }
 }

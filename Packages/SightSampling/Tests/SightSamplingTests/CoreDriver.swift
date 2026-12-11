@@ -14,13 +14,15 @@ struct CoreDriver {
     init(
         limit: Int = ProviderStream.openRecordLimit,
         socketLimit: Int = SamplingCore.defaultSocketLimit,
-        table: ProcessTableState = ProcessTableState()
+        table: ProcessTableState = ProcessTableState(),
+        forkWatch: ForkWatchState = ForkWatchState()
     ) {
         core = SamplingCore(
             configuration: Fixture.configuration(limit: limit),
             time: StreamTime(base: Fixture.start, origin: .zero),
             socketLimit: socketLimit,
-            table: table
+            table: table,
+            forkWatch: forkWatch
         )
     }
 

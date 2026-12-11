@@ -108,7 +108,7 @@ struct SamplingProviderForkWatchTests {
         let reads = GatedReads()
         let provider: SamplingProvider
 
-        init() {
+        init(budget: WatchBudget = .proposed) {
             provider = SamplingProvider(
                 configuration: Fixture.configuration(),
                 processes: processes,
@@ -116,7 +116,8 @@ struct SamplingProviderForkWatchTests {
                 signing: NotedSigning(),
                 queue: reads,
                 clock: clock,
-                forkWatch: watch
+                forkWatch: watch,
+                forkWatchState: ForkWatchState(budget: budget)
             )
         }
 
@@ -259,6 +260,29 @@ struct SamplingProviderForkWatchTests {
             }
         }
         #expect(moments == [Fixture.start.addingTimeInterval(4.99), Fixture.start.addingTimeInterval(5)])
+        await setup.provider.switchOff()
+    }
+
+    @Test func `with the budget spent, notices stay with the watch, which wakes no one, until the budget refills`() async {
+        let setup = Setup(budget: WatchBudget(perSecond: 100, burst: 40, reserve: 0, perRound: 30))
+        let events: AsyncStream<ProcessEvent> = setup.provider.events()
+        var iterator = events.makeAsyncIterator()
+        #expect(await setup.start(&iterator))
+        setup.clock.advance(to: Self.origin + .milliseconds(300))
+        setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
+        setup.watch.post(.forked(Self.shell))
+        #expect(await Self.take(1, from: &iterator).map(\.summary) == ["appeared 11"])
+        // The round and its seven reads spent nearly all of it: a fork now is left with the watch.
+        setup.watch.post(.forked(Self.shell))
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(611)))
+        #expect(setup.watch.waiting == 1)
+        let rounds = await setup.provider.forkWatchCounts.rounds
+        setup.clock.advance(to: Self.origin + .milliseconds(611))
+        #expect(await eventually { setup.watch.waiting == 0 })
+        for _ in 0 ..< 500 where await setup.provider.forkWatchCounts.rounds == rounds {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await setup.provider.forkWatchCounts.rounds == rounds + 1)
         await setup.provider.switchOff()
     }
 
