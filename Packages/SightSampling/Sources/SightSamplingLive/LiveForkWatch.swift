@@ -44,10 +44,11 @@ public final class LiveForkWatch: ForkWatch {
     }
 
     private let state = Mutex(State())
-    /// A child lives tens of milliseconds: its notices are handled at the priority of a person's request.
-    private let queue = DispatchQueue(
+    /// A child lives tens of milliseconds: its notices are handled at the default priority, above the looks' utility,
+    /// and not above the person's own work.
+    let queue = DispatchQueue(
         label: SightProduct.bundleIdentifierPrefix + ".sampling.forks",
-        qos: .userInitiated
+        qos: .default
     )
     private let process: ProcessRead<LiveProcessCalls>
 

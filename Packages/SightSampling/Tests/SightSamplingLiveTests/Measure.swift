@@ -35,14 +35,16 @@ enum Measure {
         ProcessInfo.processInfo.environment["SIGHT_MEASURE_QUEUE"] == "user-initiated"
     }
 
-    /// The queue the fork watch's rounds read on: the live provider's (`SerialReadQueue` of the user-initiated
-    /// quality of service); with `SIGHT_MEASURE_ROUNDS=utility` one like the looks'; with `inline`, none: the reads run
-    /// on the caller, the provider's actor, to see what the hop to a queue costs a round.
+    /// The queue the fork watch's rounds read on: the live provider's (`SerialReadQueue` of the default quality of
+    /// service); with `SIGHT_MEASURE_ROUNDS=utility` one like the looks', with `user-initiated` one of that quality of
+    /// service; with `inline`, none: the reads run on the caller, the provider's actor, to see what the hop to a queue
+    /// costs a round.
     static var roundQueue: any SamplingReadQueue {
         switch ProcessInfo.processInfo.environment["SIGHT_MEASURE_ROUNDS"] {
         case "utility": SerialReadQueue()
+        case "user-initiated": SerialReadQueue(qualityOfService: .userInitiated, label: "rounds")
         case "inline": OnTheCaller()
-        default: SerialReadQueue(qualityOfService: .userInitiated, label: "rounds")
+        default: SerialReadQueue(qualityOfService: .default, label: "rounds")
         }
     }
 

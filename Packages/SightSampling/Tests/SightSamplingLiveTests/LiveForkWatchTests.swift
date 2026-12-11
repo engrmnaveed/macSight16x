@@ -5,7 +5,7 @@ import Foundation
 import SightActorsCore
 import SightCore
 import SightNet
-import SightSampling
+@testable import SightSampling
 @testable import SightSamplingLive
 import Synchronization
 import Testing
@@ -54,6 +54,13 @@ struct LiveForkWatchTests {
             try? await Task.sleep(for: .milliseconds(10))
         }
         return taken + watch.takeNotices().notices
+    }
+
+    @Test func `the live provider's rounds and the watch's notices run at the default quality of service`() async {
+        let provider = SamplingProvider.live()
+        let qualityOfService = await provider.roundQueue.perform { qos_class_self() }
+        #expect(qualityOfService == QOS_CLASS_DEFAULT)
+        #expect(LiveForkWatch(personUserID: LiveProcessReader.currentUserID).queue.qos == .default)
     }
 
     @Test func `a watched shell's fork, exec and exit come as notices, with a wake when none waited`() async throws {
