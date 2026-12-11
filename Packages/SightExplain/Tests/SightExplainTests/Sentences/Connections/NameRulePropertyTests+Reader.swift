@@ -111,10 +111,14 @@ struct LineReader {
         return scalars.contains { $0.properties.isQuotationMark || quotationLookAlikes.contains($0.value) }
     }
 
-    /// Ruling G6, read on its own: a mark alone as a character, with a letter or a digit directly on each side in the
-    /// line, is not a quotation mark.
+    /// The apostrophe as a reader may meet it inside a word: U+0027, U+2018, U+2019 and U+FF07.
+    static let apostrophes: Set<Unicode.Scalar> = ["\u{27}", "\u{2018}", "\u{2019}", "\u{FF07}"]
+
+    /// Ruling G10, read on its own: an apostrophe alone as a character, with a letter or a digit directly on each side
+    /// in the line, is not a quotation mark; no other mark is spared.
     static func isSpared(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
-        guard character.unicodeScalars.count == 1,
+        let scalars = character.unicodeScalars
+        guard scalars.count == 1, let only = scalars.first, apostrophes.contains(only),
               let before = previous?.unicodeScalars.first, let after = next?.unicodeScalars.first
         else { return false }
         return isWordScalar(before) && isWordScalar(after)

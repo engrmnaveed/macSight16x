@@ -57,8 +57,8 @@ extension ConnectionNotedNameTests {
 
     /// Real name shapes the rulings of the independent review's round change: the wider punctuation quotes more names
     /// (ruling G4: a symbol, a modifier letter that ends a word, another script's full stop); the reader's word as a
-    /// first word marks more (G5); a quotation mark between two letters or digits no longer cuts, and marks at the
-    /// start are passed over (G6).
+    /// first word marks more (G5); an apostrophe between a digit and a letter no longer cuts, marks at the start are
+    /// passed over (G6), and no double mark is spared, even inside a word (G10, a stated limit).
     static let shapesNowRead: [Case] = [
         // G4: quoted in both readings.
         Case("100% Pure", .actor, talked(q("100% Pure"))),
@@ -84,9 +84,12 @@ extension ConnectionNotedNameTests {
             "A tool it ran (a program named you-get) contacted GitHub",
             "OpenClaw, through a program named you-get, talked to GitHub.",
         ]),
-        // G6: spared between letters or digits, passed over at the start, still cut elsewhere.
-        Case("\u{5E6}\u{5D4}\u{5F4}\u{5DC}", .actor, talked(iso("\u{5E6}\u{5D4}\u{5F4}\u{5DC}"))),
-        Case("Ob\u{2BA}yedineniye", .actor, talked(iso("Ob\u{2BA}yedineniye"))),
+        // G10: a double mark inside a word is cut there, a Hebrew acronym's gershayim or U+0022 and a
+        // transliteration's double prime among them.
+        Case("\u{5E6}\u{5D4}\u{5F4}\u{5DC}", .actor, talked(iso("\u{5E6}\u{5D4}\u{2026}"))),
+        Case("\u{5E6}\u{5D4}\"\u{5DC}", .actor, talked(iso("\u{5E6}\u{5D4}\u{2026}"))),
+        Case("Ob\u{2BA}yedineniye", .actor, talked("Ob\u{2026}")),
+        // G6: an apostrophe spared between a digit and a letter, marks passed over at the start, still cut elsewhere.
         Case("Hits of the 90's", .actor, talked("Hits of the 90's"), plain: talked(q("Hits of the 90's"))),
         Case(
             "\u{AB}\u{413}\u{43E}\u{441}\u{443}\u{441}\u{43B}\u{443}\u{433}\u{438}\u{BB}",

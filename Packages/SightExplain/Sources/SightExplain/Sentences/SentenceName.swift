@@ -20,7 +20,8 @@ import SightNet
 ///    quotation mark; the lead's ruling G3 on M2-10).
 /// 3. A name with nothing readable left has no text (`isReadable` is false), and a template uses its own words.
 /// 4. Quotation marks at the name's start are passed over, and the name is cut before its next quotation mark of any
-///    kind (one alone with a letter or a digit directly on each side, as in "Bob's", is not one), so that its own marks
+///    kind (an apostrophe alone with a letter or a digit directly on each side, as in "Bob's", is not one), so that its
+/// own marks
 ///    cannot imitate the quotation marks a sentence puts around a name (the lead's rulings N3 and G6 on M2-10). Then it
 ///    is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a person sees it.
 ///    A character of more than `maximumScalarsPerCharacter` scalars, a stack of marks no script needs, ends the name

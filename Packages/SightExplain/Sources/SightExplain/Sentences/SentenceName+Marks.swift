@@ -28,14 +28,17 @@ import SightCore
 ///   U+2039, U+203A, U+2E42, U+300C to U+300F, U+301D to U+301F, U+FE41 to U+FE44, U+FF02, U+FF07, U+FF62, U+FF63:
 ///   double and single, typographic, angle, corner and full-width), is a quotation mark ornament (U+275B to U+2760,
 ///   U+1F676 to U+1F678), or is a mark drawn as a double quotation mark (U+02BA, U+02DD, U+02EE, U+05F4, U+2033,
-///   U+2036, U+3003), the shape of this package's own marks. A character of the class alone (one scalar), with a
-///   letter or a digit directly on each side, is not a quotation mark (the lead's ruling G6 on M2-10): "Bob's App",
-///   "Hits of the 90's", a Hebrew acronym's gershayim, a transliteration's modifier letter double prime. The
-///   neighbours are read in what the name shows, after every cut, so a mark the length cut leaves last is dropped.
-///   Quotation marks at a name's start, and the white space between them, are passed over, and the name is cut at the
-///   next one: "«Госуслуги»" shows "Госуслуги…". Marks drawn as a quotation mark that are not on the list (U+2034,
-///   U+02F6, and single ones such as U+02B9, U+02BB, U+02BC, U+2032, U+0060, U+00B4) are a stated limit: this
-///   package's marks are double, and single look-alikes are letters in real names.
+///   U+2036, U+3003), the shape of this package's own marks. Only an apostrophe is spared (the lead's rulings G6 and
+///   G10 on M2-10): one of U+0027, U+2018, U+2019 and U+FF07, alone as a character, with a letter or a digit directly
+///   on each side, is not a quotation mark ("Bob's App", "Hits of the 90's"). It is an allow-list, so a mark a later
+///   Unicode adds to the class is cut. No double mark is ever spared, so no name holds a mark that could close the
+///   package's own from inside; a real name with one inside a word is cut there and shows the ellipsis (a Hebrew
+///   acronym written with the gershayim or with U+0022, "Obʺyedineniye"), a stated limit. The neighbours are read in
+///   what the name shows, after every cut, so an apostrophe the length cut leaves last is dropped. Quotation marks at
+///   a name's start, and the white space between them, are passed over, and the name is cut at the next one:
+///   "«Госуслуги»" shows "Госуслуги…". Marks drawn as a quotation mark that are not on the list (U+2034, U+02F6, and
+///   single ones such as U+02B9, U+02BB, U+02BC, U+2032, U+0060, U+00B4) are a stated limit: this package's marks are
+///   double, and single look-alikes are letters in real names.
 /// - **Brackets** (N4, and R4 before it): a scalar of general category Ps or Pe (opening or closing punctuation) once
 ///   the text is folded: "(" and ")", "[" and "]", "{" and "}", the full-width, small, ornamental and corner forms
 ///   among them.
@@ -121,12 +124,18 @@ extension SentenceName {
         }
     }
 
-    /// Whether a quotation mark is spared by the exception (ruling G6): alone as a character (one scalar, so no mark
-    /// rides on it), with a letter or a digit directly on each side, as in "Bob's", "90's", a Hebrew acronym's
-    /// gershayim or a transliteration's modifier letter double prime. The neighbours are read in the text as it is
-    /// shown, so a cut that takes one away takes the exception away.
+    /// The apostrophe in the four forms a name may hold it inside a word: U+0027, the single quotation marks U+2018 and
+    /// U+2019, and the full-width U+FF07. An allow-list, so that a mark a later Unicode adds to the class is cut.
+    static let apostrophes: Set<Unicode.Scalar> = ["\u{27}", "\u{2018}", "\u{2019}", "\u{FF07}"]
+
+    /// Whether a quotation mark is spared by the exception (the lead's rulings G6 and G10): an apostrophe, alone as a
+    /// character (one scalar, so no mark rides on it), with a letter or a digit directly on each side, as in "Bob's"
+    /// and "90's". No double mark is ever spared, so no name can hold a mark that closes the package's own from inside.
+    /// The neighbours are read in the text as it is shown, so a cut that takes one away takes the exception away.
     static func isSpared(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
-        character.unicodeScalars.count == 1 && isLetterOrDigit(previous) && isLetterOrDigit(next)
+        let scalars = character.unicodeScalars
+        guard scalars.count == 1, let only = scalars.first, apostrophes.contains(only) else { return false }
+        return isLetterOrDigit(previous) && isLetterOrDigit(next)
     }
 
     /// Whether a character starts with a letter or a digit.

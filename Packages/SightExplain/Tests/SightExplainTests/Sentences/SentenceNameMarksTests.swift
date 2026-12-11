@@ -116,11 +116,14 @@ struct SentenceNameMarksTests {
         #expect(Names.validated("Foo \(mark) Bar").shown == "Foo\u{2026}")
     }
 
-    /// Ruling G6: a quotation mark of any kind in the class, alone as a character with a letter or a digit directly on
-    /// each side, is not a quotation mark: an apostrophe ("Bob's App", "90's"), a Hebrew gershayim inside an acronym,
-    /// a modifier letter double prime inside a transliterated word.
-    @Test(arguments: quotationMarks)
-    func `a quotation mark with a letter or a digit directly on each side is not one`(_ mark: String) {
+    /// The apostrophe in its four forms: U+0027, the single quotation marks U+2018 and U+2019, and the full-width
+    /// U+FF07.
+    static let apostropheForms = ["\u{27}", "\u{2018}", "\u{2019}", "\u{FF07}"]
+
+    /// Ruling G10: only an apostrophe, alone as a character with a letter or a digit directly on each side, is not a
+    /// quotation mark ("Bob's App", "90's").
+    @Test(arguments: apostropheForms)
+    func `an apostrophe with a letter or a digit directly on each side is not a quotation mark`(_ mark: String) {
         for text in ["Foo\(mark)Bar", "90\(mark)s", "x1\(mark)2y"] {
             let name = Names.observed(text)
             #expect(Scalars.unwrapped(name.shown ?? "") == text, "\(text.unicodeScalars.map(\.value))")
@@ -128,11 +131,22 @@ struct SentenceNameMarksTests {
         }
     }
 
-    /// An apostrophe, or the right single quotation mark used as one, alone with a letter or a digit on each side, as
-    /// real names have them.
+    /// Ruling G10: every other mark of the class, the package's own U+201C and U+201D, U+0022 and the marks drawn as a
+    /// double quotation mark among them, cuts the name even between two letters or digits, as N3 has it.
+    @Test(arguments: quotationMarks.filter { !apostropheForms.contains($0) })
+    func `any other quotation mark cuts the name, even between two letters or digits`(_ mark: String) {
+        for text in ["Foo\(mark)Bar", "Foo\(mark)9", "90\(mark)s"] {
+            let name = Names.observed(text)
+            let before = String(text.prefix { !($0 == Character(mark)) })
+            #expect(Scalars.unwrapped(name.shown ?? "") == before + "\u{2026}", "\(text.unicodeScalars.map(\.value))")
+            #expect(name.marks.quotationMark)
+        }
+    }
+
+    /// An apostrophe, in any of its forms, alone with a letter or a digit on each side, as real names have them.
     static let apostrophes: [String] = [
         "Bob's App", "Bob\u{2019}s App", "Bob\u{FF07}s App", "Rock'n'Roll", "Caf\u{E9}'s", "Hits of the 90's",
-        "\u{5E6}\u{5D4}\u{5F4}\u{5DC}", "Ob\u{2BA}yedineniye", "Bob\u{2018}s App",
+        "Bob\u{2018}s App",
     ]
 
     @Test(arguments: apostrophes)
@@ -142,11 +156,18 @@ struct SentenceNameMarksTests {
         #expect(!name.marks.quotationMark)
     }
 
-    /// The same characters where they do not have a letter or a digit directly on each side, or carry a mark.
+    /// The same characters where they do not have a letter or a digit directly on each side, or carry a mark, and
+    /// double marks inside a word, which are never spared (ruling G10): a Hebrew acronym written with the gershayim or
+    /// with U+0022, and a transliteration's modifier letter double prime are cut there, a stated limit.
     static let notApostrophes: [(String, String)] = [
         ("Bob 's App", "Bob\u{2026}"), ("Bob' App", "Bob\u{2026}"), ("Rock 'n' Roll", "Rock\u{2026}"),
         ("Pandas' Helper", "Pandas\u{2026}"), ("Bob's'", "Bob's\u{2026}"), ("x'\u{301}y", "x\u{2026}"),
         ("Monitor 27\u{2033}", "Monitor 27\u{2026}"), ("a'-b", "a\u{2026}"),
+        ("\u{5E6}\u{5D4}\u{5F4}\u{5DC}", "\u{5E6}\u{5D4}\u{2026}"), (
+            "\u{5E6}\u{5D4}\"\u{5DC}",
+            "\u{5E6}\u{5D4}\u{2026}"
+        ),
+        ("Ob\u{2BA}yedineniye", "Ob\u{2026}"),
     ]
 
     @Test(arguments: notApostrophes)

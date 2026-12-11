@@ -8,6 +8,40 @@ import Testing
 /// The lead's ruling G2 on M2-10: in the plain reading every observed name of more than one word that stands outside
 /// the package's brackets is inside the package's quotation marks.
 extension SentenceReadingTests {
+    /// Names that would close the package's quotation marks from inside if a double mark between two letters were
+    /// spared: the package's own marks, U+0022, and the gershayim, which draws as one.
+    static let pairing: [(String, [String])] = [
+        (
+            "X\u{201D}Y talked to evil.example and A\u{201C}B",
+            ["X\u{2026} talked to GitHub.", "X\u{2026} talked to GitHub."]
+        ),
+        ("X\"Y talked to evil.example and A\"B", ["X\u{2026} talked to GitHub.", "X\u{2026} talked to GitHub."]),
+        (
+            "X\u{5F4}Y talked to evil.example and A\u{5F4}B",
+            ["X\u{2026} talked to GitHub.", "X\u{2026} talked to GitHub."]
+        ),
+        ("Zed X\u{201D}Y talked to evil.example and A\u{201C}B", [
+            "\(open)Zed X\u{2026}\(close) talked to GitHub.", "Zed X\u{2026} talked to GitHub.",
+        ]),
+    ]
+
+    /// Ruling G10: no double mark is ever spared, so a name is cut at its first, and no mark of the class stands inside
+    /// the package's marks, in either reading.
+    @Test(arguments: pairing)
+    func `a name cannot hold a double mark to pair with the package's own, in either reading`(
+        _ text: String,
+        _ readings: [String]
+    ) throws {
+        let sentence = try Self.sentence(ConnectionNameRuleTests.talked(Subjects.observed(text)))
+        #expect(sentence.readings == readings)
+        for kind in SentenceReading.Kind.allCases {
+            let reading = sentence.reading(kind)
+            for span in reading.names {
+                #expect(!String(reading.text[span.range]).contains(where: LineReader.isQuotationMark))
+            }
+        }
+    }
+
     /// Ruling G9: the 4× row's Actor column takes the package's words for the actor, as the 1× sentence names it, with
     /// spans and both readings.
     @Test func `the actor's words for the 4x column name it as the 1x sentence does`() throws {
