@@ -50,37 +50,6 @@ struct ScriptedSockets: SocketReader, SigningReader {
     }
 }
 
-/// A fork watch that hands out the notices a test puts in.
-final class ScriptedForkWatch: ForkWatch {
-    private let state = Mutex<(watched: Set<ProcessKey>, notices: [ForkNotice])>(([], []))
-    let alive: Set<ProcessKey>
-
-    init(alive: Set<ProcessKey>) {
-        self.alive = alive
-    }
-
-    func watch(_ process: ProcessKey) -> Result<Void, ReadFailure> {
-        guard alive.contains(process) else { return .failure(.gone) }
-        state.withLock { _ = $0.watched.insert(process) }
-        return .success(())
-    }
-
-    func stopWatching(_ process: ProcessKey) {
-        state.withLock { _ = $0.watched.remove(process) }
-    }
-
-    func post(_ notice: ForkNotice) {
-        state.withLock { $0.notices.append(notice) }
-    }
-
-    func takeNotices() -> ForkNotices {
-        state.withLock { state in
-            defer { state.notices = [] }
-            return ForkNotices(notices: state.notices, dropped: 0)
-        }
-    }
-}
-
 /// The seams are enough to drive the pass: a small driver reads a look through them, as the live provider will.
 struct SeamsTests {
     /// What one look reads through the seams: the list, then the person's sockets and the signatures known.

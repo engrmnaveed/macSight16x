@@ -24,6 +24,11 @@ import SightNet
 ///   behind, bounded, and is told what it lost when it asks again. A stream ends when its task is cancelled; the
 ///   buffer goes when the stream does.
 ///
+/// - **The fork watch** (`ForkWatch`) watches the focus processes and their descendants. A notice wakes it; it runs a
+///   round (`WatchRoundReading`) on the same read queue as soon as no look is under way, and polls each child it found
+///   on a timer of its own, never the look's. A look waits for a round under way to end before it begins, and no round
+///   begins while a look is under way or waits: notices received during a look are taken when it ends.
+///
 /// It looks only once turned on (`switchOn()`), and stops when turned off (`switchOff()`): the look after it is turned
 /// on again sends a gap, `switchedOff`, over the time it was off.
 public actor SamplingProvider: ConnectionProvider, ProcessProvider {
@@ -31,12 +36,16 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     /// coalesces with other wakeups is still on time.
     public static let timerLeeway: Duration = GapRules.wakeTolerance(for: LookScheduler.watchedInterval) / 5
 
-    private var core: SamplingCore
-    private let processes: any ProcessReader
-    private let sockets: any SocketReader
-    private let signing: any SigningPlanner
-    private let queue: any SamplingReadQueue
-    private let clock: any SamplingClock
+    /// How much later than asked the fork watch's poll timer may fire: half the shortest time between two reads of a
+    /// child.
+    public static let pollLeeway: Duration = ForkPolling.fastInterval / 2
+
+    var core: SamplingCore
+    let processes: any ProcessReader
+    let sockets: any SocketReader
+    let signing: any SigningPlanner
+    let queue: any SamplingReadQueue
+    let clock: any SamplingClock
     private var registrations: [ObjectIdentifier: Registration] = [:]
     private var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
     private var nextSubscriber: UInt64 = 0
@@ -45,7 +54,18 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     /// was set in its place does nothing.
     private var wakeNumber: UInt64 = 0
     private var hasStarted = false
-    private var isOn = false
+    var isOn = false
+    // The fork watch's state on the actor (`SamplingProvider+ForkWatch.swift`).
+    let forkWatch: any ForkWatch
+    /// Whether the fork watch's rounds are being run now.
+    var isPumping = false
+    /// Whether a round's reads are under way: a look waits for them.
+    var roundInFlight = false
+    /// Looks waiting for a round to end; no round begins while one waits.
+    var lookWaiters: [CheckedContinuation<Void, Never>] = []
+    var looksWaiting = 0
+    var poll: Task<Void, Never>?
+    var pollNumber: UInt64 = 0
 
     /// How many looks have completed.
     public private(set) var looksCompleted = 0
@@ -59,14 +79,27 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
         signing: any SigningPlanner,
         queue: any SamplingReadQueue,
         clock: any SamplingClock,
-        socketLimit: Int = SamplingCore.defaultSocketLimit
+        socketLimit: Int = SamplingCore.defaultSocketLimit,
+        forkWatch: any ForkWatch = NoForkWatch(),
+        forkWatchState: ForkWatchState = ForkWatchState()
     ) {
-        core = SamplingCore(configuration: configuration, time: StreamTime(reading: clock), socketLimit: socketLimit)
+        core = SamplingCore(
+            configuration: configuration,
+            time: StreamTime(reading: clock),
+            socketLimit: socketLimit,
+            forkWatch: forkWatchState
+        )
         self.processes = processes
         self.sockets = sockets
         self.signing = signing
         self.queue = queue
         self.clock = clock
+        self.forkWatch = forkWatch
+    }
+
+    /// What the fork watch has done, in counts only.
+    public var forkWatchCounts: ForkWatchCounts {
+        core.forkWatch.counts
     }
 
     /// What the latest completed look did, in counts only.
@@ -121,24 +154,29 @@ public extension SamplingProvider {
         guard !isOn else { return }
         if hasStarted {
             core.switchOn(at: elapsed())
+        } else {
+            forkWatch.setWake { [weak self] in
+                Task { await self?.noticesArrived() }
+            }
         }
         hasStarted = true
         isOn = true
         arm()
     }
 
-    /// Stops looking until `switchOn()`. A look under way finishes.
+    /// Stops looking until `switchOn()`. A look or a round under way finishes.
     func switchOff() {
         guard isOn else { return }
         isOn = false
-        core.switchOff()
+        stopWatching(core.switchOff())
         disarm()
+        disarmPoll()
     }
 }
 
 // MARK: - Looks
 
-private extension SamplingProvider {
+extension SamplingProvider {
     /// The time now on the continuous clock, from the provider's start.
     func elapsed() -> Duration {
         core.time.elapsed(at: clock.continuousTime())
@@ -181,6 +219,12 @@ private extension SamplingProvider {
     /// One look: begin it at the time just read, read off the actor, run the pass, drive the signing queue, end it,
     /// give subscribers their events, and set the timer again.
     func look() async {
+        // A round of the fork watch under way ends first, so the look's moment comes after the round's.
+        while roundInFlight {
+            looksWaiting += 1
+            await withCheckedContinuation { lookWaiters.append($0) }
+            looksWaiting -= 1
+        }
         guard isOn, let plan = core.beginLook(at: elapsed()) else {
             arm()
             return
@@ -194,12 +238,15 @@ private extension SamplingProvider {
             signing.plan(completion.signingRequests, budget: completion.signingBudget)
         }
         core.endLook(at: elapsed())
+        stopWatching(completion.watchStops)
         if completion.outcome.isCompleted {
             looksCompleted += 1
         }
         dropReleasedSubscribers()
         wakeWaiters()
         arm()
+        // The notices the fork watch received during the look are taken now.
+        await runRounds()
     }
 }
 

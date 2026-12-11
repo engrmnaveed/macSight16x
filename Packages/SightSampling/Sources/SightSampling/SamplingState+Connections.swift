@@ -42,7 +42,7 @@ extension SamplingState {
         var nextOpen = carryOpen(census, at: moment, ends: &events)
         var (candidates, nextWaiting) = carryWaiting(census, at: moment)
         let known = Set(nextOpen.keys).union(nextWaiting.keys).union(candidates.keys)
-        for sighting in newSightings(in: census, known: known, at: moment) {
+        for sighting in newSightings(in: census, taken: Set(known.map(\.socket)), at: moment) {
             candidates[ConnectionKey(process: sighting.process, socket: sighting.socket)] = sighting
         }
         for (index, candidate) in candidates.values.sorted(by: Self.admissionOrder).enumerated() {
@@ -136,8 +136,7 @@ extension SamplingState {
 
     /// The connections a look saw for the first time: one per socket, under the holder that started first, and none
     /// for a socket an open or waiting connection already stands for.
-    func newSightings(in census: SocketCensus, known: Set<ConnectionKey>, at moment: Date) -> [WaitingConnection] {
-        let taken = Set(known.map(\.socket))
+    func newSightings(in census: SocketCensus, taken: Set<SocketIdentity>, at moment: Date) -> [WaitingConnection] {
         var chosen: [SocketIdentity: WaitingConnection] = [:]
         for facts in census.processes.identified {
             guard let list = census.lists[facts.key] else { continue }

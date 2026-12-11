@@ -6,9 +6,10 @@ import SightCore
 import SightNet
 
 public extension SamplingState {
-    /// The moment a resync made now describes: the latest completed look, or `start` before the first.
+    /// The moment a resync made now describes: the latest completed look or round of the fork watch, or `start` before
+    /// the first.
     func resyncMoment(orStart start: Date) -> Date {
-        lastCompletedLook ?? start
+        latestMoment ?? start
     }
 
     /// Every connection open now, as it stands, as the `appeared` events a resync restates, in the order reported.

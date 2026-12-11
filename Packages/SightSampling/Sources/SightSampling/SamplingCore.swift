@@ -21,7 +21,7 @@ public struct SamplingCore: Sendable {
     public static let defaultSocketLimit = 16384
 
     /// The pass and what it holds.
-    public private(set) var state: SamplingState
+    public internal(set) var state: SamplingState
 
     /// The schedule.
     public private(set) var scheduler = LookScheduler()
@@ -41,21 +41,33 @@ public struct SamplingCore: Sendable {
     /// What the latest completed look did, in counts.
     public private(set) var latestLook: LookReport?
 
+    /// What the fork watch watches and polls, and what it has done.
+    public internal(set) var forkWatch: ForkWatchState
+
+    /// Whether a round of the fork watch is under way: no look begins until it ends, nor a round during a look.
+    public internal(set) var isWatchRoundUnderWay = false
+
+    /// When the latest look or round that sent its events began, on the continuous clock from the start: a round
+    /// begins only after it, so its moment comes after every moment the stream has reported.
+    var lastEmittedElapsed: Duration?
+
     private var wholeScans = WholeScanRule()
     private var baseline: ProcessBaseline?
-    private var connectionBuffers: [UInt64: SubscriberBuffer<ConnectionEvent>] = [:]
-    private var processBuffers: [UInt64: SubscriberBuffer<ProcessEvent>] = [:]
+    var connectionBuffers: [UInt64: SubscriberBuffer<ConnectionEvent>] = [:]
+    var processBuffers: [UInt64: SubscriberBuffer<ProcessEvent>] = [:]
 
     /// Makes the core of a provider that has not looked yet.
     public init(
         configuration: SamplingConfiguration,
         time: StreamTime,
         socketLimit: Int = defaultSocketLimit,
-        table: ProcessTableState = ProcessTableState()
+        table: ProcessTableState = ProcessTableState(),
+        forkWatch: ForkWatchState = ForkWatchState()
     ) {
         state = SamplingState(configuration: configuration, table: table)
         self.time = time
         self.socketLimit = max(1, socketLimit)
+        self.forkWatch = forkWatch
     }
 }
 
@@ -72,9 +84,11 @@ public extension SamplingCore {
         scheduler.setProcessAttention(attention, at: elapsed)
     }
 
-    /// Notes that the person turned the provider off.
-    mutating func switchOff() {
+    /// Notes that the person turned the provider off, and returns the processes the fork watch is to stop watching.
+    @discardableResult
+    mutating func switchOff() -> [ProcessKey] {
         scheduler.switchOff()
+        return forkWatch.stopAll()
     }
 
     /// Notes that the person turned it on again at `elapsed`.
@@ -89,9 +103,10 @@ public extension SamplingCore {
     }
 
     /// Begins a look at `elapsed`, the time just read from the clock, and plans its reads; `nil`, with nothing
-    /// changed, when no look may begin then.
+    /// changed, when no look may begin then, a round of the fork watch under way among the reasons: the provider waits
+    /// for the round to end, so the look's moment comes after the round's.
     mutating func beginLook(at elapsed: Duration) -> LookPlan? {
-        guard let start = scheduler.beginLook(at: elapsed) else { return nil }
+        guard !isWatchRoundUnderWay, let start = scheduler.beginLook(at: elapsed) else { return nil }
         let isWhole = wholeScans.isWhole(slot: start.slot, hasBaseline: baseline != nil)
         return LookPlan(
             start: start,
@@ -126,6 +141,9 @@ public struct LookCompletion: Sendable, Equatable {
     public var released: [ProcessKey] {
         outcome.released
     }
+
+    /// The processes the fork watch is to stop watching now: no longer focus processes or their descendants.
+    public var watchStops: [ProcessKey] = []
 }
 
 /// What one completed look did, in counts only: for the provider's measurements.
@@ -187,6 +205,9 @@ public extension SamplingCore {
             }
             requests = Self.signingRequests(found, focus: plan.start.attention.focus)
         }
+        if outcome.isCompleted {
+            lastEmittedElapsed = plan.start.elapsed
+        }
         if case let .success(scan) = read.processes, outcome.isCompleted {
             latestLook = LookReport(
                 wasWholeScan: plan.isWholeScan,
@@ -204,7 +225,24 @@ public extension SamplingCore {
         return LookCompletion(
             outcome: outcome,
             signingRequests: requests,
-            signingBudget: .proposed(for: plan.start.interval)
+            signingBudget: .proposed(for: plan.start.interval),
+            watchStops: refocus(after: plan, outcome)
+        )
+    }
+
+    /// What the fork watch watches follows each look: the focus in force, and what the stream now reports running.
+    /// Returns the processes to stop watching.
+    private mutating func refocus(after plan: LookPlan, _ outcome: LookOutcome) -> [ProcessKey] {
+        if scheduler.isSwitchedOff {
+            return forkWatch.stopAll()
+        }
+        guard outcome.isCompleted else { return [] }
+        let focus = plan.start.attention.focus
+        return forkWatch.refocus(
+            focus,
+            running: state.running,
+            exited: focus.isEmpty ? [] : state.table.exitedKeys.compactMap(state.table.process),
+            personUserID: state.configuration.personUserID
         )
     }
 

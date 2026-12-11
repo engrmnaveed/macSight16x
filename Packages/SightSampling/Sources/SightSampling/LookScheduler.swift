@@ -65,6 +65,11 @@ public struct LookScheduler: Sendable, Equatable {
     /// Makes a scheduler for a provider that has just started: its first look is due at once.
     public init() {}
 
+    /// Whether a look is under way: begun and not yet ended.
+    public var isLookUnderWay: Bool {
+        isLooking
+    }
+
     /// The two seams' attention combined: watched when either is, with the focus of both.
     public var requestedAttention: Attention {
         connectionAttention.combined(with: processAttention)
