@@ -79,11 +79,15 @@ public struct CPUDetailView: View {
             await SystemRefresh.every(SystemOverviewView.refreshInterval, perform: onRefresh)
         }
         // Escape goes back, only when there is somewhere to go: with no callback the key is left alone. Escape reaches
-        // only a page that has the keyboard's focus, so the page takes it when it opens, whatever opened it, with no
-        // ring of its own; with full keyboard access its controls still take focus in turn.
-        .focusable(onBack != nil, interactions: .edit)
-        .focusEffectDisabled()
-        .focused($hasFocus)
+        // only a page that holds the keyboard's focus, so something in the page takes it when the page opens, whatever
+        // opened it. That something is an empty background, not the page: the focus ring is turned off through the
+        // environment, so turning it off on the page would turn it off for every control inside the page too.
+        .background {
+            Color.clear
+                .focusable(onBack != nil, interactions: .edit)
+                .focusEffectDisabled()
+                .focused($hasFocus)
+        }
         .onAppear { hasFocus = onBack != nil }
         .onExitCommand(perform: onBack)
     }
