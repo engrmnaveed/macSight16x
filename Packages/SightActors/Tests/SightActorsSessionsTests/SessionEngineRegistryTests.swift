@@ -119,6 +119,77 @@ struct SessionEngineRegistryTests {
         #expect(engine.eventsAfterSettle == 0)
     }
 
+    @Test func `at a change every session kept says it may be incomplete, one that no answer names again too`() {
+        var world = EngineWorld()
+        // An agent that ends with nothing left running, and one whose root runs another agent in its place, which
+        // leaves its first session with no member: no process resolved again names either.
+        let ended = world.start(700, .agent)
+        let moved = world.start(800, .agent)
+        world.tick()
+        world.exit(ended)
+        world.exec(moved, .otherAgent)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        #expect(engine.session(ended)?.life == .ended(stillRunning: 0))
+        #expect(engine.session(moved)?.rootNowIn == engineRoot(moved, EngineRegistry.otherAgent))
+        #expect(engine.session(moved)?.counts.membersRunning == 0)
+        #expect(engine.session(ended)?.chain.isComplete == true)
+        #expect(engine.session(moved)?.chain.isComplete == true)
+
+        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        engine.settle()
+
+        #expect(engine.session(ended)?.chain.isComplete == false)
+        #expect(engine.session(moved)?.chain.isComplete == false)
+        #expect(engine.session(ended)?.boundsAreKnown == false)
+        #expect(engine.session(moved)?.boundsAreKnown == false)
+    }
+
+    /// An agent's member, a file at the agent's path that the old file knows by a path rule, holds the session open
+    /// after the agent exits; that moment is settled. A new file without the path rule comes, before the next moment
+    /// or at its end; at that moment another process starts.
+    static func memberNoLongerTheAgent(fileBeforeTheMoment: Bool) -> (engine: Engine, root: ProcessKey, at: Date) {
+        var world = EngineWorld()
+        let root = world.start(700, .agent)
+        let copy = EngineProgram(path: EngineProgram.agent.path, signing: EngineProgram.pathAgent.signing)
+        world.start(701, copy, parent: root)
+        var engine = Engine.fixture(registry: EngineRegistry.matcher(agentPath: true))
+        var applied = 0
+        engine.run(world, from: &applied)
+        world.tick()
+        world.exit(root)
+        engine.run(world, from: &applied)
+        let file = EngineRegistry.matcher(sequence: 2)
+        if fileBeforeTheMoment {
+            engine.replaceRecognizer(file)
+        }
+        world.tick(5)
+        world.start(702, .curl)
+        for event in world.events[applied...] {
+            engine.apply(event)
+        }
+        if !fileBeforeTheMoment {
+            engine.replaceRecognizer(file)
+        }
+        engine.settle()
+        return (engine, root, world.time)
+    }
+
+    @Test(arguments: [true, false])
+    func `what a waiting change resolves again is stamped with the moment it is resolved at`(
+        fileBeforeTheMoment: Bool
+    ) throws {
+        let run = Self.memberNoLongerTheAgent(fileBeforeTheMoment: fileBeforeTheMoment)
+        let session = try #require(run.engine.session(run.root))
+
+        // The member stopped counting as the agent when the change was resolved, at the moment after the root's exit:
+        // that is when the session ended, not when the root exited. A change resolved again is not seen live.
+        #expect(session.life == .ended(stillRunning: 1))
+        #expect(session.end == AgentSession.End(lastSeen: run.at, foundGone: run.at, isExact: false))
+        #expect(run.engine.eventsAfterSettle == 0)
+    }
+
     /// An agent's shell exits and that moment is settled. A gap in observation follows, longer than the table keeps an
     /// exit: the gap settles before the table lets the shell go. A late child of the shell is reported at the next
     /// moment. The new file comes right after the gap, before that moment, or once that moment was settled.
