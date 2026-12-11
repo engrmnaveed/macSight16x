@@ -9,9 +9,10 @@ import SightVitals
 ///
 /// - **Usage, user and system time** are the page's three lines: each value now from the sampler's recent readings,
 ///   each chart from `SystemChart` with its note. The view names the peak from usage's chart.
-/// - **The cores** are those the sampler has read in the last hour, in the kernel's order (their index), at most as
-///   many as the detail draws, each with its recent readings: one not read now says it has no reading, never zero, and
-///   before any is read there are none, which the view reads as not read yet.
+/// - **The cores** are those the sampler has read in the last hour by now, in the kernel's order (their index), at most
+///   as many as the detail draws, each with its recent readings: one not read now says it has no reading, never zero,
+///   and before any is read there are none, which the view reads as not read yet. A core that stops being read keeps
+///   its place for the hour.
 /// - **The load averages** over 1, 5 and 15 minutes, and **the core count and the boot time** from the CPU's facts,
 ///   unknown until read.
 /// - **The table** is the overview's (`SystemProcessLists`), under the same rule of age.
@@ -58,8 +59,9 @@ extension SystemReadings {
         )
     }
 
-    /// Each core's usage the sampler has read in the last hour, in the kernel's order, at most as many as the detail
-    /// draws: only those are read.
+    /// Each core's usage the sampler has read in the last hour by now, in the kernel's order, at most as many as the
+    /// detail draws: only those are read. A core whose only readings are dated after now is not one yet, as when the
+    /// next wakeup's first read is recorded while this detail is built.
     private func coreMetrics(_ cpu: SourceReader, gaps: [ObservationGap]) async -> [VitalMetric] {
         let read = await provider.metrics(of: CPUFacts.source)
         let indices = read.compactMap { metric -> Int? in
@@ -69,13 +71,16 @@ extension SystemReadings {
             return index
         }
         var cores: [VitalMetric] = []
-        for index in indices.sorted().prefix(CPUDetail.maximumCores) {
-            await cores.append(metric(
-                cpu,
-                MetricID(CPUMetric.coreUsage, instance: .index(index)),
-                .fraction,
-                gaps: gaps
-            ))
+        for index in indices.sorted() {
+            guard cores.count < CPUDetail.maximumCores else { break }
+            let core = MetricID(CPUMetric.coreUsage, instance: .index(index))
+            let recent = await cpu.points(core).prefix { $0.time <= now }
+            if recent.isEmpty {
+                // Not read lately: a core only if it was read in the hour by now, so it keeps its place.
+                let hour = await provider.points(of: core, since: now.addingTimeInterval(-SystemTails.hour))
+                guard let first = hour.first, first.time <= now else { continue }
+            }
+            cores.append(cpu.metric(core.name, .fraction, points: Array(recent), gaps: gaps))
         }
         return cores
     }
