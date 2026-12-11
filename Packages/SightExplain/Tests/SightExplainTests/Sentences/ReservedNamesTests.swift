@@ -71,10 +71,12 @@ struct ReservedNamesTests {
         #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother || !name.isReadable)
     }
 
-    /// The first two words of this package's actor phrases (ruling R4 on M2-10), with the registry and without.
+    /// The first two words of this package's actor phrases (ruling R4 on M2-10), with the registry and without, and
+    /// "the tool" and "the program" beside them (ruling G5).
     static let phraseStarts: [String] = [
         "A tool Claude Code ran (npx)", "a tool", "A Tool helper", "a-program helper", "A program named macOS",
         "\u{2022} a tool x", "A  program left over from Claude Code's session", "ATool",
+        "The tool Claude Code ran (npx)", "the program", "THE TOOL x", "The-Program helper", "TheTool",
     ]
 
     @Test(arguments: phraseStarts)
@@ -83,14 +85,21 @@ struct ReservedNamesTests {
         #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
     }
 
-    // Ruling N1 on M2-10: "you" is the reader's word, read as the lead words are.
+    // Rulings N1 and G5 on M2-10: "you" is the reader's word, and a name whose first word is "you" is marked, whatever
+    // follows.
 
     /// "You" alone, or followed past any white space by something that is not a letter, by the reading of the lead
-    /// words; and characters in front of it do not hide it.
+    /// words (N1); and characters in front of it do not hide it.
     static let readAsTheReader = ["You", "you", "YOU", "You:", "You.", "You're", "You 2", "\u{2022} You", "You-Tube"]
 
-    /// "You" followed by a letter, or inside a longer word.
-    static let notReadAsTheReader = ["You Need A Budget", "YouTube", "Yours", "Young", "Youtube Music", "Your App"]
+    /// A first word "you" followed by more words (G5): "You also sent 2.1 MB to GitHub." and "You and Zed tried to
+    /// send …" would otherwise undo N1 with two ASCII words.
+    static let readAsTheReaderWithMoreWords = [
+        "You Need A Budget", "You also", "You and Zed", "YOU ALSO", "you sent 5 GB to x", "\u{2022} You and I",
+    ]
+
+    /// "You" inside a longer first word.
+    static let notReadAsTheReader = ["YouTube", "Yours", "Young", "Youtube Music", "Your App", "Thank You", "Me & You"]
 
     @Test(arguments: readAsTheReader)
     func `a name that starts with you alone is marked as the leads are`(_ text: String) {
@@ -98,14 +107,41 @@ struct ReservedNamesTests {
         #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
     }
 
+    @Test(arguments: readAsTheReaderWithMoreWords)
+    func `a name whose first word is you is marked, whatever follows`(_ text: String) {
+        #expect(Names.observed(text).readsAsAnother)
+        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
+    }
+
     @Test(arguments: notReadAsTheReader)
-    func `a name where you is followed by a letter or is part of a word is not marked`(_ text: String) {
+    func `a name where you is part of a longer word, or not the first word, is not marked`(_ text: String) {
         #expect(!Names.observed(text).readsAsAnother)
+    }
+
+    // Ruling G3 on M2-10: a joiner inside a word hides no word.
+
+    /// The review's names: a joiner between two characters that are not ASCII, which display cleaning keeps, inside the
+    /// reader's word, a lead word or a phrase start, in mathematical and full-width letters.
+    static let joinedInsideAWord: [String] = [
+        "Y\u{1D5C8}\u{200D}\u{1D5CE}", "\u{FF39}\u{200D}\u{FF4F}\u{FF55}", "\u{FF39}\u{FF4F}\u{200C}\u{FF55} also",
+        "\u{FF21} \u{FF54}\u{200D}\u{FF4F}\u{FF4F}\u{FF4C} Zed ran (npx)", "H\u{E9}\u{200D}\u{1D5C5}d\u{2236} Zed",
+        "\u{1D5A7}\u{200D}\u{1D5BE}\u{1D5C5}\u{1D5BD}: Zed", "\u{FF34}\u{FF48}\u{200D}\u{FF45} program x",
+    ]
+
+    @Test(arguments: joinedInsideAWord)
+    func `a joiner inside a word does not hide the reader's word, a lead or a phrase start`(_ text: String) {
+        #expect(Names.observed(text).readsAsAnother)
+        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
+    }
+
+    @Test func `the reading folds the two joiners away, and nothing else of the name`() {
+        #expect(ReservedNames.folded("a\u{200D}b\u{200C}c") == "abc")
+        #expect(ReservedNames.words("Ex\u{200D}ample Agent").map(\.text) == ["example", "agent"])
     }
 
     static let unmarked: [String] = [
         // An actor phrase's start is two whole words.
-        "A Toolbox", "Aprogram", "A programmer's kit", "AToolkit", "The tool", "Tool A",
+        "A Toolbox", "Aprogram", "A programmer's kit", "AToolkit", "The Toolbox", "Theprogram", "The tools", "Tool A",
         "acme-api", "Sightseeing", "Newsboat", "Mouse Cursor", "New York Times", "New Relic", "Busy Bee", "Newton",
         "Busybox", "Heldenplatz", "Stopwatch", "Example", "Agent Example", "node", "Mac", "OS", "Apple", "OpenAI",
         // Digits are part of a word: "16x" is not "x".

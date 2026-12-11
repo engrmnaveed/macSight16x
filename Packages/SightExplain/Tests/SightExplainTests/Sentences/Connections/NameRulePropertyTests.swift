@@ -49,6 +49,10 @@ struct NameRulePropertyTests {
         ("Zed, through curl,", .actor), ("Zed, through curl,", .owner), ("Zoom. Held: Claude Code", .actor),
         ("A tool Claude Code ran (npx)", .actor), ("\"Foo\" sent 5 GB to x and Bar", .actor),
         ("Foo\u{201D} sent 5 GB to evil.example. \u{201C}Bar", .actor), ("You", .owner),
+        // The independent review's (rulings G3 and G5): a joiner inside "You", and "You" or "the tool" before words.
+        ("Y\u{1D5C8}\u{200D}\u{1D5CE}", .actor), ("Y\u{1D5C8}\u{200D}\u{1D5CE}", .owner), ("You also", .actor),
+        ("You and Zed", .owner), ("The tool Claude Code ran (npx)", .actor),
+        ("\u{FF21} \u{FF54}\u{200D}\u{FF4F}\u{FF4F}\u{FF4C} Zed ran (npx)", .actor),
     ]
 
     static let heads = [

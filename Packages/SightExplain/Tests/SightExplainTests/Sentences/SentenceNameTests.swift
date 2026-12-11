@@ -39,6 +39,12 @@ struct SentenceNameTests {
         Case("a spacing mark at the start", "\u{903}x", "x"),
         Case("a joiner after a mark at the start", "\u{301}\u{200D}\u{301}x", "x"),
         Case("a non-joiner after a mark at the start", "\u{301}\u{200C}\u{301}x", "x"),
+        // Ruling G3: a mark after white space would draw on the space, as a comma (U+0326) or a quotation mark
+        // (U+030E).
+        Case("a comma below on a space", "Zed \u{326} through curl \u{326}", "Zed through curl"),
+        Case("a double vertical line on a space", "Foo \u{30E} sent 5 GB \u{30E} Bar", "Foo sent 5 GB Bar"),
+        Case("marks on a no-break space and a line break", "a\u{A0}\u{301}\u{302}b\n\u{30B}c", "a b c"),
+        Case("a mark on blank Braille", "a\u{2800}\u{30E}b", "a b"),
         Case("private use, which a font may draw as a logo", "\u{F8FF} Software Update", "Software Update"),
         Case("private use in the supplementary planes", "a\u{F0000}b\u{10FFFD}c", "abc"),
         Case("an object replacement character, which draws nothing", "a\u{FFFC}b\u{FFFC}", "ab"),

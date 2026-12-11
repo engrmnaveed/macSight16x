@@ -9,8 +9,9 @@ import SightCore
 ///
 /// **Reserved names.** A name is read as words: runs of letters and digits, split again where the case changes (a
 /// lower-case letter before a capital, and a run of capitals before a capital and a lower-case letter, so
-/// "ChatGPTHelper" is "Chat GPT Helper"), once compatibility forms (full-width and circled letters among them) and
-/// accents are folded and the multiplication sign is read as x; then case is folded. A name is marked when a leading
+/// "ChatGPTHelper" is "Chat GPT Helper"), once the two joiners are taken out (U+200C and U+200D, which draw nothing,
+/// ruling G3), compatibility forms (full-width, circled and mathematical letters among them) and accents are folded
+/// and the multiplication sign is read as x; then case is folded. A name is marked when a leading
 /// run of its words, joined, is a reserved name's words joined: "Mac OS Software Update", "mac os helper",
 /// "ExampleAgent Helper", "16× Sight" and "SightHelper" are marked, and "Sightseeing" and "Mouse Cursor" are not. The
 /// same holds after the name's vendor as leading words ("Apple macOS", or a registry entry's vendor). A word in
@@ -24,14 +25,18 @@ import SightCore
 /// "• Held: …", "“New: …"). "New York Times", "New Relic" and "Busy Bee" are not marked.
 ///
 /// **The reader's word.** "You", which these sentences use for the person reading them ("You kept it stopped."), is
-/// read as a lead word is (the lead's ruling N1 on M2-10): "You", "YOU", "You:", "You.", "You 2", "You're", "You-Tube"
-/// and "• You" are marked; "You Need A Budget", "YouTube", "Yours", "Young" and "Your App" are not.
+/// read as a lead word is (the lead's ruling N1 on M2-10), and more widely: a name whose first word is "you" is
+/// marked whatever follows (ruling G5), since "You also sent 2.1 MB to GitHub." would undo N1 with two ASCII words.
+/// The first word is the first run of letters and digits, as for the lead words. "You", "YOU", "You:", "You.",
+/// "You 2", "You're", "You-Tube", "• You", "You also", "You and Zed" and "You Need A Budget" are marked; "YouTube",
+/// "Yours", "Young", "Your App" and "Thank You" are not.
 ///
-/// **Phrase starts.** A name is marked when its first two words are "a tool" or "a program", the words this package's
-/// own sentences start an actor with where they do not name it as it is ("A tool Claude Code ran (npx)", "a program
-/// left over from Claude Code's session", "a program named …"), so that a name cannot read as one of them and pin an
-/// act on another actor (the lead's ruling R4 on M2-10): "A tool Claude Code ran (npx)" and "a-program helper" are
-/// marked; "A Toolbox", "Aprogram" and "A programmer's kit" are not.
+/// **Phrase starts.** A name is marked when its first two words are "a tool", "a program", "the tool" or "the
+/// program": the words this package's own sentences start an actor with where they do not name it as it is ("A tool
+/// Claude Code ran (npx)", "a program left over from Claude Code's session", "a program named …"), and the same with
+/// "the" (ruling G5), so that a name cannot read as one of them and pin an act on another actor (the lead's ruling R4
+/// on M2-10): "A tool Claude Code ran (npx)", "The tool Claude Code ran (npx)" and "a-program helper" are marked; "A
+/// Toolbox", "Aprogram", "The Toolbox" and "A programmer's kit" are not.
 ///
 /// This is wider than the registry's own test for two entries with one name (canonical equivalence, actors-and-agents
 /// §3), on purpose: a mark never hides a name and is always true of the program, so marking too many costs words,
@@ -91,11 +96,15 @@ public struct ReservedNames: Sendable {
     /// and "you", the reader's word, read the same way.
     static let leads = ["new", "held", "stopped", "busy", "you"]
 
-    /// The first two words of this package's actor phrases, folded: "A tool … ran (…)", "A program …".
-    static let phraseStarts = [["a", "tool"], ["a", "program"]]
+    /// The reader's word, which marks a name when it is the name's first word, whatever follows (ruling G5).
+    static let reader = "you"
 
-    /// Whether `text` reads as a reserved name, starts as a lead does, or starts as one of this package's actor
-    /// phrases.
+    /// The first two words of this package's actor phrases, folded: "A tool … ran (…)", "A program …", and the same
+    /// with "the" (ruling G5), which reads as one of them: "The tool Claude Code ran (npx) talked to GitHub.".
+    static let phraseStarts = [["a", "tool"], ["a", "program"], ["the", "tool"], ["the", "program"]]
+
+    /// Whether `text` reads as a reserved name, starts as a lead does, has "you" as its first word, or starts as one
+    /// of this package's actor phrases.
     func isReadAs(_ text: String) -> Bool {
         if Self.startsAsLead(text) {
             return true
@@ -137,12 +146,20 @@ public struct ReservedNames: Sendable {
         return false
     }
 
-    /// Whether the first word of `text`, folded, is a lead word alone, or a lead word followed, past any white space,
-    /// by something that is not a letter. Characters before the first letter or digit are skipped, so that a bullet,
+    /// Whether the first word of `text`, folded, is a lead word alone, a lead word followed, past any white space, by
+    /// something that is not a letter, or the reader's word followed by anything that is not a letter or a digit (so
+    /// that "you" is the whole first word). Characters before the first letter or digit are skipped, so that a bullet,
     /// a quotation mark or a colon in front does not hide the lead.
     static func startsAsLead(_ text: String) -> Bool {
         let folded = Array(folded(text).folding(options: [.caseInsensitive], locale: nil).unicodeScalars)
         guard let first = folded.firstIndex(where: isLetterOrDigit) else { return false }
+        let reader = Array(reader.unicodeScalars)
+        if folded[first...].starts(with: reader) {
+            let after = first + reader.count
+            if after == folded.count || !isLetterOrDigit(folded[after]) {
+                return true
+            }
+        }
         return leads.contains { lead in
             let word = Array(lead.unicodeScalars)
             guard folded[first...].starts(with: word) else { return false }
@@ -182,11 +199,19 @@ extension ReservedNames {
         return words + split(run)
     }
 
-    /// The text with compatibility forms and accents folded and the multiplication sign read as x. Case is kept, so
-    /// that a run can be split where it changes.
+    /// The text with the two joiners taken out, compatibility forms and accents folded and the multiplication sign
+    /// read as x. Case is kept, so that a run can be split where it changes.
+    ///
+    /// Display cleaning keeps a zero-width joiner or non-joiner between two characters that are not ASCII, which
+    /// scripts and emoji need, but a joiner draws nothing: "Y", a mathematical "o", a joiner and a mathematical "u"
+    /// draws as "You". So the reading takes both out before it looks for words (the lead's ruling G3 on M2-10).
     static func folded(_ text: String) -> String {
-        let crossed = String(String.UnicodeScalarView(text.unicodeScalars.map { $0 == "\u{D7}" ? "x" : $0 }))
-        return crossed.precomposedStringWithCompatibilityMapping.folding(options: [.diacriticInsensitive], locale: nil)
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars where !SentenceName.isJoiner(scalar) {
+            scalars.append(scalar == "\u{D7}" ? "x" : scalar)
+        }
+        return String(scalars).precomposedStringWithCompatibilityMapping
+            .folding(options: [.diacriticInsensitive], locale: nil)
     }
 
     /// A run of letters and digits split where its case changes, each part with its case folded.

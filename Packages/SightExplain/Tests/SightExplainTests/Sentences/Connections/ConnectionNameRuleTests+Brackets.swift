@@ -89,7 +89,7 @@ extension ConnectionNameRuleTests {
     /// 1× and 16×.
     static let ownersWithoutName: [String] = [
         "Zed, through curl,", "Microsoft Teams (work or school)", "Acme \"Pro\"", "You", "Dr. Cleaner", "Held - x",
-        "Foo (beta", "x\u{FF0C} y", "Acme \u{AB}Pro\u{BB}",
+        "Foo (beta", "x\u{FF0C} y", "Acme \u{AB}Pro\u{BB}", "You Need A Budget", "You and Zed",
     ]
 
     @Test(arguments: ownersWithoutName)
@@ -104,7 +104,7 @@ extension ConnectionNameRuleTests {
     /// An owner whose name can stand there as it is keeps it, an apostrophe and a full stop inside a word included.
     static let ownersByName: [(String, String)] = [
         ("Bob's App", "Bob's App's scope."), ("python3.12", "python3.12's scope."), ("Mail.app", "Mail.app's scope."),
-        ("You Need A Budget", "You Need A Budget's scope."),
+        ("YouTube", "YouTube's scope."),
     ]
 
     @Test(arguments: ownersByName)
