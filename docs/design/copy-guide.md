@@ -391,8 +391,8 @@ The second line takes its figures from the dropdown frames (A7a to A7d), with nu
 | Zoom | Microphone | Can use your microphone | 12 Mar | Today 09:02, 43 min | Sees use |
 | Zoom | Camera | Can use your camera | 12 Mar | Today 09:02, 43 min | Sees use |
 | Zoom | Screen recording | Can record your screen | 2 Apr | Not visible | Grant only |
-| Terminal | Full Disk Access | Can read all your files | 3 Jan | Today 09:40 | Sees use |
-| ↳ Claude Code, Codex | through Terminal | — | — | Claude Code read your AWS credentials file at 09:40 | Sees use |
+| Terminal | Full Disk Access | Can read all your files | 3 Jan | Today 09:39 | Sees use |
+| ↳ Claude Code, Codex | through Terminal | — | — | Claude Code read your AWS credentials file at 09:39 | Sees use |
 | Raycast | Accessibility | Can control your Mac | 20 Feb | Not visible | Grant only |
 | Loom | Camera | Can use your camera | 9 Jun | No use in 90 days | Sees use |
 | Cursor | Documents folder | Can read your Documents folder | 8 Aug | Yesterday | Sees use |
