@@ -756,7 +756,10 @@ def check_folders(root, folders):
         path = folder if os.path.isabs(folder) else os.path.join(root, folder)
         if not os.path.isdir(path):
             return 2, ["{}: no such folder".format(folder)]
-        findings.extend(check_folder(path))
+        try:
+            findings.extend(check_folder(path))
+        except OSError:
+            return 2, ["{}: could not be read".format(folder)]
     lines = []
     for path, line, rule, what in findings:
         place = os.path.relpath(path, root) + ("" if line == 0 else ":{}".format(line))
@@ -848,6 +851,15 @@ def self_test(root):
         status, _ = check_folders(root, folders)
         if status != wanted:
             problems.append("{}: the check ends with status {}, not {}".format(name, status, wanted))
+    if os.geteuid() != 0:
+        with tempfile.TemporaryDirectory() as folder:
+            closed = os.path.join(folder, "closed")
+            os.mkdir(closed)
+            os.chmod(closed, 0)
+            status, _ = check_folders(root, [closed])
+            os.chmod(closed, 0o700)
+        if status != 2:
+            problems.append("a folder that cannot be read: the check ends with status {}, not 2".format(status))
     return problems
 
 
