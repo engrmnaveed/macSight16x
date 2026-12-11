@@ -8,9 +8,9 @@ import SightVitals
 /// claims on the attention board (M1-13 plan §4).
 ///
 /// A page can be seen while the window is open and on screen (its occlusion state says it is visible: not on another
-/// Space, not covered), not minimized, the app not hidden, and the System section selected. The displays sleeping and
-/// the session switched out are the board's to judge, for every consumer at once (`AttentionBoard.setVisibility`).
-/// The app reports each change; this says what follows, so the rule is tested without a window.
+/// Space, not covered), not minimized, the app not hidden, the System section selected, and the displays awake and the
+/// person's session active, as the attention board is told (`AttentionBoard.setVisibility`). The app reports each
+/// change; this says what follows, so the rule is tested without a window.
 public struct SystemPresence: Sendable, Equatable {
     /// Whether the main window exists and has been shown.
     public var windowIsOpen: Bool
@@ -30,6 +30,9 @@ public struct SystemPresence: Sendable, Equatable {
     /// The page of the System section the window shows.
     public var route: SystemRoute
 
+    /// Whether the displays are awake and the person's session active: while not, nothing Sight shows can be seen.
+    public var visibility: MeterVisibility
+
     /// Makes a presence. By default the window is closed.
     public init(
         windowIsOpen: Bool = false,
@@ -37,7 +40,8 @@ public struct SystemPresence: Sendable, Equatable {
         windowIsMinimized: Bool = false,
         appIsHidden: Bool = false,
         section: MainSection = .system,
-        route: SystemRoute = .overview
+        route: SystemRoute = .overview,
+        visibility: MeterVisibility = MeterVisibility()
     ) {
         self.windowIsOpen = windowIsOpen
         self.windowIsOnScreen = windowIsOnScreen
@@ -45,11 +49,14 @@ public struct SystemPresence: Sendable, Equatable {
         self.appIsHidden = appIsHidden
         self.section = section
         self.route = route
+        self.visibility = visibility
     }
 
     /// The System page that can be seen now, or `nil` when none can.
     public var page: SystemRoute? {
-        guard windowIsOpen, windowIsOnScreen, !windowIsMinimized, !appIsHidden, section == .system else { return nil }
+        guard windowIsOpen, windowIsOnScreen, !windowIsMinimized, !appIsHidden, section == .system,
+              visibility.canBeSeen
+        else { return nil }
         return route
     }
 

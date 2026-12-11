@@ -78,6 +78,26 @@ struct SystemFeedTests {
         #expect(await eventually { await world.processes?.subscribers == 0 })
     }
 
+    /// The review's sequence: System shown, then the displays asleep for five minutes while the sampler still wakes
+    /// every five seconds. No page can be seen, so nothing is built; when they wake, the page is built again at once.
+    @Test func `while the displays sleep System builds nothing, and builds again when they wake`() async {
+        let world = await Self.shown()
+        var presence = SystemPresence(windowIsOpen: true)
+        presence.visibility = MeterVisibility(screensAreAwake: false)
+        world.board.setVisibility(presence.visibility)
+        world.feed.setPage(presence.page)
+        let built = world.feed.overviewsBuilt
+        for second in stride(from: 5, through: 300, by: 5) {
+            await world.wakeup(at: TimeInterval(second))
+        }
+        #expect(world.feed.overviewsBuilt == built)
+        presence.visibility = MeterVisibility()
+        world.board.setVisibility(presence.visibility)
+        await world.show(presence.page ?? .cpu)
+        #expect(world.feed.overviewsBuilt == built + 1)
+        #expect(world.overview?.now == World.start.addingTimeInterval(300))
+    }
+
     // MARK: - What the view is handed
 
     /// The copy guide's sample values, read through the provider: five panels, each value from the sampler's own

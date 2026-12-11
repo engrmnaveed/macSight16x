@@ -71,11 +71,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
         workspaceWatch = WorkspaceWatch(
-            visibilityChanged: { [weak board, weak feed, weak glance] in
+            visibilityChanged: { [weak board, weak feed, weak glance, weak mainWindow] in
                 // While the displays sleep or the session is switched out nothing Sight shows can be seen.
                 board?.setVisibility($0)
                 feed?.setVisibility($0)
                 glance?.meterVisibilityChanged($0)
+                mainWindow?.visibilityChanged($0)
             },
             increasedContrastChanged: { [weak presenter] in presenter?.setIncreasedContrast($0) }
         )

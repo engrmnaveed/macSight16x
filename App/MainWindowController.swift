@@ -93,6 +93,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         system.windowMinimized(false)
     }
 
+    /// The displays went to sleep or woke, or the session was switched out or back: System's page follows, so nothing
+    /// is built while nothing can be seen.
+    func visibilityChanged(_ visibility: MeterVisibility) {
+        system.visibilityChanged(visibility)
+    }
+
     // MARK: Making the window
 
     private func makeWindow() -> MainWindow {

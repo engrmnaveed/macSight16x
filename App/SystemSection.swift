@@ -10,9 +10,10 @@ import SwiftUI
 /// tells it which page can be seen and which range the toolbar shows, and lets it go when the window closes.
 ///
 /// A page can be seen while the window is open, on screen (its occlusion state: not covered, not on another Space),
-/// not minimized, the app not hidden, and System selected (`SystemPresence`). AppKit reports each of those; the
-/// window's state reports the section, the page and the range. The displays sleeping and the session switched out are
-/// the attention board's to judge. It lives as long as the app, so its observers of the app are never removed.
+/// not minimized, the app not hidden, System selected, and the displays awake and the session active
+/// (`SystemPresence`). AppKit reports the window's and the app's; the window's state reports the section, the page and
+/// the range; the app's workspace watch reports the displays and the session, as it tells the attention board. It
+/// lives as long as the app, so its observers of the app are never removed.
 @MainActor
 final class SystemSectionController {
     private let state: MainWindowState
@@ -66,6 +67,13 @@ final class SystemSectionController {
     /// The window was minimized to the Dock, or brought back.
     func windowMinimized(_ isMinimized: Bool) {
         presence.windowIsMinimized = isMinimized
+        update()
+    }
+
+    /// The displays went to sleep or woke, or the session was switched out or back: while nothing can be seen, no
+    /// page can, and the feed builds nothing.
+    func visibilityChanged(_ visibility: MeterVisibility) {
+        presence.visibility = visibility
         update()
     }
 
