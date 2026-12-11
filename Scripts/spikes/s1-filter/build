@@ -35,6 +35,14 @@ is itself redacted as a second layer (see Redactor), which is best effort: treat
 compile-only mode, where no identity or profile is used, the error lines of a failed step are printed too, redacted,
 for whoever is building.
 
+Every tool runs with no standard input and in a session of its own, so none can read from or write to the terminal that
+the script runs on. A session of its own also means that the terminal's interrupt does not reach the tools: on Ctrl-C
+(or a terminate or hang-up signal) the script ends each tool's whole group itself and prints one fixed line,
+"FAILED: interrupted", never a traceback or a path. Xcode writes its own logs under .build/s1/DerivedData-<mode>/Logs,
+with the default permissions and the signing lines the tools say; that folder and its logs are made readable by their
+owner alone, after every build, whether it worked or not. (Nothing else under that folder is changed: the built app keeps
+its permissions.)
+
 The script never opens the app, never copies it to /Applications and never activates anything.
 
 Needs Xcode 27 or later, xcodegen and python3. If Xcode is not the selected developer directory, point DEVELOPER_DIR at
@@ -50,6 +58,7 @@ import hashlib
 import os
 import plistlib
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -299,16 +308,54 @@ class Log:
             handle.write(self.redactor.apply(text))
 
 
-def run(command, log=None, env=None, cwd=None):
-    """Runs a command with an argument list. Its output goes to `log` (redacted) when one is given."""
+def stop(process):
+    """Ends a tool and everything it started. A tool has a session of its own, so the interrupt of the terminal does not
+    reach it or its children; its whole group is ended here, with a second signal for any that did not end. Signals to
+    this script are held back meanwhile, so that a second interrupt cannot leave a tool running."""
+    held = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, held)
     try:
-        result = subprocess.run(command, capture_output=True, env=env, cwd=cwd)
+        for number in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(process.pid, number)
+            except OSError:
+                pass
+            if number == signal.SIGTERM:
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+        process.wait()
+        for pipe in (process.stdout, process.stderr):
+            if pipe:
+                pipe.close()
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
+def run_bytes(command, env=None, cwd=None):
+    """Runs a command with an argument list, with no standard input and in a session of its own, so that it has no
+    terminal to write to or read from. Gives its status and what it wrote to standard output and standard error."""
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   env=env, cwd=cwd, start_new_session=True)
     except OSError:
         raise Failed("{} could not be run".format(os.path.basename(command[0]))) from None
-    output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+    try:
+        stdout, stderr = process.communicate()
+    except BaseException:
+        stop(process)
+        raise
+    return process.returncode, stdout, stderr
+
+
+def run(command, log=None, env=None, cwd=None):
+    """Runs a command as run_bytes does. Its output goes to `log` (redacted) when one is given."""
+    status, stdout, stderr = run_bytes(command, env, cwd)
+    output = (stdout + stderr).decode("utf-8", errors="replace")
     if log:
         log.add(command, output)
-    return result.returncode, output
+    return status, output
 
 
 class Reporter:
@@ -368,9 +415,9 @@ def signature(bundle):
             runtime = True
         if re.match(r"^flags=0x[0-9a-f]*\(.*runtime.*\)", line):
             runtime = True
-    result = subprocess.run(["codesign", "-d", "--entitlements", ":-", bundle], capture_output=True)
+    _, entitlements_text, _ = run_bytes(["codesign", "-d", "--entitlements", ":-", bundle])
     try:
-        entitlements = plistlib.loads(result.stdout) if result.stdout.strip() else {}
+        entitlements = plistlib.loads(entitlements_text) if entitlements_text.strip() else {}
     except (plistlib.InvalidFileException, ValueError):
         entitlements = {}
     return team, runtime, entitlements if isinstance(entitlements, dict) else {}
@@ -465,6 +512,26 @@ def check_product(app, product_name, prefix, stamp, mode, team, answer):
     )
     answer("The extension is sandboxed", filter_entitlements.get(SANDBOX_KEY) is True)
     answer("The host is not sandboxed", host_entitlements.get(SANDBOX_KEY) is not True)
+
+
+def keep_private(derived):
+    """Makes the build's folder, which Xcode writes its own logs under, searchable by its owner alone, and everything in
+    its Logs folder readable by its owner alone, as the script's own log is. Xcode's logs say what the signing tools
+    say (a certificate's name, a team, a profile) and are written with the default permissions. The built app is not
+    touched: only the folder it stands in and the logs."""
+    os.makedirs(derived, mode=0o700, exist_ok=True)
+    os.chmod(derived, 0o700)
+    logs = os.path.join(derived, "Logs")
+    if os.path.islink(logs) or not os.path.isdir(logs):
+        return
+    os.chmod(logs, 0o700)
+    for current, folders, names in os.walk(logs):
+        for name in folders:
+            if not os.path.islink(os.path.join(current, name)):
+                os.chmod(os.path.join(current, name), 0o700)
+        for name in names:
+            if not os.path.islink(os.path.join(current, name)):
+                os.chmod(os.path.join(current, name), 0o600)
 
 
 def pack(app, out_folder, stamp, log):
@@ -578,7 +645,12 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
                 raise Failed("{} has no entitlements file".format(target))
 
     say("==> Build ({}, Release, version {})".format(mode, stamp))
-    status, output = run(["xcodebuild"] + common + ["-derivedDataPath", derived, "build"] + settings, log, env, root)
+    keep_private(derived)
+    try:
+        status, output = run(["xcodebuild"] + common + ["-derivedDataPath", derived, "build"] + settings, log, env,
+                             root)
+    finally:
+        keep_private(derived)
     if status != 0:
         report.problems(output)
         raise Failed("the build failed")
@@ -621,12 +693,21 @@ def main(arguments):
     except OSError:
         print("FAILED: a file could not be read or written", file=sys.stderr)
         return 1
-    except Exception:
-        # Before the log exists. A traceback would name the script's path, which holds a home folder.
+    except KeyboardInterrupt:
+        # The person's interrupt, a closed window or a terminate signal. The tools that were running have been ended.
+        print("FAILED: interrupted", file=sys.stderr)
+        return 1
+    except BaseException:
+        # Anything else, before the log exists or after it. A traceback would name the script's path, which holds a
+        # home folder.
         print("FAILED: the script stopped on an error of its own", file=sys.stderr)
         return 1
     return 0
 
 
 if __name__ == "__main__":
+    # A closed window or a terminate signal ends the script as an interrupt does, so that the tools it started, which
+    # are in sessions of their own, are ended with it.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, signal.default_int_handler)
     sys.exit(main(sys.argv[1:]))
