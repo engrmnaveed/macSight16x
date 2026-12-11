@@ -116,6 +116,23 @@ struct SystemProcessListsTests {
         #expect(lists.table == .unknown(.notCovered))
     }
 
+    /// The lists say "right now": from a pass more than three of the per-process sampler's intervals old, or dated
+    /// after now, every list reads as not reported, as a stopped source's value does.
+    @Test func `lists stand for now for three of the sampler's intervals, and never before their pass`() {
+        let start = Snap.calm.time
+        #expect(SystemProcessLists.maximumAge == 6)
+        #expect(Self.lists.time == start)
+        for age in [0.0, 2, 6] {
+            #expect(Self.lists.shown(at: start.addingTimeInterval(age)) == Self.lists, "\(age)")
+        }
+        for age in [6.001, 30, -0.5] {
+            #expect(Self.lists.shown(at: start.addingTimeInterval(age)) == .notReadYet, "\(age)")
+        }
+        let uncovered = SystemProcessLists(snapshot: Snap.snapshot([], notReadable: 600), cores: .known(12))
+        #expect(uncovered.shown(at: start.addingTimeInterval(7)) == .notReadYet)
+        #expect(SystemProcessLists.notReadYet.shown(at: start) == .notReadYet)
+    }
+
     @Test func `before the first pass every list is not read yet`() {
         let lists = SystemProcessLists.notReadYet
         #expect([lists.cpu, lists.memory, lists.disk, lists.power].allSatisfy { $0 == .unknown(.notReported) })

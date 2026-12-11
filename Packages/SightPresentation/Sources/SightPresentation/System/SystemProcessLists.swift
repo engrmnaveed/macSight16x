@@ -14,7 +14,14 @@ import SightVitals
 /// figure is not known yet, as on a process's first pass, is listed after those whose figure is, never as zero, so a
 /// list is not empty while there are apps; the view puts it last and says it has no reading. The list itself is
 /// unknown (`notCovered`) only when the pass could read no process at all.
+///
+/// The lists say "right now", so they carry when their pass began, and stand for now only while it is no older than
+/// three of the per-process sampler's intervals while a list is shown (`shown(at:)`): after that, as when the sampler
+/// has stopped or the page was out of sight, every list reads as not reported, as a stopped source's value does.
 struct SystemProcessLists: Sendable, Equatable {
+    /// How long a pass stands for now: three of the per-process sampler's intervals while a list is shown.
+    static let maximumAge: TimeInterval = 3 * (SamplingRule.processes.whileWatched / .seconds(1))
+
     /// The CPU panel's top three.
     let cpu: Observed<SystemUserList>
 
@@ -30,37 +37,43 @@ struct SystemProcessLists: Sendable, Equatable {
     /// The table's top five by CPU, with their processes.
     let table: Observed<SystemTopUsers>
 
-    /// Every list before the first pass: not read yet.
-    static let notReadYet = SystemProcessLists(every: .notReported)
+    /// When the pass they come from began, or `nil` before the first.
+    let time: Date?
+
+    /// Every list before the first pass, or from one too old to stand for now: not reported.
+    static let notReadYet = SystemProcessLists(every: .notReported, time: nil)
 
     private init(
         cpu: Observed<SystemUserList>,
         memory: Observed<SystemUserList>,
         disk: Observed<SystemUserList>,
         power: Observed<SystemUserList>,
-        table: Observed<SystemTopUsers>
+        table: Observed<SystemTopUsers>,
+        time: Date?
     ) {
         self.cpu = cpu
         self.memory = memory
         self.disk = disk
         self.power = power
         self.table = table
+        self.time = time
     }
 
-    private init(every reason: UnknownReason) {
+    private init(every reason: UnknownReason, time: Date?) {
         self.init(
             cpu: .unknown(reason),
             memory: .unknown(reason),
             disk: .unknown(reason),
             power: .unknown(reason),
-            table: .unknown(reason)
+            table: .unknown(reason),
+            time: time
         )
     }
 
     /// The lists from one pass, with the core count CPU is divided by.
     init(snapshot: ProcessSnapshot, cores: Observed<Int>) {
         guard snapshot.coverage.read > 0 || !snapshot.processes.isEmpty else {
-            self.init(every: .notCovered)
+            self.init(every: .notCovered, time: snapshot.time)
             return
         }
         let reading = SnapshotReading(snapshot: snapshot, cores: cores)
@@ -69,8 +82,17 @@ struct SystemProcessLists: Sendable, Equatable {
             memory: .known(reading.list(.memory, by: .memory)),
             disk: .known(reading.list(.disk, by: .disk)),
             power: .known(reading.list(.power, by: .energy)),
-            table: .known(reading.table())
+            table: .known(reading.table()),
+            time: snapshot.time
         )
+    }
+
+    /// The lists as an overview at a time shows them: these, while their pass is no older than `maximumAge` and not
+    /// dated after now; otherwise every list not reported.
+    func shown(at now: Date) -> SystemProcessLists {
+        guard let time else { return self }
+        let age = now.timeIntervalSince(time)
+        return age >= 0 && age <= Self.maximumAge ? self : .notReadYet
     }
 }
 
