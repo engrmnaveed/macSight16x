@@ -1,38 +1,57 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check that the watch-only network filter cannot name a verdict that stops a flow.
+"""Check that the watch-only network filter cannot name a verdict that stops a flow, and that nothing is compiled into
+it that this check did not read.
 
 Usage:
-  Scripts/check-watch-only            the self-test, then every Swift file under Scripts/spikes/s1-filter
-  Scripts/check-watch-only FOLDER...  the self-test, then every Swift file under each folder given
+  Scripts/check-watch-only            the self-test, then the folder Scripts/spikes/s1-filter
+  Scripts/check-watch-only FOLDER...  the self-test, then each folder given, each as a spike of that layout
 
-Spike S1's filter is built watch-only: it may allow a flow, or (in part 2 of the spike) ask to see its data, and
-nothing else. Two things make that hold. A guard in the sources stops any build made without the SIGHT_WATCH_ONLY
-condition, and this check keeps the sources from naming anything that could stop a flow, so that CI enforces it
-without building the extension. In every Swift file of a folder, with comments and the text of string literals taken
-out (the code inside an interpolation is kept and checked), the rules are:
+Spike S1's filter is built watch-only: it may allow a flow, and nothing else. Two things make that hold. A guard in the
+sources stops any build made without the SIGHT_WATCH_ONLY condition, and this check keeps the sources from naming
+anything that could stop or hold a flow, so that CI enforces it without building the extension.
 
-  verdict   a name that gives, or builds, a verdict or an action that can stop or hold a flow, as Swift spells it or
-            as Objective-C does: drop, dropVerdict, pause, pauseVerdict, needRules, needRulesVerdict, remediate and
-            every name that starts with it, resumeFlow, updateFlow, update (Swift's name for updateFlow:usingVerdict:
-            forDirection:), URLAppendStringVerdict, NEFilterActionDrop, NEFilterActionRemediate,
-            NEFilterControlVerdict and NEFilterRemediationVerdict
-  dynamic   a way to reach one of those without naming it: a selector or class from a string, perform, key-value
-            coding (the forKey: and forKeyPath: labels, which Dictionary's removeValue(forKey:) shares: write
-            `dictionary[key] = nil`), dlopen and dlsym, a symbol bound by name, unsafeBitCast, unarchiving, and building
-            a Network Extension value from its raw number (NEFilterAction(rawValue: 2), or `.init(rawValue:` anywhere)
-  guard     the folder holds no file with the guard: `#if !SIGHT_WATCH_ONLY` followed by `#error(`
+The check does not try to tell code from comments or text. It reads the raw text of every file the spike's targets
+compile, and a refused name is refused wherever it stands in one, in a comment or a string too (`dropLast` on a string
+is a different name and stays allowed). Rules, by the name each finding carries:
+
+  verdict   a name that gives, builds or asks for a verdict, action or provider that can stop or hold a flow, as Swift
+            or Objective-C spells it: drop, pause, delay, needRules, remediate and every name that starts with it,
+            resumeFlow, update (Swift's name for updateFlow:usingVerdict:forDirection:), the packet provider and its
+            handler, filterPackets, the encrypted-DNS setting, the other Network Extension providers, and every way of
+            asking for a flow's data (its data modes are part 2's, and then only through one helper)
+  dynamic   a way to reach one of those without naming it: a selector, class or key from a string (including
+            NSExpression and key-value coding), perform, the Objective-C runtime (swizzling), loading code (dlopen,
+            Bundle's load, CFBundle's lookups), unarchiving, unsafe casts and loads, and building a value from a raw
+            number: the label `rawValue:` anywhere but in a declaration, an initializer used as a value
+            (`NEFilterAction.init`), a verdict class built with its own initializer, and a type alias (which hides a
+            type's name from every list here)
+  hold      a way to hang or end the filter: exit, abort, fatalError, kill, sleeping, a semaphore or a condition
+  file      a file in a source folder that is not a Swift source or a property list listed here: a target compiles
+            every file of the folders it names, and only the files read here are checked
+  link      a symbolic link anywhere, which could lead the build to files that were not read
+  provider  the spike's own provider file (Filter/FilterDataProvider.swift) is not among the files read
+  guard     no file under Shared/ starts, after its comments, with the guard: `#if !SIGHT_WATCH_ONLY`, `#error(` and
+            `#endif`. The guard is the file's first code, so that nothing in front of it can switch it off; Scripts/check
+            also proves, by compiling Shared/ without the condition, that it stops a build
+  project   the spike's project.yml sets something outside what is allowed: sources only in the spike's own folders,
+            no bridging header, no package, no script, no flag but the watch-only define and -lbsm (the one system
+            library the spike's two audit-token calls need), and nothing else that it does not list
+
+The census skips build folders (.build, DerivedData, .swiftpm and *.xcodeproj) only at the spike's top level. Anywhere
+else such a folder is read like any other, because XcodeGen compiles it.
 
 The rules are on names, so they also refuse our own names that happen to match (a function called `update`): pick
-another name. The whole folder is checked, host and tests included, so that no file can move into the filter's
-target unchecked.
+another name. Tests are read too.
 
-Before anything is scanned, the check runs on Scripts/fixtures/watch-only and fails unless it reports exactly the
-lines marked "// expect: <rule>" there, and, for a folder whose file holds "// expect-folder: guard", the missing
-guard.
+Before anything is scanned, the check tests itself: every fixture folder under Scripts/fixtures/watch-only must give
+exactly the findings it marks ("// expect: rule[, rule]" on a line), every refused name must have a fixture line, and
+a clean spike of the real layout, changed once in each way listed in STRUCTURE_CASES, must give exactly that change's
+finding. A bypass that is added is added there first.
 
-What the check cannot see: a verdict reached through code it does not read (a library, a framework), or through a
-name the lists above do not hold. Review covers those, and the guard covers a build made without the condition.
+What the check cannot see: a verdict reached through code it does not read (a library, a framework), or through a name
+the lists below do not hold. Review covers those, the guard covers a build made without the condition, and the lists
+grow whenever a way round them is found.
 
 Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
 
@@ -41,240 +60,794 @@ Uses only the Python 3 standard library.
 
 import os
 import re
+import shutil
+import stat
 import sys
+import tempfile
 
 DEFAULT_FOLDERS = ["Scripts/spikes/s1-filter"]
 FIXTURES = "Scripts/fixtures/watch-only"
-SKIPPED = {".build", "DerivedData", ".swiftpm"}
+# Skipped, with *.xcodeproj, only directly under the spike's folder.
+BUILD_FOLDERS = {".build", "DerivedData", ".swiftpm"}
+PROVIDER = "Filter/FilterDataProvider.swift"
+PROPERTY_LISTS = {"Filter/Info.plist"}
+# XcodeGen leaves it out of a target and git ignores it; it is never compiled.
+IGNORED_FILES = {".DS_Store"}
 
-VERDICT_NAMES = [
-    "drop",
-    "dropVerdict",
-    "pause",
-    "pauseVerdict",
-    "needRules",
-    "needRulesVerdict",
-    "resumeFlow",
-    "updateFlow",
-    "update",
-    "NEFilterActionDrop",
-    "NEFilterActionRemediate",
-    "NEFilterControlVerdict",
-    "NEFilterRemediationVerdict",
+# Each name is (pattern, an example of what it matches). Every example must stand in a fixture line the check refuses.
+VERDICT = [
+    # What stops or holds a flow, as Swift spells it and as Objective-C does.
+    ("drop", "drop"),
+    ("dropVerdict", "dropVerdict"),
+    ("pause", "pause"),
+    ("pauseVerdict", "pauseVerdict"),
+    ("needRules", "needRules"),
+    ("needRulesVerdict", "needRulesVerdict"),
+    (r"[Rr]emediate\w*", "remediateVerdict"),
+    (r"URLAppendStringVerdict\w*", "URLAppendStringVerdict"),
+    ("resumeFlow", "resumeFlow"),
+    ("updateFlow", "updateFlow"),
+    ("update", "update"),
+    ("NEFilterActionDrop", "NEFilterActionDrop"),
+    ("NEFilterActionRemediate", "NEFilterActionRemediate"),
+    ("NEFilterControlVerdict", "NEFilterControlVerdict"),
+    ("NEFilterRemediationVerdict", "NEFilterRemediationVerdict"),
+    # What holds a packet, and the providers and settings that are not the filter of flows.
+    ("delay", "delay"),
+    ("delayCurrentPacket", "delayCurrentPacket"),
+    (r"NEFilterPacket\w*", "NEFilterPacketProvider"),
+    ("packetHandler", "packetHandler"),
+    ("filterPackets", "filterPackets"),
+    ("disableEncryptedDNSSettings", "disableEncryptedDNSSettings"),
+    (r"NE(?:PacketTunnel|AppProxy|DNSProxy|TransparentProxy|Tunnel)\w*", "NEDNSProxyProvider"),
+    (r"NEDNSSettings\w*", "NEDNSSettingsManager"),
+    (r"NEVPN\w*", "NEVPNManager"),
+    # Asking for a flow's data. The filter asks for none; a data mode in part 2 will come through one helper.
+    (r"filterDataVerdict\w*", "filterDataVerdict"),
+    (r"dataVerdictWith\w*", "dataVerdictWithPassBytes"),
+    ("passBytes", "passBytes"),
+    ("peekBytes", "peekBytes"),
+    ("peekInboundBytes", "peekInboundBytes"),
+    ("peekOutboundBytes", "peekOutboundBytes"),
 ]
-DYNAMIC_NAMES = [
-    "NSSelectorFromString",
-    "NSClassFromString",
-    "Selector",
-    "perform",
-    "forKey",
-    "forKeyPath",
-    "dlopen",
-    "dlsym",
-    "_silgen_name",
-    "unsafeBitCast",
-    "NSKeyedUnarchiver",
-    "unarchivedObject",
-    "objc_msgSend",
-    "class_getMethodImplementation",
-    "method_getImplementation",
+DYNAMIC = [
+    # A new name for a type hides it from every list here; the spike needs no alias.
+    ("typealias", "typealias"),
+    # A selector, class, protocol or key made from a string.
+    ("NSSelectorFromString", "NSSelectorFromString"),
+    ("NSClassFromString", "NSClassFromString"),
+    ("NSProtocolFromString", "NSProtocolFromString"),
+    ("Selector", "Selector"),
+    ("NSExpression", "NSExpression"),
+    ("NSPredicate", "NSPredicate"),
+    ("NSInvocation", "NSInvocation"),
+    ("NSMethodSignature", "NSMethodSignature"),
+    ("perform", "perform"),
+    (r"performSelector\w*", "performSelector"),
+    ("forKey", "forKey"),
+    ("forKeyPath", "forKeyPath"),
+    ("forKeys", "forKeys"),
+    ("forUndefinedKey", "forUndefinedKey"),
+    (r"valueFor\w*", "valueForKeyPath"),
+    ("setValuesForKeys", "setValuesForKeys"),
+    ("dictionaryWithValues", "dictionaryWithValues"),
+    # The Objective-C runtime: finding a class or method by name, swapping or replacing one.
+    ("ObjectiveC", "ObjectiveC"),
+    (r"(?:objc|sel|method|class|imp|object|ivar|protocol|property)_\w+", "method_exchangeImplementations"),
+    # Loading code, or calling a function found by name.
+    (r"dl(?:open|sym|close|addr)\w*", "dlopen"),
+    ("load", "load"),
+    ("loadUnaligned", "loadUnaligned"),
+    ("principalClass", "principalClass"),
+    (r"CFBundleGet(?:Function|Data)Pointers?For\w*", "CFBundleGetFunctionPointerForName"),
+    (r"CFBundleLoadExecutable\w*", "CFBundleLoadExecutable"),
+    ("_silgen_name", "_silgen_name"),
+    ("_cdecl", "_cdecl"),
+    ("_extern", "_extern"),
+    # Unsafe casts and unarchiving a verdict.
+    ("unsafeBitCast", "unsafeBitCast"),
+    ("unsafeDowncast", "unsafeDowncast"),
+    ("NSKeyedUnarchiver", "NSKeyedUnarchiver"),
+    ("NSUnarchiver", "NSUnarchiver"),
+    ("NSKeyedArchiver", "NSKeyedArchiver"),
+    ("NSCoder", "NSCoder"),
+    ("NSCoding", "NSCoding"),
+    ("NSSecureCoding", "NSSecureCoding"),
+    (r"unarchive\w*", "unarchivedObject"),
+    (r"decode(?:TopLevel)?Object\w*", "decodeObject"),
 ]
+HOLD = [
+    ("fatalError", "fatalError"),
+    ("preconditionFailure", "preconditionFailure"),
+    ("exit", "exit"),
+    ("_exit", "_exit"),
+    ("quick_exit", "quick_exit"),
+    ("abort", "abort"),
+    ("kill", "kill"),
+    ("killpg", "killpg"),
+    ("pthread_kill", "pthread_kill"),
+    ("sleep", "sleep"),
+    ("usleep", "usleep"),
+    ("nanosleep", "nanosleep"),
+    ("sigsuspend", "sigsuspend"),
+    ("DispatchSemaphore", "DispatchSemaphore"),
+    ("DispatchGroup", "DispatchGroup"),
+    (r"(?:dispatch_)?(?:semaphore|group)_\w+", "dispatch_semaphore_wait"),
+    ("NSCondition", "NSCondition"),
+    ("NSConditionLock", "NSConditionLock"),
+    (r"pthread_(?:cond|join)\w*", "pthread_cond_wait"),
+]
+NAMES = {"verdict": VERDICT, "dynamic": DYNAMIC, "hold": HOLD}
 
-RULES = [
-    (
-        "verdict",
-        re.compile(
-            r"(?<![\w$])(?:" + "|".join(VERDICT_NAMES) + r"|[Rr]emediate\w*|URLAppendStringVerdict\w*)(?!\w)"
-        ),
-    ),
-    (
-        "dynamic",
-        re.compile(
-            r"(?<![\w$])(?:" + "|".join(DYNAMIC_NAMES) + r")(?!\w)|#selector\b"
-            r"|(?<![\w$])NE\w*\s*\(\s*rawValue\s*:|\.init\s*\(\s*rawValue\s*:"
-        ),
-    ),
+
+def name_pattern(patterns):
+    """A name stands alone: nothing that continues an identifier before or after it."""
+    return re.compile(r"(?<![\w$])(?:" + "|".join(pattern for pattern, _ in patterns) + r")(?!\w)")
+
+
+PATTERNS = [(rule, name_pattern(names)) for rule, names in NAMES.items()]
+# Spellings that are not names. Each is also in SHAPES below, with an example, for the fixtures to hold.
+SHAPES = [
+    # A selector literal, a key path to a method, and the packet provider's key in a property list.
+    ("dynamic", re.compile(r"#selector\b"), "#selector(x)"),
+    ("verdict", re.compile(r"filter-packet"), "com.apple.networkextension.filter-packet"),
+    # An initializer of a Network Extension type used as a value, however it is reached.
+    ("dynamic", re.compile(r"(?<![\w$])NE\w*\s*\.\s*init\b"), "NEFilterAction.init"),
+    ("dynamic", re.compile(r"(?<![\w$])NEFilter\w*Verdict\s*\("), "NEFilterNewFlowVerdict()"),
+    ("dynamic", re.compile(r"\.init\b(?!\s*\()"), "Generic.init"),
 ]
+RAW_VALUE = re.compile(r"rawValue\s*:")
+# `init(rawValue:`, `init?(rawValue:`, `let rawValue:` and `var rawValue:` declare it. `SecCSFlags(rawValue:` is the one
+# call that is allowed: the option set that Security takes its flags from, not a Network Extension value. Anything else
+# with the label uses a raw value, and is refused.
+DECLARATION = re.compile(r"(?<![\w.$])(?:init\??\s*\(\s*|(?:let|var)\s+|SecCSFlags\s*\(\s*)$")
+
 MESSAGES = {
-    "verdict": "names a verdict or action that can stop or hold a flow; the filter may only allow",
-    "dynamic": "reaches code by a name made at run time, or builds a value from its raw number; the filter may not",
-    "guard": "holds no watch-only guard (#if !SIGHT_WATCH_ONLY, then #error) in any Swift file",
+    "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data; the filter "
+    "may only allow",
+    "dynamic": "reaches code by a name made at run time, swaps or loads code, or builds a value from its raw number; "
+    "the filter may not",
+    "hold": "can hang or end the filter (exit, a crash on purpose, sleeping, a semaphore); the filter may not",
+    "file": "is in a source folder and is not a Swift source or a property list the check lists; a target compiles "
+    "every file in the folders it names, and only files the check reads are checked",
+    "link": "is a symbolic link, which could lead the build to files the check did not read",
+    "provider": "the filter's own provider file was not among the files read",
+    "guard": "no file under Shared/ starts with the watch-only guard (#if !SIGHT_WATCH_ONLY, then #error, then #endif)",
+    "project": "project.yml sets something the spike's project may not",
 }
-GUARD = re.compile(r"^[ \t]*#if[ \t]+!SIGHT_WATCH_ONLY[ \t]*\n(?:[ \t]*\n)*[ \t]*#error\(", re.MULTILINE)
-MARK = re.compile(r"//\s*expect:\s*([a-z-]+)")
-FOLDER_MARK = "// expect-folder: guard"
+MARK = re.compile(r"//\s*expect:\s*([a-z]+(?:\s*,\s*[a-z]+)*)")
 
 
-def blank(chars, start, end):
-    """Replaces characters with spaces, keeping line breaks so that line numbers stay right."""
-    for index in range(start, end):
-        if chars[index] != "\n":
-            chars[index] = " "
+# MARK: What is in a file
+
+def scan_text(text):
+    """(line, rule, what) for every refused name in the raw text of a file, once per line and rule."""
+    found = {}
+
+    def add(position, rule, what):
+        found.setdefault((text.count("\n", 0, position) + 1, rule), what)
+
+    for rule, pattern in PATTERNS:
+        for match in pattern.finditer(text):
+            add(match.start(), rule, match.group(0))
+    for rule, pattern, _ in SHAPES:
+        for match in pattern.finditer(text):
+            add(match.start(), rule, match.group(0).strip())
+    for match in RAW_VALUE.finditer(text):
+        if not DECLARATION.search(text[max(0, match.start() - 40):match.start()]):
+            add(match.start(), "dynamic", "rawValue:")
+    return [(line, rule, what) for (line, rule), what in sorted(found.items())]
 
 
-def clean(text):
-    """The text with comments and the text of string literals replaced by spaces, and code inside interpolations kept.
-
-    A small Swift lexer: line and nested block comments; string literals of one or three quotes, raw strings with any
-    number of #, escapes, and \\( ... ) interpolation (\\#( ... ) in a raw string), which may itself hold strings; and
-    regular expression literals written #/ ... /#.
-    """
-    chars = list(text)
-    length = len(chars)
+def has_guard(text):
+    """Whether the first code of a file, after blank lines and line comments, is the watch-only guard."""
+    lines = text.split("\n")
     index = 0
-    # Each entry is ("string", hashes, triple) or ("interpolation", depth).
-    stack = []
-
-    def code_at(position):
-        return not stack or stack[-1][0] == "interpolation"
-
-    while index < length:
-        char = chars[index]
-        if code_at(index):
-            if text.startswith("//", index):
-                end = text.find("\n", index)
-                end = length if end < 0 else end
-                blank(chars, index, end)
-                index = end
-                continue
-            if text.startswith("/*", index):
-                depth = 0
-                cursor = index
-                while cursor < length:
-                    if text.startswith("/*", cursor):
-                        depth += 1
-                        cursor += 2
-                    elif text.startswith("*/", cursor):
-                        depth -= 1
-                        cursor += 2
-                        if depth == 0:
-                            break
-                    else:
-                        cursor += 1
-                blank(chars, index, cursor)
-                index = cursor
-                continue
-            hashes = 0
-            while index + hashes < length and text[index + hashes] == "#":
-                hashes += 1
-            after = index + hashes
-            if hashes and text.startswith("/", after):
-                end = text.find("/" + "#" * hashes, after + 1)
-                end = length if end < 0 else end + 1 + hashes
-                blank(chars, index, end)
-                index = end
-                continue
-            if text.startswith('"', after):
-                triple = text.startswith('"""', after)
-                opening = after + (3 if triple else 1)
-                blank(chars, index, opening)
-                stack.append(("string", hashes, triple))
-                index = opening
-                continue
-            if stack and char == "(":
-                stack[-1] = ("interpolation", stack[-1][1] + 1)
-            elif stack and char == ")":
-                if stack[-1][1] == 0:
-                    chars[index] = " "
-                    stack.pop()
-                else:
-                    stack[-1] = ("interpolation", stack[-1][1] - 1)
-            index += 1
-            continue
-        _, hashes, triple = stack[-1]
-        escape = "\\" + "#" * hashes
-        if text.startswith(escape + "(", index):
-            blank(chars, index, index + len(escape) + 1)
-            stack.append(("interpolation", 0))
-            index += len(escape) + 1
-            continue
-        if text.startswith(escape, index):
-            blank(chars, index, min(length, index + len(escape) + 1))
-            index += len(escape) + 1
-            continue
-        closing = ('"""' if triple else '"') + "#" * hashes
-        if text.startswith(closing, index):
-            blank(chars, index, index + len(closing))
-            stack.pop()
-            index += len(closing)
-            continue
-        blank(chars, index, index + 1)
+    while index < len(lines) and (not lines[index].strip() or lines[index].lstrip().startswith("//")):
         index += 1
-    return "".join(chars)
+    code = [line.strip() for line in lines[index:index + 3]]
+    return (
+        len(code) == 3
+        and code[0] == "#if !SIGHT_WATCH_ONLY"
+        and re.fullmatch(r'#error\("[^"\n]*"\)', code[1]) is not None
+        and code[2] == "#endif"
+    )
 
 
-def findings_in(text):
-    """(line, rule) for every refused name in a file's code."""
-    cleaned = clean(text)
-    found = []
-    for rule, pattern in RULES:
-        for match in pattern.finditer(cleaned):
-            found.append((cleaned.count("\n", 0, match.start()) + 1, rule))
-    return sorted(set(found))
+# MARK: The spike's project.yml
+
+class SpecError(Exception):
+    """The spec is not in the plain block form the check can read."""
+
+    def __init__(self, line, why):
+        super().__init__(why)
+        self.line = line
 
 
-def swift_files(folder):
-    for current, folders, names in os.walk(folder):
-        folders[:] = sorted(name for name in folders if name not in SKIPPED and not name.endswith(".xcodeproj"))
-        for name in sorted(names):
-            if name.endswith(".swift"):
-                yield os.path.join(current, name)
+def read_scalar(text, line):
+    """A plain or quoted scalar, without its quotes and its trailing comment."""
+    if text[0] in "\"'":
+        end = text.find(text[0], 1)
+        if end < 0 or "\\" in text[:end] or (text[0] == "'" and "'" in text[1:end]):
+            raise SpecError(line, "a quoted value this check does not read")
+        rest = text[end + 1:].strip()
+        if rest and not rest.startswith("#"):
+            raise SpecError(line, "text after a quoted value")
+        return text[1:end]
+    if text[0] in "{[&*!|>@`%?" or text.startswith("<<"):
+        raise SpecError(line, "flow style, an anchor, a tag or a block scalar, which this check does not read")
+    value = re.split(r"\s+#", text, maxsplit=1)[0].strip()
+    if ": " in value or value.endswith(":"):
+        raise SpecError(line, "a value that holds a colon")
+    return value
 
 
-def check_folder(folder):
-    """Every finding in a folder: (path, line, rule); line 0 for the folder's guard."""
-    found = []
-    guarded = False
-    for path in swift_files(folder):
-        with open(path, "r", encoding="utf-8") as handle:
-            text = handle.read()
-        if GUARD.search(clean(text)):
-            guarded = True
-        found.extend((path, line, rule) for line, rule in findings_in(text))
-    if not guarded:
-        found.append((folder, 0, "guard"))
+def parse_spec(text):
+    """The plain block YAML of the spike's spec as [(path, value, line)], one per scalar.
+
+    A path is the keys down to the scalar, a list item written as `[]`. Mappings and lists are block style only, and
+    quoted or plain scalars; anything else is a SpecError, so that what this check cannot read it refuses.
+    """
+    entries = []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if "\t" in raw:
+            raise SpecError(number, "a tab")
+        stripped = raw.strip()
+        if stripped and not stripped.startswith("#"):
+            entries.append([len(raw) - len(raw.lstrip(" ")), number, stripped])
+    leaves = []
+
+    def block(index, indent, path):
+        if index >= len(entries) or entries[index][0] != indent:
+            raise SpecError(entries[min(index, len(entries) - 1)][1], "unexpected indentation")
+        if entries[index][2] == "-" or entries[index][2].startswith("- "):
+            return sequence(index, indent, path)
+        return mapping(index, indent, path)
+
+    def sequence(index, indent, path):
+        while index < len(entries) and entries[index][0] == indent and (
+            entries[index][2] == "-" or entries[index][2].startswith("- ")
+        ):
+            _, number, content = entries[index]
+            rest = content[1:].lstrip()
+            if not rest:
+                index += 1
+                if index >= len(entries) or entries[index][0] <= indent:
+                    raise SpecError(number, "an empty list item")
+                index = block(index, entries[index][0], path + ["[]"])
+            elif re.match(r"[A-Za-z_][\w.\-\[\]=*]*:(\s|$)", rest):
+                # `- key: value` opens a mapping whose keys line up with `key`.
+                entries[index] = [indent + len(content) - len(rest), number, rest]
+                index = mapping(index, entries[index][0], path + ["[]"])
+            else:
+                leaves.append((path + ["[]"], read_scalar(rest, number), number))
+                index += 1
+        return index
+
+    def mapping(index, indent, path):
+        while index < len(entries) and entries[index][0] == indent and not entries[index][2].startswith("- "):
+            _, number, content = entries[index]
+            match = re.match(r"([A-Za-z_][\w.\-\[\]=*]*):(?:\s+(.*))?$", content)
+            if not match:
+                raise SpecError(number, "a line that is not `key: value`")
+            key, value = match.group(1), match.group(2)
+            index += 1
+            if value and not value.startswith("#"):
+                leaves.append((path + [key], read_scalar(value, number), number))
+            elif index < len(entries) and (
+                entries[index][0] > indent or (entries[index][0] == indent and entries[index][2].startswith("- "))
+            ):
+                index = block(index, entries[index][0], path + [key])
+            else:
+                leaves.append((path + [key], None, number))
+        return index
+
+    if entries:
+        end = block(0, entries[0][0], [])
+        if end != len(entries):
+            raise SpecError(entries[end][1], "unexpected indentation")
+    return [("/".join(path), value, number) for path, value, number in leaves]
+
+
+# The values each setting may take, in the spec's `settings: base:` of the project and of each target. A setting
+# that is not here is refused, so a flag, a header, a search path or a definition cannot be added unseen.
+SETTINGS = {
+    "SIGHT_PRODUCT_NAME": r"\$\{SIGHT_PRODUCT_NAME\}",
+    "SIGHT_BUNDLE_ID_PREFIX": r"\$\{SIGHT_BUNDLE_ID_PREFIX\}",
+    "MARKETING_VERSION": r"0\.1",
+    "ARCHS": r"arm64",
+    "MACOSX_DEPLOYMENT_TARGET": r"26\.0",
+    "SWIFT_VERSION": r"6\.0",
+    "SWIFT_STRICT_CONCURRENCY": r"complete",
+    "SWIFT_TREAT_WARNINGS_AS_ERRORS": r"true",
+    "GCC_TREAT_WARNINGS_AS_ERRORS": r"true",
+    "ENABLE_USER_SCRIPT_SANDBOXING": r"true",
+    "ENABLE_HARDENED_RUNTIME": r"true",
+    # The one linker flag: libbsm holds audit_token_to_pid and audit_token_to_pidversion.
+    "OTHER_LDFLAGS": r"\$\(inherited\) -lbsm",
+    # The one compiler flag: the watch-only condition, which Shared/WatchVerdict.swift requires.
+    "SIGHT_WATCH_ONLY": r"1",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS": r"\$\(inherited\) SIGHT_WATCH_ONLY",
+    "PRODUCT_NAME": r"\$\((?:SIGHT_PRODUCT_NAME|PRODUCT_BUNDLE_IDENTIFIER)\)",
+    "PRODUCT_MODULE_NAME": r"S1Host|S1Filter",
+    "PRODUCT_BUNDLE_IDENTIFIER": r"\$\(SIGHT_BUNDLE_ID_PREFIX\)(?:\.filter)?",
+    "GENERATE_INFOPLIST_FILE": r"true",
+    "INFOPLIST_FILE": r"Filter/Info\.plist",
+    "INFOPLIST_KEY_CFBundleDisplayName": r"\$\(SIGHT_PRODUCT_NAME\)(?: \(S1 spike\))?",
+    "INFOPLIST_KEY_LSApplicationCategoryType": r"public\.app-category\.utilities",
+    "ENABLE_APP_SANDBOX": r"true|false",
+    "SKIP_INSTALL": r"true",
+    "SIGHT_ENTITLEMENTS_YES": r"\$\(SRCROOT\)/\.\./\.\./\.\./Config/Entitlements/(?:Sight|NetworkFilter)\.entitlements",
+    "CODE_SIGN_ENTITLEMENTS": r"\$\(SIGHT_ENTITLEMENTS_\$\(SIGHT_SIGN\)\)",
+    "SIGHT_PROFILE_YES": r"\$\(SIGHT_(?:APP|FILTER)_PROFILE\)",
+    "PROVISIONING_PROFILE_SPECIFIER": r"\$\(SIGHT_PROFILE_\$\(SIGHT_SIGN\)\)",
+}
+SPEC_RULES = [
+    ("name", "S1Filter"),
+    ("options/deploymentTarget/macOS", r"26\.0"),
+    ("options/developmentLanguage", "en"),
+    ("options/createIntermediateGroups", "true"),
+    ("options/indentWidth", "4"),
+    ("options/tabWidth", "4"),
+    ("options/usesTabs", "false"),
+    ("options/xcodeVersion", r"27\.2"),
+    ("configFiles/(?:Debug|Release)", r"\.\./\.\./\.\./Config/Signing\.xcconfig"),
+    ("(?:targets/S1(?:Host|Filter)/)?settings/base/(" + "|".join(SETTINGS) + ")", None),
+    ("targets/S1Host/type", "application"),
+    ("targets/S1Filter/type", "system-extension"),
+    ("targets/S1(?:Host|Filter)/platform", "macOS"),
+    ("targets/S1Host/sources/\\[\\]/path", "Host|Shared"),
+    ("targets/S1Filter/sources/\\[\\]/path", "Filter|Shared"),
+    ("targets/S1Filter/sources/\\[\\]/excludes/\\[\\]", r"Info\.plist"),
+    ("targets/S1Host/dependencies/\\[\\]/target", "S1Filter"),
+    ("targets/S1Host/dependencies/\\[\\]/embed", "true"),
+    ("targets/S1Host/dependencies/\\[\\]/codeSign", "true"),
+    ("schemes/S1Host/build/targets/S1(?:Host|Filter)", "all"),
+    ("schemes/S1Host/(?:run|archive)/config", "Release"),
+]
+
+
+def project_findings(text):
+    """(line, what) for everything in a project.yml that the spike's project may not set."""
+    try:
+        leaves = parse_spec(text)
+    except SpecError as error:
+        return [(error.line, "cannot be read as plain block YAML: " + str(error))]
+    problems = []
+    for path, value, number in leaves:
+        allowed = False
+        for pattern, values in SPEC_RULES:
+            match = re.fullmatch(pattern, path)
+            if not match:
+                continue
+            if values is None:
+                values = SETTINGS[match.group(match.lastindex)]
+            if value is not None and re.fullmatch(values, value):
+                allowed = True
+                break
+        if not allowed:
+            problems.append((number, "sets {} to something outside what is allowed".format(path)))
+    return problems
+
+
+# MARK: A spike folder
+
+def census(folder):
+    """Every file the targets could compile: ({relative path: text}, [(relative path, rule)]).
+
+    A target compiles whole folders, so everything in a source folder is either read here or refused: a Swift source
+    (exactly `.swift`), or a property list this check lists. Build folders are skipped only at the top level.
+    """
+    texts = {}
+    refused = []
+
+    def walk(directory, relative, depth):
+        for entry in sorted(os.scandir(directory), key=lambda item: item.name):
+            path = os.path.join(relative, entry.name) if relative else entry.name
+            if entry.is_symlink():
+                refused.append((path, "link"))
+            elif entry.is_dir(follow_symlinks=False):
+                if depth == 0 and (entry.name in BUILD_FOLDERS or entry.name.endswith(".xcodeproj")):
+                    continue
+                walk(entry.path, path, depth + 1)
+            elif depth == 0 and not entry.name.endswith(".swift"):
+                continue
+            elif entry.name in IGNORED_FILES:
+                continue
+            elif not (entry.is_file(follow_symlinks=False) and stat.S_ISREG(entry.stat(follow_symlinks=False).st_mode)):
+                refused.append((path, "file"))
+            elif entry.name.endswith(".swift") or path in PROPERTY_LISTS:
+                try:
+                    with open(entry.path, "r", encoding="utf-8", errors="replace") as handle:
+                        texts[path] = handle.read()
+                except OSError:
+                    refused.append((path, "file"))
+            else:
+                refused.append((path, "file"))
+
+    walk(folder, "", 0)
+    return texts, refused
+
+
+def check_folder(folder, layout=True):
+    """Every finding in a spike folder: (path, line, rule, what); line 0 for a whole file or folder.
+
+    `layout` also asks for what the real spike has: the provider file, the guard and the project.yml.
+    """
+    texts, refused = census(folder)
+    found = [(os.path.join(folder, path), 0, rule, "") for path, rule in refused]
+    for path, text in sorted(texts.items()):
+        found.extend((os.path.join(folder, path), line, rule, what) for line, rule, what in scan_text(text))
+    if layout:
+        if "NEFilterDataProvider" not in texts.get(PROVIDER, ""):
+            found.append((os.path.join(folder, PROVIDER), 0, "provider", ""))
+        if not any(path.startswith("Shared/") and has_guard(text) for path, text in texts.items()):
+            found.append((folder, 0, "guard", ""))
+        spec = os.path.join(folder, "project.yml")
+        try:
+            with open(spec, "r", encoding="utf-8", errors="replace") as handle:
+                spec_text = handle.read()
+        except OSError:
+            found.append((spec, 0, "project", "there is no project.yml to check"))
+        else:
+            found.extend((spec, line, "project", what) for line, what in project_findings(spec_text))
     return found
 
 
+# MARK: The self-test
+
 def expected_in(folder):
     """What the fixtures in a folder mark as expected: (path, line, rule)."""
-    expected = []
-    for path in swift_files(folder):
-        with open(path, "r", encoding="utf-8") as handle:
-            lines = handle.read().splitlines()
-        for number, line in enumerate(lines, start=1):
-            if FOLDER_MARK in line:
-                expected.append((folder, 0, "guard"))
+    expected = set()
+    for current, folders, names in os.walk(folder):
+        folders[:] = sorted(folders)
+        for name in sorted(names):
+            if not name.endswith(".swift"):
                 continue
-            match = MARK.search(line)
-            if match:
-                expected.append((path, number, match.group(1)))
+            path = os.path.join(current, name)
+            with open(path, "r", encoding="utf-8") as handle:
+                for number, line in enumerate(handle.read().splitlines(), start=1):
+                    match = MARK.search(line)
+                    if match:
+                        for rule in re.split(r"\s*,\s*", match.group(1)):
+                            expected.add((path, number, rule))
     return expected
 
 
+def write(root, relative, text=""):
+    path = os.path.join(root, relative)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def change(root, relative, old, new):
+    path = os.path.join(root, relative)
+    with open(path, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    if text.count(old) != 1:
+        raise ValueError("{} holds {!r} {} times, not once".format(relative, old, text.count(old)))
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text.replace(old, new))
+
+
+def link(root, relative, target):
+    path = os.path.join(root, relative)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.symlink(target, path)
+
+
+def fifo(root, relative):
+    path = os.path.join(root, relative)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.mkfifo(path)
+
+
+REFUSED_LINE = "func hidden() -> NEFilterNewFlowVerdict { .drop() }\n"
+GUARD = '#if !SIGHT_WATCH_ONLY\n    #error("made up")\n#endif\n'
+GUARD_FILE = "Shared/WatchVerdict.swift"
+PLIST = "Filter/Info.plist"
+SPEC_FILE = "project.yml"
+FILTER_SETTINGS = "        SKIP_INSTALL: true\n"
+FILTER_SOURCES = "      - path: Filter\n"
+FILTER_TYPE = "    type: system-extension\n"
+DEPENDENCY = "        codeSign: true\n"
+HOST_SOURCES = "      - path: Host\n"
+ONLY_PROJECT = [(SPEC_FILE, "project")]
+
+
+def spec_change(old, new):
+    """Changes the clean project.yml once, `old` standing exactly once in it."""
+    return lambda root: change(root, SPEC_FILE, old, new)
+
+
+def spec_add(anchor, *added):
+    """Adds lines to the clean project.yml after `anchor`, which stands exactly once in it."""
+    return spec_change(anchor, anchor + "".join(line + "\n" for line in added))
+
+
+def setting(line):
+    """Adds a setting to the filter's target."""
+    return spec_add(FILTER_SETTINGS, "        " + line)
+
+
+def all_of(*steps):
+    """Several changes, one after the other."""
+    return lambda root: [step(root) for step in steps]
+
+
+def append(root, relative, text):
+    with open(os.path.join(root, relative), "a", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def moved(root, old, new):
+    shutil.move(os.path.join(root, old), os.path.join(root, new))
+
+
+def removed(root, relative):
+    os.remove(os.path.join(root, relative))
+
+
+# Each case changes a copy of the clean spike once, and gives the findings that must result: (path, rule) pairs, a
+# path relative to the spike or "." for the folder itself. A case that must give none is a control: it shows that
+# what the check skips on purpose is skipped.
+STRUCTURE_CASES = [
+    ("control: the clean spike as it is", lambda r: None, []),
+    # Files that a target would compile and the check would not read.
+    ("an Objective-C file", lambda r: write(r, "Filter/Evil.m", "@implementation X\n+ (void)load {}\n@end\n"),
+     [("Filter/Evil.m", "file")]),
+    ("a C file", lambda r: write(r, "Filter/Evil.c", "void f(void) {}\n"), [("Filter/Evil.c", "file")]),
+    ("a header", lambda r: write(r, "Filter/Bridge.h", "static inline int g(void) { return 1; }\n"),
+     [("Filter/Bridge.h", "file")]),
+    ("a Swift file with an upper-case extension", lambda r: write(r, "Filter/Upper.SWIFT", "let d = 4\n"),
+     [("Filter/Upper.SWIFT", "file")]),
+    ("a file with no extension", lambda r: write(r, "Filter/Runner", "#!/bin/sh\n"), [("Filter/Runner", "file")]),
+    ("a packet provider in the property list",
+     lambda r: change(r, PLIST, "filter-data</key>", "filter-packet</key>"), [(PLIST, "verdict")]),
+    ("a refused name in the property list",
+     lambda r: change(r, PLIST, "FilterDataProvider</string>", "dropVerdict</string>"), [(PLIST, "verdict")]),
+    ("a second property list", lambda r: write(r, "Filter/Other.plist", "<plist/>\n"),
+     [("Filter/Other.plist", "file")]),
+    ("the host's own property list", lambda r: write(r, "Host/Info.plist", "<plist/>\n"),
+     [("Host/Info.plist", "file")]),
+    ("a file among the shared sources", lambda r: write(r, "Shared/Notes.txt", "x\n"), [("Shared/Notes.txt", "file")]),
+    ("a file named like Swift that is a pipe", lambda r: fifo(r, "Filter/Pipe.swift"), [("Filter/Pipe.swift", "file")]),
+    # Folders that the first version skipped wherever they stood, and that XcodeGen compiles.
+    ("a DerivedData folder inside the filter's sources",
+     lambda r: write(r, "Filter/DerivedData/Hidden.swift", REFUSED_LINE),
+     [("Filter/DerivedData/Hidden.swift", "verdict")]),
+    ("a .build folder inside the filter's sources",
+     lambda r: write(r, "Filter/.build/Hidden.swift", REFUSED_LINE), [("Filter/.build/Hidden.swift", "verdict")]),
+    ("a .swiftpm folder inside the host's sources",
+     lambda r: write(r, "Host/.swiftpm/Hidden.swift", REFUSED_LINE), [("Host/.swiftpm/Hidden.swift", "verdict")]),
+    ("an .xcodeproj folder inside the filter's sources",
+     lambda r: write(r, "Filter/Sub.xcodeproj/Inside.swift", REFUSED_LINE),
+     [("Filter/Sub.xcodeproj/Inside.swift", "verdict")]),
+    ("a folder called Filter among the shared sources",
+     lambda r: write(r, "Shared/Filter/Hidden.swift", REFUSED_LINE), [("Shared/Filter/Hidden.swift", "verdict")]),
+    # Controls: what a build writes at the top level is skipped on purpose, and a README is not a source.
+    ("control: a .build folder at the top level", lambda r: write(r, ".build/Built.swift", REFUSED_LINE), []),
+    ("control: a DerivedData folder at the top level",
+     lambda r: write(r, "DerivedData/Built.swift", REFUSED_LINE), []),
+    ("control: the generated project at the top level",
+     lambda r: write(r, "S1Filter.xcodeproj/Built.swift", REFUSED_LINE), []),
+    ("control: a .DS_Store file in a source folder", lambda r: write(r, "Filter/.DS_Store", "x"), []),
+    ("control: a README at the top level", lambda r: write(r, "README.md", "drop pause update\n"), []),
+    # Links.
+    ("a symbolic link to a folder of sources",
+     all_of(lambda r: write(r, "../Elsewhere/Linked.swift", REFUSED_LINE),
+            lambda r: link(r, "Filter/linked", "../../Elsewhere")), [("Filter/linked", "link")]),
+    ("a symbolic link to a Swift file",
+     all_of(lambda r: write(r, "../Elsewhere/Linked.swift", REFUSED_LINE),
+            lambda r: link(r, "Filter/Linked.swift", "../../Elsewhere/Linked.swift")),
+     [("Filter/Linked.swift", "link")]),
+    ("a symbolic link in place of a source folder",
+     all_of(lambda r: moved(r, "Host", "../Elsewhere"), lambda r: link(r, "Host", "../Elsewhere")),
+     [("Host", "link")]),
+    ("a symbolic link named .build at the top level", lambda r: link(r, ".build", "../Elsewhere"),
+     [(".build", "link")]),
+    ("a symbolic link at the top level", lambda r: link(r, "Linked.swift", "Filter/FilterDataProvider.swift"),
+     [("Linked.swift", "link")]),
+    # What must be read.
+    ("no provider file", lambda r: removed(r, PROVIDER), [(PROVIDER, "provider")]),
+    ("a provider file that has no provider", lambda r: write(r, PROVIDER, "let nothing = 1\n"),
+     [(PROVIDER, "provider")]),
+    ("the provider in a differently named file", lambda r: moved(r, PROVIDER, "Filter/Provider.swift"),
+     [(PROVIDER, "provider")]),
+    # The guard.
+    ("no guard", lambda r: removed(r, GUARD_FILE), [(".", "guard")]),
+    ("a guard of another condition",
+     lambda r: write(r, GUARD_FILE, GUARD.replace("!SIGHT_WATCH_ONLY", "!SIGHT_ELSEWHERE")), [(".", "guard")]),
+    ("a guard for the condition set", lambda r: write(r, GUARD_FILE, GUARD.replace("!SIGHT", "SIGHT")),
+     [(".", "guard")]),
+    ("a guard in a line comment",
+     lambda r: write(r, GUARD_FILE, "".join("// " + line for line in GUARD.splitlines(True))), [(".", "guard")]),
+    ("a guard in a block comment", lambda r: write(r, GUARD_FILE, "/*\n" + GUARD + "*/\n"), [(".", "guard")]),
+    ("a guard in a string", lambda r: write(r, GUARD_FILE, 'let text = """\n' + GUARD + '"""\n'), [(".", "guard")]),
+    ("a guard switched off by an outer condition",
+     lambda r: write(r, GUARD_FILE, "#if false\n" + GUARD + "#endif\n"), [(".", "guard")]),
+    ("a guard after other code", lambda r: write(r, GUARD_FILE, "let first = 1\n" + GUARD), [(".", "guard")]),
+    ("a guard that never ends", lambda r: write(r, GUARD_FILE, GUARD.replace("#endif\n", "let nothing = 1\n")),
+     [(".", "guard")]),
+    ("a guard with no error", lambda r: write(r, GUARD_FILE, "#if !SIGHT_WATCH_ONLY\n#endif\n"), [(".", "guard")]),
+    ("a guard that only warns", lambda r: write(r, GUARD_FILE, GUARD.replace("#error", "#warning")),
+     [(".", "guard")]),
+    ("a guard only in the host's sources",
+     all_of(lambda r: write(r, "Host/Guard.swift", GUARD), lambda r: write(r, GUARD_FILE, "let nothing = 1\n")),
+     [(".", "guard")]),
+    # The project.yml.
+    ("no project.yml", lambda r: removed(r, SPEC_FILE), ONLY_PROJECT),
+    ("a bridging header", setting("SWIFT_OBJC_BRIDGING_HEADER: Filter/Bridge.h"), ONLY_PROJECT),
+    ("sources from outside the spike", spec_change(FILTER_SOURCES, "      - path: ../../Elsewhere\n"), ONLY_PROJECT),
+    ("sources at an absolute path", spec_change(FILTER_SOURCES, "      - path: /private/Elsewhere\n"), ONLY_PROJECT),
+    ("sources named by a file", spec_change(FILTER_SOURCES, "      - path: Filter/FilterDataProvider.swift\n"),
+     ONLY_PROJECT),
+    ("sources written as a plain string", spec_change(FILTER_SOURCES, "      - Filter\n"), ONLY_PROJECT),
+    ("the host's sources hold the filter's folder", spec_change(HOST_SOURCES, FILTER_SOURCES), ONLY_PROJECT),
+    ("an include list on a source", spec_add(FILTER_SOURCES, "        includes:", "          - Evil.m"), ONLY_PROJECT),
+    ("a package", spec_change("\ntargets:\n", "\npackages:\n  Evil:\n    url: https://example.invalid/evil.git\n"
+                              "    from: 1.0.0\ntargets:\n"), ONLY_PROJECT),
+    ("a package dependency", spec_add(DEPENDENCY, "      - package: Evil"), ONLY_PROJECT),
+    ("a framework dependency", spec_add(DEPENDENCY, "      - framework: Evil.framework"), ONLY_PROJECT),
+    ("another linker flag", spec_change('"$(inherited) -lbsm"', '"$(inherited) -lbsm -framework Evil"'),
+     ONLY_PROJECT),
+    ("a linker flag in place of the library",
+     spec_change('"$(inherited) -lbsm"', '"-Wl,-sectcreate,__TEXT,__x,x"'), ONLY_PROJECT),
+    ("a Swift flag", setting("OTHER_SWIFT_FLAGS: -Xfrontend -x"), ONLY_PROJECT),
+    ("a C flag", setting("OTHER_CFLAGS: -DX"), ONLY_PROJECT),
+    ("a preprocessor definition", setting("GCC_PREPROCESSOR_DEFINITIONS: X=1"), ONLY_PROJECT),
+    ("another compilation condition",
+     spec_change('"$(inherited) SIGHT_WATCH_ONLY"', '"$(inherited) SIGHT_WATCH_ONLY ELSEWHERE"'), ONLY_PROJECT),
+    ("a header search path", setting("HEADER_SEARCH_PATHS: ../Elsewhere"), ONLY_PROJECT),
+    ("a module search path", setting("SWIFT_INCLUDE_PATHS: ../Elsewhere"), ONLY_PROJECT),
+    ("a setting for one configuration", setting("OTHER_LDFLAGS[config=Release]: $(inherited) -lbsm"), ONLY_PROJECT),
+    ("a setting with nothing under it", setting("OTHER_SWIFT_FLAGS:"), ONLY_PROJECT),
+    ("text after a quoted value", spec_change("    ARCHS: arm64\n", '    ARCHS: "arm64" -x\n'), ONLY_PROJECT),
+    ("a line out of step at the end", lambda r: append(r, SPEC_FILE, "   stray: 1\n"), ONLY_PROJECT),
+    ("an exclude of something else", spec_change("          - Info.plist\n", "          - Other.swift\n"), ONLY_PROJECT),
+    ("a dependency on something else", spec_change("      - target: S1Filter\n", "      - target: Evil\n"), ONLY_PROJECT),
+    ("a product name from nowhere", spec_change('"${SIGHT_PRODUCT_NAME}"', "Evil"), ONLY_PROJECT),
+    ("another entitlements file",
+     spec_change("Entitlements/NetworkFilter.entitlements", "Entitlements/Evil.entitlements"), ONLY_PROJECT),
+    ("a script before the build", spec_add(FILTER_TYPE, "    preBuildScripts:", "      - script: touch x"),
+     ONLY_PROJECT),
+    ("an include of another spec",
+     spec_change("name: S1Filter\n", "include:\n  - ../Evil/project.yml\nname: S1Filter\n"), ONLY_PROJECT),
+    ("a command after generating", spec_add("  tabWidth: 4\n", "  postGenCommand: touch x"), ONLY_PROJECT),
+    ("another configuration file", spec_change("Debug: ../../../Config/", "Debug: ../../../"), ONLY_PROJECT),
+    ("an action before a scheme builds",
+     spec_change("      targets:\n", "      preActions:\n        - script: touch x\n      targets:\n"), ONLY_PROJECT),
+    ("another target",
+     spec_change("\nschemes:\n", "  Evil:\n    type: tool\n    platform: macOS\n\nschemes:\n"), ONLY_PROJECT),
+    ("a flow mapping", spec_change("settings:\n  base:\n", "settings:\n  base: {OTHER_LDFLAGS: -x}\n"),
+     ONLY_PROJECT),
+    ("an anchor", spec_change("    ARCHS: arm64\n", "    ARCHS: &arch arm64\n"), ONLY_PROJECT),
+    ("a tab", spec_change("    ARCHS: arm64\n", "\tARCHS: arm64\n"), ONLY_PROJECT),
+    ("a line that is not a key", spec_change("    ARCHS: arm64\n", "    ARCHS arm64\n"), ONLY_PROJECT),
+]
+
+
+def differences(expected, found):
+    """(missed, unexpected): what was expected and not found, and what was found and not expected."""
+    return sorted(set(expected) - set(found)), sorted(set(found) - set(expected))
+
+
+def uncovered(names, shapes, lines_by_rule):
+    """Every refused name or spelling that no marked fixture line holds, as a line to print."""
+    missing = []
+    for rule, patterns in names.items():
+        for pattern, example in patterns:
+            word = re.compile(r"(?<![\w$])" + re.escape(example) + r"(?!\w)")
+            if not re.fullmatch(pattern, example):
+                missing.append("{}: the example {!r} does not match its own name {!r}".format(rule, example, pattern))
+            elif not any(word.search(line) for line in lines_by_rule.get(rule, [])):
+                missing.append("{}: no fixture line holds the refused name {!r}".format(rule, example))
+    for rule, pattern, example in shapes:
+        if not pattern.search(example) or not any(example in line for line in lines_by_rule.get(rule, [])):
+            missing.append("{}: no fixture line holds the refused spelling {!r}".format(rule, example))
+    return missing
+
+
+def check_folders(root, folders):
+    """(status, lines) for the folders given, each as a spike: 0 nothing found, 1 findings, 2 a folder missing."""
+    findings = []
+    for folder in folders:
+        path = folder if os.path.isabs(folder) else os.path.join(root, folder)
+        if not os.path.isdir(path):
+            return 2, ["{}: no such folder".format(folder)]
+        findings.extend(check_folder(path))
+    lines = []
+    for path, line, rule, what in findings:
+        place = os.path.relpath(path, root) + ("" if line == 0 else ":{}".format(line))
+        lines.append("{}: {}: {}{}".format(place, rule, MESSAGES[rule], " [{}]".format(what) if what else ""))
+    if findings:
+        return 1, lines
+    return 0, ["Watch-only: {} checked, nothing that can stop a flow.".format(", ".join(folders))]
+
+
 def self_test(root):
-    """Problems with the check itself: every fixture folder must give exactly what it marks."""
+    """Problems with the check itself, as lines to print."""
     base = os.path.join(root, FIXTURES)
+    problems = []
+    # The comparisons below are what every other test relies on, so they are tried first, on a name with no fixture
+    # line and on a mistake that is not marked.
+    if differences({1, 2}, {2, 3}) != ([1], [3]) or differences({1}, {1}) != ([], []):
+        return ["the self-test's own comparison does not tell what is missing from what is not expected"]
+    shape = [("dynamic", re.compile("zzz"), "zzz")]
+    if (
+        len(uncovered({"verdict": [("zzz", "zzz")]}, [], {"verdict": ["zzz1", "zz"]})) != 1
+        or uncovered({"verdict": [("zzz", "zzz")]}, [], {"verdict": ["a zzz b"]})
+        or len(uncovered({}, shape, {"dynamic": ["zz"]})) != 1
+        or uncovered({}, shape, {"dynamic": ["a zzz"]})
+    ):
+        return ["the self-test's own coverage of the refused names does not tell a name with no fixture line"]
+
+    def relative(path):
+        return os.path.relpath(path, root)
+
+    # The fixture folders that mark their own findings, read as names only; and the clean spike, read as a spike.
+    folders = []
     try:
-        folders = sorted(os.path.join(base, name) for name in os.listdir(base))
+        folders = sorted(name for name in os.listdir(base) if os.path.isdir(os.path.join(base, name)))
     except OSError:
         return ["{}: the fixtures are missing".format(FIXTURES)]
-    problems = []
-    rules_seen = set()
-    for folder in folders:
-        if not os.path.isdir(folder):
-            continue
-        found = set(check_folder(folder))
-        expected = set(expected_in(folder))
-        rules_seen.update(rule for _, _, rule in expected)
-        for path, line, rule in sorted(expected - found):
-            problems.append("{}:{}: the check missed a {} finding".format(os.path.relpath(path, root), line, rule))
-        for path, line, rule in sorted(found - expected):
-            problems.append("{}:{}: the check reported a {} finding that is not marked".format(
-                os.path.relpath(path, root), line, rule))
+    if "clean" not in folders or "names" not in folders:
+        return ["{}: the folders `clean` and `names` are missing".format(FIXTURES)]
+    marked = set()
+    for name in folders:
+        folder = os.path.join(base, name)
+        found = {(path, line, rule) for path, line, rule, _ in check_folder(folder, layout=name == "clean")}
+        expected = expected_in(folder)
+        marked.update(expected)
+        missed, unmarked = differences(expected, found)
+        for path, line, rule in missed:
+            problems.append("{}:{}: the check missed a {} finding".format(relative(path), line, rule))
+        for path, line, rule in unmarked:
+            problems.append("{}:{}: the check reported a {} finding that is not marked".format(relative(path), line, rule))
+
+    # Every refused name has a fixture line, and the pattern that matches its example is its own.
+    lines_by_rule = {}
+    for path, line, rule in marked:
+        with open(path, "r", encoding="utf-8") as handle:
+            lines_by_rule.setdefault(rule, []).append(handle.read().splitlines()[line - 1])
+    problems.extend("{}: {}".format(FIXTURES, line) for line in uncovered(NAMES, SHAPES, lines_by_rule))
     for rule in MESSAGES:
-        if rule not in rules_seen:
-            problems.append("{}: no fixture has an example of {}".format(FIXTURES, rule))
+        if rule not in {rule for _, _, expected in STRUCTURE_CASES for _, rule in expected} | set(NAMES):
+            problems.append("{}: nothing in the self-test refuses with the rule {}".format(FIXTURES, rule))
+
+    # One change at a time to a copy of the clean spike.
+    clean = os.path.join(base, "clean")
+    ran = 0
+    for name, apply, expected in STRUCTURE_CASES:
+        ran += 1
+        with tempfile.TemporaryDirectory() as folder:
+            copy = os.path.join(folder, "spike")
+            shutil.copytree(clean, copy)
+            try:
+                apply(copy)
+            except (OSError, ValueError) as error:
+                problems.append("structure case {!r} could not be set up: {}".format(name, error))
+                continue
+            found = {(os.path.relpath(path, copy), rule) for path, _, rule, _ in check_folder(copy)}
+        missed, unexpected = differences(expected, found)
+        for path, rule in missed:
+            problems.append("structure case {!r}: the check missed a {} finding at {}".format(name, rule, path))
+        for path, rule in unexpected:
+            problems.append("structure case {!r}: the check reported a {} finding at {} that was not expected".format(
+                name, rule, path))
+    if ran != len(STRUCTURE_CASES) or ran == 0:
+        problems.append("the self-test ran {} of {} structure cases".format(ran, len(STRUCTURE_CASES)))
+
+    # The status the check ends with: nothing found, findings, and a folder that is not there.
+    for name, folders, wanted in (
+        ("a clean spike", [clean], 0),
+        ("a spike with findings", [os.path.join(base, "names")], 1),
+        ("a folder that is not there", [os.path.join(base, "missing")], 2),
+    ):
+        status, _ = check_folders(root, folders)
+        if status != wanted:
+            problems.append("{}: the check ends with status {}, not {}".format(name, status, wanted))
     return problems
 
 
@@ -286,21 +859,10 @@ def main(arguments):
             print(problem)
         print("The self-test failed: fix the check or its fixtures before trusting it.")
         return 2
-    folders = arguments or DEFAULT_FOLDERS
-    findings = []
-    for folder in folders:
-        path = folder if os.path.isabs(folder) else os.path.join(root, folder)
-        if not os.path.isdir(path):
-            print("{}: no such folder".format(folder))
-            return 2
-        findings.extend(check_folder(path))
-    for path, line, rule in findings:
-        place = os.path.relpath(path, root) + ("" if line == 0 else ":{}".format(line))
-        print("{}: {}: {}".format(place, rule, MESSAGES[rule]))
-    if findings:
-        return 1
-    print("Watch-only: {} checked, nothing that can stop a flow.".format(", ".join(folders)))
-    return 0
+    status, lines = check_folders(root, arguments or DEFAULT_FOLDERS)
+    for line in lines:
+        print(line)
+    return status
 
 
 if __name__ == "__main__":

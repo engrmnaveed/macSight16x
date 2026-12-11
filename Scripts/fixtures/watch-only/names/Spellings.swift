@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Deliberate mistakes for Scripts/check-watch-only, which fails unless it reports exactly the lines marked `expect`
-// below. This file is never built: no target or package includes Scripts/fixtures. Unmarked lines must pass: they
-// hold the same names in comments and in text, and names that only start like them.
+// swiftformat:disable all
+
+// Deliberate mistakes for Scripts/check-watch-only, which fails unless it reports exactly the lines marked `expect`.
+// The check reads raw text, so a refused name is reported in a comment and in a string as in code; the lines below that
+// hold one in each, and inside every kind of string, are marked like the rest. This file is never built: no target or
+// package includes Scripts/fixtures.
 
 import Foundation
 import NetworkExtension
-
-#if !SIGHT_WATCH_ONLY
-    #error("The guard, so that this folder is not reported for a missing one.")
-#endif
 
 final class RefusedFilter: NEFilterDataProvider {
     /// Verdicts and actions that stop or hold a flow, as Swift spells them.
@@ -24,7 +23,6 @@ final class RefusedFilter: NEFilterDataProvider {
             NEFilterNewFlowVerdict.pause(), // expect: verdict
             NEFilterDataVerdict.drop(), // expect: verdict
             NEFilterDataVerdict.pause(), // expect: verdict
-            NEFilterNewFlowVerdict.drop(), // expect: verdict
             allow,
         ]
     }
@@ -42,7 +40,7 @@ final class RefusedFilter: NEFilterDataProvider {
         updateFlow() // expect: verdict
     }
 
-    /// A verdict inside an interpolation is code, whatever kind of string holds it.
+    /// A name in a string, whatever kind of string holds it, is refused as it is in code.
     func interpolations() -> [String] {
         [
             "verdict \(NEFilterNewFlowVerdict.drop())", // expect: verdict
@@ -52,16 +50,28 @@ final class RefusedFilter: NEFilterDataProvider {
             first line
             second \(NEFilterDataVerdict.drop()) // expect: verdict
             """,
+            "update in text", // expect: verdict
+            #"a raw "drop" and \(pause)"#, // expect: verdict
+            "an escaped \"drop\" and \\(pause)", // expect: verdict
         ]
+    }
+
+    /// A name in a comment is refused too: the check does not tell a comment from code.
+    func comments() {
+        // drop, pause, resumeFlow, update and remediate in a line comment. // expect: verdict
+        /* NEFilterNewFlowVerdict.drop() in a block comment // expect: verdict
+           and a second line that holds pause() // expect: verdict
+        */
+        /// pause in a documentation comment // expect: verdict
     }
 
     /// Reaching a verdict without naming it.
     func dynamicCalls(_ table: [String: Int]) {
-        _ = NSSelectorFromString("dropVerdict") // expect: dynamic
-        _ = NSClassFromString("NEFilterNewFlowVerdict") // expect: dynamic
+        _ = NSSelectorFromString("a") // expect: dynamic
+        _ = NSClassFromString("a") // expect: dynamic
         _ = #selector(NSObject.description) // expect: dynamic
-        _ = NEFilterNewFlowVerdict.perform(Selector(("dropVerdict"))) // expect: dynamic
-        _ = NEFilterNewFlowVerdict.value(forKey: "dropVerdict") // expect: dynamic
+        _ = NEFilterNewFlowVerdict.perform(Selector(("a"))) // expect: dynamic
+        _ = NEFilterNewFlowVerdict.value(forKey: "a") // expect: dynamic
         _ = dlsym(nil, "symbol") // expect: dynamic
         _ = unsafeBitCast(0, to: Int.self) // expect: dynamic
         _ = NEFilterAction(rawValue: 2) // expect: dynamic
@@ -69,24 +79,16 @@ final class RefusedFilter: NEFilterDataProvider {
         _ = table.index(forKey: "a") // expect: dynamic
     }
 
-    /// What the filter may use, and the same names in comments and text: none of it is reported.
+    /// Names that only start like a refused one, and a raw value that is declared or read, are not reported.
     func allowed(_ flow: NEFilterFlow, items: [Int]) -> [Any] {
-        // drop, pause, resumeFlow, update and remediate in a comment.
-        /* NEFilterNewFlowVerdict.drop() in a block comment /* nested pause() */ still a comment */
         let dropped = items.dropFirst().count
         let paused = items.isEmpty
         let updated = dropped + 1
         let remediation = paused ? updated : 0
         return [
             NEFilterNewFlowVerdict.allow(),
-            NEFilterNewFlowVerdict.filterDataVerdict(
-                withFilterInbound: false, peekInboundBytes: 0, filterOutbound: true, peekOutboundBytes: 16
-            ),
-            NEFilterDataVerdict(passBytes: 0, peekBytes: 16),
             NEFilterDataVerdict.allow(),
-            "drop, pause and update in text",
-            #"a raw "drop" and \(pause)"#,
-            "an escaped \"drop\" and \\(pause)",
+            "dropLast and dropFirst in text".dropLast(),
             flow.direction.rawValue,
             SecCSFlags(rawValue: 0),
             remediation,

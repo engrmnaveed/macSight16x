@@ -106,9 +106,10 @@ final class HostModel {
         }
         let description = facts.productName + " (S1 spike)"
         withLoadedManager { [weak self] manager in
-            let configuration = manager.providerConfiguration ?? NEFilterProviderConfiguration()
+            // A new configuration each time, so that nothing an earlier one set is kept: it filters sockets, with this
+            // extension as its data provider, and asks for nothing else.
+            let configuration = NEFilterProviderConfiguration()
             configuration.filterSockets = true
-            configuration.filterPackets = false
             configuration.filterDataProviderBundleIdentifier = identifier
             manager.providerConfiguration = configuration
             manager.localizedDescription = description
