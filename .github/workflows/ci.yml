@@ -36,7 +36,9 @@ jobs:
     # The Xcode 27 image: macOS 27 on Apple silicon. The macOS 26 image carries
     # Xcode 26 only. Contents: https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
     runs-on: xcode-27
-    timeout-minutes: 30
+    # A run takes 21 to 29 minutes on this image and one took more than 30. The limit is there to stop a run that
+    # hangs, not to time one.
+    timeout-minutes: 45
     env:
       # Choose Xcode for every step without changing the system setting.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
