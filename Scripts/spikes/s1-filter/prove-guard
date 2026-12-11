@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Prove that the watch-only guard of spike S1 stops a build made without the condition.
+
+Usage:
+  Scripts/spikes/s1-filter/prove-guard
+
+Shared/ is compiled into both the host and the filter, and Shared/WatchVerdict.swift refuses to compile without the
+SIGHT_WATCH_ONLY condition. Scripts/check-watch-only checks that the guard is the first code of a file in Shared/, and
+this proves it does what it says: it type-checks every source in Shared/ twice, once without the condition, which must
+fail with the guard's own message, and once with it, which must pass. Nothing is built, linked or run. A guard that was
+wrapped in another condition, moved to a file that is not compiled, or changed so that it no longer stops anything,
+fails here whatever the text looks like.
+
+It prints a line for each answer, and, when something fails, the compiler's error lines. Scripts/check runs it, and so
+does the build script, which keeps the output in its log.
+
+Exit status: 0 when the guard holds, 1 when it does not, 2 when the proof could not be run.
+
+Uses only the Python 3 standard library, and the system's compiler by name (swiftc, through xcrun).
+"""
+
+import os
+import re
+import subprocess
+import sys
+
+WATCH_ONLY_MESSAGE = "Spike S1's filter is watch-only"
+ERROR = re.compile(r"(^|: )error: ")
+BASE = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm64-apple-macos26.0"]
+
+
+def typecheck(sources, defines):
+    """The compiler's exit status and its output, with the conditions given."""
+    command = BASE + [item for define in defines for item in ("-D", define)] + sources
+    result = subprocess.run(command, capture_output=True)
+    return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+
+def errors(output):
+    return [line for line in output.splitlines() if ERROR.search(line)][:10] or output.splitlines()[-10:]
+
+
+def main(arguments):
+    if arguments:
+        print("usage: Scripts/spikes/s1-filter/prove-guard", file=sys.stderr)
+        return 2
+    shared = os.path.join(os.path.dirname(os.path.realpath(__file__)), "Shared")
+    try:
+        sources = sorted(os.path.join(shared, name) for name in os.listdir(shared) if name.endswith(".swift"))
+    except OSError:
+        print("The guard could not be proved: Shared/ could not be read.")
+        return 2
+    if not sources:
+        print("The guard could not be proved: Shared/ holds no Swift source.")
+        return 2
+    try:
+        without, without_output = typecheck(sources, [])
+        with_condition, with_output = typecheck(sources, ["SIGHT_WATCH_ONLY"])
+    except OSError:
+        print("The guard could not be proved: the compiler could not be run (is Xcode the selected toolchain?).")
+        return 2
+    if without == 0 or WATCH_ONLY_MESSAGE not in without_output:
+        print("The guard does not hold: Shared/ compiles, or fails for another reason, without SIGHT_WATCH_ONLY.")
+        for line in errors(without_output) if without != 0 else []:
+            print("  " + line)
+        return 1
+    if with_condition != 0:
+        print("The guard cannot be proved: Shared/ does not compile with SIGHT_WATCH_ONLY.")
+        for line in errors(with_output):
+            print("  " + line)
+        return 1
+    print("The guard holds: Shared/ does not compile without SIGHT_WATCH_ONLY, and compiles with it.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

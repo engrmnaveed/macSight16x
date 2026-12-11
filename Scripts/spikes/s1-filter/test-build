@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Test Scripts/spikes/s1-filter/build with stand-in tools.
+"""Test Scripts/spikes/s1-filter/build and prove-guard with stand-in tools.
 
 Usage:
   Scripts/spikes/s1-filter/test-build
@@ -13,15 +13,22 @@ one, and record how they were called.
 
 So this covers what the script itself does: its arguments; that it refuses to sign without complete local settings;
 that only the signed mode asks for signing, and the compile-only mode turns signing off; that it stops when the
-watch-only check, the guard, the tests or the build fail; the yes and no lines; packing; and that no team,
-certificate or profile name is ever printed, even from a failed build's errors. Building and signing for real are
-not tested here: the compile-only build is run by hand, and the signed one by the owner.
+watch-only check, the guard, the tests or the build fail; the yes and no lines; packing; and, above all, what it prints.
+In signed mode it prints only its own fixed lines, so a stand-in tool that says everything a real one could (a team, a
+certificate's name and number, a profile's name and identifier, the home folder) is never heard on the terminal, only
+in the log, and there the redaction of the second layer takes it out. Building and signing for real are not tested here:
+the compile-only build is run by hand, and the signed one by the owner.
+
+Everything in the stand-ins' noise is made up, and visibly so: no real team, name, certificate or profile appears here.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
 Uses only the Python 3 standard library.
 """
 
+import glob
+import importlib.machinery
+import importlib.util
 import os
 import plistlib
 import shutil
@@ -45,12 +52,52 @@ LOCAL = (
     "// made up\nSIGHT_LOCAL" + "_TEAM = " + TEAM + "\nSIGHT_LOCAL_IDENTITY = " + IDENTITY
     + "\nSIGHT_APP_PROFILE = " + APP_PROFILE + "\nSIGHT_FILTER_PROFILE = " + FILTER_PROFILE + "\n"
 )
+# What the example settings file leaves as the identity: the start of a certificate's name, with no person in it.
+LOCAL_DEFAULT_IDENTITY = LOCAL.replace("SIGHT_LOCAL_IDENTITY = " + IDENTITY, "SIGHT_LOCAL_IDENTITY = Apple Development")
+DEFAULT_IDENTITY = "Apple Development"
 PLACEHOLDER_LOCAL = "SIGHT_LOCAL" + "_TEAM = <your Team ID>\nSIGHT_APP_PROFILE = x\nSIGHT_FILTER_PROFILE = y\n"
+
+CANARY = "STUB-CANARY-A1B2C3"
+# Everything a real tool could say that names a person, a team, a certificate, a profile or a place. All made up.
+PERSON = "Made Up Person"
+CERTIFICATE_NUMBER = "Q1W2E3R4T5"
+TEAM_NAME = "Made Up Team Name"
+PROFILE_IDENTIFIER = "8f1c2d3e-0000-4000-8000-123456789abc"
+HOME_USER = "made-up-user"
+NOISE_LINES = [
+    CANARY,
+    'Signing Identity:     "Apple Development: {} ({})"'.format(PERSON, CERTIFICATE_NUMBER),
+    'error: Provisioning profile "{}" doesn\'t include signing certificate "Apple Development: {} ({})".'.format(
+        APP_PROFILE, PERSON, CERTIFICATE_NUMBER),
+    'error: No signing certificate "Mac Development" found: No "Mac Development" signing certificate matching team ID '
+    '"{}" with a private key was found.'.format(OTHER_TEAM),
+    'error: Provisioning profile "{}" has app ID "{}.{}", which does not match the bundle ID.'.format(
+        FILTER_PROFILE, OTHER_TEAM, PREFIX),
+    'error: Provisioning profile "Mac Team Provisioning Profile: {}" ({}) is not valid'.format(
+        PREFIX, PROFILE_IDENTIFIER),
+    'error: "3rd Party Mac Developer Application: {} ({})" not found'.format(PERSON, OTHER_TEAM),
+    "error: Developer ID Installer: {} ({}) is not valid".format(PERSON, OTHER_TEAM),
+    'error: Team "{}" does not have permission to create "macOS App Development" provisioning profiles.'.format(
+        TEAM_NAME),
+    'error: "S1Host" requires a provisioning profile. (in target S1Host; team: {})'.format(TEAM_NAME),
+    "    DEVELOPMENT_TEAM = " + TEAM,
+    "    PROVISIONING_PROFILE_SPECIFIER = " + APP_PROFILE,
+    "/Users/{}/work/repo/Scripts/spikes/s1-filter/Filter/FilterCore.swift:12:5: error: boom".format(HOME_USER),
+    "error: Could not open /Users/{}/Library/MobileDevice/Provisioning Profiles/{}.provisionprofile".format(
+        HOME_USER, PROFILE_IDENTIFIER),
+]
+NOISE = "\n".join(NOISE_LINES)
+# None of these may reach the terminal, or the log.
+SENSITIVE = [TEAM, OTHER_TEAM, IDENTITY, APP_PROFILE, FILTER_PROFILE, PERSON, CERTIFICATE_NUMBER, TEAM_NAME,
+             PROFILE_IDENTIFIER, HOME_USER, "Mac Team Provisioning Profile"]
 
 RECORDER = """
 import os, sys
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
     handle.write(os.path.basename(sys.argv[0]) + " " + " ".join(sys.argv[1:]) + "\\n")
+# A stand-in that is noisy says everything on its error output (which the script reads with the standard output).
+if os.environ.get("STUB_NOISE") == "1":
+    sys.stderr.write(os.environ["STUB_NOISE_TEXT"] + "\\n")
 """
 
 XCODEBUILD = RECORDER + r"""
@@ -59,6 +106,8 @@ args = sys.argv[1:]
 env = os.environ
 team = env.get("STUB_TEAM", "")
 if "-showBuildSettings" in args:
+    if env.get("STUB_SETTINGS_FAIL") == "1":
+        sys.exit(65)
     for target in ("S1Host", "S1Filter"):
         print("Build settings for action build and target " + target + ":")
         print("    DEVELOPMENT_TEAM = " + team)
@@ -131,8 +180,14 @@ sys.stderr.write("TeamIdentifier=" + team + "\n")
 """
 
 XCRUN = RECORDER + r"""
+if os.environ.get("STUB_TYPECHECK_FAILS") == "1":
+    print("Other.swift:1:1: error: a made-up problem that has nothing to do with the guard")
+    sys.exit(1)
 if "-D" in sys.argv or os.environ.get("STUB_GUARD_BROKEN") == "1":
     sys.exit(0)
+if os.environ.get("STUB_NO_GUARD_MESSAGE") == "1":
+    print("Other.swift:1:1: error: a made-up problem that has nothing to do with the guard")
+    sys.exit(1)
 print("WatchVerdict.swift:7:12: error: Spike S1's filter is watch-only: build it with SIGHT_WATCH_ONLY")
 sys.exit(1)
 """
@@ -143,8 +198,14 @@ sys.exit(1 if os.environ.get("STUB_TESTS_FAIL") == "1" else 0)
 """
 
 DITTO = RECORDER + r"""
+if os.environ.get("STUB_DITTO_FAILS") == "1":
+    sys.exit(1)
 with open(sys.argv[-1], "wb") as handle:
     handle.write(b"made-up archive")
+"""
+
+XCODEGEN = RECORDER + r"""
+sys.exit(1 if os.environ.get("STUB_XCODEGEN_FAILS") == "1" else 0)
 """
 
 PLAIN = RECORDER
@@ -174,10 +235,12 @@ class Sandbox:
 
     def __init__(self, folder, local=LOCAL, spec=SPEC):
         self.folder = folder
-        spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
-        os.makedirs(os.path.join(spike, "Shared"))
-        shutil.copyfile(os.path.join(HERE, "build"), os.path.join(spike, "build"))
-        with open(os.path.join(spike, "Shared", "WatchVerdict.swift"), "w", encoding="utf-8") as handle:
+        self.spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
+        os.makedirs(os.path.join(self.spike, "Shared"))
+        for script in ("build", "prove-guard"):
+            shutil.copyfile(os.path.join(HERE, script), os.path.join(self.spike, script))
+            os.chmod(os.path.join(self.spike, script), 0o755)
+        with open(os.path.join(self.spike, "Shared", "WatchVerdict.swift"), "w", encoding="utf-8") as handle:
             handle.write("// made up\n")
         with open(os.path.join(folder, "project.yml"), "w", encoding="utf-8") as handle:
             handle.write(spec)
@@ -189,16 +252,16 @@ class Sandbox:
         self.bin = os.path.join(folder, "bin")
         os.makedirs(self.bin)
         tools = {"xcodebuild": XCODEBUILD, "codesign": CODESIGN, "xcrun": XCRUN, "swift": SWIFT, "ditto": DITTO,
-                 "xcodegen": PLAIN, "open": PLAIN, "cp": PLAIN}
+                 "xcodegen": XCODEGEN, "open": PLAIN, "cp": PLAIN}
         for name, body in tools.items():
             write_tool(os.path.join(self.bin, name), body)
         self.log = os.path.join(folder, "calls.log")
 
-    def run(self, arguments, **stubs):
+    def run(self, program, arguments, **stubs):
         env = {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.folder, "STUB_LOG": self.log, "STUB_TEAM": TEAM,
-               "STUB_IDENTITY": IDENTITY, "STUB_PROFILE": APP_PROFILE}
+               "STUB_IDENTITY": IDENTITY, "STUB_PROFILE": APP_PROFILE, "STUB_NOISE_TEXT": NOISE}
         env.update({key: value for key, value in stubs.items()})
-        command = [PYTHON, os.path.join(self.folder, "Scripts", "spikes", "s1-filter", "build"), *arguments]
+        command = [PYTHON, os.path.join(self.spike, program), *arguments]
         result = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, timeout=120)
         return result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
 
@@ -209,14 +272,29 @@ class Sandbox:
         except OSError:
             return ""
 
+    def build_logs(self):
+        """What the script's logs hold, and the permissions of the folder and of each file."""
+        folder = os.path.join(self.folder, ".build", "s1", "logs")
+        text = ""
+        modes = []
+        if os.path.isdir(folder):
+            modes.append(stat.S_IMODE(os.stat(folder).st_mode))
+        for path in sorted(glob.glob(os.path.join(folder, "*.log"))):
+            with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                text += handle.read()
+            modes.append(stat.S_IMODE(os.stat(path).st_mode))
+        return text, modes
 
-def case(name, arguments, status, *, local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(), calls_lack=(),
-         files=(), **stubs):
+
+def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(),
+         calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, **stubs):
     with tempfile.TemporaryDirectory() as folder:
         sandbox = Sandbox(folder, local, spec)
-        code, out, err = sandbox.run(arguments, **stubs)
+        code, out, err = sandbox.run(program, arguments, **stubs)
         calls = sandbox.calls()
+        logs, modes = sandbox.build_logs()
         present = [path for path in files if os.path.exists(os.path.join(folder, path))]
+        places = {folder, os.path.realpath(folder)}
     text = out + err
     problems = []
     if code != status:
@@ -226,11 +304,80 @@ def case(name, arguments, status, *, local=LOCAL, spec=SPEC, has=(), lacks=(), c
     problems += ["not called: " + item for item in calls_have if item not in calls]
     problems += ["called: " + item for item in calls_lack if item in calls]
     problems += ["missing file " + path for path in files if path not in present]
-    if any(secret in text for secret in (TEAM, OTHER_TEAM, IDENTITY, APP_PROFILE, FILTER_PROFILE)):
-        problems.append("shows a value from the local settings")
+    problems += ["log lacks " + item for item in log_has if item not in logs]
+    problems += ["log has " + item for item in log_lacks if item in logs]
+    if private_log and (not modes or any(mode & 0o077 for mode in modes)):
+        problems.append("the log folder or a log is readable by others: {}".format([oct(mode) for mode in modes]))
+    # Nothing a made-up tool could say about a person, a team, a certificate or a profile reaches the terminal.
+    problems += ["shows {!r}".format(value) for value in SENSITIVE if value in text]
+    problems += ["shows the folder it ran in" for place in places if place in text]
     if "open " in calls or "\ncp " in "\n" + calls:
         problems.append("opened or copied the app")
     expect(name, not problems, "; ".join(problems) + " | " + text.strip().replace("\n", " | ")[:400])
+
+
+def load_build():
+    loader = importlib.machinery.SourceFileLoader("s1build", os.path.join(HERE, "build"))
+    spec = importlib.util.spec_from_loader("s1build", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def test_redaction():
+    """What the second layer takes out of a log, line by line. Each text is made up, and the secrets are those of
+    the example settings file: the default identity, a team, two profiles."""
+    module = load_build()
+    secrets = (TEAM, "Apple Development", APP_PROFILE, FILTER_PROFILE)
+    root = "/Volumes/Work/made-up-user/repo"
+    home = "/Users/" + HOME_USER
+    table = [
+        ("the default identity leaves a person and a number",
+         'Signing Identity: "Apple Development: {} ({})"'.format(PERSON, CERTIFICATE_NUMBER), [PERSON, CERTIFICATE_NUMBER]),
+        ("an identity read from an error",
+         'doesn\'t include signing certificate "Apple Development: {} ({})".'.format(PERSON, CERTIFICATE_NUMBER),
+         [PERSON, CERTIFICATE_NUMBER]),
+        ("a name with an apostrophe", 'identity "Apple Development: Made O\'Person ({})" is bad'.format(CERTIFICATE_NUMBER),
+         ["Person", CERTIFICATE_NUMBER]),
+        ("a name and no number", 'identity "Apple Development: {}" is bad'.format(PERSON), [PERSON]),
+        ("another team's number", 'matching team ID "{}" with a private key'.format(OTHER_TEAM), [OTHER_TEAM]),
+        ("an application identifier prefix", 'app ID "{}.{}"'.format(OTHER_TEAM, PREFIX), [OTHER_TEAM]),
+        ("a third-party application certificate", '"3rd Party Mac Developer Application: {} ({})"'.format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
+        ("a third-party installer certificate", '"3rd Party Mac Developer Installer: {} ({})"'.format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
+        ("an installer certificate", "Developer ID Installer: {} ({}) is not valid".format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
+        ("an application certificate", "Developer ID Application: {} ({}) is not valid".format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
+        ("a distribution certificate", "Apple Distribution: {} ({})".format(PERSON, OTHER_TEAM), [PERSON, OTHER_TEAM]),
+        ("a development certificate of the older name", "Mac Developer: {} ({})".format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
+        ("a team's display name in an error", 'Team "{}" does not have permission'.format(TEAM_NAME), [TEAM_NAME]),
+        ("a team's display name after a label", "(in target S1Host; team: {})".format(TEAM_NAME), [TEAM_NAME]),
+        ("an automatic profile's name",
+         'Provisioning profile "Mac Team Provisioning Profile: {}" is not valid'.format(PREFIX),
+         ["Mac Team Provisioning Profile"]),
+        ("a profile's name from the local settings", 'profile "{}" is not valid'.format(APP_PROFILE), [APP_PROFILE]),
+        ("a profile's identifier", "profile ({}) expired".format(PROFILE_IDENTIFIER), [PROFILE_IDENTIFIER]),
+        ("the local team", "DEVELOPMENT_TEAM = " + TEAM, [TEAM]),
+        ("a certificate's fingerprint", "1) 0123456789ABCDEF0123456789ABCDEF01234567 found", ["0123456789ABCDEF0123456789ABCDEF01234567"]),
+        ("the home folder", "{}/Library/x.swift:1:1: error: boom".format(home), [HOME_USER]),
+        ("another home folder", "/Users/another-made-up-user/x.swift: error: boom", ["another-made-up-user"]),
+        ("the folder of the repository", "{}/Scripts/x.swift: error: boom".format(root), [root, "made-up-user"]),
+    ]
+    for name, text, gone in table:
+        redacted = module.Redactor(secrets, root=root, home=home).apply(text)
+        leaked = [item for item in gone if item in redacted]
+        expect("redaction: " + name, not leaked, "still holds {} in {!r}".format(leaked, redacted))
+    # The certificate's pattern runs before the local settings are taken out: the default identity is "Apple
+    # Development", and taking that out first used to leave the person's name behind.
+    first = module.Redactor(secrets).apply('"Apple Development: {} ({})"'.format(PERSON, CERTIFICATE_NUMBER))
+    expect("redaction: the certificate pattern runs before the local settings", PERSON not in first and "<certificate>" in first,
+           first)
+    # Text that is not secret is left alone.
+    plain = "** BUILD SUCCEEDED ** Test run with 48 tests in 12 suites passed after 1.5 seconds."
+    expect("redaction: ordinary text is left as it is", module.Redactor(secrets).apply(plain) == plain)
 
 
 def main():
@@ -243,8 +390,8 @@ def main():
                      "CODE_SIGNING_ALLOWED=NO", "CURRENT_PROJECT_VERSION="],
          calls_lack=["SIGHT_SIGN", "-showBuildSettings", "codesign", "ditto"],
          has=["The extension was built watch-only (SightWatchOnly is 1): yes", "Both bundles carry this build's "
-              "version: yes", "nothing is signed"],
-         lacks=[": no\n"])
+              "version: yes", "signed ad hoc by the linker", "no team and no entitlement"],
+         lacks=[": no\n", "nothing is signed"])
     case("--compile-only ignores the local settings", ["--compile-only"], 0, calls_lack=["SIGHT_SIGN"])
     case("--compile-only needs no local settings", ["--compile-only"], 0, local=None)
 
@@ -281,16 +428,55 @@ def main():
          has=["has warnings"])
     case("a build without the watch-only marker fails", ["--compile-only"], 1, STUB_WATCH_ONLY="0",
          has=["The extension was built watch-only (SightWatchOnly is 1): no"])
-    case("a failed signed build's errors are shown without the team, the certificate or a profile", [], 1,
-         STUB_BUILD_STATUS="65",
-         STUB_BUILD_OUTPUT="error: No profile '" + APP_PROFILE + "' for team '" + TEAM
-         + "' with 'Apple Development: Made Up Person (" + TEAM + ")'",
-         has=["error: No profile", "<local setting>", "the build failed"])
     case("a spec without the product name stops the script", ["--compile-only"], 1,
          spec="settings:\n  base:\n    SIGHT_BUNDLE_ID_PREFIX: com.example.spike\n",
          has=["sets SIGHT_PRODUCT_NAME 0 times"], calls_lack=["xcodebuild"])
     case("a spec that sets the prefix twice stops the script", ["--compile-only"], 1,
          spec=SPEC + "    SIGHT_BUNDLE_ID_PREFIX: com.example.other\n", has=["SIGHT_BUNDLE_ID_PREFIX 2 times"])
+
+    # What a signed build prints is its own fixed lines and the path of its log, and never what a tool said.
+    case("a failed signed build prints one fixed sentence and the log's path, never what the tools said", [], 1,
+         local=LOCAL_DEFAULT_IDENTITY, STUB_IDENTITY=DEFAULT_IDENTITY, STUB_BUILD_STATUS="65", STUB_BUILD_OUTPUT=NOISE,
+         STUB_NOISE="1",
+         has=["FAILED: the build failed", ".build/s1/logs/build-signed-"],
+         lacks=[CANARY, "error:", "Provisioning profile", "signing certificate", "Apple Development", "Team ID"],
+         log_has=[CANARY, "<certificate>"], log_lacks=SENSITIVE, private_log=True)
+    case("a signed build that works prints none of the noise the tools make", [], 0, local=LOCAL_DEFAULT_IDENTITY,
+         STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", has=["Packed for the test Mac"], lacks=[CANARY, "error:", "Apple Development"],
+         log_has=[CANARY], log_lacks=SENSITIVE, private_log=True, files=[".build/s1/out/SHA256SUMS"])
+    for name, arguments_and_stubs in (
+        ("the watch-only check", {"STUB_WATCH_ONLY_FAILS": "1"}),
+        ("the guard", {"STUB_GUARD_BROKEN": "1"}),
+        ("the tests", {"STUB_TESTS_FAIL": "1"}),
+        ("xcodegen", {"STUB_XCODEGEN_FAILS": "1"}),
+        ("the signing settings", {"STUB_SETTINGS_FAIL": "1"}),
+        ("a build with a warning", {"STUB_BUILD_OUTPUT": NOISE + "\nx.swift:1:1: warning: made up"}),
+        ("a build with no watch-only marker", {"STUB_WATCH_ONLY": "0"}),
+        ("a build signed with another team", {"STUB_FILTER_TEAM": OTHER_TEAM}),
+        ("the packing", {"STUB_DITTO_FAILS": "1"}),
+    ):
+        case("a signed build that fails in {} prints no word of a tool".format(name), [], 1, local=LOCAL_DEFAULT_IDENTITY,
+             STUB_IDENTITY=DEFAULT_IDENTITY, STUB_NOISE="1", has=["FAILED: "], lacks=[CANARY, "error:", "warning:", "Apple Development"],
+             log_lacks=SENSITIVE, private_log=True, **arguments_and_stubs)
+    case("a failed compile-only build shows its error lines, with the home folder taken out", ["--compile-only"], 1,
+         STUB_BUILD_STATUS="65", STUB_BUILD_OUTPUT="/Users/{}/x/File.swift:1:1: error: a made-up error".format(HOME_USER),
+         has=["error: a made-up error", "/Users/<user>/x/File.swift", "FAILED: the build failed"],
+         log_lacks=[HOME_USER], private_log=True)
+    case("a compile-only build keeps what the tools said in a log of its own", ["--compile-only"], 0,
+         STUB_NOISE="1", log_has=[CANARY], log_lacks=SENSITIVE, lacks=[CANARY], private_log=True)
+
+    test_redaction()
+
+    # The proof of the guard, on its own: what Scripts/check runs.
+    case("the guard proof passes when the code stops without the condition and compiles with it", [], 0,
+         program="prove-guard", has=["The guard holds"], calls_have=["xcrun swiftc -typecheck", "-D SIGHT_WATCH_ONLY"])
+    case("the guard proof fails when the code compiles without the condition", [], 1, program="prove-guard",
+         STUB_GUARD_BROKEN="1", has=["The guard does not hold"])
+    case("the guard proof fails when the code fails without the condition for another reason", [], 1,
+         program="prove-guard", STUB_NO_GUARD_MESSAGE="1", has=["The guard does not hold"])
+    case("the guard proof fails when the code does not compile with the condition", [], 1, program="prove-guard",
+         STUB_TYPECHECK_FAILS="1", has=["The guard does not hold"])
+    case("the guard proof takes no arguments", ["--x"], 2, program="prove-guard", has=["usage"], calls_lack=["xcrun"])
 
     print()
     if failures:
