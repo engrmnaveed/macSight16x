@@ -2,7 +2,7 @@
 
 **Everything your Mac does, in plain sight.**
 
-> **Status: pre-alpha.** The design and the plans are finished, and the first milestones are under way. **There is nothing to download or install yet.** An app can be built from source: it shows a menu bar meter, Glance (the panel that opens from it) and the main window's shell, with this Mac's vitals or, in demo mode, sample data. Everything else this page describes is planned.
+> **Status: pre-alpha.** The design and the plans are finished, and the first milestones are under way. **There is nothing to download or install yet.** An app can be built from source: it shows a menu bar meter, Glance (the panel that opens from it) and the main window's System overview, with this Mac's vitals or, in demo mode, sample data. Everything else this page describes is planned.
 
 ## What it is
 
@@ -78,7 +78,7 @@ The full lists are in [docs/engineering/security-privacy.md](docs/engineering/se
 
 There is no app to download yet. You can:
 
-- **Build it from source** by following [CONTRIBUTING.md](CONTRIBUTING.md), and run it with `--demo` to see the meter, Glance and the main window's shell on sample data. No Apple developer account is needed.
+- **Build it from source** by following [CONTRIBUTING.md](CONTRIBUTING.md), and run it with `--demo` to see the meter, Glance and the main window's System overview on sample data. No Apple developer account is needed.
 - **Read the plans** and tell us what is wrong or unclear by opening an issue. Start with the [vision](docs/product/VISION.md), then the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
 - **Watch the repository.** Work arrives as pull requests, starting with milestone M0.
 - **Contribute** by following [CONTRIBUTING.md](CONTRIBUTING.md). Every commit carries a Developer Certificate of Origin sign-off (`git commit -s`). Later, the easiest way to help will be adding agents and services to the lists Sight uses to name them. That path opens in milestone M2.
