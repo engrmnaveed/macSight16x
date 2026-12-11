@@ -43,7 +43,7 @@ public extension SamplingCore {
     /// due within its budget, and never within `roundMargin` of the time the latest look or round that sent its events
     /// began, so a round's moment always comes after the stream's latest. With `noticesWaiting`, notices wait with the
     /// watch that the core has not taken: then no later than when the budget holds a fork's round
-    /// (`mayTakeNotices(at:)`).
+    /// (`takesNotices(at:waiting:)`).
     func nextWatchDue(noticesWaiting: Bool = false) -> Duration? {
         guard !scheduler.isSwitchedOff, !roundsWaitForLook else { return nil }
         var due = forkWatch.nextDue()
@@ -58,8 +58,25 @@ public extension SamplingCore {
     /// Whether the provider takes the notices that wait with the watch at `elapsed`: not while rounds wait for a look
     /// to complete, and not until the budget holds a round with a fork's reads. Left with the watch, they do not wake
     /// the provider again however many come, so a fork storm costs the provider nothing while the budget refills.
-    func mayTakeNotices(at elapsed: Duration) -> Bool {
-        !roundsWaitForLook && forkWatch.budget.available(at: elapsed) >= noticeRound
+    ///
+    /// `waiting` says notices wait. Left for want of budget, they are counted once until they are taken
+    /// (`ForkWatchCounts.noticesHeldBack`), and the time they waited is added when they are
+    /// (`ForkWatchCounts.noticesHeldBackFor`): a child that starts and ends while they wait is in no other count. Left
+    /// because a look failed, they are not counted there.
+    mutating func takesNotices(at elapsed: Duration, waiting: Bool) -> Bool {
+        guard !roundsWaitForLook else { return false }
+        guard forkWatch.budget.available(at: elapsed) >= noticeRound else {
+            if waiting, noticesHeldBackSince == nil {
+                forkWatch.counts.noticesHeldBack += 1
+                noticesHeldBackSince = elapsed
+            }
+            return false
+        }
+        if let since = noticesHeldBackSince {
+            forkWatch.counts.noticesHeldBackFor += max(.zero, elapsed - since)
+            noticesHeldBackSince = nil
+        }
+        return true
     }
 
     /// What a round that takes a fork costs, in reads.

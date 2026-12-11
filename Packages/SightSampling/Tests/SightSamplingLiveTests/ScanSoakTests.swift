@@ -15,10 +15,10 @@ import Testing
 /// with the fork watch. One subscriber keeps up; another takes its events only every two minutes, so it falls behind,
 /// and the table holds the exits it has still to be given. Every minute it prints, counts and sizes only: the test
 /// process's memory, the table's records and exits, what the stream holds open, what the fork watch watches and polls,
-/// and its counts. Memory is the bytes the process's allocations hold (`malloc_zone_statistics`), and beside it the
-/// footprint the system counts, which keeps freed pages until it needs them. The bytes held must stay flat after the
-/// first minutes, and the exits the table keeps must stay within its limit. It runs only when asked for, in a release
-/// build:
+/// and its counts, the notices its budget held back among them. Memory is the bytes the process's allocations hold
+/// (`malloc_zone_statistics`), and beside it the footprint the system counts, which keeps freed pages until it needs
+/// them. The bytes held must stay flat after the first minutes, and the exits the table keeps must stay within its
+/// limit. It runs only when asked for, in a release build:
 ///
 ///     SIGHT_MEASURE=scan-soak swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightSampling --filter ScanSoakTests
@@ -81,7 +81,7 @@ struct ScanSoakTests {
         shell.send("go")
         print("scan-soak: \(seconds) s, a look every second with the fork watch, a shell running short children")
         print("scan-soak: | Minute | Allocated | Footprint | Table | Exits kept | Exits dropped at limit | Running | "
-            + "Open | Watched | Polled | Children read | Left to pass | Accepted |")
+            + "Open | Watched | Polled | Children read | Left to pass | Notices held back | Held back for | Accepted |")
         var allocations: [UInt64] = []
         let start = ContinuousClock.now
         while ContinuousClock.now - start < .seconds(seconds) {
@@ -106,12 +106,14 @@ struct ScanSoakTests {
         let watch = await provider.forkWatchState
         let allocated = allocated()
         print(String(
-            format: "scan-soak: | %d | %.1f MB | %.1f MB | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d |",
+            format: "scan-soak: | %d | %.1f MB | %.1f MB | %d | %d | %d | %d | %d | %d | %d | %d | %d | %d | %lld ms "
+                + "| %d |",
             minute, Double(allocated) / 1_048_576, Double(footprint()) / 1_048_576, state.table.count,
             state.table.exitedCount,
             state.table.exitsDroppedAtLimit, state.runningProcesses.count, state.openConnections.count,
             watch.watched.count, watch.polled.count, Int(watch.counts.childrenRead),
-            Int(watch.counts.childrenLeftToPass), accepted
+            Int(watch.counts.childrenLeftToPass), Int(watch.counts.noticesHeldBack),
+            Measure.milliseconds(watch.counts.noticesHeldBackFor), accepted
         ))
         #expect(state.table.exitedCount <= state.table.exitedLimit)
         return allocated

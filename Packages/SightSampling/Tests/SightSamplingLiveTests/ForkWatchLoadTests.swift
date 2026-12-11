@@ -108,9 +108,10 @@ struct ForkWatchLoadTests {
         ))
         print(String(
             format: "forkwatch-load: %d, run %d: %llu reads charged, %llu polls put off and %llu late, %llu children "
-                + "gone when first read, %d events handled by the watch; %@",
-            number, run, counts.reads, counts.pollsPutOff, counts.pollsLate, counts.childrenGone, with.events,
-            with.reads.timings
+                + "gone when first read, notices held back for want of budget %llu times for %lld ms, %d events "
+                + "handled by the watch; %@",
+            number, run, counts.reads, counts.pollsPutOff, counts.pollsLate, counts.childrenGone,
+            counts.noticesHeldBack, Measure.milliseconds(counts.noticesHeldBackFor), with.events, with.reads.timings
         ))
         guard load.isEndless else { return }
         let seconds = min(with.perSecond.count, without.perSecond.count)

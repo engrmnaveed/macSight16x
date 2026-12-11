@@ -22,6 +22,12 @@ enum Measure {
         ProcessInfo.processInfo.environment[name].flatMap(Int.init) ?? value
     }
 
+    /// A duration in whole milliseconds, for printing.
+    static func milliseconds(_ duration: Duration) -> Int64 {
+        let parts = duration.components
+        return parts.seconds * 1000 + parts.attoseconds / 1_000_000_000_000_000
+    }
+
     /// Whether the real-interval runs read the test's processes as another account's (`SIGHT_MEASURE_ACCOUNT=other`):
     /// along that path, with no folder and no sockets read, since the provider then takes another account for the
     /// person's.

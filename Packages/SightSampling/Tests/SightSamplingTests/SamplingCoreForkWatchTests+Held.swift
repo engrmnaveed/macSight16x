@@ -8,7 +8,8 @@ import SightNet
 import Testing
 
 /// What holds rounds and notices back: after a look that did not complete, no round runs until a look completes, so
-/// the look that completes states one gap over the failure and the notices are served after it (architecture §16.9).
+/// the look that completes states one gap over the failure and the notices are served after it; and notices left with
+/// the watch for want of budget are counted, with how long they waited (architecture §16.9).
 extension SamplingCoreForkWatchTests {
     static func gap(_ from: TimeInterval, _ to: TimeInterval) -> ObservationGap? {
         ObservationGap(from: Fixture.at(from), to: Fixture.at(to), reason: .sourceFailed)
@@ -27,7 +28,7 @@ extension SamplingCoreForkWatchTests {
     ) {
         let world = ScriptedProcesses(list: Fixture.list(shellAndChild))
         for seconds in moments {
-            let taken = driver.core.mayTakeNotices(at: CoreDriver.elapsed(seconds))
+            let taken = driver.core.takesNotices(at: CoreDriver.elapsed(seconds), waiting: true)
             #expect(!taken, "the notices are left with the watch", sourceLocation: sourceLocation)
             #expect(driver.core.nextWatchDue(noticesWaiting: true) == nil, sourceLocation: sourceLocation)
             // Notices handed to the core all the same wait there.
@@ -57,6 +58,8 @@ extension SamplingCoreForkWatchTests {
         // The shell forks while the look's list could not be read: no round, and no poll timer.
         Self.expectNoRound(&driver, at: [10.02, 12, 14.99], watch: watch)
         #expect(driver.core.forkWatch.counts.rounds == rounds)
+        // Left with the watch because a look failed, not for want of budget.
+        #expect(driver.core.forkWatch.counts.noticesHeldBack == 0)
         let back = driver.look(at: 15, Self.shellAndChild)
         #expect(!driver.core.roundsWaitForLook)
         #expect(back?.outcome.processEvents.map(\.summary) == ["gap sourceFailed", "appeared 11"])
@@ -67,7 +70,7 @@ extension SamplingCoreForkWatchTests {
             Fixture.facts(Self.shell, program: "example-b"),
             Fixture.facts(Self.child, parent: Self.shell),
         ]))
-        let taken = driver.core.mayTakeNotices(at: CoreDriver.elapsed(15.001))
+        let taken = driver.core.takesNotices(at: CoreDriver.elapsed(15.001), waiting: true)
         #expect(taken)
         let served = driver.round(at: 15.001, processes: world, watch: watch)
         #expect(served?.outcome.processEvents.map(\.summary) == ["changed 10"])
@@ -137,5 +140,44 @@ extension SamplingCoreForkWatchTests {
         #expect(driver.round(at: 10.001, processes: world, watch: watch) != nil)
         processes.take(from: &driver)
         #expect(processes.audit.violations.isEmpty, "\(processes.audit.violations)")
+    }
+
+    @Test func `notices left with the watch for want of budget are counted once until taken, and how long they wait`() {
+        // A round costs 30 and a fork's listing and read 5: the provider takes notices once 35 are held.
+        var driver = CoreDriver(forkWatch: ForkWatchState(budget: WatchBudget(
+            perSecond: 100,
+            burst: 60,
+            reserve: 0,
+            perRound: 30
+        )))
+        // Whether the provider takes the notices at `elapsed`, as it asks before each round.
+        func takes(_ elapsed: Duration, waiting: Bool = true) -> Bool {
+            driver.core.takesNotices(at: elapsed, waiting: waiting)
+        }
+        driver.core.forkWatch.budget.spend(50, at: .zero)
+        #expect(!takes(.milliseconds(100)))
+        #expect(!takes(.milliseconds(200)))
+        #expect(driver.core.forkWatch.counts.noticesHeldBack == 1)
+        #expect(driver.core.forkWatch.counts.noticesHeldBackFor == .zero)
+        #expect(takes(.milliseconds(250)))
+        #expect(driver.core.forkWatch.counts.noticesHeldBack == 1)
+        #expect(driver.core.forkWatch.counts.noticesHeldBackFor == .milliseconds(150))
+        // With nothing waiting, a short budget holds nothing back.
+        driver.core.forkWatch.budget.spend(50, at: .milliseconds(250))
+        #expect(!takes(.milliseconds(300), waiting: false))
+        #expect(driver.core.forkWatch.counts.noticesHeldBack == 1)
+        #expect(!takes(.milliseconds(300)))
+        #expect(driver.core.forkWatch.counts.noticesHeldBack == 2)
+        // Turned off, the notices are let go: the time it was off is not counted as held back.
+        driver.core.switchOff()
+        driver.core.switchOn(at: .seconds(10))
+        #expect(takes(.seconds(10)))
+        #expect(driver.core.forkWatch.counts.noticesHeldBack == 2)
+        #expect(driver.core.forkWatch.counts.noticesHeldBackFor == .milliseconds(150))
+        // While rounds wait for a look, notices are left with the watch, not for want of budget.
+        driver.core.forkWatch.budget.spend(60, at: .seconds(10))
+        driver.failedLook(at: 10)
+        #expect(!takes(.seconds(10) + .milliseconds(50)))
+        #expect(driver.core.forkWatch.counts.noticesHeldBack == 2)
     }
 }

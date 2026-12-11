@@ -28,12 +28,17 @@ extension SamplingProviderForkWatchTests {
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(471)))
         #expect(setup.watch.waiting == 1)
         let rounds = await setup.provider.forkWatchCounts.rounds
+        // Held back for want of budget: counted once, its time counted once it is taken.
+        #expect(await setup.provider.forkWatchCounts.noticesHeldBack == 1)
+        #expect(await setup.provider.forkWatchCounts.noticesHeldBackFor == .zero)
         setup.clock.advance(to: Self.origin + .milliseconds(471))
         #expect(await eventually { setup.watch.waiting == 0 })
         for _ in 0 ..< 500 where await setup.provider.forkWatchCounts.rounds == rounds {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(await setup.provider.forkWatchCounts.rounds == rounds + 1)
+        #expect(await setup.provider.forkWatchCounts.noticesHeldBack == 1)
+        #expect(await setup.provider.forkWatchCounts.noticesHeldBackFor == .milliseconds(171))
         await setup.provider.switchOff()
     }
 

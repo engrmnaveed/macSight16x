@@ -290,6 +290,12 @@ public struct ForkWatchCounts: Sendable, Hashable {
     public var watchFailures: UInt64 = 0
     /// Notices the watch received but could not keep.
     public var noticesDropped: UInt64 = 0
+    /// Times notices were left with the watch because the budget did not hold a round with a fork's reads, each
+    /// counted once until they were taken. A child that starts and ends meanwhile is in no other count, so a span in
+    /// which this grows is one in which the watch was saturated, not a quiet one.
+    public var noticesHeldBack: UInt64 = 0
+    /// How long notices were left with the watch for want of budget, in all: each time added once they are taken.
+    public var noticesHeldBackFor: Duration = .zero
     /// Reads the rounds made through the seams, a round's own cost not included (`WatchBudget`).
     public var reads: UInt64 = 0
 
