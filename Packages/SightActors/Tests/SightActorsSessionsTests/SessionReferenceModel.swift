@@ -218,7 +218,15 @@ struct SessionReferenceModel {
     mutating func resolve(_ key: ProcessKey) {
         guard let record = table.process(key), let report = reported[key] else { return }
         let before = answers[key]?.session
-        let answer = resolver.resolve(key, in: table, memory: &memory)
+        var answer = resolver.resolve(key, in: table, memory: &memory)
+        // A process of an agent never stays in a session of it that is over and not marked: the mark comes first, and
+        // the process is decided again.
+        if let named = answer.session, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true,
+           !memory.hasEnded(named), runsAgent(record, named)
+        {
+            memory.markEnded(named)
+            answer = resolver.resolve(key, in: table, memory: &memory)
+        }
         answers[key] = answer
         doubts[key] = answer.session == nil && memory.mayHaveLostSessions
         if let named = answer.session, sessions[named] == nil,

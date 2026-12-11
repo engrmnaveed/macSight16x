@@ -11,18 +11,26 @@ extension SessionEngine {
     /// A session starts from the root's own answer when the root was just reported, or from any answer while its root
     /// is running. So an ended session that was dropped never starts again, and one that began and ended unseen is
     /// never claimed. A session named whose root no longer runs, and that the engine does not keep going on, has ended:
-    /// the engine marks it ended in its memory, whether it kept it or not, so that no new agent process joins it.
+    /// the engine marks it ended in its memory, whether it kept it or not, so that no new agent process joins it. A
+    /// process of its agent whose own walk was the first to name it joined it before it could be marked, so once it is
+    /// marked that process is decided again, and starts a session of its own inside it.
     mutating func resolve(_ key: ProcessKey, _ item: News, touched: inout Set<SessionRoot>) {
         guard let record = table.process(key) else { return }
         let previous = tracked[key]
-        let answer = resolver.resolve(key, in: table, memory: &memory)
+        var answer = resolver.resolve(key, in: table, memory: &memory)
+        if let found = answer.session, found.process != key, !goesOn(found), !memory.hasEnded(found),
+           SessionMember.Role(match: recognizer.sessionRoot(record), in: found) == .runsTheAgent
+        {
+            memory.markEnded(found)
+            answer = resolver.resolve(key, in: table, memory: &memory)
+        }
         let named = answer.session
         if let named, !keeps(named), table.isRunning(named.process) || (named.process == key && item.started) {
             start(named, from: answer, news: item, left: previous?.answer.session)
         }
         // A session never kept, such as one whose root a new registry file recognized only after it exited, ended
         // unseen: `review` never sees it, so it is marked here. One kept is marked here too once it has ended.
-        if let named, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true {
+        if let named, !goesOn(named) {
             memory.markEnded(named)
         }
         let held = named.flatMap { keeps($0) ? $0 : nil }
@@ -57,6 +65,11 @@ extension SessionEngine {
     /// Whether the engine keeps this session.
     func keeps(_ root: SessionRoot) -> Bool {
         sessions.index(forKey: root) != nil
+    }
+
+    /// Whether a session goes on: its root is running, or the engine keeps it and it has not ended.
+    func goesOn(_ root: SessionRoot) -> Bool {
+        table.isRunning(root.process) || sessions[root].map { !$0.life.isEnded } ?? false
     }
 
     /// Changes a kept session in place, without copying it out.

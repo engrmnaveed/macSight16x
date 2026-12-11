@@ -176,6 +176,7 @@ private struct Run {
 
     /// What differs between the engine and the reference, or `nil`.
     mutating func compare() -> String? {
+        noteEndedSessions()
         for (root, session) in engine.sessions {
             guard let expected = reference.sessions[root] else { return "a session the reference does not hold" }
             let kept = SessionReferenceModel.Expected(session)
@@ -289,8 +290,11 @@ private struct Run {
             return "a session ended twice"
         }
         ends[root] = session.end
-        // An ended session takes no new agent process, unless the memory let go of what it knew of the session.
-        if session.life.isEnded, session.counts.agentMembersRunning > 0, engine.memory.evictions == 0 {
+        // An ended session takes no new agent process, unless the memory let go of what it knew of the session, or
+        // never held it (a session past the one limit of 32 links, which no walk remembers).
+        if session.life.isEnded, session.counts.agentMembersRunning > 0, engine.memory.evictions == 0,
+           !markLost.contains(root)
+        {
             return "an ended session has a running process of its agent"
         }
         return nil
