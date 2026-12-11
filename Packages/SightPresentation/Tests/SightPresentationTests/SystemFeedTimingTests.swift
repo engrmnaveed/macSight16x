@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// When System's feed reads what (docs/engineering/views.md §10): one overview per wakeup, the hour's line at every
+/// When System's feed reads what (docs/engineering/views.md §11): one overview per wakeup, the hour's line at every
 /// wakeup without working the chart out again, the store when shown, when the range changes and once a minute, a
 /// newer "now" when the view asks; and what it says once at the top and in the battery's second line.
 @MainActor

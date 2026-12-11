@@ -6,7 +6,7 @@ import SightUI
 import SightVitals
 
 /// Every line's chart over System's range, the store's last answer for each, and which state of the history handle
-/// that answer came from (docs/engineering/views.md §10).
+/// that answer came from (docs/engineering/views.md §11).
 struct SystemCharts: Sendable {
     /// How old the charts may grow before a wakeup works them out again: under a minute, so a note is never older
     /// than a minute while the sampler wakes every second.

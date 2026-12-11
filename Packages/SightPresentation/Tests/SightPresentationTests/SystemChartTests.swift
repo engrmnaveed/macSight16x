@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// What System's charts draw between two times they are worked out (docs/engineering/views.md §10): at 1 h, the
+/// What System's charts draw between two times they are worked out (docs/engineering/views.md §11): at 1 h, the
 /// series worked out with the readings since added as read, which must draw the same lines as working it all out
 /// again; at longer ranges, the series as worked out.
 struct SystemChartTests {

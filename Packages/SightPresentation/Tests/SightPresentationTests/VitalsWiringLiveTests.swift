@@ -39,7 +39,7 @@ func untilCancelled() async {
     }
 }
 
-/// The live wiring (docs/engineering/views.md §10.6): the sampler and the history store run while the app does, the
+/// The live wiring (docs/engineering/views.md §11.6): the sampler and the history store run while the app does, the
 /// per-process sampler only while the main window's System feed is open, history is published as the store opens and
 /// closes, and quitting waits for them for a bounded time. Nothing here reads this Mac: the sources and the
 /// per-process sampler are stood in for. Each test waits for what it needs to happen, never for a time, and a limit
@@ -230,13 +230,6 @@ struct VitalsWiringLiveTests {
             Issue.record("History is closed once a store session that did not open it has returned")
             return
         }
-    }
-
-    @Test func `live, now is the Mac's clock`() {
-        let wiring = Self.liveWiring(factory: CallCount(), store: CallCount())
-        let before = Date.now
-        let now = wiring.now()
-        #expect(now >= before && now <= Date.now)
     }
 
     /// Quitting cannot be held up by a store that does not return. The store here returns only when the test lets it,

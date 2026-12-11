@@ -20,7 +20,7 @@ import Testing
 /// provider that publishes the same 700 processes in 150 apps, dated when published, on the sampler's rule, every 2
 /// seconds while watched and every 30 otherwise, so the lists are built at the real rate without reading this Mac's
 /// processes; the pass itself costs what docs/engineering/vitals/processes.md §5 measured, to be added. Drawing is not
-/// measured: this package has no interface framework. The figures in docs/engineering/views.md §10 come from this
+/// measured: this package has no interface framework. The figures in docs/engineering/views.md §11 come from this
 /// test.
 @Suite(.serialized, .enabled(if: SystemCostRun.isRequested))
 @MainActor

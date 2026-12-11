@@ -4,7 +4,7 @@ import Foundation
 import SightCore
 import SightVitals
 
-/// The one place the app tells the samplers what someone is looking at (docs/engineering/views.md §10).
+/// The one place the app tells the samplers what someone is looking at (docs/engineering/views.md §11).
 ///
 /// Each consumer that shows fresh values claims what it shows while it can be seen: the menu bar meter its three
 /// sources, Glance its fourth tile's, and the main window's System section its page's sources and the process list

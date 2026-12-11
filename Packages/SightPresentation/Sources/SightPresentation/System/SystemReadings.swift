@@ -6,7 +6,7 @@ import SightUI
 import SightVitals
 
 /// What System's overview shows at one moment (B16), read from the provider, the feed's tails and charts, and its
-/// lists (docs/engineering/views.md §10).
+/// lists (docs/engineering/views.md §11).
 ///
 /// - **A panel is `nil`** when its source is not in the provider's list (`VitalsWiring.sources()`): the source does not
 ///   exist here. One in the list that has not answered yet is drawn loading; one whose hardware is not on this Mac is

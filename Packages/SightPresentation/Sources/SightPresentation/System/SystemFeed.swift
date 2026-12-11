@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 
 /// Feeds the main window's System section (B16) from the sampler, the history store and the per-process sampler, in
-/// live mode and in demo mode (docs/engineering/views.md §10).
+/// live mode and in demo mode (docs/engineering/views.md §11).
 ///
 /// **When it works.** Only while a System page can be seen (`setPage(_:)`, from `SystemPresence`): it then claims the
 /// page's sources and the process list on the attention board, reads the hour and the store, and publishes a first

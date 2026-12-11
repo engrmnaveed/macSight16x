@@ -6,7 +6,7 @@ import SightUI
 import SightVitals
 
 /// One line's chart over System's range: the series and note `HistorySeries` works out from the store and the
-/// sampler's tail, and what is drawn between two of those (docs/engineering/views.md §8.6, §10).
+/// sampler's tail, and what is drawn between two of those (docs/engineering/views.md §8.6, §11).
 ///
 /// Working a series out costs about half a millisecond a line, too much to repeat at every wakeup for seven lines, and
 /// a longer range changes visibly only when the store is read again (a column is 157 seconds at 24 hours). So the

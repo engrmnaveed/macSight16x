@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// System's feed against the clock (docs/engineering/views.md §10.4): the Mac's clock set back while System is shown,
+/// System's feed against the clock (docs/engineering/views.md §11.4): the Mac's clock set back while System is shown,
 /// readings dated after an overview's "now", and the view's refresh when the sampler does not wake.
 @MainActor
 struct SystemFeedClockTests {
