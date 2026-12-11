@@ -14,6 +14,14 @@ struct HostView: View {
                 Text("A watch-only test build. Not the product. Use it only on the test Mac, as the runbook says.")
                     .foregroundStyle(.secondary)
             }
+            GroupBox("App group") {
+                HStack {
+                    Button("Ask for the app group's container") { model.checkGroupContainer() }
+                    Text("Asking makes the container if it is not there, and macOS may ask you. Launching does not.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
             GroupBox("System extension") {
                 HStack {
                     Button("Activate") { model.activate() }

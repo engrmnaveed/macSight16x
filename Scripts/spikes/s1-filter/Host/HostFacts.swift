@@ -15,14 +15,9 @@ struct HostFacts: Sendable {
     let extensionIdentifier: String?
     /// The service to connect to and the requirement the filter must meet, when this build can check its peer.
     let connection: Connection?
-    /// Whether the system gives the host a container for the app group it shares with the filter, and whether its
-    /// path holds the team's prefix (question 21, AG-3). `nil` when the signature has no team. The path is not kept.
-    let groupContainer: GroupContainer?
-
-    struct GroupContainer: Sendable {
-        let available: Bool
-        let hasTeamPrefix: Bool
-    }
+    /// The app group the host shares with the filter, named, when the signature has a team. Nothing is asked of the
+    /// system here: asking makes the group's container, so a button does it (`GroupContainerCheck`), not launch.
+    let groupRequest: GroupContainerCheck.Request?
 
     struct Connection: Sendable {
         let serviceName: String
@@ -55,21 +50,7 @@ struct HostFacts: Sendable {
             build: BuildStamp.parse(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String),
             extensionIdentifier: extensionIdentifier,
             connection: connection,
-            groupContainer: groupContainer(own)
-        )
-    }
-
-    /// The group is the team and the host's identifier, as the entitlements name it.
-    private static func groupContainer(_ own: OwnSignature) -> GroupContainer? {
-        guard let team = own.team, PeerRequirement.isTeam(team), let identifier = own.identifier,
-              PeerRequirement.isIdentifier(identifier)
-        else {
-            return nil
-        }
-        let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: team + "." + identifier)
-        return GroupContainer(
-            available: url != nil,
-            hasTeamPrefix: url?.path(percentEncoded: false).contains(team + ".") ?? false
+            groupRequest: GroupContainerCheck.Request(own)
         )
     }
 
