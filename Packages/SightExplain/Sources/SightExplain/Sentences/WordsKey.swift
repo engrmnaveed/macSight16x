@@ -16,8 +16,8 @@ import Foundation
 ///
 /// Words marked as proposals are not in the copy guide yet.
 protocol WordsKey: CaseIterable, Sendable {
-    /// The key with its arguments in place, to be looked up. A key with fewer than two arguments ignores the rest.
-    func resource(_ first: String, _ second: String) -> LocalizedStringResource
+    /// The key with its arguments in place, to be looked up. A key with fewer than four arguments ignores the rest.
+    func resource(_ first: String, _ second: String, _ third: String, _ fourth: String) -> LocalizedStringResource
 }
 
 extension WordsKey {
@@ -40,15 +40,15 @@ extension WordsKey {
     /// M1-22 must keep:
     /// - the lookup plus `String(format:)` with no locale; never `String(localized:)` or `Text(LocalizedStringKey)`
     ///   with a name in it, and the UI uses `Text(verbatim:)`;
-    /// - only `%@` / `%n$@` arguments, both always passed;
+    /// - only `%@` / `%n$@` arguments, all four always passed;
     /// - a test that each translation's specifiers match its key, since a bare `%` or a `%d` reads a String as
     ///   something else;
     /// - plurals chosen by an integer while the number shown stays the formatter's (verify catalog plural selection
     ///   with no locale);
     /// - the right-to-left hostile test rerun with the catalog loaded.
-    func text(_ first: String = "", _ second: String = "") -> String {
-        let resource = resource(first, second)
+    func text(_ first: String = "", _ second: String = "", _ third: String = "", _ fourth: String = "") -> String {
+        let resource = resource(first, second, third, fourth)
         let words = Self.lookupBundle.localizedString(forKey: resource.key, value: resource.key, table: resource.table)
-        return String(format: words, first, second)
+        return String(format: words, first, second, third, fourth)
     }
 }

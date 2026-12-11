@@ -7,29 +7,34 @@ import Testing
 /// Every string a sentence is built from is looked up where `GlanceStatusText`'s are, keyed by its English text, so
 /// that the String Catalog M1-22 makes for this package cannot leave a sentence's key out without a test failing.
 struct WordsKeyTests {
-    /// Every key of both kinds.
-    enum Key: Sendable, CustomTestStringConvertible {
-        case sentence(SentenceKey)
-        case phrase(PhraseKey)
+    /// Every key of every kind.
+    struct Key: Sendable, CustomTestStringConvertible {
+        let key: any WordsKey
 
-        static let all = SentenceKey.allCases.map(Key.sentence) + PhraseKey.allCases.map(Key.phrase)
+        static let all: [Key] = [
+            SentenceKey.allCases.map { Key(key: $0) },
+            PhraseKey.allCases.map { Key(key: $0) },
+            ActorPhraseKey.allCases.map { Key(key: $0) },
+            ConnectionPhrase.allCases.map { Key(key: $0) },
+            JoinPhrase.allCases.map { Key(key: $0) },
+            ClaimKey.allCases.map { Key(key: $0) },
+            FlowingKey.allCases.map { Key(key: $0) },
+            FlowingRowKey.allCases.map { Key(key: $0) },
+            HeldKey.allCases.map { Key(key: $0) },
+            HeldRowKey.allCases.map { Key(key: $0) },
+            InspectKey.allCases.map { Key(key: $0) },
+        ].flatMap(\.self)
 
-        func resource(_ first: String, _ second: String) -> LocalizedStringResource {
-            switch self {
-            case let .sentence(key): key.resource(first, second)
-            case let .phrase(key): key.resource(first, second)
-            }
+        func resource(_ arguments: [String]) -> LocalizedStringResource {
+            key.resource(arguments[0], arguments[1], arguments[2], arguments[3])
         }
 
-        func text(_ first: String, _ second: String) -> String {
-            switch self {
-            case let .sentence(key): key.text(first, second)
-            case let .phrase(key): key.text(first, second)
-            }
+        func text(_ arguments: [String]) -> String {
+            key.text(arguments[0], arguments[1], arguments[2], arguments[3])
         }
 
         var testDescription: String {
-            resource("A", "B").key
+            resource(["A", "B", "C", "D"]).key
         }
     }
 
@@ -38,7 +43,7 @@ struct WordsKeyTests {
 
     /// Every key of the sentences' words.
     static var sentenceKeys: [String] {
-        Key.all.map { $0.resource("A", "B").key }
+        Key.all.map { $0.resource(["A", "B", "C", "D"]).key }
     }
 
     /// Text that no table holds, given as the value to return when a key is not found.
@@ -79,14 +84,23 @@ struct WordsKeyTests {
         }
     }
 
-    @Test func `both kinds share one place to look words up, the main bundle while the package has no resources`() {
+    @Test func `every kind shares one place to look words up, the main bundle while the package has no resources`() {
         #expect(SentenceKey.lookupBundle.bundleURL == PhraseKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == ActorPhraseKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == ConnectionPhrase.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == JoinPhrase.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == ClaimKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == FlowingKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == FlowingRowKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == HeldKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == HeldRowKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == InspectKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == Bundle.main.bundleURL)
     }
 
     @Test(arguments: Key.all)
     func `a key is declared for the bundle and table it is looked up in`(_ key: Key) {
-        let resource = key.resource("A", "B")
+        let resource = key.resource(["A", "B", "C", "D"])
         #expect(resource.table == nil)
         #expect(Self.url(of: resource.bundle) == SentenceKey.lookupBundle.bundleURL)
     }
@@ -111,18 +125,18 @@ struct WordsKeyTests {
 
     @Test(arguments: Key.all)
     func `a key is its English text, with each argument where its placeholder is`(_ key: Key) {
-        let arguments = ["\u{1}A", "\u{1}B"]
-        var expected = key.resource(arguments[0], arguments[1]).key
+        let arguments = ["\u{1}A", "\u{1}B", "\u{1}C", "\u{1}D"]
+        var expected = key.resource(arguments).key
         for argument in arguments {
             guard let placeholder = expected.range(of: "%@") else { break }
             expected.replaceSubrange(placeholder, with: argument)
         }
-        #expect(key.text(arguments[0], arguments[1]) == expected)
+        #expect(key.text(arguments) == expected)
         #expect(!expected.contains("%@"), "a key has more placeholders than arguments")
     }
 
     @Test func `no two keys share their English text`() {
-        let keys = Key.all.map { $0.resource("A", "B").key }
+        let keys = Key.all.map { $0.resource(["A", "B", "C", "D"]).key }
         #expect(Set(keys).count == keys.count)
     }
 }

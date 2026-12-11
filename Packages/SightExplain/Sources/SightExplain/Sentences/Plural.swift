@@ -8,7 +8,7 @@
 /// plural variations, which follow each language's own rules.
 enum Plural {
     /// The key for `count`: `one` for exactly 1, otherwise `other`.
-    static func key(for count: Int, one: SentenceKey, other: SentenceKey) -> SentenceKey {
+    static func key<Key: WordsKey>(for count: Int, one: Key, other: Key) -> Key {
         count == 1 ? one : other
     }
 }

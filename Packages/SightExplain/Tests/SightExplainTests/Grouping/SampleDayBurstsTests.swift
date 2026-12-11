@@ -8,7 +8,7 @@ import SightPolicy
 import Testing
 
 /// The copy guide's sample day (§8): its connections (`SampleDay`), as a store would give them, group into the
-/// timeline's lines, as bursts. No words are made here: which words each line takes is pull request D's.
+/// timeline's lines, as bursts. No words are made here: `CopyGuideTimelineTests` words them.
 struct SampleDayBurstsTests {
     /// A timeline row: its time in the guide, and the bursts whose first sighting falls in that minute.
     struct Row: Sendable, CustomTestStringConvertible {
@@ -39,7 +39,7 @@ struct SampleDayBurstsTests {
         Row(time: "09:58", bursts: 1) { bursts, day in
             #expect(bursts[0].subject == day.cursor)
             #expect(bursts[0].isClosed)
-            #expect(bursts[0].bytes == .known(ByteCounts(sent: 12000, received: 4_100_000)))
+            #expect(bursts[0].bytes == .known(ByteCounts(sent: 4000, received: 4_100_000)))
         },
         Row(time: "09:40", bursts: 1) { bursts, day in
             #expect(bursts[0].line == .held(Burst.Hold(
@@ -53,7 +53,7 @@ struct SampleDayBurstsTests {
             #expect(bursts[0].tools.named.map(\.untrusted) == ["curl"])
         },
         Row(time: "09:31", bursts: 1) { bursts, _ in
-            #expect(bursts[0].bytes == .known(ByteCounts(sent: 2_100_000, received: 40000)))
+            #expect(bursts[0].bytes == .known(ByteCounts(sent: 2_100_000, received: 38000)))
         },
         Row(time: "09:26", bursts: 1) { bursts, _ in
             #expect(bursts[0].firstContact.forActor == .known(true))
@@ -62,13 +62,13 @@ struct SampleDayBurstsTests {
         Row(time: "09:14", bursts: 1) { bursts, _ in
             #expect(bursts[0].connections == 41)
             #expect(bursts[0].tools.named.map(\.untrusted) == ["npm"])
-            #expect(bursts[0].bytes == .known(ByteCounts(sent: 41000, received: 82000)))
+            #expect(bursts[0].bytes == .known(ByteCounts(sent: 120_000, received: 38_000_000)))
         },
         // Session starts and the read of the credentials are not connections: they have no burst.
         Row(time: "09:12", bursts: 0) { _, _ in },
         Row(time: "08:47", bursts: 0) { _, _ in },
-        // The guide's one line names two services. Each is a burst of its own, as every destination is; a line that
-        // names both is pull request D's to make, or the lead's to rule on.
+        // The guide's one line names two services. Each is a burst of its own, as every destination is; the timeline
+        // joins them into one line (`ConnectionTimeline`).
         Row(time: "03:10", bursts: 2) { bursts, day in
             #expect(bursts.allSatisfy { $0.subject == day.openClaw && $0.line == .flowing })
             #expect(bursts[0].lastActivity > bursts[1].firstSighting.time)

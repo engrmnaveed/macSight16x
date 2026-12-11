@@ -21,7 +21,7 @@ enum SentenceKey: WordsKey {
     /// "Stopped 2 connections from Claude Code." Proposal: the plural.
     case stoppedConnections
 
-    func resource(_ first: String, _ second: String) -> LocalizedStringResource {
+    func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .startedWorkingIn:
             LocalizedStringResource(
