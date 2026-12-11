@@ -211,7 +211,9 @@ struct ForkWatchMeasureTests {
             + "\(counts.watchesLeftToPass) not watched over the watch limit, "
             + "\(counts.pollsEnded) polled a whole second, "
             + "\(counts.watchFailures) watches that failed, \(counts.noticesDropped) notices dropped, "
-            + "\(counts.pollsPutOff) polls put off for want of budget and \(counts.pollsLate) late; \(reads.timings)")
+            + "\(counts.pollsPutOff) polls put off for want of budget and \(counts.pollsLate) late, "
+            + "notices held back for want of budget \(counts.noticesHeldBack) times for "
+            + "\(Measure.milliseconds(counts.noticesHeldBackFor)) ms; \(reads.timings)")
     }
 
     /// The median, the 90th percentile and the largest of some times, in milliseconds.

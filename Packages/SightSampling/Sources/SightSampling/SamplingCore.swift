@@ -53,6 +53,9 @@ public struct SamplingCore: Sendable {
     /// start that gap at itself and leave the failure in no gap, since no gap starts before a round's events (§16.2).
     public internal(set) var roundsWaitForLook = false
 
+    /// When the notices that wait with the watch were first left there for want of budget, while they still wait.
+    var noticesHeldBackSince: Duration?
+
     /// Whether the provider has a fork watch that can watch: without one, looks ask it to watch nothing and no round
     /// is ever due.
     public let watchesForks: Bool
@@ -100,6 +103,7 @@ public extension SamplingCore {
     @discardableResult
     mutating func switchOff() -> [ProcessKey] {
         scheduler.switchOff()
+        noticesHeldBackSince = nil
         return forkWatch.stopAll()
     }
 

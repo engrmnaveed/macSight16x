@@ -34,7 +34,7 @@ extension SamplingProvider {
         }
         while isOn, looksWaiting == 0, !core.isLookUnderWay {
             let now = elapsed()
-            if core.mayTakeNotices(at: now) {
+            if core.takesNotices(at: now, waiting: noticesWaiting) {
                 noticesWaiting = false
                 core.noteForkNotices(forkWatch.takeNotices())
             }
