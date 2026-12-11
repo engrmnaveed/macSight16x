@@ -2,7 +2,7 @@
 
 How the product in `../product/PRD.md` gets built, in what order, and where a human has to step in. Tickets are in `backlog.md`. Decisions referred to by number are in `../decisions.md`.
 
-As of 10 December 2026 the design is finished, M1 and M2 are well under way, and M3 and M4 have started with work that needs nothing from Apple. No milestone is complete. The app builds and launches, and shows the menu bar meter, Glance and the main window's shell, live for vitals or in demo mode (M1-10, M1-13).
+As of 11 December 2026 the design is finished, M1 and M2 are well under way, and M3 and M4 have started with work that needs nothing from Apple. No milestone is complete. The app builds and launches, and shows the menu bar meter, Glance and the main window with System's overview, live for vitals or in demo mode (M1-10, M1-13). Spike S1's watch-only filter builds; it has not run on the test Mac yet (M0-03).
 
 ## 1. Approach
 
@@ -40,10 +40,10 @@ Each produces a short report in `docs/engineering/spikes/` that answers its ques
 | **S1** | Content filter end to end on macOS 26 and 27 in watch-only mode. Activation experience. Is the audit token present for all flows (browsers, helpers)? Host name coverage. Are loopback flows seen? Do flow reports give byte counts? Cost of data verdicts on throughput. What exactly happens on crash and hang. Coexistence with another content filter. Sandbox requirement and where the extension may write | The whole product stands on this | 4 days |
 | **S2** | Which temperatures, fan speeds, power and GPU figures can be read without root on current Apple silicon, per chip generation we can test | Decides VIT-6 and VIT-7 scope and whether the helper is needed earlier | 2 days |
 | **S3** | Capture path A (helper, BPF, `pktap`) against path B (packet-level filter). Can A be done without private headers? Is per-process filtering in the helper practical? | Decides M4's architecture | 2 days |
-| **S4** | Endpoint Security: file the entitlement request as soon as a developer account exists. In parallel, evaluate `eslogger` as an interim source and whether it is acceptable to ship | Longest external lead time | 1 day plus waiting |
+| **S4** | Endpoint Security: file the entitlement request now that the developer account exists (decision #68). `eslogger` is not an interim source: its manual page says it is not API (decision #70) | Longest external lead time | 1 day plus waiting |
 | **S5** | The 16-cell meter at true size on macOS 27 menu bars (light, dark, tinted, overflow behavior). CPU and energy cost of a one-second redraw | The signature element has to be legible and cheap | 1 day |
 | **S7** | Observation without entitlements. With no developer account and nothing granted by Apple: which connections can be listed per process, with which details (remote address, host name, byte counts) and at what cost? Which permission grants, startup items and listening sockets can be read, and what does each need from the person (nothing, or Full Disk Access)? What is missed compared with the content filter | Decides what the product can show before a developer account exists, and the shape of the provider seam the gated capabilities plug into | 2 days |
-| **S6** | Permission watch. Which permission changes does Endpoint Security report, and what does it miss? Can grants that existed before install be read? Can microphone, camera and screen-capture use be attributed to an app? How do programs inherit permissions from the app that started them? Run with `eslogger` until the entitlement arrives | Decides how much of PER-1 to PER-8 is real, and what the coverage table says | 2 days |
+| **S6** | Permission watch. Which permission changes does Endpoint Security report, and what does it miss? Can grants that existed before install be read? Can microphone, camera and screen-capture use be attributed to an app? How do programs inherit permissions from the app that started them? Runs once the entitlement arrives, since `eslogger` is ruled out (decision #70) | Decides how much of PER-1 to PER-8 is real, and what the coverage table says | 2 days |
 
 ## 4. Human gates
 
@@ -51,18 +51,19 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 
 | Gate | Who | When |
 |---|---|---|
-| Apple Developer Program membership, team ID, bundle identifiers | Owner | Under way: the owner is enrolling as an individual, and the membership is not active yet (decision #47). The plan does not wait on it (decision #4); M0-01 builds with a working bundle identifier (decision #13). Needed before S1 and anything signed |
-| Enable Network Extension and System Extension capabilities on the App IDs; create Developer ID certificates and profiles | Owner | Before S1 |
-| File the Endpoint Security entitlement request, with a written justification | Owner | As soon as the developer account exists |
+| Apple Developer Program membership, team ID, bundle identifiers | Owner | Done: the owner's individual membership is active (decision #68). The bundle identifiers and the app group are set (decision #69). Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing is local (M0-19) |
+| Enable Network Extension and System Extension capabilities on the App IDs; register the test Mac; create the development profiles, then Developer ID profiles | Owner | The capabilities, the test Mac's registration and the two development profiles before S1's first session on the test Mac; Developer ID profiles before anything is notarized |
+| File the Endpoint Security entitlement request, with a written justification | Owner | Now: the developer account exists (decision #68). The lead drafts the justification (M0-09) |
 | A dedicated test Mac or macOS virtual machine for anything involving the filter | Owner | Done: a dedicated Apple silicon test Mac is available (decision #47). A macOS virtual machine will be evaluated in S1 for the tests it can carry. The filter never runs on a development machine |
-| Approving the system extension, the filter and the helper in System Settings during testing | Whoever is at the test Mac | Every clean install |
+| On the test Mac: every password, and a yes in chat before each step that loads, enables or removes the filter or changes a security setting | Owner | Every session there. An agent on that Mac may then carry the step out; the owner types every password himself, and removing a faulty filter stays with him (decisions #63, #65) |
+| Approving the system extension, the filter and the helper in System Settings during testing | The owner, or an agent on the test Mac after his yes to that step (decision #65) | Every clean install |
 | Collecting real fingerprints of installed agents with the probe tool | Engineer | M2-03 |
 | Signing keys for app updates and registry files, kept outside the repository | Owner | Before M6 |
 | Notarization credentials | Owner | Before M6 |
 | Have the name checked for trademark conflicts | Owner | Open. The name is used publicly before the check, as an accepted risk (decision #3) |
 | Legal name of the copyright holder | Owner | Done: "Copyright 2026 Muhammad Naveed" (decision #2) |
 | GitHub organization, security and conduct contact addresses, funding channel | Owner | The repository is under the owner's account for now (decision #8). Security reports go through GitHub's private vulnerability reporting (decision #14). The conduct contact is due by the end of M1 (decision #1). Funding channel open |
-| Remaining decisions in PRD §12 | Owner | Minimum system and distribution are decided (decision #46). Only the Endpoint Security request (row 9) remains, and it waits on the developer account |
+| Remaining decisions in PRD §12 | Owner | Minimum system and distribution are decided (decision #46). Only the Endpoint Security request (row 9) remains; the developer account it waited on exists (decision #68) |
 | Usability sessions with non-technical participants (the five-second and Owner tests) | Design | After M2 and after M3 |
 
 ## 5. Working with Claude Code
@@ -80,7 +81,7 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 | # | Risk | Likelihood | Impact | Response |
 |---|---|---|---|---|
 | R1 | The filter makes the network unreliable (crash, hang, slow verdicts) | Medium | Severe | Minimal filter code; watch-only for a full milestone; watchdog; crash-loop breaker; soak tests; dedicated test Mac |
-| R2 | Endpoint Security entitlement is slow or refused | High | High | File immediately, stating the open-source, public-interest case. The permission watch, file insights and exact lineage depend on it. They are P1 so that 1.0 can ship without them, but the vision is incomplete until it arrives. Evaluate `eslogger` as an interim |
+| R2 | Endpoint Security entitlement is slow or refused | High | High | File immediately, stating the open-source, public-interest case. The permission watch, file insights and exact lineage depend on it. They are P1 so that 1.0 can ship without them, but the vision is incomplete until it arrives. There is no interim source: `eslogger` is ruled out (decision #70) |
 | R3 | Undocumented sensor interfaces change or are missing on new chips | Medium | Low | Capability detection; each source isolated; tiles disappear cleanly. Being open source means people on new hardware can report and fix sources quickly |
 | R4 | Too many holds or notes: people turn Guard off | Medium | High | Thresholds tuned on recorded sessions; targets in PRD §10 are release criteria; learning period seeds scopes |
 | R5 | Attribution gaps (missing audit tokens, proxies, containers) | Medium | Medium | Measure in S1; show "unattributed" as such; never guess an actor |
