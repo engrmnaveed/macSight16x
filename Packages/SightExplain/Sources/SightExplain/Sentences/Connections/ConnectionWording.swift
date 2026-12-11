@@ -13,6 +13,15 @@ struct ConnectionWording {
     let burst: Burst
     let context: SentenceContext
 
+    /// The subject's own name, made once for the burst's words, or `nil` for a subject that has none.
+    let subjectName: SentenceName?
+
+    init(burst: Burst, context: SentenceContext) {
+        self.burst = burst
+        self.context = context
+        subjectName = burst.subject.sentenceName(context: context)
+    }
+
     /// Whether the burst is worded in the neutral family: a connection in it is not known to be outbound.
     var isNeutral: Bool {
         burst.notKnownOutbound > 0
@@ -38,46 +47,47 @@ struct ConnectionWording {
         singleTool.flatMap { Self.fitsSlot($0) ? $0 : nil }
     }
 
+    /// Whether the subject's own name holds a bracket, so that its actor phrase never stands before the tool's
+    /// brackets (the lead's ruling N4 on M2-10).
+    var subjectHoldsBracket: Bool {
+        subjectName?.marks.bracket == true
+    }
+
     /// The tool the helper form names ("A tool Claude Code ran (npx) …"): the one tool, when the subject is an agent
-    /// or a bot that acts (`Subject.runsTools`) and the tool's name may stand in brackets. The helper form names it at
-    /// 1×, as the guide's example does (the lead's ruling L2); a tool whose name may not leaves the line in the form
-    /// without the tool.
+    /// or a bot that acts (`Subject.runsTools`), the tool's name may stand in brackets and the agent's name holds no
+    /// bracket. The helper form names it at 1×, as the guide's example does (the lead's ruling L2); otherwise the line
+    /// takes the form without the tool.
     var helperTool: ObservedString? {
-        burst.subject.runsTools ? slotTool : nil
+        burst.subject.runsTools && !subjectHoldsBracket ? slotTool : nil
     }
 
     /// The tool a subject that does not act carries in brackets beside its words ("a program left over from Claude
-    /// Code's session (curl)"), at every depth, when its name may stand there.
+    /// Code's session (curl)"), at every depth, when the tool's name may stand there and the agent's name holds no
+    /// bracket (N4).
     var bracketedTool: ObservedString? {
-        burst.subject.acts ? nil : slotTool
+        burst.subject.acts || subjectHoldsBracket ? nil : slotTool
     }
 
     /// Whether a tool's name may stand in brackets, or between the commas of "through …,": it holds no bracket of any
     /// kind, once compatibility forms are folded ("(" and ")", "[" and "]", full-width and ornamental ones), which
-    /// could close the slot and let the rest of the name read as the sentence's own words (the lead's ruling R4 on
-    /// M2-10).
+    /// could close the slot and let the rest of the name read as the sentence's own words (the lead's rulings R4 and N4
+    /// on M2-10; `SentenceName+Marks.swift` states the class).
     static func fitsSlot(_ tool: ObservedString) -> Bool {
-        let folded = tool.untrusted.precomposedStringWithCompatibilityMapping
-        return !folded.unicodeScalars.contains { scalar in
-            switch scalar.properties.generalCategory {
-            case .openPunctuation, .closePunctuation: true
-            default: false
-            }
-        }
+        !SentenceName.holdsBracket(tool.untrusted)
     }
 
     /// The actor's words. At 16× (`through`) the one tool follows an actor that acts ("Claude Code, through curl,",
-    /// B10), and a tool whose name may not stand there as it is is named only in its marked form ("Claude Code,
-    /// through a program named …,"); a subject that does not act carries the tool in brackets at every depth
-    /// (`Subject.actorPhrase`), or no tool when its name may not stand there.
+    /// B10), in quotation marks when its name holds sentence punctuation (N2); a tool whose name holds a bracket is not
+    /// named there at all (N4), nor in brackets. A subject that does not act carries the tool in brackets at every
+    /// depth (`Subject.actorPhrase`), or no tool when either name may not stand there.
     func actor(atStart: Bool, through: Bool = false) -> String {
         let subject = burst.subject
-        guard subject.acts else { return subject.actorPhrase(atStart: atStart, tool: bracketedTool, context: context) }
-        let phrase = subject.actorPhrase(atStart: atStart, tool: nil, context: context)
-        guard through, let tool = singleTool else { return phrase }
-        let named = Self.fitsSlot(tool) ? Subject.toolPhrase(tool, context: context)
-            : SentenceName(observed: tool, reserved: context.reserved).markedPhrase
-        return JoinPhrase.throughTool.text(phrase, named)
+        guard subject.acts else {
+            return subject.actorPhrase(atStart: atStart, tool: bracketedTool, named: subjectName, context: context)
+        }
+        let phrase = subject.actorPhrase(atStart: atStart, tool: nil, named: subjectName, context: context)
+        guard through, let tool = slotTool else { return phrase }
+        return JoinPhrase.throughTool.text(phrase, Subject.toolPhrase(tool, context: context))
     }
 
     /// Where the connections went, at 1× and 16×.
@@ -142,8 +152,8 @@ struct ConnectionWording {
     }
 
     /// The agent whose scope a hold's answer added the destination to, by the name a sentence may show as it is, or
-    /// `nil` for "its scope".
+    /// `nil` for "its scope" (`SentenceName.standsAsOwner`).
     var scopeOwner: String? {
-        burst.subject.scopeOwner(context: context)
+        Subject.scopeOwner(named: subjectName)
     }
 }

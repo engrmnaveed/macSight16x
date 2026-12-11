@@ -2,10 +2,11 @@
 
 import Foundation
 
-/// The words that stand where a name would, when the name reads as another's or has nothing readable left
-/// (`WordsKey` says how they are looked up). All are proposals; the plan for M2-10 (part 4) and copy guide §5's
-/// "No readable name" are where they come from. "A program named …" is true of an app and of a command-line tool alike,
-/// and matches "a program with no readable name" (the lead's ruling S7 on M2-10).
+/// The words that stand where a name would, when the name reads as another's or has nothing readable left, and the
+/// quotation marks around a name that holds sentence punctuation (`WordsKey` says how they are looked up). All are
+/// proposals; the plan for M2-10 (part 4) and copy guide §5's "No readable name" are where they come from. "A program
+/// named …" is true of an app and of a command-line tool alike, and matches "a program with no readable name" (the
+/// lead's ruling S7 on M2-10).
 enum PhraseKey: WordsKey {
     /// "A program named macOS", where a sentence starts.
     case programNamedAtStart
@@ -17,9 +18,19 @@ enum PhraseKey: WordsKey {
     case noReadableName
     /// "a service with no readable name", where a destination goes.
     case serviceWithNoReadableName
+    /// "“Dr. Cleaner”": an observed name that holds sentence punctuation, in the package's own quotation marks, where
+    /// it stands outside the package's brackets (the lead's ruling N2 on M2-10). Proposal: U+201C and U+201D, the marks
+    /// US English uses. A translation may use other marks only if they are quotation marks of the class every name is
+    /// cut before (`SentenceName+Marks.swift`), so that no name can hold them.
+    case quoted
 
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
+        case .quoted:
+            LocalizedStringResource(
+                "\u{201C}\(first)\u{201D}",
+                comment: "A name with sentence punctuation, in quotation marks. The argument is the name."
+            )
         case .programNamedAtStart:
             LocalizedStringResource(
                 "A program named \(first)",

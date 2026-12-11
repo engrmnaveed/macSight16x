@@ -17,16 +17,25 @@ import SightNet
 /// 2. Runs of white space become one space, white space at either end is dropped, and so are combining marks and
 ///    joiners at the start, which would otherwise attach to whatever the sentence draws before the name.
 /// 3. A name with nothing readable left has no text (`isReadable` is false), and a template uses its own words.
-/// 4. The name is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a person
-///    sees it, and with no white space or joiner left before the ellipsis. A character of more than
-///    `maximumScalarsPerCharacter` scalars, a stack of marks no script needs, ends the name where it stands. A host is
-///    cut differently: from the left, at a dot, never inside its registrable domain.
+/// 4. The name is cut before its first quotation mark of any kind (an apostrophe between two letters is not one), so
+///    that its own marks cannot imitate the quotation marks a sentence puts around a name (the lead's ruling N3 on
+///    M2-10). Then it is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a
+///    person sees it. A character of more than `maximumScalarsPerCharacter` scalars, a stack of marks no script needs,
+///    ends the name where it stands. Either cut leaves no white space or joiner before the ellipsis, which a name cut
+///    for any reason shows, so a name is never changed without it. A name with nothing left before its first quotation
+///    mark has no text, as in step 3. A host is cut differently: from the left, at a dot, never inside its registrable
+///    domain. `SentenceName+Marks.swift` states the classes of characters this step and step 7 read.
 /// 5. A name with any character beyond ASCII is wrapped in a first-strong isolate and a pop directional isolate, so
 ///    that it cannot reorder the sentence around it. Step 1 took every direction character out of the name, so the
 ///    name cannot break the pair. An ASCII name is left as it is.
-/// 6. An observed name that reads as the product, macOS, a lead of the timeline or a registry entry it is not is
-///    marked (`readsAsAnother`), so that a template can say "a program named …" (`ReservedNames`). A name is marked
-///    when either its whole cleaned name (after step 2) or the text the cut leaves reads as one.
+/// 6. An observed name that reads as the product, macOS, a lead of the timeline, the reader or a registry entry it is
+///    not is marked (`readsAsAnother`), so that a template can say "a program named …" (`ReservedNames`). A name is
+///    marked when either its whole cleaned name (after step 2) or the text the cut leaves reads as one.
+/// 7. What the name holds of brackets (in its whole cleaned name), quotation marks (before which step 4 cut it) and
+///    sentence punctuation followed by a space or ending it (in what it shows) is kept (`marks`), for the slots that
+///    read it: an observed name with such punctuation stands in the package's own quotation marks where it stands
+///    outside the package's brackets (`isQuoted`, the lead's ruling N2), a name with a bracket is kept from beside the
+///    package's brackets and "through" (N4), and a scope's owner with any of them is not named (N5).
 ///
 /// It is not `Codable`: decoding would make a name from any text, past these steps. It is not `Equatable` or
 /// `Hashable` either: its text is cleaned and cut, so two different names can show alike ("Claude\u{200B}Code" and
@@ -45,32 +54,56 @@ public struct SentenceName: Sendable {
     /// The name as a sentence shows it, its isolates and ellipsis included, or `nil` when nothing readable is left.
     let shown: String?
 
-    /// Whether the name reads as the product, macOS, a lead of the timeline or a registry entry it is not.
+    /// Whether the name reads as the product, macOS, a lead of the timeline, the reader or a registry entry it is not.
     public let readsAsAnother: Bool
+
+    /// Whether a sentence shows the name inside its own quotation marks where the name stands outside the package's
+    /// brackets: an observed name whose shown text holds sentence punctuation followed by a space or ending it (the
+    /// lead's ruling N2 on M2-10).
+    let isQuoted: Bool
+
+    /// What the name holds of brackets, quotation marks and sentence punctuation (step 7).
+    let marks: Marks
 
     /// Whether anything readable is left of the name.
     public var isReadable: Bool {
         shown != nil
     }
 
-    init(shown: String?, readsAsAnother: Bool) {
+    /// Whether the name may stand as a scope's owner ("You added it to Claude Code's scope."): something is left to
+    /// show, it reads as no other, and it holds no bracket, quotation mark or sentence punctuation (the lead's ruling
+    /// N5 on M2-10). Otherwise the sentence says "its scope".
+    var standsAsOwner: Bool {
+        shown != nil && !readsAsAnother && !marks.bracket && !marks.quotationMark && !marks.sentencePunctuation
+    }
+
+    init(shown: String?, readsAsAnother: Bool, isQuoted: Bool = false, marks: Marks = .none) {
         self.shown = shown
         self.readsAsAnother = readsAsAnother && shown != nil
+        self.isQuoted = isQuoted && shown != nil
+        self.marks = marks
     }
 }
 
 public extension SentenceName {
-    /// A process, app or project name as it was observed, marked if it reads as one of `reserved`.
+    /// A process, app or project name as it was observed, marked if it reads as one of `reserved`, and quoted where it
+    /// stands outside brackets if it holds sentence punctuation.
     init(observed text: ObservedString, reserved: ReservedNames) {
         guard let readable = Self.readable(text) else {
             self.init(shown: nil, readsAsAnother: false)
             return
         }
-        let (kept, isCut) = Self.cut(readable)
+        let kept = Self.cut(readable)
+        let marks = Self.marks(of: readable, kept)
         // The whole cleaned name and the text the cut leaves are both checked: padding that draws as something can push
         // the rest of a word past the cut, and the sentence shows only what is left.
-        let readsAsAnother = reserved.isReadAs(readable) || kept.map(reserved.isReadAs) == true
-        self.init(shown: kept.map { Self.isolated($0, isCut: isCut) }, readsAsAnother: readsAsAnother)
+        let readsAsAnother = reserved.isReadAs(readable) || kept.text.map(reserved.isReadAs) == true
+        self.init(
+            shown: kept.text.map { Self.isolated($0, isCut: kept.isCut) },
+            readsAsAnother: readsAsAnother,
+            isQuoted: marks.sentencePunctuation,
+            marks: marks
+        )
     }
 
     /// The name of an entry of the agent registry, which the registry's reader validated. It is never marked, against
@@ -82,7 +115,9 @@ public extension SentenceName {
 
 extension SentenceName {
     /// A name a data file's reader already validated, such as a registry entry's or, from M2-09, a service's in the
-    /// destination knowledge base. It goes through every step but the mark.
+    /// destination knowledge base. It goes through every step but the mark and the quotation marks around it, which
+    /// are for observed names; it is still cut before a quotation mark, and its marks are kept for the slots that read
+    /// them.
     ///
     /// Internal, so that no caller can pass text that no reader checked. The public forms take the validated type:
     /// `init(agent:)` takes the registry's entry, and `init(service:)` takes a `ServiceName`, which only the knowledge
@@ -92,8 +127,22 @@ extension SentenceName {
             self.init(shown: nil, readsAsAnother: false)
             return
         }
-        let (kept, isCut) = Self.cut(readable)
-        self.init(shown: kept.map { Self.isolated($0, isCut: isCut) }, readsAsAnother: false)
+        let kept = Self.cut(readable)
+        self.init(
+            shown: kept.text.map { Self.isolated($0, isCut: kept.isCut) },
+            readsAsAnother: false,
+            marks: Self.marks(of: readable, kept)
+        )
+    }
+
+    /// Step 7: what a readable name holds of brackets, quotation marks and sentence punctuation, the last read in the
+    /// text the cut kept.
+    static func marks(of readable: String, _ kept: Kept) -> Marks {
+        Marks(
+            bracket: holdsBracket(readable),
+            quotationMark: kept.atQuotationMark,
+            sentencePunctuation: kept.text.map(holdsSentencePunctuation) ?? false
+        )
     }
 }
 

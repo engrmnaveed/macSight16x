@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// The three kinds of punctuation by which a name could pass its own words off as a sentence's (the lead's rulings N2
+/// to
+/// N5 on M2-10), each stated after compatibility folding (NFKC), so that a full-width, small or vertical form counts as
+/// the mark it stands for.
+///
+/// - **Sentence punctuation** (N2): a character is sentence punctuation when it, or what compatibility folding makes of
+///   it, holds a comma, a full stop, a colon, a semicolon, an exclamation mark or a question mark (U+002C, U+002E,
+///   U+003A, U+003B, U+0021, U+003F). Folding adds the full-width forms (U+FF01, U+FF0C, U+FF0E, U+FF1A, U+FF1B,
+///   U+FF1F), the small forms (U+FE50, U+FE52, U+FE54 to U+FE57), the vertical forms (U+FE10, U+FE13 to U+FE16, U+FE19,
+///   U+FE30), the Greek question mark (U+037E, a semicolon), the leaders and the ellipsis (U+2024 to U+2026), the
+///   doubled marks (U+203C, U+2047 to U+2049), the numbers with a full stop or a comma (U+2488 to U+249B, U+1F100 to
+///   U+1F10A), U+2A74 and the squared U+33C2, U+33C7 and U+33D8. It counts when the next character starts with white
+///   space (cleaning made every run of it one space) or when it is the last character the name shows, before any
+///   ellipsis a cut added. So "Dr. Cleaner", "Acme, Inc.", "Yahoo!" and a name cut just after a comma count, and
+///   `python3.12`, `node.js` and `Mail.app` do not. Sentence punctuation of other scripts that folding does not make
+///   into one of these (the ideographic full stop U+3002, the Arabic comma U+060C) does not count: a stated limit.
+/// - **Quotation marks** (N3): a character holds a quotation mark when one of its scalars, or what compatibility
+///   folding makes of one, has Unicode's Quotation_Mark property (U+0022, U+0027, U+00AB, U+00BB, U+2018 to U+201F,
+///   U+2039, U+203A, U+2E42, U+300C to U+300F, U+301D to U+301F, U+FE41 to U+FE44, U+FF02, U+FF07, U+FF62, U+FF63:
+/// double
+///   and single, typographic, angle, corner and full-width), is a quotation mark ornament (U+275B to U+2760, U+1F676 to
+///   U+1F678), or is a mark drawn as a double quotation mark (U+02BA, U+02DD, U+02EE, U+05F4, U+2033, U+2036, U+3003),
+///   the shape of this package's own marks. An apostrophe is not a quotation mark: U+0027 or U+2019 (or U+FF07, which
+///   folds to U+0027), alone as a character with a letter directly on each side, as in "Bob's App". Marks drawn as a
+///   single quotation mark that are not on the list (U+02B9, U+02BB, U+02BC, U+2032, U+0060, U+00B4) are a stated
+///   limit: this package's marks are double.
+/// - **Brackets** (N4, and R4 before it): a scalar of general category Ps or Pe (opening or closing punctuation) once
+///   the text is folded: "(" and ")", "[" and "]", "{" and "}", the full-width, small, ornamental and corner forms
+///   among them.
+extension SentenceName {
+    /// What a name holds of the three kinds, as the slots of a sentence read it.
+    struct Marks: Sendable {
+        /// The name holds a bracket, in its whole cleaned text.
+        var bracket = false
+        /// The name held a quotation mark, before which it was cut.
+        var quotationMark = false
+        /// What the name shows holds sentence punctuation followed by a space or ending it.
+        var sentencePunctuation = false
+
+        /// A name that holds none of them.
+        static let none = Marks()
+    }
+
+    /// The six marks of sentence punctuation, before folding.
+    static let sentencePunctuation: Set<Unicode.Scalar> = [",", ".", ":", ";", "!", "?"]
+
+    /// The quotation mark ornaments, which Unicode does not give the Quotation_Mark property.
+    static let quotationOrnaments: Set<UInt32> = [
+        0x275B,
+        0x275C,
+        0x275D,
+        0x275E,
+        0x275F,
+        0x2760,
+        0x1F676,
+        0x1F677,
+        0x1F678,
+    ]
+
+    /// Marks drawn as a double quotation mark: the modifier letters double prime and double apostrophe, the double
+    /// acute
+    /// accent, the Hebrew gershayim, the double primes and the ditto mark.
+    static let doubleQuotationLookAlikes: Set<UInt32> = [0x02BA, 0x02DD, 0x02EE, 0x05F4, 0x2033, 0x2036, 0x3003]
+
+    /// The apostrophe and the right single quotation mark, which stand for an apostrophe between two letters.
+    static let apostrophes: Set<UInt32> = [0x0027, 0x2019]
+
+    /// The scalars of a character and what compatibility folding makes of them. An ASCII character folds to itself.
+    static func foldedScalars(_ character: Character) -> [Unicode.Scalar] {
+        let scalars = Array(character.unicodeScalars)
+        guard scalars.contains(where: { !$0.isASCII }) else { return scalars }
+        return scalars + Array(String(character).precomposedStringWithCompatibilityMapping.unicodeScalars)
+    }
+
+    /// Whether a character is sentence punctuation (N2).
+    static func isSentencePunctuation(_ character: Character) -> Bool {
+        foldedScalars(character).contains(where: sentencePunctuation.contains)
+    }
+
+    /// Whether a character holds a quotation mark (N3), before the apostrophe is told apart.
+    static func holdsQuotationMark(_ character: Character) -> Bool {
+        foldedScalars(character).contains { scalar in
+            scalar.properties.isQuotationMark || quotationOrnaments.contains(scalar.value)
+                || doubleQuotationLookAlikes.contains(scalar.value)
+        }
+    }
+
+    /// Whether a character is an apostrophe: one of `apostrophes` (or a form that folds to one), alone, with a letter
+    /// directly on each side.
+    static func isApostrophe(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
+        let scalars = character.unicodeScalars
+        guard scalars.count == 1, let only = scalars.first,
+              foldedScalars(character).contains(where: { apostrophes.contains($0.value) }),
+              !only.properties.isWhitespace
+        else { return false }
+        return previous?.unicodeScalars.first?.properties.isAlphabetic == true
+            && next?.unicodeScalars.first?.properties.isAlphabetic == true
+    }
+
+    /// The text before its first quotation mark that is not an apostrophe (N3), or `nil` when it holds none.
+    static func beforeQuotationMark(_ text: String) -> Substring? {
+        var previous: Character?
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            let after = text.index(after: index)
+            let next = after < text.endIndex ? text[after] : nil
+            if holdsQuotationMark(character), !isApostrophe(character, after: previous, before: next) {
+                return text[..<index]
+            }
+            previous = character
+            index = after
+        }
+        return nil
+    }
+
+    /// Whether what a name shows holds sentence punctuation followed by a space or ending it (N2). `kept` is the text
+    /// the cut left, without the ellipsis.
+    static func holdsSentencePunctuation(_ kept: String) -> Bool {
+        var waiting = false
+        for character in kept {
+            if waiting, character.unicodeScalars.first?.properties.isWhitespace == true {
+                return true
+            }
+            waiting = isSentencePunctuation(character)
+        }
+        return waiting
+    }
+
+    /// Whether text holds a bracket of any kind once compatibility forms are folded (N4).
+    static func holdsBracket(_ text: String) -> Bool {
+        text.precomposedStringWithCompatibilityMapping.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .openPunctuation, .closePunctuation: true
+            default: false
+            }
+        }
+    }
+}

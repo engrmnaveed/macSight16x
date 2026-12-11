@@ -19,7 +19,7 @@ extension ConnectionWording {
     }
 
     private func flowingRow(_ flowing: ConnectionForm.Flowing) -> String {
-        let helper = helperTool.map { Subject.toolPhrase($0, context: context) }
+        let helper = helperTool.map { Subject.bracketedToolPhrase($0, context: context) }
         switch flowing {
         case .new:
             return newRow(helper: helper)
