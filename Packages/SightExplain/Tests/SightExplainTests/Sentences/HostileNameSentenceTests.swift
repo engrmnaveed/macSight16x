@@ -64,7 +64,8 @@ struct HostileNameSentenceTests {
     /// N3).
     static func checkShown(_ shown: String) {
         let inner = Scalars.unwrapped(shown)
-        #expect(SentenceName.beforeQuotationMark(inner) == nil)
+        let quotation = SentenceName.quotationCut(inner)
+        #expect(quotation.end == nil && !quotation.passedOver)
         #expect(inner.count <= SentenceName.maximumCharacters)
         #expect(!inner.unicodeScalars.contains { Scalars.direction.contains($0.value) })
         #expect(!Scalars.hasControlOrBreak(inner))

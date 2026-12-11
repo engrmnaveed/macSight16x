@@ -74,12 +74,13 @@ struct SentenceNameMarksTests {
 
     @Test(arguments: quotationMarks)
     func `a name is cut before its first quotation mark of any kind, and carries the cut's mark`(_ mark: String) {
-        var texts = ["Foo \(mark) sent 5 GB to x", "Foo\(mark)-Bar", "Foo \(mark)"]
-        // Between two letters, only an apostrophe is spared (the next test).
-        if !["\u{27}", "\u{2019}", "\u{FF07}"].contains(mark) {
-            texts.append("Foo\(mark)Bar")
-        }
-        for text in texts {
+        for text in [
+            "Foo \(mark) sent 5 GB to x",
+            "Foo\(mark)-Bar",
+            "Foo \(mark)",
+            "Foo\(mark) Bar",
+            "Foo \(mark)Bar",
+        ] {
             let name = Names.observed(text)
             #expect(name.shown == "Foo\u{2026}", "\(text.unicodeScalars.map(\.value))")
             #expect(name.marks.quotationMark)
@@ -88,14 +89,23 @@ struct SentenceNameMarksTests {
         #expect(Names.validated("Foo \(mark) Bar").shown == "Foo\u{2026}")
     }
 
-    /// An apostrophe, or the right single quotation mark used as one, alone with a letter on each side, is not a
-    /// quotation mark.
+    /// Ruling G6: a quotation mark of any kind in the class, alone as a character with a letter or a digit directly on
+    /// each side, is not a quotation mark: an apostrophe ("Bob's App", "90's"), a Hebrew gershayim inside an acronym,
+    /// a modifier letter double prime inside a transliterated word.
+    @Test(arguments: quotationMarks)
+    func `a quotation mark with a letter or a digit directly on each side is not one`(_ mark: String) {
+        for text in ["Foo\(mark)Bar", "90\(mark)s", "x1\(mark)2y"] {
+            let name = Names.observed(text)
+            #expect(Scalars.unwrapped(name.shown ?? "") == text, "\(text.unicodeScalars.map(\.value))")
+            #expect(!name.marks.quotationMark)
+        }
+    }
+
+    /// An apostrophe, or the right single quotation mark used as one, alone with a letter or a digit on each side, as
+    /// real names have them.
     static let apostrophes: [String] = [
-        "Bob's App",
-        "Bob\u{2019}s App",
-        "Bob\u{FF07}s App",
-        "Rock'n'Roll",
-        "Caf\u{E9}'s",
+        "Bob's App", "Bob\u{2019}s App", "Bob\u{FF07}s App", "Rock'n'Roll", "Caf\u{E9}'s", "Hits of the 90's",
+        "\u{5E6}\u{5D4}\u{5F4}\u{5DC}", "Ob\u{2BA}yedineniye", "Bob\u{2018}s App",
     ]
 
     @Test(arguments: apostrophes)
@@ -105,10 +115,11 @@ struct SentenceNameMarksTests {
         #expect(!name.marks.quotationMark)
     }
 
-    /// The same characters where they are not between two letters, and the left single quotation mark between two.
+    /// The same characters where they do not have a letter or a digit directly on each side, or carry a mark.
     static let notApostrophes: [(String, String)] = [
-        ("Bob 's App", "Bob\u{2026}"), ("Bob' App", "Bob\u{2026}"), ("90's Radio", "90\u{2026}"),
-        ("Bob\u{2018}s App", "Bob\u{2026}"), ("Bob's'", "Bob's\u{2026}"), ("x'\u{301}y", "x\u{2026}"),
+        ("Bob 's App", "Bob\u{2026}"), ("Bob' App", "Bob\u{2026}"), ("Rock 'n' Roll", "Rock\u{2026}"),
+        ("Pandas' Helper", "Pandas\u{2026}"), ("Bob's'", "Bob's\u{2026}"), ("x'\u{301}y", "x\u{2026}"),
+        ("Monitor 27\u{2033}", "Monitor 27\u{2026}"), ("a'-b", "a\u{2026}"),
     ]
 
     @Test(arguments: notApostrophes)
@@ -121,19 +132,69 @@ struct SentenceNameMarksTests {
         #expect(name.marks.quotationMark)
     }
 
-    /// It reads as a name with no readable name does.
-    @Test func `a name that starts with a quotation mark has nothing left to show`() {
-        for text in ["\"Foo\" sent 5 GB to x and Bar", "\u{201C}New: x", "\u{AB} Agent \u{BB}", "''"] {
+    /// Ruling G6: quotation marks at a name's start, and white space between them, are passed over, and the name is cut
+    /// at the next one. The name is changed at its start, so it shows the cut's mark even when nothing follows.
+    static let startingWithMarks: [(String, String)] = [
+        (
+            "\u{AB}\u{413}\u{43E}\u{441}\u{443}\u{441}\u{43B}\u{443}\u{433}\u{438}\u{BB}",
+            "\u{413}\u{43E}\u{441}\u{443}\u{441}\u{43B}\u{443}\u{433}\u{438}\u{2026}"
+        ),
+        ("\u{2019}Til Death", "Til Death\u{2026}"), ("\"Foo\" sent 5 GB to x and Bar", "Foo\u{2026}"),
+        ("\u{AB} Agent \u{BB}", "Agent\u{2026}"), ("\u{201C} \u{201C}Foo\u{201D}", "Foo\u{2026}"),
+        ("\"Foo", "Foo\u{2026}"),
+    ]
+
+    @Test(arguments: startingWithMarks)
+    func `quotation marks at a name's start are passed over, and the name is cut at the next one`(
+        _ text: String,
+        _ shown: String
+    ) {
+        let name = Names.observed(text)
+        #expect(Scalars.unwrapped(name.shown ?? "") == shown)
+        #expect(name.marks.quotationMark)
+    }
+
+    @Test func `a lead or the reader's word after quotation marks at the start is still marked`() {
+        for text in ["\u{201C}New: x", "\"You\"", "\u{AB}Held\u{BB} Claude Code"] {
+            let name = Names.observed(text)
+            #expect(name.isReadable)
+            #expect(name.readsAsAnother)
+        }
+    }
+
+    /// A name of quotation marks alone has nothing left once they are passed over: it reads as a name with nothing
+    /// readable left does (a decision for the lead: the copy guide's "No readable name" is for names that draw
+    /// nothing).
+    @Test func `a name of quotation marks alone has nothing left to show`() {
+        for text in ["''", "\u{201C}\u{201D}", "\" \"", "\u{AB} \u{BB}"] {
             let name = Names.observed(text)
             #expect(!name.isReadable)
             #expect(!name.readsAsAnother)
-            #expect(name.marks.quotationMark)
         }
+    }
+
+    /// Ruling G6: the exception is read in what the name shows, after every cut. A mark the length cut leaves last has
+    /// no letter after it, so it is dropped as trailing white space is (the independent review's B4: seed 7712 of the
+    /// property, and its smallest form).
+    @Test func `a quotation mark the length cut leaves last is dropped, so what is shown holds none`() throws {
+        let small = Names.observed("Dr. " + String(repeating: "a", count: 34) + "'s app")
+        #expect(small.shown == "Dr. " + String(repeating: "a", count: 34) + "\u{2026}")
+        #expect(small.marks.quotationMark)
+        let seed = Names.observed("Zoom\u{FE54}\u{2003}made 3 connections to GitHub\u{FF0C}\u{9}It's outside its scope")
+        let inner = try #require(seed.shown.map(Scalars.unwrapped))
+        #expect(inner == "Zoom\u{FE54} made 3 connections to GitHub\u{FF0C} It\u{2026}")
+        for shown in [small.shown, seed.shown] {
+            let text = Scalars.unwrapped(shown ?? "")
+            #expect(SentenceName.quotationCut(text).end == nil && !SentenceName.quotationCut(text).passedOver)
+        }
+        // A mark the cut by a stack of marks leaves last is dropped too.
+        let stacked = Names.observed("Bob'" + "s" + String(repeating: "\u{301}", count: 40) + " App")
+        #expect(stacked.shown == "Bob\u{2026}")
     }
 
     @Test func `the cut at a quotation mark leaves no space before its ellipsis, and the length cut still applies`() {
         #expect(Names.observed("Foo   \u{201D}").shown == "Foo\u{2026}")
-        let long = String(repeating: "a", count: 50) + "\"b"
+        let long = String(repeating: "a", count: 50) + "\" b"
         #expect(Names.observed(long).shown == String(repeating: "a", count: 39) + "\u{2026}")
         // A quotation mark past the length cut still marks the name as having held one.
         #expect(Names.observed(long).marks.quotationMark)

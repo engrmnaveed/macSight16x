@@ -82,11 +82,11 @@ extension SentenceName {
         let atQuotationMark: Bool
     }
 
-    /// Step 4: what is kept of a readable name: the text before its first quotation mark that is not an apostrophe
-    /// (`beforeQuotationMark(_:)`), cut to its length.
+    /// Step 4: what is kept of a readable name: the text past the quotation marks at its start and before the next one
+    /// the exception does not spare (`quotationCut(_:)`), cut to its length.
     static func cut(_ text: String) -> Kept {
-        let before = beforeQuotationMark(text)
-        let rest = before ?? Substring(text)
+        let quotation = quotationCut(text)
+        let rest = text[quotation.start ..< (quotation.end ?? text.endIndex)]
         var kept: [Character] = []
         var tooLong = false
         for character in rest {
@@ -96,17 +96,25 @@ extension SentenceName {
             }
             kept.append(character)
         }
-        guard before != nil || tooLong else { return Kept(text: text, isCut: false, atQuotationMark: false) }
-        // Room for the ellipsis, and nothing before it that draws as a gap or joins to it.
-        kept = Array(kept.prefix(maximumCharacters - 1))
-        var scalars = Array(String(kept).unicodeScalars)
-        while let last = scalars.last, last.properties.isWhitespace || isJoiner(last) {
-            scalars.removeLast()
+        let atQuotationMark = quotation.passedOver || quotation.end != nil
+        guard atQuotationMark || tooLong else { return Kept(text: text, isCut: false, atQuotationMark: false) }
+        // Room for the ellipsis, and nothing before it that draws as a gap or joins to it, nor a quotation mark the
+        // exception spared for a neighbour the cut took away (ruling G6: the exception is read in what is shown).
+        var left = String(kept.prefix(maximumCharacters - 1))
+        var droppedMark = false
+        while true {
+            var scalars = left.unicodeScalars
+            while let last = scalars.last, last.properties.isWhitespace || isJoiner(last) {
+                scalars.removeLast()
+            }
+            left = String(scalars)
+            guard let last = left.last, holdsQuotationMark(last) else { break }
+            left.removeLast()
+            droppedMark = true
         }
         // The name's first scalar is readable (`readable(_:)`), so only a name cut before its first character, by a
-        // stack of marks or a quotation mark, is left with nothing.
-        let left = scalars.isEmpty ? nil : String(String.UnicodeScalarView(scalars))
-        return Kept(text: left, isCut: true, atQuotationMark: before != nil)
+        // stack of marks, or made of quotation marks alone, is left with nothing.
+        return Kept(text: left.isEmpty ? nil : left, isCut: true, atQuotationMark: atQuotationMark || droppedMark)
     }
 
     /// Step 5: the kept text with its ellipsis if it was cut, wrapped in an isolate pair if it is not all ASCII. The

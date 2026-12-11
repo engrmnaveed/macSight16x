@@ -22,10 +22,14 @@ import Foundation
 ///   U+2039, U+203A, U+2E42, U+300C to U+300F, U+301D to U+301F, U+FE41 to U+FE44, U+FF02, U+FF07, U+FF62, U+FF63:
 ///   double and single, typographic, angle, corner and full-width), is a quotation mark ornament (U+275B to U+2760,
 ///   U+1F676 to U+1F678), or is a mark drawn as a double quotation mark (U+02BA, U+02DD, U+02EE, U+05F4, U+2033,
-///   U+2036, U+3003), the shape of this package's own marks. An apostrophe is not a quotation mark: U+0027 or U+2019
-///   (or U+FF07, which folds to U+0027), alone as a character with a letter directly on each side, as in "Bob's App".
-///   Marks drawn as a single quotation mark that are not on the list (U+02B9, U+02BB, U+02BC, U+2032, U+0060, U+00B4)
-///   are a stated limit: this package's marks are double.
+///   U+2036, U+3003), the shape of this package's own marks. A character of the class alone (one scalar), with a
+///   letter or a digit directly on each side, is not a quotation mark (the lead's ruling G6 on M2-10): "Bob's App",
+///   "Hits of the 90's", a Hebrew acronym's gershayim, a transliteration's modifier letter double prime. The
+///   neighbours are read in what the name shows, after every cut, so a mark the length cut leaves last is dropped.
+///   Quotation marks at a name's start, and the white space between them, are passed over, and the name is cut at the
+///   next one: "«Госуслуги»" shows "Госуслуги…". Marks drawn as a quotation mark that are not on the list (U+2034,
+///   U+02F6, and single ones such as U+02B9, U+02BB, U+02BC, U+2032, U+0060, U+00B4) are a stated limit: this
+///   package's marks are double, and single look-alikes are letters in real names.
 /// - **Brackets** (N4, and R4 before it): a scalar of general category Ps or Pe (opening or closing punctuation) once
 ///   the text is folded: "(" and ")", "[" and "]", "{" and "}", the full-width, small, ornamental and corner forms
 ///   among them.
@@ -63,9 +67,6 @@ extension SentenceName {
     /// acute accent, the Hebrew gershayim, the double primes and the ditto mark.
     static let doubleQuotationLookAlikes: Set<UInt32> = [0x02BA, 0x02DD, 0x02EE, 0x05F4, 0x2033, 0x2036, 0x3003]
 
-    /// The apostrophe and the right single quotation mark, which stand for an apostrophe between two letters.
-    static let apostrophes: Set<UInt32> = [0x0027, 0x2019]
-
     /// The scalars of a character that is not all ASCII, and what compatibility folding makes of them. An ASCII
     /// character folds to itself, so the checks below read it directly.
     static func foldedScalars(_ character: Character) -> [Unicode.Scalar] {
@@ -79,8 +80,8 @@ extension SentenceName {
         return foldedScalars(character).contains(where: sentencePunctuation.contains)
     }
 
-    /// Whether a character holds a quotation mark (N3), before the apostrophe is told apart. In ASCII only U+0022 and
-    /// U+0027 are quotation marks.
+    /// Whether a character holds a quotation mark of the class (N3), before the exception is read. In ASCII only U+0022
+    /// and U+0027 are quotation marks.
     static func holdsQuotationMark(_ character: Character) -> Bool {
         guard !character.isASCII else { return character == "\"" || character == "'" }
         return foldedScalars(character).contains { scalar in
@@ -89,32 +90,58 @@ extension SentenceName {
         }
     }
 
-    /// Whether a character is an apostrophe: one of `apostrophes` (or a form that folds to one), alone, with a letter
-    /// directly on each side.
-    static func isApostrophe(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
-        let scalars = character.unicodeScalars
-        guard scalars.count == 1, let only = scalars.first else { return false }
-        let folded = character.isASCII ? [only] : foldedScalars(character)
-        guard folded.contains(where: { apostrophes.contains($0.value) }) else { return false }
-        return previous?.unicodeScalars.first?.properties.isAlphabetic == true
-            && next?.unicodeScalars.first?.properties.isAlphabetic == true
+    /// Whether a quotation mark is spared by the exception (ruling G6): alone as a character (one scalar, so no mark
+    /// rides on it), with a letter or a digit directly on each side, as in "Bob's", "90's", a Hebrew acronym's
+    /// gershayim or a transliteration's modifier letter double prime. The neighbours are read in the text as it is
+    /// shown, so a cut that takes one away takes the exception away.
+    static func isSpared(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
+        character.unicodeScalars.count == 1 && isLetterOrDigit(previous) && isLetterOrDigit(next)
     }
 
-    /// The text before its first quotation mark that is not an apostrophe (N3), or `nil` when it holds none.
-    static func beforeQuotationMark(_ text: String) -> Substring? {
-        var previous: Character?
+    /// Whether a character starts with a letter or a digit.
+    static func isLetterOrDigit(_ character: Character?) -> Bool {
+        guard let first = character?.unicodeScalars.first else { return false }
+        return ReservedNames.isLetterOrDigit(first)
+    }
+
+    /// Where a readable name's text starts once the quotation marks at its start are passed over, and where it ends:
+    /// at its first quotation mark after that which the exception does not spare.
+    struct QuotationCut {
+        /// Where the name starts: past the quotation marks at its start, and the white space between them.
+        let start: String.Index
+        /// The first quotation mark after `start` that is not spared, or `nil` when there is none.
+        let end: String.Index?
+        /// Whether quotation marks at the start were passed over.
+        let passedOver: Bool
+    }
+
+    /// Step 4's reading of quotation marks (N3, and ruling G6): the marks at the start, and the white space between
+    /// them, are passed over, and the name is cut at the next mark the exception does not spare.
+    static func quotationCut(_ text: String) -> QuotationCut {
         var index = text.startIndex
+        var passedOver = false
+        while index < text.endIndex {
+            let character = text[index]
+            if holdsQuotationMark(character) {
+                passedOver = true
+            } else if character.unicodeScalars.first?.properties.isWhitespace != true {
+                break
+            }
+            index = text.index(after: index)
+        }
+        let start = index
+        var previous: Character?
         while index < text.endIndex {
             let character = text[index]
             let after = text.index(after: index)
             let next = after < text.endIndex ? text[after] : nil
-            if holdsQuotationMark(character), !isApostrophe(character, after: previous, before: next) {
-                return text[..<index]
+            if holdsQuotationMark(character), !isSpared(character, after: previous, before: next) {
+                return QuotationCut(start: start, end: index, passedOver: passedOver)
             }
             previous = character
             index = after
         }
-        return nil
+        return QuotationCut(start: start, end: nil, passedOver: passedOver)
     }
 
     /// Whether what a name shows holds sentence punctuation followed by a space or ending it (N2). `kept` is the text

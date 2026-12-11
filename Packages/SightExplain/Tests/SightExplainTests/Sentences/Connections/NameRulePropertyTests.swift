@@ -38,6 +38,15 @@ struct NameRulePropertyTests {
     static let firstSeed = environment["SIGHT_FUZZ_SEED"].flatMap(UInt64.init) ?? 0
     static let count = environment["SIGHT_FUZZ_COUNT"].flatMap(Int.init) ?? 50
 
+    /// Seeds that always run, whatever the environment asks for: 7712, at which the independent review found a cut
+    /// that left a quotation mark in what a name shows (ruling G6).
+    static let fixedSeeds: [UInt64] = [7712]
+
+    /// The seeds a run reads: the fixed ones, then `count` from `firstSeed`.
+    static var seeds: [UInt64] {
+        fixedSeeds + (0 ..< UInt64(max(count, 0))).map { firstSeed &+ $0 }
+    }
+
     enum Slot: CaseIterable, Sendable {
         case actor, agent, tool, owner
     }
@@ -53,6 +62,8 @@ struct NameRulePropertyTests {
         ("Y\u{1D5C8}\u{200D}\u{1D5CE}", .actor), ("Y\u{1D5C8}\u{200D}\u{1D5CE}", .owner), ("You also", .actor),
         ("You and Zed", .owner), ("The tool Claude Code ran (npx)", .actor),
         ("\u{FF21} \u{FF54}\u{200D}\u{FF4F}\u{FF4F}\u{FF4C} Zed ran (npx)", .actor),
+        // Quotation marks alone: nothing is left once they are passed over (ruling G6).
+        ("\u{201C}\u{201D}", .actor), ("\" \"", .tool),
     ]
 
     static let heads = [
@@ -131,8 +142,7 @@ struct NameRulePropertyTests {
             }
         }
         for slot in Slot.allCases {
-            for offset in 0 ..< Self.count {
-                let seed = Self.firstSeed &+ UInt64(offset)
+            for seed in Self.seeds {
                 var random = SplitMix(seed: seed &* 4 &+ UInt64(Slot.allCases.firstIndex(of: slot) ?? 0))
                 let name = Self.name(&random, for: slot)
                 if let failure = try Self.check(name, slot, &reached) {
