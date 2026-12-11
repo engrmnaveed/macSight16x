@@ -129,10 +129,11 @@ struct ConnectionNameRuleTests {
 
     @Test func `a name is shown only up to its first quotation mark, with the cut's mark`() throws {
         #expect(try Words.text(Self.talked(Subjects.observed("Acme \"Pro\""))) == "Acme\u{2026} talked to GitHub.")
+        // Quotation marks at the start are passed over, and the name is cut at the next one (ruling G6).
         #expect(try Words.text(Self.talked(Subjects.observed("\"Foo\" sent 5 GB to x and Bar"))) ==
-            "A program with no readable name talked to GitHub.")
+            "Foo\u{2026} talked to GitHub.")
         let bot = try Subjects.bot("OpenClaw")
-        #expect(try Self.depths(Self.talked(bot, tools: ["curl\"x"])) == [
+        #expect(try Self.depths(Self.talked(bot, tools: ["curl\" x"])) == [
             "A tool OpenClaw ran (curl\u{2026}) contacted GitHub.",
             "A tool it ran (curl\u{2026}) contacted GitHub",
             "OpenClaw, through curl\u{2026}, talked to GitHub.",
@@ -149,14 +150,14 @@ struct ConnectionNameRuleTests {
         let left = try Subjects.registered("Claude Code", rootRunning: .known(false))
         let gmail = try ConnectionActivityTests.service("gmail", "Gmail", host: "mail.google.com")
         let telegram = try ConnectionActivityTests.service("telegram", "Telegram", host: "api.telegram.org")
-        let one = Bursts.make(id: 1, subject: left, destination: gmail, bytes: Self.unknown, tools: ["curl\"a"])
+        let one = Bursts.make(id: 1, subject: left, destination: gmail, bytes: Self.unknown, tools: ["curl \"a"])
         let other = Bursts.make(
             id: 2,
             subject: left,
             destination: telegram,
             bytes: Self.unknown,
             first: Bursts.start.addingTimeInterval(1),
-            tools: ["curl\"b"]
+            tools: ["curl \"b"]
         )
         #expect(ConnectionJoinTests.lines([one, other]).map(\.sentence.text) == [
             "A program left over from Claude Code's session (curl\u{2026}) talked to Telegram.",
@@ -168,7 +169,7 @@ struct ConnectionNameRuleTests {
             destination: telegram,
             bytes: Self.unknown,
             first: Bursts.start.addingTimeInterval(1),
-            tools: ["curl\"a"]
+            tools: ["curl \"a"]
         )
         #expect(ConnectionJoinTests.lines([one, same]).map(\.sentence.text) == [
             "A program left over from Claude Code's session (curl\u{2026}) talked to Gmail and Telegram.",

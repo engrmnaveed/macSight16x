@@ -60,15 +60,14 @@ struct ReservedNamesTests {
         "\u{2022}\u{2022}  Busy",
     ]
 
-    /// A name that starts with a quotation mark has nothing to show (ruling N3), so it is not marked as a name; the
-    /// reading still finds the lead.
+    /// The reading finds the lead past them, and so does the name a sentence shows (quotation marks at its start are
+    /// passed over, ruling G6).
     @Test(arguments: leadsAfterSymbols)
     func `a lead word is found past characters that are not letters or digits`(_ text: String) {
         #expect(Registry.reserved.isReadAs(text))
         #expect(ReservedNames.withoutRegistry.isReadAs(text))
-        let name = Names.observed(text)
-        #expect(name.readsAsAnother || !name.isReadable)
-        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother || !name.isReadable)
+        #expect(Names.observed(text).readsAsAnother)
+        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
     }
 
     /// The first two words of this package's actor phrases (ruling R4 on M2-10), with the registry and without, and

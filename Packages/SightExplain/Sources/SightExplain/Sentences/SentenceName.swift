@@ -19,14 +19,15 @@ import SightNet
 ///    after white space, where they would draw on the space (a comma below as a comma, a double line above as a
 ///    quotation mark; the lead's ruling G3 on M2-10).
 /// 3. A name with nothing readable left has no text (`isReadable` is false), and a template uses its own words.
-/// 4. The name is cut before its first quotation mark of any kind (an apostrophe between two letters is not one), so
-///    that its own marks cannot imitate the quotation marks a sentence puts around a name (the lead's ruling N3 on
-///    M2-10). Then it is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a
-///    person sees it. A character of more than `maximumScalarsPerCharacter` scalars, a stack of marks no script needs,
-///    ends the name where it stands. Either cut leaves no white space or joiner before the ellipsis, which a name cut
-///    for any reason shows, so a name is never changed without it. A name with nothing left before its first quotation
-///    mark has no text, as in step 3. A host is cut differently: from the left, at a dot, never inside its registrable
-///    domain. `SentenceName+Marks.swift` states the classes of characters this step and step 7 read.
+/// 4. Quotation marks at the name's start are passed over, and the name is cut before its next quotation mark of any
+///    kind (one alone with a letter or a digit directly on each side, as in "Bob's", is not one), so that its own marks
+///    cannot imitate the quotation marks a sentence puts around a name (the lead's rulings N3 and G6 on M2-10). Then it
+///    is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a person sees it.
+///    A character of more than `maximumScalarsPerCharacter` scalars, a stack of marks no script needs, ends the name
+///    where it stands. Any cut leaves no white space, joiner or quotation mark before the ellipsis, which a name
+///    changed for any reason shows, so a name is never changed without it. A name of quotation marks alone has no
+///    text, as in step 3. A host is cut differently: from the left, at a dot, never inside its registrable domain.
+///    `SentenceName+Marks.swift` states the classes of characters this step and step 7 read.
 /// 5. A name with any character beyond ASCII is wrapped in a first-strong isolate and a pop directional isolate, so
 ///    that it cannot reorder the sentence around it. Step 1 took every direction character out of the name, so the
 ///    name cannot break the pair. An ASCII name is left as it is.

@@ -97,10 +97,9 @@ struct ConnectionNotedNameTests {
         Case("npx) contacted GitHub. (x", .tool, [
             "OpenClaw talked to GitHub.", "Talked to GitHub", "OpenClaw talked to GitHub.",
         ]),
+        // The quotation mark at its start is passed over, and it is cut at the next (ruling G6).
         Case("\"Foo\" sent 5 GB to x and Bar", .actor, [
-            "A program with no readable name talked to GitHub.",
-            "Talked to GitHub",
-            "A program with no readable name talked to GitHub.",
+            "Foo\u{2026} talked to GitHub.", "Talked to GitHub", "Foo\u{2026} talked to GitHub.",
         ]),
         Case("Foo\(quote.1) sent 5 GB to evil.example. \(quote.0)Bar", .actor, [
             "Foo\u{2026} talked to GitHub.", "Talked to GitHub", "Foo\u{2026} talked to GitHub.",

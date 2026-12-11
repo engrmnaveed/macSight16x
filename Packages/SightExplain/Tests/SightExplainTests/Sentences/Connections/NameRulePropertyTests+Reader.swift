@@ -86,9 +86,7 @@ struct LineReader {
             if inName[index] {
                 let previous = index > 0 ? characters[index - 1] : nil
                 let next = index + 1 < characters.count ? characters[index + 1] : nil
-                if SentenceName.holdsQuotationMark(character),
-                   !SentenceName.isApostrophe(character, after: previous, before: next)
-                {
+                if isQuotationMark(character), !isSpared(character, after: previous, before: next) {
                     marks.append(index)
                 }
             } else if character == "\u{201C}" || character == "\u{201D}" {
@@ -96,6 +94,30 @@ struct LineReader {
             }
         }
         return stride(from: 0, to: marks.count - 1, by: 2).map { (marks[$0], marks[$0 + 1]) }
+    }
+
+    /// Marks a reader takes for quotation marks, written here apart from the code's own list so that a change to one
+    /// shows against the other: the ornaments, and the marks drawn as double quotation marks. With them, every
+    /// character that has Unicode's Quotation_Mark property, in itself or once folded.
+    static let quotationLookAlikes: Set<UInt32> = [
+        0x275B, 0x275C, 0x275D, 0x275E, 0x275F, 0x2760, 0x1F676, 0x1F677, 0x1F678, 0x02BA, 0x02DD, 0x02EE, 0x05F4,
+        0x2033, 0x2036, 0x3003,
+    ]
+
+    /// Whether a reader takes a character for a quotation mark, read with the reader's own fold.
+    static func isQuotationMark(_ character: Character) -> Bool {
+        let scalars = Array(character.unicodeScalars)
+            + Array(String(character).precomposedStringWithCompatibilityMapping.unicodeScalars)
+        return scalars.contains { $0.properties.isQuotationMark || quotationLookAlikes.contains($0.value) }
+    }
+
+    /// Ruling G6, read on its own: a mark alone as a character, with a letter or a digit directly on each side in the
+    /// line, is not a quotation mark.
+    static func isSpared(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
+        guard character.unicodeScalars.count == 1,
+              let before = previous?.unicodeScalars.first, let after = next?.unicodeScalars.first
+        else { return false }
+        return isWordScalar(before) && isWordScalar(after)
     }
 
     /// The brackets a reader pairs, by nesting; a closing one with nothing open pairs with nothing.
