@@ -615,9 +615,12 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
 
     project = os.path.join(root, SPIKE, "S1Filter.xcodeproj")
     derived = os.path.join(root, ".build", "s1", "DerivedData-" + mode)
+    # The destination is any Mac, never this one. The profiles of a signed build list the test Mac alone, and Xcode
+    # refuses a development profile that does not list the Mac a build names as its destination. With no Mac named
+    # there is no active architecture to follow, so the one the product supports is given.
     common = ["-project", project, "-scheme", "S1Host", "-configuration", "Release",
-              "-destination", "platform=macOS,arch=arm64"]
-    settings = ["CURRENT_PROJECT_VERSION=" + stamp]
+              "-destination", "generic/platform=macOS"]
+    settings = ["CURRENT_PROJECT_VERSION=" + stamp, "ARCHS=arm64"]
     team = None
     if mode == "compile-only":
         settings.append("CODE_SIGNING_ALLOWED=NO")
