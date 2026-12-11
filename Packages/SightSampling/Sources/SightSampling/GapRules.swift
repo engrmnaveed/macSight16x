@@ -68,7 +68,8 @@ public enum GapRules {
     /// stream to be missed), or when the span has no length.
     ///
     /// The gap starts no earlier than `notBefore`, the moment of the latest round of the fork watch: that round sent
-    /// events after the last look, and a gap that started before them would take the stream's time back (§16.2).
+    /// events after the last look, and a gap that started before them would take the stream's time back (§16.2). After
+    /// a look that failed the core runs no round until a look completes, so that round came before the failure.
     public static func gap(
         lastCompletedLook: Date?,
         notBefore latestRound: Date? = nil,

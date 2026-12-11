@@ -27,7 +27,8 @@ import SightNet
 /// - **The fork watch** (`ForkWatch`) watches the focus processes and their descendants. A notice wakes it; it runs a
 ///   round (`WatchRoundReading`) on the same read queue as soon as no look is under way, and polls each child it found
 ///   on a timer of its own, never the look's. A look waits for a round under way to end before it begins, and no round
-///   begins while a look is under way or waits: notices received during a look are taken when it ends.
+///   begins while a look is under way or waits: notices received during a look are taken when it ends. After a look
+///   that failed, none begins until a look completes, so that look's gap covers the failure.
 ///
 /// It looks only once turned on (`switchOn()`), and stops when turned off (`switchOff()`): the look after it is turned
 /// on again sends a gap, `switchedOff`, over the time it was off.
