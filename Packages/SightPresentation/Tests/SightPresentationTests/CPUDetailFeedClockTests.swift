@@ -83,6 +83,41 @@ struct CPUDetailFeedClockTests {
         #expect(Self.series(of: worked).allSatisfy { series in series.points.allSatisfy { $0.time <= worked.now } })
     }
 
+    /// A core is one only by a reading dated by now: before any core is read, the first read, recorded while a detail
+    /// is built, makes no core in it; the next detail, once now has reached that read, has them all.
+    @Test func `a core read only after now is not one yet`() async throws {
+        let world = await World.make()
+        await world.show(.cpu)
+        #expect(world.detail?.cores.isEmpty == true)
+        await world.provider.record(SystemSample.cpu(at: Self.base.addingTimeInterval(1), world.values))
+        world.feed.refresh()
+        await world.feed.settle()
+        let early = try #require(world.detail)
+        #expect(early.now == World.start)
+        #expect(early.cores.isEmpty)
+        world.clock.set(World.start.addingTimeInterval(1))
+        world.feed.refresh()
+        await world.feed.settle()
+        #expect(world.detail?.cores.count == SystemValues.coreShares.count)
+    }
+
+    /// The limit the plan accepts: a core that stops being read keeps its place, with no reading, for the hour, so
+    /// for that hour the bars can outnumber the core count.
+    @Test func `a core that stops being read keeps its place for the hour`() async throws {
+        var values = SystemValues()
+        values.cores = { time in
+            time < History.base.addingTimeInterval(-1800) ? SystemValues.coreShares + [0.5] : SystemValues.coreShares
+        }
+        let world = await World.make(values: values)
+        await world.record(from: -3599)
+        await world.show(.cpu)
+        let detail = try #require(world.detail)
+        #expect(detail.cores.count == SystemValues.coreShares.count + 1)
+        #expect(detail.coreCount == .known(SystemValues.coreShares.count))
+        #expect(detail.cores.last?.series.points.isEmpty == true)
+        #expect(detail.cores.dropLast().allSatisfy { $0.series.points.last?.time == Self.base })
+    }
+
     // MARK: - The view's refresh
 
     /// With the sampler not waking, the view's refresh works the charts out again, so a note is never older than a
