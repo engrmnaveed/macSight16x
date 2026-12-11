@@ -57,13 +57,13 @@ extension Subject {
         }
     }
 
-    /// Whether the subject's own name holds a bracket (the lead's ruling N4 on M2-10), read from the name as it was
-    /// given, without the work of making a `SentenceName`: cleaning a name for display takes out no bracket and adds
-    /// none, so this is what `SentenceName.marks.bracket` says of the name (`SentenceNameMarksTests`).
+    /// Whether the subject's own name holds a bracket (the lead's ruling N4 on M2-10), as `SentenceName.marks.bracket`
+    /// reads it, without the work of making a `SentenceName` (`SentenceName.holdsBracket(name:)`,
+    /// `SentenceNameMarksTests`).
     var nameHoldsBracket: Bool {
         switch name {
-        case let .registered(entry): SentenceName.holdsBracket(entry.name.untrusted)
-        case let .observed(text): SentenceName.holdsBracket(text.untrusted)
+        case let .registered(entry): SentenceName.holdsBracket(name: entry.name)
+        case let .observed(text): SentenceName.holdsBracket(name: text)
         case .unnamed: false
         }
     }

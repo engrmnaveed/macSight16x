@@ -100,7 +100,7 @@ public extension SentenceName {
         let marks = Self.marks(of: readable, kept)
         // The whole cleaned name and the text the cut leaves are both checked: padding that draws as something can push
         // the rest of a word past the cut, and the sentence shows only what is left.
-        let readsAsAnother = reserved.isReadAs(readable) || kept.text.map(reserved.isReadAs) == true
+        let readsAsAnother = reserved.isReadAs(readable.text) || kept.text.map(reserved.isReadAs) == true
         self.init(
             shown: kept.text.map { Self.isolated($0, isCut: kept.isCut) },
             readsAsAnother: readsAsAnother,
@@ -140,9 +140,9 @@ extension SentenceName {
 
     /// Step 7: what a readable name holds of brackets, quotation marks and sentence punctuation, the last read in the
     /// text the cut kept.
-    static func marks(of readable: String, _ kept: Kept) -> Marks {
+    static func marks(of readable: Readable, _ kept: Kept) -> Marks {
         Marks(
-            bracket: holdsBracket(readable),
+            bracket: holdsBracket(readable.text),
             quotationMark: kept.atQuotationMark,
             sentencePunctuation: kept.text.map(holdsSentencePunctuation) ?? false
         )

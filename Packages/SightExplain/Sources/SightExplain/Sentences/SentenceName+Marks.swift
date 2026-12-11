@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 
 /// The three kinds of punctuation by which a name could pass its own words off as a sentence's (the lead's rulings N2
 /// to N5 on M2-10), each stated after compatibility folding (NFKC), so that a full-width, small or vertical form counts
@@ -155,6 +156,18 @@ extension SentenceName {
             waiting = isSentencePunctuation(character)
         }
         return waiting
+    }
+
+    /// Whether a name holds a bracket as its sentence name reads it (`Marks.bracket`, in its readable text), without
+    /// the rest of the work of making one. An ASCII name is read as it was given: cleaning takes out no bracket and
+    /// adds none, and no ASCII character has a stack of marks. Any other name is read in its readable text, which ends
+    /// where a stack of marks ends it, so the fold is linear (ruling G7).
+    static func holdsBracket(name text: ObservedString) -> Bool {
+        let given = text.untrusted
+        if given.utf8.allSatisfy({ $0 < 0x80 }) {
+            return holdsBracket(given)
+        }
+        return readable(text).map { holdsBracket($0.text) } ?? false
     }
 
     /// Whether text holds a bracket of any kind once compatibility forms are folded (N4).

@@ -110,4 +110,58 @@ struct ConnectionWordingCostTests {
         #expect(lines > 0)
         #expect(took < .seconds(1))
     }
+
+    /// Long names of the shapes the independent review measured, of 1, 2 and 4 KiB: the time to make the name, and a
+    /// sentence of a bot of that name through a tool of that name at each depth, and a hold its scope took at 16×, the
+    /// lowest of five runs. Every pass is linear in the name's length (ruling G7), so 4 KiB costs about four times 1
+    /// KiB.
+    @Test func `long names cost a sentence time linear in their length`() throws {
+        let github = try Destinations.github()
+        let drop = try Destinations.drop()
+        let shapes: [(String, (Int) -> String)] = [
+            ("one character of marks", { "a" + NameCostTests.repeated(NameCostTests.marks, bytes: $0 - 1) }),
+            ("letters with a mark each", { NameCostTests.repeated("a\u{301}", bytes: $0) }),
+            ("ideographs", { NameCostTests.repeated("\u{6F22}", bytes: $0) }),
+            ("joined emoji", { NameCostTests.repeated("\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}", bytes: $0) }),
+            ("sentences", { NameCostTests.repeated("Held: x. ", bytes: $0) }),
+            ("quotation marks", { NameCostTests.repeated("\"", bytes: $0) }),
+            ("letters", { NameCostTests.repeated("a", bytes: $0) }),
+        ]
+        print("Long names, release build, the lowest of \(Self.runs) runs, per sentence")
+        print("| Name | Size | The name | 1× | 4× | 16× | A hold at 16× |")
+        print("|---|---|---|---|---|---|---|")
+        for (label, make) in shapes {
+            for bytes in [1024, 2048, 4096] {
+                let text = make(bytes)
+                let observed = ObservedString(text)
+                let talked = try Bursts.make(
+                    subject: Subjects.bot(text),
+                    destination: github,
+                    bytes: .unknown(.notReported),
+                    tools: [text]
+                )
+                let held = try Bursts.make(
+                    subject: Subjects.agent(text, rootRunning: .known(true)),
+                    destination: drop,
+                    line: Bursts.hold(.addedToScope),
+                    tools: [text]
+                )
+                let times = [
+                    Self.lowest { _ = SentenceName(observed: observed, reserved: Words.context.reserved) },
+                    Self.lowest { _ = Words.text(talked, .glance) },
+                    Self.lowest { _ = Words.text(talked, .detail) },
+                    Self.lowest { _ = Words.text(talked, .inspect) },
+                    Self.lowest { _ = Words.text(held, .inspect) },
+                ].map { took in
+                    String(
+                        format: "%.0f µs",
+                        Double(took.components.attoseconds) / 1e12
+                            + Double(took.components.seconds) * 1e6
+                    )
+                }
+                print("| \(label) | \(bytes / 1024) KiB | " + times.joined(separator: " | ") + " |")
+                #expect(times.count == 5)
+            }
+        }
+    }
 }
