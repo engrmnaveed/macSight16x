@@ -4,20 +4,25 @@ import Foundation
 import SightCore
 
 /// The three kinds of punctuation by which a name could pass its own words off as a sentence's (the lead's rulings N2
-/// to N5 on M2-10), each stated after compatibility folding (NFKC), so that a full-width, small or vertical form counts
-/// as the mark it stands for.
+/// to N5 and G4 to G6 on M2-10), each read in a character's scalars and in what compatibility folding (NFKC) makes of
+/// them, so that a full-width, small or vertical form counts as the mark it stands for, and a character that folds to a
+/// space and a mark (the cedilla U+00B8) counts as itself.
 ///
-/// - **Sentence punctuation** (N2): a character is sentence punctuation when it, or what compatibility folding makes of
-///   it, holds a comma, a full stop, a colon, a semicolon, an exclamation mark or a question mark (U+002C, U+002E,
-///   U+003A, U+003B, U+0021, U+003F). Folding adds the full-width forms (U+FF01, U+FF0C, U+FF0E, U+FF1A, U+FF1B,
-///   U+FF1F), the small forms (U+FE50, U+FE52, U+FE54 to U+FE57), the vertical forms (U+FE10, U+FE13 to U+FE16, U+FE19,
-///   U+FE30), the Greek question mark (U+037E, a semicolon), the leaders and the ellipsis (U+2024 to U+2026), the
-///   doubled marks (U+203C, U+2047 to U+2049), the numbers with a full stop or a comma (U+2488 to U+249B, U+1F100 to
-///   U+1F10A), U+2A74 and the squared U+33C2, U+33C7 and U+33D8. It counts when the next character starts with white
+/// - **Punctuation** (N2, by category since G4): a character is punctuation when one of its scalars, or a scalar of
+/// what
+///   compatibility folding makes of it, has general category Po, Pi, Pf, Sm, Sk or Lm (other, initial and final
+///   punctuation, mathematical and modifier symbols, modifier letters), unless that scalar is, or folds to, one of the
+///   four that join words: "&", "+", "/" and "#". So the comma, full stop, colon, semicolon, exclamation and question
+///   marks and their full-width, small and vertical forms count; so do the punctuation of other scripts (the
+///   ideographic full stop and comma, the Arabic comma, the Armenian full stop), the look-alikes the independent review
+///   drew (the cedilla, the ratio sign U+2236, the modifier letter triangular colon U+02D0, two dot punctuation U+205A,
+///   the Lisu tone letter U+A4FD), and symbols such as "%", "=", "|", "~", "^", "*", "<" and "×". Dashes (Pd), the low
+///   line (Pc), currency signs (Sc) and brackets (Ps, Pe) do not. It counts when the next character starts with white
 ///   space (cleaning made every run of it one space) or when it is the last character the name shows, before any
-///   ellipsis a cut added. So "Dr. Cleaner", "Acme, Inc.", "Yahoo!" and a name cut just after a comma count, and
-///   `python3.12`, `node.js` and `Mail.app` do not. Sentence punctuation of other scripts that folding does not make
-///   into one of these (the ideographic full stop U+3002, the Arabic comma U+060C) does not count: a stated limit.
+///   ellipsis a cut added. So "Dr. Cleaner", "Acme, Inc.", "Yahoo!", "100% Pure" and a name cut just after a comma
+///   count, and `python3.12`, `node.js`, `Mail.app`, "Me & You" and "C++ Builder" do not. A modifier letter that ends
+///   a word in a real name counts too (the Japanese prolonged sound mark U+30FC, the Thai repetition mark U+0E46): such
+///   a name is quoted.
 /// - **Quotation marks** (N3): a character holds a quotation mark when one of its scalars, or what compatibility
 ///   folding makes of one, has Unicode's Quotation_Mark property (U+0022, U+0027, U+00AB, U+00BB, U+2018 to U+201F,
 ///   U+2039, U+203A, U+2E42, U+300C to U+300F, U+301D to U+301F, U+FE41 to U+FE44, U+FF02, U+FF07, U+FF62, U+FF63:
@@ -41,15 +46,27 @@ extension SentenceName {
         var bracket = false
         /// The name held a quotation mark, before which it was cut.
         var quotationMark = false
-        /// What the name shows holds sentence punctuation followed by a space or ending it.
+        /// What the name shows holds punctuation followed by a space or ending it.
         var sentencePunctuation = false
 
         /// A name that holds none of them.
         static let none = Marks()
     }
 
-    /// The six marks of sentence punctuation, before folding.
-    static let sentencePunctuation: Set<Unicode.Scalar> = [",", ".", ":", ";", "!", "?"]
+    /// The four characters of the categories below that join words rather than end them: the ampersand, the plus sign,
+    /// the solidus and the number sign ("Me & You", "C++", "AC/DC", "#1"), and what folds to one of them.
+    static let wordJoiningPunctuation: Set<Unicode.Scalar> = ["&", "+", "/", "#"]
+
+    /// Whether a scalar is of a general category that can end or join a sentence's words (ruling G4): other, initial
+    /// or final punctuation (Po, Pi, Pf), a mathematical or modifier symbol (Sm, Sk), or a modifier letter (Lm).
+    static func isPunctuationCategory(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .otherPunctuation, .initialPunctuation, .finalPunctuation, .mathSymbol, .modifierSymbol, .modifierLetter:
+            true
+        default:
+            false
+        }
+    }
 
     /// The quotation mark ornaments, which Unicode does not give the Quotation_Mark property.
     static let quotationOrnaments: Set<UInt32> = [
@@ -75,10 +92,23 @@ extension SentenceName {
             Array(String(character).precomposedStringWithCompatibilityMapping.unicodeScalars)
     }
 
-    /// Whether a character is sentence punctuation (N2).
+    /// Whether a character is punctuation that can end a sentence's words (rulings N2 and G4): one of its scalars, or a
+    /// scalar of what compatibility folding makes of it, is of a category `isPunctuationCategory(_:)` names, and is not
+    /// one of the four that join words, before or after folding.
     static func isSentencePunctuation(_ character: Character) -> Bool {
-        guard !character.isASCII else { return character.unicodeScalars.contains(where: sentencePunctuation.contains) }
-        return foldedScalars(character).contains(where: sentencePunctuation.contains)
+        if character.isASCII {
+            return character.unicodeScalars.contains { scalar in
+                isPunctuationCategory(scalar) && !wordJoiningPunctuation.contains(scalar)
+            }
+        }
+        for scalar in character.unicodeScalars where isPunctuationCategory(scalar) {
+            let folded = String(scalar).precomposedStringWithCompatibilityMapping.unicodeScalars
+            guard folded.count == 1, let only = folded.first, wordJoiningPunctuation.contains(only) else { return true }
+        }
+        let folded = String(character).precomposedStringWithCompatibilityMapping.unicodeScalars
+        return folded.contains { scalar in
+            isPunctuationCategory(scalar) && !wordJoiningPunctuation.contains(scalar)
+        }
     }
 
     /// Whether a character holds a quotation mark of the class (N3), before the exception is read. In ASCII only U+0022

@@ -34,11 +34,13 @@ import SightNet
 /// 6. An observed name that reads as the product, macOS, a lead of the timeline, the reader or a registry entry it is
 ///    not is marked (`readsAsAnother`), so that a template can say "a program named …" (`ReservedNames`). A name is
 ///    marked when either its whole cleaned name (after step 2) or the text the cut leaves reads as one.
-/// 7. What the name holds of brackets (in its whole cleaned name), quotation marks (before which step 4 cut it) and
-///    sentence punctuation followed by a space or ending it (in what it shows) is kept (`marks`), for the slots that
-///    read it: an observed name with such punctuation stands in the package's own quotation marks where it stands
-///    outside the package's brackets (`isQuoted`, the lead's ruling N2), a name with a bracket is kept from beside the
-///    package's brackets and "through" (N4), and a scope's owner with any of them is not named (N5).
+/// 7. What the name holds of brackets (in its readable text), quotation marks (before which step 4 cut it) and
+///    punctuation followed by a space or ending it (in what it shows; by category, the lead's ruling G4) is kept
+///    (`marks`), for the slots that read it: an observed name with such punctuation stands in the package's own
+///    quotation marks in both readings wherever it stands outside the package's brackets, the session's project
+///    included (`isQuoted`, rulings N2 and G4), and in the plain reading so does an observed name of more than one word
+///    (`isQuotedInPlainText`, ruling G2); a name with a bracket is kept from beside the package's brackets and
+///    "through" (N4), and a scope's owner with any of them is not named (N5).
 ///
 /// It is not `Codable`: decoding would make a name from any text, past these steps. It is not `Equatable` or
 /// `Hashable` either: its text is cleaned and cut, so two different names can show alike ("Claude\u{200B}Code" and

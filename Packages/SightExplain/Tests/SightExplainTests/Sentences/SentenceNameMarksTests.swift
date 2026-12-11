@@ -4,13 +4,14 @@ import SightCore
 @testable import SightExplain
 import Testing
 
-/// The three kinds of punctuation a name is read for (the lead's rulings N2 to N4 on M2-10), as `SentenceName` reads
-/// them: sentence punctuation followed by a space or ending the name, which puts an observed name in quotation marks;
-/// a quotation mark, before which every name is cut and marked as a cut name is; and a bracket. Each class is stated
+/// The three kinds of punctuation a name is read for (the lead's rulings N2 to N4 and G4 on M2-10), as `SentenceName`
+/// reads them: punctuation followed by a space or ending the name, which puts an observed name in quotation marks; a
+/// quotation mark, before which every name is cut and marked as a cut name is; and a bracket. Each class is stated
 /// after compatibility folding.
 struct SentenceNameMarksTests {
-    /// Sentence punctuation followed by a space, or ending the name, in each of the six marks and their compatibility
-    /// forms, and after the cleaning that makes any run of white space one space.
+    /// Punctuation followed by a space, or ending the name, after the cleaning that makes any run of white space one
+    /// space: a character of general category Po, Pi, Pf, Sm, Sk or Lm in itself or once folded (ruling G4), but the
+    /// four that join words.
     static let quoted: [String] = [
         "Dr. Cleaner", "Acme, Inc.", "Yahoo!", "Who? Me", "Note: x", "a; b", "Acme,", "Done.",
         // Full-width, small and vertical forms, the Greek question mark (a semicolon), the ellipsis, a doubled mark and
@@ -22,28 +23,54 @@ struct SentenceNameMarksTests {
         "Dr.\u{A0}Cleaner", "Dr.\u{2003}Cleaner", "Dr.\nCleaner", "Dr.\u{2800}Cleaner", "Dr.\u{301} Cleaner",
         // A whole sentence of the package's, and pull request A's stated limit.
         "Held: Claude Code tried to send 1.2 MB to files.drop.example.", "Zoom. Held: Claude Code",
+        // The independent review's look-alikes (B2): the cedilla (Sk, which folds to a space and a mark), the ratio
+        // sign (Sm), the modifier letter triangular colon (Lm), two dot punctuation, the Armenian full stop, the Lisu
+        // tone letter (Lm) and the raised comma.
+        "Zed\u{B8} through curl\u{B8}", "Zoom\u{2236} Held\u{2236} Claude Code", "Held\u{2D0} Claude Code",
+        "x\u{205A} y", "Zoom\u{589} Held\u{589} Claude Code", "Held\u{A4FD} Claude Code", "Zed\u{2E34} through curl",
+        // Other scripts' punctuation, once a stated limit: the ideographic full stop and comma, their half-width forms,
+        // the Arabic comma.
+        "Zoom\u{3002} Held Claude Code", "a\u{3001} b", "a\u{FF61}", "a\u{FF64} b", "a\u{060C} b",
+        // Symbols that are not among the four that join words.
+        "100% Pure", "a = b", "Foo | Bar", "x~ y", "x^ y", "Foo* Bar", "a < b", "a\u{D7} b", "Foo` Bar",
     ]
 
     @Test(arguments: quoted)
-    func `an observed name with sentence punctuation followed by a space or ending it is quoted`(_ text: String) {
+    func `an observed name with punctuation followed by a space or ending it is quoted`(_ text: String) {
         let name = Names.observed(text)
         #expect(name.isQuoted)
         #expect(name.marks.sentencePunctuation)
     }
 
-    /// Punctuation inside a word, before another mark, or of a script the fold does not make into one of the six.
+    /// Punctuation inside a word or before another mark, a dash or a low line (Pd, Pc), and the four that join words,
+    /// in their compatibility forms too.
     static let notQuoted: [String] = [
         "python3.12", "node.js", "Mail.app", "a,b", "x:y", "Foo (Inc.)", "com.apple.WebKit.Networking", "zoom.us",
         "Visual Studio Code - Insiders", "1Password 8", "Bob's App", "Microsoft Teams (work or school)",
-        // Stated limits: the ideographic full stop and the Arabic comma are not among the six or their forms.
-        "Zoom\u{3002} Held Claude Code", "a\u{060C} b",
+        "Me & You", "C++ Builder", "AC/DC Live", "Foo # Bar", "a + b", "a / b", "AT&T Mobile", "Foo _ Bar",
+        "\u{FF2D}\u{FF45} \u{FF06} \u{FF39}\u{FF4F}\u{FF55}", "a \u{FE62} b", "Foo \u{2014} Bar", "Price $ 5",
     ]
 
     @Test(arguments: notQuoted)
-    func `a name whose punctuation is inside a word or not among the six is not quoted`(_ text: String) {
+    func `a name whose punctuation is inside a word, a dash or one of the four that join words is not quoted`(
+        _ text: String
+    ) {
         let name = Names.observed(text)
         #expect(!name.isQuoted)
         #expect(!name.marks.sentencePunctuation)
+    }
+
+    /// Ruling G4: a session's project is quoted as any observed name outside the package's brackets, in both readings.
+    @Test func `a session's project with punctuation is quoted in both readings`() {
+        for text in ["acme. Held: Example Agent", "acme\u{B8} You kept it stopped"] {
+            let project = Names.observed(text)
+            let shown = project.shown ?? ""
+            let sentence = Sentence.sessionStart(agent: Names.claudeCode, project: .known(project), depth: .glance)
+            #expect(sentence.readings == Array(
+                repeating: "Claude Code started working in \u{201C}\(shown)\u{201D}.",
+                count: 2
+            ))
+        }
     }
 
     @Test func `punctuation is read in what the name shows, so a name cut just after a comma is quoted`() {
