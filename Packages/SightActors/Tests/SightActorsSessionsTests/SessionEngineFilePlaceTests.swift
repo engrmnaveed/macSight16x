@@ -63,12 +63,15 @@ struct SessionEngineFilePlaceTests {
         return (engine, moved.count)
     }
 
-    /// The ranges of event indices that share one moment, after the opening's marker.
+    /// The ranges of event indices that share one moment, after the opening's marker. A gap has no moment and is a moment
+    /// of its own: it settles what came before it, so a change is never moved across one.
     static func moments(of events: [ProcessEvent], after opening: Int) -> [Range<Int>] {
         var moments: [Range<Int>] = []
         var first = opening + 1
         for index in events.indices.dropFirst(opening + 1) where index > first {
-            if SessionStreamHistory.moment(of: events[index]) != SessionStreamHistory.moment(of: events[index - 1]) {
+            let moment = SessionStreamHistory.moment(of: events[index])
+            let before = SessionStreamHistory.moment(of: events[index - 1])
+            if moment == nil || before == nil || moment != before {
                 moments.append(first ..< index)
                 first = index
             }
