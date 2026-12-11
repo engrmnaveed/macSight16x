@@ -37,9 +37,9 @@ struct ConnectionNameRuleTests {
         try Bursts.make(subject: subject, destination: Destinations.drop(), line: Bursts.hold(outcome))
     }
 
-    /// The burst's line at 1×, 4× and 16×.
-    static func depths(_ burst: Burst) -> [String?] {
-        Depth.allCases.map { Words.text(burst, $0) }
+    /// The burst's line at 1×, 4× and 16×, in the styled reading unless another is asked for.
+    static func depths(_ burst: Burst, _ kind: SentenceReading.Kind = .styled) -> [String?] {
+        Depth.allCases.map { Words.text(burst, $0, kind) }
     }
 
     // MARK: N1

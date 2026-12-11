@@ -81,41 +81,56 @@ struct HostileNameSentenceTests {
         })
     }
 
-    /// The phrase a template puts where the actor goes: in quotation marks when the name holds sentence punctuation
-    /// (ruling N2), unless `bracketed`.
-    static func actor(_ name: SentenceName, atStart: Bool, bracketed: Bool = false) -> String {
-        guard let shown = name.shown else {
+    /// The name as a reading shows it where it stands outside the package's brackets: in quotation marks when it holds
+    /// punctuation (rulings N2 and G4), and in the plain reading also when it is of more than one word (ruling G2).
+    static func quoted(_ name: SentenceName, _ kind: SentenceReading.Kind, bracketed: Bool = false) -> String? {
+        guard let shown = name.shown else { return nil }
+        checkShown(shown)
+        let quotes = !bracketed && (kind == .plain ? name.isQuotedInPlainText : name.isQuoted)
+        return quotes ? "\u{201C}" + shown + "\u{201D}" : shown
+    }
+
+    /// The phrase a template puts where the actor goes, in a reading: the name as `quoted(_:_:bracketed:)` shows it,
+    /// after "a program named" when it reads as another's.
+    static func actor(
+        _ name: SentenceName,
+        atStart: Bool,
+        bracketed: Bool = false,
+        _ kind: SentenceReading.Kind = .styled
+    ) -> String {
+        guard let quoted = quoted(name, kind, bracketed: bracketed) else {
             return atStart ? "A program with no readable name" : "a program with no readable name"
         }
-        checkShown(shown)
-        let quoted = name.isQuoted && !bracketed ? "\u{201C}" + shown + "\u{201D}" : shown
         guard !name.readsAsAnother else { return (atStart ? "A program named " : "a program named ") + quoted }
         return quoted
     }
 
-    static func checkSentence(_ sentence: Sentence, equals expected: String) {
-        #expect(sentence.text == expected)
+    /// Checks both readings of a sentence against what each should read.
+    static func checkSentence(_ sentence: Sentence, equals expected: (SentenceReading.Kind) -> String) {
         #expect(sentence.lead == nil)
-        #expect(Scalars.directionIsPaired(sentence.text))
-        #expect(!Scalars.hasControlOrBreak(sentence.text))
+        for kind in SentenceReading.Kind.allCases {
+            let text = sentence.reading(kind).text
+            #expect(text == expected(kind), "\(kind)")
+            #expect(Scalars.directionIsPaired(text))
+            #expect(!Scalars.hasControlOrBreak(text))
+        }
     }
 
     @Test(arguments: names)
     func `as the actor of the ongoing form, the name stays in its place`(_ hostile: Hostile) {
         let name = Names.observed(hostile.text)
         let sentence = Sentence.ongoing(actor: name, destination: Names.anthropic, depth: .glance)
-        Self.checkSentence(sentence, equals: Self.actor(name, atStart: true) + " is talking to Anthropic.")
-        Self.checkSentence(
-            Sentence.ongoing(actor: name, destination: Names.anthropic, depth: .detail),
-            equals: "Talking to Anthropic"
-        )
+        Self.checkSentence(sentence) { Self.actor(name, atStart: true, $0) + " is talking to Anthropic." }
+        Self.checkSentence(Sentence.ongoing(actor: name, destination: Names.anthropic, depth: .detail)) { _ in
+            "Talking to Anthropic"
+        }
     }
 
     @Test(arguments: names)
     func `as the agent of a session start, the name stays in its place`(_ hostile: Hostile) {
         let name = Names.observed(hostile.text)
         let sentence = Sentence.sessionStart(agent: name, project: .known(Names.observed("acme-api")), depth: .glance)
-        Self.checkSentence(sentence, equals: Self.actor(name, atStart: true) + " started working in acme-api.")
+        Self.checkSentence(sentence) { Self.actor(name, atStart: true, $0) + " started working in acme-api." }
     }
 
     @Test(arguments: names)
@@ -123,16 +138,14 @@ struct HostileNameSentenceTests {
         let name = Names.observed(hostile.text)
         for depth in Depth.allCases {
             let sentence = Sentence.sessionStart(agent: Names.claudeCode, project: .known(name), depth: depth)
-            switch (name.shown, depth) {
-            case let (shown?, .glance):
-                Self.checkShown(shown)
-                Self.checkSentence(sentence, equals: "Claude Code started working in \(shown).")
-            case let (shown?, _):
-                Self.checkSentence(sentence, equals: "Started working in \(shown)")
-            case (nil, .glance):
-                Self.checkSentence(sentence, equals: "Claude Code started working.")
-            case (nil, _):
-                Self.checkSentence(sentence, equals: "Started working")
+            // A project is a place, so it is never "a program named …", but it is quoted as any observed name is.
+            Self.checkSentence(sentence) { kind in
+                switch (Self.quoted(name, kind), depth) {
+                case let (shown?, .glance): "Claude Code started working in \(shown)."
+                case let (shown?, _): "Started working in \(shown)"
+                case (nil, .glance): "Claude Code started working."
+                case (nil, _): "Started working"
+                }
             }
         }
     }
@@ -141,13 +154,14 @@ struct HostileNameSentenceTests {
     func `as the actor of the stopped status, the name stays in its place`(_ hostile: Hostile) throws {
         let name = Names.observed(hostile.text)
         let sentence = try #require(Sentence.stoppedStatus(count: 3, actor: name, formatter: Formats.formatter))
-        Self.checkSentence(sentence, equals: "Stopped 3 connections from \(Self.actor(name, atStart: false)).")
+        Self.checkSentence(sentence) { "Stopped 3 connections from \(Self.actor(name, atStart: false, $0))." }
     }
 
     @Test func `the format text is in the sentence as it was written`() {
         let text = "%@ %n %1$@ %2$@ %% %s %d %lld %{public}@"
         let sentence = Sentence.ongoing(actor: Names.observed(text), destination: Names.anthropic, depth: .glance)
-        #expect(sentence.text == text + " is talking to Anthropic.")
+        #expect(sentence.reading(.styled).text == text + " is talking to Anthropic.")
+        #expect(sentence.text == "\u{201C}" + text + "\u{201D} is talking to Anthropic.")
     }
 
     /// Marked as a lead, and quoted for the colon that ends it (ruling N2).

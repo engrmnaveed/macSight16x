@@ -6,13 +6,19 @@ extension ConnectionWording {
     /// The sentence at 1×, or, with `through`, the sentence at 16× of any line but a held one: the actor carries
     /// its one tool ("Claude Code, through npm,") in place of the helper form.
     func glance(_ form: ConnectionForm, through: Bool) -> Sentence {
-        let lead = Self.lead(form)
+        let parts = glanceParts(form, through: through)
+        return Sentence(lead: parts.lead, body: parts.body)
+    }
+
+    /// The lead and the body of `glance(_:through:)`, its names still marked (`NameMarker`), for a sentence that
+    /// adds to it.
+    func glanceParts(_ form: ConnectionForm, through: Bool) -> (lead: String?, body: String) {
         let body = switch form {
         case let .flowing(flowing): flowingBody(flowing, through: through)
         case let .held(held): heldBody(held)
         case let .stopped(reason): stoppedBody(reason, through: through)
         }
-        return Sentence(lead: lead, body: body)
+        return (Self.lead(form), body)
     }
 
     private func flowingBody(_ flowing: ConnectionForm.Flowing, through: Bool) -> String {
@@ -69,7 +75,8 @@ extension ConnectionWording {
             case (true, true): NeutralKey.toolTalkedToForTheFirstTime
             case (false, true): NeutralKey.toolTalkedTo
             }
-            return key.text(actor(atStart: false), helper, destination)
+            // The subject is named as the agent whose tool it was: the sentence does not say it did something.
+            return key.text(actor(atStart: false, slot: .agent), helper, destination)
         }
         if isNew {
             let key: any WordsKey = isNeutral ? NeutralKey.talkedToForTheFirstTime : FlowingKey.contactedForTheFirstTime

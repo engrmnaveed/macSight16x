@@ -64,28 +64,32 @@ struct ConnectionHostileNameTests {
     func `a hostile actor's name stays in its slot in every form`(_ hostile: HostileNameSentenceTests.Hostile) throws {
         let actor = try Subjects.bot(hostile.text)
         let name = Names.observed(hostile.text)
-        let atStart = HostileNameSentenceTests.actor(name, atStart: true)
-        let inside = HostileNameSentenceTests.actor(name, atStart: false)
         // An agent whose name holds a bracket never stands before the tool's brackets (ruling N4): no helper form.
         let helper = !name.marks.bracket
-        let expected = [
-            helper ? "New: a tool \(inside) ran (npx) contacted GitHub for the first time."
-                : "New: \(inside) contacted GitHub for the first time.",
-            helper ? "A tool \(inside) ran (npx) contacted GitHub." : "\(atStart) talked to GitHub.",
-            "\(atStart) sent 2.1 MB to GitHub.",
-            "\(atStart) downloaded 900 bytes from npm.",
-            "\(atStart) is talking to GitHub.",
-            "Stopped: \(inside) tried to send 1.2 MB to files.drop.example. You kept it stopped.",
-            "Stopped: \(inside) tried to reach GitHub. It's outside its scope.",
-        ]
-        for (burst, text) in try zip(Self.bursts(actor: actor, tool: "npx"), expected) {
+        func expected(_ kind: SentenceReading.Kind) -> [String] {
+            let atStart = HostileNameSentenceTests.actor(name, atStart: true, kind)
+            let inside = HostileNameSentenceTests.actor(name, atStart: false, kind)
+            return [
+                helper ? "New: a tool \(inside) ran (npx) contacted GitHub for the first time."
+                    : "New: \(inside) contacted GitHub for the first time.",
+                helper ? "A tool \(inside) ran (npx) contacted GitHub." : "\(atStart) talked to GitHub.",
+                "\(atStart) sent 2.1 MB to GitHub.",
+                "\(atStart) downloaded 900 bytes from npm.",
+                "\(atStart) is talking to GitHub.",
+                "Stopped: \(inside) tried to send 1.2 MB to files.drop.example. You kept it stopped.",
+                "Stopped: \(inside) tried to reach GitHub. It's outside its scope.",
+            ]
+        }
+        for (index, burst) in try Self.bursts(actor: actor, tool: "npx").enumerated() {
             let sentence = Sentence.connection(
                 burst,
                 at: ConnectionNameTests.watermark,
                 depth: .glance,
                 context: Words.context
             )
-            #expect(sentence?.text == text)
+            for kind in SentenceReading.Kind.allCases {
+                #expect(sentence?.reading(kind).text == expected(kind)[index], "\(kind)")
+            }
             Self.check(sentence, holds: [])
             for depth in [Depth.detail, .inspect] {
                 Self.check(
@@ -106,7 +110,7 @@ struct ConnectionHostileNameTests {
         // inside the brackets it is not.
         let fits = ConnectionWording.fitsSlot(ObservedString(hostile.text))
         let phrase = HostileNameSentenceTests.actor(tool, atStart: false, bracketed: true)
-        let through = HostileNameSentenceTests.actor(tool, atStart: false)
+        let through = HostileNameSentenceTests.actor(tool, atStart: false, .plain)
         let glance: [[String]] = fits ? [
             ["New:", "a tool OpenClaw ran (\(phrase)) contacted GitHub for the first time."],
             ["A tool OpenClaw ran (\(phrase)) contacted GitHub."],
@@ -153,10 +157,11 @@ struct ConnectionHostileNameTests {
         for name in shaped {
             let app = try Subjects.observed(name)
             let text = try #require(Words.text(Bursts.make(subject: app, destination: github, bytes: unknown)))
-            // The name is cut at 40 characters, so the review's second input shows "…" before "talked".
+            // The name is cut at 40 characters, so the review's second input shows "…" before "talked". It is of more
+            // than one word, so the plain reading quotes it (ruling G2).
             let shown = name.count > SentenceName.maximumCharacters
                 ? String(name.prefix(SentenceName.maximumCharacters - 1)) + "\u{2026}" : name
-            #expect(text == "A program named \(shown) talked to GitHub.")
+            #expect(text == "A program named \u{201C}\(shown)\u{201D} talked to GitHub.")
         }
         let bot = try Subjects.bot("OpenClaw")
         let tool = "npx) contacted GitHub. (x"

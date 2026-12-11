@@ -15,13 +15,16 @@ public extension Sentence {
     static func sessionStart(agent: SentenceName, project: Observed<SentenceName>, depth: Depth) -> Sentence {
         var projectName: String?
         if case let .known(name) = project {
-            projectName = name.shown
+            projectName = name.placed(.project, bracketed: false)
         }
         switch (depth, projectName) {
         case let (.glance, project?):
-            return Sentence(body: SentenceKey.startedWorkingIn.text(agent.actorPhrase(atStart: true), project))
+            return Sentence(body: SentenceKey.startedWorkingIn.text(
+                agent.actorPhrase(atStart: true, slot: .actor),
+                project
+            ))
         case (.glance, nil):
-            return Sentence(body: SentenceKey.startedWorking.text(agent.actorPhrase(atStart: true)))
+            return Sentence(body: SentenceKey.startedWorking.text(agent.actorPhrase(atStart: true, slot: .actor)))
         case let (.detail, project?), let (.inspect, project?):
             return Sentence(body: SentenceKey.startedWorkingInRow.text(project))
         case (.detail, nil), (.inspect, nil):

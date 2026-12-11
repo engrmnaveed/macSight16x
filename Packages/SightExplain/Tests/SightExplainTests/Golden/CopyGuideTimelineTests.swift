@@ -92,8 +92,9 @@ struct CopyGuideTimelineTests {
     }
 
     /// The timeline at a moment: the lines of the connections the store had read by then, and the session starts by
-    /// then, newest first.
-    static func rendered(at moment: Moment) throws -> [Row] {
+    /// then, newest first, in a reading: the styled one, which quotes only a name with punctuation, as the guide's
+    /// sentences read (ruling G2 on M2-10).
+    static func rendered(at moment: Moment, _ kind: SentenceReading.Kind = .styled) throws -> [Row] {
         let day = try SampleDay()
         let watermark = SampleTime.watermark(moment.time)
         let lines = ConnectionTimeline.lines(
@@ -102,9 +103,9 @@ struct CopyGuideTimelineTests {
             depth: .glance,
             context: context
         )
-        var timed = lines.map { (time: $0.time, sentence: $0.sentence.text) }
+        var timed = lines.map { (time: $0.time, sentence: $0.sentence.reading(kind).text) }
         for start in day.starts where start.start <= moment.time {
-            try timed.append((time: start.start, sentence: sessionStart(start).text))
+            try timed.append((time: start.start, sentence: sessionStart(start).reading(kind).text))
         }
         return timed
             .sorted { $0.time > $1.time }
@@ -151,7 +152,16 @@ struct CopyGuideTimelineTests {
             depth: .glance,
             context: Self.context
         )
-        #expect(lines.map { Row(time: Self.formatter.clockTime($0.time), sentence: $0.sentence.text) } == expected)
+        #expect(lines.map { line in
+            Row(time: Self.formatter.clockTime(line.time), sentence: line.sentence.reading(.styled).text)
+        } == expected)
+    }
+
+    /// The sample day names its agents by the registry and its project and tools by one word each, so no row differs
+    /// in the plain reading, which quotes an observed name of more than one word (ruling G2 on M2-10).
+    @Test(arguments: Moment.allCases)
+    func `no row of the sample day reads otherwise in the plain reading`(_ moment: Moment) throws {
+        #expect(try Self.rendered(at: moment, .plain) == Self.rendered(at: moment, .styled))
     }
 
     @Test(arguments: Moment.allCases)

@@ -12,6 +12,6 @@ public extension Sentence {
     static func stoppedStatus(count: Int, actor: SentenceName, formatter: SightFormatter) -> Sentence? {
         guard count >= 1 else { return nil }
         let key = Plural.key(for: count, one: SentenceKey.stoppedConnection, other: .stoppedConnections)
-        return Sentence(body: key.text(formatter.count(count), actor.actorPhrase(atStart: false)))
+        return Sentence(body: key.text(formatter.count(count), actor.actorPhrase(atStart: false, slot: .actor)))
     }
 }

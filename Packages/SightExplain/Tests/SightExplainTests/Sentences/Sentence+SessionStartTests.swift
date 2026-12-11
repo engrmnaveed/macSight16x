@@ -53,7 +53,9 @@ struct SessionStartSentenceTests {
             project: .known(Names.observed("Example Agent")),
             depth: .glance
         )
-        #expect(sentence.text == "Claude Code started working in Example Agent.")
+        #expect(sentence.reading(.styled).text == "Claude Code started working in Example Agent.")
+        // An observed name of more than one word, so the plain reading quotes it (ruling G2).
+        #expect(sentence.text == "Claude Code started working in \u{201C}Example Agent\u{201D}.")
     }
 
     @Test func `a non-ASCII project is isolated inside the sentence`() {

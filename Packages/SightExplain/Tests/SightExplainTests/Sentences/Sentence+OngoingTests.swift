@@ -33,8 +33,13 @@ struct OngoingSentenceTests {
     /// Proposals: the words for an actor named like another, or with no readable name, and for a destination with no
     /// readable name.
     @Test func `an actor named like another, or names with nothing readable, are said so`() {
-        #expect(Sentence.ongoing(actor: Names.observed("Example Agent"), destination: Names.anthropic, depth: .glance)
-            .text == "A program named Example Agent is talking to Anthropic.")
+        let marked = Sentence.ongoing(
+            actor: Names.observed("Example Agent"),
+            destination: Names.anthropic,
+            depth: .glance
+        )
+        #expect(marked.reading(.styled).text == "A program named Example Agent is talking to Anthropic.")
+        #expect(marked.text == "A program named \u{201C}Example Agent\u{201D} is talking to Anthropic.")
         #expect(Sentence.ongoing(actor: Names.observed(""), destination: Names.anthropic, depth: .glance).text
             == "A program with no readable name is talking to Anthropic.")
         #expect(Sentence.ongoing(actor: Names.claudeCode, destination: Names.validated("\u{2800}"), depth: .glance)
