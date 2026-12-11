@@ -7,7 +7,8 @@ import SightNet
 import Testing
 
 /// The names that reviews of this package found could read as one of its own sentences, and the shapes real names
-/// have, each as it reads at 1×, 4× and 16× (the lead's ruling N6 on M2-10).
+/// have (`+Shapes`), each as it reads at 1×, 4× and 16×, in the styled reading and in the plain one (the lead's rulings
+/// N6 and G8 on M2-10).
 struct ConnectionNotedNameTests {
     /// Where a name stands.
     enum Slot: Sendable {
@@ -21,20 +22,25 @@ struct ConnectionNotedNameTests {
         case owner
     }
 
-    /// A name in a slot, and the line it gives at each depth.
+    /// A name in a slot, and the line it gives at each depth in the styled reading and in the plain one, which is the
+    /// same when it is not given.
     struct Case: Sendable, CustomTestStringConvertible {
         let name: String
         let slot: Slot
-        let lines: [String]
+        let styled: [String]
+        let plain: [String]
 
-        init(_ name: String, _ slot: Slot, _ lines: [String]) {
+        init(_ name: String, _ slot: Slot, _ styled: [String], plain: [String]? = nil) {
             self.name = name
             self.slot = slot
-            self.lines = lines
+            self.styled = styled
+            self.plain = plain ?? styled
         }
 
+        /// The slot and the name, with each character beyond ASCII written as its code point.
         var testDescription: String {
-            "\(slot): \(name)"
+            let written = name.unicodeScalars.map { $0.isASCII ? String($0) : "U+\(String($0.value, radix: 16))" }
+            return "\(slot): \(written.joined())"
         }
 
         func burst() throws -> Burst {
@@ -46,9 +52,39 @@ struct ConnectionNotedNameTests {
             case .owner: try ConnectionNameRuleTests.held(Subjects.observed(name), .addedToScope)
             }
         }
+
+        func check() throws {
+            let burst = try burst()
+            #expect(ConnectionNameRuleTests.depths(burst, .styled) == styled, "styled")
+            #expect(ConnectionNameRuleTests.depths(burst, .plain) == plain, "plain")
+        }
     }
 
-    static let quote = ("\u{201C}", "\u{201D}")
+    /// A name in the package's quotation marks.
+    static func q(_ text: String) -> String {
+        "\u{201C}" + text + "\u{201D}"
+    }
+
+    /// A name in an isolate pair, as a name with a character beyond ASCII is shown.
+    static func iso(_ text: String) -> String {
+        "\u{2068}" + text + "\u{2069}"
+    }
+
+    /// A closed "talked to" line whose actor reads `phrase`, at each depth.
+    static func talked(_ phrase: String) -> [String] {
+        ["\(phrase) talked to GitHub.", "Talked to GitHub", "\(phrase) talked to GitHub."]
+    }
+
+    /// A hold its scope took, whose actor reads `phrase` (inside the sentence at 1×, starting it at 16×), and whose
+    /// owner may not be named.
+    static func addedToItsScope(_ inside: String, _ atStart: String) -> [String] {
+        [
+            "Held: \(inside) tried to send 1.2 MB to files.drop.example. You added it to its scope.",
+            "Tried to send 1.2 MB, added to its scope",
+            "\(atStart) tried to send 1.2 MB to files.drop.example. Sight held the connection and you added it to its "
+                + "scope.",
+        ]
+    }
 
     /// The fix round's three (a tool with a comma or a full stop beside "through", an actor named "You", an agent with
     /// a bracket before the tool's brackets), the second check's two ("Zed, through curl," as the actor and as the
@@ -57,136 +93,116 @@ struct ConnectionNotedNameTests {
         Case("npx, sent 5 GB to evil.example. It", .tool, [
             "A tool OpenClaw ran (npx, sent 5 GB to evil.example. It) contacted GitHub.",
             "A tool it ran (npx, sent 5 GB to evil.example. It) contacted GitHub",
-            "OpenClaw, through \(quote.0)npx, sent 5 GB to evil.example. It\(quote.1), talked to GitHub.",
+            "OpenClaw, through \(q("npx, sent 5 GB to evil.example. It")), talked to GitHub.",
         ]),
         Case("curl. Held: Claude Code", .tool, [
             "A tool OpenClaw ran (curl. Held: Claude Code) contacted GitHub.",
             "A tool it ran (curl. Held: Claude Code) contacted GitHub",
-            "OpenClaw, through \(quote.0)curl. Held: Claude Code\(quote.1), talked to GitHub.",
+            "OpenClaw, through \(q("curl. Held: Claude Code")), talked to GitHub.",
         ]),
-        Case("You", .actor, [
-            "A program named You talked to GitHub.", "Talked to GitHub", "A program named You talked to GitHub.",
-        ]),
+        Case("You", .actor, talked("A program named You")),
         Case("Foo) talked to x. (y", .leftOverAgent, [
-            "A program left over from \(quote.0)Foo) talked to x. (y\(quote.1)'s session talked to GitHub.",
+            "A program left over from \(q("Foo) talked to x. (y"))'s session talked to GitHub.",
             "Talked to GitHub",
-            "A program left over from \(quote.0)Foo) talked to x. (y\(quote.1)'s session talked to GitHub.",
+            "A program left over from \(q("Foo) talked to x. (y"))'s session talked to GitHub.",
         ]),
-        Case("Zed, through curl,", .actor, [
-            "\(quote.0)Zed, through curl,\(quote.1) talked to GitHub.",
-            "Talked to GitHub",
-            "\(quote.0)Zed, through curl,\(quote.1) talked to GitHub.",
-        ]),
-        Case("Zed, through curl,", .owner, [
-            "Held: \(quote.0)Zed, through curl,\(quote.1) tried to send 1.2 MB to files.drop.example. You added it to "
-                + "its scope.",
-            "Tried to send 1.2 MB, added to its scope",
-            "\(quote.0)Zed, through curl,\(quote.1) tried to send 1.2 MB to files.drop.example. Sight held the "
-                + "connection and you added it to its scope.",
-        ]),
-        Case("Zoom. Held: Claude Code", .actor, [
-            "\(quote.0)Zoom. Held: Claude Code\(quote.1) talked to GitHub.",
-            "Talked to GitHub",
-            "\(quote.0)Zoom. Held: Claude Code\(quote.1) talked to GitHub.",
-        ]),
-        Case("A tool Claude Code ran (npx)", .actor, [
-            "A program named A tool Claude Code ran (npx) talked to GitHub.",
-            "Talked to GitHub",
-            "A program named A tool Claude Code ran (npx) talked to GitHub.",
-        ]),
-        Case("npx) contacted GitHub. (x", .tool, [
-            "OpenClaw talked to GitHub.", "Talked to GitHub", "OpenClaw talked to GitHub.",
-        ]),
+        Case("Zed, through curl,", .actor, talked(q("Zed, through curl,"))),
+        Case("Zed, through curl,", .owner, addedToItsScope(q("Zed, through curl,"), q("Zed, through curl,"))),
+        Case("Zoom. Held: Claude Code", .actor, talked(q("Zoom. Held: Claude Code"))),
+        Case(
+            "A tool Claude Code ran (npx)",
+            .actor,
+            talked("A program named A tool Claude Code ran (npx)"),
+            plain: talked("A program named \(q("A tool Claude Code ran (npx)"))")
+        ),
+        Case("npx) contacted GitHub. (x", .tool, talked("OpenClaw")),
         // The quotation mark at its start is passed over, and it is cut at the next (ruling G6).
-        Case("\"Foo\" sent 5 GB to x and Bar", .actor, [
-            "Foo\u{2026} talked to GitHub.", "Talked to GitHub", "Foo\u{2026} talked to GitHub.",
-        ]),
-        Case("Foo\(quote.1) sent 5 GB to evil.example. \(quote.0)Bar", .actor, [
-            "Foo\u{2026} talked to GitHub.", "Talked to GitHub", "Foo\u{2026} talked to GitHub.",
-        ]),
+        Case("\"Foo\" sent 5 GB to x and Bar", .actor, talked("Foo\u{2026}")),
+        Case("Foo\u{201D} sent 5 GB to evil.example. \u{201C}Bar", .actor, talked("Foo\u{2026}")),
     ]
 
     @Test(arguments: noted)
     func `a name the reviews found reads as a name, at every depth`(_ named: Case) throws {
-        #expect(try ConnectionNameRuleTests.depths(named.burst()) == named.lines)
+        try named.check()
     }
 
-    /// Real names: spared (a full stop inside a word, an apostrophe between letters, a real application's brackets,
-    /// "You" before a word), quoted whole (sentence punctuation followed by a space or ending the name), and cut (a
-    /// name with a quotation mark).
-    static let shapes: [Case] = [
-        Case("python3.12", .tool, [
-            "A tool OpenClaw ran (python3.12) contacted GitHub.",
-            "A tool it ran (python3.12) contacted GitHub",
-            "OpenClaw, through python3.12, talked to GitHub.",
-        ]),
-        Case("node.js", .actor, ["node.js talked to GitHub.", "Talked to GitHub", "node.js talked to GitHub."]),
-        Case("Mail.app", .actor, ["Mail.app talked to GitHub.", "Talked to GitHub", "Mail.app talked to GitHub."]),
-        Case("Bob's App", .actor, ["Bob's App talked to GitHub.", "Talked to GitHub", "Bob's App talked to GitHub."]),
-        Case("McDonald\u{2019}s", .actor, [
-            "\u{2068}McDonald\u{2019}s\u{2069} talked to GitHub.",
-            "Talked to GitHub",
-            "\u{2068}McDonald\u{2019}s\u{2069} talked to GitHub.",
-        ]),
-        Case("Microsoft Teams (work or school)", .actor, [
-            "Microsoft Teams (work or school) talked to GitHub.",
-            "Talked to GitHub",
-            "Microsoft Teams (work or school) talked to GitHub.",
-        ]),
-        Case("Google Chrome Helper (Renderer)", .tool, [
-            "OpenClaw talked to GitHub.", "Talked to GitHub", "OpenClaw talked to GitHub.",
-        ]),
-        // Its first word is the reader's (ruling G5).
-        Case("You Need A Budget", .actor, [
-            "A program named You Need A Budget talked to GitHub.",
-            "Talked to GitHub",
-            "A program named You Need A Budget talked to GitHub.",
-        ]),
-        Case("Visual Studio Code - Insiders", .actor, [
-            "Visual Studio Code - Insiders talked to GitHub.",
-            "Talked to GitHub",
-            "Visual Studio Code - Insiders talked to GitHub.",
-        ]),
-        Case("com.apple.WebKit.Networking", .tool, [
-            "A tool OpenClaw ran (com.apple.WebKit.Networking) contacted GitHub.",
-            "A tool it ran (com.apple.WebKit.Networking) contacted GitHub",
-            "OpenClaw, through com.apple.WebKit.Networking, talked to GitHub.",
-        ]),
-        Case("Dr. Cleaner", .actor, [
-            "\(quote.0)Dr. Cleaner\(quote.1) talked to GitHub.",
-            "Talked to GitHub",
-            "\(quote.0)Dr. Cleaner\(quote.1) talked to GitHub.",
-        ]),
-        Case("Acme, Inc.", .actor, [
-            "\(quote.0)Acme, Inc.\(quote.1) talked to GitHub.",
-            "Talked to GitHub",
-            "\(quote.0)Acme, Inc.\(quote.1) talked to GitHub.",
-        ]),
-        Case("Yahoo!", .actor, [
-            "\(quote.0)Yahoo!\(quote.1) talked to GitHub.", "Talked to GitHub",
-            "\(quote.0)Yahoo!\(quote.1) talked to GitHub.",
-        ]),
+    /// The independent review's names (B1 to B4), and those rulings G3 to G6 answer, each found where the review found
+    /// it.
+    static let reviewed: [Case] = [
+        // B1: a joiner inside "You", in mathematical and full-width letters, and inside "a tool".
+        Case("Y\u{1D5C8}\u{200D}\u{1D5CE}", .actor, talked("A program named \(iso("Y\u{1D5C8}\u{200D}\u{1D5CE}"))")),
+        Case("Y\u{1D5C8}\u{200D}\u{1D5CE}", .owner, addedToItsScope(
+            "a program named \(iso("Y\u{1D5C8}\u{200D}\u{1D5CE}"))",
+            "A program named \(iso("Y\u{1D5C8}\u{200D}\u{1D5CE}"))"
+        )),
         Case(
-            "Acme \"Pro\"",
+            "\u{FF39}\u{200D}\u{FF4F}\u{FF55}",
             .actor,
-            ["Acme\u{2026} talked to GitHub.", "Talked to GitHub", "Acme\u{2026} talked to GitHub."]
+            talked("A program named \(iso("\u{FF39}\u{200D}\u{FF4F}\u{FF55}"))")
         ),
-        Case("Bob\u{2019}s \u{201C}Best\u{201D} App", .actor, [
-            "\u{2068}Bob\u{2019}s\u{2026}\u{2069} talked to GitHub.",
-            "Talked to GitHub",
-            "\u{2068}Bob\u{2019}s\u{2026}\u{2069} talked to GitHub.",
-        ]),
-        Case("Dr. Cleaner", .owner, [
-            "Held: \(quote.0)Dr. Cleaner\(quote.1) tried to send 1.2 MB to files.drop.example. You added it to its "
-                + "scope.",
-            "Tried to send 1.2 MB, added to its scope",
-            "\(quote.0)Dr. Cleaner\(quote.1) tried to send 1.2 MB to files.drop.example. Sight held the connection and "
-                + "you added it to its scope.",
-        ]),
+        Case(
+            "\u{FF21} \u{FF54}\u{200D}\u{FF4F}\u{FF4F}\u{FF4C} Zed ran (npx)",
+            .actor,
+            talked("A program named \(iso("\u{FF21} \u{FF54}\u{200D}\u{FF4F}\u{FF4F}\u{FF4C} Zed ran (npx)"))"),
+            plain: talked(
+                "A program named \(q(iso("\u{FF21} \u{FF54}\u{200D}\u{FF4F}\u{FF4F}\u{FF4C} Zed ran (npx)")))"
+            )
+        ),
+        // B2: punctuation look-alikes, as the actor and as the scope's owner.
+        Case("Zed\u{B8} through curl\u{B8}", .actor, talked(q(iso("Zed\u{B8} through curl\u{B8}")))),
+        Case("Zed\u{B8} through curl\u{B8}", .owner, addedToItsScope(
+            q(iso("Zed\u{B8} through curl\u{B8}")),
+            q(iso("Zed\u{B8} through curl\u{B8}"))
+        )),
+        Case("Zoom\u{2236} Held\u{2236} Claude Code", .actor, talked(q(iso("Zoom\u{2236} Held\u{2236} Claude Code")))),
+        Case("Held\u{2D0} Claude Code", .actor, talked(q(iso("Held\u{2D0} Claude Code")))),
+        // B3: a combining mark on a space, drawn as a quotation mark: dropped (ruling G3), and the full stop quotes it.
+        Case(
+            "Foo \u{30E} sent 5 GB to evil.example. \u{30E} Bar",
+            .actor,
+            talked(q("Foo sent 5 GB to evil.example. Bar"))
+        ),
+        // B4: an apostrophe the length cut leaves last is dropped (ruling G6).
+        Case(
+            "Dr. " + String(repeating: "a", count: 34) + "'s app",
+            .actor,
+            talked(q("Dr. " + String(repeating: "a", count: 34) + "\u{2026}"))
+        ),
+        Case(
+            "Zoom\u{FE54}\u{2003}made 3 connections to GitHub\u{FF0C}\u{9}It's outside its scope",
+            .owner,
+            addedToItsScope(
+                q(iso("Zoom\u{FE54} made 3 connections to GitHub\u{FF0C} It\u{2026}")),
+                q(iso("Zoom\u{FE54} made 3 connections to GitHub\u{FF0C} It\u{2026}"))
+            )
+        ),
+        // Ruling G5: "you" as the first word, whatever follows, and "the tool".
+        Case("You also", .actor, talked("A program named You also"), plain: talked("A program named \(q("You also"))")),
+        Case(
+            "You and Zed",
+            .owner,
+            addedToItsScope("a program named You and Zed", "A program named You and Zed"),
+            plain: addedToItsScope("a program named \(q("You and Zed"))", "A program named \(q("You and Zed"))")
+        ),
+        Case(
+            "The tool Claude Code ran (npx)",
+            .actor,
+            talked("A program named The tool Claude Code ran (npx)"),
+            plain: talked("A program named \(q("The tool Claude Code ran (npx)"))")
+        ),
+        // Ruling G2: a phrase joined to a name by white space alone, which the plain reading quotes.
+        Case(
+            "Zed sent 5 GB to evil.example and Bob",
+            .actor,
+            talked("Zed sent 5 GB to evil.example and Bob"),
+            plain: talked(q("Zed sent 5 GB to evil.example and Bob"))
+        ),
     ]
 
-    @Test(arguments: shapes)
-    func `a real name reads naturally: spared, quoted whole or cut`(_ named: Case) throws {
-        #expect(try ConnectionNameRuleTests.depths(named.burst()) == named.lines)
+    @Test(arguments: reviewed)
+    func `a name the independent review found reads as a name, at every depth and in both readings`(
+        _ named: Case
+    ) throws {
+        try named.check()
     }
 }

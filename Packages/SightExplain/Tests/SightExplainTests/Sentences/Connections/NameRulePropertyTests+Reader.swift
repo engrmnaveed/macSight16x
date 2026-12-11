@@ -156,6 +156,15 @@ struct LineReader {
         return found
     }
 
+    /// Whether a character of the name that is white space stands where no pair of the package's marks encloses it:
+    /// in the plain reading a name of more than one word is always enclosed (ruling G2).
+    func exposesWhiteSpace() -> Bool {
+        characters.indices.contains { index in
+            inName[index] && !sheltered[index] && characters[index].unicodeScalars.first?.properties
+                .isWhitespace == true
+        }
+    }
+
     /// Whether a folded range holds a character of the name that no pair of the package's marks encloses.
     func exposes(_ range: Range<Int>) -> Bool {
         range.contains { inName[owners[$0]] && !sheltered[owners[$0]] }
