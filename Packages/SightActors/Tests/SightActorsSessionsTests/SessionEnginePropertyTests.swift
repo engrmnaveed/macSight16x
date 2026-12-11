@@ -60,7 +60,7 @@ struct SessionEnginePropertyTests {
         #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
         // Each hard case is reached by a share of the streams (the counts are printed for the record).
         let cases = [
-            "pid reused", "parent exits before its children", "names an exited parent",
+            "pid reused", "parent exits before its children", "names an exited parent", "names a parent past its time",
             "child runs its parent's program",
             "an agent runs another in its place", "changed folder", "registry changed",
             "registry changed inside a moment",

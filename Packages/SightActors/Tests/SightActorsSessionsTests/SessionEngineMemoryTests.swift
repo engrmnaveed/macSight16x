@@ -91,6 +91,39 @@ struct SessionEngineMemoryTests {
         #expect(resolver.resolve(leaf, in: table, memory: &memory).session == engineRoot(leaf))
     }
 
+    @Test(arguments: [true, false])
+    func `a late child of a process past its time gets the same answer whatever the order of its moment`(
+        childFirst: Bool
+    ) throws {
+        // The review's smallest case through the engine: a shell in the agent's session exits at 1; at 62, past its
+        // minute, a child it started before its exit is first reported, beside another process.
+        var world = EngineWorld()
+        let agent = world.start(700, .agent)
+        let shell = world.start(701, .shell, parent: agent)
+        world.tick()
+        world.exit(shell)
+        world.tick(61)
+        let late = world.start(702, .curl, parent: shell)
+        world.start(703, .curl)
+        var engine = Engine.fixture()
+        let before = world.events.count - 2
+        for event in world.events[..<before] {
+            engine.apply(event)
+        }
+        let moment = Array(world.events[before...])
+        for event in childFirst ? moment : moment.reversed() {
+            engine.apply(event)
+        }
+        engine.settle()
+
+        // The table let the shell go when the moment began, before either event; the memory still held its session.
+        #expect(engine.table.process(shell) == nil)
+        let answer = try #require(engine.answer(for: late)?.attribution)
+        #expect(answer.session == engineRoot(agent))
+        #expect(answer.link == .remembered)
+        #expect(engine.memory.session(of: shell) == nil)
+    }
+
     @Test func `a session whose root started before the memory began reads possibly incomplete`() throws {
         var world = EngineWorld()
         let before = world.start(700, .agent)

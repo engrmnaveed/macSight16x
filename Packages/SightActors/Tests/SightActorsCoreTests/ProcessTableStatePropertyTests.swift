@@ -76,6 +76,36 @@ struct ProcessTableStatePropertyTests {
         print("Process table histories reaching each case, of 300:", reached.sorted { $0.key < $1.key })
     }
 
+    @Test func `the order of one moment's events changes neither the table nor what it lets go of`() {
+        var differences: [String] = []
+        var reached: [String: Int] = [:]
+        for seed in Self.seeds {
+            let moments = MomentStream(seed: seed)
+            var inOrder = ProcessTableState(exitedLimit: moments.exitedLimit, keptAfterExit: moments.keptAfterExit)
+            var shuffled = inOrder
+            var generator = SeededGenerator(state: seed &+ 11)
+            for (index, moment) in moments.moments.enumerated() {
+                let released = moment.flatMap { inOrder.apply($0) }
+                let other = moment.shuffled(using: &generator).flatMap { shuffled.apply($0) }
+                if inOrder != shuffled || Set(released) != Set(other) {
+                    differences.append("seed \(seed), moment \(index)")
+                    break
+                }
+            }
+            if inOrder.exitsDroppedAtLimit > 0 {
+                reached["over the limit", default: 0] += 1
+            }
+            for name in moments.cases {
+                reached[name, default: 0] += 1
+            }
+        }
+        #expect(differences.isEmpty, "\(differences.prefix(5))")
+        for name in ["a child names a parent past its time", "over the limit"] {
+            #expect(reached[name, default: 0] >= 30, "\(name): \(reached[name, default: 0]) of 300")
+        }
+        print("Process table streams of whole moments reaching each case, of 300:", reached.sorted { $0.key < $1.key })
+    }
+
     /// The parents a set of records name, other than themselves: what a table's owner holds for them.
     static func parents(of records: [ObservedProcess]) -> Set<ProcessKey> {
         Set(records.compactMap { record in
@@ -124,5 +154,57 @@ struct ProcessTableStatePropertyTests {
             }
         }
         #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
+    }
+}
+
+/// A made-up stream cut into whole moments, each with at most one event per process, so any order of a moment's events
+/// keeps each process's own order. Processes start under running parents, under parents that exited long ago (first
+/// reported late, as a provider that held them back would), or under nothing, and exit; the limits are small and the
+/// time kept after exit short, so exits go for their time and at the limit while children still name them.
+private struct MomentStream {
+    let exitedLimit: Int
+    let keptAfterExit: Duration
+    var moments: [[ProcessEvent]] = []
+    var cases: Set<String> = []
+
+    init(seed: UInt64) {
+        var random = SeededGenerator(state: seed)
+        exitedLimit = 2 + random.below(6)
+        keptAfterExit = .seconds(3 + random.below(10))
+        var running: [ProcessKey: ObservedProcess] = [:]
+        var exited: [(key: ProcessKey, at: TimeInterval)] = []
+        var now: TimeInterval = 0
+        var started: Int64 = 1
+        for _ in 0 ..< 40 {
+            now += Double(1 + random.below(6))
+            var moment: [ProcessEvent] = []
+            for key in running.keys.sorted(by: { $0.startMicroseconds < $1.startMicroseconds })
+                where random.chance(25)
+            {
+                guard let process = running.removeValue(forKey: key) else { continue }
+                moment.append(.exited(ProcessTableStateTests.gone(process, at: now)))
+                exited.append((key, now))
+            }
+            for _ in 0 ..< 1 + random.below(4) {
+                started += 1 + Int64(random.below(100))
+                let key = ProcessTableStateTests.key(Int32(1000 + started % 30000), started: started)
+                var parent: ProcessKey?
+                let roll = random.below(100)
+                if roll < 40, let chosen = running.keys.sorted(by: { $0.startMicroseconds < $1.startMicroseconds })
+                    .randomElement(using: &random)
+                {
+                    parent = chosen
+                } else if roll < 80, let gone = exited.randomElement(using: &random) {
+                    parent = gone.key
+                    if now - gone.at >= Double(keptAfterExit.components.seconds) {
+                        cases.insert("a child names a parent past its time")
+                    }
+                }
+                let process = ProcessTableStateTests.running(key, parent: parent, last: now)
+                running[key] = process
+                moment.append(.appeared(process))
+            }
+            moments.append(moment)
+        }
     }
 }
