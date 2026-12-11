@@ -17,6 +17,23 @@ struct ReportFacts: Sendable, Equatable {
     var key: FlowKey?
     var bytesIn: UInt64
     var bytesOut: UInt64
+
+    init(event: Event, action: Action, key: FlowKey?, bytesIn: UInt64, bytesOut: UInt64) {
+        self.event = event
+        self.action = action
+        self.key = key
+        self.bytesIn = bytesIn
+        self.bytesOut = bytesOut
+    }
+
+    /// A report as the system gives it, with byte counts that are signed numbers. A negative count is zero: the
+    /// filter never traps on a number the system hands it.
+    init(event: Event, action: Action, key: FlowKey?, inboundByteCount: Int, outboundByteCount: Int) {
+        self.init(
+            event: event, action: action, key: key,
+            bytesIn: UInt64(clamping: inboundByteCount), bytesOut: UInt64(clamping: outboundByteCount)
+        )
+    }
 }
 
 /// Everything the hot path writes, behind the filter's one lock.
@@ -195,7 +212,8 @@ struct FilterState: Sendable {
         }
     }
 
-    /// Sets every count and histogram back to zero. The flows the table holds stay, so their closes still match.
+    /// Sets every count and histogram back to zero, and drops the flows waiting for the identifier, so that none of
+    /// them lands in the next scenario's buckets. The flows the table holds stay, so their closes still match.
     mutating func resetCounters() {
         flows = FlowCounters()
         reports = ReportCounters()
@@ -206,6 +224,7 @@ struct FilterState: Sendable {
         tableFull = 0
         tableRemoved = 0
         dataCallbacks = 0
+        batch.empty()
         counterResets &+= 1
     }
 

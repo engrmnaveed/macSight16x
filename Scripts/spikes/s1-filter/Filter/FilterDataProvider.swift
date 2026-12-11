@@ -91,8 +91,8 @@ final class FilterDataProvider: NEFilterDataProvider {
             event: Self.event(report.event),
             action: Self.action(report.action),
             key: report.flow.map { FlowKey(uuid: $0.identifier.uuid) },
-            bytesIn: UInt64(report.bytesInboundCount),
-            bytesOut: UInt64(report.bytesOutboundCount)
+            inboundByteCount: report.bytesInboundCount,
+            outboundByteCount: report.bytesOutboundCount
         ))
     }
 
