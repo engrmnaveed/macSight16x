@@ -23,6 +23,9 @@ struct ClassifierTests {
         ("fec0::1", .publicNetwork), ("fd00::1", .privateNetwork), ("fc00::1", .privateNetwork),
         ("ff02::fb", .multicastOrBroadcast), ("2001:db8::1", .publicNetwork), ("::ffff:127.0.0.1", .loopback),
         ("::ffff:10.0.0.1", .privateNetwork), ("::2", .publicNetwork),
+        // Mapped IPv4 means all of ten zero bytes and two 0xFF bytes: change any one and it is an IPv6 address.
+        ("::ff00:7f00:1", .publicNetwork), ("::1:ffff:7f00:1", .publicNetwork), ("::fffe:7f00:1", .publicNetwork),
+        ("1::ffff:7f00:1", .publicNetwork),
     ])
     func `IPv6 addresses are classed`(text: String, expected: AddressClass) throws {
         var address = in6_addr()
@@ -61,6 +64,14 @@ struct ClassifierTests {
         NameCase(String(repeating: "a", count: 16), .name, .upTo31),
         NameCase(String(repeating: "a", count: 253), .name, .upTo253),
         NameCase(String(repeating: "a", count: 254), .name, .over253),
+        // A name of the longest length DNS allows is read, and one byte more is not: these colons are an address
+        // when read, and a name, unread, when not.
+        NameCase(String(repeating: ":", count: 253), .ipLiteral, .upTo253),
+        NameCase(String(repeating: ":", count: 254), .name, .over253),
+        // Two colons make an IPv6 address, one does not.
+        NameCase("::", .ipLiteral, .upTo15),
+        NameCase("ab:cd", .name, .upTo15),
+        NameCase(":", .name, .upTo15),
     ])
     func `host names are measured and compared, never kept`(test: NameCase) {
         #expect(HostnameReader.facts(of: test.name) == test.expected)
