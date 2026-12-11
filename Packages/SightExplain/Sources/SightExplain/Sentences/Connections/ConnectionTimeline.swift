@@ -11,18 +11,18 @@ import SightPolicy
 /// was first seen: a line about what is going on now is dated by the latest of it. Any other line shows its first
 /// sighting, which for a held line is the moment of the hold. So the guide's sample day reads "10:01" for "Claude Code
 /// is talking to Anthropic." however long Claude Code has been talking to Anthropic, where its first sighting would
-/// read up to M earlier and its last activity would read "10:02" (`CopyGuideTimelineTests`).
+/// read up to M earlier and its last activity would read "10:02" (`ConnectionTimelineTests`, and the guide's own
+/// timeline in `CopyGuideTimelineTests`).
 ///
 /// **Order.** Newest first by that time; lines that show the same time, by their first burst, the one opened last
 /// first, so the order is total and the same for the same bursts.
 ///
 /// **One line for several bursts** (the lead's ruling on M2-10's grouping, for the guide's 03:10 row). Flowing
 /// bursts of one subject that would each read "talked to" a recognized service (no amount, no first contact, no
-/// connection open, no tool named) and overlap in time are one line: "OpenClaw talked to Gmail and Telegram.". A line
-/// with an amount,
-/// a first contact, a hold or a stop, an address or a host, stays a line of its own, so that nothing worth a look is
-/// folded into a list. Bursts overlap when one's first sighting is no later than the latest activity of those before
-/// it; a service is named once.
+/// connection open, no helper form) and overlap in time are one line: "OpenClaw talked to Gmail and Telegram.". A
+/// line with an amount, a first contact, a hold or a stop, an address or a host, stays a line of its own, so that
+/// nothing worth a look is folded into a list. Bursts overlap when one's first sighting is no later than the latest
+/// activity of those before it; a service is named once.
 ///
 /// Gaps have lines of their own, made from the gap inputs, not from bursts; none is made here.
 public enum ConnectionTimeline {
