@@ -68,7 +68,7 @@ Human gates (detail in roadmap §4):
 |---|---|
 | Apple Developer account, team ID, bundle identifiers | **Active** since 10 December 2026 (`docs/decisions.md` #68). Nothing in the repository depends on it: it builds, tests and runs with no team, and signing is local and opt-in (M0-19). The bundle identifiers and the app group are set (#69) |
 | Network Extension and System Extension capabilities, Developer ID profiles | The capabilities are on, and the two development profiles for the test Mac exist. **Open, with the owner:** spike S1's first session on the test Mac. Developer ID profiles before anything is notarized |
-| Endpoint Security entitlement request filed | Open. The account exists, so it can be filed (#68). The lead drafts the justification (M0-09). `eslogger` is not an interim source (#70) |
+| Endpoint Security entitlement request filed | Filed by the owner on 11 Dec 2026 (#77). Apple's answer is awaited and has no stated date. `eslogger` is not an interim source (#70) |
 | Dedicated test Mac or VM for the network filter | **Available:** a dedicated Apple silicon test Mac. A macOS virtual machine will be evaluated in spike S1 for the tests it can carry (`docs/decisions.md` #47). An agent may work there within decisions #63 and #65: the owner types every password and says yes in chat before each step that loads, enables or removes the filter or changes a security setting |
 | Trademark check on "16x Sight" | Open. Public use accepted with that risk (`docs/decisions.md` #3) |
 | Legal name of the copyright holder, for `NOTICE` and file headers | **Decided:** Muhammad Naveed, credited as a 16xBrains project |
