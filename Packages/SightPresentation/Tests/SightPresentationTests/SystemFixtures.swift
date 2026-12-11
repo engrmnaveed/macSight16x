@@ -6,9 +6,13 @@ import SightCore
 import SightUI
 import SightVitals
 
-/// The six sources System's overview reads, with what each covers, on the live rules.
+/// The six sources System's overview reads, with what each covers, on the live rules; the CPU's covers what the CPU
+/// detail reads too.
 enum SystemTable {
-    static let cpu = SourceCapabilities(coverage: [CPUMetric.usage: .exact, CPUMetric.loadOneMinute: .exact])
+    static let cpu = SourceCapabilities(coverage: [
+        CPUMetric.usage: .exact, CPUMetric.user: .exact, CPUMetric.system: .exact, CPUMetric.coreUsage: .exact,
+        CPUMetric.loadOneMinute: .exact, CPUMetric.loadFiveMinutes: .exact, CPUMetric.loadFifteenMinutes: .exact,
+    ])
     static let memory = SourceCapabilities(coverage: [MemoryMetric.usedShare: .exact, MemoryMetric.pressure: .exact])
     static let network = SourceCapabilities(coverage: [
         NetworkMetrics.receivedRate: .exact, NetworkMetrics.sentRate: .exact, NetworkMetrics.connectivity: .exact,
@@ -32,11 +36,14 @@ enum SystemTable {
         BatteryMetric.source: battery,
     ]
 
+    /// Booted 6 days 4 hours before the history tests' base, as the copy guide's Mac was.
+    static let bootTime = History.base.addingTimeInterval(-(6 * 86400 + 4 * 3600))
+
     static let cores = CPUFacts(
         physicalCores: .known(12),
         logicalCores: .known(12),
         levels: .unknown(.notReported),
-        bootTime: .unknown(.notReported)
+        bootTime: .known(bootTime)
     )
     static let installed: Int64 = 24 * 1_073_741_824
 }
@@ -44,8 +51,16 @@ enum SystemTable {
 /// What each source reads at a time, for a world's samples: the copy guide's sample values unless a test says
 /// otherwise. `nil` is a reading that gave nothing.
 struct SystemValues: Sendable {
+    /// Twelve cores whose mean is the copy guide's 23%, from 6% to 44% (A7a).
+    static let coreShares: [Double?] = [0.06, 0.08, 0.10, 0.12, 0.30, 0.28, 0.26, 0.24, 0.22, 0.25, 0.44, 0.41]
+
     var usage: @Sendable (Date) -> Double? = { _ in 0.23 }
+    var user: @Sendable (Date) -> Double? = { _ in 0.17 }
+    var system: @Sendable (Date) -> Double? = { _ in 0.06 }
+    var cores: @Sendable (Date) -> [Double?] = { _ in SystemValues.coreShares }
     var load: @Sendable (Date) -> Double? = { _ in 2.41 }
+    var loadFive: @Sendable (Date) -> Double? = { _ in 2.18 }
+    var loadFifteen: @Sendable (Date) -> Double? = { _ in 1.96 }
     var share: @Sendable (Date) -> Double? = { _ in 0.61 }
     var received: @Sendable (Date) -> Double? = { _ in 4_200_000 }
     var sent: @Sendable (Date) -> Double? = { _ in 310_000 }
@@ -63,13 +78,26 @@ enum SystemSample {
         value.map { .known($0) } ?? .unknown(.notReported)
     }
 
+    /// The CPU's readings at a time: usage, user and system time, each core's usage and the three load averages.
+    static func cpu(at time: Date, _ values: SystemValues) -> MetricSample {
+        var readings: [MetricID: Observed<Double>] = [
+            MetricID(CPUMetric.usage): reading(values.usage(time)),
+            MetricID(CPUMetric.user): reading(values.user(time)),
+            MetricID(CPUMetric.system): reading(values.system(time)),
+            MetricID(CPUMetric.loadOneMinute): reading(values.load(time)),
+            MetricID(CPUMetric.loadFiveMinutes): reading(values.loadFive(time)),
+            MetricID(CPUMetric.loadFifteenMinutes): reading(values.loadFifteen(time)),
+        ]
+        for (core, share) in values.cores(time).enumerated() {
+            readings[MetricID(CPUMetric.coreUsage, instance: .index(core))] = reading(share)
+        }
+        return MetricSample(source: CPUFacts.source, time: time, readings: readings)
+    }
+
     /// The four sources read every second while watched, at one wakeup.
     static func wakeup(at time: Date, _ values: SystemValues) -> [MetricSample] {
         [
-            MetricSample(source: CPUFacts.source, time: time, readings: [
-                MetricID(CPUMetric.usage): reading(values.usage(time)),
-                MetricID(CPUMetric.loadOneMinute): reading(values.load(time)),
-            ]),
+            cpu(at: time, values),
             MetricSample(source: MemoryFacts.source, time: time.addingTimeInterval(0.000_02), readings: [
                 MetricID(MemoryMetric.usedShare): reading(values.share(time)),
                 MetricID(MemoryMetric.pressure): reading(Double(MemoryPressure.normal.rawValue)),
@@ -215,6 +243,7 @@ struct SystemWorld {
         let (changed, change) = AsyncStream<Void>.makeStream()
         withObservationTracking {
             _ = feed.overview
+            _ = feed.cpuDetail
         } onChange: {
             change.yield()
         }
@@ -233,6 +262,11 @@ struct SystemWorld {
     /// The overview now, which every test of a state reads.
     var overview: SystemOverview? {
         feed.overview
+    }
+
+    /// The CPU detail now, which every test of its states reads.
+    var detail: CPUDetail? {
+        feed.cpuDetail
     }
 }
 

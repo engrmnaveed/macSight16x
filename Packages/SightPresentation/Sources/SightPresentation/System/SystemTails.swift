@@ -4,8 +4,9 @@ import Foundation
 import SightCore
 import SightVitals
 
-/// The sampler's hour of each chart line's readings, and each source's gaps, as System's feed keeps them while it is
-/// shown (M1-13 plan §3: the hour is read once, then what is new at each wakeup, not 3,600 points a line a second).
+/// The sampler's hour of each chart line's readings, and each source's gaps, as System's feed keeps them while a page
+/// is shown (M1-13 plan §3: the hour is read once, then what is new at each wakeup, not 3,600 points a line a second).
+/// Only the shown page's lines are kept and read.
 ///
 /// Points are kept oldest first, from an hour before now. Reading what is new asks for the points at or after the
 /// newest one kept, and lets each new point replace those kept at or after its time, as the sampler's ring does
@@ -17,20 +18,24 @@ struct SystemTails: Sendable {
     /// How far back the sampler holds points, and so how far back a line's tail reaches.
     static let hour: TimeInterval = 3600
 
+    /// The lines kept: the shown page's.
+    private(set) var lines: [SystemLine] = []
+
     /// Each line's points, oldest first.
     private(set) var points: [SystemLine: [MetricPoint]] = [:]
 
     /// Each source's gaps that end within the hour, oldest first.
     private(set) var gaps: [MetricSourceID: [ObservationGap]] = [:]
 
-    /// The hour of every line, read whole from a provider.
-    static func hour(from provider: any VitalsProvider, now: Date) async -> SystemTails {
+    /// The hour of each of a page's lines, read whole from a provider.
+    static func hour(of lines: [SystemLine], from provider: any VitalsProvider, now: Date) async -> SystemTails {
         var tails = SystemTails()
+        tails.lines = lines
         let since = now.addingTimeInterval(-hour)
-        for line in SystemLine.allCases {
+        for line in lines {
             tails.points[line] = await provider.points(of: line.metric, since: since)
         }
-        tails.gaps = await gaps(from: provider, since: since)
+        tails.gaps = await gaps(of: lines, from: provider, since: since)
         return tails
     }
 
@@ -40,7 +45,7 @@ struct SystemTails: Sendable {
     func updated(from provider: any VitalsProvider, now: Date) async -> SystemTails? {
         var next = self
         let since = now.addingTimeInterval(-Self.hour)
-        for line in SystemLine.allCases {
+        for line in lines {
             let kept = points[line] ?? []
             let new = await provider.points(of: line.metric, since: kept.last?.time ?? since)
             // Asked from the newest kept point on, the sampler gives at least that point while it holds it, so nothing
@@ -50,7 +55,7 @@ struct SystemTails: Sendable {
             }
             next.points[line] = Self.merged(kept, new, since: since)
         }
-        next.gaps = await Self.gaps(from: provider, since: since)
+        next.gaps = await Self.gaps(of: lines, from: provider, since: since)
         return next
     }
 
@@ -68,12 +73,14 @@ struct SystemTails: Sendable {
         return merged
     }
 
+    /// The gaps of the sources of some lines.
     private static func gaps(
+        of lines: [SystemLine],
         from provider: any VitalsProvider,
         since: Date
     ) async -> [MetricSourceID: [ObservationGap]] {
         var gaps: [MetricSourceID: [ObservationGap]] = [:]
-        for source in SystemLine.sources {
+        for source in Set(lines.map(\.source)) {
             gaps[source] = await provider.gaps(of: source, since: since)
         }
         return gaps

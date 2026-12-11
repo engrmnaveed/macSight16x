@@ -6,7 +6,7 @@ import SightUI
 import SightVitals
 
 /// What System's overview shows at one moment (B16), read from the provider, the feed's tails and charts, and its
-/// lists (docs/engineering/views.md §11).
+/// lists (docs/engineering/views.md §11); the CPU detail's (B17) is read the same way (`cpuDetail(lines:)`).
 ///
 /// - **A panel is `nil`** when its source is not in the provider's list (`VitalsWiring.sources()`): the source does not
 ///   exist here. One in the list that has not answered yet is drawn loading; one whose hardware is not on this Mac is
@@ -243,13 +243,13 @@ struct SystemReadings {
     // MARK: - Values
 
     /// A source's gaps that started by now.
-    private func gaps(_ reader: SourceReader) async -> [ObservationGap] {
+    func gaps(_ reader: SourceReader) async -> [ObservationGap] {
         await reader.gaps().filter { $0.from <= now }
     }
 
     /// A metric read from the provider with no point dated after now: an overview never uses a reading dated after
     /// its own "now", such as one of the next wakeup recorded while it is built.
-    private func metric(
+    func metric(
         _ reader: SourceReader,
         _ metric: MetricID,
         _ unit: VitalUnit,
