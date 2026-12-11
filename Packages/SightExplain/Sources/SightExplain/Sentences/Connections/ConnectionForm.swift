@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightNet
+import SightPolicy
+
+/// Which form a burst's sentence takes, decided from its facts alone, before any word is chosen: what is said is
+/// decided here, and how it is said at each depth in `Sentence.connection(_:at:depth:context:)`.
+///
+/// No form states more than the burst knows (hard rule 12): an amount appears only when it is known and complete, and
+/// otherwise the form has none, never a zero.
+enum ConnectionForm: Equatable {
+    /// A flowing line: let through, or no filter decided.
+    case flowing(Flowing)
+    /// A held line, worded by its hold's outcome.
+    case held(Held)
+    /// A stopped line, and the reason it was stopped for.
+    case stopped(reason: ReasonCode?)
+
+    /// What a flowing line says, the first that applies:
+    ///
+    /// 1. **New** (copy guide §3): Sight had not seen the subject contact the destination before. It wins over the
+    ///    rest, as the guide's 09:26 row has no amount though the connection sent 8 KB (design-outcome §10).
+    /// 2. **Talking**, while a connection is open and seen within its provider's interval of the watermark; **last
+    ///    seen**, with the time, while one is open but has not been seen lately (architecture §16.8). An open
+    ///    connection's bytes are not known yet.
+    /// 3. **An amount**, once every connection ended with known counts (`Burst.bytes`): downloaded, from a package
+    ///    registry when more came in; otherwise the larger direction, and both when the smaller is at least a tenth of
+    ///    the larger (plan part 3); nothing, when both are zero.
+    /// 4. **Talked**, with no amount: a count Sight lacks is never worded as none.
+    enum Flowing: Equatable {
+        case new
+        case talking
+        case lastSeen(String)
+        case downloaded(String)
+        case sent(String)
+        case received(String)
+        case sentAndReceived(sent: String, received: String)
+        case nothing
+        case talked
+    }
+
+    /// What a held line says: how much was tried, how the hold stands, and whether nothing was sent at all.
+    struct Held: Equatable {
+        let amount: Amount
+        let outcome: Outcome
+        /// Whether the line's connections sent nothing at all, before the hold or after (`Burst.bytes`, which counts
+        /// what a connection sent before it was held): "Nothing was sent." (B10) only then.
+        let nothingSent: Bool
+    }
+
+    /// How much a hold's connections tried to send.
+    enum Amount: Equatable {
+        /// Known for each connection the grouper followed, with no gap inside the line.
+        case exact(String)
+        /// Known, but a gap fell inside the line, so connections joined to the hold may not have been seen: never a
+        /// complete count (the lead's ruling W2 c). 1× leaves it out; 4× and 16× say "at least".
+        case atLeast(String)
+        /// Not known, or the grouper could not follow every connection (`Burst.untracked`), which may count one twice.
+        case unknown
+    }
+
+    /// How a hold stands, as its line says it.
+    enum Outcome: Equatable {
+        case waiting
+        case keptStopped
+        case stoppedAtTimeout
+        case allowedOnce
+        case allowedForSession
+        case addedToScope
+        /// The line closed while its hold still read as waiting: the grouper has no input for a hold's outcome yet
+        /// (M3), so nothing is said of one, and never "Waiting for you.".
+        case notKnown
+    }
+
+    /// The form of a burst's sentence, or `nil` for a flowing or stopped burst with no connection left: every one moved
+    /// to the burst of another key, and the line it left says nothing. An emptied held line still has its hold's
+    /// outcome, and is worded with no amount.
+    init?(_ burst: Burst, at watermark: Watermark, formatter: SightFormatter) {
+        switch burst.line {
+        case .flowing:
+            guard burst.connections > 0 else { return nil }
+            self = .flowing(Self.flowing(burst, at: watermark, formatter: formatter))
+        case let .held(hold):
+            self = .held(Self.held(burst, hold, formatter: formatter))
+        case let .stopped(reason):
+            guard burst.connections > 0 else { return nil }
+            self = .stopped(reason: reason)
+        }
+    }
+
+    /// A size as a sentence shows it, or `nil` when the formatter cannot show it: a sum past what it takes reads as
+    /// no amount, never as the placeholder.
+    static func size(_ bytes: UInt64, _ formatter: SightFormatter) -> String? {
+        guard let value = Int64(exactly: bytes) else { return nil }
+        let text = formatter.byteSize(value)
+        return text == SightFormatter.placeholder ? nil : text
+    }
+
+    private static func flowing(_ burst: Burst, at watermark: Watermark, formatter: SightFormatter) -> Flowing {
+        if burst.firstContact.forActor == .known(true) {
+            return .new
+        }
+        if burst.openConnections > 0 {
+            if burst.isTalking(at: watermark) {
+                return .talking
+            }
+            let time = formatter.clockTime(burst.lastActivity)
+            return time == SightFormatter.placeholder ? .talked : .lastSeen(time)
+        }
+        guard case let .known(bytes) = burst.bytes,
+              let sent = size(bytes.sent, formatter),
+              let received = size(bytes.received, formatter)
+        else { return .talked }
+        return amount(bytes, sent: sent, received: received, fromRegistry: burst.destination.isPackageRegistry)
+    }
+
+    private static func amount(_ bytes: ByteCounts, sent: String, received: String, fromRegistry: Bool) -> Flowing {
+        let (out, back) = (UInt128(bytes.sent), UInt128(bytes.received))
+        if out == 0, back == 0 {
+            return .nothing
+        }
+        if back > out, out * 10 < back {
+            return fromRegistry ? .downloaded(received) : .received(received)
+        }
+        if out > back, back * 10 < out {
+            return .sent(sent)
+        }
+        return .sentAndReceived(sent: sent, received: received)
+    }
+
+    private static func held(_ burst: Burst, _ hold: Burst.Hold, formatter: SightFormatter) -> Held {
+        var amount = Amount.unknown
+        if case let .known(bytes) = hold.attempted, burst.untracked == 0, burst.connections > 0,
+           let text = size(bytes, formatter)
+        {
+            amount = hold.gapInside ? .atLeast(text) : .exact(text)
+        }
+        let outcome: Outcome = switch hold.outcome {
+        case .waiting: burst.isClosed ? .notKnown : .waiting
+        case .keptStoppedByYou: .keptStopped
+        case .stoppedAtTimeout: .stoppedAtTimeout
+        case .allowedOnce: .allowedOnce
+        case .allowedForSession: .allowedForSession
+        case .addedToScope: .addedToScope
+        }
+        let nothingSent = if case let .known(bytes) = burst.bytes {
+            bytes.sent == 0
+        } else {
+            false
+        }
+        return Held(amount: amount, outcome: outcome, nothingSent: nothingSent)
+    }
+}
+
+extension Destination {
+    /// Whether the destination is a recognized service the knowledge base files under package registries, which the
+    /// guide's burst pattern names as "{Registry}" (copy guide §3, Burst).
+    var isPackageRegistry: Bool {
+        isRecognizedService && category == .packageRegistries
+    }
+}

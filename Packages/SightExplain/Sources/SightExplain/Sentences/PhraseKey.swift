@@ -18,7 +18,7 @@ enum PhraseKey: WordsKey {
     /// "a service with no readable name", where a destination goes.
     case serviceWithNoReadableName
 
-    func resource(_ first: String, _: String) -> LocalizedStringResource {
+    func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .programNamedAtStart:
             LocalizedStringResource(

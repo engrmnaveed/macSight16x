@@ -11,7 +11,7 @@ public extension Sentence {
     /// E's; this is here to show a count and a plural going through the ground the templates stand on.
     static func stoppedStatus(count: Int, actor: SentenceName, formatter: SightFormatter) -> Sentence? {
         guard count >= 1 else { return nil }
-        let key = Plural.key(for: count, one: .stoppedConnection, other: .stoppedConnections)
+        let key = Plural.key(for: count, one: SentenceKey.stoppedConnection, other: .stoppedConnections)
         return Sentence(body: key.text(formatter.count(count), actor.actorPhrase(atStart: false)))
     }
 }

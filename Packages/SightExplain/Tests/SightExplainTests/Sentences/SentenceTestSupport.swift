@@ -114,10 +114,16 @@ enum CopyGuide {
     /// The cells of the row whose first cell is `first`, in the first table after the line that starts with
     /// `heading`, without backticks.
     static func row(_ first: String, after heading: String) throws -> [String] {
-        let text = try #require(String(validating: Repository.bytes(path), as: UTF8.self), "no copy guide")
-        let lines = text.components(separatedBy: "\n")
+        let rows = try table(after: heading)
+        return try #require(rows.first { $0.first == first }, "no row \(first) after \(heading)")
+    }
+
+    /// The cells of every row of the first table after the line that starts with `heading`, without backticks, in the
+    /// order of the guide.
+    static func table(after heading: String) throws -> [[String]] {
+        let lines = try lines()
         let start = try #require(lines.firstIndex { $0.hasPrefix(heading) }, "no line starting with \(heading)")
-        let rows = lines[(start + 1)...]
+        return lines[(start + 1)...]
             .drop { !$0.hasPrefix("|") }
             .prefix { $0.hasPrefix("|") }
             .dropFirst(2)
@@ -127,7 +133,16 @@ enum CopyGuide {
                     .dropLast()
                     .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "`", with: "") }
             }
-        return try #require(rows.first { $0.first == first }, "no row \(first) after \(heading)")
+    }
+
+    /// The line of the guide that starts with `prefix`.
+    static func line(startingWith prefix: String) throws -> String {
+        try #require(lines().first { $0.hasPrefix(prefix) }, "no line starting with \(prefix)")
+    }
+
+    static func lines() throws -> [String] {
+        let text = try #require(String(validating: Repository.bytes(path), as: UTF8.self), "no copy guide")
+        return text.components(separatedBy: "\n")
     }
 
     /// The example of a §3 sentence pattern.

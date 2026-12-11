@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightPolicy
+
+/// Turns bursts into the timeline's lines, newest first: a line for every burst that has something to say, with the
+/// time it shows and what makes it worth a look (the lead's rulings O2 and L4 on M2-10).
+///
+/// **Time.** A line with a connection still open, which reads as talking or last seen, shows when its newest connection
+/// was first seen: a line about what is going on now is dated by the latest of it. Any other line shows its first
+/// sighting, which for a held line is the moment of the hold. So the guide's sample day reads "10:01" for "Claude Code
+/// is talking to Anthropic." however long Claude Code has been talking to Anthropic, where its first sighting would
+/// read up to M earlier and its last activity would read "10:02" (`CopyGuideTimelineTests`).
+///
+/// **Order.** Newest first by that time; lines that show the same time, by their first burst, the one opened last
+/// first, so the order is total and the same for the same bursts.
+///
+/// **One line for several bursts** (the lead's ruling on M2-10's grouping, for the guide's 03:10 row). Flowing
+/// bursts of one subject that would each read "talked to" a recognized service (no amount, no first contact, no
+/// connection open, no tool named) and overlap in time are one line: "OpenClaw talked to Gmail and Telegram.". A line
+/// with an amount,
+/// a first contact, a hold or a stop, an address or a host, stays a line of its own, so that nothing worth a look is
+/// folded into a list. Bursts overlap when one's first sighting is no later than the latest activity of those before
+/// it; a service is named once.
+///
+/// Gaps have lines of their own, made from the gap inputs, not from bursts; none is made here.
+public enum ConnectionTimeline {
+    /// The lines of `bursts` at a depth, newest first.
+    public static func lines(
+        of bursts: [Burst],
+        at watermark: Watermark,
+        depth: Depth,
+        context: SentenceContext
+    ) -> [ConnectionLine] {
+        var lines: [ConnectionLine] = []
+        var talked: [Who: [Burst]] = [:]
+        for burst in bursts {
+            guard let form = ConnectionForm(burst, at: watermark, formatter: context.formatter) else { continue }
+            let wording = ConnectionWording(burst: burst, context: context)
+            if form == .flowing(.talked), wording.helperTool == nil, burst.destination.isRecognizedService {
+                talked[Who(burst.subject), default: []].append(burst)
+                continue
+            }
+            lines.append(ConnectionLine(
+                time: time(of: burst, form),
+                sentence: wording.sentence(form, depth: depth),
+                bursts: [burst.id],
+                notice: notice(form)
+            ))
+        }
+        for group in talked.values {
+            lines += overlapping(group).map { talkedLine($0, depth: depth, context: context) }
+        }
+        return lines.sorted(by: comesBefore)
+    }
+
+    /// A subject's identity, by which bursts that may share a line are gathered.
+    private struct Who: Hashable {
+        let actor: ActorID
+        let session: SessionID?
+
+        init(_ subject: Subject) {
+            actor = subject.id
+            session = subject.session
+        }
+    }
+
+    /// The time a burst's line shows (see the type's comment).
+    static func time(of burst: Burst, _ form: ConnectionForm) -> Date {
+        switch form {
+        case .flowing(.talking), .flowing(.lastSeen): burst.newestSighting.time
+        default: burst.firstSighting.time
+        }
+    }
+
+    /// What makes a line worth a look.
+    static func notice(_ form: ConnectionForm) -> ConnectionLine.Notice? {
+        switch form {
+        case .flowing(.new):
+            .new
+        case .flowing:
+            nil
+        case let .held(held):
+            switch held.outcome {
+            case .keptStopped, .stoppedAtTimeout: .stopped
+            case .waiting, .allowedOnce, .allowedForSession, .addedToScope, .notKnown: .held
+            }
+        case .stopped:
+            .stopped
+        }
+    }
+
+    /// One subject's "talked to" bursts, in runs that overlap in time, each run in the order of first sightings.
+    static func overlapping(_ bursts: [Burst]) -> [[Burst]] {
+        let ordered = bursts.sorted { ($0.firstSighting.time, $0.id) < ($1.firstSighting.time, $1.id) }
+        var runs: [[Burst]] = []
+        var end = Date.distantPast
+        for burst in ordered {
+            if let run = runs.last, let first = run.first, burst.subject == first.subject,
+               burst.firstSighting.time <= end
+            {
+                runs[runs.count - 1].append(burst)
+                end = max(end, burst.lastActivity)
+            } else {
+                runs.append([burst])
+                end = burst.lastActivity
+            }
+        }
+        return runs
+    }
+
+    /// The line of a run of "talked to" bursts: as the burst alone would read, or the services named together.
+    static func talkedLine(_ run: [Burst], depth: Depth, context: SentenceContext) -> ConnectionLine {
+        let first = ConnectionWording(burst: run[0], context: context)
+        let time = run.map(\.firstSighting.time).min() ?? run[0].firstSighting.time
+        guard run.count > 1 else {
+            let sentence = first.sentence(.flowing(.talked), depth: depth)
+            return ConnectionLine(time: time, sentence: sentence, bursts: [run[0].id], notice: nil)
+        }
+        var seen: Set<ServiceKey> = []
+        let names = run.compactMap { burst -> String? in
+            guard case let .service(key, _, _) = burst.destination.naming, seen.insert(key).inserted else { return nil }
+            return burst.destination.sentencePhrase(context)
+        }
+        let list = Self.list(names, context.formatter)
+        let body = switch depth {
+        case .glance, .inspect: FlowingKey.talkedTo.text(first.actor(atStart: true), list)
+        case .detail: FlowingRowKey.talkedTo.text(list)
+        }
+        return ConnectionLine(time: time, sentence: Sentence(body: body), bursts: run.map(\.id), notice: nil)
+    }
+
+    /// Services named together: "Gmail", "Gmail and Telegram", "Gmail, Telegram, and Slack", or the first two and a
+    /// count of the rest.
+    static func list(_ names: [String], _ formatter: SightFormatter) -> String {
+        switch names.count {
+        case 0: ""
+        case 1: names[0]
+        case 2: JoinPhrase.twoNames.text(names[0], names[1])
+        case 3: JoinPhrase.threeNames.text(names[0], names[1], names[2])
+        default: JoinPhrase.namesAndOthers.text(names[0], names[1], formatter.count(names.count - 2))
+        }
+    }
+
+    /// Newest first; at one time, the line whose first burst opened last first.
+    static func comesBefore(_ one: ConnectionLine, _ other: ConnectionLine) -> Bool {
+        if one.time != other.time {
+            return one.time > other.time
+        }
+        return (one.bursts.min() ?? BurstID(serial: 0)) > (other.bursts.min() ?? BurstID(serial: 0))
+    }
+}

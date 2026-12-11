@@ -40,9 +40,11 @@ struct StoppedStatusSentenceTests {
     }
 
     @Test func `the plural helper picks the singular for exactly one`() {
-        #expect(Plural.key(for: 1, one: .stoppedConnection, other: .stoppedConnections) == .stoppedConnection)
+        #expect(Plural
+            .key(for: 1, one: SentenceKey.stoppedConnection, other: .stoppedConnections) == .stoppedConnection)
         for count in [0, 2, 11, 21, 101, 1450, Int.max] {
-            #expect(Plural.key(for: count, one: .stoppedConnection, other: .stoppedConnections) == .stoppedConnections)
+            #expect(Plural
+                .key(for: count, one: SentenceKey.stoppedConnection, other: .stoppedConnections) == .stoppedConnections)
         }
     }
 }

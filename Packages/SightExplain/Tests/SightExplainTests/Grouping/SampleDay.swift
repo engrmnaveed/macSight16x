@@ -8,23 +8,30 @@ import SightPolicy
 import Testing
 
 /// The connections of the copy guide's sample day (§8), made once with one subject for each actor all day, as an
-/// adapter would make them and a store would give them.
+/// adapter would make them and a store would give them, and its two session starts.
 ///
-/// They are the input tests' (`ConnectionActivityTests.samples`), at B4's seconds, with the hold sent twice: as it was
-/// held, and as it was kept stopped. Anthropic's connection is seen open by the sampling provider at its latest look,
-/// 10:02.
+/// They are the input tests' (`ConnectionActivityTests.samples`), at B4's seconds and with the amounts of B4 and
+/// design-outcome §10, with the hold sent twice: as it was held, and as it was kept stopped. Anthropic's connection is
+/// seen open by the sampling provider at its latest look, 10:02. OpenClaw's night is seen by the sampling provider too,
+/// which counts no bytes: the guide's 03:10 row names no amount, and lines are joined only where none is known (the
+/// lead's ruling on M2-10's grouping), so B4's 14 KB and 210 KB for that row are not in the fixture.
 struct SampleDay {
     let claudeCode: Subject
     let cursor: Subject
     let openClaw: Subject
     let hold = HoldID()
     let inputs: [BurstGrouper.Input]
+    let starts: [SessionStart]
 
     init() throws {
         claudeCode = try Subjects.registered("Claude Code")
         cursor = try Subjects.registered("Cursor", rule: .executablePath)
         openClaw = try Subjects.bot("OpenClaw")
         inputs = try Self.claudeCode(claudeCode, hold) + Self.others(cursor, openClaw)
+        starts = try [
+            SessionStart(subject: claudeCode, project: .known(ObservedString("acme-api")), start: Self.at(9, 12, 20)),
+            SessionStart(subject: cursor, project: .known(ObservedString("storefront-web")), start: Self.at(8, 47, 31)),
+        ]
     }
 
     /// The day as the store gives it at a moment: what it had read by then, and the watermark.
@@ -47,7 +54,6 @@ struct SampleDay {
     static func claudeCode(_ agent: Subject, _ hold: HoldID) throws -> [BurstGrouper.Input] {
         let anthropic = try ConnectionActivityTests.service("anthropic", "Anthropic", host: "api.anthropic.com")
         let api = try DestinationTests.service("github", "GitHub", host: "api.github.com", category: "code-hosting")
-        let npm = try DestinationTests.service("npm", "npm", host: "registry.npmjs.org", category: "package-registries")
         let drop = try Destination(
             naming: .host(DestinationTests.bound("files.drop.example")),
             claim: nil,
@@ -56,7 +62,7 @@ struct SampleDay {
         )
         let telemetry = try #require(ConnectionActivityTests.samples[5].build().first).destination
         let upload = Upload(id: ConnectionID(), hold: hold)
-        var inputs = try [
+        return try [
             record(
                 agent,
                 anthropic,
@@ -70,7 +76,7 @@ struct SampleDay {
             record(
                 agent,
                 api,
-                bytes: .known(ByteCounts(sent: 2_100_000, received: 40000)),
+                bytes: .known(ByteCounts(sent: 2_100_000, received: 38000)),
                 from: at(9, 31, 18),
                 end: at(9, 31, 30)
             ),
@@ -78,23 +84,39 @@ struct SampleDay {
                 agent,
                 telemetry,
                 tool: .named(ObservedString("npx")),
+                bytes: .known(ByteCounts(sent: 8000, received: 2000)),
                 from: at(9, 26, 3),
                 end: at(9, 26, 4),
                 first: true,
                 verdict: .note,
                 reason: .inScopeNew
             ),
-        ]
-        inputs += try (0 ..< 41).map { index in
+        ] + npmInstall(agent)
+    }
+
+    /// The 41 connections to npm at 09:14.
+    static func npmInstall(_ agent: Subject) throws -> [BurstGrouper.Input] {
+        let npm = try DestinationTests.service("npm", "npm", host: "registry.npmjs.org", category: "package-registries")
+        return try (0 ..< 41).map { index in
             try record(
                 agent,
                 npm,
                 tool: .named(ObservedString("npm")),
+                bytes: .known(npmBytes(index)),
                 from: at(9, 14, 2 + index),
                 end: at(9, 14, 3 + index)
             )
         }
-        return inputs
+    }
+
+    /// The bytes of one of the 41 connections to npm, which add up to design-outcome §10's 120 KB sent and 38 MB
+    /// received.
+    static func npmBytes(_ index: Int) -> ByteCounts {
+        let last = index == 40
+        return ByteCounts(
+            sent: last ? 120_000 - 40 * 2926 : 2926,
+            received: last ? 38_000_000 - 40 * 926_829 : 926_829
+        )
     }
 
     /// Cursor's download from GitHub, and OpenClaw's night.
@@ -113,12 +135,26 @@ struct SampleDay {
             record(
                 cursor,
                 github,
-                bytes: .known(ByteCounts(sent: 12000, received: 4_100_000)),
+                bytes: .known(ByteCounts(sent: 4000, received: 4_100_000)),
                 from: at(9, 58, 40),
                 end: at(9, 58, 52)
             ),
-            record(openClaw, gmail, from: at(3, 10, 44), end: at(3, 11, 20)),
-            record(openClaw, telegram, from: at(3, 10, 49), end: at(3, 11, 30)),
+            record(
+                openClaw,
+                gmail,
+                bytes: .unknown(.notCovered),
+                from: at(3, 10, 44),
+                end: at(3, 11, 20),
+                sampled: true
+            ),
+            record(
+                openClaw,
+                telegram,
+                bytes: .unknown(.notCovered),
+                from: at(3, 10, 49),
+                end: at(3, 11, 30),
+                sampled: true
+            ),
         ]
     }
 
