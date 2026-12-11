@@ -15,18 +15,19 @@ import Testing
 /// 20, 100 or 300 ms, one at a time, 8, 32 or 48 at once. The provider lists the test's own processes only, with the
 /// shell as its focus and a look every second, once without the fork watch and once with it. It prints, counts and
 /// times only: the connections and the children it reported, how soon after its start a child was first reported,
-/// the CPU the fork watch added for each fork, the fork watch's own counts (what it left to the pass), and the watch's
-/// cost while the shell idles. It runs only when asked for, in a release build:
+/// the CPU the fork watch added for each fork, the fork watch's own counts (what it left to the pass, the polls its
+/// budget put off), the reads the rounds made through each seam and their thread CPU time, and the watch's cost while
+/// the shell idles. It runs only when asked for, in a release build:
 ///
 ///     SIGHT_MEASURE=forkwatch swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightSampling --filter ForkWatchMeasureTests
 ///
 /// `SIGHT_MEASURE_SECONDS` sets each idle run (60; 0 for none), `SIGHT_MEASURE_HOLDS` and `SIGHT_MEASURE_AT_ONCE` the
 /// times held and the children at once (`20,100,300` and `1,8,32,48`), and `SIGHT_MEASURE_ROUNDS=utility` puts the
-/// rounds' reads on a queue like the looks', `inline` on the provider's actor (`Measure.roundQueue`). The figures in
-/// docs/engineering/architecture.md §16.9 come from
-/// here. Floor: 40 of 40 connections for one child at a time; with 8 and 32 at once the first run's figures are
-/// recorded as the floor.
+/// rounds' reads on a queue like the looks', `user-initiated` on one of that quality of service, `inline` on the
+/// provider's actor (`Measure.roundQueue`). The figures in docs/engineering/architecture.md §16.9 come from here.
+/// Floor: 40 of 40 connections for one child at a time; with 8 and 32 at once the first run's figures are recorded as
+/// the floor.
 @Suite(.serialized, .tags(.live))
 struct ForkWatchMeasureTests {
     static let curl = "/usr/bin/curl"

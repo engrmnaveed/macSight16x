@@ -16,9 +16,11 @@
 /// Past it, new children are counted and left to the pass, and the polls due move to their next slot, never made up.
 /// Pure: the time is what the caller passes.
 public struct WatchBudget: Sendable, Equatable {
-    /// The budget the live provider runs with. **Verify** on the test Mac: chosen on the development Mac so that the
-    /// watch adds at most 2% of a core over ten seconds and 10% in any one second, whatever the children (§16.9).
-    public static let proposed = WatchBudget(perSecond: 900, burst: 9000, reserve: 250, perRound: 13)
+    /// The budget the live provider runs with. **Verify** on the test Mac: chosen on the development Mac, where a read
+    /// cost 7 to 11 µs of CPU with a round's own cost, so that children without end add at most 2% of a core over ten
+    /// seconds (9,000 + 10 × 800 reads) and about 10% in any one second (9,000 + 800), while S7's load, forty children
+    /// one at a time, each connection held 20 ms, which spends about 9,500 reads in two seconds, still fits (§16.9).
+    public static let proposed = WatchBudget(perSecond: 800, burst: 9000, reserve: 250, perRound: 13)
 
     /// A budget that never runs out: for tests of other rules.
     public static let unlimited = WatchBudget(perSecond: 1_000_000_000, burst: 1_000_000_000, reserve: 0, perRound: 0)
