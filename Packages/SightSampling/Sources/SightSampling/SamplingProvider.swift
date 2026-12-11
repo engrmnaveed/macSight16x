@@ -95,7 +95,8 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
             configuration: configuration,
             time: StreamTime(reading: clock),
             socketLimit: socketLimit,
-            forkWatch: forkWatchState
+            forkWatch: forkWatchState,
+            watchesForks: forkWatch.isAvailable
         )
         self.processes = processes
         self.sockets = sockets
@@ -237,6 +238,9 @@ extension SamplingProvider {
         }
         guard isOn, let plan = core.beginLook(at: elapsed()) else {
             arm()
+            // A look that waited for a round may begin no look: the notices that came in meanwhile, which woke no one
+            // since others waited, are still served before the next look.
+            await runRounds()
             return
         }
         let read = await queue.perform { [processes, sockets] in

@@ -43,6 +43,21 @@ struct SamplingCoreForkWatchTests {
         #expect(second?.watchStops == [Self.shell])
     }
 
+    @Test func `with no fork watch a look asks to watch nothing, and no round is ever due`() {
+        var driver = CoreDriver()
+        driver.core = SamplingCore(
+            configuration: Fixture.configuration(),
+            time: StreamTime(base: Fixture.start, origin: .zero),
+            watchesForks: false
+        )
+        driver.core.setProcessAttention(Self.focus, at: .zero)
+        driver.look(at: 0, [Fixture.facts(Self.shell)])
+        #expect(driver.core.forkWatch.waitingToBeWatched.isEmpty)
+        #expect(driver.core.nextWatchDue() == nil)
+        #expect(driver.core.beginWatchRound(at: .milliseconds(20)) == nil)
+        #expect(driver.core.forkWatch.counts == ForkWatchCounts())
+    }
+
     @Test func `a round begins only after the time the latest look or round began, and its due time says so`() {
         let watch = ScriptedForkWatch(alive: [Self.shell])
         var driver = CoreDriver()
