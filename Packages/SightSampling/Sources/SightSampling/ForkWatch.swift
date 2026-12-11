@@ -51,6 +51,16 @@ public protocol ForkWatch: Sendable {
     /// Sets what to call, from any thread, when a notice arrives while none waits to be taken: the provider then takes
     /// the notices as soon as no look is under way.
     func setWake(_ wake: @escaping @Sendable () -> Void)
+
+    /// Whether this watch can watch anything: a provider whose watch cannot runs no rounds at all.
+    var isAvailable: Bool { get }
+}
+
+public extension ForkWatch {
+    /// A watch can watch, unless it says otherwise.
+    var isAvailable: Bool {
+        true
+    }
 }
 
 /// What came of starting to watch one process.
@@ -94,4 +104,9 @@ public struct NoForkWatch: ForkWatch {
     }
 
     public func setWake(_: @escaping @Sendable () -> Void) {}
+
+    /// It watches nothing: the provider runs no rounds and counts no failures.
+    public var isAvailable: Bool {
+        false
+    }
 }

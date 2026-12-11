@@ -47,6 +47,10 @@ public struct SamplingCore: Sendable {
     /// Whether a round of the fork watch is under way: no look begins until it ends, nor a round during a look.
     public internal(set) var isWatchRoundUnderWay = false
 
+    /// Whether the provider has a fork watch that can watch: without one, looks ask it to watch nothing and no round
+    /// is ever due.
+    public let watchesForks: Bool
+
     /// When the latest look or round that sent its events began, on the continuous clock from the start: a round
     /// begins only after it, so its moment comes after every moment the stream has reported.
     var lastEmittedElapsed: Duration?
@@ -62,12 +66,14 @@ public struct SamplingCore: Sendable {
         time: StreamTime,
         socketLimit: Int = defaultSocketLimit,
         table: ProcessTableState = ProcessTableState(),
-        forkWatch: ForkWatchState = ForkWatchState()
+        forkWatch: ForkWatchState = ForkWatchState(),
+        watchesForks: Bool = true
     ) {
         state = SamplingState(configuration: configuration, table: table)
         self.time = time
         self.socketLimit = max(1, socketLimit)
         self.forkWatch = forkWatch
+        self.watchesForks = watchesForks
     }
 }
 
@@ -231,7 +237,7 @@ public extension SamplingCore {
         if scheduler.isSwitchedOff {
             return forkWatch.stopAll()
         }
-        guard outcome.isCompleted else { return [] }
+        guard watchesForks, outcome.isCompleted else { return [] }
         let focus = plan.start.attention.focus
         return forkWatch.refocus(
             focus,

@@ -153,6 +153,43 @@ struct WatchBudgetTests {
         #expect(shared?.rereads == [first, second])
     }
 
+    @Test func `a forked parent's sockets are read only when its facts changed, unless the budget has room for them`() {
+        let recorded = Fixture.facts(Self.shell)
+        // With room above the reserve the parent's sockets are read whatever it reads.
+        var roomy = Self.watching(.unlimited)
+        roomy.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
+        let read = roomy.plan(
+            at: .seconds(1),
+            knownPIDs: { [] },
+            recorded: { _ in recorded },
+            personUserID: Fixture.person,
+            socketLimit: 100
+        )
+        #expect(read?.socketsIfChanged.isEmpty == true)
+        // Without, only if what it reads differs from what the stream holds.
+        var tight = Self.watching(WatchBudget(perSecond: 1, burst: 26, reserve: 20, perRound: 1))
+        tight.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
+        guard let plan = tight.plan(
+            at: .seconds(1),
+            knownPIDs: { [] },
+            recorded: { _ in recorded },
+            personUserID: Fixture.person,
+            socketLimit: 100
+        )
+        else {
+            Issue.record("The fork was not served")
+            return
+        }
+        #expect(plan.socketsIfChanged == [Self.shell: recorded])
+        let sockets = LimitedSockets([:])
+        let same = ScriptedProcesses(list: Fixture.list([recorded]))
+        _ = WatchRoundReading.read(plan, processes: same, sockets: sockets, watch: ScriptedForkWatch())
+        #expect(sockets.askedAbout.isEmpty)
+        let changed = ScriptedProcesses(list: Fixture.list([Fixture.facts(Self.shell, program: "example-other")]))
+        _ = WatchRoundReading.read(plan, processes: changed, sockets: sockets, watch: ScriptedForkWatch())
+        #expect(sockets.askedAbout == [Self.shell])
+    }
+
     @Test func `children over what is left of the budget are counted and left to the pass`() {
         let shell = Self.shell
         let children = (11 ... 20).map { Fixture.key(Int32($0), started: Int64($0)) }

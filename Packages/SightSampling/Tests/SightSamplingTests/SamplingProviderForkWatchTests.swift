@@ -4,7 +4,7 @@ import Foundation
 import SightActorsCore
 import SightCore
 import SightNet
-import SightSampling
+@testable import SightSampling
 import Synchronization
 import Testing
 
@@ -334,6 +334,69 @@ struct SamplingProviderForkWatchTests {
         #expect(await Self.take(1, from: &iterator).map(\.summary) == ["appeared 11"])
         #expect(rounds.priorities.count >= 2)
         #expect(rounds.priorities.allSatisfy { $0 == .medium }, "\(rounds.priorities)")
+        await provider.switchOff()
+    }
+
+    @Test func `a look that waited for a round and may not begin still has the notices that came in served`() async {
+        let setup = Setup()
+        let events: AsyncStream<ProcessEvent> = setup.provider.events()
+        var iterator = events.makeAsyncIterator()
+        #expect(await setup.start(&iterator))
+        let second = Fixture.key(12, started: 3)
+        setup.clock.advance(to: Self.origin + .milliseconds(300))
+        setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
+        setup.reads.holdNext()
+        setup.watch.post(.forked(Self.shell))
+        #expect(await eventually { setup.reads.isHolding })
+        // A look called now, before its slot, waits for the round; a fork meanwhile wakes no one, a round running.
+        let look = Task { await setup.provider.look() }
+        for _ in 0 ..< 200 where await setup.provider.looksWaiting == 0 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        setup.processes.set([
+            Fixture.facts(Self.shell),
+            Fixture.facts(Self.child, parent: Self.shell),
+            Fixture.facts(second, parent: Self.shell),
+        ])
+        setup.watch.post(.forked(Self.shell))
+        setup.reads.release()
+        await look.value
+        // The look was not due and did not begin; the fork is served all the same, long before the next look: a round
+        // is set for a microsecond after the one just run.
+        let soon = Self.origin + .milliseconds(300) + .microseconds(1)
+        #expect(await setup.clock.waitForSleeper(at: soon))
+        setup.clock.advance(to: soon)
+        var served = false
+        for _ in 0 ..< 200 where !served {
+            served = await setup.provider.state.runningProcesses.contains { $0.key == second }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(served)
+        #expect(await setup.provider.looksCompleted == 1)
+        await setup.provider.switchOff()
+    }
+
+    @Test func `with no fork watch the provider runs no rounds and counts no failures`() async {
+        let clock = SteppedClock(continuous: Self.origin)
+        let provider = SamplingProvider(
+            configuration: Fixture.configuration(),
+            processes: TreeProcesses([Fixture.facts(Self.shell)]),
+            sockets: LimitedSockets([:]),
+            signing: NotedSigning(),
+            queue: GatedReads(),
+            clock: clock
+        )
+        await provider.setProcessAttention(Attention(isWatched: true, focus: [Self.shell]))
+        await provider.switchOn()
+        for second in 1 ... 3 {
+            #expect(await clock.waitForSleeper(at: Self.origin + .seconds(second)))
+            clock.advance(to: Self.origin + .seconds(second))
+        }
+        for _ in 0 ..< 200 where await provider.looksCompleted < 4 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await provider.looksCompleted == 4)
+        #expect(await provider.forkWatchCounts == ForkWatchCounts())
         await provider.switchOff()
     }
 
