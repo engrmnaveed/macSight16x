@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(ps)",
+      "Bash(ps *)",
+      "Bash(pgrep)",
+      "Bash(pgrep *)",
+      "Bash(lsof)",
+      "Bash(lsof *)",
+      "Bash(top)",
+      "Bash(top *)",
+      "Bash(/bin/ps)",
+      "Bash(/bin/ps *)",
+      "Bash(/usr/bin/pgrep)",
+      "Bash(/usr/bin/pgrep *)",
+      "Bash(/usr/sbin/lsof)",
+      "Bash(/usr/sbin/lsof *)",
+      "Bash(/usr/bin/top)",
+      "Bash(/usr/bin/top *)"
+    ]
+  }
+}
