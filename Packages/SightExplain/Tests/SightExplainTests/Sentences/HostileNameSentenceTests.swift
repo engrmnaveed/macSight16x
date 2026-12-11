@@ -60,9 +60,11 @@ struct HostileNameSentenceTests {
 
     /// A name's own part of a sentence: the name between its isolates, if any, and no more than 40 characters. It
     /// starts with something drawn on its own, and holds nothing a font may draw as anything (private use), no
-    /// format character but a joiner, no blank Braille and no object replacement character.
+    /// format character but a joiner, no blank Braille, no object replacement character and no quotation mark (ruling
+    /// N3).
     static func checkShown(_ shown: String) {
         let inner = Scalars.unwrapped(shown)
+        #expect(SentenceName.beforeQuotationMark(inner) == nil)
         #expect(inner.count <= SentenceName.maximumCharacters)
         #expect(!inner.unicodeScalars.contains { Scalars.direction.contains($0.value) })
         #expect(!Scalars.hasControlOrBreak(inner))
@@ -78,14 +80,16 @@ struct HostileNameSentenceTests {
         })
     }
 
-    /// The phrase a template puts where the actor goes.
-    static func actor(_ name: SentenceName, atStart: Bool) -> String {
+    /// The phrase a template puts where the actor goes: in quotation marks when the name holds sentence punctuation
+    /// (ruling N2), unless `bracketed`.
+    static func actor(_ name: SentenceName, atStart: Bool, bracketed: Bool = false) -> String {
         guard let shown = name.shown else {
             return atStart ? "A program with no readable name" : "a program with no readable name"
         }
         checkShown(shown)
-        guard !name.readsAsAnother else { return (atStart ? "A program named " : "a program named ") + shown }
-        return shown
+        let quoted = name.isQuoted && !bracketed ? "\u{201C}" + shown + "\u{201D}" : shown
+        guard !name.readsAsAnother else { return (atStart ? "A program named " : "a program named ") + quoted }
+        return quoted
     }
 
     static func checkSentence(_ sentence: Sentence, equals expected: String) {
@@ -145,9 +149,10 @@ struct HostileNameSentenceTests {
         #expect(sentence.text == text + " is talking to Anthropic.")
     }
 
+    /// Marked as a lead, and quoted for the colon that ends it (ruling N2).
     @Test func `a name that starts like a lead does not start the sentence`() {
         let sentence = Sentence.ongoing(actor: Names.observed("Stopped:"), destination: Names.anthropic, depth: .glance)
-        #expect(sentence.text == "A program named Stopped: is talking to Anthropic.")
+        #expect(sentence.text == "A program named \u{201C}Stopped:\u{201D} is talking to Anthropic.")
         #expect(sentence.lead == nil)
     }
 }

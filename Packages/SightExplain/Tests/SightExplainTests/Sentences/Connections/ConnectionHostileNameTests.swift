@@ -66,9 +66,12 @@ struct ConnectionHostileNameTests {
         let name = Names.observed(hostile.text)
         let atStart = HostileNameSentenceTests.actor(name, atStart: true)
         let inside = HostileNameSentenceTests.actor(name, atStart: false)
+        // An agent whose name holds a bracket never stands before the tool's brackets (ruling N4): no helper form.
+        let helper = !name.marks.bracket
         let expected = [
-            "New: a tool \(inside) ran (npx) contacted GitHub for the first time.",
-            "A tool \(inside) ran (npx) contacted GitHub.",
+            helper ? "New: a tool \(inside) ran (npx) contacted GitHub for the first time."
+                : "New: \(inside) contacted GitHub for the first time.",
+            helper ? "A tool \(inside) ran (npx) contacted GitHub." : "\(atStart) talked to GitHub.",
             "\(atStart) sent 2.1 MB to GitHub.",
             "\(atStart) downloaded 900 bytes from npm.",
             "\(atStart) is talking to GitHub.",
@@ -98,10 +101,12 @@ struct ConnectionHostileNameTests {
         let actor = try Subjects.bot("OpenClaw")
         let tool = SentenceName(observed: ObservedString(hostile.text), reserved: Registry.reserved)
         let bursts = try Self.bursts(actor: actor, tool: hostile.text)
-        // A name with a bracket of any kind is kept out of the brackets and from beside "through" as it is (ruling R4):
-        // the line takes the form without the tool, and at 16× names it marked.
+        // A name with a bracket of any kind is kept out of the brackets and from beside "through" (rulings R4 and N4):
+        // the line takes the form without the tool. Beside "through" a name with sentence punctuation is quoted (N2),
+        // inside the brackets it is not.
         let fits = ConnectionWording.fitsSlot(ObservedString(hostile.text))
-        let phrase = fits ? HostileNameSentenceTests.actor(tool, atStart: false) : tool.markedPhrase
+        let phrase = HostileNameSentenceTests.actor(tool, atStart: false, bracketed: true)
+        let through = HostileNameSentenceTests.actor(tool, atStart: false)
         let glance: [[String]] = fits ? [
             ["New:", "a tool OpenClaw ran (\(phrase)) contacted GitHub for the first time."],
             ["A tool OpenClaw ran (\(phrase)) contacted GitHub."],
@@ -122,7 +127,7 @@ struct ConnectionHostileNameTests {
         )
         Self.check(
             Sentence.connection(bursts[2], at: ConnectionNameTests.watermark, depth: .inspect, context: Words.context),
-            holds: ["OpenClaw, through \(phrase), sent 2.1 MB to GitHub."]
+            holds: [fits ? "OpenClaw, through \(through), sent 2.1 MB to GitHub." : "OpenClaw sent 2.1 MB to GitHub."]
         )
         for burst in bursts {
             for depth in Depth.allCases {
@@ -158,7 +163,8 @@ struct ConnectionHostileNameTests {
         let helper = Bursts.make(subject: bot, destination: github, bytes: unknown, tools: [tool])
         #expect(Words.text(helper) == "OpenClaw talked to GitHub.")
         #expect(Words.text(helper, .detail) == "Talked to GitHub")
-        #expect(Words.text(helper, .inspect) == "OpenClaw, through a program named \(tool), talked to GitHub.")
+        // Ruling N4 replaced R4's marked form at 16×: such a tool is not named beside "through" at all.
+        #expect(Words.text(helper, .inspect) == "OpenClaw talked to GitHub.")
         let new = Bursts.make(
             subject: bot,
             destination: github,

@@ -23,23 +23,22 @@ extension Subject {
     ///   program that looks like part of macOS"; a subject nothing is known about reads "a program Sight couldn't
     ///   identify" (plan part 5, proposals).
     /// - A registry entry's name is never marked; an observed name is marked when it reads as another's ("a program
-    ///   named …") and has words of its own when nothing readable is left (`SentenceName`).
+    ///   named …"), stands in quotation marks when it holds sentence punctuation, and has words of its own when nothing
+    ///   readable is left (`SentenceName`).
     /// - A subject with a session that does not act (`acts`) is "a program left over from Claude Code's session" when
     ///   its root is known to have exited, and "a program from Claude Code's session" when that is not known, with
-    ///   `tool` in brackets when one tool made every connection (proposals).
+    ///   `tool` in brackets (proposals). The caller passes a tool only when one tool made every connection and both
+    ///   names may stand beside the brackets (`ConnectionWording.bracketedTool`, the lead's ruling N4 on M2-10).
     ///
     /// Capitalized when the sentence starts with it. A possible agent is named by its program, and no form calls it an
     /// agent.
     func actorPhrase(atStart: Bool, tool: ObservedString?, context: SentenceContext) -> String {
-        let named: SentenceName
-        switch name {
-        case let .registered(entry):
-            named = SentenceName(agent: entry)
-        case let .observed(text):
-            named = SentenceName(observed: text, reserved: context.reserved)
-        case .unnamed:
-            return unnamedPhrase(atStart: atStart)
-        }
+        actorPhrase(atStart: atStart, tool: tool, named: sentenceName(context: context), context: context)
+    }
+
+    /// The subject where a sentence's actor goes, with its own name already made (`sentenceName(context:)`).
+    func actorPhrase(atStart: Bool, tool: ObservedString?, named: SentenceName?, context: SentenceContext) -> String {
+        guard let named else { return unnamedPhrase(atStart: atStart) }
         guard !acts else { return named.actorPhrase(atStart: atStart) }
         let agent = named.actorPhrase(atStart: false)
         let left = basis.sessionRootRunning == .known(false)
@@ -50,7 +49,17 @@ extension Subject {
         case (false, false): ActorPhraseKey.fromSession.text(agent)
         }
         guard let tool else { return phrase }
-        return JoinPhrase.withTool.text(phrase, Self.toolPhrase(tool, context: context))
+        return JoinPhrase.withTool.text(phrase, Self.bracketedToolPhrase(tool, context: context))
+    }
+
+    /// The subject's own name as a sentence may show it, made now with `context`, or `nil` for a subject that has
+    /// none (macOS, or one nothing is known about).
+    func sentenceName(context: SentenceContext) -> SentenceName? {
+        switch name {
+        case let .registered(entry): SentenceName(agent: entry)
+        case let .observed(text): SentenceName(observed: text, reserved: context.reserved)
+        case .unnamed: nil
+        }
     }
 
     /// The words for a subject with no name: macOS, on strong or weak ground, or a subject nothing is known about.
@@ -65,23 +74,27 @@ extension Subject {
     }
 
     /// The name of the agent whose scope a hold's answer speaks of ("You added it to Claude Code's scope."), whether or
-    /// not the subject acts, since a scope is the agent's: the registry's name, or an observed name that reads as no
-    /// other and has something readable left; otherwise `nil`, and the answer says "its scope".
+    /// not the subject acts, since a scope is the agent's: its name when it may stand there as it is
+    /// (`SentenceName.standsAsOwner`: something left to show, read as no other, and no bracket, quotation mark or
+    /// sentence punctuation, the lead's ruling N5 on M2-10); otherwise `nil`, and the answer says "its scope".
     func scopeOwner(context: SentenceContext) -> String? {
-        switch name {
-        case let .registered(entry):
-            return SentenceName(agent: entry).shown
-        case let .observed(text):
-            let named = SentenceName(observed: text, reserved: context.reserved)
-            return named.readsAsAnother ? nil : named.shown
-        case .unnamed:
-            return nil
-        }
+        Self.scopeOwner(named: sentenceName(context: context))
     }
 
-    /// A tool's name inside a sentence: its name, "a program named …" when it reads as another's, or "a program with no
-    /// readable name".
+    /// The scope's owner by a name already made.
+    static func scopeOwner(named: SentenceName?) -> String? {
+        guard let named, named.standsAsOwner else { return nil }
+        return named.shown
+    }
+
+    /// A tool's name beside "through", outside the package's brackets: its name, in quotation marks when it holds
+    /// sentence punctuation (N2), "a program named …" when it reads as another's, or "a program with no readable name".
     static func toolPhrase(_ tool: ObservedString, context: SentenceContext) -> String {
         SentenceName(observed: tool, reserved: context.reserved).actorPhrase(atStart: false)
+    }
+
+    /// A tool's name inside the package's brackets: as `toolPhrase(_:context:)`, never in quotation marks.
+    static func bracketedToolPhrase(_ tool: ObservedString, context: SentenceContext) -> String {
+        SentenceName(observed: tool, reserved: context.reserved).bracketedPhrase
     }
 }

@@ -62,7 +62,7 @@ extension ConnectionWording {
     /// first contact "talked to … for the first time".
     private func contact(isNew: Bool, through: Bool) -> String {
         if !through, let tool = helperTool {
-            let helper = Subject.toolPhrase(tool, context: context)
+            let helper = Subject.bracketedToolPhrase(tool, context: context)
             let key: any WordsKey = switch (isNew, isNeutral) {
             case (true, false): FlowingKey.toolContactedForTheFirstTime
             case (false, false): FlowingKey.toolContacted

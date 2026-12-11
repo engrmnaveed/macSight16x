@@ -71,19 +71,31 @@ extension SentenceName {
         return String(scalars)
     }
 
-    /// Step 4: what is kept of a readable name, without its ellipsis, and whether it was cut; `nil` when nothing
-    /// readable is left before the cut.
-    static func cut(_ text: String) -> (kept: String?, isCut: Bool) {
+    /// What step 4 keeps of a readable name.
+    struct Kept {
+        /// The text kept, without its ellipsis, or `nil` when nothing readable is left before the cut.
+        let text: String?
+        /// Whether the name was cut, for any reason, and so shows the ellipsis.
+        let isCut: Bool
+        /// Whether the name held a quotation mark, before which it was cut.
+        let atQuotationMark: Bool
+    }
+
+    /// Step 4: what is kept of a readable name: the text before its first quotation mark that is not an apostrophe
+    /// (`beforeQuotationMark(_:)`), cut to its length.
+    static func cut(_ text: String) -> Kept {
+        let before = beforeQuotationMark(text)
+        let rest = before ?? Substring(text)
         var kept: [Character] = []
-        var isCut = false
-        for character in text {
+        var tooLong = false
+        for character in rest {
             if character.unicodeScalars.count > maximumScalarsPerCharacter || kept.count == maximumCharacters {
-                isCut = true
+                tooLong = true
                 break
             }
             kept.append(character)
         }
-        guard isCut else { return (text, false) }
+        guard before != nil || tooLong else { return Kept(text: text, isCut: false, atQuotationMark: false) }
         // Room for the ellipsis, and nothing before it that draws as a gap or joins to it.
         kept = Array(kept.prefix(maximumCharacters - 1))
         var scalars = Array(String(kept).unicodeScalars)
@@ -91,9 +103,9 @@ extension SentenceName {
             scalars.removeLast()
         }
         // The name's first scalar is readable (`readable(_:)`), so only a name cut before its first character, by a
-        // stack of marks, is left with nothing.
-        guard !scalars.isEmpty else { return (nil, true) }
-        return (String(String.UnicodeScalarView(scalars)), true)
+        // stack of marks or a quotation mark, is left with nothing.
+        let left = scalars.isEmpty ? nil : String(String.UnicodeScalarView(scalars))
+        return Kept(text: left, isCut: true, atQuotationMark: before != nil)
     }
 
     /// Step 5: the kept text with its ellipsis if it was cut, wrapped in an isolate pair if it is not all ASCII. The
