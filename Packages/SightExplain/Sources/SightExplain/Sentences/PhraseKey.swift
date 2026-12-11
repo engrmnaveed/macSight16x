@@ -3,7 +3,7 @@
 import Foundation
 
 /// The words that stand where a name would, when the name reads as another's or has nothing readable left, and the
-/// quotation marks around a name that holds sentence punctuation (`WordsKey` says how they are looked up). All are
+/// quotation marks a reading puts around a name (`WordsKey` says how they are looked up). All are
 /// proposals; the plan for M2-10 (part 4) and copy guide §5's "No readable name" are where they come from. "A program
 /// named …" is true of an app and of a command-line tool alike, and matches "a program with no readable name" (the
 /// lead's ruling S7 on M2-10).
@@ -31,7 +31,7 @@ enum PhraseKey: WordsKey {
         case .quoted:
             LocalizedStringResource(
                 "\u{201C}\(first)\u{201D}",
-                comment: "A name with sentence punctuation, in quotation marks. The argument is the name."
+                comment: "A name in quotation marks, set apart from the sentence's words. The argument is the name."
             )
         case .programNamedAtStart:
             LocalizedStringResource(

@@ -23,8 +23,8 @@ extension Subject {
     ///   program that looks like part of macOS"; a subject nothing is known about reads "a program Sight couldn't
     ///   identify" (plan part 5, proposals).
     /// - A registry entry's name is never marked; an observed name is marked when it reads as another's ("a program
-    ///   named …"), stands in quotation marks when it holds sentence punctuation, and has words of its own when nothing
-    ///   readable is left (`SentenceName`).
+    ///   named …"), stands in quotation marks as a reading quotes it (`SentenceName.placed(_:bracketed:)`), and has
+    ///   words of its own when nothing readable is left (`SentenceName`).
     /// - A subject with a session that does not act (`acts`) is "a program left over from Claude Code's session" when
     ///   its root is known to have exited, and "a program from Claude Code's session" when that is not known, with
     ///   `tool` in brackets (proposals). The caller passes a tool only when one tool made every connection and both
@@ -87,14 +87,15 @@ extension Subject {
     /// The name of the agent whose scope a hold's answer speaks of ("You added it to Claude Code's scope."), whether or
     /// not the subject acts, since a scope is the agent's: its name when it may stand there as it is
     /// (`SentenceName.standsAsOwner`: something left to show, read as no other, and no bracket, quotation mark or
-    /// sentence punctuation, the lead's ruling N5 on M2-10); otherwise `nil`, and the answer says "its scope".
+    /// punctuation, the lead's ruling N5 on M2-10), marked as an agent's place (`NameSpan.Slot.agent`); otherwise
+    /// `nil`, and the answer says "its scope".
     func scopeOwner(context: SentenceContext) -> String? {
         guard let named = sentenceName(context: context), named.standsAsOwner else { return nil }
         return named.placed(.agent, bracketed: false)
     }
 
-    /// A tool's name beside "through", outside the package's brackets: its name, in quotation marks when it holds
-    /// sentence punctuation (N2), "a program named …" when it reads as another's, or "a program with no readable name".
+    /// A tool's name beside "through", outside the package's brackets: its name, in quotation marks as a reading
+    /// quotes it (N2, G2), "a program named …" when it reads as another's, or "a program with no readable name".
     static func toolPhrase(_ tool: ObservedString, context: SentenceContext) -> String {
         SentenceName(observed: tool, reserved: context.reserved).actorPhrase(atStart: false, slot: .tool)
     }

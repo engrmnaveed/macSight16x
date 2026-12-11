@@ -68,7 +68,8 @@ struct ConnectionWording {
     }
 
     /// The actor's words. At 16× (`through`) the one tool follows an actor that acts ("Claude Code, through curl,",
-    /// B10), in quotation marks when its name holds sentence punctuation (N2); a tool whose name holds a bracket is not
+    /// B10), in quotation marks as a reading quotes a name outside brackets (N2, G2); a tool whose name holds a bracket
+    /// is not
     /// named there at all (N4), nor in brackets. A subject that does not act carries the tool in brackets at every
     /// depth (`Subject.actorPhrase`), or no tool when either name may not stand there.
     func actor(atStart: Bool, through: Bool = false, slot: NameSpan.Slot = .actor) -> String {

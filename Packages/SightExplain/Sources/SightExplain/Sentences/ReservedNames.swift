@@ -47,8 +47,8 @@ import SightCore
 /// or after other words ("Zoom a tool Claude Code ran") are not caught, and an honest name that begins with a reserved
 /// name's words is marked ("CursorSense" reads as Cursor Sense) while "macOSx", which ends in a lower-case letter after
 /// capitals, is not. Such a name is still cleaned, cut and, if it is not ASCII, isolated. A name in which they follow
-/// sentence punctuation and a space ("Zoom: a tool Claude Code ran") stands in quotation marks instead
-/// (`SentenceName.isQuoted`).
+/// punctuation and a space ("Zoom: a tool Claude Code ran") stands in quotation marks instead
+/// (`SentenceName.isQuoted`), and in the plain reading so does any of more than one word.
 public struct ReservedNames: Sendable {
     /// A reserved name, and the vendor that may stand before it.
     struct Name {

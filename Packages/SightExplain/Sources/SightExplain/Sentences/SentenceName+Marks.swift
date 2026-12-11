@@ -175,8 +175,8 @@ extension SentenceName {
         return QuotationCut(start: start, end: nil, passedOver: passedOver)
     }
 
-    /// Whether what a name shows holds sentence punctuation followed by a space or ending it (N2). `kept` is the text
-    /// the cut left, without the ellipsis.
+    /// Whether what a name shows holds punctuation followed by a space or ending it (N2 and G4). `kept` is the text the
+    /// cut left, without the ellipsis.
     static func holdsSentencePunctuation(_ kept: String) -> Bool {
         var waiting = false
         for character in kept {
