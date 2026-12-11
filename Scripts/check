@@ -12,15 +12,18 @@
 #   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and the
 #                       tests of it and of Scripts/inspect-profile (Scripts/test-check-signing-material,
 #                       Scripts/test-inspect-profile)
-#   8. data file digests swift Scripts/check-digests.swift
-#   9. design tokens    Scripts/gen-tokens --check
-#  10. generate         xcodegen generate
-#  11. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
-#  12. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
+#   8. watch-only       Scripts/check-watch-only (spike S1's content filter names nothing that can stop a flow), and
+#                       the spike's tests: its shared code (swift test; no extension is built or loaded) and its build
+#                       script (Scripts/spikes/s1-filter/test-build)
+#   9. data file digests swift Scripts/check-digests.swift
+#  10. design tokens    Scripts/gen-tokens --check
+#  11. generate         xcodegen generate
+#  12. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
+#  13. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
 #                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
 #                       of Scripts/build-app
-#  13. package tests    swift test in every folder under Packages/
-#  14. probe tool       swift build and swift test in Scripts/probe, with no warnings
+#  14. package tests    swift test in every folder under Packages/
+#  15. probe tool       swift build and swift test in Scripts/probe, with no warnings
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -103,6 +106,26 @@ step "Signing material"
 Scripts/check-signing-material || fail "signing material: a profile, certificate, key or Team ID is committed (see above)"
 Scripts/test-check-signing-material || fail "signing material: the tests of the check (Scripts/test-check-signing-material)"
 Scripts/test-inspect-profile || fail "signing material: the tests of Scripts/inspect-profile (Scripts/test-inspect-profile)"
+
+step "Watch-only filter (spike S1)"
+Scripts/check-watch-only || fail "watch-only: spike S1's filter names something that can stop a flow (see above)"
+s1_build_log="$log_dir/s1-test-build.log"
+if Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
+    echo "s1-filter: the build script's tests passed."
+else
+    grep -E '^FAIL' "$s1_build_log" || tail -n 20 "$s1_build_log"
+    fail "watch-only: the tests of the spike's build script (full log: $s1_build_log)"
+fi
+s1_test_log="$log_dir/s1-tests.log"
+if swift test --package-path Scripts/spikes/s1-filter >"$s1_test_log" 2>&1; then
+    grep -E 'Test run with' "$s1_test_log" | sed 's/^/s1-filter: /' || echo "s1-filter: no test summary"
+    if grep -E "$warning_pattern" "$s1_test_log"; then
+        fail "watch-only: the spike's tests have warnings (full log: $s1_test_log)"
+    fi
+else
+    grep -E '(^|: )error: |✘' "$s1_test_log" || tail -n 40 "$s1_test_log"
+    fail "watch-only: the spike's tests (full log: $s1_test_log)"
+fi
 
 step "Data file digests"
 swift Scripts/check-digests.swift || fail "data file digests: a bundled file and its digest in CompiledDigests.swift differ (see above)"

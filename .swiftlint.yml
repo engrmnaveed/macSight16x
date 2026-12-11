@@ -10,7 +10,11 @@ included:
   - Scripts
 excluded:
   - "**/.build"
-  - Scripts/spikes
+  # Spikes S2, S5 and S7 are throwaway probes. Spike S1 (Scripts/spikes/s1-filter) is linted: it holds a network
+  # filter, held to the same discipline as the product's.
+  - Scripts/spikes/s2-probe
+  - Scripts/spikes/s5-meter
+  - Scripts/spikes/s7-probe
 
 opt_in_rules:
   - file_header

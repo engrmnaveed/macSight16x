@@ -5,6 +5,7 @@ paths:
   - "Packages/SightActors/**"
   - "Packages/SightNet/**"
   - "Packages/SightIPC/**"
+  - "Scripts/spikes/s1-filter/**"
 ---
 
 # Network filter and policy code

@@ -6,6 +6,11 @@
 /Extensions/                    @engrmnaveed
 /Helper/                        @engrmnaveed
 
+# Spike S1: a watch-only content filter and its host, and the check that keeps the filter watch-only
+/Scripts/spikes/s1-filter/      @engrmnaveed
+/Scripts/check-watch-only       @engrmnaveed
+/Scripts/fixtures/watch-only/   @engrmnaveed
+
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
