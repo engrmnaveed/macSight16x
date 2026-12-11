@@ -18,7 +18,7 @@
 public struct WatchBudget: Sendable, Equatable {
     /// The budget the live provider runs with. **Verify** on the test Mac: chosen on the development Mac so that the
     /// watch adds at most 2% of a core over ten seconds and 10% in any one second, whatever the children (§16.9).
-    public static let proposed = WatchBudget(perSecond: 1000, burst: 5000, reserve: 1000, perRound: 12)
+    public static let proposed = WatchBudget(perSecond: 900, burst: 9000, reserve: 250, perRound: 13)
 
     /// A budget that never runs out: for tests of other rules.
     public static let unlimited = WatchBudget(perSecond: 1_000_000_000, burst: 1_000_000_000, reserve: 0, perRound: 0)

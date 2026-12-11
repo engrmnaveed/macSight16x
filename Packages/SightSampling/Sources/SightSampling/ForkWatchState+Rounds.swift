@@ -218,6 +218,9 @@ extension ForkWatchState {
         case .success, .failure, nil: break
         }
         guard isDue, let poll = polled[key] else { return true }
+        if now - poll.next >= ForkPolling.fastInterval {
+            counts.pollsLate += 1
+        }
         if let next = ForkPolling.next(found: poll.found, after: now) {
             polled[key]?.next = next
         } else {

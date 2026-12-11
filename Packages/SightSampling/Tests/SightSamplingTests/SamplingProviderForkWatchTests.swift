@@ -278,21 +278,27 @@ struct SamplingProviderForkWatchTests {
         await setup.provider.switchOff()
     }
 
-    @Test func `with the budget spent, notices stay with the watch, which wakes no one, until the budget refills`() async {
-        let setup = Setup(budget: WatchBudget(perSecond: 100, burst: 40, reserve: 0, perRound: 30))
+    @Test func `with the budget spent, notices stay with the watch, which wakes no one, until the budget refills`(
+    ) async {
+        // A round costs 30, a fork's listing and read 5: the round that starts watching the shell, at 1 ms, spends 35
+        // of
+        // the 60, and the budget refills 100 a second.
+        let setup = Setup(budget: WatchBudget(perSecond: 100, burst: 60, reserve: 0, perRound: 30))
         let events: AsyncStream<ProcessEvent> = setup.provider.events()
         var iterator = events.makeAsyncIterator()
         #expect(await setup.start(&iterator))
         setup.clock.advance(to: Self.origin + .milliseconds(300))
-        setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
+        // Another account's child: read once, and not polled.
+        let child = Fixture.facts(Self.child, parent: Self.shell, owner: Fixture.other)
+        setup.processes.set([Fixture.facts(Self.shell), child])
         setup.watch.post(.forked(Self.shell))
         #expect(await Self.take(1, from: &iterator).map(\.summary) == ["appeared 11"])
-        // The round and its seven reads spent nearly all of it: a fork now is left with the watch.
+        // That round and its seven reads leave 17.9: a fork now is left with the watch until 35 are held.
         setup.watch.post(.forked(Self.shell))
-        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(611)))
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(471)))
         #expect(setup.watch.waiting == 1)
         let rounds = await setup.provider.forkWatchCounts.rounds
-        setup.clock.advance(to: Self.origin + .milliseconds(611))
+        setup.clock.advance(to: Self.origin + .milliseconds(471))
         #expect(await eventually { setup.watch.waiting == 0 })
         for _ in 0 ..< 500 where await setup.provider.forkWatchCounts.rounds == rounds {
             try? await Task.sleep(for: .milliseconds(10))

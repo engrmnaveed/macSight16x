@@ -53,7 +53,8 @@ public extension SamplingCore {
         return lastEmittedElapsed.map { max(due, $0 + Self.roundMargin) } ?? due
     }
 
-    /// Whether the budget holds a round with a fork's reads at `elapsed`. Until it does, the provider leaves the notices
+    /// Whether the budget holds a round with a fork's reads at `elapsed`. Until it does, the provider leaves the
+    /// notices
     /// with the watch, which then does not wake it again however many come: a fork storm costs the provider nothing
     /// while the budget refills.
     func mayTakeNotices(at elapsed: Duration) -> Bool {

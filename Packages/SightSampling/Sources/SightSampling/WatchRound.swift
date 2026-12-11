@@ -222,8 +222,10 @@ public enum WatchRoundReading {
             while next < queue.count {
                 let (parent, root) = queue[next]
                 next += 1
-                read.calls += 1
+                read.calls += ForkWatchState.Cost.listing
                 guard case let .success(pids) = processes.readChildren(of: parent) else { continue }
+                // A long listing costs more: one read more for every so many children it lists.
+                read.calls += pids.count / ForkWatchState.Cost.listedPerRead
                 for pid in pids where known.insert(pid).inserted {
                     take(pid, root: root, plan: plan, processes: processes, watch: watch)
                 }
@@ -265,14 +267,14 @@ public enum WatchRoundReading {
             room -= 1
             guard watchRoom[root, default: 0] > 0 else {
                 read.watchesOverLimit += 1
-                calls += 2
+                calls += 1 + ForkWatchState.Cost.listing
                 return
             }
             if read.start(watching: facts.key, through: watch) {
                 watchRoom[root, default: 0] -= 1
                 queue.append((facts.key, root))
             } else {
-                calls += 1
+                calls += ForkWatchState.Cost.listing
             }
         }
     }
