@@ -317,7 +317,7 @@ Full register in `../planning/roadmap.md` §6.
 | 6 | Contribution terms | **Decided: Developer Certificate of Origin** sign-off on every commit, no separate agreement (`../decisions.md` #12) |
 | 7 | Minimum system | **Decided: macOS 26 and later, Apple silicon only** (`../decisions.md` #46) |
 | 8 | Distribution | **Decided: a signed, notarized direct download, plus build from source.** No Mac App Store edition (`../decisions.md` #46) |
-| 9 | Endpoint Security entitlement request | To file now: the developer account exists (`../decisions.md` #68). The permission watch depends on it, and `eslogger` is not an interim source (#70) |
+| 9 | Endpoint Security entitlement request | Filed on 11 Dec 2026 (`../decisions.md` #77); Apple's answer is awaited. The permission watch depends on it, and `eslogger` is not an interim source (#70) |
 | 10 | Telemetry | **Decided: none.** Optional crash reports, off by default, are the only exception to consider |
 | 11 | Claims and conduct | **Decided:** a helper that gives better oversight; never claims abuse is impossible; nothing hidden; watches software, never people; no paid tier or paid labels |
 | 12 | Capability order | **Decided:** what needs nothing from Apple is built first; gated capabilities sit behind a provider seam (`../decisions.md` #4) |

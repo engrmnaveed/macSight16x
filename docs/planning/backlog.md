@@ -36,6 +36,7 @@ Refs: security-privacy §5. Done when: the rule catches a deliberately wrong exa
 
 **M0-09 Spike S4: Endpoint Security.** Draft the entitlement justification for the owner to file. `eslogger` is not evaluated: it is not a source for Sight, interim or shipped (`../decisions.md` #70).
 Done when: request filed (human) and `spikes/S4-endpoint-security.md` written.
+State: the owner filed the request on 11 Dec 2026 (`../decisions.md` #77). The spike report is still to write.
 
 **M0-10 Spike S3: capture path.** Time-boxed comparison of path A and path B from architecture §10.
 Done when: `spikes/S3-capture.md` recommends one, with a working fragment that produces a pcapng Wireshark opens.
