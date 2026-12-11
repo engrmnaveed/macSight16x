@@ -240,6 +240,39 @@ struct SessionEngineLifeTests {
         #expect(engine.session(late)?.chain == SessionChain.none)
     }
 
+    @Test func `a member that runs the agent and is seen again has not left, whatever the end finds later`() throws {
+        // The agent's launcher forks a child that runs the same program and holds the session open. The child is seen
+        // again in another folder, which is no leaving. Then both exit, and a table that keeps one exited record lets
+        // both go before the end is worked out, so the end has no window of an exit to take.
+        var world = EngineWorld()
+        let root = world.start(700, .agent)
+        let child = world.start(701, .agent, parent: root)
+        var limits = SessionEngineLimits()
+        limits.exitedLimit = 1
+        var engine = Engine.fixture(limits: limits)
+        var applied = 0
+        engine.run(world, from: &applied)
+
+        world.tick()
+        world.chdir(child, "/Users/example/dev/elsewhere")
+        engine.run(world, from: &applied)
+        #expect(engine.session(root)?.counts.agentMembersRunning == 1)
+
+        world.tick()
+        world.exit(root)
+        world.exit(child)
+        let short = world.start(702, .curl)
+        world.exit(short)
+        let found = world.time
+        engine.run(world, from: &applied)
+
+        #expect(engine.table.process(root) == nil && engine.table.process(child) == nil)
+        let session = try #require(engine.session(root))
+        #expect(session.life.isEnded)
+        // Nothing left the session at any moment it was seen; it was found gone when the table let the records go.
+        #expect(session.end == AgentSession.End(lastSeen: found, foundGone: found, isExact: false))
+    }
+
     @Test func `a provider that does not see starts exactly makes no first sighting a start`() throws {
         let fixture = Terminal()
         var engine = Engine.fixture(startsAreExact: false)
