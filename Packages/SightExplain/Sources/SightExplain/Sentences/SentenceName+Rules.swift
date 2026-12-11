@@ -19,9 +19,43 @@ extension SentenceName {
     /// when there is none.
     static let objectReplacement: UInt32 = 0xFFFC
 
-    /// Steps 1 to 3: the text cleaned for display, with single spaces and no combining mark or joiner first or after
+    /// What steps 1 to 3 leave of a name, and whether a character of more than `maximumScalarsPerCharacter` scalars
+    /// ended it early.
+    struct Readable {
+        /// The text cleaned for display, with single spaces and no combining mark or joiner first or after white
+        /// space, up to its first character of more than `maximumScalarsPerCharacter` scalars, never empty.
+        let text: String
+        /// Whether such a character ended the text, so that the name is cut there and shows the cut's mark.
+        let endsEarly: Bool
+    }
+
+    /// Steps 1 to 3, or `nil` when nothing readable is left.
+    ///
+    /// The text ends at its first character of more than `maximumScalarsPerCharacter` scalars, where step 4 already
+    /// ended what is shown (the lead's ruling G7 on M2-10). Every later pass (the reserved-name reading, the marks)
+    /// then reads characters of at most that many scalars, so each is linear in the name's length: compatibility
+    /// folding sorts the marks of one character, and one character of 4 KiB of marks in descending combining class
+    /// cost tens of milliseconds a sentence when folded whole.
+    static func readable(_ text: ObservedString) -> Readable? {
+        guard let whole = cleaned(text) else { return nil }
+        guard whole.unicodeScalars.count > maximumScalarsPerCharacter else {
+            // No character can have more scalars than the text has.
+            return Readable(text: whole, endsEarly: false)
+        }
+        guard let stack = whole.firstIndex(where: { $0.unicodeScalars.count > maximumScalarsPerCharacter }) else {
+            return Readable(text: whole, endsEarly: false)
+        }
+        var scalars = whole[..<stack].unicodeScalars
+        while let last = scalars.last, last.properties.isWhitespace || isJoiner(last) {
+            scalars.removeLast()
+        }
+        // The first scalar is readable, so a text left empty began with the stack.
+        return scalars.isEmpty ? nil : Readable(text: String(scalars), endsEarly: true)
+    }
+
+    /// Steps 1 and 2: the text cleaned for display, with single spaces and no combining mark or joiner first or after
     /// white space, or `nil` when nothing readable is left.
-    static func readable(_ text: ObservedString) -> String? {
+    private static func cleaned(_ text: ObservedString) -> String? {
         guard let cleaned = ObservedString(forSentence(text.untrusted)).displayText else { return nil }
         var scalars = String.UnicodeScalarView()
         var spaceWaiting = false
@@ -84,20 +118,23 @@ extension SentenceName {
 
     /// Step 4: what is kept of a readable name: the text past the quotation marks at its start and before the next one
     /// the exception does not spare (`quotationCut(_:)`), cut to its length.
-    static func cut(_ text: String) -> Kept {
+    static func cut(_ readable: Readable) -> Kept {
+        let text = readable.text
         let quotation = quotationCut(text)
         let rest = text[quotation.start ..< (quotation.end ?? text.endIndex)]
         var kept: [Character] = []
         var tooLong = false
         for character in rest {
-            if character.unicodeScalars.count > maximumScalarsPerCharacter || kept.count == maximumCharacters {
+            if kept.count == maximumCharacters {
                 tooLong = true
                 break
             }
             kept.append(character)
         }
         let atQuotationMark = quotation.passedOver || quotation.end != nil
-        guard atQuotationMark || tooLong else { return Kept(text: text, isCut: false, atQuotationMark: false) }
+        guard atQuotationMark || tooLong || readable.endsEarly else {
+            return Kept(text: text, isCut: false, atQuotationMark: false)
+        }
         // Room for the ellipsis, and nothing before it that draws as a gap or joins to it, nor a quotation mark the
         // exception spared for a neighbour the cut took away (ruling G6: the exception is read in what is shown).
         var left = String(kept.prefix(maximumCharacters - 1))
@@ -112,8 +149,8 @@ extension SentenceName {
             left.removeLast()
             droppedMark = true
         }
-        // The name's first scalar is readable (`readable(_:)`), so only a name cut before its first character, by a
-        // stack of marks, or made of quotation marks alone, is left with nothing.
+        // The name's first scalar is readable (`readable(_:)`), so only a name made of quotation marks alone is left
+        // with nothing.
         return Kept(text: left.isEmpty ? nil : left, isCut: true, atQuotationMark: atQuotationMark || droppedMark)
     }
 

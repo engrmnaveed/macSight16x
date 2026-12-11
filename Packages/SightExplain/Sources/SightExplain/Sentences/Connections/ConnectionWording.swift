@@ -13,6 +13,15 @@ struct ConnectionWording {
     let burst: Burst
     let context: SentenceContext
 
+    /// The one tool, when its name may stand in brackets or beside "through" as it is (`fitsSlot(_:)`), read once.
+    let slotTool: ObservedString?
+
+    init(burst: Burst, context: SentenceContext) {
+        self.burst = burst
+        self.context = context
+        slotTool = Self.singleTool(of: burst).flatMap { Self.fitsSlot($0) ? $0 : nil }
+    }
+
     /// Whether the burst is worded in the neutral family: a connection in it is not known to be outbound.
     var isNeutral: Bool {
         burst.notKnownOutbound > 0
@@ -25,17 +34,12 @@ struct ConnectionWording {
 
     /// The one tool behind every connection in the burst, or `nil` when the subject's own program, a tool not known,
     /// or more than one tool made them.
-    var singleTool: ObservedString? {
+    static func singleTool(of burst: Burst) -> ObservedString? {
         let tools = burst.tools
         guard tools.named.count == 1, tools.namedLeftOut == 0, tools.subjectItself == 0, tools.notKnown == 0 else {
             return nil
         }
         return tools.named.first
-    }
-
-    /// The one tool, when its name may stand in brackets or beside "through" as it is (`fitsSlot(_:)`).
-    var slotTool: ObservedString? {
-        singleTool.flatMap { Self.fitsSlot($0) ? $0 : nil }
     }
 
     /// The tool the helper form names ("A tool Claude Code ran (npx) …"): the one tool, when the subject is an agent
@@ -60,7 +64,7 @@ struct ConnectionWording {
     /// could close the slot and let the rest of the name read as the sentence's own words (the lead's rulings R4 and N4
     /// on M2-10; `SentenceName+Marks.swift` states the class).
     static func fitsSlot(_ tool: ObservedString) -> Bool {
-        !SentenceName.holdsBracket(tool.untrusted)
+        !SentenceName.holdsBracket(name: tool)
     }
 
     /// The actor's words. At 16× (`through`) the one tool follows an actor that acts ("Claude Code, through curl,",
