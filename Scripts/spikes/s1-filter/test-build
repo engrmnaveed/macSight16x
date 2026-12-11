@@ -26,9 +26,11 @@ Exit status: 0 when every case passes, 1 when any fails.
 Uses only the Python 3 standard library.
 """
 
+import contextlib
 import glob
 import importlib.machinery
 import importlib.util
+import io
 import os
 import plistlib
 import shutil
@@ -353,6 +355,12 @@ def test_redaction():
         ("a distribution certificate", "Apple Distribution: {} ({})".format(PERSON, OTHER_TEAM), [PERSON, OTHER_TEAM]),
         ("a development certificate of the older name", "Mac Developer: {} ({})".format(PERSON, OTHER_TEAM),
          [PERSON, OTHER_TEAM]),
+        ("a development certificate of the Mac's other name", "Mac Development: {} ({})".format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
+        ("a certificate for a phone's developer", "iPhone Developer: {} ({})".format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
+        ("a certificate for a phone's distribution", "iPhone Distribution: {} ({})".format(PERSON, OTHER_TEAM),
+         [PERSON, OTHER_TEAM]),
         ("a team's display name in an error", 'Team "{}" does not have permission'.format(TEAM_NAME), [TEAM_NAME]),
         ("a team's display name after a label", "(in target S1Host; team: {})".format(TEAM_NAME), [TEAM_NAME]),
         ("an automatic profile's name",
@@ -378,6 +386,44 @@ def test_redaction():
     # Text that is not secret is left alone.
     plain = "** BUILD SUCCEEDED ** Test run with 48 tests in 12 suites passed after 1.5 seconds."
     expect("redaction: ordinary text is left as it is", module.Redactor(secrets).apply(plain) == plain)
+
+
+def test_unexpected_errors():
+    """An error of the script's own prints one fixed line, never a traceback or the error's text: they name the
+    script's path, which holds a home folder, and may hold what a tool said. The traceback goes to the log."""
+    for error in (ZeroDivisionError(), KeyError(PERSON), ValueError("/Users/{}/x".format(HOME_USER))):
+        module = load_build()
+
+        def failing(mode, root, error=error):
+            raise error
+
+        module.build = failing
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = module.main(["--compile-only"])
+        text = out.getvalue() + err.getvalue()
+        expect("an error of the script's own ({}) prints one fixed line".format(type(error).__name__),
+               status == 1 and text.startswith("FAILED: ") and text.count("\n") == 1 and "Traceback" not in text
+               and PERSON not in text and HOME_USER not in text, text)
+    with tempfile.TemporaryDirectory() as folder:
+        sandbox = Sandbox(folder)
+        module = load_build()
+
+        def failing_steps(*arguments):
+            raise ValueError(PERSON)
+
+        module.build_steps = failing_steps
+        out = io.StringIO()
+        message = ""
+        try:
+            with contextlib.redirect_stdout(out):
+                module.build("compile-only", folder)
+        except module.Failed as failure:
+            message = str(failure)
+        logs, modes = sandbox.build_logs()
+        expect("an error inside the build goes to the log with its traceback, and the terminal gets one sentence",
+               message == "the script stopped on an error of its own" and "ValueError" in logs and PERSON not in out.getvalue()
+               and ".build/s1/logs/build-compile-only-" in out.getvalue(), message + " | " + out.getvalue())
 
 
 def main():
@@ -466,6 +512,7 @@ def main():
          STUB_NOISE="1", log_has=[CANARY], log_lacks=SENSITIVE, lacks=[CANARY], private_log=True)
 
     test_redaction()
+    test_unexpected_errors()
 
     # The proof of the guard, on its own: what Scripts/check runs.
     case("the guard proof passes when the code stops without the condition and compiles with it", [], 0,
