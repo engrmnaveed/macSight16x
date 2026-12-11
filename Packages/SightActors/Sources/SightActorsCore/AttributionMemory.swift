@@ -9,7 +9,8 @@ import SightCore
 /// it is handed to `launchd`. The memory is bounded. When it is full, the process used least recently is
 /// dropped and counted in `evictions`. Its storage is set aside when it is made and does not grow, unless its
 /// owner asks it to set storage aside as it fills (`Reservation`). Its owner forgets a process once nothing will
-/// ask about it again, and empties the memory when the registry changes.
+/// ask about it again, tells it when a session ends (`markEnded(_:)`), and tells it when the registry changes
+/// (`noteRegistryChange()`), which forgets nothing.
 ///
 /// It also keeps one chain of enclosing sessions for each session, for as long as any remembered process is
 /// in that session, or its root process is remembered and was in it. So one session always has one chain:
@@ -50,12 +51,16 @@ public struct AttributionMemory: Sendable {
     /// Whether it was ever emptied with `removeAll()`.
     public private(set) var wasEmptied = false
 
-    /// Whether a session it once held may be gone: it has dropped a process, been emptied, or let go of a chain
-    /// it kept for a root. A session that rested only on the memory, for a process handed to `launchd` or one
-    /// that replaced its program, is then lost without a trace, so nothing it misses can be taken to mean "no
-    /// session".
+    /// How many times its owner said the registry changed (`noteRegistryChange()`).
+    public private(set) var registryChanges = 0
+
+    /// Whether a session it once held, or should have held, may be gone: it has dropped a process, been emptied, or
+    /// let go of a chain it kept for a root, or the registry changed. A session that rested only on the memory, for a
+    /// process handed to `launchd` or one that replaced its program, is then lost without a trace; and a registry file
+    /// used before may have missed a session the new one would have seen. So nothing it misses can be taken to mean
+    /// "no session".
     public var mayHaveLostSessions: Bool {
-        evictions > 0 || wasEmptied || rootChainsLetGo > 0
+        evictions > 0 || wasEmptied || rootChainsLetGo > 0 || registryChanges > 0
     }
 
     // The storage below is internal only so that the memory's extensions in other files reach it.
@@ -179,6 +184,20 @@ public struct AttributionMemory: Sendable {
             relink(from: last, to: slot)
         }
         slots.removeLast()
+    }
+
+    /// Notes that its owner's recognizer now reads another registry file. It forgets nothing: a process remembered in a
+    /// session keeps it, and a session marked ended stays marked. Every chain it holds says it may be incomplete. From
+    /// now on it may have lost sessions, since the file used before may have missed a session the new one would have
+    /// seen above any process: every chain built afresh, and every join of a process it remembers nothing for, says it
+    /// may be incomplete too.
+    public mutating func noteRegistryChange() {
+        registryChanges += 1
+        var index = chainOf.startIndex
+        while index != chainOf.endIndex {
+            chainOf.values[index].chain.isComplete = false
+            chainOf.formIndex(after: &index)
+        }
     }
 
     /// Forgets every process. The capacity and the count of evictions stay.

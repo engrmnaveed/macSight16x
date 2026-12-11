@@ -171,7 +171,9 @@ private struct Run {
         {
             return "the answers differ"
         }
-        if engine.memory.entries != reference.memory.entries || engine.memory.evictions != reference.memory.evictions {
+        if engine.memory.entries != reference.memory.entries || engine.memory.evictions != reference.memory.evictions
+            || engine.memory.chains != reference.memory.chains
+        {
             return "the memories differ"
         }
         return nil
@@ -189,9 +191,7 @@ private struct Run {
         }
         ends[root] = session.end
         // An ended session takes no new agent process, unless the memory let go of what it knew of the session.
-        if session.life.isEnded, session.counts.agentMembersRunning > 0, engine.memory.evictions == 0,
-           !engine.memory.wasEmptied
-        {
+        if session.life.isEnded, session.counts.agentMembersRunning > 0, engine.memory.evictions == 0 {
             return "an ended session has a running process of its agent"
         }
         return nil
