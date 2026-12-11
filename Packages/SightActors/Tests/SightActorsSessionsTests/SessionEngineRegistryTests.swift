@@ -119,6 +119,53 @@ struct SessionEngineRegistryTests {
         #expect(engine.eventsAfterSettle == 0)
     }
 
+    /// An agent's shell exits and that moment is settled. A gap in observation follows, longer than the table keeps an
+    /// exit: the gap settles before the table lets the shell go. A late child of the shell is reported at the next
+    /// moment. The new file comes right after the gap, before that moment, or once that moment was settled.
+    static func lateChildAfterGap(fileAfterGap: Bool) -> (engine: Engine, late: ProcessKey) {
+        var world = EngineWorld()
+        var limits = SessionEngineLimits()
+        limits.keptAfterExit = .seconds(2)
+        let root = world.start(700, .agent)
+        let shell = world.start(701, .shell, parent: root)
+        var engine = Engine.fixture(limits: limits)
+        var applied = 0
+        engine.run(world, from: &applied)
+        world.tick()
+        world.exit(shell)
+        engine.run(world, from: &applied)
+        let from = world.time
+        world.tick(5)
+        engine.apply(.gap(ObservationGap(from: from, to: world.time, reason: .sourceFailed)!))
+        let file = EngineRegistry.matcher(sequence: 2)
+        if fileAfterGap {
+            engine.replaceRecognizer(file)
+        }
+        world.tick()
+        let late = world.start(702, .curl, parent: shell)
+        engine.run(world, from: &applied)
+        if !fileAfterGap {
+            engine.replaceRecognizer(file)
+            engine.settle()
+        }
+        return (engine, late)
+    }
+
+    @Test func `a file that comes right after a gap forgets what the gap let go of, as one that comes later`() throws {
+        let afterGap = Self.lateChildAfterGap(fileAfterGap: true)
+        let later = Self.lateChildAfterGap(fileAfterGap: false)
+
+        #expect(afterGap.engine.sessions == later.engine.sessions)
+        #expect(afterGap.engine.tracked.mapValues(\.answer) == later.engine.tracked.mapValues(\.answer))
+        #expect(afterGap.engine.memory.entries == later.engine.memory.entries)
+        // The shell was let go for its time, so the late child finds no session, and may have lost one.
+        let answer = try #require(afterGap.engine.answer(for: afterGap.late))
+        #expect(answer.attribution.session == nil)
+        #expect(answer.attribution.walkEnd == .parentGone)
+        #expect(answer.mayHaveLostSession)
+        #expect(afterGap.engine.eventsAfterSettle == 0)
+    }
+
     /// The review's smallest stream: a shell and its agent child, which is the root of its own session; at the next
     /// moment a new file comes, another process starts and the shell runs the agent in its place. Where the file comes:
     /// after the moment before was settled, between the moment's two events, or at its end, before it is settled.
