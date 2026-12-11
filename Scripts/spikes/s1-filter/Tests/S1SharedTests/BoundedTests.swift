@@ -28,6 +28,19 @@ struct BoundedTests {
         #expect(Log2Histogram().quantile(0.99) == 0)
     }
 
+    @Test func `a quantile's rank is rounded up, so the 90th of three values is the third`() {
+        var histogram = Log2Histogram()
+        for value in [UInt64(1), 10, 100] {
+            histogram.record(value)
+        }
+        // The values fall in the buckets topped by 1, 15 and 127 (capped at the largest value, 100).
+        #expect(histogram.quantile(0.34) == 15)
+        #expect(histogram.quantile(0.5) == 15)
+        #expect(histogram.quantile(0.9) == 100)
+        #expect(histogram.quantile(1) == 100)
+        #expect(histogram.quantile(0) == 1)
+    }
+
     @Test func `the batch takes records up to its capacity and no more`() {
         var batch = FlowBatch(capacity: 3)
         let taken = (0 ..< 4).map { _ in batch.add(.blank) }

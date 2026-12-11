@@ -32,6 +32,31 @@ struct SandboxProbeTests {
         #expect(second.keptIntactAtStart)
     }
 
+    @Test func `a link in the place of a probe file is followed neither to write nor to read`() throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let directory = folder.appending(path: "probe")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let outsideToWrite = folder.appending(path: "outside-to-write")
+        let outsideToRead = folder.appending(path: "outside-to-read")
+        try Data("untouched".utf8).write(to: outsideToWrite)
+        // What the kept file must hold to be accepted, so that only the link can keep it from being read.
+        try Data(SandboxProbe.content).write(to: outsideToRead)
+        try FileManager.default.createSymbolicLink(
+            at: directory.appending(path: SandboxProbe.transientName), withDestinationURL: outsideToWrite
+        )
+        try FileManager.default.createSymbolicLink(
+            at: directory.appending(path: SandboxProbe.keptName), withDestinationURL: outsideToRead
+        )
+        let result = SandboxProbe.run(.temporary, directory: directory)
+        #expect(result.writeErrno == ELOOP)
+        #expect(try Data(contentsOf: outsideToWrite) == Data("untouched".utf8))
+        #expect(!result.keptFoundAtStart)
+        #expect(!result.keptIntactAtStart)
+        #expect(result.keptWriteErrno == ELOOP)
+        #expect(try Data(contentsOf: outsideToRead) == Data(SandboxProbe.content))
+    }
+
     @Test func `a location the system names no directory for is reported as unavailable`() {
         let result = SandboxProbe.run(.appGroup, directory: nil, teamPrefix: "EXAMPLETM1.")
         #expect(!result.available)
