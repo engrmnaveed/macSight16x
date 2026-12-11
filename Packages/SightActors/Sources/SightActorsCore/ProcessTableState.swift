@@ -16,6 +16,12 @@ import SightCore
 /// - at most `exitedLimit` exited records. Past that it lets go of the exit that came first, even one still named as
 ///   a parent, held by its owner, or still within `keptAfterExit`, and counts it in `exitsDroppedAtLimit`.
 ///
+/// It lets an exit go for its time only when an event of a moment later than any before begins that moment: before it
+/// takes that event, it lets go of every exit nothing names whose `keptAfterExit` is up at that moment. A parent past
+/// its time that a drop at the limit, or a record that now names another parent, leaves with nothing naming it stays
+/// until the next moment begins, or until its owner's next `hold(_:)`. So what the events of one moment find in the
+/// table, and what it holds after them, does not depend on the order they came in.
+///
 /// Each event it applies returns the keys it let go of: nothing can ask about those processes after that, so their
 /// owner forgets them (`AttributionMemory.forget`). The sampling provider and the sessions (M2-06) share this type.
 public struct ProcessTableState: ProcessTable, Sendable, Equatable {
@@ -58,6 +64,8 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
     private var recentExits: [ExitOrder] = []
     /// Exited records past `keptAfterExit` that a record names as its parent, oldest exit first.
     private var heldExits: [ExitOrder] = []
+    /// Those of `heldExits` that nothing names any more, let go when the next moment begins.
+    private var unnamedHeld: Set<ProcessKey> = []
     /// A resync under way: what it has reported so far, applied whole at its marker.
     private var resync: Resync?
 
@@ -112,6 +120,8 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
 public extension ProcessTableState {
     /// Applies the stream's next event, and returns the keys of the records it let go of, in the order it let them go.
     ///
+    /// - An event of a moment later than any before begins that moment: first the table lets go of what is past its
+    ///   time at that moment and nothing names, then it takes the event.
     /// - `appeared` and `changed` keep the record as the process stands; `exited` keeps its final record.
     /// - A gap moves the table's time to the gap's end. A gap with the reason `subscriberFellBehind` starts a resync,
     ///   and voids one under way: the table holds the resync's records until its marker, then applies them whole.
@@ -123,6 +133,7 @@ public extension ProcessTableState {
         if resync != nil {
             return applyInResync(event)
         }
+        var released = beginMoment(of: event)
         switch event {
         case let .appeared(process), let .changed(process):
             keepRunning(process)
@@ -136,9 +147,10 @@ public extension ProcessTableState {
                 resync = Resync(moment: gap.to)
             }
         case .resynchronized:
-            return []
+            return released
         }
-        return prune()
+        released += pruneAtLimit()
+        return released
     }
 
     /// Keeps the exited records of these processes, which the table's owner still needs, as if a record it keeps named
@@ -147,24 +159,22 @@ public extension ProcessTableState {
     /// The sampling provider keeps two kinds this way: the parents of the processes waiting over its open-record
     /// limit, which are not in the stream yet but whose chain must stay whole until they are; and processes reported
     /// as exited that are still read alive, whose children must still find them. Each call replaces the keys given
-    /// before. A key the table no longer holds is not brought back.
+    /// before. A key the table no longer holds is not brought back. It takes effect at once: every exit held past its
+    /// time that nothing names now is let go, one that a drop at the limit left with nothing naming it included.
     @discardableResult
     mutating func hold(_ keys: some Sequence<ProcessKey>) -> [ProcessKey] {
         let held = Set(keys)
         for added in held.subtracting(heldByOwner) {
-            namedAsParent[added, default: 0] += 1
+            name(added)
         }
-        var released: [ProcessKey] = []
         let removed = heldByOwner.subtracting(held)
         heldByOwner = held
-        for key in removed.sorted(by: { ($0.pid, $0.startMicroseconds) < ($1.pid, $1.startMicroseconds) }) {
-            if unname(parent: .known(key), of: nil), let exit = records[key]?.exit,
-               contains(ExitOrder(time: exit.time, key: key), in: heldExits)
-            {
-                letGo(key, into: &released)
-            }
+        for key in removed {
+            unname(parent: .known(key), of: nil)
         }
-        return released + prune()
+        var released: [ProcessKey] = []
+        letGoUnnamedHeld(into: &released)
+        return released + pruneAtLimit()
     }
 }
 
@@ -194,8 +204,10 @@ private extension ProcessTableState {
         case let .exited(process):
             resync?.ended[process.key] = process
         case let .gap(gap) where gap.reason.startsResync:
+            let released = beginMoment(of: event)
             advance(to: gap.to)
             resync = Resync(moment: gap.to)
+            return released
         case .resynchronized:
             return finishResync()
         case .changed, .gap:
@@ -222,7 +234,7 @@ private extension ProcessTableState {
         for process in finishing.ended.values {
             keepExited(process)
         }
-        return prune()
+        return pruneAtLimit()
     }
 
     /// Keeps a running process's record, unless the table holds its exit.
@@ -247,7 +259,7 @@ private extension ProcessTableState {
             return
         }
         replace(with: process)
-        insert(ExitOrder(time: exit.time, key: process.key), into: &recentExits)
+        recentExits.insertSorted(ExitOrder(time: exit.time, key: process.key))
     }
 
     /// Puts a record in place of the one with its key, keeping count of the parents records name.
@@ -258,12 +270,19 @@ private extension ProcessTableState {
         }
         records[key] = process
         if case let .known(parent) = process.parent, parent != key {
-            namedAsParent[parent, default: 0] += 1
+            name(parent)
         }
     }
 
+    /// Counts one more record naming `parent`, in the table or kept by its owner outside it.
+    mutating func name(_ parent: ProcessKey) {
+        namedAsParent[parent, default: 0] += 1
+        unnamedHeld.remove(parent)
+    }
+
     /// Counts one fewer record naming `parent`, and returns whether none names it now. `key` is the record's own, or
-    /// `nil` for a record outside the table.
+    /// `nil` for a record outside the table. A parent held past its time that nothing names now is noted, to be let go
+    /// when the next moment begins or at the owner's next hold.
     @discardableResult
     mutating func unname(parent: Observed<ProcessKey>, of key: ProcessKey?) -> Bool {
         guard case let .known(parent) = parent, parent != key, let named = namedAsParent[parent] else { return false }
@@ -272,6 +291,9 @@ private extension ProcessTableState {
             return false
         }
         namedAsParent[parent] = nil
+        if let exit = records[parent]?.exit, heldExits.containsSorted(ExitOrder(time: exit.time, key: parent)) {
+            unnamedHeld.insert(parent)
+        }
         return true
     }
 
@@ -281,21 +303,48 @@ private extension ProcessTableState {
         }
     }
 
-    /// Lets go of what the table no longer keeps: exits past `keptAfterExit` that nothing names as a parent, then
-    /// the oldest exits while it holds more than `exitedLimit`.
-    mutating func prune() -> [ProcessKey] {
+    /// The moment an event is at, by the table's clock; none for a marker.
+    static func moment(of event: ProcessEvent) -> Date? {
+        switch event {
+        case let .appeared(process), let .changed(process): process.lastSeen
+        case let .exited(process): process.exit?.time ?? process.lastSeen
+        case let .gap(gap): gap.to
+        case .resynchronized: nil
+        }
+    }
+
+    /// If the event begins a moment later than any before, lets go of what nothing names and is past its time at that
+    /// moment: the held exits left with nothing naming them, then the exits whose `keptAfterExit` is up. An exit past
+    /// its time that a record names is held until nothing does.
+    mutating func beginMoment(of event: ProcessEvent) -> [ProcessKey] {
+        guard let moment = Self.moment(of: event), latest.map({ moment > $0 }) ?? true else { return [] }
         var released: [ProcessKey] = []
-        if let latest {
-            let kept = keptAfterExit.timeInterval
-            while let oldest = recentExits.first, oldest.time.addingTimeInterval(kept) <= latest {
-                recentExits.removeFirst()
-                if namedAsParent[oldest.key] == nil {
-                    letGo(oldest.key, into: &released)
-                } else {
-                    insert(oldest, into: &heldExits)
-                }
+        letGoUnnamedHeld(into: &released)
+        let kept = keptAfterExit.timeInterval
+        while let oldest = recentExits.first, oldest.time.addingTimeInterval(kept) <= moment {
+            recentExits.removeFirst()
+            if namedAsParent[oldest.key] == nil {
+                letGo(oldest.key, into: &released)
+            } else {
+                heldExits.insertSorted(oldest)
             }
         }
+        return released
+    }
+
+    /// Lets go of every exit held past its time that nothing names now, and of each parent it leaves the same way.
+    mutating func letGoUnnamedHeld(into released: inout [ProcessKey]) {
+        guard !unnamedHeld.isEmpty else { return }
+        let unnamed = unnamedHeld.sorted { ($0.pid, $0.startMicroseconds) < ($1.pid, $1.startMicroseconds) }
+        for key in unnamed where unnamedHeld.contains(key) {
+            letGo(key, into: &released)
+        }
+    }
+
+    /// Lets go of the oldest exits while the table holds more than `exitedLimit`, and counts them. A parent held past
+    /// its time that a drop leaves with nothing naming it stays until the next moment begins.
+    mutating func pruneAtLimit() -> [ProcessKey] {
+        var released: [ProcessKey] = []
         while exitedCount > exitedLimit {
             let first: ExitOrder? = switch (heldExits.first, recentExits.first) {
             case let (held?, recent?): min(held, recent)
@@ -303,61 +352,29 @@ private extension ProcessTableState {
             }
             guard let first else { break }
             exitsDroppedAtLimit += 1
-            letGo(first.key, into: &released)
+            letGo(first.key, into: &released, parentsNow: false)
         }
         return released
     }
 
-    /// Lets go of an exited record, and then of each parent above it that nothing names any more and that is past
-    /// `keptAfterExit`.
-    mutating func letGo(_ key: ProcessKey, into released: inout [ProcessKey]) {
+    /// Lets go of an exited record. A parent held past its time that it leaves with nothing naming it is let go next,
+    /// and so on up, unless `parentsNow` is false: then it is left for the next moment.
+    mutating func letGo(_ key: ProcessKey, into released: inout [ProcessKey], parentsNow: Bool = true) {
         var next: ProcessKey? = key
         while let current = next, let record = records.removeValue(forKey: current) {
             next = nil
             released.append(current)
+            unnamedHeld.remove(current)
             if let exit = record.exit {
                 let order = ExitOrder(time: exit.time, key: current)
-                remove(order, from: &recentExits)
-                remove(order, from: &heldExits)
+                recentExits.removeSorted(order)
+                heldExits.removeSorted(order)
             }
-            if unname(parent: record.parent, of: current), case let .known(parent) = record.parent,
-               let parentRecord = records[parent], let parentExit = parentRecord.exit,
-               contains(ExitOrder(time: parentExit.time, key: parent), in: heldExits)
-            {
+            let leftUnnamed = unname(parent: record.parent, of: current)
+            if parentsNow, leftUnnamed, case let .known(parent) = record.parent, unnamedHeld.contains(parent) {
                 next = parent
             }
         }
-    }
-
-    func insert(_ order: ExitOrder, into list: inout [ExitOrder]) {
-        list.insert(order, at: position(of: order, in: list))
-    }
-
-    func remove(_ order: ExitOrder, from list: inout [ExitOrder]) {
-        let index = position(of: order, in: list)
-        if index < list.count, list[index].key == order.key {
-            list.remove(at: index)
-        }
-    }
-
-    func contains(_ order: ExitOrder, in list: [ExitOrder]) -> Bool {
-        let index = position(of: order, in: list)
-        return index < list.count && list[index].key == order.key
-    }
-
-    /// The first place in a sorted list whose entry is not before `order`.
-    func position(of order: ExitOrder, in list: [ExitOrder]) -> Int {
-        var low = 0
-        var high = list.count
-        while low < high {
-            let middle = (low + high) / 2
-            if list[middle] < order {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
-        return low
     }
 }
 

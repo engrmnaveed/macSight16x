@@ -104,13 +104,14 @@ struct SessionStreamHistory {
                 program = parentProgram
                 cases.insert("child runs its parent's program")
             }
-        } else if roll < 80, let gone = exited.last, let time = exitedAt[gone],
-                  world.now - time < Double(limits.keptAfterExit.components.seconds) - 0.5
-        {
-            // A parent that exited before the child was reported, as at one look: still in every table. One the
-            // table may have let go of would make the order of one moment's events matter to the table itself.
+        } else if roll < 80, let gone = exited.last, let time = exitedAt[gone] {
+            // A parent that exited before the child was reported, as at one look, or longer ago, as when a provider
+            // held the child back: the table may have let it go, and the order of one moment's events does not matter.
             parent = gone
             cases.insert("names an exited parent")
+            if world.now - time >= Double(limits.keptAfterExit.components.seconds) {
+                cases.insert("names a parent past its time")
+            }
         }
         let folder = Self.folders[random.below(Self.folders.count)]
         let key = world.start(pid, program, parent: parent, cwd: folder, unknownParent: roll >= 95)
