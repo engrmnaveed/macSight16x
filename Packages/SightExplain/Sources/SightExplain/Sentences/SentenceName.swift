@@ -85,8 +85,8 @@ public struct SentenceName: Sendable {
     }
 
     /// Whether the name may stand as a scope's owner ("You added it to Claude Code's scope."): something is left to
-    /// show, it reads as no other, and it holds no bracket, quotation mark or sentence punctuation (the lead's ruling
-    /// N5 on M2-10). Otherwise the sentence says "its scope".
+    /// show, it reads as no other, and it holds no bracket, quotation mark or punctuation (the lead's rulings N5 and G4
+    /// on M2-10). Otherwise the sentence says "its scope".
     var standsAsOwner: Bool {
         shown != nil && !readsAsAnother && !marks.bracket && !marks.quotationMark && !marks.sentencePunctuation
     }
@@ -110,7 +110,8 @@ public struct SentenceName: Sendable {
 
 public extension SentenceName {
     /// A process, app or project name as it was observed, marked if it reads as one of `reserved`, and quoted where it
-    /// stands outside brackets if it holds sentence punctuation.
+    /// stands outside brackets: in both readings if it shows punctuation, in the plain one also if it is of more than
+    /// one word.
     init(observed text: ObservedString, reserved: ReservedNames) {
         guard let readable = Self.readable(text) else {
             self.init(shown: nil, readsAsAnother: false, isObserved: true)
@@ -161,8 +162,8 @@ extension SentenceName {
         )
     }
 
-    /// Step 7: what a readable name holds of brackets, quotation marks and sentence punctuation, the last read in the
-    /// text the cut kept.
+    /// Step 7: what a readable name holds of brackets, quotation marks and punctuation, the last read in the text the
+    /// cut kept.
     static func marks(of readable: Readable, _ kept: Kept) -> Marks {
         Marks(
             bracket: holdsBracket(readable.text),
