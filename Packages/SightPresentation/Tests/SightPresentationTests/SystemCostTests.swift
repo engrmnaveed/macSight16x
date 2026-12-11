@@ -8,10 +8,11 @@ import SightVitals
 import Testing
 
 /// Measures the System section's feed against NFR-1, as the app runs it: the live wiring's sampler with its seven
-/// sources, the meter's feed with a counting display, and System's feed shown, which watches its six sources and the
-/// process list. One run with the window closed (the meter alone, and no per-process sampler), then System shown at
-/// 1 h, then at 30 d with a store fixture read once a minute, each with the per-process sampler the window runs. It
-/// reads this Mac's vitals and records only costs, counts and times. It runs only when asked for, in a release build:
+/// sources, the meter's feed with a counting display, and System's feed shown, which watches the page's sources (the
+/// overview's six, the CPU detail's CPU) and the process list. One run with the window closed (the meter alone, and no
+/// per-process sampler), then the overview shown at 1 h and at 30 d, then the CPU detail shown at each range, the
+/// longer ranges with a store fixture read once a minute, each with the per-process sampler the window runs. It reads
+/// this Mac's vitals and records only costs, counts and times. It runs only when asked for, in a release build:
 ///
 ///     SIGHT_MEASURE=system swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPresentation --filter SystemCostTests
@@ -27,16 +28,23 @@ import Testing
 struct SystemCostTests {
     @Test func `the System section shown with the live sampler stays within NFR-1`() async throws {
         let seconds = SystemCostRun.seconds
-        let closed = try await SystemCostRun.measure(seconds: seconds, range: nil)
-        let hour = try await SystemCostRun.measure(seconds: seconds, range: .hour)
-        let month = try await SystemCostRun.measure(seconds: seconds, range: .month)
+        let closed = try await SystemCostRun.measure(seconds: seconds, page: nil, range: .hour)
+        let hour = try await SystemCostRun.measure(seconds: seconds, page: .overview, range: .hour)
+        let month = try await SystemCostRun.measure(seconds: seconds, page: .overview, range: .month)
+        var details: [(range: SystemRange, result: SystemCostRun.Result)] = []
+        for range in SystemRange.allCases {
+            try await details.append((range, SystemCostRun.measure(seconds: seconds, page: .cpu, range: range)))
+        }
         print("System cost: seven live sources, the meter's watched; \(seconds) s per run")
-        print("| Run | Share of one core | Interrupt wakeups per second | Overviews built per minute |"
-            + " Overviews published per minute | Charts worked out per minute | Store reads per minute |")
+        print("| Run | Share of one core | Interrupt wakeups per second | Models built per minute |"
+            + " Models published per minute | Charts worked out per minute | Store reads per minute |")
         print("|---|---|---|---|---|---|---|")
         print(closed.row("Window closed (the meter alone)"))
-        print(hour.row("System shown, 1 h"))
-        print(month.row("System shown, 30 d, a store read once a minute"))
+        print(hour.row("Overview shown, 1 h"))
+        print(month.row("Overview shown, 30 d, a store read once a minute"))
+        for (range, result) in details {
+            print(result.row("CPU detail shown, \(range.shown)"))
+        }
         #expect(hour.coreShare > 0)
     }
 
@@ -65,12 +73,39 @@ struct SystemCostTests {
             await month.feed.settle()
             workings.append(began.duration(to: clock.now) / .seconds(1))
         }
+        let cpu = await SystemWorld.make()
+        await cpu.record(from: -3599)
+        await cpu.show(.cpu)
+        var detailWakeups: [Double] = []
+        for second in 1 ... rounds {
+            let began = clock.now
+            await cpu.wakeup(at: TimeInterval(second))
+            detailWakeups.append(began.duration(to: clock.now) / .seconds(1))
+        }
+        let cpuMonth = await SystemWorld.make(history: .open(store), range: .month)
+        await cpuMonth.record(from: -3599)
+        await cpuMonth.show(.cpu)
+        var detailWorkings: [Double] = []
+        for second in 1 ... 20 {
+            cpuMonth.feed.setRange(second.isMultiple(of: 2) ? .month : .week)
+            let began = clock.now
+            await cpuMonth.feed.settle()
+            detailWorkings.append(began.duration(to: clock.now) / .seconds(1))
+        }
         print("System feed, release build, scripted provider (recording and the test's own calls included)")
         print(SystemCostRun.timing(
             "A wakeup at 1 h: what is new read, seven lines drawn on, the overview built",
             wakeups
         ))
         print(SystemCostRun.timing("The charts worked out at 7 d or 30 d: the hour and the store read", workings))
+        print(SystemCostRun.timing(
+            "A wakeup of the CPU detail at 1 h: what is new read, three lines drawn on, twelve cores, the detail built",
+            detailWakeups
+        ))
+        print(SystemCostRun.timing(
+            "The CPU detail's charts worked out at 7 d or 30 d: its hour and the store read",
+            detailWorkings
+        ))
         #expect(!wakeups.isEmpty)
     }
 }
@@ -116,6 +151,22 @@ enum SystemCostRun {
         }
     }
 
+    /// What a feed has counted so far: models of either page built and published, workings-out and store reads.
+    struct Counts {
+        let built: Int
+        let published: Int
+        let charts: Int
+        let storeReads: Int
+
+        @MainActor
+        init(_ feed: SystemFeed?) {
+            built = (feed?.overviewsBuilt ?? 0) + (feed?.detailsBuilt ?? 0)
+            published = (feed?.overviewsPublished ?? 0) + (feed?.detailsPublished ?? 0)
+            charts = feed?.chartsWorkedOut ?? 0
+            storeReads = feed?.storeReads ?? 0
+        }
+    }
+
     /// The mean, the 99th percentile and the longest of a list of times, in milliseconds.
     static func timing(_ label: String, _ times: [Double]) -> String {
         let sorted = times.sorted()
@@ -148,10 +199,10 @@ enum SystemCostRun {
         )
     }
 
-    /// Runs the live wiring, the meter and, unless `range` is `nil`, the main window with System's feed shown at that
-    /// range, for `seconds` after ten seconds to settle, and measures this process.
+    /// Runs the live wiring, the meter and, unless `page` is `nil`, the main window with System's feed showing that
+    /// page at a range, for `seconds` after ten seconds to settle, and measures this process.
     @MainActor
-    static func measure(seconds: Int, range: SystemRange?) async throws -> Result {
+    static func measure(seconds: Int, page: SystemRoute?, range: SystemRange) async throws -> Result {
         let wiring = liveWiring()
         let presenter = MeterPresenter(display: CountingDisplay(), isDemo: false, increasedContrast: false)
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
@@ -159,8 +210,8 @@ enum SystemCostRun {
         wiring.start()
         meter.start()
         // The window open: its feed runs the per-process sampler until it closes.
-        let feed = range.map { wiring.makeSystemFeed(board: board, range: $0) }
-        feed?.setPage(.overview)
+        let feed = page.map { _ in wiring.makeSystemFeed(board: board, range: range) }
+        feed?.setPage(page)
         // The view asks once a minute while shown; this stands in for it.
         let refresh = Task { @MainActor in
             while !Task.isCancelled {
@@ -169,20 +220,20 @@ enum SystemCostRun {
             }
         }
         try await Task.sleep(for: .seconds(10))
-        let counts = feed.map { ($0.overviewsBuilt, $0.overviewsPublished, $0.chartsWorkedOut, $0.storeReads) }
-            ?? (0, 0, 0, 0)
+        let counts = Counts(feed)
         let before = try MeterCostRun.Usage.now()
         let start = ContinuousClock.now
         try await Task.sleep(for: .seconds(seconds))
         let after = try MeterCostRun.Usage.now()
+        let counted = Counts(feed)
         let result = Result(
             cpuSeconds: after.cpuSeconds - before.cpuSeconds,
             wallSeconds: start.duration(to: .now) / .seconds(1),
             interruptWakeups: after.interruptWakeups - before.interruptWakeups,
-            built: (feed?.overviewsBuilt ?? 0) - counts.0,
-            published: (feed?.overviewsPublished ?? 0) - counts.1,
-            charts: (feed?.chartsWorkedOut ?? 0) - counts.2,
-            storeReads: (feed?.storeReads ?? 0) - counts.3
+            built: counted.built - counts.built,
+            published: counted.published - counts.published,
+            charts: counted.charts - counts.charts,
+            storeReads: counted.storeReads - counts.storeReads
         )
         refresh.cancel()
         feed?.close()
