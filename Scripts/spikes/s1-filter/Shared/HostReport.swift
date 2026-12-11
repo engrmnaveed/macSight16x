@@ -35,6 +35,8 @@ enum HostEventKind: String, ReportEnum {
     /// `code` is 1 when the system gave the host the app group's container, `detail` 1 when its path holds the team's
     /// prefix (question 21, AG-3).
     case appGroupContainer
+    /// The button for the app group's container was pressed in a build with no team, which names no group to ask for.
+    case appGroupNotAsked
     case activationRequested
     case activationNeedsApproval
     /// `code` is the bundle version of the extension in place, `detail` the one replacing it (`BuildStamp.number`).

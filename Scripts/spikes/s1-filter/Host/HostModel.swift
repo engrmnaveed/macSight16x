@@ -33,9 +33,6 @@ final class HostModel {
         if facts.connection == nil {
             record(.peerCheckUnavailable)
         }
-        if let group = facts.groupContainer {
-            record(.appGroupContainer, code: group.available ? 1 : 0, detail: group.hasTeamPrefix ? 1 : 0)
-        }
         observer = NotificationCenter.default.addObserver(
             forName: .NEFilterConfigurationDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -60,6 +57,19 @@ final class HostModel {
     private func record(_ kind: HostEventKind, error: Error?) {
         let (domain, code) = ErrorCodes.of(error)
         record(kind, domain: domain, code: code)
+    }
+
+    // MARK: The app group
+
+    /// Asks the system for the app group's container. A button does this, never launch: the system makes the
+    /// container if it is not there, and may ask the person (question 21, AG-3).
+    func checkGroupContainer() {
+        guard let request = facts.groupRequest else {
+            record(.appGroupNotAsked)
+            return
+        }
+        let answer = GroupContainerCheck.ask(request)
+        record(.appGroupContainer, code: answer.available ? 1 : 0, detail: answer.hasTeamPrefix ? 1 : 0)
     }
 
     // MARK: The system extension
