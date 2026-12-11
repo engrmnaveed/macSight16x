@@ -35,11 +35,13 @@ public enum MemberStanding: String, Sendable, Hashable, Codable, CaseIterable {
     case inTheSession
     /// Running after its session ended. It runs something else than the agent. Never shown as the agent acting.
     case stillRunningAfterTheEnd
-    /// Running after its session ended, and running the agent, or the session's root whatever it runs: a process that
-    /// would have held the session open. The engine puts no such process in an ended session, so this is seen only when
-    /// its memory could not tell that the session had ended (it had let go of what it knew of it), or when the life
-    /// given is older than the entry. Never shown as the session going on, nor as merely still running.
-    case runsTheAgentAfterTheEnd
+    /// Running after its session ended, as a process that would have held the session open: either a member that runs
+    /// the session's agent, or the session's root, whatever program the root runs now, the agent or another. The engine
+    /// puts no member that runs the agent in an ended session, and a root that runs keeps its session going, so this is
+    /// seen only when the engine's memory could not tell that the session had ended (it had let go of what it knew of
+    /// it), when the life given is older than the entry, or for a root the table brings back after an exit it only
+    /// inferred. Never shown as the session going on, nor as merely still running, nor as the agent acting.
+    case runsAfterTheEnd
     /// Gone.
     case exited
 }

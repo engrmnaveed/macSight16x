@@ -71,7 +71,7 @@ struct SessionEndRuleMisuseTests {
         for role in SessionMember.Role.allCases {
             let entry = SessionFixture.member(100, role, running: true)
 
-            #expect(SessionEndRule.standing(of: entry, in: Self.root, life: ended) == .runsTheAgentAfterTheEnd)
+            #expect(SessionEndRule.standing(of: entry, in: Self.root, life: ended) == .runsAfterTheEnd)
         }
     }
 
@@ -82,8 +82,8 @@ struct SessionEndRuleMisuseTests {
         (false, .ended(stillRunning: 2), .exited),
         (true, .running(heldOpenBy: .root), .inTheSession),
         (true, .running(heldOpenBy: .otherProcessesOfTheAgent), .inTheSession),
-        (true, .ended(stillRunning: 0), .runsTheAgentAfterTheEnd),
-        (true, .ended(stillRunning: 2), .runsTheAgentAfterTheEnd),
+        (true, .ended(stillRunning: 0), .runsAfterTheEnd),
+        (true, .ended(stillRunning: 2), .runsAfterTheEnd),
     ])
     func `the root's own standing follows the life, and a running root is never shown as exited`(
         running: Bool,
@@ -104,11 +104,11 @@ struct SessionEndRuleMisuseTests {
         // the engine allows only when its memory could not tell that the session had ended.
         #expect(
             SessionEndRule
-                .standing(of: member, in: Self.root, life: .ended(stillRunning: 0)) == .runsTheAgentAfterTheEnd
+                .standing(of: member, in: Self.root, life: .ended(stillRunning: 0)) == .runsAfterTheEnd
         )
         #expect(
             SessionEndRule
-                .standing(of: member, in: Self.root, life: .ended(stillRunning: 3)) == .runsTheAgentAfterTheEnd
+                .standing(of: member, in: Self.root, life: .ended(stillRunning: 3)) == .runsAfterTheEnd
         )
         #expect(
             SessionEndRule.standing(of: member, in: Self.root, life: .running(heldOpenBy: .otherProcessesOfTheAgent))
