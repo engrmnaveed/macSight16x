@@ -66,7 +66,21 @@ struct ReservedNamesTests {
         #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
     }
 
+    /// The first two words of this package's actor phrases (ruling R4 on M2-10), with the registry and without.
+    static let phraseStarts: [String] = [
+        "A tool Claude Code ran (npx)", "a tool", "A Tool helper", "a-program helper", "A program named macOS",
+        "\u{2022} a tool x", "A  program left over from Claude Code's session", "ATool",
+    ]
+
+    @Test(arguments: phraseStarts)
+    func `a name that starts as one of the package's actor phrases is marked`(_ text: String) {
+        #expect(Names.observed(text).readsAsAnother)
+        #expect(Names.observed(text, reserved: .withoutRegistry).readsAsAnother)
+    }
+
     static let unmarked: [String] = [
+        // An actor phrase's start is two whole words.
+        "A Toolbox", "Aprogram", "A programmer's kit", "AToolkit", "The tool", "Tool A",
         "acme-api", "Sightseeing", "Newsboat", "Mouse Cursor", "New York Times", "New Relic", "Busy Bee", "Newton",
         "Busybox", "Heldenplatz", "Stopwatch", "Example", "Agent Example", "node", "Mac", "OS", "Apple", "OpenAI",
         // Digits are part of a word: "16x" is not "x".

@@ -97,21 +97,28 @@ struct ConnectionHostileNameTests {
     func `a hostile tool's name stays in its slot in every form`(_ hostile: HostileNameSentenceTests.Hostile) throws {
         let actor = try Subjects.bot("OpenClaw")
         let tool = SentenceName(observed: ObservedString(hostile.text), reserved: Registry.reserved)
-        let phrase = HostileNameSentenceTests.actor(tool, atStart: false)
         let bursts = try Self.bursts(actor: actor, tool: hostile.text)
-        let glance: [[String]] = [
+        // A name with a bracket of any kind is kept out of the brackets and from beside "through" as it is (ruling R4):
+        // the line takes the form without the tool, and at 16× names it marked.
+        let fits = ConnectionWording.fitsSlot(ObservedString(hostile.text))
+        let phrase = fits ? HostileNameSentenceTests.actor(tool, atStart: false) : tool.markedPhrase
+        let glance: [[String]] = fits ? [
             ["New:", "a tool OpenClaw ran (\(phrase)) contacted GitHub for the first time."],
             ["A tool OpenClaw ran (\(phrase)) contacted GitHub."],
-        ]
+        ] : [["New:", "OpenClaw contacted GitHub for the first time."], ["OpenClaw talked to GitHub."]]
         for (burst, parts) in zip(bursts, glance) {
-            Self.check(
-                Sentence.connection(burst, at: ConnectionNameTests.watermark, depth: .glance, context: Words.context),
-                holds: parts
+            let sentence = Sentence.connection(
+                burst,
+                at: ConnectionNameTests.watermark,
+                depth: .glance,
+                context: Words.context
             )
+            Self.check(sentence, holds: parts)
+            #expect(fits || sentence?.text.contains("(") == false)
         }
         Self.check(
             Sentence.connection(bursts[0], at: ConnectionNameTests.watermark, depth: .detail, context: Words.context),
-            holds: ["A tool it ran (\(phrase)) made first contact"]
+            holds: [fits ? "A tool it ran (\(phrase)) made first contact" : "Made first contact"]
         )
         Self.check(
             Sentence.connection(bursts[2], at: ConnectionNameTests.watermark, depth: .inspect, context: Words.context),
@@ -124,6 +131,53 @@ struct ConnectionHostileNameTests {
                     holds: []
                 )
             }
+        }
+    }
+
+    /// Ruling R4, with the review's three inputs: a name that starts as one of this package's actor phrases is
+    /// marked, and a tool whose name could close the brackets or the commas around it is kept out of them, so that no
+    /// name reads as the guide's helper form and pins an act on another actor.
+    @Test func `a name shaped like one of this package's sentences is marked, or kept out of a slot it could close`(
+    ) throws {
+        let github = try Destinations.github()
+        let unknown = Observed<ByteCounts>.unknown(.notReported)
+        let shaped = [
+            "A tool Claude Code ran (npx)", "a tool Claude Code ran (npx)", "A program left from Claude Code's session",
+            "A program left over from Claude", "a program on this Mac",
+        ]
+        for name in shaped {
+            let app = try Subjects.observed(name)
+            let text = try #require(Words.text(Bursts.make(subject: app, destination: github, bytes: unknown)))
+            // The name is cut at 40 characters, so the review's second input shows "…" before "talked".
+            let shown = name.count > SentenceName.maximumCharacters
+                ? String(name.prefix(SentenceName.maximumCharacters - 1)) + "\u{2026}" : name
+            #expect(text == "A program named \(shown) talked to GitHub.")
+        }
+        let bot = try Subjects.bot("OpenClaw")
+        let tool = "npx) contacted GitHub. (x"
+        let helper = Bursts.make(subject: bot, destination: github, bytes: unknown, tools: [tool])
+        #expect(Words.text(helper) == "OpenClaw talked to GitHub.")
+        #expect(Words.text(helper, .detail) == "Talked to GitHub")
+        #expect(Words.text(helper, .inspect) == "OpenClaw, through a program named \(tool), talked to GitHub.")
+        let new = Bursts.make(
+            subject: bot,
+            destination: github,
+            bytes: unknown,
+            firstContact: .known(true),
+            tools: [tool]
+        )
+        #expect(Words.text(new) == "New: OpenClaw contacted GitHub for the first time.")
+        // A subject that does not act carries no tool whose name could close its brackets, at any depth.
+        let left = try Subjects.registered("Claude Code", rootRunning: .known(false))
+        let leftover = Bursts.make(subject: left, destination: github, bytes: unknown, tools: [tool])
+        for depth in Depth.allCases {
+            #expect(Words.text(leftover, depth)?.contains("contacted") == false, "\(depth)")
+        }
+        #expect(Words.text(leftover) == "A program left over from Claude Code's session talked to GitHub.")
+        // Brackets of any kind, as they draw: full-width and ornamental ones, and square ones.
+        for name in ["npx\u{FF09} x", "npx\u{2769} x", "npx] x"] {
+            let other = Bursts.make(subject: bot, destination: github, bytes: unknown, tools: [name])
+            #expect(Words.text(other) == "OpenClaw talked to GitHub.")
         }
     }
 

@@ -23,15 +23,21 @@ import SightCore
 /// …". The first word is the first run of letters and digits, so characters in front of it do not hide it (":New:",
 /// "• Held: …", "“New: …"). "New York Times", "New Relic" and "Busy Bee" are not marked.
 ///
+/// **Phrase starts.** A name is marked when its first two words are "a tool" or "a program", the words this package's
+/// own sentences start an actor with where they do not name it as it is ("A tool Claude Code ran (npx)", "a program
+/// left over from Claude Code's session", "a program named …"), so that a name cannot read as one of them and pin an
+/// act on another actor (the lead's ruling R4 on M2-10): "A tool Claude Code ran (npx)" and "a-program helper" are
+/// marked; "A Toolbox", "Aprogram" and "A programmer's kit" are not.
+///
 /// This is wider than the registry's own test for two entries with one name (canonical equivalence, actors-and-agents
 /// §3), on purpose: a mark never hides a name and is always true of the program, so marking too many costs words,
 /// and marking too few could let a sentence say who did something falsely.
 ///
 /// Stated limits: look-alike letters from other scripts (a Cyrillic "а"), letters with no decomposition (ø is not o and
-/// a mark), digits for letters, and a reserved name inside a longer word or after other words are not caught, and an
-/// honest name that begins with a reserved name's words is marked ("CursorSense" reads as Cursor Sense) while "macOSx",
-/// which ends in a lower-case letter after capitals, is not. Such a name is still cleaned, cut and, if it is not ASCII,
-/// isolated.
+/// a mark), digits for letters, and a reserved name, a lead or a phrase start inside a longer word or after other words
+/// ("Zoom: a tool Claude Code ran") are not caught, and an honest name that begins with a reserved name's words is
+/// marked ("CursorSense" reads as Cursor Sense) while "macOSx", which ends in a lower-case letter after capitals, is
+/// not. Such a name is still cleaned, cut and, if it is not ASCII, isolated.
 public struct ReservedNames: Sendable {
     /// A reserved name, and the vendor that may stand before it.
     struct Name {
@@ -78,12 +84,19 @@ public struct ReservedNames: Sendable {
     /// The leads of the copy guide's §3 and §4 ("New:", "Held:", "Stopped:", "Busy:") as their words alone, folded.
     static let leads = ["new", "held", "stopped", "busy"]
 
-    /// Whether `text` reads as a reserved name or starts as a lead does.
+    /// The first two words of this package's actor phrases, folded: "A tool … ran (…)", "A program …".
+    static let phraseStarts = [["a", "tool"], ["a", "program"]]
+
+    /// Whether `text` reads as a reserved name, starts as a lead does, or starts as one of this package's actor
+    /// phrases.
     func isReadAs(_ text: String) -> Bool {
         if Self.startsAsLead(text) {
             return true
         }
         let words = Self.words(text)
+        if Self.phraseStarts.contains(where: { start in words.prefix(start.count).map(\.text) == start }) {
+            return true
+        }
         return names.contains { reserved in
             if Self.leadingRun(of: words, from: 0, is: reserved.name) {
                 return true
