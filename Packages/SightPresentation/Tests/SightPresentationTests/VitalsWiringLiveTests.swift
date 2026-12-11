@@ -183,6 +183,53 @@ struct VitalsWiringLiveTests {
         next.close()
     }
 
+    /// Quitting is final: a window's feed made once the wiring has stopped, as one opening while the app quits, does
+    /// not start the per-process sampler again.
+    @Test func `once stopped, a window's feed does not start the per-process sampler again`() async {
+        let runs = CallCount()
+        let began = Signal()
+        let wiring = Self.liveWiring(
+            factory: CallCount(),
+            store: CallCount(),
+            processes: Self.standInProcesses(runs: runs, began: began)
+        )
+        let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
+        wiring.start()
+        let open = wiring.makeSystemFeed(board: board, range: .hour)
+        await began.wait()
+        #expect(await wiring.stop(within: .seconds(30)))
+        let late = wiring.makeSystemFeed(board: board, range: .hour)
+        // Stopping waits for every task the wiring started to end, so a run started after the first stop would have
+        // been counted by the time the second returns.
+        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(runs.value == 1)
+        open.close()
+        late.close()
+    }
+
+    /// Live, "now" is the Mac's clock, the one the sampler dates its samples by as it reads them
+    /// (`ContinuousClock.date(at:)`): a "now" taken before the sampler starts is no later than its first sample, and
+    /// one taken after that sample has come is no earlier. The two are only ordered, never compared with a bound, so a
+    /// busy machine cannot break it.
+    @Test func `live, now is ordered with the sampler's own sample dates`() async throws {
+        let wiring = Self.liveWiring(factory: CallCount(), store: CallCount())
+        let updates = await wiring.provider.updates()
+        let before = wiring.now()
+        wiring.start()
+        var sampled: Date?
+        for await update in updates {
+            if case let .sampled(sample) = update {
+                sampled = sample.time
+                break
+            }
+        }
+        let after = wiring.now()
+        let time = try #require(sampled)
+        #expect(before <= time)
+        #expect(time <= after)
+        #expect(await wiring.stop(within: .seconds(30)))
+    }
+
     @Test func `live, the list of sources is the sources made, before any has answered`() async {
         let wiring = Self.liveWiring(factory: CallCount(), store: CallCount())
         #expect(await wiring.sources() == [MeterSources.cpu])
