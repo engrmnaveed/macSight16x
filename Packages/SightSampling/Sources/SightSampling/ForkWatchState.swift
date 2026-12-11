@@ -52,12 +52,13 @@ public struct ForkWatchState: Sendable, Equatable {
     private var forked: Set<ProcessKey> = []
     private var execed: Set<ProcessKey> = []
     private var exited: Set<ProcessKey> = []
-    /// The pids of children left to the pass since the last look, so a later listing neither reads nor counts them
-    /// again. At most `leftToPassMemory`.
-    private var leftToPass: Set<Int32> = []
+    /// The pids of children the watch will not read again before the next look, so a later listing neither reads nor
+    /// counts them again: those left to the pass, and those read once that gave nothing to report (gone: a child that
+    /// has exited is still listed until its parent reaps it). At most `rememberedLimit`.
+    private var remembered: Set<Int32> = []
 
-    /// The most pids of children left to the pass remembered between two looks.
-    static let leftToPassMemory = 4096
+    /// The most pids of children remembered between two looks.
+    static let rememberedLimit = 4096
 
     /// Makes an empty watch. Limits below one are one.
     public init(pollLimit: Int = Self.defaultPollLimit, watchLimit: Int = Self.defaultWatchLimit) {
@@ -103,7 +104,7 @@ extension ForkWatchState {
         let (desired, over) = descendants(of: roots, running: running, lineage: lineage, personUserID: personUserID)
         counts.overWatchLimit = over
         // The look has read what was left to it.
-        leftToPass = []
+        remembered = []
         var stops: [ProcessKey] = []
         for key in Array(watched.keys) {
             if let wanted = desired[key] {
@@ -187,7 +188,7 @@ extension ForkWatchState {
         forked = []
         execed = []
         exited = []
-        leftToPass = []
+        remembered = []
         counts.overWatchLimit = 0
         return stops
     }
@@ -229,7 +230,7 @@ extension ForkWatchState {
             known.formUnion(watched.keys.map(\.pid))
             known.formUnion(polled.keys.map(\.pid))
             known.formUnion(starting.keys.map(\.pid))
-            known.formUnion(leftToPass)
+            known.formUnion(remembered)
         }
         let plan = WatchRoundPlan(
             elapsed: now,
@@ -273,10 +274,11 @@ extension ForkWatchState {
             }
         }
         counts.watchFailures += UInt64(read.notWatched.count)
-        for pid in read.leftToPass where leftToPass.count < Self.leftToPassMemory {
-            leftToPass.insert(pid)
+        for pid in read.leftToPass + read.readOnce where remembered.count < Self.rememberedLimit {
+            remembered.insert(pid)
         }
         counts.childrenLeftToPass += UInt64(read.childrenOverLimit)
+        counts.childrenGone += UInt64(max(0, read.childrenGone))
         counts.watchesLeftToPass += UInt64(max(0, read.watchesOverLimit))
         counts.rounds += 1
         if !isOn {
@@ -326,6 +328,9 @@ public struct ForkWatchCounts: Sendable, Hashable {
     /// Children found while `pollLimit` were polled: not read, left to the pass. Each is counted once between two
     /// looks.
     public var childrenLeftToPass: UInt64 = 0
+    /// Children found that had already exited when first read (a child that has exited is listed until its parent
+    /// reaps it): each read once, and not again until the next look.
+    public var childrenGone: UInt64 = 0
     /// Children found that could not be watched for want of room under their focus process: their own children are
     /// left to the pass.
     public var watchesLeftToPass: UInt64 = 0
