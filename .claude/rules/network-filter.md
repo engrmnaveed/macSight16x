@@ -21,4 +21,4 @@ Read `docs/engineering/architecture.md` §5 and `docs/engineering/policy-engine.
 - Caches are bounded. The journal is bounded and counts what it drops.
 - Parsers (DNS, TLS ClientHello) are bounds-checked and have fuzz targets. No unchecked pointer arithmetic.
 - XPC: verify the peer's team ID and signing identifier before the first message. Version every payload.
-- Never build, install or load this extension on the development machine. Ask the human to run it on the test Mac.
+- Never install, activate, load or run this extension on the development machine: build only (`CLAUDE.md` hard rule 1). Ask the human to run it on the test Mac.
