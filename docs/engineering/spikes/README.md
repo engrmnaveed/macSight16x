@@ -13,6 +13,7 @@ Reports are public. They contain nothing specific to the machine or the person t
 
 | Spike | Report | Probe or prototype |
 |---|---|---|
+| S1 Content filter, watch-only | Not written yet: it follows the sessions on the test Mac | [`Scripts/spikes/s1-filter`](../../../Scripts/spikes/s1-filter) |
 | S7 Observation without entitlements | [S7-no-entitlement.md](S7-no-entitlement.md) | [`Scripts/spikes/s7-probe`](../../../Scripts/spikes/s7-probe) |
 | S5 Menu bar meter | [S5-meter.md](S5-meter.md) | [`Scripts/spikes/s5-meter`](../../../Scripts/spikes/s5-meter) |
 | S2 Sensors without root | [S2-sensors.md](S2-sensors.md) | [`Scripts/spikes/s2-probe`](../../../Scripts/spikes/s2-probe) |
