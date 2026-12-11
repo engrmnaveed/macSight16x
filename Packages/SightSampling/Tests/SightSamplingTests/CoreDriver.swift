@@ -53,6 +53,21 @@ struct CoreDriver {
         core.endLook(at: Self.elapsed(seconds) + .milliseconds(10))
         return completion
     }
+
+    /// A round of the fork watch at `seconds`, read through these seams; `nil` when none may begin then.
+    @discardableResult
+    mutating func round(
+        at seconds: Double,
+        processes: some ProcessReader,
+        sockets: some SocketReader = LimitedSockets([:]),
+        watch: some ForkWatch,
+        notices: [ForkNotice] = []
+    ) -> WatchRoundCompletion? {
+        core.noteForkNotices(ForkNotices(notices: notices, dropped: 0))
+        guard let plan = core.beginWatchRound(at: Self.elapsed(seconds)) else { return nil }
+        let read = WatchRoundReading.read(plan, processes: processes, sockets: sockets, watch: watch)
+        return core.completeWatchRound(plan, read: read, signatures: [:])
+    }
 }
 
 /// One subscriber of a core: what it took, run through the stream's audit.

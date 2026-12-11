@@ -27,10 +27,13 @@ public struct SamplingState: Sendable, Equatable {
 
     /// The process table the provider keeps from its own process stream: what the lineage resolver reads, and the
     /// parent links the order of a look follows.
-    public private(set) var table: ProcessTableState
+    public internal(set) var table: ProcessTableState
 
     /// The moment of the last look that sent its events, capped or not. `nil` before the first.
     public private(set) var lastCompletedLook: Date?
+
+    /// The moment of the last round of the fork watch that sent its events, or `nil` before the first.
+    public internal(set) var lastWatchRound: Date?
 
     /// The counts of the last completed look, or `nil` before the first.
     public private(set) var latestCounts: LookCounts?
@@ -55,6 +58,12 @@ public struct SamplingState: Sendable, Equatable {
     /// How many of them the latest look read alive.
     var readAfterExitCount = 0
     var pendingConnectionCauses: SpanCauses = []
+    /// The exited processes the last look or round asked the table to hold: a round, which cannot tell what a whole
+    /// list tells, holds them still, with what it adds.
+    var heldInTable: [ProcessKey] = []
+    /// For each of the person's processes a round read whole since the last look, the connected sockets it held then:
+    /// a round that reads the same again has nothing to compare for it.
+    var roundSockets: [ProcessKey: Set<SocketIdentity>] = [:]
 
     /// A reported connection, with the order it was reported in.
     struct OpenConnection: Sendable, Equatable {
@@ -67,6 +76,16 @@ public struct SamplingState: Sendable, Equatable {
         self.configuration = configuration
         self.table = table
         ids = ConnectionIDs(base: configuration.connectionIDBase)
+    }
+
+    /// The latest moment the stream reported at a look or a round of the fork watch, or `nil` before the first look.
+    public var latestMoment: Date? {
+        switch (lastCompletedLook, lastWatchRound) {
+        case let (look?, round?): max(look, round)
+        case let (look?, nil): look
+        case let (nil, round?): round
+        case (nil, nil): nil
+        }
     }
 
     /// The running processes the stream has reported, as they stand, in order of pid and start time.
@@ -109,7 +128,7 @@ public struct SamplingState: Sendable, Equatable {
         keeping kept: Set<ProcessKey> = [],
         keepingExits: Bool = false
     ) -> LookOutcome {
-        if let lastCompletedLook, moment <= lastCompletedLook {
+        if let latestMoment, moment <= latestMoment {
             pendingProcessCauses.formUnion(causes)
             pendingConnectionCauses.formUnion(causes)
             return .notCompleted
@@ -120,13 +139,16 @@ public struct SamplingState: Sendable, Equatable {
             return .notCompleted
         }
         let census = ProcessCensus(list)
+        // A round of the fork watch since the last look sent events stamped after it: no gap starts before them.
         let processGap = GapRules.gap(
             lastCompletedLook: lastCompletedLook,
+            notBefore: lastWatchRound,
             look: moment,
             causes: pendingProcessCauses.union(causes)
         )
         let connectionGap = GapRules.gap(
             lastCompletedLook: lastCompletedLook,
+            notBefore: lastWatchRound,
             look: moment,
             causes: pendingConnectionCauses.union(causes)
         )
@@ -155,6 +177,8 @@ public struct SamplingState: Sendable, Equatable {
             released += table.apply(event)
         }
         released += table.hold(held)
+        heldInTable = held
+        roundSockets = [:]
         let connections = compareConnections(census, sockets: found.sockets, at: moment)
         return LookOutcome(
             processEvents: processEvents,

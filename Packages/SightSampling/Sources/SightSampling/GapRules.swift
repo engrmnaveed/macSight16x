@@ -66,8 +66,18 @@ public enum GapRules {
     /// The provider's own gap, sent at the look at `look`: from its last completed look to this one, for what went
     /// wrong in between. `nil` when nothing did, when there was no completed look before (nothing came before the
     /// stream to be missed), or when the span has no length.
-    public static func gap(lastCompletedLook: Date?, look: Date, causes: SpanCauses) -> ObservationGap? {
-        guard let lastCompletedLook, look > lastCompletedLook, let reason = reason(for: causes) else { return nil }
-        return ObservationGap(from: lastCompletedLook, to: look, reason: reason)
+    ///
+    /// The gap starts no earlier than `notBefore`, the moment of the latest round of the fork watch: that round sent
+    /// events after the last look, and a gap that started before them would take the stream's time back (§16.2).
+    public static func gap(
+        lastCompletedLook: Date?,
+        notBefore latestRound: Date? = nil,
+        look: Date,
+        causes: SpanCauses
+    ) -> ObservationGap? {
+        guard let lastCompletedLook, let reason = reason(for: causes) else { return nil }
+        let from = latestRound.map { max($0, lastCompletedLook) } ?? lastCompletedLook
+        guard look > from else { return nil }
+        return ObservationGap(from: from, to: look, reason: reason)
     }
 }

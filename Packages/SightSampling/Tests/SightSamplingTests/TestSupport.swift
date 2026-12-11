@@ -170,6 +170,23 @@ struct Run {
         return outcome
     }
 
+    /// A round of the fork watch at `seconds`, through both audits.
+    @discardableResult
+    mutating func round(_ seconds: TimeInterval, _ found: RoundFindings) -> LookOutcome {
+        let outcome = state.watchRound(at: Fixture.at(seconds), found: found)
+        for event in outcome.processEvents {
+            processAudit.check(event)
+        }
+        for event in outcome.connectionEvents {
+            connectionAudit.check(event)
+        }
+        processAudit.finish()
+        connectionAudit.finish()
+        processEvents += outcome.processEvents
+        connectionEvents += outcome.connectionEvents
+        return outcome
+    }
+
     var violations: [String] {
         processAudit.violations.map { "process \($0.index): \($0.rule)" }
             + connectionAudit.violations.map { "connection \($0.index): \($0.rule)" }
