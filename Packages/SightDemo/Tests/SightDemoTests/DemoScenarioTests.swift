@@ -162,17 +162,17 @@ struct DemoScenarioTests {
         let upload = try Self.connections(of: "Claude Code", to: "GitHub", startingAt: Day.at(9, 31))
         #expect(upload.map { Day.formatter.byteSize(Int64(Self.bytes($0).sent)) } == ["2.1 MB"])
 
-        // "09:26 New: a tool Claude Code ran (npx) contacted telemetry.toolchain.example for the first time."
+        // "09:26 New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time."
         let telemetry = try Self.connections(of: "Claude Code", to: "Toolchain telemetry", startingAt: Day.at(9, 26))
         #expect(telemetry.map(Self.hostText) == ["telemetry.toolchain.example"])
         #expect(telemetry.map(Self.processName) == ["npx"])
         #expect(Self.firstContact(with: "Toolchain telemetry") == telemetry.first?.firstSeen)
 
-        // "09:14 Claude Code installed 38 packages from npm."
+        // "09:14 Claude Code downloaded 38 MB from npm."
         let packages = try Self.connections(of: "Claude Code", to: "npm", startingAt: Day.at(9, 14))
         #expect(!packages.isEmpty)
 
-        // "03:10 OpenClaw checked Gmail and sent 2 messages on Telegram."
+        // "03:10 OpenClaw talked to Gmail and Telegram."
         #expect(try Self.connections(of: "OpenClaw", to: "Gmail", startingAt: Day.at(3, 10)).count == 1)
         #expect(try Self.connections(of: "OpenClaw", to: "Telegram", startingAt: Day.at(3, 10)).count == 2)
     }

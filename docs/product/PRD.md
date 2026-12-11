@@ -151,7 +151,7 @@ Not planned: weather, clocks and calendar (present in iStat Menus, outside this 
 |---|---|---|---|
 | NET-1 | Record every TCP and UDP flow with actor, process, signing identity, endpoints, hostname when known, bytes each way, duration and verdict | P0 | M2 |
 | NET-2 | Destination knowledge base: owner, category and a one-line plain description for common services; graceful "Not recognized", in the copy guide's words, for the rest | P0 | M2 |
-| NET-3 | Activity feed in sentences, grouped so that bursts read as one line ("installed 38 packages from npm") | P0 | M2 |
+| NET-3 | Activity feed in sentences, grouped so that bursts read as one line ("downloaded 38 MB from npm") | P0 | M2 |
 | NET-4 | Views by actor, by destination and by category; "first seen" markers per actor and per Mac | P0 | M2 |
 | NET-5 | Hostname resolution from flow metadata first, then DNS answers and TLS server name, with the source shown at 16× | P0 | M2 |
 | NET-6 | Inbound connections and listening ports (feeds ACC-3) | P1 | M2 |

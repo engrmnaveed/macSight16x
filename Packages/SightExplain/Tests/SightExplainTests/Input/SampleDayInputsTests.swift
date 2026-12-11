@@ -36,7 +36,7 @@ struct SampleDayInputsTests {
         Row(time: "09:40", what: "the same connection, kept stopped") {
             try connections(startingWith: "09:40 Stopped")
         },
-        Row(time: "09:40", what: "a read of the AWS credentials") {
+        Row(time: "09:39", what: "a read of the AWS credentials") {
             try [SensitiveRead(
                 subject: Subjects.registered("Claude Code"),
                 thing: .awsCredentials,
