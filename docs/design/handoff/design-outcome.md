@@ -125,6 +125,7 @@ Light and dark pairs sit side by side inside one artboard, not as two frames.
 - **New strings** written in the copy-guide voice, to review and add: consequence captions on the hold choices; "Paused"; "Sees use" and "Grant only"; "Tools it ran"; "Allowed" as the status of an app that has no scope; the offline, empty and loading sentences on the F sheets; all onboarding and settings captions.
 - **"Protected folder"** appears on D8 and in the B18 spec as the macOS term. It is not the banned "protected" claim.
 - **Sample hosts.** The frames show `files.drop-example.net` and `telemetry.toolchain-example.io`; the documents and demo mode use `files.drop.example` and `telemetry.toolchain.example`, because sample data should not point at a name a stranger can own (decision #27, M0-18).
+- **The read's time.** Frame B12 shows the read of the credentials file at 09:40. The read happened at 09:39:55, and a clock time drops the seconds, so the documents and the product show 09:39 (copy guide §8). The frames are not edited (decision #27 d).
 
 ## 7. Open questions
 
