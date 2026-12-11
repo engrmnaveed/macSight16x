@@ -38,7 +38,7 @@ final class Written<Value: Sendable>: Sendable {
 
 /// Where the vitals come from in demo mode (docs/decisions.md #41): demo mode makes no source, runs no sampler and
 /// opens no store, and its "now" is the demo clock's; its history and per-process figures are what it is given
-/// (docs/engineering/views.md §10). The live wiring is `VitalsWiringLiveTests`'s.
+/// (docs/engineering/views.md §11). The live wiring is `VitalsWiringLiveTests`'s.
 @MainActor
 struct VitalsWiringTests {
     static let now = DemoScenario.sampleNow(in: .gmt)

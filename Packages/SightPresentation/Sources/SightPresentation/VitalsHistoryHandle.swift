@@ -4,7 +4,7 @@ import SightVitals
 import Synchronization
 
 /// Where the charts read history older than the sampler's hour, as the store session publishes it: still opening,
-/// open, or closed (docs/engineering/views.md §10).
+/// open, or closed (docs/engineering/views.md §11).
 ///
 /// Live, the store is opened off the main actor after launch, so a chart can ask before it is open; the session puts
 /// the store here once it is open and takes it away before closing it. A store that did not open, and demo mode without

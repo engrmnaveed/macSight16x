@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// System's lists against the age of the per-process pass they come from (docs/engineering/views.md §10.5): they are
+/// System's lists against the age of the per-process pass they come from (docs/engineering/views.md §11.5): they are
 /// "right now" only while the pass is no older than three of the sampler's intervals, read as not reported after that,
 /// as a stopped source's value does, and a recent pass that exists is in the first overview. Each test waits for the
 /// overviews a pass gives, so a limit ends one that waits for one that never comes.

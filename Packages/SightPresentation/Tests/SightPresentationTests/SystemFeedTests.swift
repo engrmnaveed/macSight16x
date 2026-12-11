@@ -8,7 +8,7 @@ import SightVitals
 import Testing
 
 /// System's feed over a scripted sampler, a store fixture and a scripted per-process provider (docs/engineering/
-/// views.md §10): what it claims and when, what the view is handed for each state, and when it reads what. A test that
+/// views.md §11): what it claims and when, what the view is handed for each state, and when it reads what. A test that
 /// waits for something to happen has a limit, so one waiting for what never comes fails.
 @Suite(.timeLimit(.minutes(1)))
 @MainActor

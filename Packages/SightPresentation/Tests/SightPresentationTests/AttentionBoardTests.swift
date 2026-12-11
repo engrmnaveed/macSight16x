@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// The one place the app tells the samplers what is watched (docs/engineering/views.md §10): the union of what the
+/// The one place the app tells the samplers what is watched (docs/engineering/views.md §11): the union of what the
 /// meter, Glance and the main window's System section claim, nothing while the displays sleep or the session is
 /// switched out, and processes watched while any claim asks for them.
 @MainActor

@@ -6,7 +6,7 @@ import SightPresentation
 import SightUI
 import SwiftUI
 
-/// Runs the System section of the main window (docs/engineering/views.md §10): makes its feed with the window,
+/// Runs the System section of the main window (docs/engineering/views.md §11): makes its feed with the window,
 /// tells it which page can be seen and which range the toolbar shows, and lets it go when the window closes.
 ///
 /// A page can be seen while the window is open, on screen (its occlusion state: not covered, not on another Space),
