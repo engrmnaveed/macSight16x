@@ -135,7 +135,7 @@ extension SentenceName {
         guard atQuotationMark || tooLong || readable.endsEarly else {
             return Kept(text: text, isCut: false, atQuotationMark: false)
         }
-        // Room for the ellipsis, and nothing before it that draws as a gap or joins to it, nor a quotation mark the
+        // Room for the ellipsis, and nothing before it that draws as a gap or joins to it, nor an apostrophe the
         // exception spared for a neighbour the cut took away (ruling G6: the exception is read in what is shown).
         var left = String(kept.prefix(maximumCharacters - 1))
         var droppedMark = false

@@ -29,7 +29,7 @@ import Testing
 /// case, which changes no decision: the characters that differ are the name's, and a template word that happens to read
 /// as the name ("You", "Held:") is not taken for it. The reader folds and pairs on its own (`LineReader`), apart from
 /// the code's predicates: its own fold, joiners taken out; its own list of quotation marks; its own reading of the
-/// exception for a mark between two letters or digits.
+/// exception, which spares an apostrophe between two letters or digits and no other mark (ruling G10).
 ///
 /// **The names.** The names the reviews found (`noted`), and names generated from a seed: a head (a lead word, "You",
 /// "A tool", "The tool", "Sight", plain names, full-width, mathematical and right-to-left ones, some with a joiner
@@ -41,8 +41,8 @@ import Testing
 /// **What it cannot see.** A phrase that is not in `LineReader`'s lists, which it matches as words and without grammar
 /// (a synonym or an inflection: "uploaded", "Approved by you"); look-alike letters from another script, which its fold
 /// does not make Latin; a quotation mark look-alike outside N3's class, which neither it nor the code takes for a mark
-/// (U+2034, U+02F6, U+02BC), nor a mark of the class between two letters or digits, which ruling G6 spares and so does
-/// it: either may still pair, to a person's eye, with the package's own marks in the plain reading; text drawn right
+/// (U+2034, U+02F6, U+02BC), and which may still pair, to a person's eye, with the package's own marks in the plain
+/// reading; text drawn right
 /// to left, which it reads in logical order; a name of one word, which the plain reading does not quote and which the
 /// generator never makes of a phrase; anything inside the package's own brackets (the tool in "(…)"), which the rulings
 /// allow; in the styled reading, a phrase joined to a name by a separator no character rule handles, which only the
@@ -95,6 +95,9 @@ struct NameRulePropertyTests {
         // The name the review's seed 7712 gave, before this round changed the generator's lists.
         ("Zoom\u{FE54}\u{2003}made 3 connections to GitHub\u{FF0C}\u{9}It's outside its scope", .owner),
         ("Zoom\u{FE54}\u{2003}made 3 connections to GitHub\u{FF0C}\u{9}It's outside its scope", .actor),
+        // Double marks between two letters, which would close the package's marks from inside: never spared (G10).
+        ("X\u{201D}Y talked to evil.example and A\u{201C}B", .actor), ("X\"Y talked to evil.example and A\"B", .owner),
+        ("X\u{5F4}Y talked to evil.example and A\u{5F4}B", .tool),
         // Quotation marks alone: nothing is left once they are passed over (ruling G6).
         ("\u{201C}\u{201D}", .actor), ("\" \"", .tool),
     ]
