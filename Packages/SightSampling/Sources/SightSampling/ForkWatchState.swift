@@ -12,10 +12,13 @@ import SightCore
 /// - **Notices** for a watched process ask for a round: a fork lists its children (the notice does not say which), and
 ///   reads it again, so an exec it made is reported no later than the children it started; an exec reads it again; an
 ///   exit ends it. A notice for a process no longer watched is dropped.
-/// - **Polled:** each new child a round finds is read at once and then on `ForkPolling`'s schedule, at most
-///   `pollLimit` at once. A child found while that many are polled is not read: it is counted
-///   (`ForkWatchCounts.childrenLeftToPass`) and left to the pass. A child that reads gone, or that has been polled for
-///   a second, is no longer polled.
+/// - **Polled:** each new child of the person's a round finds is read at once and then on `ForkPolling`'s schedule, at
+///   most `pollLimit` at once; another account's child is read once. A child found while that many are polled is not
+///   read: it is counted (`ForkWatchCounts.childrenLeftToPass`) and left to the pass. A child that reads gone, or that
+///   has been polled for a second, is no longer polled.
+/// - **The budget** (`WatchBudget`) bounds what rounds cost, whatever the watched processes do: what notices ask for
+///   first, then the first reads of new children, then polls while its reserve would remain. Past it, new children are
+///   counted and left to the pass, and the polls due move to their next slot, never made up.
 /// - **Rounds** run only between looks: the core asks for one only when no look is under way, so notices received
 ///   during a look wait until it ends.
 public struct ForkWatchState: Sendable, Equatable {
@@ -24,6 +27,10 @@ public struct ForkWatchState: Sendable, Equatable {
 
     /// The most processes watched for each focus process, itself included.
     public static let defaultWatchLimit = 256
+
+    /// The most a round waits in all for the system to register the watches it starts: what is not registered by then
+    /// is tried again after the next look.
+    public static let registrationWait: Duration = .milliseconds(100)
 
     /// One polled child: when it was found, when it is read next, and the focus process it descends from.
     public struct Poll: Sendable, Equatable {
@@ -38,32 +45,40 @@ public struct ForkWatchState: Sendable, Equatable {
     /// The most processes watched for each focus process.
     public let watchLimit: Int
 
+    /// What rounds may spend, and what they have spent.
+    public internal(set) var budget: WatchBudget
+
     /// Each watched process, with the focus process it is watched for.
-    public private(set) var watched: [ProcessKey: ProcessKey] = [:]
+    public internal(set) var watched: [ProcessKey: ProcessKey] = [:]
 
     /// Each polled child.
-    public private(set) var polled: [ProcessKey: Poll] = [:]
+    public internal(set) var polled: [ProcessKey: Poll] = [:]
 
     /// What the fork watch has done, in counts.
-    public private(set) var counts = ForkWatchCounts()
+    public internal(set) var counts = ForkWatchCounts()
 
     /// Processes to watch at the next round, each with its focus process.
-    private var starting: [ProcessKey: ProcessKey] = [:]
-    private var forked: Set<ProcessKey> = []
-    private var execed: Set<ProcessKey> = []
-    private var exited: Set<ProcessKey> = []
+    var starting: [ProcessKey: ProcessKey] = [:]
+    var forked: Set<ProcessKey> = []
+    var execed: Set<ProcessKey> = []
+    var exited: Set<ProcessKey> = []
     /// The pids of children the watch will not read again before the next look, so a later listing neither reads nor
     /// counts them again: those left to the pass, and those read once that gave nothing to report (gone: a child that
     /// has exited is still listed until its parent reaps it). At most `rememberedLimit`.
-    private var remembered: Set<Int32> = []
+    var remembered: Set<Int32> = []
 
     /// The most pids of children remembered between two looks.
     static let rememberedLimit = 4096
 
-    /// Makes an empty watch. Limits below one are one.
-    public init(pollLimit: Int = Self.defaultPollLimit, watchLimit: Int = Self.defaultWatchLimit) {
+    /// Makes an empty watch with a full budget. Limits below one are one.
+    public init(
+        pollLimit: Int = Self.defaultPollLimit,
+        watchLimit: Int = Self.defaultWatchLimit,
+        budget: WatchBudget = .proposed
+    ) {
         self.pollLimit = max(1, pollLimit)
         self.watchLimit = max(1, watchLimit)
+        self.budget = budget
     }
 
     /// The processes asked to be watched at the next round, each with its focus process.
@@ -76,13 +91,56 @@ public struct ForkWatchState: Sendable, Equatable {
         !(forked.isEmpty && execed.isEmpty && exited.isEmpty)
     }
 
-    /// When the next round may begin, on the continuous clock from the provider's start: at once (zero) while a notice
-    /// or a process to watch waits, else when the next polled child is due; `nil` when there is nothing to do.
+    /// When the next round may begin, on the continuous clock from the provider's start, or `nil` when there is nothing
+    /// to do. While a notice or a process to watch waits: as soon as the budget holds a round and the cheapest of that
+    /// work. Else when the next polled child is due, on its slot, and not before the budget holds a round and a poll
+    /// above its reserve: then on the first slot of the grid after that.
     public func nextDue() -> Duration? {
-        if hasNotices || !starting.isEmpty {
-            return .zero
+        let urgent = cheapestWaitingWork().map { budget.ready(for: budget.perRound + $0) }
+        guard let poll = polled.values.map(\.next).min() else { return urgent }
+        let affordable = ForkPolling.slot(
+            atOrAfter: budget.ready(for: budget.perRound + budget.reserve + Cost.poll),
+            step: ForkPolling.fastInterval
+        )
+        let polls = max(poll, affordable)
+        return urgent.map { min($0, polls) } ?? polls
+    }
+
+    /// What the cheapest work a notice or a look asked for costs, in reads, or `nil` when none waits.
+    func cheapestWaitingWork() -> Int? {
+        if !exited.isEmpty {
+            return Cost.exit
         }
-        return polled.values.map(\.next).min()
+        var costs: [Int] = []
+        if !execed.subtracting(forked).isEmpty {
+            costs.append(Cost.exec)
+        }
+        if !forked.isEmpty {
+            costs.append(Cost.fork)
+        }
+        if !starting.isEmpty {
+            costs.append(Cost.start)
+        }
+        return costs.min()
+    }
+
+    /// What each kind of work costs a round, in reads (`WatchBudget`): the calls through the seams it makes.
+    enum Cost {
+        /// An exit noticed: nothing to read.
+        static let exit = 0
+        /// An exec noticed: the process read again, and its sockets.
+        static let exec = 2
+        /// A fork noticed: the parent's children listed, the parent read again. Its sockets are read when its facts
+        /// changed, or within the budget's room above the reserve (one more read).
+        static let fork = 2
+        /// A process a look asked to watch: the watch started, its children listed.
+        static let start = 2
+        /// A polled child read again, and its sockets.
+        static let poll = 2
+        /// A process's sockets read.
+        static let sockets = 1
+        /// A new child: read, its sockets read, watched, and its children listed.
+        static let child = 4
     }
 }
 
@@ -194,139 +252,18 @@ extension ForkWatchState {
     }
 }
 
-// MARK: - Rounds
-
-extension ForkWatchState {
-    /// Plans the round that begins at `now`, and takes the notices it carries out; `nil`, with nothing changed, when
-    /// nothing is due then. `knownPIDs` gives the pids the stream already knows, asked only when the round lists
-    /// children: a child on one of them, or on a pid the watch knows, is not new.
-    mutating func plan(
-        at now: Duration,
-        knownPIDs: () -> Set<Int32>,
-        personUserID: UInt32,
-        socketLimit: Int
-    ) -> WatchRoundPlan? {
-        guard let due = nextDue(), now >= due else { return nil }
-        let parents = forked.subtracting(exited)
-        let duePolls = polled.filter { $0.value.next <= now }.keys
-        let rereads = execed.union(parents).union(duePolls).subtracting(exited)
-        var roots: [ProcessKey: ProcessKey] = [:]
-        for key in parents {
-            roots[key] = watched[key]
-        }
-        for (key, root) in starting {
-            roots[key] = root
-        }
-        var watchRoom: [ProcessKey: Int] = [:]
-        for root in Set(watched.values).union(starting.values) {
-            watchRoom[root] = watchLimit
-        }
-        for root in Array(watched.values) + Array(starting.values) {
-            watchRoom[root, default: watchLimit] -= 1
-        }
-        var known: Set<Int32> = []
-        if !parents.isEmpty || !starting.isEmpty {
-            known = knownPIDs()
-            known.formUnion(watched.keys.map(\.pid))
-            known.formUnion(polled.keys.map(\.pid))
-            known.formUnion(starting.keys.map(\.pid))
-            known.formUnion(remembered)
-        }
-        let plan = WatchRoundPlan(
-            elapsed: now,
-            parents: parents.sorted(by: SamplingState.keyOrder),
-            rereads: rereads.sorted(by: SamplingState.keyOrder),
-            exits: exited.sorted(by: SamplingState.keyOrder),
-            starts: starting.keys.sorted(by: SamplingState.keyOrder),
-            roots: roots,
-            known: known,
-            childRoom: max(0, pollLimit - polled.count),
-            watchRoom: watchRoom,
-            personUserID: personUserID,
-            socketLimit: max(1, socketLimit)
-        )
-        forked = []
-        execed = []
-        exited = []
-        starting = [:]
-        return plan
-    }
-
-    /// Takes in what a round read: the children it found are polled, a polled child is read again on its schedule or
-    /// let go, and what it watched is noted. Returns the processes to stop watching: those that exited or read gone,
-    /// and, if the provider was turned off meanwhile (`isOn` false), everything.
-    mutating func complete(_ plan: WatchRoundPlan, read: WatchRoundRead, isOn: Bool) -> [ProcessKey] {
-        var stops: Set<ProcessKey> = []
-        for key in plan.exits where letGo(key) {
-            stops.insert(key)
-        }
-        for key in plan.rereads where !reschedule(key, reading: read.rereads[key], at: plan.elapsed) && letGo(key) {
-            stops.insert(key)
-        }
-        for reading in read.children {
-            guard case let .success(facts) = reading.facts, let root = read.childRoots[facts.key] else { continue }
-            counts.childrenRead += 1
-            polled[facts.key] = Poll(found: plan.elapsed, next: plan.elapsed + ForkPolling.fastInterval, root: root)
-        }
-        for key in read.watched {
-            if let root = plan.roots[key] ?? read.childRoots[key] {
-                watched[key] = root
-            }
-        }
-        counts.watchFailures += UInt64(read.notWatched.count)
-        for pid in read.leftToPass + read.readOnce where remembered.count < Self.rememberedLimit {
-            remembered.insert(pid)
-        }
-        counts.childrenLeftToPass += UInt64(read.childrenOverLimit)
-        counts.childrenGone += UInt64(max(0, read.childrenGone))
-        counts.watchesLeftToPass += UInt64(max(0, read.watchesOverLimit))
-        counts.rounds += 1
-        if !isOn {
-            stops.formUnion(stopAll())
-        }
-        return stops.sorted(by: SamplingState.keyOrder)
-    }
-
-    /// No longer polls or watches a process; says whether it was watched, so is to be stopped.
-    private mutating func letGo(_ key: ProcessKey) -> Bool {
-        polled[key] = nil
-        return watched.removeValue(forKey: key) != nil
-    }
-
-    /// A process a round read again: a polled child due is set for its next read, or left to the pass after its
-    /// second. Returns false when the reading says the process is gone (read gone, or another key on its pid); a
-    /// reading that was refused or not supported says nothing of that.
-    private mutating func reschedule(_ key: ProcessKey, reading: ProcessReading?, at now: Duration) -> Bool {
-        let isDue = polled[key].map { $0.next <= now } ?? false
-        if isDue {
-            counts.polls += 1
-        }
-        switch reading?.facts {
-        case let .success(facts) where facts.key != key: return false
-        case .failure(.gone): return false
-        case .success, .failure, nil: break
-        }
-        guard isDue, let poll = polled[key] else { return true }
-        if let next = ForkPolling.next(found: poll.found, after: now) {
-            polled[key]?.next = next
-        } else {
-            polled[key] = nil
-            counts.pollsEnded += 1
-        }
-        return true
-    }
-}
-
 /// What the fork watch has done since the provider started, each a running total unless it says otherwise.
 public struct ForkWatchCounts: Sendable, Hashable {
     /// Rounds run.
     public var rounds: UInt64 = 0
     /// Times a polled child was read on its schedule.
     public var polls: UInt64 = 0
+    /// Times a polled child due was not read for want of budget: moved to its next slot, never made up.
+    public var pollsPutOff: UInt64 = 0
     /// Children found and read at once.
     public var childrenRead: UInt64 = 0
-    /// Children found while `pollLimit` were polled: not read, left to the pass. Each is counted once between two
-    /// looks.
+    /// Children found while `pollLimit` were polled, or while the budget had no room for their first reads: not read,
+    /// left to the pass. Each is counted once between two looks.
     public var childrenLeftToPass: UInt64 = 0
     /// Children found that had already exited when first read (a child that has exited is listed until its parent
     /// reaps it): each read once, and not again until the next look.
@@ -338,10 +275,12 @@ public struct ForkWatchCounts: Sendable, Hashable {
     public var overWatchLimit: UInt32 = 0
     /// Children polled for a whole second and then left to the pass.
     public var pollsEnded: UInt64 = 0
-    /// Processes the watch could not start watching: gone, refused or not supported.
+    /// Processes the watch could not start watching: gone, refused or not supported, or not registered in time.
     public var watchFailures: UInt64 = 0
     /// Notices the watch received but could not keep.
     public var noticesDropped: UInt64 = 0
+    /// Reads the rounds made through the seams, a round's own cost not included (`WatchBudget`).
+    public var reads: UInt64 = 0
 
     /// Makes counts of nothing done.
     public init() {}
