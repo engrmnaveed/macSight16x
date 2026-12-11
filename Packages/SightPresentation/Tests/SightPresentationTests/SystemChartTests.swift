@@ -116,7 +116,8 @@ struct SystemChartTests {
         let stitched = chart.series(
             tail: world.tail(at: world.now, from: chart.anchor),
             unit: .fraction,
-            now: world.now
+            now: world.now,
+            start: SystemChart.TailStart(of: world.tail(at: world.now), at: world.now)
         )
         let fresh = HistorySeries(
             range: .lastHour,
@@ -133,7 +134,8 @@ struct SystemChartTests {
         let tail0 = Fix.tail(Fix.readings(from: -3500, to: 100, 0.3))
         let chart = SystemChart(range: .lastHour, now: Fix.at(100.5), unit: .fraction, stored: .notRead, tail: tail0)
         let tail1 = Fix.tail(Fix.readings(from: 100, to: 101, 0.3) + [Fix.point(102, 0.9)])
-        let series = chart.series(tail: tail1, unit: .fraction, now: Fix.at(102.5))
+        let start = SystemChart.TailStart(reading: Fix.at(-3500), record: Fix.at(-3500))
+        let series = chart.series(tail: tail1, unit: .fraction, now: Fix.at(102.5), start: start)
         #expect(series.points.last == Fix.point(102, 0.9))
         #expect(series.readInterval == 1)
         #expect(chart.worked.series.points.last == Fix.point(100, 0.3))
@@ -149,14 +151,15 @@ struct SystemChartTests {
             tail: tail0
         )
         let tail1 = Fix.tail(Fix.readings(from: -3500, to: 130, 0.3))
-        #expect(chart.series(tail: tail1, unit: .fraction, now: Fix.at(130.5)) == chart.worked.series)
+        let start = SystemChart.TailStart(of: tail1, at: Fix.at(130.5))
+        #expect(chart.series(tail: tail1, unit: .fraction, now: Fix.at(130.5), start: start) == chart.worked.series)
     }
 
     @Test func `a chart is worked out again for another range, or once its tail first holds a reading`() {
         let empty = SystemChart(range: .lastHour, now: Fix.now, unit: .fraction, stored: .unavailable, tail: .empty)
         #expect(empty.anchor == nil)
-        #expect(!empty.isStale(for: .lastHour, tail: .empty, at: Fix.now))
-        #expect(empty.isStale(for: .lastHour, tail: Fix.tail([Fix.point(130, 0.4)]), at: Fix.now))
+        #expect(!empty.isStale(for: .lastHour, hasReading: false))
+        #expect(empty.isStale(for: .lastHour, hasReading: true))
         let read = SystemChart(
             range: .lastHour,
             now: Fix.now,
@@ -164,7 +167,7 @@ struct SystemChartTests {
             stored: .notRead,
             tail: Fix.tail(Fix.readings(from: -3500, to: 139, 0.3))
         )
-        #expect(!read.isStale(for: .lastHour, tail: Fix.tail([Fix.point(139, 0.3)]), at: Fix.now))
-        #expect(read.isStale(for: .last7Days, tail: Fix.tail([Fix.point(139, 0.3)]), at: Fix.now))
+        #expect(!read.isStale(for: .lastHour, hasReading: true))
+        #expect(read.isStale(for: .last7Days, hasReading: true))
     }
 }

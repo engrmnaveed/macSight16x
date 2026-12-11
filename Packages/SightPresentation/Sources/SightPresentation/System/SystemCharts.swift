@@ -22,10 +22,12 @@ struct SystemCharts: Sendable {
     private(set) var generation: Int?
 
     /// Whether the charts must be worked out again now: never yet, for another range, for another state of the
-    /// history handle, or `age` or more since the last time.
+    /// history handle, `age` or more since the last time, or "now" earlier than the last time, as when the Mac's
+    /// clock is set back.
     func areDue(range: ChartRange, now: Date, generation: Int) -> Bool {
         charts.isEmpty || generation != self.generation || charts.values.contains { chart in
-            chart.range != range || now.timeIntervalSince(chart.workedOutAt) >= Self.age
+            let age = now.timeIntervalSince(chart.workedOutAt)
+            return chart.range != range || age < 0 || age >= Self.age
         }
     }
 
@@ -79,19 +81,29 @@ struct SystemCharts: Sendable {
         return (next, readStore)
     }
 
+    /// Whether every chart can be drawn now as worked out with the readings since added, as working it out again
+    /// would draw it (`SystemChart.stitches`). When one cannot, as when its tail first reaches the hour's start after a
+    /// launch, the charts are worked out again.
+    func stitch(_ readings: SystemReadings, tails: SystemTails) -> Bool {
+        charts.allSatisfy { line, chart in
+            let (start, tolerance) = readings.tailStart(of: line, tails: tails)
+            return chart.stitches(start, startTolerance: tolerance, at: readings.now)
+        }
+    }
+
     /// These charts with each one worked out before its tail held any reading worked out again, from the store's last
     /// answer, once one has come: where its record begins has changed.
     func reworkingStale(_ readings: SystemReadings, tails: SystemTails) -> SystemCharts {
         var next = self
         for (line, chart) in charts {
-            let tail = readings.line(line, tails: tails, from: nil).tail
-            guard chart.isStale(for: readings.range, tail: tail, at: readings.now) else { continue }
+            let hasReading = readings.tailStart(of: line, tails: tails).start.reading != nil
+            guard chart.isStale(for: readings.range, hasReading: hasReading) else { continue }
             next.charts[line] = SystemChart(
                 range: readings.range,
                 now: readings.now,
                 unit: line.unit,
                 stored: stored[line] ?? .notRead,
-                tail: tail
+                tail: readings.line(line, tails: tails, from: nil).tail
             )
         }
         return next
@@ -103,9 +115,10 @@ struct SystemCharts: Sendable {
         for line in SystemLine.allCases {
             guard let chart = charts[line] else { continue }
             let (recent, tail) = readings.line(line, tails: tails, from: chart.anchor)
+            let start = readings.tailStart(of: line, tails: tails).start
             lines[line] = SystemMetricLine(
                 now: recent,
-                history: chart.series(tail: tail, unit: line.unit, now: readings.now),
+                history: chart.series(tail: tail, unit: line.unit, now: readings.now, start: start),
                 note: chart.worked.note
             )
         }
