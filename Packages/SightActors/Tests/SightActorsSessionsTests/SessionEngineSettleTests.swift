@@ -162,7 +162,8 @@ struct SessionEngineSettleTests {
         #expect(again.sessions == plain.sessions)
         #expect(again.eventsAfterSettle == 0)
 
-        // A new file is read as if it had come before the moment, wherever in it it came.
+        // A new file gives the same sessions wherever in the moment it came. Nothing ran before this moment, so
+        // here that is also what a file read before it gives.
         var changed = chain.engine()
         chain.moment.prefix(count).forEach { changed.apply($0) }
         changed.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
