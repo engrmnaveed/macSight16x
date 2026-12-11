@@ -48,7 +48,10 @@ public extension SessionEngine {
     /// the end rule says, with the processes that still name it.
     ///
     /// It settles nothing and closes no moment, so it may be called at any time, in the middle of a moment too: what it
-    /// restates is resolved with the moment's own news when the moment ends, as if the file had come before it.
+    /// restates is resolved with the moment's own news when the moment ends, so the call gives the same sessions
+    /// wherever in the moment it comes. That is not always what a file read before the moment would give: while a
+    /// change empties the memory, the root of a session whose parent starts a session in that same moment answers the
+    /// parent's (actors-and-agents section 4, "Order").
     mutating func replaceRecognizer(_ recognizer: Recognizer) {
         let changed = recognizer.identity != resolver.recognizer.identity
         resolver = LineageResolver(recognizer: recognizer)
