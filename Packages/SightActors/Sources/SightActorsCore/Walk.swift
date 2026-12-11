@@ -16,6 +16,9 @@ struct Walk {
     /// The accepted agent match for each process on the walk.
     var matches: Storage<AgentMatch?>
 
+    /// Whether the table holds each process on the walk as exited.
+    var exited: Storage<Bool>
+
     /// How many processes the walk passed through.
     var count = 0
 
@@ -37,6 +40,7 @@ struct Walk {
     init(first key: ProcessKey) {
         keys = InlineArray(repeating: key)
         matches = InlineArray(repeating: nil)
+        exited = InlineArray(repeating: false)
     }
 
     /// The parent a walk may follow up from a process, or why the walk stops there.

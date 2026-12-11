@@ -121,6 +121,39 @@ struct SessionEngineEndedTests {
         #expect(fixture.engine.sessions.count == 4)
     }
 
+    @Test func `a member that ran the agent and exited before the end keeps its answer after a resync`() throws {
+        var world = EngineWorld()
+        let root = world.start(700, .agent)
+        let member = world.start(701, .agent, parent: root)
+        let tool = world.start(702, .curl, parent: member)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        world.tick()
+        world.exit(member)
+        engine.run(world, from: &applied)
+        world.tick()
+        world.exit(root)
+        engine.run(world, from: &applied)
+        let session = engineRoot(root)
+        #expect(engine.sessions[session]?.life == .ended(stillRunning: 1))
+        #expect(engine.memory.hasEnded(session))
+
+        // A resync while both exited records are still in the table: every process held is resolved again.
+        let from = world.time
+        world.tick()
+        engine.apply(.gap(ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind)!))
+        var record = try #require(world.records[tool])
+        record.lastSeen = world.time
+        engine.apply(.appeared(record))
+        engine.apply(.resynchronized)
+
+        #expect(engine.table.process(member)?.exit != nil)
+        #expect(engine.answer(for: member)?.attribution.session == session)
+        #expect(engine.answer(for: tool)?.attribution.session == session)
+        #expect(engine.sessions.keys.sorted(by: Engine.rootsFirst) == [session])
+    }
+
     /// Where the new file comes in `NeverKept`: after the moment the program runs at was settled, the same with the
     /// owner settling again at once, or between the events of the moment the program exits at.
     enum FileComes: CaseIterable {

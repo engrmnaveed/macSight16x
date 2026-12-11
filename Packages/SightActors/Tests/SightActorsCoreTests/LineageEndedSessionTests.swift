@@ -99,6 +99,26 @@ struct LineageEndedSessionTests {
         #expect(answer.enclosing == Fixture.inside(world.session))
     }
 
+    @Test(arguments: [true, false])
+    func `a member that ran the agent and has exited keeps the ended session; one still running leaves it`(
+        hasExited: Bool
+    ) {
+        // Resolved again after the end, as after a resync: whatever an exited process ran in the session, it ran
+        // before the end.
+        var world = LeftRunning()
+        let member = world.tree.add(702, at: 22, parent: world.agent, .agent)
+        #expect(world.resolve(member).actor == .session(world.session))
+        if hasExited {
+            world.tree.markExited(member, at: 29)
+        }
+        world.memory.markEnded(world.session)
+
+        let answer = world.resolve(member)
+
+        #expect(answer.actor == (hasExited ? .session(world.session) : Fixture.session(member)))
+        #expect(world.memory.session(of: member) == (hasExited ? world.session : Fixture.root(member)))
+    }
+
     @Test func `the mark lasts while the memory keeps the session's chain, and goes with it`() {
         var world = LeftRunning()
         world.memory.markEnded(world.session)
