@@ -123,7 +123,7 @@ Every answer the build prints must be yes; the script fails on any no and packs 
 
 - macOS 27 is up to date, and you have written down its version and its build number (`sw_vers` in Terminal prints both; no identifier is in it). The test Mac is on a network where losing connectivity for a while harms no one (O8).
 - Firefox and Google Chrome are installed in `/Applications` from their own sites.
-- Confirm the path prefixes of `Shared/PathBucket.swift` with the probe (`Scripts/probe/README.md` says how to build it). With each program running, `"$PROBE" $(pgrep -x Safari)`, and the same for `firefox`, `Google Chrome`, `mDNSResponder`, and for `curl` and `git` while they run. Write down, for each, yes or no: its path starts with a prefix in the table. A no means the table needs that program's real location before the counts mean anything: say which, with the path's general form (no user name).
+- Confirm the path prefixes of `Shared/PathBucket.swift` with the probe (`Scripts/probe/README.md` says how to build it). With each program running, `"$PROBE" $(pgrep -x Safari)`, and the same for `firefox`, `Google Chrome`, `mDNSResponder`, and for `curl` and `git` while they run. Type these lines yourself: this repository refuses `pgrep` to a coding agent (`docs/decisions.md`, decision 64), so an agent helping you can build the probe and read its reports, but cannot look a process up. Write down, for each, yes or no: its path starts with a prefix in the table. A no means the table needs that program's real location before the counts mean anything: say which, with the path's general form (no user name).
 - Print this file.
 
 ## Session 1 (test Mac)
