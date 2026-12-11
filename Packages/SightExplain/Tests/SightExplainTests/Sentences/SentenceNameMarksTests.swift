@@ -159,6 +159,15 @@ struct SentenceNameMarksTests {
         #expect(SentenceName.holdsBracket("x\(bracket)y"))
     }
 
+    /// A subject's bracket is read from its name as given, without making the name: cleaning takes out no bracket and
+    /// adds none, so the two readings agree, for hostile names too.
+    @Test func `a subject's name holds a bracket exactly when the name a sentence makes of it does`() throws {
+        let names = HostileNameSentenceTests.names.map(\.text) + Self.brackets.map { "Foo \($0) Bar" } + Self.notQuoted
+        for text in names {
+            #expect(try Subjects.observed(text).nameHoldsBracket == Names.observed(text).marks.bracket)
+        }
+    }
+
     @Test func `a name with no bracket holds none, and an angle bracket is not one`() {
         for text in ["Foo Bar", "Foo < Bar >", "Foo \u{AB}Bar", "a/b", "x|y"] {
             #expect(!SentenceName.holdsBracket(text))

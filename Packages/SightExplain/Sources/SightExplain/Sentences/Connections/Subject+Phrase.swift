@@ -33,12 +33,7 @@ extension Subject {
     /// Capitalized when the sentence starts with it. A possible agent is named by its program, and no form calls it an
     /// agent.
     func actorPhrase(atStart: Bool, tool: ObservedString?, context: SentenceContext) -> String {
-        actorPhrase(atStart: atStart, tool: tool, named: sentenceName(context: context), context: context)
-    }
-
-    /// The subject where a sentence's actor goes, with its own name already made (`sentenceName(context:)`).
-    func actorPhrase(atStart: Bool, tool: ObservedString?, named: SentenceName?, context: SentenceContext) -> String {
-        guard let named else { return unnamedPhrase(atStart: atStart) }
+        guard let named = sentenceName(context: context) else { return unnamedPhrase(atStart: atStart) }
         guard !acts else { return named.actorPhrase(atStart: atStart) }
         let agent = named.actorPhrase(atStart: false)
         let left = basis.sessionRootRunning == .known(false)
@@ -62,6 +57,17 @@ extension Subject {
         }
     }
 
+    /// Whether the subject's own name holds a bracket (the lead's ruling N4 on M2-10), read from the name as it was
+    /// given, without the work of making a `SentenceName`: cleaning a name for display takes out no bracket and adds
+    /// none, so this is what `SentenceName.marks.bracket` says of the name (`SentenceNameMarksTests`).
+    var nameHoldsBracket: Bool {
+        switch name {
+        case let .registered(entry): SentenceName.holdsBracket(entry.name.untrusted)
+        case let .observed(text): SentenceName.holdsBracket(text.untrusted)
+        case .unnamed: false
+        }
+    }
+
     /// The words for a subject with no name: macOS, on strong or weak ground, or a subject nothing is known about.
     private func unnamedPhrase(atStart: Bool) -> String {
         guard kind == .system else {
@@ -78,12 +84,7 @@ extension Subject {
     /// (`SentenceName.standsAsOwner`: something left to show, read as no other, and no bracket, quotation mark or
     /// sentence punctuation, the lead's ruling N5 on M2-10); otherwise `nil`, and the answer says "its scope".
     func scopeOwner(context: SentenceContext) -> String? {
-        Self.scopeOwner(named: sentenceName(context: context))
-    }
-
-    /// The scope's owner by a name already made.
-    static func scopeOwner(named: SentenceName?) -> String? {
-        guard let named, named.standsAsOwner else { return nil }
+        guard let named = sentenceName(context: context), named.standsAsOwner else { return nil }
         return named.shown
     }
 
