@@ -8,8 +8,17 @@ import SightCore
 /// A made-up process stream for the session engine, drawn from a seed, that keeps the contract of a provider with
 /// exact times: agents start under terminals, shells and each other, children start still running their parent's
 /// program, processes run other agents and path-rule files in their place, change folder and exit, pids go to new
-/// processes, parents exit before their children, the registry changes, and a 33-deep chain appears at one moment.
+/// processes, parents exit before their children, the registry changes, a 33-deep chain appears at one moment, the
+/// provider stops observing for a while with no resync after, and the owner settles between moments when the stream
+/// goes quiet.
 struct SessionStreamHistory {
+    /// Where the owner settles after an event, because the stream went quiet: before the registry change that follows
+    /// the same event, or after it.
+    enum QuietSettle {
+        case beforeTheChange
+        case afterTheChange
+    }
+
     static let programs: [EngineProgram] = [
         .agent, .agent, .otherAgent, .pathAgent, .bot, .shell, .shell, .curl, .node, .tmux, .terminal, .unreadable,
     ]
@@ -28,6 +37,9 @@ struct SessionStreamHistory {
     var folderOf: [ProcessKey: String?] = [:]
     /// The recognizer the engine changes to after the event at each index.
     var registryChanges: [Int: AgentMatcher] = [:]
+    /// Where the owner settles after the event at each index. Only at a moment's end: the next event is at a later
+    /// moment, or a gap.
+    var quietSettles: [Int: QuietSettle] = [:]
     var sequence = 1
     var limits = SessionEngineLimits()
     var cases: Set<String> = []
@@ -56,6 +68,7 @@ struct SessionStreamHistory {
 
     mutating func step() {
         if random.chance(60) {
+            quiet()
             world.tick(Double(1 + random.below(40)) / 10)
         }
         let roll = random.below(100)
@@ -72,8 +85,29 @@ struct SessionStreamHistory {
         } else if roll < 90, seed % 3 == 0, !cases.contains("33-deep chain") {
             // One in a third of the streams: every walk below it is long, which is slow to check.
             deepChain(under: running[random.below(running.count)])
+        } else if roll >= 97 {
+            gap()
         } else {
             start()
+        }
+    }
+
+    /// Sometimes the owner settles here, as the moment under way ends: the stream goes quiet before the next one.
+    mutating func quiet() {
+        guard random.chance(25) else { return }
+        let index = world.events.count - 1
+        quietSettles[index] = registryChanges[index] == nil ? .beforeTheChange : .afterTheChange
+        cases.insert("the owner settled while the stream was quiet")
+    }
+
+    /// The provider could not observe for a while, past the time the table keeps an exit, and starts no resync after:
+    /// nothing happened that it missed.
+    mutating func gap() {
+        let from = world.time
+        world.tick(Double(1 + random.below(90)))
+        if let gap = ObservationGap(from: from, to: world.time, reason: .sourceFailed) {
+            world.events.append(.gap(gap))
+            cases.insert("a gap")
         }
     }
 
@@ -167,6 +201,7 @@ struct SessionStreamHistory {
         cases.insert("registry changed")
         // Half of the time the moment goes on after the change, which settles nothing.
         if random.chance(50) {
+            quiet()
             world.tick()
         } else {
             cases.insert("registry changed inside a moment")
@@ -188,6 +223,27 @@ struct SessionStreamHistory {
         programOf[leaf] = .agent
         folderOf[leaf] = "/Users/example/dev/acme-api"
         cases.insert("33-deep chain")
+    }
+
+    /// What the owner does after an event, in order: a settle while the stream is quiet, and a change of registry file.
+    enum OwnerStep {
+        case settle
+        case change(AgentMatcher)
+    }
+
+    /// What the owner does after the event at `index`, in order.
+    func ownerSteps(after index: Int) -> [OwnerStep] {
+        var steps: [OwnerStep] = []
+        if quietSettles[index] == .beforeTheChange {
+            steps.append(.settle)
+        }
+        if let change = registryChanges[index] {
+            steps.append(.change(change))
+        }
+        if quietSettles[index] == .afterTheChange {
+            steps.append(.settle)
+        }
+        return steps
     }
 
     /// The events with those of each moment shuffled, each process's own events kept in order. An event stays on

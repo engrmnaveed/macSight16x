@@ -40,15 +40,24 @@ struct SessionEngineFilePlaceTests {
         var engine = Engine.fixture(limits: history.limits, opened: false)
         for (index, event) in events.enumerated() {
             if let changes = early[index] {
-                engine.settle()
+                // Once the moment before is settled. When a change already waits for this moment, as one after a gap
+                // or after the owner settled, that moment is settled already: settling again would resolve what waits
+                // on its own, as an owner may, which is not the same stream.
+                if !engine.restatesAwaitNextMoment {
+                    engine.settle()
+                }
                 changes.forEach { engine.replaceRecognizer($0) }
             }
             engine.apply(event)
-            // Moved to the moment's end, they still come before the change after its last event.
+            // Moved to the moment's end, they still come before what the owner does after its last event: a change
+            // there, and a settle, which comes only at a moment's end.
             late[index]?.forEach { engine.replaceRecognizer($0) }
-            if let change = history.registryChanges[index], !moved.contains(index) {
-                engine.replaceRecognizer(change)
-            }
+            engine.take(history.ownerSteps(after: index).filter { step in
+                if case .change = step {
+                    return !moved.contains(index)
+                }
+                return true
+            })
         }
         engine.settle()
         return (engine, moved.count)

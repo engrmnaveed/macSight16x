@@ -7,8 +7,10 @@ import SightCore
 import Testing
 
 /// The engine over seeded random streams, held after every event to the reference model, which works each session out
-/// plainly. A failure names the seed that makes it. `SIGHT_FUZZ_SEED` sets the first seed and `SIGHT_FUZZ_COUNT` the
-/// number of streams; to repeat one, run with its seed and a count of 1.
+/// plainly, and to what must hold whatever both say: each answer of a running agent process names a session the engine
+/// keeps going on, and after a change of file no chain reads complete. A failure names the seed that makes it.
+/// `SIGHT_FUZZ_SEED` sets the first seed and `SIGHT_FUZZ_COUNT` the number of streams; to repeat one, run with its seed
+/// and a count of 1.
 @Suite("Session engine on random streams")
 struct SessionEnginePropertyTests {
     static let defaultCount = 300
@@ -42,15 +44,15 @@ struct SessionEnginePropertyTests {
         for history in Self.histories {
             var run = Run(history: history)
             for (index, event) in history.world.events.enumerated() {
-                run.apply(event, then: history.registryChanges[index])
-                if let problem = run.compare() {
+                run.apply(event, then: history.ownerSteps(after: index))
+                if let problem = run.compare() ?? run.agentProcessesInKeptSessions() {
                     mismatches.append("seed \(history.seed), event \(index): \(problem)")
                     break
                 }
             }
             run.engine.settle()
             run.reference.settle()
-            if let problem = run.compare() ?? run.invariants(history) {
+            if let problem = run.compare() ?? run.agentProcessesInKeptSessions() ?? run.invariants(history) {
                 mismatches.append("seed \(history.seed), at the end: \(problem)")
             }
             for name in history.cases.union(run.cases) {
@@ -63,10 +65,12 @@ struct SessionEnginePropertyTests {
             "pid reused", "parent exits before its children", "names an exited parent", "names a parent past its time",
             "child runs its parent's program",
             "an agent runs another in its place", "changed folder", "registry changed",
-            "registry changed inside a moment",
+            "registry changed inside a moment", "a gap", "the owner settled while the stream was quiet",
+            "a change waited for the next moment", "a change waited after a gap",
             "33-deep chain",
             "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
-            "an answer in doubt", "a chain possibly incomplete",
+            "an answer in doubt", "a chain possibly incomplete", "an agent process in a session of its own",
+            "an agent process in a session inside one the engine never kept",
         ]
         let enough = min(5, Self.histories.count / 20)
         for name in cases {
@@ -97,18 +101,28 @@ struct SessionEnginePropertyTests {
         #expect(differences.isEmpty, "\(differences.prefix(5))")
     }
 
-    /// The engine after a stream. A shuffled stream keeps every registry change after the same event count, since
-    /// no moment is shuffled across one.
+    /// The engine after a stream. A shuffled stream keeps every registry change and every settle of the owner after the
+    /// same event count, since no moment is shuffled across one, and a settle comes only at a moment's end.
     static func final(_ events: [ProcessEvent], _ history: SessionStreamHistory) -> Engine {
         var engine = Engine.fixture(limits: history.limits, opened: false)
         for (index, event) in events.enumerated() {
             engine.apply(event)
-            if let change = history.registryChanges[index] {
-                engine.replaceRecognizer(change)
-            }
+            engine.take(history.ownerSteps(after: index))
         }
         engine.settle()
         return engine
+    }
+}
+
+extension Engine {
+    /// Does what the owner does after an event.
+    mutating func take(_ steps: [SessionStreamHistory.OwnerStep]) {
+        for step in steps {
+            switch step {
+            case .settle: settle()
+            case let .change(recognizer): replaceRecognizer(recognizer)
+            }
+        }
     }
 }
 
@@ -121,6 +135,12 @@ private struct Run {
     var firstSeen: [SessionRoot: Date] = [:]
     var ends: [SessionRoot: AgentSession.End] = [:]
     var dropped: Set<SessionRoot> = []
+    /// Every session known to have ended, kept or not.
+    var endedSeen: Set<SessionRoot> = []
+    /// The ended sessions whose chain the memory let go of at some point, and with it their mark.
+    var markLost: Set<SessionRoot> = []
+    /// Whether the registry file has changed: from then on no chain reads complete.
+    var fileChanged = false
     var cases: Set<String> = []
 
     init(history: SessionStreamHistory) {
@@ -130,12 +150,27 @@ private struct Run {
         ampleMemory = history.limits.memoryCapacity == nil
     }
 
-    mutating func apply(_ event: ProcessEvent, then change: AgentMatcher?) {
+    mutating func apply(_ event: ProcessEvent, then steps: [SessionStreamHistory.OwnerStep]) {
         engine.apply(event)
         reference.apply(event)
-        if let change {
-            engine.replaceRecognizer(change)
-            reference.replaceRecognizer(change)
+        for step in steps {
+            switch step {
+            case .settle:
+                engine.settle()
+                reference.settle()
+            case let .change(recognizer):
+                if recognizer.identity != engine.recognizer.identity {
+                    fileChanged = true
+                }
+                engine.replaceRecognizer(recognizer)
+                reference.replaceRecognizer(recognizer)
+                if engine.restatesAwaitNextMoment {
+                    cases.insert("a change waited for the next moment")
+                    if case .gap = event {
+                        cases.insert("a change waited after a gap")
+                    }
+                }
+            }
         }
     }
 
@@ -171,12 +206,76 @@ private struct Run {
         {
             return "the answers differ"
         }
+        if reference.doubts.contains(where: { engine.answer(for: $0.key)?.mayHaveLostSession != $0.value }) {
+            return "the answers differ in whether they may have lost a session"
+        }
         if engine.memory.entries != reference.memory.entries || engine.memory.evictions != reference.memory.evictions
             || engine.memory.chains != reference.memory.chains
         {
             return "the memories differ"
         }
         return nil
+    }
+
+    /// Wherever the engine has resolved a running process's latest record and the recognizer says the process runs an
+    /// agent, the process is in a session of that agent that the engine keeps going on: its own, or one it joined.
+    /// Never in a session the engine does not keep, as an agent run again under a session that ended unseen would be,
+    /// and never in one that ended, unless the memory let go of what it knew of that session. And once the registry
+    /// file has changed, no session kept and no such answer reads its chain as complete.
+    mutating func agentProcessesInKeptSessions() -> String? {
+        guard !engine.isInRun else { return nil }
+        noteEndedSessions()
+        if fileChanged, engine.sessions.values.contains(where: \.chain.isComplete) {
+            return "a session kept after a change of file reads its chain as complete"
+        }
+        for record in engine.table.processes where record.exit == nil && engine.news[record.key] == nil {
+            if fileChanged, engine.answer(for: record.key)?.attribution.enclosing?.isComplete == true {
+                return "an answer after a change of file reads its chain as complete"
+            }
+            if let match = engine.recognizer.sessionRoot(record), let problem = place(of: record.key, running: match) {
+                return problem
+            }
+        }
+        return nil
+    }
+
+    /// What is wrong with where a running process of an agent is, or `nil`.
+    mutating func place(of process: ProcessKey, running match: AgentMatch) -> String? {
+        guard let answer = engine.answer(for: process)?.attribution else {
+            return "a running agent process the engine never resolved"
+        }
+        guard let named = answer.session, named.agent.rawValue.utf8.elementsEqual(match.agent.rawValue.utf8) else {
+            return "a running agent process is not in a session of its agent"
+        }
+        let markMayBeLost = engine.memory.evictions > 0 || markLost.contains(named)
+        guard let session = engine.sessions[named] else {
+            return markMayBeLost ? nil : "a running agent process is in a session the engine does not keep"
+        }
+        guard named.process == process else {
+            return session.life.isEnded && !markMayBeLost ? "a running agent process is in a session that ended" : nil
+        }
+        cases.insert("an agent process in a session of its own")
+        if session.chain.sessions.last.map({ firstSeen[$0] == nil && engine.sessions[$0] == nil }) == true {
+            cases.insert("an agent process in a session inside one the engine never kept")
+        }
+        return session.life.isEnded ? "a running root's session ended" : nil
+    }
+
+    /// Notes every session known to have ended, and those whose chain, and so whose mark, the memory let go of.
+    mutating func noteEndedSessions() {
+        for (root, session) in engine.sessions where session.life.isEnded {
+            endedSeen.insert(root)
+        }
+        endedSeen.formUnion(dropped)
+        for tracked in engine.tracked.values {
+            guard let named = tracked.answer.session else { continue }
+            if engine.sessions[named] == nil, !engine.table.isRunning(named.process) {
+                endedSeen.insert(named)
+            }
+        }
+        for root in endedSeen where engine.memory.chain(of: root) == nil {
+            markLost.insert(root)
+        }
     }
 
     /// What a session's history must keep to: one start, at most one end, and, once ended, no new agent process.

@@ -12,6 +12,14 @@ import SightCore
 /// scratch: from the answers and the table alone, never from what it worked out before. Only what history fixes is
 /// carried: when a session was first seen and from what, how it ended, and whether its chain was ever in doubt. It
 /// drops no session, so the engine's dropped sessions are checked against it separately.
+///
+/// A change of registry file is told to the memory and to every session at once. What it resolves again is the moment
+/// under way's news; but once the owner settled that moment, the moment is over, so the change belongs to the next one:
+/// the model puts the change off whole, and at the next moment's first event, once the moment before is over (what the
+/// table let go of forgotten), it notes every running process as news of that moment. The engine notes them at once and
+/// stamps them again later; the two must agree.
+///
+/// It takes only the streams the generator makes: the opening, then events, and gaps that start no resync.
 struct SessionReferenceModel {
     struct Expected: Equatable {
         var firstSeen: Date
@@ -34,6 +42,8 @@ struct SessionReferenceModel {
     var resolver: LineageResolver<AgentMatcher>
     let startsAreExact: Bool
     var answers: [ProcessKey: Attribution] = [:]
+    /// For each answer, whether it named no session while the memory may have lost one.
+    var doubts: [ProcessKey: Bool] = [:]
     var sessions: [SessionRoot: Expected] = [:]
     var holderExits: [SessionRoot: AgentSession.End] = [:]
     /// The session each process held open when last resolved, as a member that runs its agent.
@@ -52,11 +62,12 @@ struct SessionReferenceModel {
     var reported: [ProcessKey: Report] = [:]
     var released: [ProcessKey] = []
     var inOpening = true
+    /// The moment of the latest process event, or of the opening's marker.
     var moment: Date?
-    /// The moment under way when it was last settled.
-    var settledMoment: Date?
-    /// Whether what a change of file restated after the moment was settled waits for the next moment.
-    var restatesWait = false
+    /// Whether the owner settled the moment under way, and no event of it came since: the moment is over.
+    var isOver = false
+    /// Whether a change of file that came once the moment was over is put off to the next moment.
+    var changePutOff = false
 
     init(limits: SessionEngineLimits, startsAreExact: Bool = true) {
         table = ProcessTableState(exitedLimit: limits.exitedLimit, keptAfterExit: limits.keptAfterExit)
@@ -69,11 +80,21 @@ struct SessionReferenceModel {
     }
 
     mutating func apply(_ event: ProcessEvent) {
-        guard let process = Self.process(of: event) else {
+        let process: ObservedProcess
+        switch event {
+        case let .appeared(reported), let .changed(reported), let .exited(reported):
+            process = reported
+        case .gap:
+            // A gap ends the moment before the table takes it, as a settle does.
+            settle()
+            released += table.apply(event)
+            return
+        case .resynchronized:
+            // The opening's marker resolves what the run held. The moment it ends at is not over: an event of that
+            // moment may still come.
             released += table.apply(event)
             inOpening = false
             moment = table.latest
-            // The marker resolves what the run held and closes no moment.
             endMoment()
             return
         }
@@ -99,23 +120,33 @@ struct SessionReferenceModel {
         reported[process.key] = report
     }
 
-    /// A process event's moment: another moment ends the one under way, unless only what a change of file restated
-    /// after the moment was settled waits, which goes with the new moment's news.
+    /// A process event at `time`, outside the opening.
+    ///
+    /// - An event of the moment that is over (the owner settled too soon): the moment goes on after all, and a change
+    ///   put off is the moment's news after all.
+    /// - The first event of another moment, with a change put off: the moment before is over already, but what the
+    ///   table let go of since is forgotten now; then the change's news is this moment's.
+    /// - The first event of another moment, otherwise: the moment under way ends.
     mutating func enter(_ time: Date) {
-        if let settled = settledMoment, time <= settled {
-            restatesWait = false
+        if isOver, let moment, time <= moment {
+            isOver = false
+            if changePutOff {
+                changePutOff = false
+                noteRunning(at: table.latest ?? time)
+            }
         }
         if let moment, moment != time {
-            if restatesWait {
-                restatesWait = false
-                // What the table let go of since the settle is forgotten first, as at a moment's end.
-                forgetReleased()
-                for key in reported.keys {
-                    reported[key]?.time = time
-                }
+            if changePutOff {
+                // The sessions need no working out again here: what the table let go of has exited, so no session
+                // changes for it, and the change's news is resolved, and every session worked out, at this moment's
+                // end. Worked out now, the new file would decide the roles of processes it has not resolved yet.
+                changePutOff = false
+                forgetLetGo()
+                noteRunning(at: time)
             } else {
                 settle()
             }
+            isOver = false
         }
         moment = time
     }
@@ -126,44 +157,42 @@ struct SessionReferenceModel {
             for root in sessions.keys {
                 sessions[root]?.chain.isComplete = false
             }
-            if !inOpening, moment != nil, settledMoment == moment, reported.values.allSatisfy(\.restated) {
-                restatesWait = true
-            }
-            for record in table.processes where record.exit == nil && reported[record.key] == nil {
-                reported[record.key] = Report(live: false, restated: true, time: table.latest ?? EngineWorld.base)
+            if isOver {
+                changePutOff = true
+            } else {
+                noteRunning(at: table.latest ?? EngineWorld.base)
             }
         }
         resolver = LineageResolver(recognizer: recognizer)
     }
 
-    /// Ends the moment under way, as the owner's `settle()` does between moments.
+    /// Notes every running process with no news yet to be resolved again, as news of the moment at `time`.
+    mutating func noteRunning(at time: Date) {
+        for record in table.processes where record.exit == nil && reported[record.key] == nil {
+            reported[record.key] = Report(live: false, restated: true, time: time)
+        }
+    }
+
+    /// Ends the moment under way, as the owner's `settle()` does between moments, and a change put off with it, as of
+    /// now.
     mutating func settle() {
         guard !inOpening else { return }
-        if let moment {
-            settledMoment = max(settledMoment ?? moment, moment)
+        if changePutOff {
+            changePutOff = false
+            noteRunning(at: table.latest ?? EngineWorld.base)
         }
         endMoment()
+        isOver = true
     }
 
     /// Resolves what the moment reported, and works every session out again.
     mutating func endMoment() {
-        restatesWait = false
         guard !inOpening else { return }
         for key in reported.keys.sorted(by: { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }) {
             resolve(key)
         }
         reported = [:]
-        forgetReleased()
-    }
-
-    /// Forgets what the table let go of, and works every session out again.
-    mutating func forgetReleased() {
-        for key in released {
-            memory.forget(key)
-            answers[key] = nil
-            holding[key] = nil
-        }
-        released = []
+        forgetLetGo()
         var named: [SessionRoot: [ProcessKey]] = [:]
         for (key, answer) in answers {
             if let session = answer.session, session.process != key {
@@ -175,11 +204,23 @@ struct SessionReferenceModel {
         }
     }
 
+    /// Forgets what the table let go of: from the memory and from every answer.
+    mutating func forgetLetGo() {
+        for key in released {
+            memory.forget(key)
+            answers[key] = nil
+            doubts[key] = nil
+            holding[key] = nil
+        }
+        released = []
+    }
+
     mutating func resolve(_ key: ProcessKey) {
         guard let record = table.process(key), let report = reported[key] else { return }
         let before = answers[key]?.session
         let answer = resolver.resolve(key, in: table, memory: &memory)
         answers[key] = answer
+        doubts[key] = answer.session == nil && memory.mayHaveLostSessions
         if let named = answer.session, sessions[named] == nil,
            table.isRunning(named.process) || (named.process == key && report.started),
            let rootRecord = table.process(named.process)
@@ -219,7 +260,9 @@ struct SessionReferenceModel {
         }
         noteHolders(record, answer: answer, report: report)
     }
+}
 
+extension SessionReferenceModel {
     /// When a process stopped holding a session open: by its exit, or by no longer running its agent in it.
     mutating func noteHolders(_ record: ObservedProcess, answer: Attribution, report: Report) {
         let key = record.key
@@ -273,13 +316,6 @@ struct SessionReferenceModel {
             }
         }
         sessions[root] = expected
-    }
-
-    static func process(of event: ProcessEvent) -> ObservedProcess? {
-        switch event {
-        case let .appeared(process), let .changed(process), let .exited(process): process
-        case .gap, .resynchronized: nil
-        }
     }
 }
 
