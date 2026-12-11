@@ -111,7 +111,9 @@ public extension Burst {
     }
 
     /// Whether the burst was a first contact, for the subject and for this Mac: known true when any connection in it
-    /// was one, unknown when none was and Sight does not know for one of them, and known false otherwise.
+    /// was one, unknown when none was and Sight does not know for one of them, and known false otherwise. A connection
+    /// is one by the record that placed it in the burst, or, when a record moved it only to a stricter line (it was
+    /// held or stopped), by the record that placed it before, whatever the moving record says.
     struct FirstContacts: Sendable, Equatable {
         /// The first time Sight saw this subject contact the destination.
         public let forActor: Observed<Bool>

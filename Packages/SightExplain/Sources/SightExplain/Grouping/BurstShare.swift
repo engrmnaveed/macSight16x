@@ -7,11 +7,13 @@ import SightNet
 /// What one connection adds to the burst it is in, kept so that it can be taken out again exactly when the connection
 /// changes or moves.
 ///
-/// Its tool, host and first contact are those of the record that placed it in the burst: its first record (which says
-/// what it was at first sight, architecture §16.2, "Records"), or the record that moved it there, so that its host is
-/// always one of the burst's destination. Its sighting is when it was placed: its first sighting, or the moment of the
-/// record that moved it, which is never called a start (the lead's ruling W2). Its counts are those of its latest
-/// record.
+/// Its tool and host are those of the record that placed it in the burst: its first record (which says what it was at
+/// first sight, architecture §16.2, "Records"), or the record that moved it there, so that its host is always one of
+/// the burst's destination. So is its first contact, but for a move that changes only the line: a connection that is
+/// held or stopped keeps the first contact it had, since "new" is about its subject and its destination, which did not
+/// change, and a later record need not repeat it (the lead's follow-up on merging the grouping). Its sighting is when
+/// it was placed: its first sighting, or the moment of the record that moved it, which is never called a start (the
+/// lead's ruling W2). Its counts are those of its latest record.
 struct BurstShare: Sendable {
     /// A tool told apart by the bytes of its observed name, never by how the name displays.
     enum Tool: Equatable, Sendable {
@@ -29,7 +31,7 @@ struct BurstShare: Sendable {
     let sighting: SightingMark
     let tool: Tool
     let host: HostName?
-    let firstContact: ConnectionActivity.FirstContact
+    private(set) var firstContact: ConnectionActivity.FirstContact
     var bytes: Observed<ByteCounts>
     /// The facts the connection's records last gave of a hold, which a record with no hold keeps: what the burst's
     /// held line, and the amount the hold's connections tried to send, are made of.
@@ -41,10 +43,14 @@ struct BurstShare: Sendable {
         hold = record.hold
     }
 
-    /// The share of a connection that a later record moves to another burst, placed at that record's moment.
-    init(moving record: ConnectionActivity, from previous: BurstShare) {
+    /// The share of a connection that a later record moves to another burst, placed at that record's moment. A move
+    /// that changes only the line (`keepsFirstContact`) keeps the first contact of the share it leaves.
+    init(moving record: ConnectionActivity, from previous: BurstShare, keepsFirstContact: Bool) {
         self.init(record, at: SightingMark(time: record.latestActivity, isStart: false, id: record.id))
         hold = record.hold ?? previous.hold
+        if keepsFirstContact {
+            firstContact = previous.firstContact
+        }
     }
 
     private init(_ record: ConnectionActivity, at sighting: SightingMark) {
