@@ -108,6 +108,8 @@ struct SessionReferenceModel {
         if let moment, moment != time {
             if restatesWait {
                 restatesWait = false
+                // What the table let go of since the settle is forgotten first, as at a moment's end.
+                forgetReleased()
                 for key in reported.keys {
                     reported[key]?.time = time
                 }
@@ -151,6 +153,11 @@ struct SessionReferenceModel {
             resolve(key)
         }
         reported = [:]
+        forgetReleased()
+    }
+
+    /// Forgets what the table let go of, and works every session out again.
+    mutating func forgetReleased() {
         for key in released {
             memory.forget(key)
             answers[key] = nil

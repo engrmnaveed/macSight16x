@@ -86,10 +86,20 @@ extension SessionEngine {
             }
         }
         news.removeAll(keepingCapacity: true)
+        forgetReleased(touched: &touched)
+        bringUpToDate(touched)
+    }
+
+    /// Forgets every process the table let go of since it last did so, noting the sessions that touches.
+    mutating func forgetReleased(touched: inout Set<SessionRoot>) {
         for key in released {
             forget(key, touched: &touched)
         }
         released.removeAll(keepingCapacity: true)
+    }
+
+    /// Brings the sessions touched up to date, then drops the ended ones over the limit.
+    mutating func bringUpToDate(_ touched: Set<SessionRoot>) {
         // In a fixed order, so that sessions that end at one moment are dropped in the same order every time.
         for root in touched.sorted(by: Self.rootsFirst) {
             review(root)
@@ -130,7 +140,8 @@ extension SessionEngine {
 
     /// Notes the moment of a process event outside a run. An event at or before the moment last settled is counted. The
     /// first event of another moment ends the one under way, unless all that waits is what a change of file restated
-    /// after that moment was settled: that is resolved with the new moment's news.
+    /// after that moment was settled: that is resolved with the new moment's news, once what the table let go of since
+    /// the settle, as at a gap, is forgotten, as a settle would forget it.
     mutating func enter(_ moment: Date) {
         if let settled = settledThrough, moment <= settled {
             eventsAfterSettle += 1
@@ -140,6 +151,9 @@ extension SessionEngine {
         if let current = self.moment, moment != current {
             if restatesAwaitNextMoment {
                 restatesAwaitNextMoment = false
+                var touched: Set<SessionRoot> = []
+                forgetReleased(touched: &touched)
+                bringUpToDate(touched)
                 for key in Array(news.keys) {
                     news[key]?.moment = moment
                 }
