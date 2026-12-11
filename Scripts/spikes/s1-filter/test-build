@@ -702,6 +702,13 @@ def main():
               "version: yes", "signed ad hoc by the linker", "no team and no entitlement"],
          lacks=[": no\n", "nothing is signed"])
     case("--compile-only ignores the local settings", ["--compile-only"], 0, calls_lack=["SIGHT_SIGN"])
+    # A signed build's profiles list the test Mac alone, and Xcode refuses a development profile that does not list the
+    # Mac a build names as its destination: so no build names this Mac.
+    case("--compile-only builds for any Mac, never for this one", ["--compile-only"], 0,
+         calls_have=["-destination generic/platform=macOS", "ARCHS=arm64"], calls_lack=["platform=macOS,arch="])
+    case("a signed build is for any Mac, never for this one", [], 0,
+         calls_have=["-destination generic/platform=macOS", "ARCHS=arm64", "SIGHT_SIGN=YES"],
+         calls_lack=["platform=macOS,arch="])
     case("--compile-only needs no local settings", ["--compile-only"], 0, local=None)
 
     # The local settings file feeds the build settings of both targets (Config/Signing.xcconfig includes it), so it may
