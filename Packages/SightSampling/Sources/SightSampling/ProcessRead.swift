@@ -269,7 +269,7 @@ extension ProcessRead {
     }
 
     /// Succeeds when the process on the key's pid is this very process and has not exited.
-    func confirm(_ key: ProcessKey) -> Result<Void, ReadFailure> {
+    package func confirm(_ key: ProcessKey) -> Result<Void, ReadFailure> {
         living(key.pid).flatMap { record in
             record.key == key ? .success(()) : .failure(.gone)
         }
