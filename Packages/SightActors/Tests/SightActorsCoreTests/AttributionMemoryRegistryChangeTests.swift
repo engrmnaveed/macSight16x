@@ -39,7 +39,6 @@ struct AttributionMemoryRegistryChangeTests {
 
         #expect(resolved.memory.entries == entries)
         #expect(resolved.memory.registryChanges == 1)
-        #expect(!resolved.memory.wasEmptied)
         #expect(resolved.memory.mayHaveLostSessions)
         #expect(!resolved.memory.chains.isEmpty)
         #expect(resolved.memory.chains.values.allSatisfy { !$0.isComplete })

@@ -6,8 +6,8 @@ import SightActorsCore
 import SightCore
 import Testing
 
-// What the engine does with the resolver and its memory: the order it resolves in, when the memory is made, emptied and
-// forgotten from, and how doubt reaches a consumer.
+// What the engine does with the resolver and its memory: the order it resolves in, when the memory is made, told of a
+// change of file and forgotten from, and how doubt reaches a consumer.
 
 @Suite("Session engine: resolver and memory")
 struct SessionEngineMemoryTests {
@@ -162,7 +162,6 @@ struct SessionEngineMemoryTests {
         engine.settle()
 
         #expect(engine.memory.registryChanges == 1)
-        #expect(!engine.memory.wasEmptied)
         #expect(engine.answer(for: child)?.attribution.session == engineRoot(agent))
         #expect(engine.answer(for: child)?.attribution.enclosing?.isComplete == false)
         // The other agent is not known to the new file; its process keeps the session it was remembered in, which

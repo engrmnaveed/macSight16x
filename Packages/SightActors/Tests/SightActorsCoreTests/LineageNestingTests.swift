@@ -242,18 +242,18 @@ struct SessionIdentityTests {
         #expect(after.enclosing == SessionChain.notKnown)
     }
 
-    @Test func `after the memory is emptied, a chain built afresh lists what is left and says it may be incomplete`() {
+    @Test func `after a change of registry file, a chain built afresh lists what is left and says it may be incomplete`() {
         var tree = Tree()
         let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
         let shell = tree.add(701, at: 21, parent: agent, .posixShell)
         var memory = AttributionMemory()
         _ = Fixture.resolver.resolve(shell, in: tree.snapshot, memory: &memory)
-        memory.removeAll()
+        memory.noteRegistryChange()
         let inner = tree.add(702, at: 22, parent: shell, .otherAgent)
 
         let result = Fixture.resolver.resolve(inner, in: tree.snapshot, memory: &memory)
 
-        #expect(memory.wasEmptied)
+        #expect(memory.mayHaveLostSessions)
         #expect(result.enclosing?.sessions == [Fixture.root(agent)])
         #expect(result.enclosing?.isComplete == false)
     }

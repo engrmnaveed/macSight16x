@@ -206,7 +206,7 @@ struct MemoryAgainstTableTests {
         #expect(result.link == .remembered)
     }
 
-    @Test func `sessions remembered under an earlier registry stay until the memory is emptied`() {
+    @Test func `sessions remembered under an earlier registry stay; a memory made anew holds none of them`() {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)
         let agent = tree.add(700, at: 20, parent: shell, .agent)
@@ -223,8 +223,8 @@ struct MemoryAgainstTableTests {
         #expect(member.actor == Fixture.session(agent))
         #expect(member.strength == .remembered)
 
-        memory.removeAll()
-        let afterwards = refreshed.resolve(child, in: tree.snapshot, memory: &memory)
+        var anew = AttributionMemory()
+        let afterwards = refreshed.resolve(child, in: tree.snapshot, memory: &anew)
 
         #expect(afterwards.session == nil)
         #expect(afterwards.actor == Fixture.app("/Applications/Example Terminal.app"))
