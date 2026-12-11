@@ -6,8 +6,9 @@ import SightCore
 /// Everything the CPU detail draws (B17): usage now, user and system time over the range, each core, the load
 /// averages, the uptime and the top users.
 ///
-/// The view takes only this and callbacks, never a provider. Pull request C fills it from the sampler, the metrics
-/// store and the per-process sampler; the previews fill it from `CPUDetailSamples`. "Now" is given, never read from a
+/// The view takes only this and callbacks, never a provider. System's feed (`SystemFeed`, in `SightPresentation`)
+/// fills it from the sampler, the metrics store and the per-process sampler; the previews fill it from
+/// `CPUDetailSamples`. "Now" is given, never read from a
 /// clock, so a preview, a test or demo mode shows exactly one moment.
 ///
 /// The cores are in the kernel's order. They are not grouped into performance and efficiency cores, and the chip is
