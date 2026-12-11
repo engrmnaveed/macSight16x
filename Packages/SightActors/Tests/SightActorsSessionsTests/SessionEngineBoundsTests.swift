@@ -55,6 +55,31 @@ struct SessionEngineBoundsTests {
         #expect(!inner.boundsAreKnown)
     }
 
+    @Test func `after the memory dropped a root, the session it left is still in the new session's bounds`() throws {
+        // The agent's root runs the path agent in its place after four other agents pushed it out of a small memory,
+        // so the new session's chain cannot name it. The engine saw it leave, and keeps it in the bounds.
+        var world = EngineWorld()
+        let root = world.start(700, .agent)
+        world.tick()
+        for pid in 800 ..< 804 {
+            world.start(Int32(pid), .otherAgent)
+        }
+        world.tick()
+        world.exec(root, .pathAgent)
+        var limits = SessionEngineLimits()
+        limits.memoryCapacity = 3
+        var engine = Engine.fixture(limits: limits)
+        var applied = 0
+        engine.run(world, from: &applied)
+
+        let left = engineRoot(root)
+        let session = try #require(engine.session(root, EngineRegistry.pathAgent, rule: .executablePath))
+        #expect(engine.memory.evictions > 0)
+        #expect(session.replaced == left && !session.chain.sessions.contains(left))
+        #expect(session.bounds.contains(left))
+        #expect(!session.boundsAreKnown)
+    }
+
     @Test func `a session's chain is in doubt for good once an answer doubts it or gives another`() throws {
         var world = EngineWorld()
         let agent = world.start(700, .agent)
