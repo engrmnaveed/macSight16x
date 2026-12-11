@@ -150,6 +150,22 @@ struct WatchRoundReadingTests {
         #expect(read.childRoots[Self.child] == Self.shell)
     }
 
+    @Test func `a round waits for registrations no longer in all than its plan allows; the rest are not tried`() {
+        let children = (11 ... 16).map { Fixture.key(Int32($0), started: Int64($0)) }
+        let processes = ScriptedProcesses(list: Fixture.list([Fixture.facts(Self.shell)]
+                + children.map { Fixture.facts($0, parent: Self.shell) }))
+        // Each registration takes 40 ms; the round may wait 100 ms in all.
+        let watch = ScriptedForkWatch(alive: Set(children), registration: .milliseconds(40))
+        var plan = Self.plan()
+        plan.registrationWait = .milliseconds(100)
+        let read = WatchRoundReading.read(plan, processes: processes, sockets: LimitedSockets([:]), watch: watch)
+        #expect(read.children.count == 6)
+        #expect(read.watched == Set(children.prefix(2)))
+        // The third was allowed what was left, 20 ms, too little; the rest were not tried.
+        #expect(watch.waits == [.milliseconds(100), .milliseconds(60), .milliseconds(20)])
+        #expect(read.notWatched.count == 4 && read.notWatched.values.allSatisfy { $0 == .notSupported })
+    }
+
     @Test func `a process a look asked to watch is watched, and listed at once; rereads are read by pid`() {
         let watch = ScriptedForkWatch(alive: [Self.child])
         let read = WatchRoundReading.read(

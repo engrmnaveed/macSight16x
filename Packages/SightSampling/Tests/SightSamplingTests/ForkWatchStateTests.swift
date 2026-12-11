@@ -77,6 +77,18 @@ struct ForkWatchStateTests {
         #expect(watch.watched.isEmpty)
     }
 
+    @Test func `a process not registered in time is counted, and asked for again after the next look`() {
+        var watch = ForkWatchState()
+        let running = Self.running([Fixture.facts(Self.shell)])
+        _ = watch.refocus([Self.shell], running: running, personUserID: Fixture.person)
+        guard let plan = Self.plan(&watch, at: .seconds(1)) else { return }
+        _ = watch.complete(plan, read: WatchRoundRead(notWatched: [Self.shell: .notSupported]), isOn: true)
+        #expect(watch.watched.isEmpty && watch.waitingToBeWatched.isEmpty)
+        #expect(watch.counts.watchFailures == 1)
+        _ = watch.refocus([Self.shell], running: running, personUserID: Fixture.person)
+        #expect(watch.waitingToBeWatched == [Self.shell: Self.shell])
+    }
+
     @Test func `a notice for a process not watched is dropped; one for a watched process asks for a round at once`() {
         var watch = Self.watching([Self.shell])
         watch.note(ForkNotices(notices: [.forked(Self.other), .execed(Self.other)], dropped: 2))

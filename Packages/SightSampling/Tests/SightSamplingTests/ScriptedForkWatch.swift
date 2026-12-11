@@ -16,12 +16,16 @@ final class ScriptedForkWatch: ForkWatch {
         var dropped = 0
         var wake: (@Sendable () -> Void)?
         var wakes = 0
+        var waits: [Duration] = []
     }
 
     private let state: Mutex<State>
+    /// How long the system takes to register each watch: one that takes longer than allowed is not registered.
+    private let registration: Duration
 
-    init(alive: Set<ProcessKey> = []) {
+    init(alive: Set<ProcessKey> = [], registration: Duration = .zero) {
         state = Mutex(State(alive: alive))
+        self.registration = registration
     }
 
     /// Lets the watch watch these processes too.
@@ -29,13 +33,20 @@ final class ScriptedForkWatch: ForkWatch {
         state.withLock { $0.alive.formUnion(keys) }
     }
 
-    func watch(_ process: ProcessKey) -> Result<Void, ReadFailure> {
+    func watch(_ process: ProcessKey, waitingAtMost wait: Duration) -> WatchStart {
         state.withLock { state in
-            guard state.alive.contains(process) else { return .failure(.gone) }
+            state.waits.append(wait)
+            guard registration <= wait else { return .failed(.notSupported, after: wait) }
+            guard state.alive.contains(process) else { return .failed(.gone, after: registration) }
             state.watched.insert(process)
             state.started.append(process)
-            return .success(())
+            return .watched(after: registration)
         }
+    }
+
+    /// The most each watch tried was allowed to wait, in order.
+    var waits: [Duration] {
+        state.withLock(\.waits)
     }
 
     func stopWatching(_ process: ProcessKey) {

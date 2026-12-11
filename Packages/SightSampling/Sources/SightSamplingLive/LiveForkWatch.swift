@@ -31,8 +31,8 @@ public final class LiveForkWatch: ForkWatch {
     /// The most notices kept until taken.
     public static let noticeLimit = 4096
 
-    /// How long a watch waits for the system to register its source.
-    static let registrationWait: DispatchTimeInterval = .milliseconds(100)
+    /// The most one watch waits for the system to register its source, whatever it is allowed.
+    static let registrationWait: Duration = .milliseconds(100)
 
     /// The events watched, as the kqueue filter's flags.
     static var events: DispatchSource.ProcessEvent {
@@ -88,9 +88,9 @@ public final class LiveForkWatch: ForkWatch {
         state.withLock(\.events)
     }
 
-    public func watch(_ key: ProcessKey) -> Result<Void, ReadFailure> {
+    public func watch(_ key: ProcessKey, waitingAtMost wait: Duration) -> WatchStart {
         if state.withLock({ $0.sources[key] != nil }) {
-            return .success(())
+            return .watched()
         }
         let source = DispatchSource.makeProcessSource(identifier: key.pid, eventMask: Self.events, queue: queue)
         let registered = DispatchSemaphore(value: 0)
@@ -101,18 +101,24 @@ public final class LiveForkWatch: ForkWatch {
             guard let self, let source else { return }
             received(source.data.rawValue, for: key)
         }
+        let allowed = max(.zero, min(wait, Self.registrationWait)).components
+        let allowedNanoseconds = allowed.seconds * 1_000_000_000 + allowed.attoseconds / 1_000_000_000
+        let began = DispatchTime.now()
         source.resume()
-        guard registered.wait(timeout: .now() + Self.registrationWait) == .success else {
+        let outcome = registered.wait(timeout: began + .nanoseconds(Int(allowedNanoseconds)))
+        let waited = Duration.nanoseconds(Int64(clamping: DispatchTime.now().uptimeNanoseconds
+                - began.uptimeNanoseconds))
+        guard outcome == .success else {
             source.cancel()
-            return .failure(.notSupported)
+            return .failed(.notSupported, after: waited)
         }
         // The source watches whatever process held the pid when it was registered: this one, if it holds it still.
         if case let .failure(failure) = process.confirm(key) {
             source.cancel()
-            return .failure(failure)
+            return .failed(failure, after: waited)
         }
         state.withLock { $0.sources[key] = source }
-        return .success(())
+        return .watched(after: waited)
     }
 
     public func stopWatching(_ key: ProcessKey) {
