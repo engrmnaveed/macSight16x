@@ -80,9 +80,11 @@ struct SystemFeedTimingTests {
         #expect(history.points.last == VitalPoint(time: Self.base.addingTimeInterval(10), reading: .known(0.5)))
         #expect(history.readInterval == 1)
         #expect(world.overview?.cpu?.usage.now.state(at: World.start.addingTimeInterval(10)) == .value(0.5))
-        // Each reading once: what is read since the newest kept point does not repeat it.
+        // Each reading once: what is read since the newest kept point does not repeat it. And only the hour's, as a
+        // working-out now would draw: the ten readings that have left the hour since the last are let go.
         #expect(Set(history.points.map(\.time)).count == history.points.count)
-        #expect(history.points.count == 3610)
+        #expect(history.points.count == 3600)
+        #expect(history.points.first?.time == Self.base.addingTimeInterval(-3589))
     }
 
     /// A chart worked out before its source had read anything draws the first reading at the next wakeup, not a
@@ -139,6 +141,24 @@ struct SystemFeedTimingTests {
         await world.show()
         await world.wakeup(at: 59)
         #expect(await store.reads.isEmpty)
+    }
+
+    /// The hour's tail stops reaching the window's start between two workings-out (nothing was read for a while an
+    /// hour ago, and no gap says so): a working-out now takes the store's minutes for that stretch, so the charts are
+    /// worked out again at that wakeup rather than drawn on from the last time, which took none.
+    @Test func `when the hour's tail stops reaching the window's start, the charts are worked out again`() async {
+        let store = FixtureHistory.known(0.4, through: Self.base)
+        let world = await World.make(history: .open(store))
+        await world.record(from: -3599, through: -3595)
+        await world.record(from: -3400)
+        await world.show()
+        #expect(await store.reads.isEmpty)
+        for second in 1 ... 6 {
+            await world.wakeup(at: TimeInterval(second))
+        }
+        #expect(world.feed.chartsWorkedOut == 2)
+        #expect(await store.reads == [.minute])
+        #expect(world.overview?.cpu?.usage.history.points.first?.reading == .known(0.4))
     }
 
     /// While the store is still opening nothing is said to be missing; once it opens, the next wakeup reads it.

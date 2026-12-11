@@ -121,16 +121,19 @@ struct SystemWorld {
         stopped[source].map { second <= $0 } ?? true
     }
 
-    /// Makes a world with the laptop's six sources in the provider's list, its facts read, and history as given.
+    /// Makes a world with the laptop's six sources in the provider's list, its facts read, and history as given. A
+    /// provider that keeps time order records as the sampler's ring does, so setting the clock back drops what it held
+    /// from the time that repeats.
     static func make(
         table: [MetricSourceID: SourceCapabilities] = SystemTable.laptop,
         sources: Set<MetricSourceID>? = nil,
         history: VitalsHistoryHandle.State = .closed,
         processes: Bool = true,
         values: SystemValues = SystemValues(),
-        range: SystemRange = .hour
+        range: SystemRange = .hour,
+        keepsTimeOrder: Bool = false
     ) async -> SystemWorld {
-        let provider = ScriptedProvider(table: table)
+        let provider = ScriptedProvider(table: table, keepsTimeOrder: keepsTimeOrder)
         await provider.set(facts: SystemTable.cores)
         await provider.set(facts: MemoryFacts(physicalMemory: SystemTable.installed))
         await provider.set(facts: GlanceTable.volumes)
@@ -204,6 +207,27 @@ struct SystemWorld {
             feed.take(update)
         }
         await feed.settle()
+    }
+
+    /// Does something, then waits until the feed has published an overview other than the one it showed, and is idle
+    /// again: for what reaches the feed in a task of its own, such as a pass of the per-process sampler.
+    func published(after action: () async -> Void) async {
+        let (changed, change) = AsyncStream<Void>.makeStream()
+        withObservationTracking {
+            _ = feed.overview
+        } onChange: {
+            change.yield()
+        }
+        await action()
+        for await _ in changed {
+            break
+        }
+        await feed.settle()
+    }
+
+    /// A pass of the per-process sampler: publishes it and waits for the overview it gives.
+    func pass(_ snapshot: ProcessSnapshot) async {
+        await published { await processes?.publish(snapshot) }
     }
 
     /// The overview now, which every test of a state reads.

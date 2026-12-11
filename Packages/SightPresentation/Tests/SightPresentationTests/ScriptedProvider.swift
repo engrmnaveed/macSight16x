@@ -14,13 +14,29 @@ actor ScriptedProvider: VitalsProvider {
     private var streams: [AsyncStream<VitalsUpdate>.Continuation] = []
     private var knownFacts: [MetricSourceID: any VitalsFacts] = [:]
     private var unknownFacts: [MetricSourceID: UnknownReason] = [:]
+    private let keepsTimeOrder: Bool
+    private var attentionWaiters: [(count: Int, waiter: CheckedContinuation<Void, Never>)] = []
+    private var isHolding = false
+    private var held: [CheckedContinuation<Void, Never>] = []
+    private var holdWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// Every attention the provider was given, in order.
-    private(set) var attentions: [VitalsAttention] = []
+    private(set) var attentions: [VitalsAttention] = [] {
+        didSet {
+            let ready = attentionWaiters.filter { $0.count <= attentions.count }
+            attentionWaiters.removeAll { $0.count <= attentions.count }
+            for entry in ready {
+                entry.waiter.resume()
+            }
+        }
+    }
 
-    /// Makes a provider with the meter's three sources available on the standard rule, unless told otherwise.
-    init(table: [MetricSourceID: SourceCapabilities] = ScriptedProvider.meterTable) {
+    /// Makes a provider with the meter's three sources available on the standard rule, unless told otherwise. One
+    /// that keeps time order records as the sampler's ring does: a point replaces every point at or after its time, as
+    /// when the Mac's clock is set back.
+    init(table: [MetricSourceID: SourceCapabilities] = ScriptedProvider.meterTable, keepsTimeOrder: Bool = false) {
         self.table = table
+        self.keepsTimeOrder = keepsTimeOrder
     }
 
     /// CPU, memory and network, each covering the metrics the meter reads, read every second while watched.
@@ -41,6 +57,9 @@ actor ScriptedProvider: VitalsProvider {
     @discardableResult
     func record(_ sample: MetricSample) -> VitalsUpdate {
         for (metric, reading) in sample.readings {
+            if keepsTimeOrder {
+                recorded[metric]?.removeAll { $0.time >= sample.time }
+            }
             recorded[metric, default: []].append(MetricPoint(time: sample.time, value: reading))
         }
         return .sampled(sample)
@@ -79,10 +98,49 @@ actor ScriptedProvider: VitalsProvider {
         }
     }
 
+    // MARK: - Waiting
+
+    /// Returns once the provider has been given `count` attentions in all.
+    func waitForAttentions(_ count: Int) async {
+        guard attentions.count < count else { return }
+        await withCheckedContinuation { attentionWaiters.append((count, $0)) }
+    }
+
+    /// Makes each later call for the capabilities wait until `release()`, so a test can act while a reader waits.
+    func hold() {
+        isHolding = true
+    }
+
+    /// Returns once a call for the capabilities is waiting on `hold()`.
+    func waitUntilHeld() async {
+        guard held.isEmpty else { return }
+        await withCheckedContinuation { holdWaiters.append($0) }
+    }
+
+    /// Lets every waiting call for the capabilities answer, and later ones answer at once.
+    func release() {
+        isHolding = false
+        let waiting = held
+        held = []
+        for waiter in waiting {
+            waiter.resume()
+        }
+    }
+
     // MARK: - VitalsProvider
 
-    func capabilities() -> [MetricSourceID: SourceCapabilities] {
-        table
+    func capabilities() async -> [MetricSourceID: SourceCapabilities] {
+        if isHolding {
+            await withCheckedContinuation { continuation in
+                held.append(continuation)
+                let waiting = holdWaiters
+                holdWaiters = []
+                for waiter in waiting {
+                    waiter.resume()
+                }
+            }
+        }
+        return table
     }
 
     func latestSample(of _: MetricSourceID) -> MetricSample? {

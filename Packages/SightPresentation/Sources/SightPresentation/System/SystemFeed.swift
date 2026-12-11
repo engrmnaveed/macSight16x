@@ -18,9 +18,12 @@ import SightVitals
 ///
 /// **What it reads when.** The sampler's hour of each chart line once when shown and whenever the charts are worked
 /// out, and what is new at each wakeup in between. The charts (`SystemChart`) are worked out, the store read for them,
-/// when shown, when the range changes, when the store opens or closes, and at the first wakeup 59 seconds or more after
-/// the last time, so a chart's note is never older than a minute while the sampler reads. Between those, the hour's
-/// chart takes each new reading as read; a longer range's is redrawn as it was worked out.
+/// when shown, when the range changes, when the store opens or closes, at each refresh, at the first wakeup 59 seconds
+/// or more after the last time, and whenever "now" is earlier than the last time or the sampler has dropped readings
+/// it held (the Mac's clock was set back), so a chart's note is never older than a minute while the page is shown.
+/// Between those, the hour's chart takes each new reading as read, as working it out again would draw it; when it
+/// cannot, as when its tail first reaches the window's start, the charts are worked out again. A longer range's is
+/// redrawn as it was worked out. An overview uses no reading dated after its own "now".
 ///
 /// "Now" is the provider's clock: the Mac's live, the demo clock in demo mode.
 @MainActor
@@ -128,10 +131,11 @@ public final class SystemFeed {
         request(.charts)
     }
 
-    /// Publishes again with a newer "now", from what was read since: the view asks once a minute while it is shown
-    /// (`SystemOverviewView.onRefresh`), so its words move on even when nothing new was read.
+    /// Works the charts out again and publishes with a newer "now": the view asks once a minute while it is shown
+    /// (`SystemOverviewView.onRefresh`), so its words move on and no chart's note grows older than a minute, whether
+    /// or not the sampler wakes.
     public func refresh() {
-        request(.newReadings)
+        request(.charts)
     }
 
     /// Stops, withdraws the claim and lets go of the overview and everything read: the window closed.
@@ -270,11 +274,15 @@ public final class SystemFeed {
     private func perform(_ work: Work, session current: Int) async {
         let time = now()
         let range = ChartRange(range)
-        let chartsDue = work.contains(.charts)
+        var chartsDue = work.contains(.charts)
             || charts.areDue(range: range, now: time, generation: history.current.generation)
-        tails = chartsDue
-            ? await SystemTails.hour(from: provider, now: time)
-            : await tails.updated(from: provider, now: time)
+        if !chartsDue, let updated = await tails.updated(from: provider, now: time) {
+            tails = updated
+        } else {
+            // The sampler dropped points it held (the Mac's clock was set back): the hour, and the charts, again.
+            chartsDue = true
+            tails = await SystemTails.hour(from: provider, now: time)
+        }
         let capabilities = await provider.capabilities()
         if work.contains(.lists) {
             await makeLists()
@@ -290,6 +298,8 @@ public final class SystemFeed {
                 .map { ($0, board.watch(of: [$0])) }),
             lists: lists
         )
+        // A chart that the readings since cannot be added to as a working-out would draw them: all again.
+        chartsDue = chartsDue || !charts.stitch(readings, tails: tails)
         if chartsDue {
             let (worked, readStore) = await SystemCharts.workedOut(readings, tails: tails, history: history)
             charts = worked

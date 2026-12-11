@@ -51,14 +51,14 @@ struct SystemReadings {
     }
 
     /// A line's value now from its tail's recent readings, and the tail itself as `HistorySeries` takes it: its
-    /// points from `from` on, its source's gaps and its rule. A line whose source the provider does not have cannot
-    /// read.
+    /// points from `from` on, its source's gaps and its rule, none dated after now. A line whose source the provider
+    /// does not have cannot read.
     func line(_ line: SystemLine, tails: SystemTails, from: Date?) -> (now: VitalMetric, tail: HistoryTail) {
         guard sources.contains(line.source) else {
             return (VitalMetric(unit: line.unit, availability: .unavailable(nil), series: .empty), .empty)
         }
-        let points = tails.points[line] ?? []
-        let gaps = tails.gaps[line.source] ?? []
+        let points = Array((tails.points[line] ?? []).prefix { $0.time <= now })
+        let gaps = (tails.gaps[line.source] ?? []).filter { $0.from <= now }
         let recentStart = recentStart(of: line.source)
         let recent = reader(line.source).metric(
             line.name,
@@ -74,6 +74,19 @@ struct SystemReadings {
             gaps: gaps
         )
         return (recent, HistoryTail(series: series, rule: capabilities.rule))
+    }
+
+    /// Where a line's tail begins now, as `line(_:tails:from:)` would make it, read without making it; and how late
+    /// after a window's start it may begin and still reach it (`HistoryTail.startTolerance`).
+    func tailStart(of line: SystemLine, tails: SystemTails) -> (start: SystemChart.TailStart, tolerance: TimeInterval) {
+        guard sources.contains(line.source), let capabilities = capabilities[line.source] else {
+            return (SystemChart.TailStart(reading: nil, record: nil), HistoryTail.empty.startTolerance)
+        }
+        let reading = tails.points[line]?.first.flatMap { $0.time <= now ? $0.time : nil }
+        let gap = tails.gaps[line.source]?.filter { $0.from <= now }.map(\.from).min()
+        let record = [reading, gap].compactMap(\.self).min()
+        let tolerance = HistoryTail(series: .empty, rule: capabilities.rule).startTolerance
+        return (SystemChart.TailStart(reading: reading, record: record), tolerance)
     }
 
     /// The overview, from each line as the chart draws it.
@@ -119,14 +132,14 @@ struct SystemReadings {
     private func cpu(_ usage: SystemMetricLine) async -> SystemCPUPanel? {
         guard sources.contains(CPUFacts.source) else { return nil }
         let cpu = reader(CPUFacts.source)
-        let load = await cpu.metric(CPUMetric.loadOneMinute, .load, gaps: cpu.gaps())
+        let load = await metric(cpu, MetricID(CPUMetric.loadOneMinute), .load, gaps: gaps(cpu))
         return SystemCPUPanel(usage: usage, load: load, users: lists.map(\.cpu))
     }
 
     private func memory(_ usage: SystemMetricLine) async -> SystemMemoryPanel? {
         guard sources.contains(MemoryFacts.source) else { return nil }
         let memory = reader(MemoryFacts.source)
-        let pressure = await memory.metric(MemoryMetric.pressure, .fraction, gaps: memory.gaps())
+        let pressure = await metric(memory, MetricID(MemoryMetric.pressure), .fraction, gaps: gaps(memory))
         let installed: Observed<Int64> = switch await provider.facts(MemoryFacts.self) {
         case let .known(facts): .known(facts.physicalMemory)
         case let .unknown(reason): .unknown(reason)
@@ -165,28 +178,34 @@ struct SystemReadings {
             }
             startup = volume
         }
-        let gaps = await space.gaps()
-        let free = await space.metric(
+        let spaceGaps = await gaps(space)
+        let free = await metric(
+            space,
             MetricID(DiskSpaceMetrics.available, instance: startup.instance),
             .bytes,
-            gaps: gaps
+            gaps: spaceGaps
         )
-        let total = await space.metric(MetricID(DiskSpaceMetrics.total, instance: startup.instance), .bytes, gaps: gaps)
+        let total = await metric(
+            space,
+            MetricID(DiskSpaceMetrics.total, instance: startup.instance),
+            .bytes,
+            gaps: spaceGaps
+        )
         return panel(free, Self.bytes(Self.current(total, at: now)))
     }
 
     private func battery(_ charge: SystemMetricLine) async -> SystemBatteryPanel? {
         guard sources.contains(BatteryMetric.source) else { return nil }
         let battery = reader(BatteryMetric.source)
-        let gaps = await battery.gaps()
-        let state = await battery.metric(BatteryMetric.state, .fraction, gaps: gaps)
+        let batteryGaps = await gaps(battery)
+        let state = await metric(battery, MetricID(BatteryMetric.state), .fraction, gaps: batteryGaps)
         let timeLine: SystemBatteryLine
         switch Self.current(state, at: now).flatMap({ Int(exactly: $0) }).flatMap(BatteryState.init(rawValue:)) {
         case .onBattery:
-            let left = await battery.metric(BatteryMetric.timeToEmpty, .fraction, gaps: gaps)
+            let left = await metric(battery, MetricID(BatteryMetric.timeToEmpty), .fraction, gaps: batteryGaps)
             timeLine = .timeLeft(Self.seconds(left, at: now))
         case .charging:
-            let toFull = await battery.metric(BatteryMetric.timeToFull, .fraction, gaps: gaps)
+            let toFull = await metric(battery, MetricID(BatteryMetric.timeToFull), .fraction, gaps: batteryGaps)
             timeLine = .untilFull(Self.seconds(toFull, at: now))
         case .full, .notCharging, nil:
             timeLine = .none
@@ -201,7 +220,12 @@ struct SystemReadings {
     private func notices() async -> [SystemNotice] {
         guard sources.contains(NetworkMetrics.source) else { return [] }
         let network = reader(NetworkMetrics.source)
-        let connected = await network.metric(NetworkMetrics.connectivity, .fraction, gaps: network.gaps())
+        let connected = await metric(
+            network,
+            MetricID(NetworkMetrics.connectivity),
+            .fraction,
+            gaps: gaps(network)
+        )
         let state = VitalsMapping.connectivity(connected.series, availability: connected.availability, at: now)
         guard state == .notConnected else { return [] }
         let hour = await provider.points(
@@ -216,6 +240,23 @@ struct SystemReadings {
     }
 
     // MARK: - Values
+
+    /// A source's gaps that started by now.
+    private func gaps(_ reader: SourceReader) async -> [ObservationGap] {
+        await reader.gaps().filter { $0.from <= now }
+    }
+
+    /// A metric read from the provider with no point dated after now: an overview never uses a reading dated after
+    /// its own "now", such as one of the next wakeup recorded while it is built.
+    private func metric(
+        _ reader: SourceReader,
+        _ metric: MetricID,
+        _ unit: VitalUnit,
+        gaps: [ObservationGap]
+    ) async -> VitalMetric {
+        let points = await reader.points(metric).prefix { $0.time <= now }
+        return reader.metric(metric.name, unit, points: Array(points), gaps: gaps)
+    }
 
     /// A metric's reading now, when there is one that stands for now: recent, and no gap started since.
     private static func current(_ metric: VitalMetric, at now: Date) -> Double? {
