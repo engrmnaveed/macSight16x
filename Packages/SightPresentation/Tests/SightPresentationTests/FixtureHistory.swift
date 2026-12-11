@@ -16,6 +16,9 @@ actor FixtureHistory: VitalsHistoryProvider {
     /// The resolutions of the reads answered, in order.
     private(set) var reads: [HistoryResolution] = []
 
+    /// The metrics each read answered asked for, in order.
+    private(set) var metricsRead: [Set<MetricID>] = []
+
     /// Makes a store whose buckets hold `content` and that has recorded through a time.
     init(recordedThrough: Date? = nil, content: @escaping Content = { _, _, _ in .unknown(.notReported) }) {
         self.recordedThrough = recordedThrough
@@ -51,6 +54,7 @@ actor FixtureHistory: VitalsHistoryProvider {
             throw .rangeTooLarge(buckets: starts.count, limit: bucketLimit)
         }
         reads.append(resolution)
+        metricsRead.append(Set(metrics))
         var histories: [MetricID: RecordedHistory] = [:]
         for metric in metrics {
             histories[metric] = RecordedHistory(

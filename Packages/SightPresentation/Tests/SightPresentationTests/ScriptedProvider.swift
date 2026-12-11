@@ -10,6 +10,7 @@ import Synchronization
 actor ScriptedProvider: VitalsProvider {
     private var table: [MetricSourceID: SourceCapabilities]
     private var recorded: [MetricID: [MetricPoint]] = [:]
+    private var recordedSources: [MetricID: MetricSourceID] = [:]
     private var recordedGaps: [MetricSourceID: [ObservationGap]] = [:]
     private var streams: [AsyncStream<VitalsUpdate>.Continuation] = []
     private var knownFacts: [MetricSourceID: any VitalsFacts] = [:]
@@ -64,6 +65,7 @@ actor ScriptedProvider: VitalsProvider {
                 recorded[metric]?.removeAll { $0.time >= sample.time }
             }
             recorded[metric, default: []].append(MetricPoint(time: sample.time, value: reading))
+            recordedSources[metric] = sample.source
         }
         return .sampled(sample)
     }
@@ -159,8 +161,9 @@ actor ScriptedProvider: VitalsProvider {
         nil
     }
 
-    func metrics(of _: MetricSourceID) -> Set<MetricID> {
-        []
+    /// The metrics of a source that have points, as recorded: the provider keeps no clock, so none leaves the hour.
+    func metrics(of source: MetricSourceID) -> Set<MetricID> {
+        Set(recordedSources.filter { $0.value == source && recorded[$0.key]?.isEmpty == false }.keys)
     }
 
     func latest(of metric: MetricID) -> MetricPoint? {

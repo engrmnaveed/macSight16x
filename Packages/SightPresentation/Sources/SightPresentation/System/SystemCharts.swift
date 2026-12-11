@@ -5,8 +5,8 @@ import SightCore
 import SightUI
 import SightVitals
 
-/// Every line's chart over System's range, the store's last answer for each, and which state of the history handle
-/// that answer came from (docs/engineering/views.md §11).
+/// The chart of each line of the shown page over System's range, the store's last answer for each, and which state of
+/// the history handle that answer came from (docs/engineering/views.md §11).
 struct SystemCharts: Sendable {
     /// How old the charts may grow before a wakeup works them out again: under a minute, so a note is never older
     /// than a minute while the sampler wakes every second.
@@ -23,7 +23,7 @@ struct SystemCharts: Sendable {
 
     /// Whether the charts must be worked out again now: never yet, for another range, for another state of the
     /// history handle, `age` or more since the last time, or "now" earlier than the last time, as when the Mac's
-    /// clock is set back.
+    /// clock is set back. (A page's first round always works its charts out, so another page's are never drawn on.)
     func areDue(range: ChartRange, now: Date, generation: Int) -> Bool {
         charts.isEmpty || generation != self.generation || charts.values.contains { chart in
             let age = now.timeIntervalSince(chart.workedOutAt)
@@ -31,9 +31,9 @@ struct SystemCharts: Sendable {
         }
     }
 
-    /// Every chart worked out from the sampler's tails and, unless the tails cover the range, the store: not asked
-    /// while it opens (nothing can be said to be missing yet), unavailable when closed. Returns them and whether the
-    /// store was read.
+    /// The chart of each line the tails keep (the shown page's), worked out from the sampler's tails and, unless the
+    /// tails cover the range, the store: not asked while it opens (nothing can be said to be missing yet), unavailable
+    /// when closed. Returns them and whether the store was read.
     static func workedOut(
         _ readings: SystemReadings,
         tails: SystemTails,
@@ -41,12 +41,12 @@ struct SystemCharts: Sendable {
     ) async -> (charts: SystemCharts, readStore: Bool) {
         let (state, generation) = history.current
         var lineTails: [SystemLine: HistoryTail] = [:]
-        for line in SystemLine.allCases where readings.capabilities[line.source]?.isAvailable == true {
+        for line in tails.lines where readings.capabilities[line.source]?.isAvailable == true {
             lineTails[line] = readings.line(line, tails: tails, from: nil).tail
         }
         var next = SystemCharts()
         next.generation = generation
-        next.stored = Dictionary(uniqueKeysWithValues: SystemLine.allCases.map { ($0, StoredHistory.notRead) })
+        next.stored = Dictionary(uniqueKeysWithValues: tails.lines.map { ($0, StoredHistory.notRead) })
         var readStore = false
         if let request = HistorySeries.request(
             for: readings.range,
@@ -69,7 +69,7 @@ struct SystemCharts: Sendable {
                 }
             }
         }
-        for line in SystemLine.allCases {
+        for line in tails.lines {
             next.charts[line] = SystemChart(
                 range: readings.range,
                 now: readings.now,
@@ -109,11 +109,11 @@ struct SystemCharts: Sendable {
         return next
     }
 
-    /// Each line as the view takes it: the value now from the sampler, the series its chart draws now, its note.
+    /// Each line that has a chart as the view takes it: the value now from the sampler, the series its chart draws
+    /// now, its note.
     func lines(_ readings: SystemReadings, tails: SystemTails) -> [SystemLine: SystemMetricLine] {
         var lines: [SystemLine: SystemMetricLine] = [:]
-        for line in SystemLine.allCases {
-            guard let chart = charts[line] else { continue }
+        for (line, chart) in charts {
             let (recent, tail) = readings.line(line, tails: tails, from: chart.anchor)
             let start = readings.tailStart(of: line, tails: tails).start
             lines[line] = SystemMetricLine(

@@ -3,10 +3,14 @@
 import SightUI
 import SightVitals
 
-/// One line of System's charts (B16): its source, its metric and the unit it is drawn in.
+/// One line of System's charts (B16, B17): its source, its metric and the unit it is drawn in.
 enum SystemLine: CaseIterable, Sendable {
-    /// `cpu.usage`, the CPU panel's line.
+    /// `cpu.usage`, the CPU panel's line, and the CPU detail's big number and peak.
     case cpuUsage
+    /// `cpu.user`, the CPU detail's solid line.
+    case cpuUser
+    /// `cpu.system`, the CPU detail's dashed line.
+    case cpuSystem
     /// `memory.used.share`, the memory panel's line.
     case memoryShare
     /// `network.received.rate`, the network panel's solid line.
@@ -23,7 +27,7 @@ enum SystemLine: CaseIterable, Sendable {
     /// The source that reads it.
     var source: MetricSourceID {
         switch self {
-        case .cpuUsage: CPUFacts.source
+        case .cpuUsage, .cpuUser, .cpuSystem: CPUFacts.source
         case .memoryShare: MemoryFacts.source
         case .received, .sent: NetworkMetrics.source
         case .diskRead, .diskWrite: DiskIOMetrics.source
@@ -35,6 +39,8 @@ enum SystemLine: CaseIterable, Sendable {
     var name: MetricName {
         switch self {
         case .cpuUsage: CPUMetric.usage
+        case .cpuUser: CPUMetric.user
+        case .cpuSystem: CPUMetric.system
         case .memoryShare: MemoryMetric.usedShare
         case .received: NetworkMetrics.receivedRate
         case .sent: NetworkMetrics.sentRate
@@ -52,11 +58,8 @@ enum SystemLine: CaseIterable, Sendable {
     /// The unit its values are in, which decides which of them can be right (`VitalUnit.value(of:)`).
     var unit: VitalUnit {
         switch self {
-        case .cpuUsage, .memoryShare, .batteryCharge: .fraction
+        case .cpuUsage, .cpuUser, .cpuSystem, .memoryShare, .batteryCharge: .fraction
         case .received, .sent, .diskRead, .diskWrite: .bytesPerSecond
         }
     }
-
-    /// The sources the lines are read from.
-    static let sources: Set<MetricSourceID> = Set(allCases.map(\.source))
 }
