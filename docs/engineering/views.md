@@ -692,7 +692,7 @@ With a person at a Mac: that the main window's occlusion notifications come when
 
 ### 12.3 Time, order and joined lines
 
-- **The time a line shows** (proposed under the lead's ruling L4): while a connection in it is open, when its newest connection was first seen, whether it reads as talking or as last seen; otherwise its first sighting, which for a held line is the moment of the hold. The guide's ongoing line reads "10:01" though Claude Code has talked to Anthropic since 09:12: with traffic like demo mode's, a line a span long, its first sighting reads up to ten minutes earlier and its last activity reads "now" (`ConnectionTimelineTests`).
+- **The time a line shows** (`../decisions.md` #72 b): while a connection in it is open, when its newest connection was first seen, whether it reads as talking or as last seen; otherwise its first sighting, which for a held line is the moment of the hold. The guide's ongoing line reads "10:01" though Claude Code has talked to Anthropic since 09:12: with traffic like demo mode's, a line a span long, its first sighting reads up to ten minutes earlier and its last activity reads "now" (`ConnectionTimelineTests`).
 - **Order**: newest first; at one time, the line whose first burst opened last first.
 - **Joined lines, at 1× only** (ruling R6). Flowing bursts of one subject that would each read "talked to" a recognized service, with no amount, no first contact, nothing open and no tool named, the same words for the subject (a tool in brackets included, ruling R2), and that overlap in time, are one line: "OpenClaw talked to Gmail and Telegram." (the guide's 03:10 row). Anything worth a look stays a line of its own. At 4× and 16× every burst has its own line, so each destination has its own row.
 
