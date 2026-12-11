@@ -113,7 +113,7 @@ Until there is a build to show, the README follows this blueprint only as far as
 - **Limits stated.** Every page that says what the product sees also says what it does not.
 - **Checkable.** A claim about behavior links to the code or the test that proves it.
 - **No fear, no superlatives.** No "military-grade", "bulletproof", "total protection". The voice is the copy guide's.
-- **Screenshots come from demo mode** with the sample data. Never a real machine's activity.
+- **Screenshots come from demo mode** with the sample data. Never a real machine's activity. And none is taken until the live product makes every row the sample shows (`../decisions.md` #67).
 - **Kept current.** Updating public docs is part of a ticket's "done" whenever behavior changes.
 - **Written for a stranger.** No internal shorthand, no names of people outside the maintainer list, nothing that only makes sense with this planning pack open.
 
