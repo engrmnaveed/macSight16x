@@ -9,15 +9,14 @@ import Testing
 /// The lead's ruling N6 on M2-10: over generated hostile names, outside the package's quotation marks and brackets, a
 /// line holds no sentence opener, verb phrase or answer of the package's other than the template's own.
 ///
-/// **The property, exactly.** For every name below, in every slot it is put in (the actor of every connection form
-/// and of pull request A's three sentences; the agent inside "a tool … ran (…)" and "a program left over from …'s
-/// session" and "a program from …'s session"; the tool, in brackets and beside "through"; the scope's owner), at every
-/// depth: no occurrence in the line of one of `LineReader`'s phrases, of one of its openers at a sentence's start, or
-/// of
-/// "a tool" or "a program" at a sentence's start, holds a character of the name's text that no pair of the package's
-/// own marks encloses (`LineReader` says how marks are paired). The name's text is found where it stands by rendering
-/// the line again with the name's ASCII letters in the other case, which changes no decision: the characters that
-/// differ are the name's, and a template word that happens to read as the name ("You", "Held:") is not taken for it.
+/// **The property, exactly.** For every name below, in every slot it is put in (the actor of every connection form and
+/// of pull request A's three sentences; the agent inside "a tool … ran (…)" and "a program left over from …'s session"
+/// and "a program from …'s session"; the tool, in brackets and beside "through"; the scope's owner), at every depth: no
+/// occurrence in the line of one of `LineReader`'s phrases, of one of its openers at a sentence's start, or of "a tool"
+/// or "a program" at a sentence's start, holds a character of the name's text that no pair of the package's own marks
+/// encloses (`LineReader` says how marks are paired). The name's text is found where it stands by rendering the line
+/// again with the name's ASCII letters in the other case, which changes no decision: the characters that differ are the
+/// name's, and a template word that happens to read as the name ("You", "Held:") is not taken for it.
 ///
 /// **The names.** The names the reviews found (`noted`), and names generated from a seed: a head (a lead word, "You",
 /// "A tool", "Sight", plain names, full-width and right-to-left ones), then one to three of the package's phrases or

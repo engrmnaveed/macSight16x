@@ -3,9 +3,8 @@
 import Foundation
 
 /// The three kinds of punctuation by which a name could pass its own words off as a sentence's (the lead's rulings N2
-/// to
-/// N5 on M2-10), each stated after compatibility folding (NFKC), so that a full-width, small or vertical form counts as
-/// the mark it stands for.
+/// to N5 on M2-10), each stated after compatibility folding (NFKC), so that a full-width, small or vertical form counts
+/// as the mark it stands for.
 ///
 /// - **Sentence punctuation** (N2): a character is sentence punctuation when it, or what compatibility folding makes of
 ///   it, holds a comma, a full stop, a colon, a semicolon, an exclamation mark or a question mark (U+002C, U+002E,
@@ -21,13 +20,12 @@ import Foundation
 /// - **Quotation marks** (N3): a character holds a quotation mark when one of its scalars, or what compatibility
 ///   folding makes of one, has Unicode's Quotation_Mark property (U+0022, U+0027, U+00AB, U+00BB, U+2018 to U+201F,
 ///   U+2039, U+203A, U+2E42, U+300C to U+300F, U+301D to U+301F, U+FE41 to U+FE44, U+FF02, U+FF07, U+FF62, U+FF63:
-/// double
-///   and single, typographic, angle, corner and full-width), is a quotation mark ornament (U+275B to U+2760, U+1F676 to
-///   U+1F678), or is a mark drawn as a double quotation mark (U+02BA, U+02DD, U+02EE, U+05F4, U+2033, U+2036, U+3003),
-///   the shape of this package's own marks. An apostrophe is not a quotation mark: U+0027 or U+2019 (or U+FF07, which
-///   folds to U+0027), alone as a character with a letter directly on each side, as in "Bob's App". Marks drawn as a
-///   single quotation mark that are not on the list (U+02B9, U+02BB, U+02BC, U+2032, U+0060, U+00B4) are a stated
-///   limit: this package's marks are double.
+///   double and single, typographic, angle, corner and full-width), is a quotation mark ornament (U+275B to U+2760,
+///   U+1F676 to U+1F678), or is a mark drawn as a double quotation mark (U+02BA, U+02DD, U+02EE, U+05F4, U+2033,
+///   U+2036, U+3003), the shape of this package's own marks. An apostrophe is not a quotation mark: U+0027 or U+2019
+///   (or U+FF07, which folds to U+0027), alone as a character with a letter directly on each side, as in "Bob's App".
+///   Marks drawn as a single quotation mark that are not on the list (U+02B9, U+02BB, U+02BC, U+2032, U+0060, U+00B4)
+///   are a stated limit: this package's marks are double.
 /// - **Brackets** (N4, and R4 before it): a scalar of general category Ps or Pe (opening or closing punctuation) once
 ///   the text is folded: "(" and ")", "[" and "]", "{" and "}", the full-width, small, ornamental and corner forms
 ///   among them.
