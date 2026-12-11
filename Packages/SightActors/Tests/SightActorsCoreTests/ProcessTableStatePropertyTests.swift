@@ -100,7 +100,11 @@ struct ProcessTableStatePropertyTests {
             }
         }
         #expect(differences.isEmpty, "\(differences.prefix(5))")
-        for name in ["a child names a parent past its time", "over the limit"] {
+        let cases = [
+            "a child names a parent past its time", "over the limit", "a child is handed to launchd",
+            "a child stops naming a parent past its time",
+        ]
+        for name in cases {
             #expect(reached[name, default: 0] >= 30, "\(name): \(reached[name, default: 0]) of 300")
         }
         print("Process table streams of whole moments reaching each case, of 300:", reached.sorted { $0.key < $1.key })
@@ -159,9 +163,12 @@ struct ProcessTableStatePropertyTests {
 
 /// A made-up stream cut into whole moments, each with at most one event per process, so any order of a moment's events
 /// keeps each process's own order. Processes start under running parents, under parents that exited long ago (first
-/// reported late, as a provider that held them back would), or under nothing, and exit; the limits are small and the
+/// reported late, as a provider that held them back would), or under nothing, are handed to `launchd` (a `changed`
+/// record that names it as their parent, so they stop naming the one before), and exit; the limits are small and the
 /// time kept after exit short, so exits go for their time and at the limit while children still name them.
 private struct MomentStream {
+    static let launchd = ProcessKey(pid: 1, startMicroseconds: 0)
+
     let exitedLimit: Int
     let keptAfterExit: Duration
     var moments: [[ProcessEvent]] = []
@@ -184,6 +191,20 @@ private struct MomentStream {
                 guard let process = running.removeValue(forKey: key) else { continue }
                 moment.append(.exited(ProcessTableStateTests.gone(process, at: now)))
                 exited.append((key, now))
+            }
+            for key in running.keys.sorted(by: { $0.startMicroseconds < $1.startMicroseconds }) {
+                guard let process = running[key], case let .known(parent) = process.parent, parent != Self.launchd,
+                      random.chance(20)
+                else { continue }
+                if let gone = exited.first(where: { $0.key == parent }),
+                   now - gone.at >= Double(keptAfterExit.components.seconds)
+                {
+                    cases.insert("a child stops naming a parent past its time")
+                }
+                let handed = ProcessTableStateTests.running(key, parent: Self.launchd, last: now)
+                running[key] = handed
+                moment.append(.changed(handed))
+                cases.insert("a child is handed to launchd")
             }
             for _ in 0 ..< 1 + random.below(4) {
                 started += 1 + Int64(random.below(100))
