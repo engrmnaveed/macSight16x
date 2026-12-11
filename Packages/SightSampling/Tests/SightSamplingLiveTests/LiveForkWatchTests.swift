@@ -157,12 +157,7 @@ struct LiveForkWatchTests {
         let sent = ContinuousClock.now
         shell.send("go")
         let remote = Endpoint(address: .ipv4(127, 0, 0, 1), port: listener.port)
-        var connection: ObservedConnection?
-        while connection == nil, let event = await connectionIterator.next() {
-            if case let .appeared(found) = event, found.remote == .known(remote) {
-                connection = found
-            }
-        }
+        let connection = await Self.first(to: remote, in: &connectionIterator)
         let seenAfter = ContinuousClock.now - sent
         guard let connection, case let .known(child) = connection.process else {
             Issue.record("The child's connection was not reported")
@@ -170,18 +165,39 @@ struct LiveForkWatchTests {
         }
         expectQuietly(child != shellKey, "the connection is the child's, not the shell's")
         expectQuietly(seenAfter < .seconds(2), "it was reported long before the next look")
-        var childRecord: ObservedProcess?
-        var exited = false
-        while !exited, let event = await processIterator.next() {
-            switch event {
-            case let .appeared(process) where process.key == child: childRecord = process
-            case let .exited(process) where process.key == child: exited = true
-            default: break
-            }
-        }
+        let (childRecord, exited) = await Self.life(of: child, in: &processIterator)
         expectQuietly(childRecord?.parent == .known(shellKey), "the child names the shell as its parent")
         expectQuietly(childRecord?.firstSeen ?? .distantFuture <= connection.firstSeen, "the child came first")
         expectQuietly(exited, "the child's exit was reported")
         await provider.switchOff()
+    }
+
+    /// The first connection to `remote` the stream reports.
+    static func first(
+        to remote: Endpoint,
+        in iterator: inout AsyncStream<ConnectionEvent>.Iterator
+    ) async -> ObservedConnection? {
+        while let event = await iterator.next() {
+            if case let .appeared(found) = event, found.remote == .known(remote) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// The record a process stream first reported for `key`, and whether it went on to report its exit.
+    static func life(
+        of key: ProcessKey,
+        in iterator: inout AsyncStream<ProcessEvent>.Iterator
+    ) async -> (ObservedProcess?, Bool) {
+        var record: ObservedProcess?
+        while let event = await iterator.next() {
+            switch event {
+            case let .appeared(process) where process.key == key: record = process
+            case let .exited(process) where process.key == key: return (record, true)
+            default: break
+            }
+        }
+        return (record, false)
     }
 }
