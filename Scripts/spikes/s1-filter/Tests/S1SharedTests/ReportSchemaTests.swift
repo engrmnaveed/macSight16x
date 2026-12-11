@@ -65,6 +65,34 @@ struct ReportSchemaTests {
         #expect(problems.contains { $0.hasPrefix("Leaky.host ") })
     }
 
+    @Test func `the walk catches a struct that conforms to ReportEnum and carries text`() {
+        // Not an enumeration: it carries any text it is given, set here to a name that is a case in another type.
+        struct TextTag: ReportEnum {
+            var rawValue: String
+            init?(rawValue: String) {
+                self.rawValue = rawValue
+            }
+
+            init(text: String) {
+                rawValue = text
+            }
+
+            static let allCases = [TextTag(text: "safari")]
+        }
+        struct Tagged: ReportRecord {
+            var count = 1
+            var tag = TextTag(text: "safari")
+        }
+        let problems = SchemaWalker.problems(in: Tagged(), named: "Tagged")
+        #expect(problems.count == 1, "\(problems)")
+        #expect(problems.contains { $0.hasPrefix("Tagged.tag ") })
+        // The same walk accepts a real enumeration in the same place.
+        struct Tagged2: ReportRecord {
+            var scenario = Scenario.safari
+        }
+        #expect(SchemaWalker.problems(in: Tagged2(), named: "Tagged2").isEmpty)
+    }
+
     @Test func `the JSON of a report holds no text but case names`() throws {
         for data in try [JSONEncoder().encode(Samples.hostReport), JSONEncoder().encode(Samples.snapshot)] {
             let object = try JSONSerialization.jsonObject(with: data)
@@ -91,10 +119,11 @@ enum SchemaWalker {
         return found
     }
 
-    /// Whether a value is a leaf a report may hold (a number, a Boolean, a fixed case), and nothing to walk into.
+    /// Whether a value is a leaf a report may hold (a number, a Boolean, a fixed case), and nothing to walk into. A
+    /// fixed case is a case of a real enumeration: a struct that conforms to `ReportEnum` can carry any text.
     private static func isAllowedLeaf(_ value: Any) -> Bool {
         value is Bool || value is Int || value is Int32 || value is Int64 || value is UInt32 || value is UInt64
-            || value is any ReportEnum
+            || (value is any ReportEnum && Mirror(reflecting: value).displayStyle == .enum)
     }
 
     private static func walk(_ value: Any, path: String, into found: inout [String]) {
