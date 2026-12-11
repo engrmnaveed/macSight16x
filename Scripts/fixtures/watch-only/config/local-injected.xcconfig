@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// A fixture of Scripts/check-watch-only and of Scripts/spikes/s1-filter/build: a made-up local settings file with
+// settings that it may not hold, each marked with the rule that must report it. Config/Signing.xcconfig includes the
+// local file if there is one, so what it sets feeds the build settings of the spike's targets. The first three lines
+// marked are the second review's probes. It holds placeholders only. Never read by a build.
+
+SIGHT_LOCAL_TEAM = <your Team ID>
+SIGHT_LOCAL_IDENTITY = Apple Development
+SIGHT_APP_PROFILE = <the name of the app's profile>
+SIGHT_FILTER_PROFILE = <the name of the filter's profile>
+
+// The second review's three injected settings: a linker flag that forces an archive into the binary, a compiler flag,
+// and a bridging header.
+OTHER_LDFLAGS = -Wl,-force_load,/tmp/made-up-archive.a // expect: config
+OTHER_SWIFT_FLAGS = -DMADE_UP // expect: config
+SWIFT_OBJC_BRIDGING_HEADER = Filter/MadeUp.h // expect: config
+
+// Other settings that change what is compiled or linked.
+OTHER_CFLAGS = -DMADE_UP // expect: config
+GCC_PREPROCESSOR_DEFINITIONS = MADE_UP=1 // expect: config
+HEADER_SEARCH_PATHS = ../Elsewhere // expect: config
+LIBRARY_SEARCH_PATHS = ../Elsewhere // expect: config
+FRAMEWORK_SEARCH_PATHS = ../Elsewhere // expect: config
+SWIFT_INCLUDE_PATHS = ../Elsewhere // expect: config
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = MADE_UP // expect: config
+SWIFT_VERSION = 5 // expect: config
+
+// The same, spelled so that a plain search for the key would miss them.
+OTHER_LDFLAGS=-x // expect: config
+	OTHER_SWIFT_FLAGS	=	-DMADE_UP // expect: config
+other_ldflags = -x // expect: config
+SIGHT_LOCAL_TEAMS = x // expect: config
+OTHER_LDFLAGS[sdk=macosx*] = -x // expect: config
+SIGHT_LOCAL_TEAM[config=Release] = x // expect: config
+OTHER_LDFLAGS += -x // expect: config
+OTHER_LDFLAGS == -x // expect: config
+
+// Reading another file, which may set anything.
+#include "/tmp/made-up.xcconfig" // expect: config
+#include? "Made-up.xcconfig" // expect: config
+#include? "Signing.local.xcconfig" // expect: config
+
+// Lines that are not a setting at all.
+this is not a setting // expect: config
+/* OTHER_LDFLAGS = -x */ // expect: config
+OTHER_LDFLAGS // expect: config
+
+// A key of the tracked file is a signing key too, and is allowed here.
+CODE_SIGN_STYLE = Manual
+SIGHT_NE_FILTER_VALUE = content-filter-provider

@@ -60,6 +60,8 @@ DEFAULT_IDENTITY = "Apple Development"
 PLACEHOLDER_LOCAL = "SIGHT_LOCAL" + "_TEAM = <your Team ID>\nSIGHT_APP_PROFILE = x\nSIGHT_FILTER_PROFILE = y\n"
 
 CANARY = "STUB-CANARY-A1B2C3"
+# What a local settings file must not be able to set: a linker flag that forces an archive into the binary (made up).
+INJECTED_FLAG = "-Wl,-force_load,/tmp/made-up-archive.a"
 # Everything a real tool could say that names a person, a team, a certificate, a profile or a place. All made up.
 PERSON = "Made Up Person"
 CERTIFICATE_NUMBER = "Q1W2E3R4T5"
@@ -256,8 +258,8 @@ class Sandbox:
         write_tool(os.path.join(folder, "Scripts", "check-watch-only"), WATCH_ONLY)
         if local is not None:
             os.makedirs(os.path.join(folder, "Config"))
-            with open(os.path.join(folder, "Config", "Signing.local.xcconfig"), "w", encoding="utf-8") as handle:
-                handle.write(local)
+            with open(os.path.join(folder, "Config", "Signing.local.xcconfig"), "wb") as handle:
+                handle.write(local if isinstance(local, bytes) else local.encode("utf-8"))
         self.bin = os.path.join(folder, "bin")
         os.makedirs(self.bin)
         tools = {"xcodebuild": XCODEBUILD, "codesign": CODESIGN, "xcrun": XCRUN, "swift": SWIFT, "ditto": DITTO,
@@ -454,6 +456,42 @@ def main():
          lacks=[": no\n", "nothing is signed"])
     case("--compile-only ignores the local settings", ["--compile-only"], 0, calls_lack=["SIGHT_SIGN"])
     case("--compile-only needs no local settings", ["--compile-only"], 0, local=None)
+
+    # The local settings file feeds the build settings of both targets (Config/Signing.xcconfig includes it), so it may
+    # set only the signing keys. A refusal names the key and the line, never a value, and runs before anything else.
+    refused_calls = ["xcodebuild", "xcodegen", "swift test", "check-watch-only", "xcrun"]
+    for what, line, key in (
+        ("a linker flag that forces an archive in", "OTHER_LDFLAGS = " + INJECTED_FLAG, "OTHER_LDFLAGS"),
+        ("a compiler flag", "OTHER_SWIFT_FLAGS = -DMADE_UP", "OTHER_SWIFT_FLAGS"),
+        ("a bridging header", "SWIFT_OBJC_BRIDGING_HEADER = Filter/MadeUp.h", "SWIFT_OBJC_BRIDGING_HEADER"),
+        ("a search path", "HEADER_SEARCH_PATHS = /tmp/made-up-folder", "HEADER_SEARCH_PATHS"),
+        ("a flag in the lower case", "other_ldflags = -x", "other_ldflags"),
+    ):
+        for arguments in ([], ["--compile-only"]):
+            case("the local settings set {}: refused before anything runs ({})".format(
+                what, arguments[0] if arguments else "signed"), arguments, 1, local=LOCAL + line + "\n",
+                has=["FAILED: Config/Signing.local.xcconfig sets {} (line 6)".format(key)],
+                lacks=[INJECTED_FLAG, "force_load", "made-up", "MADE_UP", "-x"], calls_lack=refused_calls)
+    case("a value that is a local value is never printed", [], 1, local=LOCAL + "OTHER_LDFLAGS = " + CANARY + "\n",
+         has=["sets OTHER_LDFLAGS (line 6)"], lacks=[CANARY], calls_lack=refused_calls)
+    case("a key that looks like a Team ID is not printed", [], 1, local=LOCAL + OTHER_TEAM + " = x\n",
+         has=["sets a setting (line 6)"], lacks=[OTHER_TEAM], calls_lack=refused_calls)
+    case("a setting under a condition is refused, and its key named", [], 1,
+         local=LOCAL + "SIGHT_LOCAL_TEAM[sdk=macosx*] = " + CANARY + "\n",
+         has=["sets SIGHT_LOCAL_TEAM under a condition (line 6)"], lacks=[CANARY, "macosx"], calls_lack=refused_calls)
+    case("another file included by the local settings is refused", [], 1,
+         local=LOCAL + '#include "/tmp/made-up.xcconfig"\n', has=["reads another file (line 6)"],
+         lacks=["made-up"], calls_lack=refused_calls)
+    case("an optional include of the local file by itself is refused", ["--compile-only"], 1,
+         local=LOCAL + '#include? "Signing.local.xcconfig"\n', has=["reads another file (line 6)"],
+         calls_lack=refused_calls)
+    case("a line that is not a setting is refused, and not shown", [], 1, local=LOCAL + CANARY + "\n",
+         has=["has a line that is not a setting (line 6)"], lacks=[CANARY], calls_lack=refused_calls)
+    case("a local file that is not text is refused", [], 1, local=b"\xff\xfe\x00 not text\n",
+         has=["Config/Signing.local.xcconfig could not be read as text"], calls_lack=refused_calls)
+    case("the signing keys of the tracked file are allowed in the local one", ["--compile-only"], 0,
+         local=LOCAL + "CODE_SIGN_STYLE = Manual\nSIGHT_NE_FILTER_VALUE = content-filter-provider\n// a comment\n\n",
+         calls_have=["xcodegen generate"])
 
     case("signing refuses with no local settings, before any build", [], 1, local=None,
          has=["Config/Signing.local.xcconfig is not there", "never committed"],
