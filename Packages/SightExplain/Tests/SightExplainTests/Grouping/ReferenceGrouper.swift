@@ -49,6 +49,9 @@ struct ReferenceGrouper {
     var items: [Item] = []
     var latestRecords: [ConnectionID: ConnectionActivity] = [:]
     var lastHolds: [ConnectionID: HoldFacts] = [:]
+    /// The connections a record did not say were opened by a process on this Mac, since the record that placed them
+    /// as new connections.
+    var notOutbound: Set<ConnectionID> = []
     var home: [ConnectionID: Int] = [:]
     var frontier: Date?
     var reached: Date?
@@ -168,6 +171,7 @@ struct ReferenceGrouper {
         let own = Self.line(record)
         let ownReason = Self.kind(own) == "stopped" ? record.reason : nil
         guard isFollowed(record.id), let index = home[record.id] else {
+            notOutbound.remove(record.id)
             remember(record)
             let target = place(at: record.firstSeen, record, line: own, reason: ownReason)
             join(
@@ -212,6 +216,9 @@ struct ReferenceGrouper {
 
     mutating func remember(_ record: ConnectionActivity) {
         latestRecords[record.id] = record
+        if !(record.direction == .known(.outbound) && record.coverage.direction != .inferred) {
+            notOutbound.insert(record.id)
+        }
         if let hold = record.hold {
             lastHolds[record.id] = hold
         }

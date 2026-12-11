@@ -31,6 +31,7 @@ struct BurstState: Sendable {
     var tools: NameTally<BurstShare.ToolKey, ObservedString>
     var subjectItself = 0
     var toolNotKnown = 0
+    var notKnownOutbound = 0
     var hosts: NameTally<HostName, HostName>
     var notNamed = 0
     var earliest: SightingMark
@@ -149,6 +150,9 @@ struct BurstState: Sendable {
         }
         forActor.count(share.firstContact.forActor, step)
         forMac.count(share.firstContact.forMac, step)
+        if share.notKnownOutbound {
+            notKnownOutbound += step
+        }
         countTool(share.tool, step)
         if let host = share.host {
             if step > 0 {

@@ -176,7 +176,16 @@ extension GeneratedStream.Maker {
             verdict: connection.verdict,
             reason: connection.reason,
             hold: connection.hold,
-            interval: connection.interval
+            interval: connection.interval,
+            direction: direction(),
+            directionInferred: chance(10, &random)
         )
+    }
+
+    /// A record's direction: mostly outbound, now and then inbound or not known, so that one connection's records can
+    /// disagree, as a provider's may.
+    mutating func direction() -> Observed<Direction> {
+        guard chance(20, &random) else { return .known(.outbound) }
+        return chance(50, &random) ? .known(.inbound) : .unknown(.notReported)
     }
 }

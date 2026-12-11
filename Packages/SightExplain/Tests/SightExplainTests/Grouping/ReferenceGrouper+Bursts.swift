@@ -45,6 +45,7 @@ extension ReferenceGrouper {
                 forActor: Self.anyYes(placing.map(\.firstContact.forActor)),
                 forMac: Self.anyYes(placing.map(\.firstContact.forMac))
             ),
+            notKnownOutbound: item.members.count { notOutbound.contains($0) },
             tools: tools(item),
             hosts: hosts(item),
             seal: item.seal
