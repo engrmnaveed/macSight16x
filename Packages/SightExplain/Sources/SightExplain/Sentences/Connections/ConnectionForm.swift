@@ -46,7 +46,8 @@ enum ConnectionForm: Equatable {
         let amount: Amount
         let outcome: Outcome
         /// Whether the line's connections sent nothing at all, before the hold or after (`Burst.bytes`, which counts
-        /// what a connection sent before it was held): "Nothing was sent." (B10) only then.
+        /// what a connection sent before it was held), with no gap inside the line: "Nothing was sent." (B10) only
+        /// then.
         let nothingSent: Bool
     }
 
@@ -145,7 +146,9 @@ enum ConnectionForm: Equatable {
         case .allowedForSession: .allowedForSession
         case .addedToScope: .addedToScope
         }
-        let nothingSent = if case let .known(bytes) = burst.bytes {
+        // A gap inside the line means connections joined to the hold may not have been seen, the reason its amount is
+        // never complete: then nothing is said of what was sent either.
+        let nothingSent = if case let .known(bytes) = burst.bytes, !hold.gapInside {
             bytes.sent == 0
         } else {
             false
