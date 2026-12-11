@@ -49,49 +49,11 @@ struct SystemCostTests {
     }
 
     /// The feed's own work, timed without the live sampler: an hour of one-second readings of every source in a
-    /// scripted provider, then one wakeup at a time, and the charts worked out again at 30 d from a store fixture.
+    /// scripted provider, then one wakeup at a time, and the charts worked out again at 30 d from a store fixture, for
+    /// each page.
     @Test func `one wakeup and one working-out of the charts, timed`() async {
-        let rounds = SystemCostRun.rounds
-        let hour = await SystemWorld.make()
-        await hour.record(from: -3599)
-        await hour.show()
-        var wakeups: [Double] = []
-        let clock = ContinuousClock()
-        for second in 1 ... rounds {
-            let began = clock.now
-            await hour.wakeup(at: TimeInterval(second))
-            wakeups.append(began.duration(to: clock.now) / .seconds(1))
-        }
-        let store = FixtureHistory.known(0.4, through: History.base)
-        let month = await SystemWorld.make(history: .open(store), range: .month)
-        await month.record(from: -3599)
-        await month.show()
-        var workings: [Double] = []
-        for second in 1 ... 20 {
-            month.feed.setRange(second.isMultiple(of: 2) ? .month : .week)
-            let began = clock.now
-            await month.feed.settle()
-            workings.append(began.duration(to: clock.now) / .seconds(1))
-        }
-        let cpu = await SystemWorld.make()
-        await cpu.record(from: -3599)
-        await cpu.show(.cpu)
-        var detailWakeups: [Double] = []
-        for second in 1 ... rounds {
-            let began = clock.now
-            await cpu.wakeup(at: TimeInterval(second))
-            detailWakeups.append(began.duration(to: clock.now) / .seconds(1))
-        }
-        let cpuMonth = await SystemWorld.make(history: .open(store), range: .month)
-        await cpuMonth.record(from: -3599)
-        await cpuMonth.show(.cpu)
-        var detailWorkings: [Double] = []
-        for second in 1 ... 20 {
-            cpuMonth.feed.setRange(second.isMultiple(of: 2) ? .month : .week)
-            let began = clock.now
-            await cpuMonth.feed.settle()
-            detailWorkings.append(began.duration(to: clock.now) / .seconds(1))
-        }
+        let (wakeups, workings) = await SystemCostRun.timings(of: .overview)
+        let (detailWakeups, detailWorkings) = await SystemCostRun.timings(of: .cpu)
         print("System feed, release build, scripted provider (recording and the test's own calls included)")
         print(SystemCostRun.timing(
             "A wakeup at 1 h: what is new read, seven lines drawn on, the overview built",
@@ -149,6 +111,34 @@ enum SystemCostRun {
                 Double(storeReads) / minutes
             )
         }
+    }
+
+    /// A page's wakeups at 1 h, one at a time, then its charts worked out at 7 d and 30 d in turn from a store fixture,
+    /// each in seconds.
+    @MainActor
+    static func timings(of page: SystemRoute) async -> (wakeups: [Double], workings: [Double]) {
+        let clock = ContinuousClock()
+        let hour = await SystemWorld.make()
+        await hour.record(from: -3599)
+        await hour.show(page)
+        var wakeups: [Double] = []
+        for second in 1 ... rounds {
+            let began = clock.now
+            await hour.wakeup(at: TimeInterval(second))
+            wakeups.append(began.duration(to: clock.now) / .seconds(1))
+        }
+        let store = FixtureHistory.known(0.4, through: History.base)
+        let month = await SystemWorld.make(history: .open(store), range: .month)
+        await month.record(from: -3599)
+        await month.show(page)
+        var workings: [Double] = []
+        for second in 1 ... 20 {
+            month.feed.setRange(second.isMultiple(of: 2) ? .month : .week)
+            let began = clock.now
+            await month.feed.settle()
+            workings.append(began.duration(to: clock.now) / .seconds(1))
+        }
+        return (wakeups, workings)
     }
 
     /// What a feed has counted so far: models of either page built and published, workings-out and store reads.
