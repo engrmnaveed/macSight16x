@@ -193,9 +193,12 @@ public final class SystemFeed {
         let list = await sources()
         let updates = await provider.updates()
         let capabilities = await provider.capabilities()
+        // The newest pass, read here so the first overview has it, subject to its age; the stream starts with it too.
+        let newest = await processes?.latest()
         let snapshots = await processes?.updates()
         guard current == session else { return nil }
         sourceList = list
+        snapshot = newest ?? snapshot
         wakeups = MeterWakeups(
             sources: Self.wakeupSources,
             available: Set(capabilities.filter(\.value.isAvailable).keys)
@@ -205,6 +208,7 @@ public final class SystemFeed {
             tasks.append(Task {
                 for await snapshot in snapshots {
                     guard !Task.isCancelled, current == self.session else { return }
+                    guard snapshot.time != self.snapshot?.time else { continue }
                     self.snapshot = snapshot
                     self.request(.lists)
                 }
@@ -273,6 +277,8 @@ public final class SystemFeed {
 
     private func perform(_ work: Work, session current: Int) async {
         let time = now()
+        // The pass taken with "now": one that comes while this round reads is the next round's.
+        let snapshot = snapshot
         let range = ChartRange(range)
         var chartsDue = work.contains(.charts)
             || charts.areDue(range: range, now: time, generation: history.current.generation)
@@ -285,7 +291,7 @@ public final class SystemFeed {
         }
         let capabilities = await provider.capabilities()
         if work.contains(.lists) {
-            await makeLists()
+            await makeLists(from: snapshot)
         }
         guard current == session else { return }
         let readings = SystemReadings(
@@ -296,7 +302,7 @@ public final class SystemFeed {
             capabilities: capabilities,
             watches: Dictionary(uniqueKeysWithValues: SystemPresence.overviewSources
                 .map { ($0, board.watch(of: [$0])) }),
-            lists: lists
+            lists: lists?.shown(at: time)
         )
         // A chart that the readings since cannot be added to as a working-out would draw them: all again.
         chartsDue = chartsDue || !charts.stitch(readings, tails: tails)
@@ -318,8 +324,8 @@ public final class SystemFeed {
         overviewsPublished += 1
     }
 
-    /// The lists from the newest snapshot, CPU divided by the core count; not read yet before the first.
-    private func makeLists() async {
+    /// The lists from a pass, CPU divided by the core count; not read yet before the first.
+    private func makeLists(from snapshot: ProcessSnapshot?) async {
         guard processes != nil else {
             lists = nil
             return

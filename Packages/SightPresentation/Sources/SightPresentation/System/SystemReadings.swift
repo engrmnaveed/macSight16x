@@ -14,7 +14,8 @@ import SightVitals
 /// - **The value now, its state and a legend key** come from the sampler's own recent readings, judged at the interval
 ///   in force, and at the slower one for a reading taken before its source was watched (`SystemMetricLine.now`). The
 ///   chart draws `SystemChart`'s series over the range, with its note.
-/// - **The lists** are `nil` with no per-process provider, not read yet before its first pass.
+/// - **The lists** are `nil` with no per-process provider, not reported before its first pass and once that pass is
+///   too old to stand for now (`SystemProcessLists.shown(at:)`).
 /// - **Offline** is said once at the top while the network path reads not connected, since the first such reading after
 ///   one that was not, when the hour holds one.
 /// - **Collecting** is said while some chart has a record and every record begins within the last hour, as the notes
@@ -29,7 +30,7 @@ struct SystemReadings {
     /// Whether each source is watched and since when (`AttentionBoard.watch(of:)`).
     let watches: [MetricSourceID: MeterWatch]
 
-    /// The panels' lists and the table, or `nil` with no per-process provider.
+    /// The panels' lists and the table as shown at `now`, or `nil` with no per-process provider.
     let lists: SystemProcessLists?
 
     /// How far back the value now reads: the minute a key draws and the slowest interval and its slack before it.

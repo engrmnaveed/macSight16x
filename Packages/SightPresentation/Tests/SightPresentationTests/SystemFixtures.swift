@@ -314,6 +314,11 @@ enum SystemSnapshots {
 
     /// The copy guide's apps: Claude Code, Xcode with six processes, Cursor, Slack and Safari, and a lone `git`.
     static var calm: ProcessSnapshot {
+        calmPass(at: History.base)
+    }
+
+    /// The copy guide's apps in a pass that began at a time.
+    static func calmPass(at time: Date) -> ProcessSnapshot {
         let claude = app("Claude Code")
         let xcode = app("Xcode")
         return snapshot([
@@ -328,6 +333,6 @@ enum SystemSnapshots {
             [process(910, "Slack", app: app("Slack"), cpu: .known(0.12))],
             [process(920, "Safari", app: app("Safari"), cpu: .known(0.06), disk: 3_000_000)],
             [process(47240, "git", app: nil, cpu: .known(0.084))],
-        ])
+        ], at: time)
     }
 }
