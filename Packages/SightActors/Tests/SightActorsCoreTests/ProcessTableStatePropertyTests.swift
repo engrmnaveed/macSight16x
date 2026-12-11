@@ -192,20 +192,7 @@ private struct MomentStream {
                 moment.append(.exited(ProcessTableStateTests.gone(process, at: now)))
                 exited.append((key, now))
             }
-            for key in running.keys.sorted(by: { $0.startMicroseconds < $1.startMicroseconds }) {
-                guard let process = running[key], case let .known(parent) = process.parent, parent != Self.launchd,
-                      random.chance(20)
-                else { continue }
-                if let gone = exited.first(where: { $0.key == parent }),
-                   now - gone.at >= Double(keptAfterExit.components.seconds)
-                {
-                    cases.insert("a child stops naming a parent past its time")
-                }
-                let handed = ProcessTableStateTests.running(key, parent: Self.launchd, last: now)
-                running[key] = handed
-                moment.append(.changed(handed))
-                cases.insert("a child is handed to launchd")
-            }
+            moment += handToLaunchd(&running, exited: exited, now: now, random: &random)
             for _ in 0 ..< 1 + random.below(4) {
                 started += 1 + Int64(random.below(100))
                 let key = ProcessTableStateTests.key(Int32(1000 + started % 30000), started: started)
@@ -227,5 +214,30 @@ private struct MomentStream {
             }
             moments.append(moment)
         }
+    }
+
+    /// Hands some running processes to `launchd`, and returns their changed records.
+    mutating func handToLaunchd(
+        _ running: inout [ProcessKey: ObservedProcess],
+        exited: [(key: ProcessKey, at: TimeInterval)],
+        now: TimeInterval,
+        random: inout SeededGenerator
+    ) -> [ProcessEvent] {
+        var changed: [ProcessEvent] = []
+        for key in running.keys.sorted(by: { $0.startMicroseconds < $1.startMicroseconds }) {
+            guard let process = running[key], case let .known(parent) = process.parent, parent != Self.launchd,
+                  random.chance(20)
+            else { continue }
+            if let gone = exited.first(where: { $0.key == parent }),
+               now - gone.at >= Double(keptAfterExit.components.seconds)
+            {
+                cases.insert("a child stops naming a parent past its time")
+            }
+            let handed = ProcessTableStateTests.running(key, parent: Self.launchd, last: now)
+            running[key] = handed
+            changed.append(.changed(handed))
+            cases.insert("a child is handed to launchd")
+        }
+        return changed
     }
 }

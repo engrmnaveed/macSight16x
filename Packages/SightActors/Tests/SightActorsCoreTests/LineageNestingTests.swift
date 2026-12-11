@@ -242,7 +242,7 @@ struct SessionIdentityTests {
         #expect(after.enclosing == SessionChain.notKnown)
     }
 
-    @Test func `after a change of registry file, a chain built afresh lists what is left and says it may be incomplete`() {
+    @Test func `after a change of file, a chain built afresh lists what is left and says it may be incomplete`() {
         var tree = Tree()
         let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
         let shell = tree.add(701, at: 21, parent: agent, .posixShell)
