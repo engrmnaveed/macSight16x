@@ -63,7 +63,7 @@ public extension SamplingCore {
 
     /// What a round that takes a fork costs, in reads.
     private var noticeRound: Int {
-        forkWatch.budget.perRound + ForkWatchState.Cost.fork
+        forkWatch.budget.perRound + ForkWatchState.Cost.forkedParent
     }
 
     /// Begins a round of the fork watch at `elapsed`, the time just read from the clock, and plans its reads; `nil`,

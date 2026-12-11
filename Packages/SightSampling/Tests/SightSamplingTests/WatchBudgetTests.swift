@@ -66,14 +66,11 @@ struct WatchBudgetTests {
         _ = watch.complete(first, read: WatchRoundRead(calls: 20), isOn: true)
         // The round and its reads spent everything: the next fork waits until a round and a fork's reads are held.
         watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
-        #expect(
-            watch.nextDue() == .seconds(1) + .milliseconds(1000 + 10 * ForkWatchState.Cost.fork),
-            "\(String(describing: watch.nextDue()))"
-        )
+        let refilled = Duration.seconds(1) + .milliseconds(1000 + 10 * ForkWatchState.Cost.forkedParent)
+        #expect(watch.nextDue() == refilled, "\(String(describing: watch.nextDue()))")
         #expect(ForkWatchStateTests.plan(&watch, at: .seconds(2)) == nil)
         #expect(watch.hasNotices)
-        #expect(ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(1000 + 10 * ForkWatchState.Cost.fork))?
-            .parents == [Self.shell])
+        #expect(ForkWatchStateTests.plan(&watch, at: refilled)?.parents == [Self.shell])
     }
 
     @Test func `polls are read only above the reserve: below it a poll due moves to its next slot, never made up`() {
@@ -218,7 +215,8 @@ struct WatchBudgetTests {
         #expect(read.children.count == 3)
         #expect(read.childrenOverLimit == 7)
         // The parent's listing and read and its sockets, and three children's reads, sockets, watches and listings.
-        #expect(read.calls == ForkWatchState.Cost.fork + ForkWatchState.Cost.sockets + 3 * ForkWatchState.Cost.child)
+        let cost = ForkWatchState.Cost.self
+        #expect(read.calls == cost.forkedParent + cost.sockets + 3 * cost.child)
     }
 }
 
