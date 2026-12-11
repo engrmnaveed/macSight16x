@@ -4,7 +4,7 @@
 
 16x Sight is a planned open-source Mac menu bar app by 16xBrains. It is meant to show how the machine is doing and who is doing what on it, with AI agents and bots treated as first-class actors. It fills a gap in macOS: a permission is checked once, when it is granted, and after that little shows how it is used. 16x Sight is meant to be the account of what happens after the yes.
 
-This folder holds the project's plans and design. They were written on 2 and 3 December 2026, and the design phase closed on 3 December 2026 ([decisions](decisions.md) #5). **Nothing described here has been built or tested yet.** For what exists today, start at the [front page](../README.md).
+This folder holds the project's plans and design. They were written on 2 and 3 December 2026, and the design phase closed on 3 December 2026 ([decisions](decisions.md) #5). **Most of what is described here is not built yet.** For what exists today, start at the [front page](../README.md).
 
 Statements about macOS behavior are sourced in [product/landscape.md](product/landscape.md). Anything marked **Verify** is a hypothesis that still needs confirming on a real machine.
 
@@ -69,7 +69,7 @@ In `docs/`:
 | [engineering/vitals/](engineering/vitals/README.md) | The vitals sources: the rules each follows, what is left out and why, and one notes file per source with its interfaces, comparisons and costs |
 | **planning/** | |
 | [roadmap.md](planning/roadmap.md) | Milestones M0 to M6, spikes, human gates, risks |
-| [backlog.md](planning/backlog.md) | Tickets for M0 to M2, outlines for M3 to M6 |
+| [backlog.md](planning/backlog.md) | Tickets for M0 to M4, outlines for M5 and M6 |
 
 ## How the work is done
 
@@ -78,13 +78,13 @@ The maintainer sets the direction and makes the product decisions. AI coding age
 Where things stand:
 
 - **Design:** closed on 3 December 2026. The handoff in [design/handoff/](design/handoff/) is the final design ([decisions](decisions.md) #5).
-- **Build:** milestone M0 (foundations) has started. Its spikes come before any feature work, because their answers can change the architecture.
+- **Build:** no milestone is complete. M1 (vitals) and M2 (see) are well under way, and M3 and M4 have started with work that needs nothing from Apple. The M0 spikes that need the test Mac wait on it ([HANDOFF.md](../HANDOFF.md) §3).
 - **Repository:** public from the start, as a pre-alpha ([decisions](decisions.md) #1). The rest of the going-public checklist in [open-source.md](product/open-source.md) §14 is due by the end of M1.
 
 ## Things to know before you rely on this
 
 - **The network filter is the big risk.** macOS drops connections if a content filter crashes and stalls them if it hangs. The plan keeps that component tiny, runs it watch-only for a whole milestone, and requires a separate test Mac or virtual machine. Do not test it on your working machine.
-- **Some capabilities depend on Apple.** The network filter needs a paid Apple developer account. Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case. What needs nothing from Apple is built first, and the rest sits behind a provider seam ([decisions](decisions.md) #4). 1.0 can ship without Endpoint Security, but the vision is incomplete until it arrives.
+- **Some capabilities depend on Apple.** The network filter needs a paid Apple developer account, which the project now has; nothing in the repository depends on it ([decisions](decisions.md) #68). Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case. What needs nothing from Apple is built first, and the rest sits behind a provider seam ([decisions](decisions.md) #4). 1.0 can ship without Endpoint Security, but the vision is incomplete until it arrives.
 - **"Impossible" is not on offer.** The product is meant to make abuse of a permission hard to do unnoticed and easy to stop. The docs say plainly what it cannot see, and the public materials must too.
 - **The space is active.** Outbound, Flowlight, ACTVT, Little Snitch and a growing list of agent monitors each cover part of this ([landscape](product/landscape.md) §3). The bet is on putting it together, in the open, so that a non-specialist can read it.
 - **Estimates are planning figures**: about five to six months to 1.0 for one engineer directing Claude Code with design support, counted from the end of the design phase. They will be re-baselined after the spikes.
