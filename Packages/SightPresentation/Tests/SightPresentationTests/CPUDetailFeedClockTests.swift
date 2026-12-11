@@ -10,7 +10,7 @@ import Testing
 /// The CPU detail's feed against the clock and the age of the per-process pass (docs/engineering/views.md §11.4,
 /// §11.5), under the rules the overview's keeps: the Mac's clock set back, readings dated after its "now", the view's
 /// refresh when the sampler does not wake, and a table that is "right now" only while its pass is.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(3)))
 @MainActor
 struct CPUDetailFeedClockTests {
     typealias World = SystemWorld

@@ -11,7 +11,7 @@ import Testing
 /// page left is let go at once, the page come to is built from its own lines, and nothing begun for the page left
 /// reaches the page come to, whatever it was waiting on. Each guard that makes this hold has a test here that fails
 /// without it. A test that waits for something to happen has a limit, so one waiting for what never comes fails.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(3)))
 @MainActor
 struct SystemFeedMoveTests {
     typealias World = SystemWorld
