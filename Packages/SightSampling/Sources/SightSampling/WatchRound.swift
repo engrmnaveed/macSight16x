@@ -97,6 +97,13 @@ public struct WatchRoundRead: Sendable, Equatable {
         leftToPass.count
     }
 
+    /// The pids of new children read once that gave nothing to report: gone (a child that has exited is still listed
+    /// until its parent reaps it), or its key could not be read. They are not read again until the next look.
+    public var readOnce: [Int32]
+
+    /// How many of them read gone.
+    public var childrenGone: Int
+
     /// New children of the person's not watched because their focus process had no room left.
     public var watchesOverLimit: Int
 
@@ -112,6 +119,8 @@ public struct WatchRoundRead: Sendable, Equatable {
         watched: Set<ProcessKey> = [],
         notWatched: [ProcessKey: ReadFailure] = [:],
         leftToPass: [Int32] = [],
+        readOnce: [Int32] = [],
+        childrenGone: Int = 0,
         watchesOverLimit: Int = 0,
         socketsRead: Int = 0
     ) {
@@ -122,6 +131,8 @@ public struct WatchRoundRead: Sendable, Equatable {
         self.watched = watched
         self.notWatched = notWatched
         self.leftToPass = leftToPass
+        self.readOnce = readOnce
+        self.childrenGone = childrenGone
         self.watchesOverLimit = watchesOverLimit
         self.socketsRead = socketsRead
     }
@@ -203,7 +214,13 @@ public enum WatchRoundReading {
                 return
             }
             let reading = processes.readProcess(pid)
-            guard case let .success(facts) = reading.facts, facts.key.pid == pid else { return }
+            guard case let .success(facts) = reading.facts, facts.key.pid == pid else {
+                read.readOnce.append(pid)
+                if case .failure(.gone) = reading.facts {
+                    read.childrenGone += 1
+                }
+                return
+            }
             room -= 1
             read.children.append(reading)
             read.childRoots[facts.key] = root
