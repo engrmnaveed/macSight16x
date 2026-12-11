@@ -205,6 +205,43 @@ struct SystemChartEdgeTests {
         print("Edge worlds: stitched \(stitched), worked out again \(reworked)")
     }
 
+    /// After a launch the tail does not reach the window's start, and the store fills in before it. A gap the sampler
+    /// records later, beginning before the tail's first reading, moves where the tail begins, and so where the store
+    /// stops: the line drawn on from the last working-out would run through the store's minutes where a working-out
+    /// now breaks, so the chart cannot be drawn on and is worked out again.
+    @Test func `a tail that begins elsewhere while it does not reach the window's start is worked out again`() async {
+        let store = FixtureHistory.known(0.4, through: History.at(-1800))
+        let gap = History.gap(-2400, -1800, .notRunning)
+        let readings = History.readings(from: -1800, to: 130, 0.3)
+        let before = History.tail(readings.filter { $0.time <= History.at(100) })
+        let after = History.tail(readings, gaps: [gap])
+        let read = { (time: Date, tail: HistoryTail) async -> StoredHistory in
+            guard let request = HistorySeries.request(for: .lastHour, now: time, tails: [tail]) else {
+                return .notRead
+            }
+            return await HistorySeries.read(request, of: [History.metric], from: store)[History.metric] ?? .readFailed
+        }
+        let workedAt = History.at(100)
+        let now = History.at(130)
+        let chart = await SystemChart(
+            range: .lastHour,
+            now: workedAt,
+            unit: .fraction,
+            stored: read(workedAt, before),
+            tail: before
+        )
+        let start = SystemChart.TailStart(of: after, at: now)
+        #expect(start.record == History.at(-2400))
+        #expect(!chart.stitches(start, startTolerance: after.startTolerance, at: now))
+        // Drawn on anyway, the line would not be a working-out's.
+        let since = History.tail(History.readings(from: 100, to: 130, 0.3), gaps: [gap])
+        let drawn = chart.series(tail: since, unit: .fraction, now: now, start: start)
+        let stored = await read(now, after)
+        let fresh = HistorySeries(range: .lastHour, now: now, unit: .fraction, stored: stored, tail: after)
+        let lines = Self.lines(fresh.series, unit: .fraction, endingAt: now)
+        #expect(Self.lines(drawn, unit: .fraction, endingAt: now) != lines)
+    }
+
     /// The store's minute before the window's had no read due: a working-out now begins with it, so it draws no line
     /// to the left edge from the known minute before that, which the last working-out held.
     @Test func `a minute with no read due before the window: no line from the minute before it`() async {

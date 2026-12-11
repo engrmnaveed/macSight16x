@@ -9,7 +9,7 @@ actor ScriptedProcesses: ProcessUsageProvider {
     private var newest: ProcessSnapshot?
     private var streams: [Int: AsyncStream<ProcessSnapshot>.Continuation] = [:]
     private var nextStream = 0
-    private var emptyWaiters: [CheckedContinuation<Void, Never>] = []
+    private var emptyWaiters: [AsyncStream<Void>.Continuation] = []
 
     /// Every `setWatched` the provider was given, in order.
     private(set) var watched: [Bool] = []
@@ -19,10 +19,12 @@ actor ScriptedProcesses: ProcessUsageProvider {
         streams.count
     }
 
-    /// Returns once nobody is listening.
+    /// Returns once nobody is listening, or the waiting task is cancelled.
     func waitUntilNoSubscribers() async {
         guard !streams.isEmpty else { return }
-        await withCheckedContinuation { emptyWaiters.append($0) }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        emptyWaiters.append(continuation)
+        for await _ in stream {}
     }
 
     /// Makes a provider with no snapshot yet.
@@ -67,7 +69,7 @@ actor ScriptedProcesses: ProcessUsageProvider {
         let waiting = emptyWaiters
         emptyWaiters = []
         for waiter in waiting {
-            waiter.resume()
+            waiter.finish()
         }
     }
 }

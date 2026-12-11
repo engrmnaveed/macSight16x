@@ -7,20 +7,10 @@ import SightUI
 import SightVitals
 import Testing
 
-/// Waits, without reading a clock, until a condition holds or many turns have passed. Returns whether it held.
-@MainActor
-func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {
-    for _ in 0 ..< 2000 {
-        if await condition() {
-            return true
-        }
-        try? await Task.sleep(for: .milliseconds(1))
-    }
-    return await condition()
-}
-
 /// System's feed over a scripted sampler, a store fixture and a scripted per-process provider (docs/engineering/
-/// views.md §10): what it claims and when, what the view is handed for each state, and when it reads what.
+/// views.md §10): what it claims and when, what the view is handed for each state, and when it reads what. A test that
+/// waits for something to happen has a limit, so one waiting for what never comes fails.
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct SystemFeedTests {
     typealias World = SystemWorld
@@ -75,7 +65,8 @@ struct SystemFeedTests {
         await world.feed.settle()
         #expect(world.feed.overviewsBuilt == built)
         #expect(world.overview != nil)
-        #expect(await eventually { await world.processes?.subscribers == 0 })
+        await world.processes?.waitUntilNoSubscribers()
+        #expect(await world.processes?.subscribers == 0)
     }
 
     /// The review's sequence: System shown, then the displays asleep for five minutes while the sampler still wakes
@@ -141,8 +132,7 @@ struct SystemFeedTests {
 
     @Test func `each pass of the per-process sampler gives the lists`() async throws {
         let world = await Self.shown()
-        await world.processes?.publish(SystemSnapshots.calm)
-        #expect(await eventually { world.overview?.topUsers != .unknown(.notReported) })
+        await world.pass(SystemSnapshots.calm)
         let overview = try #require(world.overview)
         guard case let .known(table) = overview.topUsers, case let .known(cpu) = overview.cpu?.users else {
             Issue.record("The lists are known after a pass")

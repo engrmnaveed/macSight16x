@@ -15,10 +15,13 @@ actor ScriptedProvider: VitalsProvider {
     private var knownFacts: [MetricSourceID: any VitalsFacts] = [:]
     private var unknownFacts: [MetricSourceID: UnknownReason] = [:]
     private let keepsTimeOrder: Bool
-    private var attentionWaiters: [(count: Int, waiter: CheckedContinuation<Void, Never>)] = []
+    private var attentionWaiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
     private var isHolding = false
     private var held: [CheckedContinuation<Void, Never>] = []
-    private var holdWaiters: [CheckedContinuation<Void, Never>] = []
+    private var holdWaiters: [AsyncStream<Void>.Continuation] = []
+
+    /// Each metric's points asked for, and from when, in order, since the last `forgetPointReads()`.
+    private(set) var pointReads: [(metric: MetricID, since: Date)] = []
 
     /// Every attention the provider was given, in order.
     private(set) var attentions: [VitalsAttention] = [] {
@@ -26,7 +29,7 @@ actor ScriptedProvider: VitalsProvider {
             let ready = attentionWaiters.filter { $0.count <= attentions.count }
             attentionWaiters.removeAll { $0.count <= attentions.count }
             for entry in ready {
-                entry.waiter.resume()
+                entry.waiter.finish()
             }
         }
     }
@@ -98,12 +101,19 @@ actor ScriptedProvider: VitalsProvider {
         }
     }
 
+    /// Forgets the reads of points asked so far.
+    func forgetPointReads() {
+        pointReads = []
+    }
+
     // MARK: - Waiting
 
-    /// Returns once the provider has been given `count` attentions in all.
+    /// Returns once the provider has been given `count` attentions in all, or the waiting task is cancelled.
     func waitForAttentions(_ count: Int) async {
         guard attentions.count < count else { return }
-        await withCheckedContinuation { attentionWaiters.append((count, $0)) }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        attentionWaiters.append((count, continuation))
+        for await _ in stream {}
     }
 
     /// Makes each later call for the capabilities wait until `release()`, so a test can act while a reader waits.
@@ -111,10 +121,12 @@ actor ScriptedProvider: VitalsProvider {
         isHolding = true
     }
 
-    /// Returns once a call for the capabilities is waiting on `hold()`.
+    /// Returns once a call for the capabilities is waiting on `hold()`, or the waiting task is cancelled.
     func waitUntilHeld() async {
         guard held.isEmpty else { return }
-        await withCheckedContinuation { holdWaiters.append($0) }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        holdWaiters.append(continuation)
+        for await _ in stream {}
     }
 
     /// Lets every waiting call for the capabilities answer, and later ones answer at once.
@@ -136,7 +148,7 @@ actor ScriptedProvider: VitalsProvider {
                 let waiting = holdWaiters
                 holdWaiters = []
                 for waiter in waiting {
-                    waiter.resume()
+                    waiter.finish()
                 }
             }
         }
@@ -156,7 +168,8 @@ actor ScriptedProvider: VitalsProvider {
     }
 
     func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
-        recorded[metric, default: []].filter { $0.time >= date }
+        pointReads.append((metric, date))
+        return recorded[metric, default: []].filter { $0.time >= date }
     }
 
     func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {
