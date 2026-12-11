@@ -80,9 +80,12 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     ) {
         resolver = LineageResolver(recognizer: recognizer)
         table = ProcessTableState(exitedLimit: limits.exitedLimit, keptAfterExit: limits.keptAfterExit)
+        // Room is set aside as the memory fills: nothing here must not allocate, and a stream rarely holds near the
+        // most processes it can.
         memory = AttributionMemory(
             capacity: limits.memoryCapacity ?? ProviderStream.openRecordLimit + table.exitedLimit,
-            began: began
+            began: began,
+            reserving: .asNeeded
         )
         self.home = home
         self.startsAreExact = startsAreExact
