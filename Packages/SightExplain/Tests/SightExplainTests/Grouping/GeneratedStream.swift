@@ -37,7 +37,9 @@ struct GeneratedStream {
         let tool: ConnectionActivity.Tool
         let firstSeen: Double
         let isStart: Bool
-        let contact: ConnectionActivity.FirstContact
+        /// Its first contact as its records give it. An adapter should repeat the first record's in every later one; a
+        /// later record that does not lets the property test check what a move keeps.
+        var contact: ConnectionActivity.FirstContact
         let interval: Duration?
         let blind: Bool
         var verdict: Verdict?

@@ -11,11 +11,13 @@ import SightPolicy
 /// limit seals by counting every subject's open bursts, and works each fact of a burst out again from the records in
 /// it whenever it is asked. Slow, and only for tests.
 struct ReferenceGrouper {
-    /// A connection placed in a burst: the record that placed it, and when.
+    /// A connection placed in a burst: the record that placed it, when, and the first contact it brings: the record's,
+    /// or, for a move to a stricter line alone, the one it had where it was before.
     struct Joining {
         let record: ConnectionActivity
         let time: Date
         let isStart: Bool
+        let firstContact: ConnectionActivity.FirstContact
     }
 
     /// One burst: its key, the connections in it now with the record that placed each, every placing in the order
@@ -168,7 +170,13 @@ struct ReferenceGrouper {
         guard isFollowed(record.id), let index = home[record.id] else {
             remember(record)
             let target = place(at: record.firstSeen, record, line: own, reason: ownReason)
-            join(record, into: target, at: record.firstSeen, isStart: record.firstSeenIsStart)
+            join(
+                record,
+                into: target,
+                at: record.firstSeen,
+                isStart: record.firstSeenIsStart,
+                contact: record.firstContact
+            )
             return
         }
         remember(record)
@@ -183,13 +191,23 @@ struct ReferenceGrouper {
             note(record, in: index)
             return
         }
+        let sameSubjectAndPlace = record.subject.id == item.actor && record.subject.session == item.session
+            && Self.place(record) == item.place
         if next == item.line {
             relocations += 1
         }
+        let contact = sameSubjectAndPlace ? item.placed[record.id]?.firstContact ?? record.firstContact
+            : record.firstContact
         items[index].members.removeAll { $0 == record.id }
         items[index].placed[record.id] = nil
         let moment = Self.moment(.connection(record)) ?? record.lastSeen
-        join(record, into: place(at: moment, record, line: next, reason: reason), at: moment, isStart: false)
+        join(
+            record,
+            into: place(at: moment, record, line: next, reason: reason),
+            at: moment,
+            isStart: false,
+            contact: contact
+        )
     }
 
     mutating func remember(_ record: ConnectionActivity) {
@@ -199,8 +217,14 @@ struct ReferenceGrouper {
         }
     }
 
-    mutating func join(_ record: ConnectionActivity, into index: Int, at time: Date, isStart: Bool) {
-        let joining = Joining(record: record, time: time, isStart: isStart)
+    mutating func join(
+        _ record: ConnectionActivity,
+        into index: Int,
+        at time: Date,
+        isStart: Bool,
+        contact: ConnectionActivity.FirstContact
+    ) {
+        let joining = Joining(record: record, time: time, isStart: isStart, firstContact: contact)
         items[index].members.append(record.id)
         items[index].placed[record.id] = joining
         items[index].joinings.append(joining)

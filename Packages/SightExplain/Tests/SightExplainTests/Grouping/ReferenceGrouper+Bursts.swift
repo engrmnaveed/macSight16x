@@ -19,7 +19,7 @@ extension ReferenceGrouper {
     }
 
     func burst(_ item: Item) -> Burst {
-        let placing = item.members.compactMap { item.placed[$0]?.record }
+        let placing = item.members.compactMap { item.placed[$0] }
         let earliest = earliest(item)
         let newest = newest(item)
         return Burst(

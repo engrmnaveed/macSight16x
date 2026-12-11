@@ -21,8 +21,10 @@ extension GeneratedStream.Maker {
             }
             if chance(12, &random) {
                 change(&connection)
+                forgetContact(&connection)
             } else if connection.hold == nil, chance(10, &random) {
                 relocate(&connection)
+                forgetContact(&connection)
             }
             let ends = chance(35, &random)
             try inputs.append(.connection(record(connection, end: ends)))
@@ -52,6 +54,17 @@ extension GeneratedStream.Maker {
         } else {
             connection.verdict = .stop
             connection.reason = [.lockdown, .pausedActor].randomElement(using: &random)
+        }
+    }
+
+    /// Now and then a later record that does not repeat the first record's first contact, as an adapter that does not
+    /// keep to its contract would send.
+    mutating func forgetContact(_ connection: inout GeneratedStream.Live) {
+        if chance(30, &random), let none = try? ConnectionActivity.FirstContact(
+            forActor: .known(false),
+            forMac: .known(false)
+        ) {
+            connection.contact = none
         }
     }
 

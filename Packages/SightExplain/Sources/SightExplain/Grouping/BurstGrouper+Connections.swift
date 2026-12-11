@@ -48,7 +48,8 @@ extension BurstGrouper {
         }
         let next = key.following(record)
         if next != key {
-            move(member, with: record, to: next)
+            let onlyLine = next.subject == key.subject && next.destination == key.destination
+            move(member, with: record, to: next, keepsFirstContact: onlyLine)
             return
         }
         var member = member
@@ -67,12 +68,18 @@ extension BurstGrouper {
     }
 
     /// Moves an open connection to the burst of the key a record gave it (the lead's rulings W1 and W2): a stricter
-    /// line, another subject, or another destination. It is placed at the moment of that record.
-    private mutating func move(_ member: OpenConnection, with record: ConnectionActivity, to key: BurstKey) {
+    /// line, another subject, or another destination. It is placed at the moment of that record. A move that changes
+    /// only the line keeps the connection's first contact (`BurstShare`).
+    private mutating func move(
+        _ member: OpenConnection,
+        with record: ConnectionActivity,
+        to key: BurstKey,
+        keepsFirstContact: Bool
+    ) {
         let source = member.burst
         states.change(source) { $0.count(member.share, -1) }
         leave(source, record.id)
-        let share = BurstShare(moving: record, from: member.share)
+        let share = BurstShare(moving: record, from: member.share, keepsFirstContact: keepsFirstContact)
         let target = place(share, key: key, record: record)
         let isOpen = record.end == nil
         admit(share, from: record, into: target, isOpen: isOpen)
