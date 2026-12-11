@@ -160,8 +160,11 @@ struct HostileNameSentenceTests {
     @Test func `the format text is in the sentence as it was written`() {
         let text = "%@ %n %1$@ %2$@ %% %s %d %lld %{public}@"
         let sentence = Sentence.ongoing(actor: Names.observed(text), destination: Names.anthropic, depth: .glance)
-        #expect(sentence.reading(.styled).text == text + " is talking to Anthropic.")
-        #expect(sentence.text == "\u{201C}" + text + "\u{201D} is talking to Anthropic.")
+        // "%" followed by a space is punctuation by its category (ruling G4), so both readings quote the name.
+        #expect(sentence.readings == Array(
+            repeating: "\u{201C}" + text + "\u{201D} is talking to Anthropic.",
+            count: 2
+        ))
     }
 
     /// Marked as a lead, and quoted for the colon that ends it (ruling N2).
