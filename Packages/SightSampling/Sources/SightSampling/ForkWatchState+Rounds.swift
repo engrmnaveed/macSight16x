@@ -96,8 +96,8 @@ extension ForkWatchState {
             work.execs.append(key)
             execed.remove(key)
         }
-        for key in forked.sorted(by: SamplingState.keyOrder) where left >= Cost.fork {
-            left -= Cost.fork
+        for key in forked.sorted(by: SamplingState.keyOrder) where left >= Cost.forkedParent {
+            left -= Cost.forkedParent
             work.parents.append(key)
             forked.remove(key)
         }

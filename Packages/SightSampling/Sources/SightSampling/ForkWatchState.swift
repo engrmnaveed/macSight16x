@@ -118,7 +118,7 @@ public struct ForkWatchState: Sendable, Equatable {
             costs.append(Cost.exec)
         }
         if !forked.isEmpty {
-            costs.append(Cost.fork)
+            costs.append(Cost.forkedParent)
         }
         if !starting.isEmpty {
             costs.append(Cost.start)
@@ -141,7 +141,7 @@ public struct ForkWatchState: Sendable, Equatable {
         static let listedPerRead = 40
         /// A fork noticed: the parent's children listed, the parent read again. Its sockets are read when its facts
         /// changed, or within the budget's room above the reserve (one more read).
-        static let fork = listing + 1
+        static let forkedParent = listing + 1
         /// A process a look asked to watch: the watch started, its children listed.
         static let start = 1 + listing
         /// A polled child read again, and its sockets.
