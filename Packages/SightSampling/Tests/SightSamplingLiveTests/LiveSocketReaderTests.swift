@@ -137,25 +137,36 @@ struct LiveSocketReaderTests {
         // The client's own port: the test's connected socket holds it, so no listener can, and a connect is refused.
         let pair = try Pair()
         defer { pair.close() }
-        let refused = try Loopback.refused(to: pair.clientPort)
+        let refused: Int32
+        switch try Loopback.refused(to: pair.clientPort) {
+        case let .refused(descriptor):
+            refused = descriptor
+        case let .notRefused(reason):
+            // Nothing to read: this system did not refuse the connect within the time allowed.
+            try Test.cancel(reason)
+        }
         defer { Darwin.close(refused) }
         guard let own = Self.key(getpid()) else {
             Issue.record("The test process could not be read")
             return
         }
+        // The refused socket's own record, read and classified by the reader's rules: whatever else the test process
+        // holds, this one is in the closed state, and is neither a listener nor a connection.
+        guard case let .success(.socket(record)) = LiveSocketCalls().socket(of: own.pid, descriptor: refused) else {
+            Issue.record("The refused socket's record could not be read")
+            return
+        }
+        expectQuietly(record.detail == .tcp(.closed), "the refused socket is in the closed state")
+        guard case let .success(reading?) = SocketRead<LiveSocketCalls, LiveProcessCalls>.reading(of: record) else {
+            Issue.record("The refused socket's record did not check out")
+            return
+        }
+        expectQuietly(reading.state == .other, "the refused socket is neither a listener nor a connection")
         let read = Self.reader.readSockets(of: own, limit: .max)
         guard case let .complete(list) = read.reading else {
             Issue.record("A closed socket made the test process's sockets unreadable")
             return
         }
-        expectQuietly(read.unclassified == 0, "every socket record of the test process checks out")
-        expectQuietly(
-            !list.contains { socket in
-                socket.state == .connected(remote: pair.clientEnd) && socket.local != pair.listening
-                    || socket.state == .listening && socket.local.port == pair.clientPort
-            },
-            "the refused socket is neither a listener nor a connection"
-        )
         expectQuietly(
             list.count { $0.local == pair.listening && $0.state == .connected(remote: pair.clientEnd) } == 1,
             "the pair's accepted end is read as before"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Darwin
+import Testing
 
 /// Sockets the test opens on the loopback address and closes itself: nothing leaves this Mac.
 enum Loopback {
@@ -70,23 +71,64 @@ enum Loopback {
         return descriptor
     }
 
+    /// What a connect that is to be refused came to.
+    enum Refusal {
+        /// Refused, with the socket kept open: a socket in the closed state.
+        case refused(Int32)
+        /// Not refused within the time allowed, for the reason given; the socket is closed.
+        case notRefused(Comment)
+    }
+
     /// A TCP socket whose connection to `port` on 127.0.0.1 was refused, kept open: a socket in the closed state. The
     /// port must be one no socket listens on, such as the local port of one of the test's own connected sockets: no
     /// listener can hold that port while the test's socket does, so nothing else on this Mac is reached.
-    static func refused(to port: UInt16) throws -> Int32 {
+    ///
+    /// The connect does not block: it waits at most `limit` for the answer, so a system that drops the reset (a setting
+    /// that drops refused connections) gives `notRefused` within that time rather than a connect that hangs for its
+    /// own timeout.
+    static func refused(to port: UInt16, within limit: Duration = .seconds(1)) throws -> Refusal {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
         guard descriptor >= 0 else { throw Failure.call("socket", errno) }
+        let flags = fcntl(descriptor, F_GETFL, 0)
+        guard flags >= 0, fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) == 0 else {
+            close(descriptor)
+            throw Failure.call("fcntl", errno)
+        }
         var address = ipv4(port: port)
         let result = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        guard result != 0, errno == ECONNREFUSED else {
-            close(descriptor)
-            throw Failure.call("connect, which was to be refused", errno)
+        let answer: Refusal = if result == 0 {
+            .notRefused("the connect that was to be refused was accepted")
+        } else if errno == ECONNREFUSED {
+            .refused(descriptor)
+        } else if errno != EINPROGRESS {
+            .notRefused("the connect that was to be refused failed another way")
+        } else {
+            awaitRefusal(descriptor, within: limit)
         }
-        return descriptor
+        if case .notRefused = answer {
+            close(descriptor)
+        }
+        return answer
+    }
+
+    /// Waits at most `limit` for a connect under way on `descriptor` to be answered, and says whether it was refused.
+    private static func awaitRefusal(_ descriptor: Int32, within limit: Duration) -> Refusal {
+        let milliseconds = Int32(clamping: Int(max(0, (limit / .milliseconds(1)).rounded(.up))))
+        var watched = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+        let ready = poll(&watched, 1, milliseconds)
+        guard ready > 0 else {
+            return .notRefused("the connect that was to be refused had no answer within the time allowed")
+        }
+        var failure: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        guard getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &failure, &length) == 0, failure == ECONNREFUSED else {
+            return .notRefused("the connect that was to be refused was answered another way")
+        }
+        return .refused(descriptor)
     }
 
     /// The next connection the listener has waiting.
