@@ -18,8 +18,8 @@ Learn this before anything loads the extension, and keep a printed copy next to 
 | 2 | System Settings → Network → Filters: turn off, or remove, "16x Sight (S1 spike)". Write down the exact path you took: it may differ between macOS 26 and 27 | The entry is off or gone. Your administrator password may be asked for |
 | 3 | System Settings → General → Login Items & Extensions → Network Extensions (the ⓘ button): switch "16x Sight" off | Asks for your administrator password. The switch stays off |
 | 4 | In the host's window: **Deactivate** | `deactivationNeedsApproval` and then `deactivationCompleted`, or `deactivationCompletesAfterRestart` |
-| 5 | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | The line for `com.16xbrains.sight.filter` is gone, or says it is waiting to be uninstalled at the next restart |
-| 6 | If the Mac is unusable: start it in Safe Mode (hold the power button until the startup options appear, choose the disk, hold Shift, "Continue in Safe Mode"), then do rung 5. Whether Safe Mode loads third-party system extensions is one of the things the drill finds out | The Mac starts, and the filter is not in the way |
+| 5 | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | After the restart the line for `com.16xbrains.sight.filter` is simply gone. If it is still listed, write down what its state says, with the team replaced by `TEAM`, and take rung 6 |
+| 6 | If the Mac is unusable: start it in Safe Mode (hold the power button until the startup options appear, choose the disk, hold Shift, "Continue in Safe Mode"), then do rung 5. **No session drills this rung**: it could only be tried on a Mac that a filter had already made unusable, and no session makes one on purpose (there is no fault-injection code, ruling L5). Whether Safe Mode keeps a third-party system extension from loading is therefore not known from this spike. Treat this rung as a hope, and rungs 1 to 5 as what you can rely on | The Mac starts, and the filter is not in the way |
 | 7 | The last resort, and your choice alone: System Settings → General → Transfer or Reset → Erase All Content and Settings, on the dedicated test Mac only | A clean Mac |
 
 Not used, on purpose:
@@ -41,6 +41,7 @@ The development Mac is never part of this: nothing is loaded there, so it keeps 
 | `Shared/` | What both use, and the tests can reach: the report's schema, the counters, the flow table, the classifiers, the watch-only guard, the XPC protocol, the peer requirement |
 | `Tests/S1SharedTests/` | Tests of `Shared/`, run by `swift test` (the package in `Package.swift`) with no extension built or loaded |
 | `build` | The build script. `--compile-only`, or signed with your local settings |
+| `prove-guard` | Type-checks `Shared/` with and without the watch-only condition, to prove that the guard stops a build. `build` and `Scripts/check` run it |
 | `test-build` | Tests of the build script, with stand-in tools |
 
 ## Watch-only, by construction
@@ -48,8 +49,8 @@ The development Mac is never part of this: nothing is loaded there, so it keeps 
 The filter can allow a flow and nothing else.
 
 - `handleNewFlow` asks `WatchRule.verdict(for:)`, whose only possible answer is `WatchVerdict.allow`, an enumeration with one case. It returns `NEFilterNewFlowVerdict.allow()` with `shouldReport` set, so the system also reports the flow when it closes. The filter asks to see no data, so the data callbacks are never called; if the system called them, they would allow the flow.
-- `Shared/WatchVerdict.swift` stops any build made without the `SIGHT_WATCH_ONLY` compilation condition (`#error`). The build script shows the guard holding before every build.
-- `Scripts/check-watch-only`, a step of `Scripts/check`, refuses in every Swift file of this folder the names of every verdict or action that can stop or hold a flow (Swift's and Objective-C's spellings), and the ways of reaching one by a name made at run time. It tests itself on `Scripts/fixtures/watch-only` first. CI therefore enforces watch-only without building the extension.
+- `Shared/WatchVerdict.swift` stops any build made without the `SIGHT_WATCH_ONLY` compilation condition (`#error`). `prove-guard` shows it holding, by type-checking `Shared/` with and without the condition; the build script runs it before every build, and so does `Scripts/check`, so a guard that was wrapped in another condition or moved to a file that is not compiled fails in CI.
+- `Scripts/check-watch-only`, a step of `Scripts/check`, reads the raw text of every file the two targets compile, and does not try to tell code from comments or text: a refused name is refused wherever it stands, so none of them can be used in this folder even in a comment (pick another word). The names are those of every verdict, action or provider that can stop or hold a flow or ask for its data (Swift's and Objective-C's spellings), the ways of reaching one by a name made at run time (raw values, selectors, key paths, swizzling, loading code, unarchiving), and what can hang or end the filter. It also refuses any file in a source folder that is not Swift or the one listed property list, any symbolic link, a folder in which the filter's provider file was not read, a guard that is not the first code of a file in `Shared/`, and a `project.yml` that sets more than it allows (sources only in this folder, no bridging header, no package, no script, no flag but the watch-only condition and `-lbsm`, the library the two audit-token calls need). It tests itself on `Scripts/fixtures/watch-only` first: every way found to get past it is a fixture it must refuse. CI therefore enforces watch-only without building the extension.
 - There is no fault-injection code (ruling L5). A crash or a hang, for the stress tests of part 2, comes from a signal you send yourself.
 
 ## What `handleNewFlow` does, and what it keeps
@@ -90,7 +91,7 @@ No Apple account, no signing, no keychain:
 Scripts/spikes/s1-filter/build --compile-only
 ```
 
-If Xcode is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in front. The script runs the watch-only check and shows the guard holding, runs the tests, generates the project, builds the Release configuration with signing turned off, and answers yes or no to what the built app must be. It ends with "nothing is signed, so it cannot be activated anywhere". Do not open the app it built.
+If Xcode is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in front. The script runs the watch-only check and shows the guard holding, runs the tests, generates the project, builds the Release configuration with signing turned off, and answers yes or no to what the built app must be. It ends by saying that the app's binaries are signed ad hoc by the linker, with no team and no entitlement, so that they cannot be activated anywhere. They are not unsigned: the linker gives every program on Apple silicon an ad hoc signature, which holds no team and no entitlement of ours. Do not open the app it built.
 
 ### On the development Mac: signed, for the test Mac (owner)
 
@@ -103,11 +104,11 @@ Do these in order. Nothing here loads the extension.
 | B3 | `Scripts/spikes/s1-filter/build`. macOS asks whether codesign may use your key: **Allow** each time is safer than Always Allow | Keychain |
 | B4 | Copy `.build/s1/out/s1-host-<version>.zip` and `.build/s1/out/SHA256SUMS` to a USB drive. Not AirDrop or a download, which mark the app as quarantined | — |
 
-Every answer the build prints must be yes; the script fails on any no and packs nothing. Its log in `.build/s1/logs/` holds your team and your certificate's name: never paste it anywhere. The script never prints either.
+Every answer the build prints must be yes; the script fails on any no and packs nothing. In signed mode the script prints only its own fixed lines: the headings, the yes and no answers, one fixed sentence naming the step if something fails, and the path of its log. It never prints a word that a tool said, so no team, certificate name or number, profile name or home folder can reach your screen. **Hand back those lines, never the log.** The log, in `.build/s1/logs/`, holds what the tools said. It is redacted as a second layer, which cannot know every name, so treat it as private: do not paste it, attach it or hand it back.
 
 ## Session 0, before the first session (test Mac)
 
-- macOS 27 is up to date. The test Mac is on a network where losing connectivity for a while harms no one (O8).
+- macOS 27 is up to date, and you have written down its version and its build number (`sw_vers` in Terminal prints both; no identifier is in it). The test Mac is on a network where losing connectivity for a while harms no one (O8).
 - Firefox and Google Chrome are installed in `/Applications` from their own sites.
 - Confirm the path prefixes of `Shared/PathBucket.swift` with the probe (`Scripts/probe/README.md` says how to build it). With each program running, `"$PROBE" $(pgrep -x Safari)`, and the same for `firefox`, `Google Chrome`, `mDNSResponder`, and for `curl` and `git` while they run. Write down, for each, yes or no: its path starts with a prefix in the table. A no means the table needs that program's real location before the counts mean anything: say which, with the path's general form (no user name).
 - Print this file.
@@ -122,7 +123,7 @@ Write everything down in `notes.txt`, kept outside the repository, for example i
 
 **3. Activation outside /Applications (question 3).** Open `~/Downloads/S1/16x Sight.app`, click **Activate**. Expected: `activationFailed` with domain `systemExtension` and a code (3 is "unsupported parent bundle location"). Write down the code. Click **Save report**, then quit the host.
 
-**4. Install one copy.** Move the app from `~/Downloads/S1` to `/Applications`, so there is exactly one copy on the Mac. Open it from `/Applications`. The event list should start with `hostStarted`, then `appGroupContainer 1 1` (the system gave the host the app group's container, and its path holds the team's prefix: question 21, AG-3). `peerCheckUnavailable` or `extensionNotEmbedded` here means the build is wrong: stop.
+**4. Install one copy.** Move the app from `~/Downloads/S1` to `/Applications`, so there is exactly one copy on the Mac. Open it from `/Applications`. The event list should start with `hostStarted`. `peerCheckUnavailable` or `extensionNotEmbedded` here means the build is wrong: stop. Launching only reads. Now click **Ask for the app group's container**: that creates the container if it is not there, and macOS may ask you. Write down whether a prompt appeared, and its exact wording. Expected: `appGroupContainer 1 1` (the system gave the host the app group's container, and its path holds the team's prefix: question 21, AG-3).
 
 **5. Activate (questions 1 and 2).** Click **Activate**. Expected: `activationRequested`, then `activationNeedsApproval`, and macOS tells you the extension needs your approval. Follow it to System Settings → General → Login Items & Extensions → Network Extensions, and switch "16x Sight" on (administrator password). Then `activationCompleted`. Write down every prompt's wording, every click, and every place you were sent. Any `activationFailed`: stop, write down the code, and go no further this session.
 
@@ -139,7 +140,7 @@ Write everything down in `notes.txt`, kept outside the repository, for example i
 
 For each, write down yes or no: it worked; and the time. Rung 5 comes at the end of session 3.
 
-**9. The scenarios (questions 5 to 8, 10 and 18).** For each scenario below: **Reset counters**, choose the scenario, **Start**, do what it says, **Take snapshot**, then **End**. Use only these public pages and commands; no personal browsing.
+**9. The scenarios (questions 5 to 8, 10 and 18).** For each scenario below: **Reset counters** (it also drops the flows still waiting to be identified), choose the scenario, **Start**, do what it says, wait two seconds after the last connection (the identifier takes the new flows once a second), **Take snapshot**, then **End**. Use only these public pages and commands; no personal browsing.
 
 | Scenario | What to do |
 |---|---|
@@ -158,7 +159,8 @@ A folder kept outside the repository, for example `~/S1-results/session-1/`:
 
 - the host's report files (`s1-report-*.json`). They hold numbers and fixed names only, by construction;
 - `notes.txt`: the prompts' wording, the clicks, the places in System Settings, the times, the yes and no of each rung, anything odd;
-- the probe's yes and no lines from session 0, the `inspect-profile` lines (AG-2), and what the developer portal said when you enabled App Groups with no group (AG-1);
+- the probe's yes and no lines from session 0, the `inspect-profile` lines (AG-2), what the developer portal said when you enabled App Groups with no group (AG-1), and the lines the signed build printed (B3): its yes and no lines, never its log;
+- the macOS version and build number;
 - optionally, cropped screenshots of the prompts (your call, O7).
 
 Never in it: the Mac's serial number, its provisioning identifier or any device identifier, the Team ID, the Mac's name or your user name. `systemextensionsctl list` prints the Team ID: if you hand back its line for the filter, replace the ten-character team with `TEAM` first. The files enter the repository only after a schema check and `Scripts/check-signing-material`.
@@ -168,9 +170,9 @@ Never in it: the Mac's serial number, its provisioning identifier or any device 
 | Question | Fields |
 |---|---|
 | Q5 audit tokens, by bucket | `buckets[].appToken`, `processToken`, `pidsDiffer`, `viaProcessBucket`, `startRead`; `flows.appTokenAbsent`, `appTokenMalformed`, `samePidOtherVersion`; `identifier.replacedBeforeIdentified` |
-| Q6 libproc in the sandbox | `flows.startRead`, `startDenied`, `startGone`, `startOtherError`; `startReadNs`; `identifier.pathDenied`, `pathGone` |
+| Q6 libproc in the sandbox | `flows.startRead`, `startDenied`, `startGone`, `startOtherError`; `startReadNs` (read its `maxNs`, the largest time of any call, and not only `p99Ns`); `identifier.pathDenied`, `pathGone` |
 | Q7 cost of `handleNewFlow` | `newFlowNs` (p50, p90, p99, p99.9: each the top of its power-of-two bucket); `usage` |
-| Q8 host names | `flows.names`; `buckets[].outboundTCPWithName`, `outboundUDPWithName`, `outboundWithIPLiteral` |
+| Q8 host names | `flows.names`; `buckets[].outboundTCPWithName`, `outboundUDPWithName`, `outboundWithIPLiteral` (read with `flows.addresses.noEndpoint`) |
 | Q10 the resolver's flows | the `mDNSResponder` bucket's `ports.dns` and `ports.dnsOverTLS` |
 | Q11 loopback | `flows.addresses.loopback`, `settings` (`loopbackRules` when the rules were applied) |
 | Q12 byte counts | `reports.flowClosed`, `closedMatched`, `closedUnmatched`, `closedWithBytes`, `bytesInByPort`, `bytesOutByPort`; `table` |
@@ -180,8 +182,32 @@ Never in it: the Mac's serial number, its provisioning identifier or any device 
 
 `reports.actionOther` and `dataCallbacks` should stay at zero: the filter gives no other action and asks for no data.
 
+Two things to remember when reading a report:
+
+- **A flow's remote endpoint can be absent when `handleNewFlow` is called** (the header allows it). So every figure by address or port (`flows.addresses`, `flows.ports`, the buckets' `ports`, `loopback`) is read together with `flows.addresses.noEndpoint`, the count of flows that had none: a low count of an address class may mean few such flows, or many with no endpoint.
+- **`proc_pidinfo` is a system call plus a sandbox check**, and the public headers do not say it never blocks, nor what a refusal costs. The 99th percentile is the top of a power-of-two bucket and hides a rare slow call, so read the largest time, `startReadNs.maxNs`, as well. If reads are refused and slow, the call comes off the path where a flow waits before session 2.
+
+## Before session 1 relies on it
+
+"It" is this build and the figures it reports. None of these can be confirmed on the development Mac: session 1 settles each, and part 2 builds only on the ones that came out yes. Tick them in `notes.txt`.
+
+- [ ] The signed build's yes lines are all yes, including the line about the Mach service: the prefix expands to `<team>.<prefix>.filter` in the built extension (B3).
+- [ ] `peerCheck` is `required` in a snapshot, and the snapshot arrives (Q20).
+- [ ] `libproc` works inside the sandbox (Q6): `flows.startRead` is not zero, and the largest time, `startReadNs.maxNs`, is small.
+- [ ] The System Settings paths of rungs 2 and 3 are as written here, and you have written down what the deactivation prompt of rung 4 says.
+- [ ] Whether a prompt appears when the host asks for the app group's container (step 4).
+- [ ] Whether close reports carry the flow: `reports.closedMatched` is not zero (Q12).
+
+## Cleaning up what the write probe left
+
+At each start the filter writes 16 fixed bytes (`S1 probe 16 byte`) at the places named above, and keeps one file, `s1-kept.bin`, at each. The report's `sandbox[]` says which places could be written (`writeErrno` 0): only those hold a file. When all sessions are done and the extension is removed (rung 5):
+
+1. The host's own app group folder: if you asked for the container (step 4), move `~/Library/Group Containers/<your team>.com.16xbrains.sight` to the Trash in Finder. Its name holds your Team ID: do not copy it into your notes.
+2. The extension's own folders. Whether the system removes them with the extension is not documented (**Verify**). Look in `/Library/Application Support` and `/Library/Group Containers` with `ls`, which only reads, and write down "present" or "absent" for each folder named for the extension, with no path that holds your user name or your team.
+3. `/Library/Application Support/com.16xbrains.sight.filter/`, which only the extension, running as the system, can have made (`ls -ld` on it shows the owner `root`). It holds one 16-byte file, so leaving it harms nothing on a dedicated test Mac. **Removing it is your own choice**, and the only step in this runbook that needs `sudo`: in Finder, use Go → Go to Folder, move the folder to the Trash and enter your password; or in Terminal, `sudo rm -r "/Library/Application Support/com.16xbrains.sight.filter"`.
+
 ## Left for part 2
 
-The lab tool (`Lab/`: names, loopback, burst, nq, xpc-probe), the data-verdict modes with their expiry and the `setMode` call, the first-bytes check (ruling L7), the `--developer-id` build, and runbook part 2 with sessions 2 to 4. This part leaves their seams: the lab's fixed names and port (`LabFixed` in `Shared/FlowFacts.swift`), the protocol's version, and data callbacks that allow and count.
+The lab tool (`Lab/`: names, loopback, burst, nq, xpc-probe), the data-verdict modes with their expiry and the `setMode` call, the first-bytes check (ruling L7), the `--developer-id` build, and runbook part 2 with sessions 2 to 4. The check refuses every way of asking for a flow's data in this part (`passBytes`, `peekBytes`, `filterDataVerdict` and the rest); part 2 relaxes it for one helper that passes all the bytes it read, with a bounded peek. This part leaves their seams: the lab's fixed names and port (`LabFixed` in `Shared/FlowFacts.swift`), the protocol's version, and data callbacks that allow and count.
 
 No source from a GPL-licensed project was read or adapted. The code was written from the SDK's headers and Apple's documentation; Apple's sample code for content filters was neither copied nor adapted.

@@ -7,7 +7,8 @@
 # Build it only with the script next to this file, which passes the product's name and bundle identifier prefix from
 # the repository's project.yml (the one place they are set, decision #13) and the build's version:
 #
-#   Scripts/spikes/s1-filter/build --compile-only     compile everything, sign nothing (anyone, any Mac)
+#   Scripts/spikes/s1-filter/build --compile-only     compile everything with signing off: ad hoc signed by the linker,
+#                                                     no team, no entitlement (anyone, any Mac)
 #   Scripts/spikes/s1-filter/build                    sign with the local settings (the owner, for the test Mac)
 #
 # Signing follows Config/Signing.xcconfig: with no SIGHT_SIGN=YES on the command line a target gets no entitlements
