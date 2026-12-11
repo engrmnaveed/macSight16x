@@ -100,11 +100,13 @@ extension LineageResolver {
     }
 }
 
-/// One process on a walk, as `decide` sees it: its key, its accepted match and the session remembered for it.
+/// One process on a walk, as `decide` sees it: its key, its accepted match, the session remembered for it, and whether
+/// the table holds it as exited.
 struct Place {
     var key: ProcessKey
     var match: AgentMatch?
     var kept: SessionRoot?
+    var hasExited = false
 }
 
 /// A session found for a process on the walk, how it reaches that process, and the sessions it was started
@@ -137,6 +139,7 @@ extension LineageResolver {
         while true {
             walk.keys[walk.count] = current.key
             walk.matches[walk.count] = acceptedMatch(for: current)
+            walk.exited[walk.count] = current.exit != nil
             walk.count += 1
 
             let parent: ProcessKey
@@ -183,7 +186,7 @@ extension LineageResolver {
             let key = walk.keys[index]
             let kept = memory.recall(key)
             let here = Self.decide(
-                Place(key: key, match: walk.matches[index], kept: kept),
+                Place(key: key, match: walk.matches[index], kept: kept, hasExited: walk.exited[index]),
                 above: above,
                 walkEnd: walk.end,
                 memory: memory
@@ -212,7 +215,8 @@ extension LineageResolver {
     ///
     /// A session its owner marked ended takes no new agent process: a process that would join it by running its agent,
     /// or keep it while it runs the agent and is not its root, starts a session of its own, whose chain keeps the
-    /// ended session and that session's chain. Its root keeps it.
+    /// ended session and that session's chain. Its root keeps it, and so does a process remembered in it that the table
+    /// holds as exited: whatever it ran in the session, it ran before the end.
     static func decide(
         _ place: Place,
         above: FoundSession?,
@@ -236,8 +240,11 @@ extension LineageResolver {
         }
 
         if let match = place.match {
-            // The root of an ended session keeps it; any other process of its agent leaves it for a session of its own.
-            if let kept, kept.agent.hasSameBytes(as: match.agent), kept.process == key || !memory.hasEnded(kept) {
+            // The root of an ended session keeps it, and so does a process that has exited; any other process of its
+            // agent leaves it for a session of its own.
+            if let kept, kept.agent.hasSameBytes(as: match.agent),
+               kept.process == key || place.hasExited || !memory.hasEnded(kept)
+            {
                 return keeping(kept, kept.process == key ? .itself : link(to: kept, under: above))
             }
             // Only a process in no session joins: one in a session would shed the sessions it was in.
