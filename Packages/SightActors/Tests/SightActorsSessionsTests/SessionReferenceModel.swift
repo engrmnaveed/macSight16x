@@ -188,6 +188,10 @@ struct SessionReferenceModel {
             expected.project.observe(rootRecord.workingDirectory, rule: ProjectFixture.rule)
             sessions[named] = expected
         }
+        // A session whose root no longer runs and that does not go on has ended, whether or not it was ever kept.
+        if let named = answer.session, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true {
+            memory.markEnded(named)
+        }
         if let named = answer.session, var expected = sessions[named] {
             if answer.enclosing != expected.chain {
                 expected.chain.isComplete = false

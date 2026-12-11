@@ -10,7 +10,8 @@ extension SessionEngine {
     ///
     /// A session starts from the root's own answer when the root was just reported, or from any answer while its root
     /// is running. So an ended session that was dropped never starts again, and one that began and ended unseen is
-    /// never claimed.
+    /// never claimed. A session named whose root no longer runs, and that the engine does not keep going on, has ended:
+    /// the engine marks it ended in its memory, whether it kept it or not, so that no new agent process joins it.
     mutating func resolve(_ key: ProcessKey, _ item: News, touched: inout Set<SessionRoot>) {
         guard let record = table.process(key) else { return }
         let previous = tracked[key]
@@ -18,6 +19,11 @@ extension SessionEngine {
         let named = answer.session
         if let named, !keeps(named), table.isRunning(named.process) || (named.process == key && item.started) {
             start(named, from: answer, news: item, left: previous?.answer.session)
+        }
+        // A session never kept, such as one whose root a new registry file recognized only after it exited, ended
+        // unseen: `review` never sees it, so it is marked here. One kept is marked here too once it has ended.
+        if let named, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true {
+            memory.markEnded(named)
         }
         let held = named.flatMap { keeps($0) ? $0 : nil }
         let member = held.flatMap { $0.process == key ? nil : $0 }
