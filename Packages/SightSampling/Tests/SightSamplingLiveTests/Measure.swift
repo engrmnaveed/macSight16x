@@ -54,7 +54,8 @@ enum Measure {
         over tree: OwnTree,
         signing: SigningQueue = SigningQueue(reader: LiveSigningReader()),
         asAnotherAccount: Bool = false,
-        queue: (any SamplingReadQueue)? = nil
+        queue: (any SamplingReadQueue)? = nil,
+        forkWatch: (any ForkWatch)? = nil
     ) -> SamplingProvider {
         SamplingProvider(
             configuration: SamplingConfiguration(
@@ -65,7 +66,8 @@ enum Measure {
             sockets: LiveSocketReader(),
             signing: signing,
             queue: queue ?? (onUserInitiatedQueue ? UserInitiatedQueue() : SerialReadQueue()),
-            clock: LiveSamplingClock()
+            clock: LiveSamplingClock(),
+            forkWatch: forkWatch ?? NoForkWatch()
         )
     }
 

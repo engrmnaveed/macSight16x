@@ -6,9 +6,17 @@ import SightSampling
 @testable import SightSamplingLive
 import Synchronization
 
-/// The processes a live test may look at: the test process and the processes it started itself.
+/// The processes a live test may look at: the test process and the processes it started itself, and, with
+/// `descendantsToo`, the processes those started in turn.
 final class OwnTree: Sendable {
     private let started = Mutex<Set<Int32>>([])
+
+    /// Whether the descendants of the processes the test started are listed too.
+    let descendantsToo: Bool
+
+    init(descendantsToo: Bool = false) {
+        self.descendantsToo = descendantsToo
+    }
 
     /// Adds a process the test started.
     func add(_ pid: Int32) {
@@ -35,7 +43,16 @@ struct OwnTreeCalls: ProcessCalls {
     }
 
     func processIDs() -> Result<PIDList, ReadFailure> {
-        .success(PIDList(pids: tree.pids, isComplete: true))
+        guard tree.descendantsToo else { return .success(PIDList(pids: tree.pids, isComplete: true)) }
+        // The descendants of the processes the test started, and only theirs: never the system's list.
+        var pids = Set(tree.pids)
+        var queue = tree.pids.filter { $0 != getpid() }
+        while let pid = queue.popLast(), pids.count < 4096 {
+            for child in (try? live.childIDs(of: pid).get()) ?? [] where pids.insert(child).inserted {
+                queue.append(child)
+            }
+        }
+        return .success(PIDList(pids: pids.sorted(by: >), isComplete: true))
     }
 
     func record(of pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
