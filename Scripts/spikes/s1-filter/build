@@ -29,8 +29,8 @@ certificate's name or number, no profile's name or identifier and no home folder
 message that someone pastes. Everything the tools say goes to a log under .build/s1/logs/ (git ignores .build), made
 readable by its owner alone; the script prints that file's path, relative to the repository, and nothing from it. The log
 is itself redacted as a second layer (see Redactor), which is best effort: treat the log as private all the same. In
-compile-only mode, where nothing is signed, the error lines of a failed step are printed too, redacted, for whoever is
-building.
+compile-only mode, where no identity or profile is used, the error lines of a failed step are printed too, redacted,
+for whoever is building.
 
 The script never opens the app, never copies it to /Applications and never activates anything.
 
