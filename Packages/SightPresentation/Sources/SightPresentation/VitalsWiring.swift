@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightUI
 import SightVitals
 
 /// Demo mode's vitals as the app passes them in: the provider and its clock's "now", and history and per-process
@@ -57,12 +58,13 @@ public typealias VitalsStoreSession = @Sendable (any VitalsProvider, VitalsHisto
 /// Makes the app's vitals provider, its "now", the per-process provider and the history handle in one place, and runs
 /// what goes with them.
 ///
-/// **Live**, the seven sources (`liveSources()`) on a `VitalsSampler` on the continuous clock, and the per-process
-/// sampler (`liveProcesses()`), whose loops go in tasks cancelled at `stop`; "now" is the Mac's clock; and the history
-/// store, opened off the main actor, fed from the sampler and published in `history`. **Demo mode** (docs/decisions.md
-/// #41) takes the provider, "now", history and per-process figures it is given and nothing else: it makes no source,
-/// runs no sampler and opens no store. The source factory, the process factory and the store session are closures, so
-/// demo mode never calls them.
+/// **Live**, the seven sources (`liveSources()`) on a `VitalsSampler` on the continuous clock, whose loop goes in a
+/// task cancelled at `stop`; the per-process sampler (`liveProcesses()`), whose loop runs only while the main window's
+/// System feed is open (`makeSystemFeed(board:range:)`); "now" is the Mac's clock; and the history store, opened off
+/// the main actor, fed from the sampler and published in `history`. **Demo mode** (docs/decisions.md #41) takes the
+/// provider, "now", history and per-process figures it is given and nothing else: it makes no source, runs no sampler
+/// and opens no store. The source factory, the process factory and the store session are closures, so demo mode never
+/// calls them.
 @MainActor
 public final class VitalsWiring {
     /// Where vitals are read from: the sampler, or demo mode's hour.
@@ -87,6 +89,8 @@ public final class VitalsWiring {
     private let runProcesses: (@Sendable () async -> Void)?
     private let storeSession: VitalsStoreSession?
     private var tasks: [Task<Void, Never>] = []
+    private var processTask: Task<Void, Never>?
+    private var isStopped = false
 
     /// Makes the wiring: demo mode's when `demo` is given, otherwise live, with sources from `makeLiveSources`, the
     /// per-process sampler from `makeLiveProcesses` and history through `storeSession`.
@@ -160,16 +164,14 @@ public final class VitalsWiring {
             .appending(path: SightProduct.shortName + ".sqlite", directoryHint: .notDirectory)
     }
 
-    /// Starts the sampler, the per-process sampler and the store, live; in demo mode there is nothing to start. Each
-    /// runs at utility priority, away from the main actor. Calling it again while they run does nothing. Once the store
-    /// session has ended, opened or not, history is closed.
+    /// Starts the sampler and the store, live; in demo mode there is nothing to start. Each runs at utility priority,
+    /// away from the main actor. Calling it again while they run does nothing. Once the store session has ended, opened
+    /// or not, history is closed. The per-process sampler waits for the main window (`makeSystemFeed(board:range:)`).
     public func start() {
+        isStopped = false
         guard tasks.isEmpty else { return }
         if let runSampler {
             tasks.append(Task.detached(priority: .utility) { await runSampler() })
-        }
-        if let runProcesses {
-            tasks.append(Task.detached(priority: .utility) { await runProcesses() })
         }
         if let storeSession {
             let provider = provider
@@ -181,13 +183,45 @@ public final class VitalsWiring {
         }
     }
 
+    /// System's feed for a main window being made, from this wiring's provider, history and per-process provider. The
+    /// per-process sampler runs from now until the feed closes, every 2 seconds while a page that lists processes can
+    /// be seen and every 30 otherwise; with the window closed nothing reads processes (vitals/processes.md §6).
+    public func makeSystemFeed(board: AttentionBoard, range: SystemRange) -> SystemFeed {
+        startProcesses()
+        return SystemFeed(
+            provider: provider,
+            now: now,
+            sources: { [weak self] in await self?.sources() ?? [] },
+            history: history,
+            processes: processes,
+            board: board,
+            range: range,
+            onClose: { [weak self] in self?.stopProcesses() }
+        )
+    }
+
+    /// Starts the per-process sampler's loop at utility priority, away from the main actor, unless it runs or the
+    /// wiring has stopped. Demo mode has none to start.
+    func startProcesses() {
+        guard processTask == nil, !isStopped, let runProcesses else { return }
+        processTask = Task.detached(priority: .utility) { await runProcesses() }
+    }
+
+    /// Cancels the per-process sampler's loop: the main window closed.
+    func stopProcesses() {
+        processTask?.cancel()
+        processTask = nil
+    }
+
     /// Stops the sampler, the per-process sampler and the store, and waits until all have ended, the store closed, or
     /// until `limit` has passed, whichever comes first, so a read or a write that does not return cannot hold the app
     /// from quitting. Returns whether all ended in time.
     @discardableResult
     public func stop(within limit: Duration) async -> Bool {
-        let running = tasks
+        isStopped = true
+        let running = tasks + (processTask.map { [$0] } ?? [])
         tasks = []
+        processTask = nil
         guard !running.isEmpty else { return true }
         for task in running {
             task.cancel()

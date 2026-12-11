@@ -39,7 +39,7 @@ struct SystemFeedListsTests {
         return lists.allSatisfy { $0 == .unknown(.notReported) } && overview.topUsers == .unknown(.notReported)
     }
 
-    @Test func `a pass stands for now for three of its sampler's intervals, then the lists read as not reported`() async {
+    @Test func `a pass stands for now for three of its sampler's intervals, then the lists are not reported`() async {
         let world = await SystemFeedTests.shown()
         await world.pass(SystemSnapshots.calmPass(at: World.start))
         for second in 1 ... 6 {
