@@ -249,7 +249,7 @@ public enum WatchRoundReading {
                 // A long listing costs more: one read more for every so many children it lists.
                 read.calls += pids.count / ForkWatchState.Cost.listedPerRead
                 for pid in pids where known.insert(pid).inserted {
-                    take(pid, parent: parent, root: root, plan: plan, processes: processes, watch: watch)
+                    take(pid, listedUnder: (parent, root), plan: plan, processes: processes, watch: watch)
                 }
             }
         }
@@ -264,12 +264,12 @@ public enum WatchRoundReading {
         /// pid 1: it keeps the parent the listing just named as the one it first reports.
         mutating func take(
             _ pid: Int32,
-            parent: ProcessKey,
-            root: ProcessKey,
+            listedUnder listing: (parent: ProcessKey, root: ProcessKey),
             plan: WatchRoundPlan,
             processes: any ProcessReader,
             watch: any ForkWatch
         ) {
+            let (parent, root) = listing
             guard room > 0, calls >= ForkWatchState.Cost.child else {
                 read.leftToPass.append(pid)
                 return
