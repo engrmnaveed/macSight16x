@@ -96,6 +96,10 @@ import re
 import shutil
 import stat
 import sys
+
+# Loading the build script as a module must leave no bytecode cache beside it: the check refuses every file in the
+# spike's folder that it does not list, a cache included.
+sys.dont_write_bytecode = True
 import tempfile
 
 DEFAULT_FOLDERS = ["Scripts/spikes/s1-filter"]
