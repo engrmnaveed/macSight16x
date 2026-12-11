@@ -50,9 +50,9 @@ Two entries in the list of agents for one product, such as an agent and its help
 | Session start | {Agent} started working in {project}. | Claude Code started working in acme-api. |
 | Ongoing | {Actor} is talking to {Service}. | Claude Code is talking to Anthropic. |
 | Sent / received | {Actor} sent {amount} to {Service}. | Claude Code sent 2.1 MB to GitHub. |
-| Burst | {Actor} installed {n} packages from {Registry}. | Claude Code installed 38 packages from npm. |
-| Through a helper | A tool {Agent} ran ({tool}) contacted {Service}. | A tool Claude Code ran (npx) contacted telemetry.toolchain.example. |
-| New | New: {Actor} contacted {Service} for the first time. | New: Claude Code contacted telemetry.toolchain.example for the first time. |
+| Burst | {Actor} downloaded {size} from {Registry}. | Claude Code downloaded 38 MB from npm. |
+| Through a helper | A tool {Agent} ran ({tool}) contacted {Service}. | A tool Claude Code ran (npx) contacted Toolchain telemetry. |
+| New | New: {Actor} contacted {Service} for the first time. | New: Claude Code contacted Toolchain telemetry for the first time. |
 | Held | Held: {Actor} tried to send {amount} to {Service}. Waiting for you. | Held: Claude Code tried to send 1.2 MB to files.drop.example. Waiting for you. |
 | Held, then kept stopped | Stopped: {Actor} tried to send {amount} to {Service}. You kept it stopped. | Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped. (B3) |
 | Stopped | Stopped: {Actor} tried to reach {Service}. It's outside its scope. | Stopped: Codex tried to reach an address Sight doesn't recognize (203.0.113.42). It's outside its scope. |
@@ -81,7 +81,7 @@ Two entries in the list of agents for one product, such as an agent and its help
 | Failure | Network protection stopped unexpectedly. |
 | Offline | This Mac is offline. |
 
-In Glance the sentence can carry a short second line in `caption`: "2 agents working." under "All quiet." (A3), "This Mac is offline." under "All quiet." (F1). In the window it is a full sentence in `body`: "2 agents are working. Nothing new since 9:40." (B1), "Claude Code is held. 2 agents are working." (B2), "It stopped at 10:01, 1 min ago. Vitals are still live." (C6).
+In Glance the sentence can carry a short second line in `caption`: "2 agents working." under "All quiet." (A3), "This Mac is offline." under "All quiet." (F1). In the window it is a full sentence in `body`: "2 agents are working. Nothing new since 09:40." (B1), "Claude Code is held. 2 agents are working." (B2), "It stopped at 10:01, 1 min ago. Vitals are still live." (C6).
 
 ## 5. Controls and explanations
 
@@ -356,13 +356,13 @@ The second line takes its figures from the dropdown frames (A7a to A7d), with nu
 | 10:01 | Claude Code is talking to Anthropic. |
 | 09:58 | Cursor received 4.1 MB from GitHub. |
 | 09:40 | Held: Claude Code tried to send 1.2 MB to files.drop.example. Waiting for you. (On 10:02 screens: "Stopped: … You kept it stopped.") |
-| 09:40 | Claude Code read your AWS credentials file. |
+| 09:39 | Claude Code read your AWS credentials file. |
 | 09:31 | Claude Code sent 2.1 MB to GitHub. |
-| 09:26 | New: a tool Claude Code ran (npx) contacted telemetry.toolchain.example for the first time. |
-| 09:14 | Claude Code installed 38 packages from npm. |
+| 09:26 | New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time. |
+| 09:14 | Claude Code downloaded 38 MB from npm. |
 | 09:12 | Claude Code started working in acme-api. |
 | 08:47 | Cursor started working in storefront-web. |
-| 03:10 | OpenClaw checked Gmail and sent 2 messages on Telegram. |
+| 03:10 | OpenClaw talked to Gmail and Telegram. |
 
 **The hold, in full** (for C1, A4, B2, B10 and P13):
 

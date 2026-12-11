@@ -88,7 +88,7 @@ extension SampleDay {
             process: .claudeCode, service: .github, host: "github.com", remote: Remote.githubWeb,
             first: at(9, 31, 18), sent: 2_060_000, received: 60000, length: 8
         ),
-        // "09:14 Claude Code installed 38 packages from npm."
+        // "09:14 Claude Code downloaded 38 MB from npm."
         TrafficRow(
             process: .claudeCode, service: .npm, host: "registry.npmjs.org", remote: Remote.npm,
             first: at(9, 14), last: at(9, 14, 29), count: 41, sent: 120_000, received: 38_000_000, length: 1
@@ -110,7 +110,7 @@ extension SampleDay {
             process: .claudeCode, service: .pypi, host: "files.pythonhosted.org", remote: Remote.pythonHosted,
             first: at(9, 21, 10), last: at(9, 22, 10), count: 3, sent: 30000, received: 2_000_000
         ),
-        // "09:26 New: a tool Claude Code ran (npx) contacted telemetry.toolchain.example for the first time."
+        // "09:26 New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time."
         TrafficRow(
             process: .npx, service: .telemetry, host: "telemetry.toolchain.example", remote: Remote.telemetry,
             first: at(9, 26, 2), sent: 8000, received: 2000, length: 3
@@ -155,7 +155,7 @@ extension SampleDay {
 
     /// 9 services, 640 KB sent, 4.8 MB received.
     private static let openClawTraffic: [TrafficRow] = [
-        // "03:10 OpenClaw checked Gmail and sent 2 messages on Telegram."
+        // "03:10 OpenClaw talked to Gmail and Telegram."
         TrafficRow(
             process: .openClaw, service: .gmail, host: "imap.gmail.com", remote: Remote.gmail,
             first: at(3, 10), last: at(9, 10), count: 4, sent: 200_000, received: 3_000_000, length: 5

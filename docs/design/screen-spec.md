@@ -8,7 +8,7 @@ This spec was brought in line with the final design on 3 December 2026 (step P15
 
 Shared rules for all screens:
 
-- 1× shows sentences and service names. Host names, addresses, ports and process names start at 4×. PIDs, protocols and raw values start at 16×. One exception: an unrecognized destination shows its host name at 1×, because the name is all we know.
+- 1× shows sentences and service names. Host names, addresses, ports and process names start at 4×. PIDs, protocols and raw values start at 16×. Two exceptions: an unrecognized destination shows its host name at 1×, because the name is all we know; and a sentence about a tool an agent ran names the tool at 1×, as the copy guide's pattern does ("A tool Claude Code ran (npx) contacted Toolchain telemetry.", §3).
 - Agents and bots carry the accent tint and their badge. Apps and system do not. Accent is never a button color: the prominent button is ink-filled, and text links in content are ink with an underline.
 - A calm screen carries no status color. In scope and healthy are neutral (a check glyph and the word). Color appears only on New, Held, Stopped and exposure, always with its glyph and word. Paused is neutral.
 - Nothing a person reads sits on glass.
@@ -108,7 +108,7 @@ A reference sheet, not a screen. The wordmark and the 16-cell mark at 16, 32 and
 
 ### S1 — Depth study (L)
 
-One event, "Claude Code installed 38 packages from npm.", at 1×, 4× and 16× side by side, and a four-step storyboard of a row opening in place from 1× to 4×.
+One event, "Claude Code downloaded 38 MB from npm.", at 1×, 4× and 16× side by side, and a four-step storyboard of a row opening in place from 1× to 4×.
 
 - The 36 px sentence row never moves. Each depth adds detail under it at the same left edge.
 - 4× adds Who, Tool, Service with its host, Connections, Sent, Received, When and Verdict.
@@ -238,7 +238,7 @@ Set at 09:40. Status sentence: "One thing needs you now." Second line: "Claude C
 
 ### B3 — Activity at 1× (L/D)
 
-A feed. Groups by time: "Just now", "Earlier today", "Yesterday". Each line: actor icon, sentence, time. Bursts collapse into one line with a count ("Claude Code installed 38 packages from npm."), which expands to the items. Only New and Stopped lines carry color, each with its glyph and word. Set at 10:02, so the 09:40 hold reads as resolved: "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped." Filter chips above: All, New, Held and stopped. (The first version of this spec also had an Agents chip; the frames do not draw one.) [NET-3, EXP-1]
+A feed. Groups by time: "Just now", "Earlier today", "Yesterday". Each line: actor icon, sentence, time. Bursts collapse into one line ("Claude Code downloaded 38 MB from npm."), which expands to the items. Only New and Stopped lines carry color, each with its glyph and word. Set at 10:02, so the 09:40 hold reads as resolved: "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped." Filter chips above: All, New, Held and stopped. (The first version of this spec also had an Agents chip; the frames do not draw one.) [NET-3, EXP-1]
 
 ### B4 — Activity at 4× (L)
 
