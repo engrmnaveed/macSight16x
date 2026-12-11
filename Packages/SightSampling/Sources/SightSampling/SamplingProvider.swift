@@ -165,8 +165,8 @@ public extension SamplingProvider {
             core.switchOn(at: elapsed())
         } else {
             forkWatch.setWake { [weak self] in
-                // A child lives tens of milliseconds: its round runs at the priority of a person's request.
-                Task(priority: .userInitiated) { await self?.noticesArrived() }
+                // A child lives tens of milliseconds: its round runs at the default priority, above the looks'.
+                Task(priority: .medium) { await self?.noticesArrived() }
             }
         }
         hasStarted = true

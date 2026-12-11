@@ -17,7 +17,7 @@ public extension SamplingProvider {
             queue: SerialReadQueue(),
             clock: LiveSamplingClock(),
             forkWatch: LiveForkWatch(personUserID: person),
-            roundQueue: SerialReadQueue(qualityOfService: .userInitiated, label: "rounds")
+            roundQueue: SerialReadQueue(qualityOfService: .default, label: "rounds")
         )
     }
 }

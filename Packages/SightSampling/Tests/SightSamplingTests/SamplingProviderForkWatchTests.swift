@@ -90,6 +90,21 @@ final class GatedReads: SamplingReadQueue {
     }
 }
 
+/// A read queue that runs reads at once, on the caller, and notes the priority of the task that asked for each.
+final class PriorityNotingReads: SamplingReadQueue {
+    private let noted = Mutex<[TaskPriority]>([])
+
+    var priorities: [TaskPriority] {
+        noted.withLock { $0 }
+    }
+
+    func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+        let priority = Task.currentPriority
+        noted.withLock { $0.append(priority) }
+        return work()
+    }
+}
+
 /// The provider with a scripted fork watch on a clock moved by hand: rounds between looks, notices that wait for a
 /// look, a look that waits for a round, and a poll timer that is not the look's.
 @Suite(.timeLimit(.minutes(1)))
@@ -284,6 +299,36 @@ struct SamplingProviderForkWatchTests {
         }
         #expect(await setup.provider.forkWatchCounts.rounds == rounds + 1)
         await setup.provider.switchOff()
+    }
+
+    @Test func `rounds run at the default priority, above the looks' and not above the person's own work`() async {
+        let setup = Setup()
+        let rounds = PriorityNotingReads()
+        let provider = SamplingProvider(
+            configuration: Fixture.configuration(),
+            processes: setup.processes,
+            sockets: LimitedSockets([:]),
+            signing: NotedSigning(),
+            queue: setup.reads,
+            clock: setup.clock,
+            forkWatch: setup.watch,
+            roundQueue: rounds
+        )
+        await provider.setProcessAttention(Attention(isWatched: false, focus: [Self.shell]))
+        await provider.switchOn()
+        let events: AsyncStream<ProcessEvent> = provider.events()
+        var iterator = events.makeAsyncIterator()
+        _ = await Self.take(2, from: &iterator)
+        // The round that starts watching runs on the poll timer, the fork's on the watch's wake.
+        setup.clock.advance(to: Self.origin + .milliseconds(1))
+        #expect(await eventually { setup.watch.watched == [Self.shell] })
+        setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
+        setup.clock.advance(to: Self.origin + .milliseconds(300))
+        setup.watch.post(.forked(Self.shell))
+        #expect(await Self.take(1, from: &iterator).map(\.summary) == ["appeared 11"])
+        #expect(rounds.priorities.count >= 2)
+        #expect(rounds.priorities.allSatisfy { $0 == .medium }, "\(rounds.priorities)")
+        await provider.switchOff()
     }
 
     @Test func `turned off, the provider stops watching everything and sets no poll timer`() async {

@@ -62,8 +62,9 @@ extension SamplingProvider {
 
     /// Sets the fork watch's poll timer for the next round due, in place of any set before: none while a look is under
     /// way or waits (its end runs the rounds), or when nothing is due. A timer already set for that very time is kept.
-    /// It runs at the priority of a person's request: a child lives tens of milliseconds, and a timer of a lower
-    /// priority may be put off by more than that.
+    /// It runs at the default priority, above the looks' utility: a child lives tens of milliseconds, and a timer of
+    /// the lowest priorities may be put off by more than that. Not above it, so the watch never runs ahead of the
+    /// person's own work, which runs at that priority too.
     func armPoll() {
         guard isOn, looksWaiting == 0, !core.isLookUnderWay,
               let due = core.nextWatchDue(noticesWaiting: noticesWaiting)
@@ -78,7 +79,7 @@ extension SamplingProvider {
         disarmPoll()
         pollDeadline = deadline
         let number = pollNumber
-        poll = Task(priority: .userInitiated) { [weak self, clock] in
+        poll = Task(priority: .medium) { [weak self, clock] in
             do {
                 try await clock.sleep(until: deadline, tolerance: Self.pollLeeway)
             } catch {
