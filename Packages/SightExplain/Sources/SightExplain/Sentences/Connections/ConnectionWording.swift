@@ -26,11 +26,17 @@ struct ConnectionWording {
         burst.subject.runsTools ? singleTool : nil
     }
 
+    /// The tool a subject that does not act carries in brackets beside its words ("a program left over from Claude
+    /// Code's session (curl)"), at every depth.
+    var bracketedTool: ObservedString? {
+        burst.subject.acts ? nil : singleTool
+    }
+
     /// The actor's words. At 16× (`through`) the one tool follows an actor that acts ("Claude Code, through curl,",
     /// B10); a subject that does not act carries the tool in brackets at every depth (`Subject.actorPhrase`).
     func actor(atStart: Bool, through: Bool = false) -> String {
         let subject = burst.subject
-        guard subject.acts else { return subject.actorPhrase(atStart: atStart, tool: singleTool, context: context) }
+        guard subject.acts else { return subject.actorPhrase(atStart: atStart, tool: bracketedTool, context: context) }
         let phrase = subject.actorPhrase(atStart: atStart, tool: nil, context: context)
         guard through, let tool = singleTool else { return phrase }
         return JoinPhrase.throughTool.text(phrase, Subject.toolPhrase(tool, context: context))
