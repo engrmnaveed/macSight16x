@@ -81,16 +81,6 @@ struct AttributionMemoryTests {
         #expect(filled.memory.evictions == 0)
     }
 
-    @Test func `removing everything leaves an empty memory of the same capacity`() {
-        var memory = FilledMemory(capacity: 8, children: 3).memory
-
-        memory.removeAll()
-
-        #expect(memory.isEmpty)
-        #expect(memory.capacity == 8)
-        #expect(memory.entries.isEmpty)
-    }
-
     @Test func `a capacity below one is raised to one`() {
         #expect(AttributionMemory(capacity: 0).capacity == 1)
         #expect(AttributionMemory(capacity: -5).capacity == 1)
@@ -287,7 +277,7 @@ struct HeldChainTests {
         #expect(filled.memory.chains.isEmpty)
     }
 
-    @Test func `emptying the memory lets every chain go, and a root decided afterwards never gets an old one`() {
+    @Test func `a change of registry file keeps every chain, and a root decided afterwards gets its own, in doubt`() {
         var tree = Tree()
         let outer = tree.add(700, at: 20, parent: Tree.launchd, .agent)
         let inner = tree.add(701, at: 21, parent: outer, .otherAgent)
@@ -295,20 +285,20 @@ struct HeldChainTests {
         let first = Fixture.resolver.resolve(inner, in: tree.snapshot, memory: &memory)
         #expect(first.enclosing == Fixture.inside(Fixture.root(outer)))
 
-        // The outer agent exits and the inner root is handed to launchd. The registry changes, so the owner
-        // empties the memory.
+        // The outer agent exits and the inner root is handed to launchd. The registry changes: the memory keeps the
+        // chain the inner root was given, and says it may be incomplete.
         tree.remove(outer)
         tree.reparent(inner, to: Tree.launchd)
-        memory.removeAll()
-        #expect(memory.chains.isEmpty)
+        memory.noteRegistryChange()
         let again = Fixture.resolver.resolve(inner, in: tree.snapshot, memory: &memory)
 
         #expect(again.session == first.session)
-        #expect(again.enclosing == SessionChain.notKnown)
+        #expect(again.enclosing?.sessions == [Fixture.root(outer)])
+        #expect(again.enclosing?.isComplete == false)
         #expect(Self.holdsOnlyWhatEntriesNeed(memory))
     }
 
-    @Test func `through moves, forgetting, drops and emptying, the chains held are only what the entries need`() {
+    @Test func `through moves, forgetting and drops, the chains held are only what the entries need`() {
         var tree = Tree()
         let agent = tree.add(700, at: 20, parent: Tree.launchd, .agent)
         let first = tree.add(701, at: 21, parent: agent, .curl)
@@ -339,9 +329,6 @@ struct HeldChainTests {
         memory.forget(agent)
         #expect(memory.chain(of: Fixture.root(agent)) == nil)
         #expect(Self.holdsOnlyWhatEntriesNeed(memory))
-
-        memory.removeAll()
-        #expect(memory.chains.isEmpty)
     }
 }
 

@@ -10,7 +10,9 @@ import SightCore
 /// dropped and counted in `evictions`. Its storage is set aside when it is made and does not grow, unless its
 /// owner asks it to set storage aside as it fills (`Reservation`). Its owner forgets a process once nothing will
 /// ask about it again, tells it when a session ends (`markEnded(_:)`), and tells it when the registry changes
-/// (`noteRegistryChange()`), which forgets nothing.
+/// (`noteRegistryChange()`), which forgets nothing. It cannot be emptied: an owner that must start again makes a new
+/// memory, with `began` set to when it starts again, so that what the new memory never saw reads as possibly
+/// incomplete.
 ///
 /// It also keeps one chain of enclosing sessions for each session, for as long as any remembered process is
 /// in that session, or its root process is remembered and was in it. So one session always has one chain:
@@ -38,7 +40,7 @@ public struct AttributionMemory: Sendable {
     /// When it sets its storage aside.
     public let reservation: Reservation
 
-    /// When its owner began resolving processes as they appear. Emptying the memory does not change it.
+    /// When its owner began resolving processes as they appear.
     public let began: Date
 
     /// `began` in whole microseconds since 1970, rounded up, as process start times are kept.
@@ -48,19 +50,15 @@ public struct AttributionMemory: Sendable {
     /// were dropped may have lost their session or read `incomplete`.
     public private(set) var evictions = 0
 
-    /// Whether it was ever emptied with `removeAll()`.
-    public private(set) var wasEmptied = false
-
     /// How many times its owner said the registry changed (`noteRegistryChange()`).
     public private(set) var registryChanges = 0
 
-    /// Whether a session it once held, or should have held, may be gone: it has dropped a process, been emptied, or
-    /// let go of a chain it kept for a root, or the registry changed. A session that rested only on the memory, for a
-    /// process handed to `launchd` or one that replaced its program, is then lost without a trace; and a registry file
-    /// used before may have missed a session the new one would have seen. So nothing it misses can be taken to mean
-    /// "no session".
+    /// Whether a session it once held, or should have held, may be gone: it has dropped a process or let go of a chain
+    /// it kept for a root, or the registry changed. A session that rested only on the memory, for a process handed to
+    /// `launchd` or one that replaced its program, is then lost without a trace; and a registry file used before may
+    /// have missed a session the new one would have seen. So nothing it misses can be taken to mean "no session".
     public var mayHaveLostSessions: Bool {
-        evictions > 0 || wasEmptied || rootChainsLetGo > 0 || registryChanges > 0
+        evictions > 0 || rootChainsLetGo > 0 || registryChanges > 0
     }
 
     // The storage below is internal only so that the memory's extensions in other files reach it.
@@ -198,17 +196,6 @@ public struct AttributionMemory: Sendable {
             chainOf.values[index].chain.isComplete = false
             chainOf.formIndex(after: &index)
         }
-    }
-
-    /// Forgets every process. The capacity and the count of evictions stay.
-    public mutating func removeAll() {
-        slots.removeAll(keepingCapacity: true)
-        slotOf.removeAll(keepingCapacity: true)
-        chainOf.removeAll(keepingCapacity: true)
-        keptOnlyForRoot = 0
-        wasEmptied = true
-        oldest = Self.none
-        newest = Self.none
     }
 
     /// The session remembered for a process, counting it as a use.

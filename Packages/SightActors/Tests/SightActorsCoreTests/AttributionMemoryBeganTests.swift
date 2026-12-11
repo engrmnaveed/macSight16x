@@ -96,13 +96,33 @@ struct MemoryBeganTests {
         #expect(answer.enclosing == SessionChain.none)
     }
 
-    @Test func `a memory keeps when it began through emptying`() {
+    @Test func `a memory keeps when it began through a change of registry file`() {
         var memory = AttributionMemory(capacity: 4, began: afterBoot(25))
 
-        memory.removeAll()
+        memory.noteRegistryChange()
 
         #expect(memory.began == afterBoot(25))
         #expect(memory.capacity == 4)
+    }
+
+    @Test func `a memory made anew to start again says what it never saw may be incomplete`() {
+        // An owner that starts again makes a new memory, with when it starts again: a root that started earlier may
+        // have been in a session the new memory never saw.
+        var tree = Tree()
+        let outer = tree.add(700, at: 20, parent: Tree.launchd, .agent)
+        let inner = tree.add(701, at: 21, parent: outer, .otherAgent)
+        var memory = AttributionMemory()
+        let first = Fixture.resolver.resolve(inner, in: tree.snapshot, memory: &memory)
+        #expect(first.enclosing == Fixture.inside(Fixture.root(outer)))
+        tree.remove(outer)
+        tree.reparent(inner, to: Tree.launchd)
+
+        var again = AttributionMemory(began: afterBoot(30))
+        let answer = Fixture.resolver.resolve(inner, in: tree.snapshot, memory: &again)
+
+        #expect(answer.session == first.session)
+        #expect(answer.enclosing == SessionChain.notKnown)
+        #expect(again.chains.count == 1)
     }
 
     @Test(arguments: [Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude, -.greatestFiniteMagnitude])
