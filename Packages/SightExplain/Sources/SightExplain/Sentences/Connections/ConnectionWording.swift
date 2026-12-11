@@ -33,27 +33,51 @@ struct ConnectionWording {
         return tools.named.first
     }
 
+    /// The one tool, when its name may stand in brackets or beside "through" as it is (`fitsSlot(_:)`).
+    var slotTool: ObservedString? {
+        singleTool.flatMap { Self.fitsSlot($0) ? $0 : nil }
+    }
+
     /// The tool the helper form names ("A tool Claude Code ran (npx) …"): the one tool, when the subject is an agent
-    /// or a bot that acts (`Subject.runsTools`). The helper form names it at 1×, as the guide's example does (the
-    /// lead's ruling L2).
+    /// or a bot that acts (`Subject.runsTools`) and the tool's name may stand in brackets. The helper form names it at
+    /// 1×, as the guide's example does (the lead's ruling L2); a tool whose name may not leaves the line in the form
+    /// without the tool.
     var helperTool: ObservedString? {
-        burst.subject.runsTools ? singleTool : nil
+        burst.subject.runsTools ? slotTool : nil
     }
 
     /// The tool a subject that does not act carries in brackets beside its words ("a program left over from Claude
-    /// Code's session (curl)"), at every depth.
+    /// Code's session (curl)"), at every depth, when its name may stand there.
     var bracketedTool: ObservedString? {
-        burst.subject.acts ? nil : singleTool
+        burst.subject.acts ? nil : slotTool
+    }
+
+    /// Whether a tool's name may stand in brackets, or between the commas of "through …,": it holds no bracket of any
+    /// kind, once compatibility forms are folded ("(" and ")", "[" and "]", full-width and ornamental ones), which
+    /// could close the slot and let the rest of the name read as the sentence's own words (the lead's ruling R4 on
+    /// M2-10).
+    static func fitsSlot(_ tool: ObservedString) -> Bool {
+        let folded = tool.untrusted.precomposedStringWithCompatibilityMapping
+        return !folded.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .openPunctuation, .closePunctuation: true
+            default: false
+            }
+        }
     }
 
     /// The actor's words. At 16× (`through`) the one tool follows an actor that acts ("Claude Code, through curl,",
-    /// B10); a subject that does not act carries the tool in brackets at every depth (`Subject.actorPhrase`).
+    /// B10), and a tool whose name may not stand there as it is is named only in its marked form ("Claude Code,
+    /// through a program named …,"); a subject that does not act carries the tool in brackets at every depth
+    /// (`Subject.actorPhrase`), or no tool when its name may not stand there.
     func actor(atStart: Bool, through: Bool = false) -> String {
         let subject = burst.subject
         guard subject.acts else { return subject.actorPhrase(atStart: atStart, tool: bracketedTool, context: context) }
         let phrase = subject.actorPhrase(atStart: atStart, tool: nil, context: context)
         guard through, let tool = singleTool else { return phrase }
-        return JoinPhrase.throughTool.text(phrase, Subject.toolPhrase(tool, context: context))
+        let named = Self.fitsSlot(tool) ? Subject.toolPhrase(tool, context: context)
+            : SentenceName(observed: tool, reserved: context.reserved).markedPhrase
+        return JoinPhrase.throughTool.text(phrase, named)
     }
 
     /// Where the connections went, at 1× and 16×.
