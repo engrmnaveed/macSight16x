@@ -17,7 +17,8 @@ import Testing
 struct DestinationHostileInputTests {
     static let defaultCount = 6000
 
-    /// How long reading one input may take in a debug build before the test calls it slow.
+    /// How long reading one input may take in a debug build before the test calls it slow. An input over it is read
+    /// again, twice, before it counts (a stalled runner is not a slow reader).
     static let budget = Duration.milliseconds(500)
 
     /// A valid file with services of every shape: nested across services, shared domains, a name past ASCII.
@@ -174,7 +175,13 @@ struct DestinationHostileInputTests {
         for index in 0 ..< run.count {
             let seed = run.firstSeed &+ UInt64(index)
             let input = Self.input(seed: seed)
-            let read = Self.read(input.bytes)
+            var read = Self.read(input.bytes)
+            // The budget is the reader's, not the machine's: a read that looks slow is read twice more, and only an
+            // input that is slow each time counts. A crowded runner can stall one read; a reader that is slow on an
+            // input is slow on it every time.
+            for _ in 0 ..< 2 where read.took > Self.budget {
+                read = Self.read(input.bytes)
+            }
             slowest = max(slowest, read.took)
             if let broken = read.broken, problems.count < 5 {
                 problems.append("seed \(seed) (\(input.kind)): read, but \(broken)")
