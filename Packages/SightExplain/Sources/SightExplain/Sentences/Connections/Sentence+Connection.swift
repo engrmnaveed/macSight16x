@@ -31,4 +31,13 @@ public extension Sentence {
         guard let form = ConnectionForm(burst, at: watermark, formatter: context.formatter) else { return nil }
         return ConnectionWording(burst: burst, context: context).sentence(form, depth: depth)
     }
+
+    /// The actor of a burst's line in the package's own words, for the 4× row's Actor column (B4), which stands beside
+    /// the row's phrase: as the 1× sentence names it, capitalized since it stands alone. "Claude Code", "A program
+    /// named You", "macOS", "A program Sight couldn't identify", and for a subject that does not act "A program left
+    /// over from Claude Code's session (curl)", with the one tool in brackets where the 1× sentence has it, never the
+    /// agent alone. Its names have spans and its readings quote as any sentence's do (the lead's ruling G9 on M2-10).
+    static func connectionActor(_ burst: Burst, context: SentenceContext) -> Sentence {
+        Sentence(body: ConnectionWording(burst: burst, context: context).actor(atStart: true))
+    }
 }

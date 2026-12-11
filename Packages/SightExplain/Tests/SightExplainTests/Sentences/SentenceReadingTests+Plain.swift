@@ -8,6 +8,32 @@ import Testing
 /// The lead's ruling G2 on M2-10: in the plain reading every observed name of more than one word that stands outside
 /// the package's brackets is inside the package's quotation marks.
 extension SentenceReadingTests {
+    /// Ruling G9: the 4× row's Actor column takes the package's words for the actor, as the 1× sentence names it, with
+    /// spans and both readings.
+    @Test func `the actor's words for the 4x column name it as the 1x sentence does`() throws {
+        let github = try Destinations.github()
+        func actor(_ subject: Subject, tools: [String] = []) -> Sentence {
+            Sentence.connectionActor(
+                Bursts.make(subject: subject, destination: github, bytes: Self.unknown, tools: tools),
+                context: Words.context
+            )
+        }
+        let registered = try actor(Subjects.registered("Claude Code"))
+        #expect(registered.readings == ["Claude Code", "Claude Code"])
+        #expect(registered.reading().spans == [Span(.actor, "Claude Code", observed: false)])
+        #expect(try actor(Subjects.observed("You")).readings == ["A program named You", "A program named You"])
+        #expect(try actor(Subjects.system()).readings == ["macOS", "macOS"])
+        #expect(try actor(Subjects.notKnown()).text == "A program Sight couldn't identify")
+        let left = try actor(Subjects.agent("Zed Bob", rootRunning: .known(false)), tools: ["curl"])
+        #expect(left.readings == [
+            "A program left over from \(Self.open)Zed Bob\(Self.close)'s session (curl)",
+            "A program left over from Zed Bob's session (curl)",
+        ])
+        #expect(left.reading(.styled).spans == [Span(.agent, "Zed Bob"), Span(.tool, "curl")])
+        // An agent that acts is named alone: its tool is the row's phrase's ("A tool it ran (npx) …").
+        #expect(try actor(Subjects.bot("Open Claw"), tools: ["npx"]).reading(.styled).text == "Open Claw")
+    }
+
     /// After cleaning, every run of white space in a name (any White_Space character, line breaks, no-break and wide
     /// spaces, and blank Braille) is one U+0020, and a mark or a joiner after it is dropped: such a name is of more
     /// than one word.
