@@ -29,9 +29,8 @@ public struct AgentSession: Sendable, Hashable {
         public internal(set) var membersRunning = 0
 
         /// Of those, members that run the session's agent. After the end it is zero, since an ended session takes no
-        /// new
-        /// agent process (each starts a session of its own inside it), unless the engine's memory could not tell that
-        /// the session had ended; a process counted then never makes the session go on again.
+        /// new agent process (each starts a session of its own inside it), unless the engine's memory could not tell
+        /// that the session had ended; a process counted then never makes the session go on again.
         public internal(set) var agentMembersRunning = 0
 
         /// How many times a process joined it.

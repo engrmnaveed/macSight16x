@@ -95,8 +95,8 @@ struct SessionEngineMemoryTests {
     func `a late child of a process past its time gets the same answer whatever the order of its moment`(
         childFirst: Bool
     ) throws {
-        // The review's smallest case through the engine: a shell in the agent's session exits at 1; at 62, past its
-        // minute, a child it started before its exit is first reported, beside another process.
+        // Through the engine: a shell in the agent's session exits at 1; at 62, past its minute, a child it started
+        // before its exit is first reported, beside another process.
         var world = EngineWorld()
         let agent = world.start(700, .agent)
         let shell = world.start(701, .shell, parent: agent)

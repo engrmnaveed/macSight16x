@@ -10,8 +10,8 @@ import Testing
 // of one moment's events changes what the table holds.
 
 extension ProcessTableStateTests {
-    /// The review's smallest case: P runs from 0 and exits at 1; at 62, past its minute, a child that names it (first
-    /// reported now, as a provider that held it back would) and another process appear, in either order.
+    /// P runs from 0 and exits at 1; at 62, past its minute, a child that names it (first reported now, as a provider
+    /// that held it back would) and another process appear, in either order.
     static func lateChildAtOneMoment(childFirst: Bool) -> (table: ProcessTableState, released: [[ProcessKey]]) {
         var table = ProcessTableState()
         let parent = Self.running(Self.shell, last: 0)

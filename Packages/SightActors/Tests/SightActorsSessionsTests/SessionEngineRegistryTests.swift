@@ -13,7 +13,7 @@ import Testing
 @Suite("Session engine: a change of registry file")
 struct SessionEngineRegistryTests {
     @Test func `a session the new file does not recognize keeps its processes while its root runs`() throws {
-        // The review's smallest case: a shell, an agent the new file does not know, and a tool below it.
+        // A shell, an agent the new file does not know, and a tool below it.
         var world = EngineWorld()
         let shell = world.start(600, .shell)
         let root = world.start(700, .otherAgent, parent: shell)
@@ -71,7 +71,7 @@ struct SessionEngineRegistryTests {
 
     @Test func `a member of an ended session that the new file recognizes as its agent is a session of its own`(
     ) throws {
-        // The review's smallest case: a file at the agent's path, unrecognized until a refresh adds that path rule.
+        // A file at the agent's path, unrecognized until a refresh adds that path rule.
         var world = EngineWorld()
         let agent = world.start(700, .agent)
         let copy = EngineProgram(path: EngineProgram.agent.path, signing: EngineProgram.pathAgent.signing)
@@ -244,9 +244,9 @@ struct SessionEngineRegistryTests {
         #expect(afterGap.engine.eventsAfterSettle == 0)
     }
 
-    /// The review's smallest stream: a shell and its agent child, which is the root of its own session; at the next
-    /// moment a new file comes, another process starts and the shell runs the agent in its place. Where the file comes:
-    /// after the moment before was settled, between the moment's two events, or at its end, before it is settled.
+    /// A shell and its agent child, which is the root of its own session; at the next moment a new file comes, another
+    /// process starts and the shell runs the agent in its place. Where the file comes: after the moment before was
+    /// settled, between the moment's two events, or at its end, before it is settled.
     enum FileComes: CaseIterable {
         case beforeTheMoment, insideTheMoment, atTheMomentsEnd
     }
