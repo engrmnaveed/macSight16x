@@ -7,9 +7,9 @@ import SightCore
 ///
 /// Only session answers are kept: a process remembered in a session stays in it after its parent exits or
 /// it is handed to `launchd`. The memory is bounded. When it is full, the process used least recently is
-/// dropped and counted in `evictions`. Its storage is set aside when it is made and does not grow. Its
-/// owner forgets a process once nothing will ask about it again, and empties the memory when the registry
-/// changes.
+/// dropped and counted in `evictions`. Its storage is set aside when it is made and does not grow, unless its
+/// owner asks it to set storage aside as it fills (`Reservation`). Its owner forgets a process once nothing will
+/// ask about it again, and empties the memory when the registry changes.
 ///
 /// It also keeps one chain of enclosing sessions for each session, for as long as any remembered process is
 /// in that session, or its root process is remembered and was in it. So one session always has one chain:
@@ -34,6 +34,9 @@ public struct AttributionMemory: Sendable {
     /// The most processes it holds.
     public let capacity: Int
 
+    /// When it sets its storage aside.
+    public let reservation: Reservation
+
     /// When its owner began resolving processes as they appear. Emptying the memory does not change it.
     public let began: Date
 
@@ -55,11 +58,13 @@ public struct AttributionMemory: Sendable {
         evictions > 0 || wasEmptied || rootChainsLetGo > 0
     }
 
-    private var slots: [Slot] = []
-    private var slotOf: [ProcessKey: Int]
-    private var chainOf: [SessionRoot: HeldChain]
-    private var oldest = Self.none
-    private var newest = Self.none
+    // The storage below is internal only so that the memory's extensions in other files reach it.
+
+    var slots: [Slot] = []
+    var slotOf: [ProcessKey: Int]
+    var chainOf: [SessionRoot: HeldChain]
+    var oldest = Self.none
+    var newest = Self.none
 
     /// How many chains are kept only for their root process: no remembered process is in those sessions now.
     private var keptOnlyForRoot = 0
@@ -67,10 +72,10 @@ public struct AttributionMemory: Sendable {
     /// How many chains it let go of while their root process was still remembered.
     private var rootChainsLetGo = 0
 
-    private static let none = -1
+    static let none = -1
 
     /// One remembered process, linked from the one used least recently to the one used most recently.
-    private struct Slot {
+    struct Slot {
         var key: ProcessKey
         var root: SessionRoot
         var older: Int
@@ -85,7 +90,7 @@ public struct AttributionMemory: Sendable {
 
     /// A session's chain, how many remembered processes are in that session, and whether it is kept for its
     /// root process.
-    private struct HeldChain {
+    struct HeldChain {
         var chain: SessionChain
         var holders: Int
         var isKeptForRoot = false
@@ -94,11 +99,17 @@ public struct AttributionMemory: Sendable {
     }
 
     /// Makes an empty memory whose owner began resolving processes as they appear at `began`. A capacity below
-    /// one is raised to one.
-    public init(capacity: Int = Self.defaultCapacity, began: Date) {
+    /// one is raised to one. Its storage is set aside when it is made unless `reserving` says as it fills.
+    public init(capacity: Int = Self.defaultCapacity, began: Date, reserving: Reservation = .whenMade) {
         self.capacity = max(1, capacity)
         self.began = began
+        reservation = reserving
         beganMicroseconds = Self.wholeMicroseconds(began)
+        guard reserving == .whenMade else {
+            slotOf = [:]
+            chainOf = [:]
+            return
+        }
         slotOf = Dictionary(minimumCapacity: self.capacity)
         // The sessions remembered processes are in, and as many again kept only for their roots.
         let chainLimit = self.capacity > Int.max / 2 ? self.capacity : self.capacity * 2
@@ -324,56 +335,6 @@ extension AttributionMemory {
                 return
             }
             current = following
-        }
-    }
-
-    private mutating func touch(_ slot: Int) {
-        guard slot != newest else { return }
-        unlink(slot)
-        append(slot)
-    }
-
-    private mutating func append(_ slot: Int) {
-        slots[slot].older = newest
-        slots[slot].newer = Self.none
-        if newest != Self.none {
-            slots[newest].newer = slot
-        } else {
-            oldest = slot
-        }
-        newest = slot
-    }
-
-    private mutating func unlink(_ slot: Int) {
-        let older = slots[slot].older
-        let newer = slots[slot].newer
-        if older != Self.none {
-            slots[older].newer = newer
-        } else {
-            oldest = newer
-        }
-        if newer != Self.none {
-            slots[newer].older = older
-        } else {
-            newest = older
-        }
-        slots[slot].older = Self.none
-        slots[slot].newer = Self.none
-    }
-
-    /// Points the neighbours of a slot that moved from `old` to `new` at its new place.
-    private mutating func relink(from old: Int, to new: Int) {
-        let older = slots[new].older
-        let newer = slots[new].newer
-        if older != Self.none {
-            slots[older].newer = new
-        } else if oldest == old {
-            oldest = new
-        }
-        if newer != Self.none {
-            slots[newer].older = new
-        } else if newest == old {
-            newest = new
         }
     }
 }

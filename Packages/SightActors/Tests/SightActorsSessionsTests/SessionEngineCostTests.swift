@@ -121,27 +121,74 @@ struct SessionEngineCostTests {
         #expect(busy.engine.memory.evictions == 0)
     }
 
-    @Test func `the memory of an engine at its default capacity`() {
-        let start = Self.heap()
-        let memory = AttributionMemory(capacity: 12286, began: EngineWorld.began)
-        let memoryMade = Self.heap()
-        print("Attribution memory of 12,286: made,", memoryMade.bytes - start.bytes, "bytes", memory.capacity)
+    @Test func `the memory alone, reserved when made or as it fills`() {
+        for reserving in [AttributionMemory.Reservation.whenMade, .asNeeded] {
+            let start = Self.heap()
+            let memory = AttributionMemory(capacity: 12286, began: EngineWorld.began, reserving: reserving)
+            let made = Self.heap()
+            print("Attribution memory of 12,286, reserved \(reserving): made,", made.bytes - start.bytes, "bytes")
+            withExtendedLifetime(memory) {}
+        }
+    }
+
+    /// A world of `count` processes as a stream. For 800, most are `launchd`'s children in no session and a few are in
+    /// four agent sessions; for the full count, 8,190 run and 4,096 have exited, all in forty sessions.
+    static func world(of count: Int) -> [ProcessEvent] {
+        var world = EngineWorld()
+        let running = min(count, ProviderStream.openRecordLimit)
+        let sessions = count > 1000 ? 40 : 4
+        let terminal = world.start(90, .terminal)
+        var roots: [ProcessKey] = []
+        for index in 0 ..< sessions {
+            let shell = world.start(Int32(91 + index * 2), .shell, parent: terminal)
+            roots.append(world.start(Int32(92 + index * 2), index % 2 == 0 ? .agent : .otherAgent, parent: shell))
+        }
+        world.tick()
+        var pid: Int32 = 1000
+        var keys: [ProcessKey] = []
+        let inSessions = count > 1000 ? running : 160
+        for index in 0 ..< running - 1 - 2 * sessions {
+            pid += 1
+            keys.append(index < inSessions ? world.start(pid, .curl, parent: roots[index % roots.count]) :
+                world.start(pid, .node))
+        }
+        world.tick()
+        for index in 0 ..< max(0, count - running) {
+            // Each exit is replaced by a new process, so as many run as the stream can hold.
+            world.exit(keys[index])
+            pid += 1
+            world.start(pid, .curl, parent: roots[index % roots.count])
+            if index % 500 == 0 {
+                world.tick(0.001)
+            }
+        }
+        return world.events
+    }
+
+    /// What an engine holds when made and after a world of so many processes. Each count is best run alone (set
+    /// `SIGHT_MEASURE_PROCESSES` to it), since what one test frees can be reused by the next.
+    @Test(arguments: [0, 800, ProviderStream.openRecordLimit + ProcessTableState.defaultExitedLimit])
+    func `the memory of an engine at its default capacity`(processes: Int) {
+        let only = ProcessInfo.processInfo.environment["SIGHT_MEASURE_PROCESSES"].flatMap { Int($0) }
+        guard only.map({ $0 == processes }) ?? true else { return }
+        let events = processes > 0 ? Self.world(of: processes) : []
+        _ = Engine.fixture()
         let empty = Self.heap()
         var engine = Engine.fixture()
         let made = Self.heap()
-        var world = EngineWorld()
-        let capacity = ProviderStream.openRecordLimit + ProcessTableState.defaultExitedLimit
-        let agent = world.start(700, .agent)
-        for index in 1 ..< capacity {
-            world.start(Int32(1000 + index), .curl, parent: agent)
-        }
-        var applied = 0
-        engine.run(world, from: &applied)
-        let full = Self.heap()
+        events.forEach { engine.apply($0) }
+        engine.settle()
+        let after = Self.heap()
+        var table = ProcessTableState()
+        let tableBefore = Self.heap()
+        events.forEach { table.apply($0) }
+        let tableAfter = Self.heap()
         print(
-            "Session engine: made, \(made.bytes - empty.bytes) bytes; with \(engine.memory.count) processes",
-            "remembered and tracked, \(full.bytes - empty.bytes) bytes"
+            "Session engine with \(processes) processes: made, \(made.bytes - empty.bytes) bytes; after,",
+            "\(after.bytes - empty.bytes) bytes (table \(engine.table.count), \(engine.table.exitedCount) exited;",
+            "remembered \(engine.memory.count); a table alone \(tableAfter.bytes - tableBefore.bytes) bytes)"
         )
         #expect(engine.memory.evictions == 0)
+        withExtendedLifetime((engine, table)) {}
     }
 }
