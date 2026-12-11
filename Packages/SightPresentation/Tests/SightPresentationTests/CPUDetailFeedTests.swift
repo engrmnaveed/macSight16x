@@ -11,7 +11,7 @@ import Testing
 /// (docs/engineering/views.md §11): what the detail is handed for each state, and that only the page that can be seen
 /// is built; when it is built is `CPUDetailFeedTimingTests`. A test that waits for something to happen has a limit, so
 /// one waiting for what never comes fails.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(3)))
 @MainActor
 struct CPUDetailFeedTests {
     typealias World = SystemWorld

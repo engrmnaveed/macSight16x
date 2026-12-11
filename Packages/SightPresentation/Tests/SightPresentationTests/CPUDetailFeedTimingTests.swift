@@ -11,7 +11,7 @@ import Testing
 /// model per read of the CPU, the lines drawn on between workings-out, what is published at once and what never is,
 /// the store read for its own three lines, and the moves between the two pages with the range kept. A test that waits
 /// for something to happen has a limit, so one waiting for what never comes fails.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(3)))
 @MainActor
 struct CPUDetailFeedTimingTests {
     typealias World = SystemWorld

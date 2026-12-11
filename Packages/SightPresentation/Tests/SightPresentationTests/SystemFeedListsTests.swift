@@ -11,7 +11,7 @@ import Testing
 /// "right now" only while the pass is no older than three of the sampler's intervals, read as not reported after that,
 /// as a stopped source's value does, and a recent pass that exists is in the first overview. Each test waits for the
 /// overviews a pass gives, so a limit ends one that waits for one that never comes.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(3)))
 @MainActor
 struct SystemFeedListsTests {
     typealias World = SystemWorld

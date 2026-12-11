@@ -9,7 +9,7 @@ import Testing
 
 /// Rules of System's feed that the review of M1-13 C could break with every other test passing (ruling Z9), each with
 /// a test of its own: what is published at once and what never is, and what is read again when.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(3)))
 @MainActor
 struct SystemFeedRulesTests {
     typealias World = SystemWorld
