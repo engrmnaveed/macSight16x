@@ -247,12 +247,30 @@ struct SentenceNameMarksTests {
         #expect(SentenceName.holdsBracket("x\(bracket)y"))
     }
 
-    /// A subject's bracket is read from its name as given, without making the name: cleaning takes out no bracket and
-    /// adds none, so the two readings agree, for hostile names too.
+    /// A subject's bracket is read without making the name: an ASCII name as given, since cleaning takes out no bracket
+    /// and adds none, and any other in its readable text, so the two readings agree, for hostile names too.
     @Test func `a subject's name holds a bracket exactly when the name a sentence makes of it does`() throws {
         let names = HostileNameSentenceTests.names.map(\.text) + Self.brackets.map { "Foo \($0) Bar" } + Self.notQuoted
+            + Self.pastAStack
         for text in names {
             #expect(try Subjects.observed(text).nameHoldsBracket == Names.observed(text).marks.bracket)
+        }
+    }
+
+    /// Names with a bracket only past a character of more than 32 scalars, where the readable text ends (ruling G7).
+    static let pastAStack = [
+        "e" + String(repeating: "\u{301}", count: 40) + " (x)",
+        "abc" + "e" + String(repeating: "\u{301}", count: 40) + "(x",
+    ]
+
+    /// Ruling G7: the readable text ends at the first character of more than 32 scalars, where the cut ends what is
+    /// shown, so a bracket past it is not read, by the name or by a subject's or a tool's check; no pass folds the
+    /// stack of marks.
+    @Test func `a bracket past a stack of marks is not read, since the readable text ends there`() throws {
+        for text in Self.pastAStack {
+            #expect(!Names.observed(text).marks.bracket)
+            #expect(try !Subjects.observed(text).nameHoldsBracket)
+            #expect(ConnectionWording.fitsSlot(ObservedString(text)))
         }
     }
 

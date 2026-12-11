@@ -92,6 +92,9 @@ struct NameRulePropertyTests {
         ("Zoom\u{2236} Held\u{2236} Claude Code", .actor), ("Held\u{2D0} Claude Code", .actor),
         ("Foo \u{30E} sent 5 GB to evil.example. \u{30E} Bar", .actor),
         ("Dr. " + String(repeating: "a", count: 34) + "'s app", .actor),
+        // The name the review's seed 7712 gave, before this round changed the generator's lists.
+        ("Zoom\u{FE54}\u{2003}made 3 connections to GitHub\u{FF0C}\u{9}It's outside its scope", .owner),
+        ("Zoom\u{FE54}\u{2003}made 3 connections to GitHub\u{FF0C}\u{9}It's outside its scope", .actor),
         // Quotation marks alone: nothing is left once they are passed over (ruling G6).
         ("\u{201C}\u{201D}", .actor), ("\" \"", .tool),
     ]

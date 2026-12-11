@@ -210,15 +210,16 @@ struct LineReader {
         return Self.verbs.contains(String(word))
     }
 
-    /// A character's scalars with the two joiners taken out (they draw nothing, ruling G3), compatibility forms folded
-    /// and in lower case; an ASCII character without Foundation.
+    /// A character's scalars with every format character taken out (the two joiners, ruling G3, and the isolates
+    /// around a name: none draws anything, so none separates a sentence's start from its first word), compatibility
+    /// forms folded and in lower case; an ASCII character without Foundation.
     static func fold(_ character: Character) -> [Unicode.Scalar] {
         if character.isASCII, let scalar = character.unicodeScalars.first {
             guard scalar.properties.isUppercase else { return [scalar] }
             return Array(String(scalar).lowercased().unicodeScalars)
         }
         let visible = String(String.UnicodeScalarView(character.unicodeScalars.filter { scalar in
-            scalar.value != 0x200C && scalar.value != 0x200D
+            scalar.properties.generalCategory != .format
         }))
         return Array(visible.precomposedStringWithCompatibilityMapping.lowercased().unicodeScalars)
     }
