@@ -51,7 +51,7 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 
 | Gate | Who | When |
 |---|---|---|
-| Apple Developer Program membership, team ID, bundle identifiers | Owner | Done: the owner's individual membership is active (decision #68). The bundle identifiers and the app group are set (decision #69). Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing is local (M0-19) |
+| Apple Developer Program membership, team ID, bundle identifiers | Owner | Done: the membership is active (decision #68). The bundle identifiers and the app group are set (decision #69). Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing is local (M0-19) |
 | Enable Network Extension and System Extension capabilities on the App IDs; register the test Mac; create the development profiles, then Developer ID profiles | Owner | The capabilities, the test Mac's registration and the two development profiles before S1's first session on the test Mac; Developer ID profiles before anything is notarized |
 | File the Endpoint Security entitlement request, with a written justification | Owner | Now: the developer account exists (decision #68). The lead drafts the justification (M0-09) |
 | A dedicated test Mac or macOS virtual machine for anything involving the filter | Owner | Done: a dedicated Apple silicon test Mac is available (decision #47). A macOS virtual machine will be evaluated in S1 for the tests it can carry. The filter never runs on a development machine |
