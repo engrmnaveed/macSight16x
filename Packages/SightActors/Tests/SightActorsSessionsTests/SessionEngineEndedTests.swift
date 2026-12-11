@@ -7,14 +7,12 @@ import SightCore
 import Testing
 
 // An ended session takes no new agent process: the engine marks a session ended in its memory when the end rule says
-// so,
-// and a process that would then join it by running its agent starts a session of its own inside it
-// (actors-and-agents §4, "End").
+// so, or when it names a session it never kept whose root no longer runs, and a process that would then join it by
+// running its agent starts a session of its own inside it (actors-and-agents §4, "End").
 
 @Suite("Session engine: an ended session takes no new agent process")
 struct SessionEngineEndedTests {
-    /// The review's smallest case: an agent starts a multiplexer's server and exits; later the person runs the agent
-    /// again in the server.
+    /// An agent starts a multiplexer's server and exits; later the person runs the agent again in the server.
     struct LeftRunning {
         var world = EngineWorld()
         var engine = Engine.fixture()
@@ -121,5 +119,70 @@ struct SessionEngineEndedTests {
             #expect(session.counts.agentMembersRunning == 0)
         }
         #expect(fixture.engine.sessions.count == 4)
+    }
+
+    /// Where the new file comes in `NeverKept`: after the moment the program runs at was settled, the same with the
+    /// owner settling again at once, or between the events of the moment the program exits at.
+    enum FileComes: CaseIterable {
+        case afterTheSettle, afterTheSettleSettledAgain, insideTheExitsMoment
+    }
+
+    /// A program the old file does not know runs with a multiplexer's server below it. A new file knows the program as
+    /// an agent, and the program exits. Later the agent runs again in the server. The program's session was never
+    /// kept, unless the owner settled at once: its root no longer ran when the new file first named it.
+    struct NeverKept {
+        var engine = Engine.fixture(registry: EngineRegistry.matcher(other: false))
+        let program: ProcessKey
+        let server: ProcessKey
+        let again: ProcessKey
+
+        init(file comes: FileComes) {
+            var world = EngineWorld()
+            program = world.start(700, .otherAgent)
+            server = world.start(701, .tmux, parent: program)
+            var applied = 0
+            engine.run(world, from: &applied)
+            let file = EngineRegistry.matcher(sequence: 2)
+            if comes != .insideTheExitsMoment {
+                engine.replaceRecognizer(file)
+            }
+            if comes == .afterTheSettleSettledAgain {
+                engine.settle()
+            }
+            world.tick()
+            world.exit(program)
+            world.start(702, .curl)
+            for event in world.events[applied...] {
+                engine.apply(event)
+                if comes == .insideTheExitsMoment, case .exited = event {
+                    engine.replaceRecognizer(file)
+                }
+            }
+            applied = world.events.count
+            engine.settle()
+            world.tick()
+            again = world.start(703, .otherAgent, parent: server)
+            engine.run(world, from: &applied)
+        }
+    }
+
+    @Test(arguments: FileComes.allCases)
+    func `an agent run again under a session the engine never kept is a session of its own inside it`(
+        file comes: FileComes
+    ) throws {
+        let fixture = NeverKept(file: comes)
+        let ended = engineRoot(fixture.program, EngineRegistry.otherAgent)
+
+        #expect(fixture.engine.memory.hasEnded(ended))
+        #expect(fixture.engine.answer(for: fixture.server)?.attribution.session == ended)
+        let own = engineRoot(fixture.again, EngineRegistry.otherAgent)
+        #expect(fixture.engine.answer(for: fixture.again)?.attribution.session == own)
+        let session = try #require(fixture.engine.sessions[own])
+        #expect(session.chain.sessions == [ended])
+        #expect(session.life == .running(heldOpenBy: .root))
+        // Settled at once, the new file found the program running, so its session was kept, and ended.
+        #expect((fixture.engine.sessions[ended] != nil) == (comes == .afterTheSettleSettledAgain))
+        #expect(fixture.engine.sessions[ended]?.counts.agentMembersRunning ?? 0 == 0)
+        #expect(fixture.engine.eventsAfterSettle == 0)
     }
 }
