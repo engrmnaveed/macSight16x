@@ -19,9 +19,10 @@ struct SystemPresenceTests {
         #expect(detail.page == .cpu)
     }
 
-    /// What can hide the window from AppKit's side.
+    /// What can hide the window: from AppKit's side, and the displays asleep or the session switched out, which the
+    /// attention board is told too.
     enum Hider: CaseIterable, Sendable {
-        case closed, offScreen, minimized, appHidden
+        case closed, offScreen, minimized, appHidden, displaysAsleep, sessionSwitchedOut
 
         /// Hides the window, or undoes it.
         func apply(_ hidden: Bool, to presence: inout SystemPresence) {
@@ -30,13 +31,17 @@ struct SystemPresenceTests {
             case .offScreen: presence.windowIsOnScreen = !hidden
             case .minimized: presence.windowIsMinimized = hidden
             case .appHidden: presence.appIsHidden = hidden
+            case .displaysAsleep: presence.visibility.screensAreAwake = !hidden
+            case .sessionSwitchedOut: presence.visibility.sessionIsActive = !hidden
             }
         }
     }
 
     /// Each of these alone hides the page; undoing it shows the page again.
     @Test(arguments: Hider.allCases)
-    func `a window closed, off screen or minimized, or the app hidden, shows no page`(hider: Hider) {
+    func `a window closed, off screen or minimized, the app hidden, or nothing seen at all, shows no page`(
+        hider: Hider
+    ) {
         var presence = Self.open
         hider.apply(true, to: &presence)
         #expect(presence.page == nil)
