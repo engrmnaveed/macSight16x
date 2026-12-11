@@ -55,7 +55,7 @@ struct SamplingRoundPropertyTests {
     /// is over the limit here, so a look's pass admits nothing that waits).
     static func lookPassEvents(_ state: SamplingState, _ found: RoundFindings, at moment: Date) -> [ConnectionEvent] {
         var copy = state
-        guard let processes = copy.roundProcesses(at: moment, found: found, keeping: [], keepingExits: false) else {
+        guard let processes = copy.roundProcesses(at: moment, found: found, keepingExits: false) else {
             return []
         }
         var restricted = copy
