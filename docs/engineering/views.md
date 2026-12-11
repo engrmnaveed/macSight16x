@@ -699,6 +699,7 @@ Measured on 11 December 2026 on one Mac (Apple silicon, macOS 27.2, release buil
 | The day's timeline at 1× | 203 ms | 20 µs |
 
 - **Making names is most of it**: the actor's name, checked against the reserved names word by word, is 9 µs of a 1× sentence's 20, and the rest is the destination's name, the amounts and the lookups of the words (not timed apart). Wording a whole day at once takes about a fifth of a second; a view need word only the lines it shows, as bursts close.
+- **After the fix round** (neutral words, counts, the timestamp for "last seen"), run again the same day on the same Mac under a load average of 15 to 22: 0.6 µs for the form, 9.7 µs for the actor's name, 23 µs at 1×, 8.3 µs at 4×, 28 µs at 16× and 22 µs for the timeline, each burst, within 15% of the figures above and in step with the heavier load.
 - **Grouping** (`BurstGrouperCostTests`, measured when the grouper was built, the same day, release build, on a machine other work kept busy): 10,000 connections a second for 60 s cost 1,039 ns an input to one destination, 2,468 ns round 10,000 destinations, and 3,888 ns from 1,000 subjects at the limit of 4,096 open bursts; the heap blocks in use were the same at 60 s as at 10 s.
 - To reproduce: `SIGHT_MEASURE=sentences swift test -c release -Xswiftc -enable-testing --package-path Packages/SightExplain --filter ConnectionWordingCostTests`, and `SIGHT_MEASURE=bursts …` with `--filter BurstGrouperCostTests`.
 
