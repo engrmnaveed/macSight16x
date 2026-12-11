@@ -18,6 +18,7 @@ public struct CPUDetailView: View {
     private let onRefresh: (@MainActor () -> Void)?
 
     @State private var open: Set<ProcessList.RowID>
+    @FocusState private var hasFocus: Bool
 
     @Environment(\.sightDepth) private var depth
     @Environment(\.sightFormatter) private var formatter
@@ -29,7 +30,8 @@ public struct CPUDetailView: View {
     ///   - detail: What to show: the figures, the cores, the chart, the top users, the moment and the range.
     ///   - open: The apps of the table that start open, for previews; the person opens and closes them after.
     ///   - onBack: Returns to System's overview. The toolbar's back button, which answers Command-[, is the visible
-    ///     way back; this adds Escape, for a person at the keyboard. Without it Escape does nothing here.
+    ///     way back; this adds Escape, for a person at the keyboard, and the page takes the keyboard's focus when it
+    ///     opens so the key reaches it. Without it Escape does nothing here and the page takes no focus.
     ///   - onRefresh: Called once a minute while the view is shown (`SystemOverviewView.refreshInterval`), so the feed
     ///     can publish the detail with a newer moment and its notes worked out again, even when nothing new was read.
     ///     The view reads no clock itself.
@@ -76,7 +78,13 @@ public struct CPUDetailView: View {
             guard let onRefresh else { return }
             await SystemRefresh.every(SystemOverviewView.refreshInterval, perform: onRefresh)
         }
-        // Escape goes back, only when there is somewhere to go: with no callback the key is left alone.
+        // Escape goes back, only when there is somewhere to go: with no callback the key is left alone. Escape reaches
+        // only a page that has the keyboard's focus, so the page takes it when it opens, whatever opened it, with no
+        // ring of its own; with full keyboard access its controls still take focus in turn.
+        .focusable(onBack != nil, interactions: .edit)
+        .focusEffectDisabled()
+        .focused($hasFocus)
+        .onAppear { hasFocus = onBack != nil }
         .onExitCommand(perform: onBack)
     }
 }
