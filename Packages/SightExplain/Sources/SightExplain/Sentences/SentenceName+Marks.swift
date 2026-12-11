@@ -62,28 +62,30 @@ extension SentenceName {
     ]
 
     /// Marks drawn as a double quotation mark: the modifier letters double prime and double apostrophe, the double
-    /// acute
-    /// accent, the Hebrew gershayim, the double primes and the ditto mark.
+    /// acute accent, the Hebrew gershayim, the double primes and the ditto mark.
     static let doubleQuotationLookAlikes: Set<UInt32> = [0x02BA, 0x02DD, 0x02EE, 0x05F4, 0x2033, 0x2036, 0x3003]
 
     /// The apostrophe and the right single quotation mark, which stand for an apostrophe between two letters.
     static let apostrophes: Set<UInt32> = [0x0027, 0x2019]
 
-    /// The scalars of a character and what compatibility folding makes of them. An ASCII character folds to itself.
+    /// The scalars of a character that is not all ASCII, and what compatibility folding makes of them. An ASCII
+    /// character folds to itself, so the checks below read it directly.
     static func foldedScalars(_ character: Character) -> [Unicode.Scalar] {
-        let scalars = Array(character.unicodeScalars)
-        guard scalars.contains(where: { !$0.isASCII }) else { return scalars }
-        return scalars + Array(String(character).precomposedStringWithCompatibilityMapping.unicodeScalars)
+        Array(character.unicodeScalars) +
+            Array(String(character).precomposedStringWithCompatibilityMapping.unicodeScalars)
     }
 
     /// Whether a character is sentence punctuation (N2).
     static func isSentencePunctuation(_ character: Character) -> Bool {
-        foldedScalars(character).contains(where: sentencePunctuation.contains)
+        guard !character.isASCII else { return character.unicodeScalars.contains(where: sentencePunctuation.contains) }
+        return foldedScalars(character).contains(where: sentencePunctuation.contains)
     }
 
-    /// Whether a character holds a quotation mark (N3), before the apostrophe is told apart.
+    /// Whether a character holds a quotation mark (N3), before the apostrophe is told apart. In ASCII only U+0022 and
+    /// U+0027 are quotation marks.
     static func holdsQuotationMark(_ character: Character) -> Bool {
-        foldedScalars(character).contains { scalar in
+        guard !character.isASCII else { return character == "\"" || character == "'" }
+        return foldedScalars(character).contains { scalar in
             scalar.properties.isQuotationMark || quotationOrnaments.contains(scalar.value)
                 || doubleQuotationLookAlikes.contains(scalar.value)
         }
@@ -93,10 +95,9 @@ extension SentenceName {
     /// directly on each side.
     static func isApostrophe(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
         let scalars = character.unicodeScalars
-        guard scalars.count == 1, let only = scalars.first,
-              foldedScalars(character).contains(where: { apostrophes.contains($0.value) }),
-              !only.properties.isWhitespace
-        else { return false }
+        guard scalars.count == 1, let only = scalars.first else { return false }
+        let folded = character.isASCII ? [only] : foldedScalars(character)
+        guard folded.contains(where: { apostrophes.contains($0.value) }) else { return false }
         return previous?.unicodeScalars.first?.properties.isAlphabetic == true
             && next?.unicodeScalars.first?.properties.isAlphabetic == true
     }
@@ -133,7 +134,11 @@ extension SentenceName {
 
     /// Whether text holds a bracket of any kind once compatibility forms are folded (N4).
     static func holdsBracket(_ text: String) -> Bool {
-        text.precomposedStringWithCompatibilityMapping.unicodeScalars.contains { scalar in
+        if text.utf8.allSatisfy({ $0 < 0x80 }) {
+            // ASCII folds to itself, and its brackets are these six.
+            return text.utf8.contains { "()[]{}".utf8.contains($0) }
+        }
+        return text.precomposedStringWithCompatibilityMapping.unicodeScalars.contains { scalar in
             switch scalar.properties.generalCategory {
             case .openPunctuation, .closePunctuation: true
             default: false
