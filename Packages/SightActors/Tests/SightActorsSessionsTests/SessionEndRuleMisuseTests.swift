@@ -7,7 +7,7 @@ import Testing
 
 // Review ruling G1: the end rule cannot be misused. It leaves the root out of the members it is given and counts each
 // process once, whatever the caller passes. A process that runs the agent is never shown as merely still running after
-// the end.
+// the end, and a process that is running is never shown as exited.
 
 @Suite("The end rule given members it should not have been")
 struct SessionEndRuleMisuseTests {
@@ -65,41 +65,51 @@ struct SessionEndRuleMisuseTests {
         #expect(life(rootRunning: false, [entry]) == .ended(stillRunning: 0))
     }
 
-    @Test func `a root listed among the members is shown as exited, never as still running after the end`() {
+    @Test func `a root listed as running after the end is never shown as merely still running, nor as exited`() {
         let ended = SessionLife.ended(stillRunning: 0)
 
         for role in SessionMember.Role.allCases {
             let entry = SessionFixture.member(100, role, running: true)
 
-            #expect(SessionEndRule.standing(of: entry, in: Self.root, life: ended) == .exited)
+            #expect(SessionEndRule.standing(of: entry, in: Self.root, life: ended) == .runsTheAgentAfterTheEnd)
         }
     }
 
     @Test(arguments: [
-        (SessionLife.running(heldOpenBy: .root), MemberStanding.inTheSession),
-        (.running(heldOpenBy: .otherProcessesOfTheAgent), .exited),
-        (.ended(stillRunning: 0), .exited),
-        (.ended(stillRunning: 2), .exited),
+        (false, SessionLife.running(heldOpenBy: .root), MemberStanding.inTheSession),
+        (false, .running(heldOpenBy: .otherProcessesOfTheAgent), .exited),
+        (false, .ended(stillRunning: 0), .exited),
+        (false, .ended(stillRunning: 2), .exited),
+        (true, .running(heldOpenBy: .root), .inTheSession),
+        (true, .running(heldOpenBy: .otherProcessesOfTheAgent), .inTheSession),
+        (true, .ended(stillRunning: 0), .runsTheAgentAfterTheEnd),
+        (true, .ended(stillRunning: 2), .runsTheAgentAfterTheEnd),
     ])
-    func `the root's own standing follows the life, whatever its entry says`(
+    func `the root's own standing follows the life, and a running root is never shown as exited`(
+        running: Bool,
         life: SessionLife,
         standing: MemberStanding
     ) {
-        for running in [true, false] {
-            for role in SessionMember.Role.allCases {
-                let entry = SessionFixture.member(100, role, running: running)
+        for role in SessionMember.Role.allCases {
+            let entry = SessionFixture.member(100, role, running: running)
 
-                #expect(SessionEndRule.standing(of: entry, in: Self.root, life: life) == standing)
-            }
+            #expect(SessionEndRule.standing(of: entry, in: Self.root, life: life) == standing)
         }
     }
 
-    @Test func `a running process of the agent is never shown as still running after the end`() {
+    @Test func `a running process of the agent is never shown as merely still running after the end, nor as exited`() {
         let member = SessionFixture.member(102, .runsTheAgent, running: true)
 
-        // The life that came from these members would not be ended. An entry that says otherwise is out of date.
-        #expect(SessionEndRule.standing(of: member, in: Self.root, life: .ended(stillRunning: 0)) == .exited)
-        #expect(SessionEndRule.standing(of: member, in: Self.root, life: .ended(stillRunning: 3)) == .exited)
+        // The life that came from these members would not be ended: an ended session the process came to later, which
+        // the engine allows only when its memory could not tell that the session had ended.
+        #expect(
+            SessionEndRule
+                .standing(of: member, in: Self.root, life: .ended(stillRunning: 0)) == .runsTheAgentAfterTheEnd
+        )
+        #expect(
+            SessionEndRule
+                .standing(of: member, in: Self.root, life: .ended(stillRunning: 3)) == .runsTheAgentAfterTheEnd
+        )
         #expect(
             SessionEndRule.standing(of: member, in: Self.root, life: .running(heldOpenBy: .otherProcessesOfTheAgent))
                 == .inTheSession
@@ -162,6 +172,10 @@ struct SessionEndRuleMisuseTests {
                         .contains { $0.process == entry.process && $0.role == .runsTheAgent }
                     if processRunsTheAgent || entry.process == Self.root.process {
                         #expect(standing != .stillRunningAfterTheEnd)
+                    }
+                    // Whatever the life says, an entry that says the process is running never reads as exited.
+                    if entry.isRunning {
+                        #expect(standing != .exited)
                     }
                 }
                 checked += 1

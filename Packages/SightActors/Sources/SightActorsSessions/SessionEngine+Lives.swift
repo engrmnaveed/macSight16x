@@ -7,9 +7,10 @@ import SightCore
 extension SessionEngine {
     /// Brings a session's life and counts up to date, by the end rule (`SessionEndRule`).
     ///
-    /// The rule is given the root's state from the table and each running member once, root excluded. A session that
-    /// has ended stays ended: a process of its agent that joins it afterwards, under a member that outlived it, is
-    /// counted and never makes it go on again.
+    /// The rule is given the root's state from the table and each running member once, root excluded. When it says the
+    /// session ended, the engine marks it ended in its memory, so that no new agent process joins it: one that would
+    /// starts a session of its own inside it. A session that has ended stays ended: a process of its agent counted in
+    /// it afterwards (only when the memory could not tell it had ended) never makes it go on again.
     mutating func review(_ root: SessionRoot) {
         let members = membership[root] ?? Membership()
         let rootIsRunning = table.isRunning(root.process)
@@ -39,6 +40,7 @@ extension SessionEngine {
         }
         if ended {
             endedOrder.append(root)
+            memory.markEnded(root)
         }
     }
 

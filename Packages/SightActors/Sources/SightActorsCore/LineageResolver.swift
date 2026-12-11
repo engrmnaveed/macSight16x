@@ -209,6 +209,10 @@ extension LineageResolver {
     /// with the chain it had. Once the memory may have lost sessions, a chain built afresh lists what is left and
     /// says it may be incomplete; and a process that joins its parent's session with nothing remembered for it
     /// may have been in a session the memory dropped, so its chain says so too, for as long as it stays there.
+    ///
+    /// A session its owner marked ended takes no new agent process: a process that would join it by running its agent,
+    /// or keep it while it runs the agent and is not its root, starts a session of its own, whose chain keeps the
+    /// ended session and that session's chain. Its root keeps it.
     static func decide(
         _ place: Place,
         above: FoundSession?,
@@ -232,11 +236,12 @@ extension LineageResolver {
         }
 
         if let match = place.match {
-            if let kept, kept.agent.hasSameBytes(as: match.agent) {
+            // The root of an ended session keeps it; any other process of its agent leaves it for a session of its own.
+            if let kept, kept.agent.hasSameBytes(as: match.agent), kept.process == key || !memory.hasEnded(kept) {
                 return keeping(kept, kept.process == key ? .itself : link(to: kept, under: above))
             }
             // Only a process in no session joins: one in a session would shed the sessions it was in.
-            if kept == nil, let above, above.root.agent.hasSameBytes(as: match.agent) {
+            if kept == nil, let above, above.root.agent.hasSameBytes(as: match.agent), !memory.hasEnded(above.root) {
                 return joining(above)
             }
             let root = SessionRoot(process: key, agent: match.agent, rule: match.rule)

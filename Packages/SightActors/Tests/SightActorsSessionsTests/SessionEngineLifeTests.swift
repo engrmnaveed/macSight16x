@@ -141,16 +141,17 @@ struct SessionEngineLifeTests {
         engine.run(fixture.world, from: &applied)
         let end = try #require(engine.session(fixture.agent)?.end)
 
-        // The person runs the agent again in the server the agent left: the resolver puts it in the old session.
+        // The person runs the agent again in the server the agent left: a session of its own, inside the old one.
         fixture.world.tick()
         let again = fixture.world.start(702, .agent, parent: tmux)
         engine.run(fixture.world, from: &applied)
 
         let session = try #require(engine.session(fixture.agent))
-        #expect(engine.answer(for: again)?.attribution.session == session.root)
+        #expect(engine.answer(for: again)?.attribution.session == engineRoot(again))
+        #expect(engine.session(again)?.chain.sessions == [session.root])
         #expect(session.life == .ended(stillRunning: 1))
         #expect(session.end == end)
-        #expect(session.counts.agentMembersRunning == 1)
+        #expect(session.counts.agentMembersRunning == 0)
     }
 
     @Test func `processes are counted where their latest answer puts them`() {
