@@ -101,6 +101,55 @@ struct WatchRoundReadingTests {
         #expect(read.notWatched == [Self.child: .gone])
     }
 
+    /// A reader whose listing of the shell's children and whose reads of them were taken a moment apart: it lists
+    /// `listed`, and reads each pid as `read` says.
+    struct RacingReads: ProcessReader {
+        var listed: [Int32]
+        var read: [Int32: ProcessFacts]
+
+        func readProcessList() -> Result<ProcessList, ReadFailure> {
+            Fixture.list(Array(read.values))
+        }
+
+        func scanProcesses(comparedWith _: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
+            readProcessList().map { ProcessScan(list: $0, baseline: ProcessBaseline(), readWhole: 0, unchanged: 0) }
+        }
+
+        func readProcess(_ pid: Int32) -> ProcessReading {
+            ProcessReading(pid: pid, facts: read[pid].map { .success($0) } ?? .failure(.gone))
+        }
+
+        func readChildren(of process: ProcessKey) -> Result<[Int32], ReadFailure> {
+            .success(process == shell ? listed : [])
+        }
+    }
+
+    @Test func `a pid another process took between the listing and the read is passed over, not taken for a child`() {
+        let stranger = Fixture.facts(Fixture.key(11, started: 9), parent: Fixture.key(50, started: 1))
+        let watch = ScriptedForkWatch(alive: [stranger.key])
+        let read = WatchRoundReading.read(
+            Self.plan(),
+            processes: RacingReads(listed: [11], read: [11: stranger]),
+            sockets: LimitedSockets([:]),
+            watch: watch
+        )
+        #expect(read.children.isEmpty)
+        #expect(read.readOnce == [11])
+        #expect(watch.started.isEmpty)
+    }
+
+    @Test func `a child that reads pid 1 as its parent just after the listing named its parent keeps the one named`() {
+        let orphaned = Fixture.facts(Self.child, parent: Fixture.launchd)
+        let read = WatchRoundReading.read(
+            Self.plan(),
+            processes: RacingReads(listed: [11], read: [11: orphaned]),
+            sockets: LimitedSockets([:]),
+            watch: ScriptedForkWatch(alive: [Self.child])
+        )
+        #expect(read.children.compactMap { try? $0.facts.get().parent } == [.known(Self.shell)])
+        #expect(read.childRoots[Self.child] == Self.shell)
+    }
+
     @Test func `a process a look asked to watch is watched, and listed at once; rereads are read by pid`() {
         let watch = ScriptedForkWatch(alive: [Self.child])
         let read = WatchRoundReading.read(

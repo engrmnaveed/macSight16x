@@ -227,16 +227,22 @@ public enum WatchRoundReading {
                 // A long listing costs more: one read more for every so many children it lists.
                 read.calls += pids.count / ForkWatchState.Cost.listedPerRead
                 for pid in pids where known.insert(pid).inserted {
-                    take(pid, root: root, plan: plan, processes: processes, watch: watch)
+                    take(pid, parent: parent, root: root, plan: plan, processes: processes, watch: watch)
                 }
             }
         }
 
-        /// A new child: read at once while there is room for it and for its reads; if it is the person's, polled, and
-        /// watched and queued for its own children while its focus process has room. The reads it is given are a
-        /// child's whole share, and what it does not use goes back.
+        /// A new child of `parent`: read at once while there is room for it and for its reads; if it is the person's,
+        /// polled, and watched and queued for its own children while its focus process has room. The reads it is given
+        /// are a child's whole share, and what it does not use goes back.
+        ///
+        /// The listing named its parent; the read must not say otherwise. A read that names another parent, not pid 1,
+        /// is of a process that took the pid between the listing and the read: it is no child of this one, and is
+        /// passed over. One that names pid 1 is of the child whose parent exited in between, and the system gave it to
+        /// pid 1: it keeps the parent the listing just named as the one it first reports.
         mutating func take(
             _ pid: Int32,
+            parent: ProcessKey,
             root: ProcessKey,
             plan: WatchRoundPlan,
             processes: any ProcessReader,
@@ -248,14 +254,23 @@ public enum WatchRoundReading {
             }
             calls -= ForkWatchState.Cost.child
             read.calls += 1
-            let reading = processes.readProcess(pid)
-            guard case let .success(facts) = reading.facts, facts.key.pid == pid else {
+            var reading = processes.readProcess(pid)
+            guard case var .success(facts) = reading.facts, facts.key.pid == pid else {
                 read.readOnce.append(pid)
                 if case .failure(.gone) = reading.facts {
                     read.childrenGone += 1
                 }
                 calls += ForkWatchState.Cost.child - 1
                 return
+            }
+            if case let .known(named) = facts.parent, named != parent {
+                guard named.pid == 1 else {
+                    read.readOnce.append(pid)
+                    calls += ForkWatchState.Cost.child - 1
+                    return
+                }
+                facts.parent = .known(parent)
+                reading = ProcessReading(pid: pid, facts: .success(facts))
             }
             read.children.append(reading)
             read.childRoots[facts.key] = root
