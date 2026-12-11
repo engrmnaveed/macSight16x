@@ -144,7 +144,8 @@ struct ConnectionRuleTests {
         let unknown = Observed<ByteCounts>.unknown(.notReported)
         func text(_ subject: Subject) -> String? {
             let burst = Bursts.make(subject: subject, destination: github, bytes: unknown)
-            return Sentence.connection(burst, at: Self.watermark, depth: .glance, context: context)?.text
+            return Sentence.connection(burst, at: Self.watermark, depth: .glance, context: context)?
+                .reading(.styled).text
         }
         #expect(try text(Subjects.observed("Claude Code")) == "A program named Claude Code talked to GitHub.")
         #expect(try text(Subjects.observed("Claude Code Helper")) ==

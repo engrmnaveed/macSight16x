@@ -60,12 +60,21 @@ public struct SentenceName: Sendable {
     /// Whether the name reads as the product, macOS, a lead of the timeline, the reader or a registry entry it is not.
     public let readsAsAnother: Bool
 
-    /// Whether a sentence shows the name inside its own quotation marks where the name stands outside the package's
-    /// brackets: an observed name whose shown text holds sentence punctuation followed by a space or ending it (the
-    /// lead's ruling N2 on M2-10).
+    /// Whether the name was observed (a process, app, tool or project name, or a host), and so is untrusted text;
+    /// otherwise a data file's reader validated it.
+    let isObserved: Bool
+
+    /// Whether both readings show the name inside the package's quotation marks where it stands outside the package's
+    /// brackets: an observed name whose shown text holds punctuation followed by a space or ending it (the lead's
+    /// rulings N2 and G4 on M2-10).
     let isQuoted: Bool
 
-    /// What the name holds of brackets, quotation marks and sentence punctuation (step 7).
+    /// Whether the plain reading shows the name inside the package's quotation marks where it stands outside the
+    /// package's brackets: an observed name that `isQuoted`, or whose shown text is of more than one word, that is,
+    /// holds a space (ruling G2; step 2 made every run of white space one U+0020).
+    let isQuotedInPlainText: Bool
+
+    /// What the name holds of brackets, quotation marks and punctuation (step 7).
     let marks: Marks
 
     /// Whether anything readable is left of the name.
@@ -80,10 +89,19 @@ public struct SentenceName: Sendable {
         shown != nil && !readsAsAnother && !marks.bracket && !marks.quotationMark && !marks.sentencePunctuation
     }
 
-    init(shown: String?, readsAsAnother: Bool, isQuoted: Bool = false, marks: Marks = .none) {
+    init(
+        shown: String?,
+        readsAsAnother: Bool,
+        isObserved: Bool,
+        isQuoted: Bool = false,
+        isQuotedInPlainText: Bool = false,
+        marks: Marks = .none
+    ) {
         self.shown = shown
         self.readsAsAnother = readsAsAnother && shown != nil
+        self.isObserved = isObserved
         self.isQuoted = isQuoted && shown != nil
+        self.isQuotedInPlainText = (isQuoted || isQuotedInPlainText) && shown != nil
         self.marks = marks
     }
 }
@@ -93,7 +111,7 @@ public extension SentenceName {
     /// stands outside brackets if it holds sentence punctuation.
     init(observed text: ObservedString, reserved: ReservedNames) {
         guard let readable = Self.readable(text) else {
-            self.init(shown: nil, readsAsAnother: false)
+            self.init(shown: nil, readsAsAnother: false, isObserved: true)
             return
         }
         let kept = Self.cut(readable)
@@ -104,7 +122,9 @@ public extension SentenceName {
         self.init(
             shown: kept.text.map { Self.isolated($0, isCut: kept.isCut) },
             readsAsAnother: readsAsAnother,
+            isObserved: true,
             isQuoted: marks.sentencePunctuation,
+            isQuotedInPlainText: kept.text?.unicodeScalars.contains(" ") == true,
             marks: marks
         )
     }
@@ -127,13 +147,14 @@ extension SentenceName {
     /// base's reader will be able to make (M2-09).
     init(validated text: ObservedString) {
         guard let readable = Self.readable(text) else {
-            self.init(shown: nil, readsAsAnother: false)
+            self.init(shown: nil, readsAsAnother: false, isObserved: false)
             return
         }
         let kept = Self.cut(readable)
         self.init(
             shown: kept.text.map { Self.isolated($0, isCut: kept.isCut) },
             readsAsAnother: false,
+            isObserved: false,
             marks: Self.marks(of: readable, kept)
         )
     }

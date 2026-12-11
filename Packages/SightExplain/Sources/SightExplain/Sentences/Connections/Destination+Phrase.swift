@@ -22,7 +22,7 @@ extension Destination {
     func sentencePhrase(_ context: SentenceContext) -> String {
         switch naming {
         case let .service(_, name, _):
-            SentenceName(service: name).destinationPhrase
+            SentenceName(service: name).destinationPhrase()
         case let .host(bound):
             Self.hostPhrase(bound.host, context)
         case let .address(address, .notReported):
@@ -39,7 +39,7 @@ extension Destination {
     func rowPhrase(_ context: SentenceContext) -> String {
         switch naming {
         case let .service(_, name, _):
-            SentenceName(service: name).destinationPhrase
+            SentenceName(service: name).destinationPhrase()
         case let .host(bound) where Self.ownsAName(bound.host, context):
             Self.hostPhrase(bound.host, context)
         case .host, .address:
@@ -62,13 +62,17 @@ extension Destination {
     /// one name the connection gave.
     func claimSentence(_ context: SentenceContext) -> String? {
         guard case .address = naming, let claim else { return nil }
-        let host = SentenceName(host: claim.host, suffixes: context.suffixes).destinationPhrase
+        let named = SentenceName(host: claim.host, suffixes: context.suffixes)
+        let host = named.placed(.claim, bracketed: false) ?? PhraseKey.serviceWithNoReadableName.text()
         return claim.mayBeCover ? ClaimKey.claimMayBeCover.text(host) : ClaimKey.claim.text(host)
     }
 
     private static func hostPhrase(_ host: HostName, _ context: SentenceContext) -> String {
-        let shown = SentenceName(host: host, suffixes: context.suffixes).destinationPhrase
-        return ownsAName(host, context) ? shown : ConnectionPhrase.addressNotRecognized.text(shown)
+        let named = SentenceName(host: host, suffixes: context.suffixes)
+        guard ownsAName(host, context) else {
+            return ConnectionPhrase.addressNotRecognized.text(named.destinationPhrase(bracketed: true))
+        }
+        return named.destinationPhrase()
     }
 
     /// Whether a host is a name a person could tell an owner by: it has a registrable domain, or, when the suffix list
@@ -85,6 +89,6 @@ extension Destination {
         guard let name else { return ConnectionPhrase.programOnThisMac.text() }
         let named = SentenceName(service: name)
         guard named.isReadable else { return ConnectionPhrase.programOnThisMac.text() }
-        return ConnectionPhrase.onThisMac.text(named.destinationPhrase)
+        return ConnectionPhrase.onThisMac.text(named.destinationPhrase())
     }
 }

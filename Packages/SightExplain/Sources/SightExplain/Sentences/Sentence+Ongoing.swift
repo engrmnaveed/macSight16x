@@ -17,11 +17,11 @@ public extension Sentence {
         switch depth {
         case .glance:
             Sentence(body: SentenceKey.isTalkingTo.text(
-                actor.actorPhrase(atStart: true),
-                destination.destinationPhrase
+                actor.actorPhrase(atStart: true, slot: .actor),
+                destination.destinationPhrase()
             ))
         case .detail, .inspect:
-            Sentence(body: SentenceKey.talkingToRow.text(destination.destinationPhrase))
+            Sentence(body: SentenceKey.talkingToRow.text(destination.destinationPhrase()))
         }
     }
 }

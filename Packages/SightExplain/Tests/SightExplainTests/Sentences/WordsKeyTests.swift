@@ -169,6 +169,15 @@ struct WordsKeyTests {
         #expect(listed.subtracting(declared).isEmpty)
     }
 
+    /// A sentence marks where each name stands with private-use characters while it is put together (`NameMarker`), so
+    /// no key's words may hold one, or they would read as a name's place. A translation must not either (M1-22).
+    @Test(arguments: Key.all)
+    func `no key's words hold a private-use character, which marks where a name stands`(_ key: Key) {
+        let words = key.text(["A", "B", "C", "D"])
+        #expect(!words.unicodeScalars.contains { $0.properties.generalCategory == .privateUse })
+        #expect(!words.unicodeScalars.contains(where: NameMarker.isMarker))
+    }
+
     @Test func `no two keys share their English text`() {
         let keys = Key.all.map { $0.resource(["A", "B", "C", "D"]).key }
         #expect(Set(keys).count == keys.count)

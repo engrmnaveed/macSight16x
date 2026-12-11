@@ -18,7 +18,7 @@ public extension SentenceName {
     /// so it is never isolated, and it is never marked: it names where a connection went, not who made it. Look-alikes
     /// made of ASCII letters remain, such as a digit for a letter: a stated limit.
     init(host: HostName, suffixes: PublicSuffixList) {
-        self.init(shown: Self.shown(host, suffixes: suffixes), readsAsAnother: false)
+        self.init(shown: Self.shown(host, suffixes: suffixes), readsAsAnother: false, isObserved: true)
     }
 }
 

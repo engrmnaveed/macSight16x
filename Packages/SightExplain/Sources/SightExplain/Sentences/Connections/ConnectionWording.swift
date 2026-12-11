@@ -71,10 +71,10 @@ struct ConnectionWording {
     /// B10), in quotation marks when its name holds sentence punctuation (N2); a tool whose name holds a bracket is not
     /// named there at all (N4), nor in brackets. A subject that does not act carries the tool in brackets at every
     /// depth (`Subject.actorPhrase`), or no tool when either name may not stand there.
-    func actor(atStart: Bool, through: Bool = false) -> String {
+    func actor(atStart: Bool, through: Bool = false, slot: NameSpan.Slot = .actor) -> String {
         let subject = burst.subject
         guard subject.acts else { return subject.actorPhrase(atStart: atStart, tool: bracketedTool, context: context) }
-        let phrase = subject.actorPhrase(atStart: atStart, tool: nil, context: context)
+        let phrase = subject.actorPhrase(atStart: atStart, tool: nil, context: context, slot: slot)
         guard through, let tool = slotTool else { return phrase }
         return JoinPhrase.throughTool.text(phrase, Subject.toolPhrase(tool, context: context))
     }

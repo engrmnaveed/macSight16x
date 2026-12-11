@@ -49,8 +49,14 @@ extension ConnectionNameRuleTests {
             firstContact: .known(true),
             tools: ["npx"]
         )
-        #expect(Words.text(new) == "New: Foo (beta) contacted GitHub for the first time.")
+        #expect(Words.styled(new) == "New: Foo (beta) contacted GitHub for the first time.")
+        #expect(Words.text(new) == "New: \u{201C}Foo (beta)\u{201D} contacted GitHub for the first time.")
         #expect(Words.text(new, .detail) == "Made first contact")
+        // In the plain reading the name of more than one word stands in quotation marks (ruling G2).
+        #expect(try Self.depths(Self.talked(bot, tools: ["npx"]), .plain) == [
+            "\u{201C}Foo (beta)\u{201D} talked to GitHub.", "Talked to GitHub",
+            "\u{201C}Foo (beta)\u{201D}, through npx, talked to GitHub.",
+        ])
     }
 
     /// With the tool dropped, the agent's lines name no tool, so lines through different tools may join.
@@ -67,9 +73,10 @@ extension ConnectionNameRuleTests {
             first: Bursts.start.addingTimeInterval(1),
             tools: ["curl"]
         )
-        #expect(ConnectionJoinTests.lines([node, curl]).map(\.sentence.text) == [
+        #expect(ConnectionJoinTests.lines([node, curl]).map(\.sentence.readings) == [[
+            "A program left over from \u{201C}Foo (beta)\u{201D}'s session talked to Gmail and Telegram.",
             "A program left over from Foo (beta)'s session talked to Gmail and Telegram.",
-        ])
+        ]])
     }
 
     /// An actor whose name holds a bracket and that stands alone as the subject is shown whole: a real application has
@@ -80,6 +87,11 @@ extension ConnectionNameRuleTests {
             "Microsoft Teams (work or school) talked to GitHub.",
             "Talked to GitHub",
             "Microsoft Teams (work or school) talked to GitHub.",
+        ])
+        #expect(try Self.depths(Self.talked(teams), .plain) == [
+            "\u{201C}Microsoft Teams (work or school)\u{201D} talked to GitHub.",
+            "Talked to GitHub",
+            "\u{201C}Microsoft Teams (work or school)\u{201D} talked to GitHub.",
         ])
     }
 
@@ -101,17 +113,22 @@ extension ConnectionNameRuleTests {
         #expect(Words.text(burst, .detail) == "Tried to send 1.2 MB, added to its scope")
     }
 
-    /// An owner whose name can stand there as it is keeps it, an apostrophe and a full stop inside a word included.
-    static let ownersByName: [(String, String)] = [
-        ("Bob's App", "Bob's App's scope."), ("python3.12", "python3.12's scope."), ("Mail.app", "Mail.app's scope."),
-        ("YouTube", "YouTube's scope."),
+    /// An owner whose name can stand there as it is keeps it, an apostrophe and a full stop inside a word included: in
+    /// the styled reading as it is, and in the plain reading in quotation marks when it is of more than one word
+    /// (ruling G2).
+    static let ownersByName: [(String, [String])] = [
+        ("Bob's App", ["\u{201C}Bob's App\u{201D}'s scope.", "Bob's App's scope."]),
+        ("python3.12", ["python3.12's scope.", "python3.12's scope."]),
+        ("Mail.app", ["Mail.app's scope.", "Mail.app's scope."]), ("YouTube", ["YouTube's scope.", "YouTube's scope."]),
     ]
 
     @Test(arguments: ownersByName)
-    func `an owner whose name can stand there as it is is named`(_ text: String, _ end: String) throws {
+    func `an owner whose name can stand there as it is is named`(_ text: String, _ ends: [String]) throws {
         let burst = try Self.held(Subjects.observed(text), .addedToScope)
-        #expect(Words.text(burst)?.hasSuffix(" You added it to \(end)") == true)
-        #expect(Words.text(burst, .inspect)?.hasSuffix(" you added it to \(end)") == true)
+        for (kind, end) in zip(SentenceReading.Kind.allCases, ends) {
+            #expect(Words.text(burst, .glance, kind)?.hasSuffix(" You added it to \(end)") == true)
+            #expect(Words.text(burst, .inspect, kind)?.hasSuffix(" you added it to \(end)") == true)
+        }
         let registered = try Self.held(Subjects.registered("Claude Code"), .addedToScope)
         #expect(Words.text(registered)?.hasSuffix(" You added it to Claude Code's scope.") == true)
     }

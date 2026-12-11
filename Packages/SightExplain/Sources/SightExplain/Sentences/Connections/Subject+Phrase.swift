@@ -32,10 +32,15 @@ extension Subject {
     ///
     /// Capitalized when the sentence starts with it. A possible agent is named by its program, and no form calls it an
     /// agent.
-    func actorPhrase(atStart: Bool, tool: ObservedString?, context: SentenceContext) -> String {
+    func actorPhrase(
+        atStart: Bool,
+        tool: ObservedString?,
+        context: SentenceContext,
+        slot: NameSpan.Slot = .actor
+    ) -> String {
         guard let named = sentenceName(context: context) else { return unnamedPhrase(atStart: atStart) }
-        guard !acts else { return named.actorPhrase(atStart: atStart) }
-        let agent = named.actorPhrase(atStart: false)
+        guard !acts else { return named.actorPhrase(atStart: atStart, slot: slot) }
+        let agent = named.actorPhrase(atStart: false, slot: .agent)
         let left = basis.sessionRootRunning == .known(false)
         let phrase = switch (left, atStart) {
         case (true, true): ActorPhraseKey.leftFromSessionAtStart.text(agent)
@@ -85,17 +90,17 @@ extension Subject {
     /// sentence punctuation, the lead's ruling N5 on M2-10); otherwise `nil`, and the answer says "its scope".
     func scopeOwner(context: SentenceContext) -> String? {
         guard let named = sentenceName(context: context), named.standsAsOwner else { return nil }
-        return named.shown
+        return named.placed(.agent, bracketed: false)
     }
 
     /// A tool's name beside "through", outside the package's brackets: its name, in quotation marks when it holds
     /// sentence punctuation (N2), "a program named …" when it reads as another's, or "a program with no readable name".
     static func toolPhrase(_ tool: ObservedString, context: SentenceContext) -> String {
-        SentenceName(observed: tool, reserved: context.reserved).actorPhrase(atStart: false)
+        SentenceName(observed: tool, reserved: context.reserved).actorPhrase(atStart: false, slot: .tool)
     }
 
     /// A tool's name inside the package's brackets: as `toolPhrase(_:context:)`, never in quotation marks.
     static func bracketedToolPhrase(_ tool: ObservedString, context: SentenceContext) -> String {
-        SentenceName(observed: tool, reserved: context.reserved).bracketedPhrase
+        SentenceName(observed: tool, reserved: context.reserved).bracketedPhrase(slot: .tool)
     }
 }

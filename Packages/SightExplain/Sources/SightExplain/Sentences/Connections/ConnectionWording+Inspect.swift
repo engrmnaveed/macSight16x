@@ -6,15 +6,15 @@ extension ConnectionWording {
     /// 1× with the one tool beside its actor. A name only the program gave follows, as a claim, where the connection
     /// has no other name.
     func inspect(_ form: ConnectionForm) -> Sentence {
-        var sentence: Sentence = if case let .held(held) = form {
-            Sentence(body: heldInspect(held))
+        var parts: (lead: String?, body: String) = if case let .held(held) = form {
+            (nil, heldInspect(held))
         } else {
-            glance(form, through: true)
+            glanceParts(form, through: true)
         }
         if let claim = burst.destination.claimSentence(context) {
-            sentence = Sentence(lead: sentence.lead, body: sentence.body + " " + claim)
+            parts.body += " " + claim
         }
-        return sentence
+        return Sentence(lead: parts.lead, body: parts.body)
     }
 
     private func heldInspect(_ held: ConnectionForm.Held) -> String {

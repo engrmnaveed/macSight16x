@@ -19,13 +19,20 @@ enum Words {
         formatter: Formats.formatter
     )
 
-    /// A burst's sentence at a depth, read at `watermark`.
+    /// A burst's sentence at a depth, read at `watermark`, in a reading: the plain one, as a caller gets it by default.
     static func text(
         _ burst: Burst,
         _ depth: Depth = .glance,
-        at watermark: Watermark = SampleTime.watermark(SampleTime.now)
+        at watermark: Watermark = SampleTime.watermark(SampleTime.now),
+        _ kind: SentenceReading.Kind = .plain
     ) -> String? {
-        Sentence.connection(burst, at: watermark, depth: depth, context: context)?.text
+        Sentence.connection(burst, at: watermark, depth: depth, context: context)?.reading(kind).text
+    }
+
+    /// A burst's sentence at a depth in the styled reading, which quotes only a name with punctuation, as the copy
+    /// guide's sentences read.
+    static func styled(_ burst: Burst, _ depth: Depth = .glance) -> String? {
+        text(burst, depth, .styled)
     }
 }
 

@@ -18,10 +18,12 @@ enum PhraseKey: WordsKey {
     case noReadableName
     /// "a service with no readable name", where a destination goes.
     case serviceWithNoReadableName
-    /// "“Dr. Cleaner”": an observed name that holds sentence punctuation, in the package's own quotation marks, where
-    /// it stands outside the package's brackets (the lead's ruling N2 on M2-10). Proposal: U+201C and U+201D, the marks
-    /// US English uses. A translation may use other marks only if they are quotation marks of the class every name is
-    /// cut before (`SentenceName+Marks.swift`), so that no name can hold them.
+    /// "“Dr. Cleaner”": an observed name in the package's own quotation marks, where it stands outside the package's
+    /// brackets: in both readings when it shows punctuation, and in the plain reading also when it is of more than one
+    /// word (the lead's rulings N2, G2 and G4 on M2-10). A reading puts the marks around the name's place
+    /// (`NameMarker.quotationMarks()`), so the key is looked up with a marker for its argument. Proposal: U+201C and
+    /// U+201D, the marks US English uses. A translation may use other marks only if they are quotation marks of the
+    /// class every name is cut before (`SentenceName+Marks.swift`), so that no name can hold them.
     case quoted
 
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
