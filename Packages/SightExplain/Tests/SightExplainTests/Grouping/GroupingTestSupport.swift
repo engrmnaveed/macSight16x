@@ -22,7 +22,6 @@ enum Clock {
 /// Connection records, made with a chosen identifier so that a test can send one connection's changes.
 enum Flow {
     static let exact = ConnectionActivityTests.exactCoverage
-    static let noBytes = ConnectionActivityTests.coverage(bytes: .unavailable, direction: .exact)
 
     static func record(
         _ id: ConnectionID = ConnectionID(),
@@ -38,14 +37,17 @@ enum Flow {
         verdict: Verdict? = nil,
         reason: ReasonCode? = nil,
         hold: HoldFacts? = nil,
-        interval: Duration? = nil
+        interval: Duration? = nil,
+        direction: Observed<Direction> = .known(.outbound),
+        directionInferred: Bool = false
     ) throws -> ConnectionActivity {
-        try ConnectionActivity(
+        let bytesCoverage: Coverage = bytes == .unknown(.notCovered) ? .unavailable : .exact
+        return try ConnectionActivity(
             id: id,
             subject: subject,
             tool: tool,
             destination: destination,
-            direction: .known(.outbound),
+            direction: direction,
             bytes: bytes,
             firstSeen: Clock.at(firstSeen),
             firstSeenIsStart: firstSeenIsStart,
@@ -58,7 +60,10 @@ enum Flow {
             verdict: verdict,
             reason: reason,
             hold: hold,
-            coverage: bytes == .unknown(.notCovered) ? noBytes : exact,
+            coverage: ConnectionActivityTests.coverage(
+                bytes: bytesCoverage,
+                direction: directionInferred ? .inferred : .exact
+            ),
             interval: interval
         )
     }

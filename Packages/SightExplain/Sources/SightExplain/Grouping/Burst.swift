@@ -12,8 +12,9 @@ import SightNet
 ///
 /// Every connection is in exactly one burst: the burst of its current key. A connection whose key a later record
 /// changes while it is open (another subject, another destination, a stricter line) moves to the burst of its new key,
-/// and the facts below that are about connections ("connections", amounts, tools, hosts, first contact) count the
-/// connections in the burst now. Its times, its subject's basis and its destination are those of every connection
+/// and the facts below that are about connections ("connections", amounts, direction, tools, hosts, first contact)
+/// count the connections in the burst now. Its times, its subject's basis and its destination are those of every
+/// connection
 /// that has been in it, so that a line keeps its identity. It shows only what its key says: its subject's actor and
 /// session, its destination and its line are its key's.
 ///
@@ -64,6 +65,11 @@ public struct Burst: Sendable, Equatable {
 
     /// Whether this was the first time Sight saw the subject, and this Mac, contact the destination.
     public let firstContact: FirstContacts
+
+    /// How many of its connections are not known to have been opened by a process on this Mac: inbound, of a direction
+    /// not known, or of one the provider worked out from other facts (`Coverage.inferred`), by any record of each. A
+    /// line with any such connection never says the subject reached out (the lead's ruling R3 on M2-10).
+    public let notKnownOutbound: Int
 
     /// The programs that made the connections.
     public let tools: Tools

@@ -55,8 +55,10 @@ enum Bursts {
         open: Int = 0,
         talking: Burst.Talking? = nil,
         firstContact: Observed<Bool> = .known(false),
+        notOutbound: Int = 0,
         tools: [String] = [],
         subjectItself: Int? = nil,
+        notKnown: Int = 0,
         seal: Burst.Seal? = nil
     ) -> Burst {
         Burst(
@@ -73,11 +75,12 @@ enum Bursts {
             openConnections: open,
             talking: talking,
             firstContact: Burst.FirstContacts(forActor: firstContact, forMac: firstContact),
+            notKnownOutbound: notOutbound,
             tools: Burst.Tools(
                 named: tools.map(ObservedString.init),
                 namedLeftOut: 0,
                 subjectItself: subjectItself ?? (tools.isEmpty ? connections : 0),
-                notKnown: 0
+                notKnown: notKnown
             ),
             hosts: Burst.Hosts(named: [], leftOut: 0, notNamed: connections),
             seal: seal ?? Burst.Seal(reason: .quiet, time: first.addingTimeInterval(65))

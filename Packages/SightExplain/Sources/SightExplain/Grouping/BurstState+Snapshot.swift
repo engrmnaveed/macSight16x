@@ -20,6 +20,7 @@ extension BurstState {
             openConnections: openMembers.count,
             talking: talking,
             firstContact: Burst.FirstContacts(forActor: forActor.value, forMac: forMac.value),
+            notKnownOutbound: notKnownOutbound,
             tools: Burst.Tools(
                 named: tools.names,
                 namedLeftOut: tools.leftOut,
