@@ -12,10 +12,4 @@ public struct ProcessAnswer: Sendable, Hashable {
     /// been in a session the memory dropped, so "no session" is not known to be true. The answer itself cannot carry
     /// this, so it travels beside it. Never set for an answer that names a session, whose chain says it instead.
     public let mayHaveLostSession: Bool
-
-    /// Makes an answer.
-    init(attribution: Attribution, mayHaveLostSession: Bool) {
-        self.attribution = attribution
-        self.mayHaveLostSession = mayHaveLostSession
-    }
 }
