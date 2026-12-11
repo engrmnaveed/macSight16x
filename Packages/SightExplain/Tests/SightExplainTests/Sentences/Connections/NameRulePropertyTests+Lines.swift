@@ -7,26 +7,31 @@ import SightNet
 import Testing
 
 extension NameRulePropertyTests {
-    /// Every line a name stands in for its slot, at every depth.
-    static func lines(_ name: String, _ slot: Slot) throws -> [String] {
+    /// Every sentence a name stands in for its slot, at every depth.
+    static func sentences(_ name: String, _ slot: Slot) throws -> [Sentence] {
         let bursts: [Burst] = switch slot {
         case .actor: try actorBursts(Subjects.observed(name))
         case .agent: try agentBursts(name)
         case .tool: try toolBursts(name)
         case .owner: try ownerBursts(Subjects.observed(name))
         }
-        var lines = bursts.flatMap { burst in Depth.allCases.compactMap { Words.text(burst, $0) } }
-        if slot == .actor {
-            let actor = Names.observed(name)
-            lines.append(Sentence.ongoing(actor: actor, destination: Names.anthropic, depth: .glance).text)
-            lines.append(
-                Sentence.sessionStart(agent: actor, project: .known(Names.observed("acme-api")), depth: .glance).text
-            )
-            if let status = Sentence.stoppedStatus(count: 2, actor: actor, formatter: Formats.formatter) {
-                lines.append(status.text)
+        let watermark = SampleTime.watermark(SampleTime.now)
+        var sentences = bursts.flatMap { burst in
+            Depth.allCases.compactMap { depth in
+                Sentence.connection(burst, at: watermark, depth: depth, context: Words.context)
             }
         }
-        return lines
+        if slot == .actor {
+            let actor = Names.observed(name)
+            sentences.append(Sentence.ongoing(actor: actor, destination: Names.anthropic, depth: .glance))
+            sentences.append(
+                Sentence.sessionStart(agent: actor, project: .known(Names.observed("acme-api")), depth: .glance)
+            )
+            if let status = Sentence.stoppedStatus(count: 2, actor: actor, formatter: Formats.formatter) {
+                sentences.append(status)
+            }
+        }
+        return sentences
     }
 
     static let unknown = Observed<ByteCounts>.unknown(.notReported)
