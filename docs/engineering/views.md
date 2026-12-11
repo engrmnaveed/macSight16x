@@ -648,3 +648,50 @@ Measured on 11 December 2026 on one Mac (Apple silicon, macOS 27.2, release buil
 ### 11.10 Verify
 
 With a person at a Mac: that the main window's occlusion notifications come when it is covered, moved to another Space, minimized and shown again, and that the sampler's attention follows (the plan's Verify item); that hiding the app releases it; that the page comes back at once when the displays wake; that System's first overview comes without a visible empty moment, and that the lists, after the window comes back from the Dock, show their skeleton rows only for the moment the first fresh pass takes; and the cost with the window open, drawing included, with Instruments (M1-17).
+
+## 12. Connection sentences and the timeline's lines (M2-10)
+
+`SightExplain` words the bursts `BurstGrouper` makes (one subject, one destination, one class of line, close together in time) into the activity timeline's sentences. No view exists yet (M2-11); this is what one will be handed.
+
+### 12.1 What it takes and gives
+
+- `Sentence.connection(_:at:depth:context:)`: one burst's sentence at 1×, 4× or 16×, or `nil` for a flowing or stopped burst every connection of which moved to another burst. It takes the burst, the `Watermark` (to tell a connection seen just now from one seen long ago) and a `SentenceContext`: the reserved names, the public suffix list and the formatter, all as they are when the sentence is made.
+- `ConnectionTimeline.lines(of:at:depth:context:)`: the lines of many bursts, newest first, each a `ConnectionLine` with its sentence, the time it shows, the bursts behind it and what makes it worth a look (`new`, `held`, `stopped`, or none). Gaps have lines of their own, made from the gap inputs, not here.
+- **1×** is the copy guide's sentence, with its lead ("New:", "Held:", "Stopped:") apart, for the timeline to style. **4×** is the row's phrase beside the actor's name, with no lead, the amounts left to the Sent and Received columns, and a held or stopped line's destination left to the Destination column (B4). **16×** is B10's summary for a held line ("Claude Code, through curl, tried to send 1.2 MB to files.drop.example. Sight held the connection and you kept it stopped. Nothing was sent."), and for any other line the 1× sentence with the one tool beside the actor; a name only the program gave follows there, as a claim.
+
+### 12.2 What a line says, and never says
+
+- **Which form.** A flowing line is new (Sight had not seen the subject contact the destination), then talking or last seen while a connection is open, then an amount once every connection ended with known counts, then "talked to". The verb follows the larger direction, and both are named when the smaller is a tenth of the larger or more; a recognized package registry that sent more back reads "downloaded". A held line is worded by its hold's answer; a stopped line by its reason, of which only Lockdown has words yet ("It's outside its scope."); the rest are M3-06's.
+- **Names.** Every name is a `SentenceName` made when the sentence is: the actor marked when it reads as another's, the service by the knowledge base's validated name, the host cut from the left and never inside its registrable domain. An address is written from its bytes (IPv6 in RFC 5952's form). A recognized destination reads as its service, an unrecognized host as the host, and anything else as "an address Sight doesn't recognize" with the address, the copy guide's one rule (the lead's ruling L1); a host with no registrable domain (one label, or a public suffix itself) reads that way too, so it never stands bare where a service name goes.
+- **Never more than was observed** (hard rule 12): no amount unless every connection's is known and the grouper followed each; a hold's amount with a gap inside it is "at least" from 4× and absent at 1×; "Nothing was sent." only when the line's connections sent nothing at all, before the hold too; "Waiting for you." never for a line that has closed; a name only the program gave never as where a connection went, in any class of line (ruling L7); an agent never said to act when its session's root is not known to be running ("a program left from Claude Code's session"); macOS named only on observed ground; "a tool Claude Code ran (npx)" only when one tool an agent ran made every connection.
+
+### 12.3 Time, order and joined lines
+
+- **The time a line shows** (proposed under the lead's ruling L4): while a connection in it is open, when its newest connection was first seen; otherwise its first sighting, which for a held line is the moment of the hold. The guide's ongoing line reads "10:01" though Claude Code has talked to Anthropic since 09:12: with traffic like demo mode's, a line a span long, its first sighting reads up to ten minutes earlier and its last activity reads "now" (`ConnectionTimelineTests`).
+- **Order**: newest first; at one time, the line whose first burst opened last first.
+- **Joined lines.** Flowing bursts of one subject that would each read "talked to" a recognized service, with no amount, no first contact, nothing open and no tool named, and that overlap in time, are one line: "OpenClaw talked to Gmail and Telegram." (the guide's 03:10 row). Anything worth a look stays a line of its own.
+
+### 12.4 Checked against the guide
+
+`CopyGuideTimelineTests` reads the guide's sample-day timeline and compares it, row for row and in order, with the sample day's connections grouped and worded, at 10:02 and at 09:40:20 while the hold waits. The read of the credentials file is not a connection; its row is a known issue until its pattern is built. `ConnectionPatternTests` checks the guide's section 3 examples, B4's phrases and B10's summary.
+
+### 12.5 Cost
+
+Measured on 11 December 2026 on one Mac (Apple silicon, macOS 27.2, release build, load average 6 to 10) by `ConnectionWordingCostTests`: a day of 10,000 bursts, about F4's busiest day of destinations, in a mix of amounts, "talked to", first contacts through a tool, holds, stops, unrecognized hosts and addresses and open connections, from 40 subjects to 2,000 destinations; the lowest of five runs.
+
+| Step | A day | A burst |
+|---|---|---|
+| The form alone | 5.2 ms | 0.5 µs |
+| The actor's name alone | 87 ms | 8.7 µs |
+| Each burst at 1× | 199 ms | 20 µs |
+| Each burst at 4× | 77 ms | 7.7 µs |
+| Each burst at 16× | 259 ms | 26 µs |
+| The day's timeline at 1× | 203 ms | 20 µs |
+
+- **Making names is most of it**: the actor's name, checked against the reserved names word by word, is 9 µs of a 1× sentence's 20, and the rest is the destination's name, the amounts and the lookups of the words (not timed apart). Wording a whole day at once takes about a fifth of a second; a view need word only the lines it shows, as bursts close.
+- **Grouping** (`BurstGrouperCostTests`, measured when the grouper was built, the same day, release build, on a machine other work kept busy): 10,000 connections a second for 60 s cost 1,039 ns an input to one destination, 2,468 ns round 10,000 destinations, and 3,888 ns from 1,000 subjects at the limit of 4,096 open bursts; the heap blocks in use were the same at 60 s as at 10 s.
+- To reproduce: `SIGHT_MEASURE=sentences swift test -c release -Xswiftc -enable-testing --package-path Packages/SightExplain --filter ConnectionWordingCostTests`, and `SIGHT_MEASURE=bursts …` with `--filter BurstGrouperCostTests`.
+
+### 12.6 Words proposed for the copy guide
+
+Every sentence the guide and the frames do not fix is a proposal, marked on its key in the code: the last-seen form; "Claude Code sent 1.2 MB to GitHub and received 3.4 MB."; "… opened a connection to GitHub. Nothing was sent or received."; "Claude Code talked to GitHub."; the hold's other answers ("No one answered, so it stopped by itself.", "You allowed it once.", "You allowed it for this session.", "You added it to its scope.") and a closed hold with no answer, at each depth; "Stopped: Codex tried to reach GitHub." for a reason with no words yet; the 4× rows B4 does not draw; "an address Sight can't name yet (…)", "a program on this Mac", "data", "at least 1.2 MB"; lists of services; "a program that looks like part of macOS", "a program Sight couldn't identify", "a program left from Claude Code's session", "a program from Claude Code's session"; and the claim sentences at 16×.
