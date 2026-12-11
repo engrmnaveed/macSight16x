@@ -58,6 +58,8 @@ Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when
 Uses only the Python 3 standard library.
 """
 
+import importlib.machinery
+import importlib.util
 import os
 import re
 import shutil
@@ -298,6 +300,8 @@ MESSAGES = {
     "a value with a bare `.init(`, which could give a value the system never gave; the filter may not",
     "audited": "writes into memory on a line that is not one of the audited lines pinned in this check, or on one that "
     "was changed since: look at it again, and pin it in AUDITED with that review",
+    "config": "a configuration file that feeds the targets sets a build setting that is not a signing key, reads another "
+    "file, or is not a setting; a flag, a header or a search path there changes what is compiled or linked",
     "provider": "the filter's own provider file was not among the files read",
     "guard": "no file under Shared/ starts with the watch-only guard (#if !SIGHT_WATCH_ONLY, then #error, then #endif)",
     "project": "project.yml sets something the spike's project may not",
@@ -541,6 +545,64 @@ def project_findings(text):
     return problems
 
 
+# MARK: The configuration files that feed the spike's targets
+
+# The spike's project.yml names Config/Signing.xcconfig for both configurations, and that file includes
+# Config/Signing.local.xcconfig when there is one (git ignores it). Both feed the build settings of the filter's and
+# the host's targets, so a flag, a header or a search path set in either changes what is compiled or linked with no
+# change to a source this check reads. They are held to the keys the tracked file sets today, and to no other file read.
+SIGNING_FILE = "Config/Signing.xcconfig"
+# The keys Config/Signing.xcconfig sets today, and so the only keys either file may set. Scripts/spikes/s1-filter/build
+# holds the same list for the local file (its self-test below fails if the two differ). A key is added here, in the
+# same change that adds it to the file, after asking what it could make the targets compile or link.
+SIGNING_KEYS = (
+    "CODE_SIGN_STYLE",
+    "SIGHT_SIGN",
+    "CODE_SIGN_IDENTITY",
+    "SIGHT_IDENTITY_",
+    "SIGHT_IDENTITY_YES",
+    "DEVELOPMENT_TEAM",
+    "SIGHT_TEAM_",
+    "SIGHT_TEAM_YES",
+    "PROVISIONING_PROFILE_SPECIFIER",
+    "SIGHT_LOCAL_TEAM",
+    "SIGHT_LOCAL_IDENTITY",
+    "SIGHT_APP_PROFILE",
+    "SIGHT_FILTER_PROFILE",
+    "SIGHT_NE_FILTER_VALUE",
+)
+# The one file the tracked file may read, and only as an optional include, which is what it does today.
+SIGNING_INCLUDE = re.compile(r'#include\? "Signing\.local\.xcconfig"[ \t]*(?://.*)?')
+# A setting: a key, any condition on it (`[sdk=macosx*]`), and `=`. Anything else on a line is not one.
+SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
+
+
+def xcconfig_findings(text, local):
+    """(line, what) for every line of a configuration file that sets a key outside SIGNING_KEYS, sets a key under a
+    condition, reads a file it may not, or is not a setting. Comments (`//`) and blank lines are skipped.
+
+    `local` is for the local settings file, which may read no file at all; the tracked file may read the local one.
+    `what` holds the key when the line has a plain key, and never any value.
+    """
+    findings = []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("//"):
+            continue
+        if line.startswith("#include"):
+            if local or not SIGNING_INCLUDE.fullmatch(line):
+                findings.append((number, "reads a file"))
+            continue
+        match = SETTING.match(line)
+        if not match:
+            findings.append((number, "is not a setting"))
+        elif match.group(2):
+            findings.append((number, match.group(1) + " under a condition"))
+        elif match.group(1) not in SIGNING_KEYS:
+            findings.append((number, match.group(1)))
+    return findings
+
+
 # MARK: A spike folder
 
 def census(folder):
@@ -580,10 +642,26 @@ def census(folder):
     return texts, refused
 
 
-def check_folder(folder, layout=True):
+def signing_path(folder):
+    """Where the spike's project.yml says its configuration file is: Config/Signing.xcconfig of the repository."""
+    return os.path.normpath(os.path.join(folder, "..", "..", "..", SIGNING_FILE))
+
+
+def signing_findings(path):
+    """(path, line, rule, what) for the tracked signing file at `path`; a file that cannot be read is refused."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except (OSError, UnicodeDecodeError):
+        return [(path, 0, "config", "it could not be read as text")]
+    return [(path, line, "config", what) for line, what in xcconfig_findings(text, local=False)]
+
+
+def check_folder(folder, layout=True, signing=None):
     """Every finding in a spike folder: (path, line, rule, what); line 0 for a whole file or folder.
 
-    `layout` also asks for what the real spike has: the provider file, the guard and the project.yml.
+    `layout` also asks for what the real spike has: the provider file, the guard, the project.yml, and the signing file
+    that the project.yml names, at `signing` (by default where the spike's own folder puts it).
     """
     texts, refused = census(folder)
     found = [(os.path.join(folder, path), 0, rule, "") for path, rule in refused]
@@ -603,10 +681,23 @@ def check_folder(folder, layout=True):
             found.append((spec, 0, "project", "there is no project.yml to check"))
         else:
             found.extend((spec, line, "project", what) for line, what in project_findings(spec_text))
+        found.extend(signing_findings(signing or signing_path(folder)))
     return found
 
 
 # MARK: The self-test
+
+def marks_in(path):
+    """(line, rule) for every `// expect: rule` in a file."""
+    marks = set()
+    with open(path, "r", encoding="utf-8") as handle:
+        for number, line in enumerate(handle.read().splitlines(), start=1):
+            match = MARK.search(line)
+            if match:
+                for rule in re.split(r"\s*,\s*", match.group(1)):
+                    marks.add((number, rule))
+    return marks
+
 
 def expected_in(folder):
     """What the fixtures in a folder mark as expected: (path, line, rule)."""
@@ -614,15 +705,9 @@ def expected_in(folder):
     for current, folders, names in os.walk(folder):
         folders[:] = sorted(folders)
         for name in sorted(names):
-            if not name.endswith(".swift"):
-                continue
-            path = os.path.join(current, name)
-            with open(path, "r", encoding="utf-8") as handle:
-                for number, line in enumerate(handle.read().splitlines(), start=1):
-                    match = MARK.search(line)
-                    if match:
-                        for rule in re.split(r"\s*,\s*", match.group(1)):
-                            expected.add((path, number, rule))
+            if name.endswith(".swift"):
+                path = os.path.join(current, name)
+                expected.update((path, number, rule) for number, rule in marks_in(path))
     return expected
 
 
@@ -928,15 +1013,18 @@ def uncovered(names, shapes, lines_by_rule):
     return missing
 
 
-def check_folders(root, folders):
-    """(status, lines) for the folders given, each as a spike: 0 nothing found, 1 findings, 2 a folder missing."""
+def check_folders(root, folders, signing=None):
+    """(status, lines) for the folders given, each as a spike: 0 nothing found, 1 findings, 2 a folder missing.
+
+    `signing` is the tracked signing file to hold the spikes to, where it is not where their project.yml puts it.
+    """
     findings = []
     for folder in folders:
         path = folder if os.path.isabs(folder) else os.path.join(root, folder)
         if not os.path.isdir(path):
             return 2, ["{}: no such folder".format(folder)]
         try:
-            findings.extend(check_folder(path))
+            findings.extend(check_folder(path, signing=signing))
         except OSError:
             return 2, ["{}: could not be read".format(folder)]
     lines = []
@@ -946,6 +1034,103 @@ def check_folders(root, folders):
     if findings:
         return 1, lines
     return 0, ["Watch-only: {} checked, nothing that can stop a flow.".format(", ".join(folders))]
+
+
+CONFIG_FIXTURES = "config"
+# The second review's three injected settings: a linker flag that forces an archive in, a compiler flag, a bridging
+# header.
+INJECTED_KEYS = ("OTHER_LDFLAGS", "OTHER_SWIFT_FLAGS", "SWIFT_OBJC_BRIDGING_HEADER")
+CONFIG_FILES = {"tracked-clean.xcconfig", "tracked-injected.xcconfig", "local-clean.xcconfig",
+                "local-injected.xcconfig"}
+
+
+def config_problems(folder, relative):
+    """(problems, rules marked) of the check's reading of configuration files, from the fixtures in `folder`."""
+    problems = []
+    rules = set()
+    try:
+        names = sorted(name for name in os.listdir(folder) if name.endswith(".xcconfig"))
+    except OSError:
+        return ["{}: the configuration fixtures are missing".format(FIXTURES)], rules
+    if set(names) != CONFIG_FILES:
+        return ["{}: the configuration fixtures are not the four the self-test needs".format(FIXTURES)], rules
+    for name in names:
+        path = os.path.join(folder, name)
+        with open(path, "r", encoding="utf-8") as handle:
+            text = handle.read()
+        found = {(line, "config") for line, _ in xcconfig_findings(text, name.startswith("local-"))}
+        expected = marks_in(path)
+        rules.update(rule for _, rule in expected)
+        missed, unmarked = differences(expected, found)
+        for line, rule in missed:
+            problems.append("{}:{}: the check missed a {} finding".format(relative(path), line, rule))
+        for line, rule in unmarked:
+            problems.append("{}:{}: the check reported a {} finding that is not marked".format(
+                relative(path), line, rule))
+        if "injected" in name:
+            lines = text.splitlines()
+            for key in INJECTED_KEYS:
+                if not any(re.match(r"\s*" + key + r"\s*=", lines[number - 1]) for number, _ in expected):
+                    problems.append("{}: no marked line sets {}".format(relative(path), key))
+    return problems, rules
+
+
+BUILD_SCRIPT = "Scripts/spikes/s1-filter/build"
+
+
+def build_problems(root, folder, relative):
+    """Problems with the build script's reading of the local settings file, which must be the check's own: the same keys,
+    and the same lines refused in every local fixture. Loading the script only defines it; nothing runs."""
+    path = os.path.join(root, BUILD_SCRIPT)
+    try:
+        loader = importlib.machinery.SourceFileLoader("s1_build_for_the_check", path)
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(module)
+        keys = tuple(module.SIGNING_KEYS)
+        refused = module.local_file_problems
+    except (OSError, SyntaxError, AttributeError, ImportError):
+        return ["{}: could not be loaded to compare its signing keys with this check's".format(BUILD_SCRIPT)]
+    problems = []
+    if keys != SIGNING_KEYS:
+        problems.append("{}: its signing keys are not the ones of this check (SIGNING_KEYS)".format(BUILD_SCRIPT))
+    for name in sorted(CONFIG_FILES):
+        if not name.startswith("local-"):
+            continue
+        fixture = os.path.join(folder, name)
+        with open(fixture, "r", encoding="utf-8") as handle:
+            text = handle.read()
+        mine = {line for line, _ in xcconfig_findings(text, True)}
+        theirs = {line for line, _ in refused(text)}
+        for line in sorted(mine - theirs):
+            problems.append("{}:{}: the build script accepts a line of the local settings that this check refuses".format(
+                relative(fixture), line))
+        for line in sorted(theirs - mine):
+            problems.append("{}:{}: the build script refuses a line of the local settings that this check accepts".format(
+                relative(fixture), line))
+    return problems
+
+
+def signing_problems(root, base, clean):
+    """Problems with how a spike's signing file is found and read, as lines to print."""
+    problems = []
+    folder = os.path.join(base, CONFIG_FIXTURES)
+    clean_file = os.path.join(folder, "tracked-clean.xcconfig")
+    injected = os.path.join(folder, "tracked-injected.xcconfig")
+    wanted = [
+        ("a clean signing file gives nothing", check_folder(clean, signing=clean_file), False),
+        ("a signing file with injected settings is refused", check_folder(clean, signing=injected), True),
+        ("a signing file that is not there is refused", check_folder(clean, signing=os.path.join(folder, "none")), True),
+        ("with no layout asked for, the signing file is not read", check_folder(clean, False, injected), False),
+    ]
+    for name, found, refused in wanted:
+        rules = {rule for _, _, rule, _ in found}
+        if refused != (rules == {"config"}) or (not refused and rules):
+            problems.append("{}: {}: the check gave {}".format(FIXTURES, name, sorted(rules) or "nothing"))
+    # A spike finds its signing file where its project.yml puts it, three folders up, which for the real spike is the
+    # repository's own file.
+    if signing_path(os.path.join(root, DEFAULT_FOLDERS[0])) != os.path.join(root, SIGNING_FILE):
+        problems.append("{}: the real spike's signing file is not found at {}".format(FIXTURES, SIGNING_FILE))
+    return problems
 
 
 def self_test(root):
@@ -974,12 +1159,16 @@ def self_test(root):
         folders = sorted(name for name in os.listdir(base) if os.path.isdir(os.path.join(base, name)))
     except OSError:
         return ["{}: the fixtures are missing".format(FIXTURES)]
-    if "clean" not in folders or "names" not in folders:
-        return ["{}: the folders `clean` and `names` are missing".format(FIXTURES)]
+    if not {"clean", "names", "forged", CONFIG_FIXTURES} <= set(folders):
+        return ["{}: the folders `clean`, `names`, `forged` and `{}` are missing".format(FIXTURES, CONFIG_FIXTURES)]
+    signing = os.path.join(base, CONFIG_FIXTURES, "tracked-clean.xcconfig")
     marked = set()
     for name in folders:
+        if name == CONFIG_FIXTURES:
+            continue
         folder = os.path.join(base, name)
-        found = {(path, line, rule) for path, line, rule, _ in check_folder(folder, layout=name == "clean")}
+        found = {(path, line, rule)
+                 for path, line, rule, _ in check_folder(folder, layout=name == "clean", signing=signing)}
         expected = expected_in(folder)
         marked.update(expected)
         missed, unmarked = differences(expected, found)
@@ -987,6 +1176,13 @@ def self_test(root):
             problems.append("{}:{}: the check missed a {} finding".format(relative(path), line, rule))
         for path, line, rule in unmarked:
             problems.append("{}:{}: the check reported a {} finding that is not marked".format(relative(path), line, rule))
+
+    # The configuration files: each fixture gives exactly the findings it marks, and the second review's three injected
+    # settings are held, each, by a marked line of the tracked and of the local fixture.
+    config, config_rules = config_problems(os.path.join(base, CONFIG_FIXTURES), relative)
+    problems.extend(config)
+    problems.extend(signing_problems(root, base, os.path.join(base, "clean")))
+    problems.extend(build_problems(root, os.path.join(base, CONFIG_FIXTURES), relative))
 
     # Every refused name has a fixture line, and the pattern that matches its example is its own.
     lines_by_rule = {}
@@ -997,7 +1193,7 @@ def self_test(root):
     problems.extend("{}: {}".format(FIXTURES, line)
                     for line in uncovered(every_name, SHAPES + FILTER_SHAPES, lines_by_rule))
     for rule in MESSAGES:
-        if rule not in {rule for _, _, expected in STRUCTURE_CASES for _, rule in expected} | set(every_name):
+        if rule not in {rule for _, _, expected in STRUCTURE_CASES for _, rule in expected} | set(every_name) | config_rules:
             problems.append("{}: nothing in the self-test refuses with the rule {}".format(FIXTURES, rule))
 
     # One change at a time to a copy of the clean spike.
@@ -1013,7 +1209,8 @@ def self_test(root):
             except (OSError, ValueError) as error:
                 problems.append("structure case {!r} could not be set up: {}".format(name, error))
                 continue
-            found = {(os.path.relpath(path, copy), rule) for path, _, rule, _ in check_folder(copy)}
+            found = {(os.path.relpath(path, copy), rule)
+                     for path, _, rule, _ in check_folder(copy, signing=signing)}
         missed, unexpected = differences(expected, found)
         for path, rule in missed:
             problems.append("structure case {!r}: the check missed a {} finding at {}".format(name, rule, path))
@@ -1029,7 +1226,7 @@ def self_test(root):
         ("a spike with findings", [os.path.join(base, "names")], 1),
         ("a folder that is not there", [os.path.join(base, "missing")], 2),
     ):
-        status, _ = check_folders(root, folders)
+        status, _ = check_folders(root, folders, signing)
         if status != wanted:
             problems.append("{}: the check ends with status {}, not {}".format(name, status, wanted))
     if os.geteuid() != 0:
@@ -1037,7 +1234,7 @@ def self_test(root):
             closed = os.path.join(folder, "closed")
             os.mkdir(closed)
             os.chmod(closed, 0)
-            status, _ = check_folders(root, [closed])
+            status, _ = check_folders(root, [closed], signing)
             os.chmod(closed, 0o700)
         if status != 2:
             problems.append("a folder that cannot be read: the check ends with status {}, not 2".format(status))

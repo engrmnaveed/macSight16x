@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How every target is signed. project.yml names this file for the Debug and Release configurations.
+//
+// With no local file, or without SIGHT_SIGN=YES on the command line, a build is signed to run locally (ad hoc):
+// no team, no provisioning profile, and no entitlement that Apple grants. That is how a fresh clone, CI, Xcode and
+// Scripts/check build, and it needs no Apple developer account.
+//
+// A build is signed with a team only when it is asked to be, on the command line (Scripts/build-app --signed does
+// it): SIGHT_SIGN=YES. The team, the certificate and the profile names come from Config/Signing.local.xcconfig, a
+// file that git ignores and that this file includes if it exists. See Config/Signing.local.xcconfig.example.
+//
+// A target that carries entitlements follows the same switch, so an unsigned build never claims one that an ad hoc
+// signature cannot hold:
+//
+//     CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
+//     PROVISIONING_PROFILE_SPECIFIER: $(SIGHT_PROFILE_$(SIGHT_SIGN))
+//
+// Nothing here holds a Team ID, a certificate name or a profile name. Scripts/check-signing-material fails when
+// anything of the kind is committed.
+
+CODE_SIGN_STYLE = Manual
+
+// Empty: unsigned. A command-line SIGHT_SIGN=YES overrides this line; an environment variable does not.
+SIGHT_SIGN =
+
+// SIGHT_SIGN picks between two settings: SIGHT_IDENTITY_ (empty) and SIGHT_IDENTITY_YES.
+CODE_SIGN_IDENTITY = $(SIGHT_IDENTITY_$(SIGHT_SIGN))
+SIGHT_IDENTITY_ = -
+SIGHT_IDENTITY_YES = $(SIGHT_LOCAL_IDENTITY)
+
+DEVELOPMENT_TEAM = $(SIGHT_TEAM_$(SIGHT_SIGN))
+SIGHT_TEAM_ =
+SIGHT_TEAM_YES = $(SIGHT_LOCAL_TEAM)
+
+PROVISIONING_PROFILE_SPECIFIER =
+
+// What Config/Signing.local.xcconfig sets. Empty here, so a build asked to be signed with no local file has no team,
+// and Scripts/build-app --signed refuses it.
+SIGHT_LOCAL_TEAM =
+SIGHT_LOCAL_IDENTITY = Apple Development
+SIGHT_APP_PROFILE =
+SIGHT_FILTER_PROFILE =
+
+// The Network Extension capability's value for the filter: the one a development-signed build holds. A build signed
+// for distribution outside the Mac App Store uses the value with the -systemextension suffix.
+SIGHT_NE_FILTER_VALUE = content-filter-provider
+
+// The local file, if there is one. Last, so what it sets wins.
+#include? "Signing.local.xcconfig"
+
+// A fixture of Scripts/check-watch-only: a copy of Config/Signing.xcconfig as the check's list of signing keys was made,
+// which the check must accept as it is. The check holds the real file to the same list.

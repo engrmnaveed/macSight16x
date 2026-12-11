@@ -8,6 +8,9 @@ Usage:
 
 Both modes, from the repository root:
 
+  0. refuse to go on if Config/Signing.local.xcconfig, which Config/Signing.xcconfig includes when it is there, sets
+     anything but the signing keys (a flag, a header or a search path there would change what the targets compile or
+     link): one fixed sentence that names the key and the line, never a value;
   1. read SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml, the one place they are set;
   2. run Scripts/check-watch-only, and prove (Scripts/spikes/s1-filter/prove-guard) that the watch-only guard stops a
      build of Shared/ without the condition;
@@ -105,6 +108,28 @@ def product_values(spec_text):
 
 
 LOCAL_KEYS = ("SIGHT_LOCAL_TEAM", "SIGHT_LOCAL_IDENTITY", "SIGHT_APP_PROFILE", "SIGHT_FILTER_PROFILE")
+LOCAL_FILE = "Config/Signing.local.xcconfig"
+# The keys Config/Signing.xcconfig sets, and so the only keys the local file it includes may set. The same list is
+# Scripts/check-watch-only's, which holds the tracked file to it; that check's self-test fails if the two differ.
+SIGNING_KEYS = (
+    "CODE_SIGN_STYLE",
+    "SIGHT_SIGN",
+    "CODE_SIGN_IDENTITY",
+    "SIGHT_IDENTITY_",
+    "SIGHT_IDENTITY_YES",
+    "DEVELOPMENT_TEAM",
+    "SIGHT_TEAM_",
+    "SIGHT_TEAM_YES",
+    "PROVISIONING_PROFILE_SPECIFIER",
+    "SIGHT_LOCAL_TEAM",
+    "SIGHT_LOCAL_IDENTITY",
+    "SIGHT_APP_PROFILE",
+    "SIGHT_FILTER_PROFILE",
+    "SIGHT_NE_FILTER_VALUE",
+)
+# A setting: a key, any condition on it (`[sdk=macosx*]`), and `=`. Anything else on a line is not one.
+SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
+KEY_SHOWN = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 # Every kind of name a signing certificate has, as a tool writes it: the kind, a colon, a person's or a company's name,
 # and usually the certificate's number in brackets.
 IDENTITY_KINDS = (
@@ -192,6 +217,50 @@ def local_values(path):
         if match:
             values[key] = match.group(1)
     return values
+
+
+def local_file_problems(text):
+    """(line, what) for every line of the local settings file that sets a key that is not a signing key, sets one under
+    a condition, reads a file, or is not a setting. `what` is a key (never a value) when the key can be shown, and the
+    phrase "a setting" when it could be mistaken for a Team ID or is not an ordinary name. Comments (`//`) and blank
+    lines are skipped. Scripts/check-watch-only reads the tracked file by the same rules."""
+    problems = []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("//"):
+            continue
+        if line.startswith("#include"):
+            problems.append((number, "reads another file"))
+            continue
+        match = SETTING.match(line)
+        if not match:
+            problems.append((number, "has a line that is not a setting"))
+        elif match.group(2) or match.group(1) not in SIGNING_KEYS:
+            key = match.group(1)
+            shown = key if KEY_SHOWN.fullmatch(key) and not TEAM_SHAPE.match(key) else "a setting"
+            problems.append((number, "sets {}{}".format(shown, " under a condition" if match.group(2) else "")))
+    return problems
+
+
+def refuse_local_settings(root):
+    """Stops the build, with one fixed sentence, if the local settings file holds anything but signing keys.
+
+    Config/Signing.xcconfig includes the file when it is there, in every mode, so what it sets feeds the build settings
+    of both targets: a flag, a header or a search path there would change what is compiled or linked, with no change to
+    a source that Scripts/check-watch-only reads. The sentence holds the line number and the key, never a value.
+    """
+    try:
+        with open(os.path.join(root, LOCAL_FILE), "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        return
+    except (OSError, UnicodeDecodeError):
+        raise Failed(LOCAL_FILE + " could not be read as text") from None
+    problems = local_file_problems(text)
+    if problems:
+        number, what = problems[0]
+        raise Failed("{} {} (line {}), which it may not; it may set only the keys of {}.example".format(
+            LOCAL_FILE, what, number, LOCAL_FILE))
 
 
 def local_settings_ready(values):
@@ -418,6 +487,7 @@ def pack(app, out_folder, stamp, log):
 def build(mode, root):
     with open(os.path.join(root, "project.yml"), "r", encoding="utf-8") as handle:
         product_name, prefix = product_values(handle.read())
+    refuse_local_settings(root)
     secrets = ()
     if mode == "signed":
         values = local_values(os.path.join(root, "Config", "Signing.local.xcconfig"))

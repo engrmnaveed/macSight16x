@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// A fixture of Scripts/check-watch-only and of Scripts/spikes/s1-filter/build: a made-up local settings file that sets
+// only the keys of Config/Signing.local.xcconfig.example, which both must accept. It holds placeholders only. Never read
+// by a build.
+
+SIGHT_LOCAL_TEAM = <your Team ID>
+
+SIGHT_LOCAL_IDENTITY = Apple Development
+
+SIGHT_APP_PROFILE = <the name of the app's profile>
+SIGHT_FILTER_PROFILE = <the name of the filter's profile>
