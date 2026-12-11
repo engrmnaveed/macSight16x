@@ -132,9 +132,9 @@ struct CPUDetailFeedTimingTests {
         world.feed.setRange(.month)
         await world.feed.settle()
         #expect(world.detail?.range == .last30Days)
+        #expect(try CPUDetailFeedTests.lines(of: #require(world.detail)).allSatisfy { !$0.history.points.isEmpty })
         await world.show(.overview)
         #expect(world.overview?.range == .last30Days)
-        #expect(try CPUDetailFeedTests.lines(of: #require(world.detail)).allSatisfy { !$0.history.points.isEmpty })
     }
 
     /// Each page's first model after a move is built at once from what the sampler holds, with its claim: the overview

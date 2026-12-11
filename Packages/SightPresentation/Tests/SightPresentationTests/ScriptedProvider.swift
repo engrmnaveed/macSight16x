@@ -17,7 +17,7 @@ actor ScriptedProvider: VitalsProvider {
     private var unknownFacts: [MetricSourceID: UnknownReason] = [:]
     private let keepsTimeOrder: Bool
     private var attentionWaiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
-    private var isHolding = false
+    private var holding: Held?
     private var held: [CheckedContinuation<Void, Never>] = []
     private var holdWaiters: [AsyncStream<Void>.Continuation] = []
 
@@ -118,12 +118,21 @@ actor ScriptedProvider: VitalsProvider {
         for await _ in stream {}
     }
 
-    /// Makes each later call for the capabilities wait until `release()`, so a test can act while a reader waits.
-    func hold() {
-        isHolding = true
+    /// The calls a test can hold.
+    enum Held: Sendable {
+        /// The capabilities, which every round and every begin asks for.
+        case capabilities
+        /// The metrics of a source, which only building a CPU detail asks for (its cores).
+        case metrics
     }
 
-    /// Returns once a call for the capabilities is waiting on `hold()`, or the waiting task is cancelled.
+    /// Makes each later call of one kind, the capabilities unless told otherwise, wait until `release()`, so a test can
+    /// act while a reader waits.
+    func hold(_ call: Held = .capabilities) {
+        holding = call
+    }
+
+    /// Returns once a call is waiting on `hold(_:)`, or the waiting task is cancelled.
     func waitUntilHeld() async {
         guard held.isEmpty else { return }
         let (stream, continuation) = AsyncStream<Void>.makeStream()
@@ -131,9 +140,9 @@ actor ScriptedProvider: VitalsProvider {
         for await _ in stream {}
     }
 
-    /// Lets every waiting call for the capabilities answer, and later ones answer at once.
+    /// Lets every waiting call answer, and later ones answer at once.
     func release() {
-        isHolding = false
+        holding = nil
         let waiting = held
         held = []
         for waiter in waiting {
@@ -143,17 +152,21 @@ actor ScriptedProvider: VitalsProvider {
 
     // MARK: - VitalsProvider
 
-    func capabilities() async -> [MetricSourceID: SourceCapabilities] {
-        if isHolding {
-            await withCheckedContinuation { continuation in
-                held.append(continuation)
-                let waiting = holdWaiters
-                holdWaiters = []
-                for waiter in waiting {
-                    waiter.finish()
-                }
+    /// Waits until `release()` when calls of this kind are held.
+    private func waitIfHeld(_ call: Held) async {
+        guard holding == call else { return }
+        await withCheckedContinuation { continuation in
+            held.append(continuation)
+            let waiting = holdWaiters
+            holdWaiters = []
+            for waiter in waiting {
+                waiter.finish()
             }
         }
+    }
+
+    func capabilities() async -> [MetricSourceID: SourceCapabilities] {
+        await waitIfHeld(.capabilities)
         return table
     }
 
@@ -162,8 +175,9 @@ actor ScriptedProvider: VitalsProvider {
     }
 
     /// The metrics of a source that have points, as recorded: the provider keeps no clock, so none leaves the hour.
-    func metrics(of source: MetricSourceID) -> Set<MetricID> {
-        Set(recordedSources.filter { $0.value == source && recorded[$0.key]?.isEmpty == false }.keys)
+    func metrics(of source: MetricSourceID) async -> Set<MetricID> {
+        await waitIfHeld(.metrics)
+        return Set(recordedSources.filter { $0.value == source && recorded[$0.key]?.isEmpty == false }.keys)
     }
 
     func latest(of metric: MetricID) -> MetricPoint? {

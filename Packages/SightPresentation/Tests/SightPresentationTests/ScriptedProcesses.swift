@@ -10,6 +10,7 @@ actor ScriptedProcesses: ProcessUsageProvider {
     private var streams: [Int: AsyncStream<ProcessSnapshot>.Continuation] = [:]
     private var nextStream = 0
     private var emptyWaiters: [AsyncStream<Void>.Continuation] = []
+    private var subscriptionWaiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
 
     /// Every `setWatched` the provider was given, in order.
     private(set) var watched: [Bool] = []
@@ -24,6 +25,14 @@ actor ScriptedProcesses: ProcessUsageProvider {
         guard !streams.isEmpty else { return }
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         emptyWaiters.append(continuation)
+        for await _ in stream {}
+    }
+
+    /// Returns once `count` subscriptions have been made in all, listening or not, or the waiting task is cancelled.
+    func waitForSubscriptions(_ count: Int) async {
+        guard nextStream < count else { return }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        subscriptionWaiters.append((count, continuation))
         for await _ in stream {}
     }
 
@@ -55,6 +64,11 @@ actor ScriptedProcesses: ProcessUsageProvider {
         }
         if let newest {
             continuation.yield(newest)
+        }
+        let ready = subscriptionWaiters.filter { $0.count <= nextStream }
+        subscriptionWaiters.removeAll { $0.count <= nextStream }
+        for entry in ready {
+            entry.waiter.finish()
         }
         return stream
     }

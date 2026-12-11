@@ -151,10 +151,12 @@ struct SystemWorld {
 
     /// Makes a world with the laptop's six sources in the provider's list, its facts read, and history as given. A
     /// provider that keeps time order records as the sampler's ring does, so setting the clock back drops what it held
-    /// from the time that repeats.
+    /// from the time that repeats. `listing`, when given, is how the feed learns the list of sources, so a test can
+    /// hold it.
     static func make(
         table: [MetricSourceID: SourceCapabilities] = SystemTable.laptop,
         sources: Set<MetricSourceID>? = nil,
+        listing: (@MainActor () async -> Set<MetricSourceID>)? = nil,
         history: VitalsHistoryHandle.State = .closed,
         processes: Bool = true,
         values: SystemValues = SystemValues(),
@@ -173,7 +175,7 @@ struct SystemWorld {
         let feed = SystemFeed(
             provider: provider,
             now: clock.closure,
-            sources: { list },
+            sources: listing ?? { list },
             history: handle,
             processes: perProcess,
             board: board,
