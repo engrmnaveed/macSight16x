@@ -47,8 +47,9 @@ public enum SessionEndRule {
     ///
     /// The root is in the session while the life says it holds it open, whatever its own entry says. Otherwise an entry
     /// that says a process has exited reads as exited, and one that says it is running never does: it is in the session
-    /// while the session goes on. After the end, a process of the agent, or the root, that is running reads as running
-    /// the agent after the end, never as merely still running; any other reads as still running after the end.
+    /// while the session goes on. After the end, a process of the agent, or the root whatever it runs, that is running
+    /// reads as running after the end (`runsAfterTheEnd`), never as merely still running; any other reads as still
+    /// running after the end.
     public static func standing(
         of member: SessionMember,
         in session: SessionRoot,
@@ -60,6 +61,6 @@ public enum SessionEndRule {
         }
         guard member.isRunning else { return .exited }
         guard life.isEnded else { return .inTheSession }
-        return isRoot || member.role == .runsTheAgent ? .runsTheAgentAfterTheEnd : .stillRunningAfterTheEnd
+        return isRoot || member.role == .runsTheAgent ? .runsAfterTheEnd : .stillRunningAfterTheEnd
     }
 }
