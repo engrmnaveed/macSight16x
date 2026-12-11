@@ -12,7 +12,7 @@ import Testing
 /// What the sampler is told while Glance is open, and demo mode with Glance (docs/engineering/views.md §6.4): the
 /// fourth tile's source is watched only while Glance is open, nothing is watched while the displays sleep, and demo
 /// mode makes no source and opens no store, whether Glance is opened or not. Glance claims its source on the attention
-/// board as the app wires it (views.md §10).
+/// board as the app wires it (views.md §11).
 @MainActor
 struct GlanceAttentionTests {
     static let meter: Set<MetricSourceID> = MeterSources.all
