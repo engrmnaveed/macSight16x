@@ -14,8 +14,10 @@ import SightNet
 ///    taken out, and line breaks become spaces. For a sentence, private-use characters and the format characters
 ///    display cleaning keeps are taken out first, with the object replacement character, which draws nothing, and
 ///    blank Braille becomes a space (`forSentence(_:)`).
-/// 2. Runs of white space become one space, white space at either end is dropped, and so are combining marks and
-///    joiners at the start, which would otherwise attach to whatever the sentence draws before the name.
+/// 2. Runs of white space become one space (U+0020), white space at either end is dropped, and so are combining marks
+///    and joiners at the start, which would otherwise attach to whatever the sentence draws before the name, and
+///    after white space, where they would draw on the space (a comma below as a comma, a double line above as a
+///    quotation mark; the lead's ruling G3 on M2-10).
 /// 3. A name with nothing readable left has no text (`isReadable` is false), and a template uses its own words.
 /// 4. The name is cut before its first quotation mark of any kind (an apostrophe between two letters is not one), so
 ///    that its own marks cannot imitate the quotation marks a sentence puts around a name (the lead's ruling N3 on

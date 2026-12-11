@@ -137,8 +137,11 @@ struct ConnectionNotedNameTests {
         Case("Google Chrome Helper (Renderer)", .tool, [
             "OpenClaw talked to GitHub.", "Talked to GitHub", "OpenClaw talked to GitHub.",
         ]),
+        // Its first word is the reader's (ruling G5).
         Case("You Need A Budget", .actor, [
-            "You Need A Budget talked to GitHub.", "Talked to GitHub", "You Need A Budget talked to GitHub.",
+            "A program named You Need A Budget talked to GitHub.",
+            "Talked to GitHub",
+            "A program named You Need A Budget talked to GitHub.",
         ]),
         Case("Visual Studio Code - Insiders", .actor, [
             "Visual Studio Code - Insiders talked to GitHub.",

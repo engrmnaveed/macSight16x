@@ -19,8 +19,8 @@ extension SentenceName {
     /// when there is none.
     static let objectReplacement: UInt32 = 0xFFFC
 
-    /// Steps 1 to 3: the text cleaned for display, with single spaces and no combining mark or joiner first, or `nil`
-    /// when nothing readable is left.
+    /// Steps 1 to 3: the text cleaned for display, with single spaces and no combining mark or joiner first or after
+    /// white space, or `nil` when nothing readable is left.
     static func readable(_ text: ObservedString) -> String? {
         guard let cleaned = ObservedString(forSentence(text.untrusted)).displayText else { return nil }
         var scalars = String.UnicodeScalarView()
@@ -30,9 +30,10 @@ extension SentenceName {
                 spaceWaiting = true
                 continue
             }
-            if scalars.isEmpty, isMark(scalar) || isJoiner(scalar) {
-                // A mark or a joiner first would attach to whatever the sentence draws before the name. A variation
-                // selector is a mark too.
+            if scalars.isEmpty || spaceWaiting, isMark(scalar) || isJoiner(scalar) {
+                // A mark or a joiner first would attach to whatever the sentence draws before the name, and one after
+                // white space would draw on the space: a comma below (U+0326) as a comma, a double vertical line above
+                // (U+030E) as a quotation mark (the lead's ruling G3 on M2-10). A variation selector is a mark too.
                 continue
             }
             if spaceWaiting, !scalars.isEmpty {

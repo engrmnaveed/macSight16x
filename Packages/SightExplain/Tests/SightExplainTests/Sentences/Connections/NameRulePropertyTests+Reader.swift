@@ -18,8 +18,8 @@ struct LineReader {
     /// letter, or by one of `verbs`.
     static let openers = ["new", "held", "stopped", "busy", "you"]
 
-    /// The first two words of the package's actor phrases, at a sentence's start.
-    static let phraseStarts = ["a tool", "a program"]
+    /// The first two words of the package's actor phrases, and the same with "the" (ruling G5), at a sentence's start.
+    static let phraseStarts = ["a tool", "a program", "the tool", "the program"]
 
     /// Words that follow an actor in the package's sentences.
     static let verbs: Set<String> = [
@@ -120,7 +120,9 @@ struct LineReader {
             found.append(phrase)
         }
         for opener in Self.openers where matches(opener).contains(where: { range in
-            startsSentence(at: range.lowerBound) && followsAsOpener(range.upperBound) && exposes(range)
+            // "You" opens a sentence whatever follows it (ruling G5): "You also sent 2.1 MB to GitHub.".
+            startsSentence(at: range.lowerBound) && (opener == "you" || followsAsOpener(range.upperBound))
+                && exposes(range)
         }) {
             found.append(opener)
         }
@@ -177,13 +179,17 @@ struct LineReader {
         return Self.verbs.contains(String(word))
     }
 
-    /// A character's scalars with compatibility forms folded and in lower case; an ASCII character without Foundation.
+    /// A character's scalars with the two joiners taken out (they draw nothing, ruling G3), compatibility forms folded
+    /// and in lower case; an ASCII character without Foundation.
     static func fold(_ character: Character) -> [Unicode.Scalar] {
         if character.isASCII, let scalar = character.unicodeScalars.first {
             guard scalar.properties.isUppercase else { return [scalar] }
             return Array(String(scalar).lowercased().unicodeScalars)
         }
-        return Array(String(character).precomposedStringWithCompatibilityMapping.lowercased().unicodeScalars)
+        let visible = String(String.UnicodeScalarView(character.unicodeScalars.filter { scalar in
+            scalar.value != 0x200C && scalar.value != 0x200D
+        }))
+        return Array(visible.precomposedStringWithCompatibilityMapping.lowercased().unicodeScalars)
     }
 
     static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
