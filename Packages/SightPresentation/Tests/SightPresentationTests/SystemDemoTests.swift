@@ -8,10 +8,9 @@ import SightUI
 import SightVitals
 import Testing
 
-/// System's overview in demo mode through the app's own wiring (docs/engineering/views.md §10): the copy guide's
-/// sample vitals at 10:02 in every range, from the sample hour alone. Demo mode has no history older than the hour and
-/// no per-process figures yet (M1-19's second part, M1-23), so every longer chart says it shows only the last hour and
-/// the lists are left out; demo mode reads nothing of this Mac.
+/// System's overview in demo mode through the app's own wiring (docs/engineering/views.md §11.7): the copy guide's
+/// sample vitals at 10:02 in every range, from the sample hour, demo mode's thirty days of history with their one
+/// absence, and its per-process figures at 10:02 (architecture §15.1); demo mode reads nothing of this Mac.
 @MainActor
 struct SystemDemoTests {
     struct Shown {
@@ -24,18 +23,18 @@ struct SystemDemoTests {
     static func shown(_ range: SystemRange) async -> Shown {
         let factory = CallCount()
         let store = CallCount()
-        let wiring = VitalsWiringTests.demoWiring(VitalsWiringTests.session(), factory: factory, store: store)
+        // As the app wires demo mode: the session's vitals, history and per-process figures, on its clock.
+        let session = VitalsWiringTests.session()
+        let wiring = VitalsWiringTests.demoWiring(
+            session,
+            factory: factory,
+            store: store,
+            history: session.history,
+            processes: session.processUsage
+        )
         wiring.start()
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
-        let feed = SystemFeed(
-            provider: wiring.provider,
-            now: wiring.now,
-            sources: { await wiring.sources() },
-            history: wiring.history,
-            processes: wiring.processes,
-            board: board,
-            range: range
-        )
+        let feed = wiring.makeSystemFeed(board: board, range: range)
         feed.setPage(.overview)
         await feed.settle()
         return Shown(feed: feed, wiring: wiring, factory: factory, store: store)
@@ -79,36 +78,74 @@ struct SystemDemoTests {
         #expect(overview.battery?.timeLine == .timeLeft(.known(5 * 3600 + 12 * 60)))
         #expect(overview.notices.isEmpty)
         #expect(!overview.isCollecting)
-        // No per-process figures in demo mode yet (M1-23): the lists are left out.
-        #expect(overview.topUsers == nil)
-        #expect(overview.cpu?.users == nil)
         await shown.wiring.stop(within: .seconds(5))
         #expect(shown.factory.value == 0)
         #expect(shown.store.value == 0)
     }
 
-    /// The sample hour covers the whole of the last hour, so the hour's charts say nothing. A longer chart has no
-    /// history to read in demo mode yet, so it draws the hour at its right-hand end and says that only the last hour
-    /// is shown; nothing in it is older than the hour.
+    /// An app's name as the lists give it, or "?" when it is not known.
+    static func name(_ name: Observed<ObservedString>) -> String {
+        guard case let .known(name) = name else { return "?" }
+        return name.untrusted
+    }
+
+    static func names(_ list: Observed<SystemUserList>?) -> [String] {
+        guard case let .known(list)? = list else { return [] }
+        return list.rows.map { Self.name($0.name) }
+    }
+
+    /// The lists are the sample day's at 10:02, as the frames draw them (architecture §15.1, M1-23): the table's five
+    /// apps and 33 more, and each panel's three.
     @Test(arguments: SystemRange.allCases)
-    func `demo mode draws the sample hour, and says a longer chart has only the hour`(range: SystemRange) async throws {
+    func `demo mode lists the sample day's apps that use the most`(range: SystemRange) async throws {
         let shown = await Self.shown(range)
         let overview = try #require(shown.feed.overview)
-        let hourAgo = VitalsWiringTests.now.addingTimeInterval(-3600)
+        guard case let .known(table)? = overview.topUsers else {
+            Issue.record("The table is known in demo mode")
+            return
+        }
+        #expect(table.rows.map { Self.name($0.name) } == ["Claude Code", "Xcode", "Cursor", "macOS", "Slack"])
+        #expect(table.moreApps == 33)
+        #expect(table.scope == .yourProcesses)
+        #expect(table.notReadable == 214)
+        #expect(Self.names(overview.cpu?.users) == ["Claude Code", "Xcode", "Cursor"])
+        #expect(Self.names(overview.memory?.users) == ["Xcode", "macOS", "Claude Code"])
+        #expect(Self.names(overview.disk?.users) == ["Xcode", "Claude Code", "Safari"])
+        #expect(Self.names(overview.battery?.users) == ["Claude Code", "Xcode", "Cursor"])
+        await shown.wiring.stop(within: .seconds(5))
+    }
+
+    /// The sample hour covers the whole of the last hour, so the hour's charts say nothing. A longer chart draws demo
+    /// mode's history over its whole range, with nothing missing and no record that begins late, and one break: the
+    /// night of the sample day when Sight was not running, 03:25 to 07:41, which a day draws as 256 minutes and a week
+    /// and thirty days as the 16 quarter hours it covers whole.
+    @Test(arguments: SystemRange.allCases)
+    func `demo mode draws the sample hour and thirty days of history, with one gap`(range: SystemRange) async throws {
+        let shown = await Self.shown(range)
+        let overview = try #require(shown.feed.overview)
+        let window = ChartRange(range).window(endingAt: VitalsWiringTests.now)
         let lines = try [
             #require(overview.cpu?.usage), #require(overview.memory?.usage), #require(overview.network?.received),
             #require(overview.network?.sent), #require(overview.disk?.read), #require(overview.disk?.write),
             #require(overview.battery?.charge),
         ]
+        let gap: TimeInterval = switch range {
+        case .hour: 0
+        case .day: 256 * 60
+        case .week, .month: 16 * 15 * 60
+        }
         for line in lines {
-            #expect(line.history.points.first.map { $0.time >= hourAgo } == true)
-            #expect(line.note.breaks.isEmpty)
+            #expect(line.note.missingHistory == nil)
+            #expect(line.note.recordedSince == nil)
+            #expect(line.history.points.first.map { $0.time < window.start.addingTimeInterval(3600) } == true)
             if range == .hour {
                 #expect(line.note == ChartNote.none)
             } else {
-                #expect(line.note.missingHistory == MissingHistory(reason: .notOpen, shown: .lastHour))
+                #expect(line.note.breaks.map(\.duration) == [gap])
+                #expect(line.note.breaks.first.map { window.contains($0.start) && window.contains($0.end) } == true)
             }
         }
+        #expect(!overview.isCollecting)
         await shown.wiring.stop(within: .seconds(5))
     }
 }

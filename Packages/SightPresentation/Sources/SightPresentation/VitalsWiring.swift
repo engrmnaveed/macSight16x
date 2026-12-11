@@ -14,10 +14,10 @@ public struct DemoVitalsInput: Sendable {
     /// The demo clock's time (`DemoSession.clock.now`).
     public let now: @Sendable () -> Date
 
-    /// Demo mode's history older than the hour, or `nil` while it has none (M1-19's second part).
+    /// Demo mode's history older than the hour (`DemoSession.history`), or `nil` for none: history is then closed.
     public let history: (any VitalsHistoryProvider)?
 
-    /// Demo mode's per-process figures, or `nil` while it has none (M1-23).
+    /// Demo mode's per-process figures (`DemoSession.processUsage`), or `nil` for none: the lists are left out.
     public let processes: (any ProcessUsageProvider)?
 
     /// Makes the input from demo mode's provider and clock, and its history and per-process figures if it has them.
@@ -73,7 +73,7 @@ public final class VitalsWiring {
     /// The provider's "now": the Mac's clock live, the demo clock in demo mode.
     public let now: @Sendable () -> Date
 
-    /// Where per-process figures are read from, or `nil` when there are none: demo mode before M1-23.
+    /// Where per-process figures are read from, or `nil` when there are none.
     public let processes: (any ProcessUsageProvider)?
 
     /// Where history older than the hour is read from, as the store session publishes it; closed in demo mode

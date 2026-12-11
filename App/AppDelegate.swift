@@ -36,9 +36,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             session.start()
             demo = session
         }
+        // Demo mode's vitals, thirty days of history and per-process figures share the session's clock and its table
+        // of sample vitals (architecture §15.1), so the System section shows the sample day whole.
         let wiring = VitalsWiring(
             demo: demo.map { session in
-                DemoVitalsInput(provider: session.vitals, now: { [clock = session.clock] in clock.now })
+                DemoVitalsInput(
+                    provider: session.vitals,
+                    now: { [clock = session.clock] in clock.now },
+                    history: session.history,
+                    processes: session.processUsage
+                )
             },
             storeSession: HistoryStore.session(reading:publishing:)
         )
