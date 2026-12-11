@@ -186,6 +186,32 @@ struct SamplingRoundTests {
         #expect(run.violations.isEmpty, "\(run.violations)")
     }
 
+    @Test func `the parent of a child a round put to wait is kept past its minute, until the child is reported`() {
+        var run = Run(limit: 2)
+        let other = Fixture.key(20, started: 4)
+        run.look(0, Fixture.findings([Fixture.facts(Self.shell), Fixture.facts(other)]))
+        // The shell forks and exits; with no room, its child waits outside the table, which nothing else names it in.
+        let child = Fixture.facts(Self.child, parent: Self.shell)
+        let forked = run.round(0.1, RoundFindings(
+            children: [Self.reading(child)],
+            exits: [Self.shell],
+            sockets: [Self.child: .complete([])]
+        ))
+        #expect(forked.processEvents.map(\.summary) == ["exited 10"])
+        #expect(run.state.processesWaiting.map(\.key) == [Self.child])
+        // A round past the shell's minute, before the next look, changes the table: the shell is still kept.
+        let later = run.round(60.2, RoundFindings(
+            rereads: [other: Self.reading(Fixture.facts(other, program: "example-other"))]
+        ))
+        #expect(later.processEvents.map(\.summary) == ["changed 20"])
+        #expect(run.state.table.process(Self.shell) != nil, "the waiting child's parent is kept")
+        // The next look makes room: the child is reported, and its parent is still there to be found.
+        let look = run.look(61, Fixture.findings([child]))
+        #expect(look.processEvents.map(\.summary).contains("appeared 11"))
+        #expect(run.state.table.process(Self.shell) != nil, "the reported child's parent is kept")
+        #expect(run.violations.isEmpty, "\(run.violations)")
+    }
+
     @Test func `a socket a child inherited stays one connection, carried by the child when its parent lets go`() {
         var run = Run()
         run.look(
