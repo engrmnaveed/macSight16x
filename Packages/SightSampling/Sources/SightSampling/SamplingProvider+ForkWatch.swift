@@ -22,7 +22,9 @@ extension SamplingProvider {
     /// Runs the fork watch's rounds while one is due and no look is under way or waits, then sets the poll timer for
     /// the next. Only one caller runs them at a time; another finds them running, and the one running takes what it
     /// asked for at its next round. The notices are taken from the watch only while the budget holds a fork's round:
-    /// left with it, they wake the provider no more, and the poll timer takes them once the budget has refilled.
+    /// left with it, they wake the provider no more, and the poll timer takes them once the budget has refilled. After
+    /// a look that failed they stay with the watch, with no round and no poll timer, until a look completes: its end
+    /// runs the rounds.
     func runRounds() async {
         guard !isPumping else { return }
         isPumping = true
@@ -61,7 +63,8 @@ extension SamplingProvider {
     }
 
     /// Sets the fork watch's poll timer for the next round due, in place of any set before: none while a look is under
-    /// way or waits (its end runs the rounds), or when nothing is due. A timer already set for that very time is kept.
+    /// way or waits, or after a look that failed until one completes (a look's end runs the rounds), or when nothing is
+    /// due. A timer already set for that very time is kept.
     /// It runs at the default priority, above the looks' utility: a child lives tens of milliseconds, and a timer of
     /// the lowest priorities may be put off by more than that. Not above it, so the watch never runs ahead of the
     /// person's own work, which runs at that priority too.

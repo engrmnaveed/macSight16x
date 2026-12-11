@@ -56,6 +56,19 @@ struct CoreDriver {
         return completion
     }
 
+    /// A look at `seconds` whose process list could not be read: it sends nothing and does not complete.
+    @discardableResult
+    mutating func failedLook(at seconds: Double, sourceLocation: SourceLocation = #_sourceLocation) -> LookCompletion? {
+        guard let plan = core.beginLook(at: Self.elapsed(seconds)) else {
+            Issue.record("The look at \(seconds) s was refused", sourceLocation: sourceLocation)
+            return nil
+        }
+        let read = LookRead(processes: .failure(.notSupported), sockets: [:], socketsRead: 0)
+        let completion = core.completeLook(plan, read: read, signatures: [:])
+        core.endLook(at: Self.elapsed(seconds) + .milliseconds(10))
+        return completion
+    }
+
     /// A round of the fork watch at `seconds`, read through these seams; `nil` when none may begin then.
     @discardableResult
     mutating func round(
