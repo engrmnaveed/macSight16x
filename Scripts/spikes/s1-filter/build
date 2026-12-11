@@ -3,33 +3,44 @@
 """Build spike S1's host app and its watch-only content filter.
 
 Usage:
-  Scripts/spikes/s1-filter/build --compile-only   compile everything and sign nothing: any Mac, no Apple account
+  Scripts/spikes/s1-filter/build --compile-only   compile everything with signing off: any Mac, no Apple account
   Scripts/spikes/s1-filter/build                  sign with Config/Signing.local.xcconfig, for the test Mac
 
 Both modes, from the repository root:
 
   1. read SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml, the one place they are set;
-  2. run Scripts/check-watch-only, and show that the watch-only guard stops a build of Shared/ without the condition;
+  2. run Scripts/check-watch-only, and prove (Scripts/spikes/s1-filter/prove-guard) that the watch-only guard stops a
+     build of Shared/ without the condition;
   3. run the spike's tests (swift test in this folder);
   4. generate S1Filter.xcodeproj with XcodeGen, then build the Release configuration with a version that is the UTC
      time of the build (yyyymmdd.HHMMSS), so each build replaces the last on the test Mac;
   5. answer yes or no to what the built app must be, and fail on any no.
 
+A compile-only build turns signing off (CODE_SIGNING_ALLOWED=NO), so its binaries carry only the ad hoc signature the
+linker gives every program on Apple silicon: no team, no entitlement, nothing that could be activated.
+
 Signed mode also refuses to start without the local settings (a team, a certificate and the two profile names), checks
 the signatures, entitlements and profiles of both bundles, and packs the app with ditto, with a SHA256SUMS file, into
 .build/s1/out/ for the trip to the test Mac by USB drive.
 
-The script never opens the app, never copies it to /Applications, never activates anything, and never prints a Team
-ID, a certificate's name or a profile's name: it compares them and prints yes or no. The full logs are in
-.build/s1/logs/; a signed build's log holds the team and the certificate's name, so never paste it anywhere.
+What the script prints. In signed mode it prints only its own fixed lines: the headings, the yes and no lines, and, when
+something fails, one fixed sentence that names the step. It never prints a word that a tool said, so no Team ID, no
+certificate's name or number, no profile's name or identifier and no home folder can reach a terminal, a screenshot or a
+message that someone pastes. Everything the tools say goes to a log under .build/s1/logs/ (git ignores .build), made
+readable by its owner alone; the script prints that file's path, relative to the repository, and nothing from it. The log
+is itself redacted as a second layer (see Redactor), which is best effort: treat the log as private all the same. In
+compile-only mode, where nothing is signed, the error lines of a failed step are printed too, redacted, for whoever is
+building.
+
+The script never opens the app, never copies it to /Applications and never activates anything.
 
 Needs Xcode 27 or later, xcodegen and python3. If Xcode is not the selected developer directory, point DEVELOPER_DIR at
 it for this command only.
 
 Exit status: 0 when the build is made and every answer is yes, 1 when anything fails, 2 for a usage error.
 
-Uses only the Python 3 standard library, and the system's tools by name: xcodegen, xcodebuild, swift, swiftc (through
-xcrun), codesign (only to read a signature) and ditto.
+Uses only the Python 3 standard library, and the system's tools by name: xcodegen, xcodebuild, swift, codesign (only to
+read a signature) and ditto, and Scripts/spikes/s1-filter/prove-guard, which uses swiftc through xcrun.
 """
 
 import hashlib
@@ -43,7 +54,6 @@ import time
 USAGE = "usage: Scripts/spikes/s1-filter/build [--compile-only]"
 SPIKE = "Scripts/spikes/s1-filter"
 FILTER_SUFFIX = ".filter"
-WATCH_ONLY_MESSAGE = "Spike S1's filter is watch-only"
 NE_KEY = "com.apple.developer.networking.networkextension"
 INSTALL_KEY = "com.apple.developer.system-extension.install"
 GROUP_KEY = "com.apple.security.application-groups"
@@ -56,11 +66,16 @@ ERROR = re.compile(r"(^|: )error: ")
 
 
 class Failed(Exception):
-    """A step failed; the message says which, and never holds a signing value."""
+    """A step failed. The message is fixed text of this script and holds nothing a tool said."""
+
+
+# The local values, shared with the build's Redactor: no line of this script's own may hold one.
+_GUARD = None
 
 
 def say(text=""):
-    print(text, flush=True)
+    """Prints a line of this script's own. Never pass it text that a tool made."""
+    print(_GUARD.values_only(text) if _GUARD else text, flush=True)
 
 
 def parse_arguments(arguments):
@@ -89,9 +104,78 @@ def product_values(spec_text):
 
 
 LOCAL_KEYS = ("SIGHT_LOCAL_TEAM", "SIGHT_LOCAL_IDENTITY", "SIGHT_APP_PROFILE", "SIGHT_FILTER_PROFILE")
-CERTIFICATE = re.compile(
-    r"(?:Apple Development|Apple Distribution|Developer ID Application|Mac Developer)[ \t]*:[^\"'\n]*"
+# Every kind of name a signing certificate has, as a tool writes it: the kind, a colon, a person's or a company's name,
+# and usually the certificate's number in brackets.
+IDENTITY_KINDS = (
+    "Apple Development", "Apple Distribution", "Mac Development", "Mac Developer", "iPhone Developer",
+    "iPhone Distribution", "Developer ID Application", "Developer ID Installer",
+    "3rd Party Mac Developer Application", "3rd Party Mac Developer Installer",
 )
+# The whole name: up to and including a number in brackets, or else up to a closing quote or the end of the line.
+CERTIFICATE = re.compile(
+    r"(?:" + "|".join(re.escape(kind) for kind in IDENTITY_KINDS) + r")[ \t]*:[^\"\n]*?(?:\([A-Za-z0-9]{10}\)|(?=\"|$))",
+    re.MULTILINE,
+)
+PROFILE_NAMES = (
+    # A profile named in an error, an automatic profile's name, and a build setting that holds one.
+    re.compile(r"[Pp]rovisioning [Pp]rofile[ \t]+\"[^\"\n]*\""),
+    re.compile(r"\b\w+ Team (?:Store )?Provisioning Profile[ \t]*:[^\"\n]*"),
+    re.compile(r"PROVISIONING_PROFILE(?:_SPECIFIER)?[ \t]*=[^\n]*"),
+)
+TEAM_NAMES = (
+    # A team's display name, in the places tools put it.
+    re.compile(r"\b[Tt]eam[ \t]+\"[^\"\n]*\""),
+    re.compile(r"\bteam:[ \t]*[^);\n]+"),
+    re.compile(r"(?i)team[ _]?name[ \t]*[=:][^\n]*"),
+)
+IDENTIFIER = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")
+FINGERPRINT = re.compile(r"\b[0-9A-Fa-f]{40}\b")
+TEAM_LIKE = re.compile(r"(?<![A-Za-z0-9_])[A-Z0-9]{10}(?![A-Za-z0-9_])")
+HOME_FOLDER = re.compile(r"/Users/(?!Shared(?![\w.-]))[^/\s\"':]+")
+
+
+class Redactor:
+    """Takes what could identify the owner out of text, as the second layer on a log.
+
+    In order: a certificate's name (before the local settings are replaced, so that the default identity, which is only
+    the start of a name, cannot leave the person's name behind), a profile's name, a team's display name, every value in
+    the local settings, anything shaped like a Team ID or a profile's identifier or a certificate's fingerprint, and the
+    home folder and the repository's folder. It is best effort: it cannot know a name it has no pattern for.
+    """
+
+    def __init__(self, secrets=(), root=None, home=None):
+        self.secrets = [value for value in secrets if value and len(value) >= 3]
+        # The repository's folder as the system spells it and as the shell does (/private/var and /var are one).
+        self.folders = []
+        for folder in (root, root[len("/private"):] if root and root.startswith("/private/") else None, home):
+            if folder and len(folder) > 1 and folder not in self.folders:
+                self.folders.append(folder)
+
+    def learn(self, value):
+        """A value found while building (the team the build resolved to) that must never appear."""
+        if value and len(value) >= 3 and value not in self.secrets:
+            self.secrets.append(value)
+
+    def apply(self, text):
+        text = CERTIFICATE.sub("<certificate>", text)
+        for pattern in PROFILE_NAMES:
+            text = pattern.sub("<profile>", text)
+        for pattern in TEAM_NAMES:
+            text = pattern.sub("<team name>", text)
+        for secret in sorted(self.secrets, key=len, reverse=True):
+            text = text.replace(secret, "<local setting>")
+        text = IDENTIFIER.sub("<identifier>", text)
+        text = FINGERPRINT.sub("<fingerprint>", text)
+        text = TEAM_LIKE.sub("<team>", text)
+        for folder in self.folders:
+            text = text.replace(folder, "<folder>")
+        return HOME_FOLDER.sub("/Users/<user>", text)
+
+    def values_only(self, text):
+        """Text of this script's own, with only the exact local values taken out, as a last guard."""
+        for secret in sorted(self.secrets, key=len, reverse=True):
+            text = text.replace(secret, "<local setting>")
+        return text
 
 
 def local_values(path):
@@ -120,40 +204,62 @@ def local_settings_ready(values):
     return True, ""
 
 
-def redact(text, secrets):
-    """The text with every signing value in it, and any certificate's name, replaced by a placeholder."""
-    for secret in sorted((value for value in secrets if value and len(value) >= 3), key=len, reverse=True):
-        text = text.replace(secret, "<local setting>")
-    return CERTIFICATE.sub("<certificate>", text)
+class Log:
+    """The file the tools' output goes to: redacted, and readable by its owner alone."""
+
+    def __init__(self, root, mode, stamp, redactor):
+        self.root = root
+        self.redactor = redactor
+        folder = os.path.join(root, ".build", "s1", "logs")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        os.chmod(folder, 0o700)
+        self.path = os.path.join(folder, "build-{}-{}.log".format(mode, stamp))
+        descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        os.close(descriptor)
+        os.chmod(self.path, 0o600)
+
+    @property
+    def shown(self):
+        """The log's path as the script prints it: relative to the repository, so no home folder is in it."""
+        return os.path.relpath(self.path, self.root)
+
+    def add(self, command, output):
+        text = "\n$ " + " ".join(command) + "\n" + output
+        with open(self.path, "a", encoding="utf-8") as handle:
+            handle.write(self.redactor.apply(text))
 
 
 def run(command, log=None, env=None, cwd=None):
-    """Runs a command with an argument list. Its output goes to `log` (appended) when one is given."""
-    result = subprocess.run(command, capture_output=True, env=env, cwd=cwd)
-    output = result.stdout + result.stderr
+    """Runs a command with an argument list. Its output goes to `log` (redacted) when one is given."""
+    try:
+        result = subprocess.run(command, capture_output=True, env=env, cwd=cwd)
+    except OSError:
+        raise Failed("{} could not be run".format(os.path.basename(command[0]))) from None
+    output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
     if log:
-        with open(log, "ab") as handle:
-            handle.write(b"\n$ " + " ".join(command).encode() + b"\n" + output)
-    return result.returncode, output.decode("utf-8", errors="replace")
+        log.add(command, output)
+    return result.returncode, output
 
 
-def show_problems(output, log, secrets=()):
-    """Prints the error lines of a failed step, or its last lines, with every signing value taken out."""
-    lines = [line for line in output.splitlines() if ERROR.search(line)]
-    for line in (lines or output.splitlines()[-30:])[:40]:
-        say("  " + redact(line, secrets))
-    say("  (full log, which may hold signing values: {})".format(log))
+class Reporter:
+    """What the script prints about a failed step, by mode."""
 
+    def __init__(self, mode, log, redactor):
+        self.mode = mode
+        self.log = log
+        self.redactor = redactor
 
-def guard_holds(root, log):
-    """Whether the shared sources fail to compile without SIGHT_WATCH_ONLY, and compile with it."""
-    shared = os.path.join(root, SPIKE, "Shared")
-    sources = sorted(os.path.join(shared, name) for name in os.listdir(shared) if name.endswith(".swift"))
-    base = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm64-apple-macos26.0"]
-    without, output = run(base + sources, log)
-    stopped = without != 0 and WATCH_ONLY_MESSAGE in output
-    with_status, _ = run(base + ["-D", "SIGHT_WATCH_ONLY"] + sources, log)
-    return stopped and with_status == 0
+    def problems(self, output):
+        """The error lines of a failed step, or its last lines. Only a compile-only build prints them, redacted."""
+        if self.mode == "compile-only":
+            lines = [line for line in output.splitlines() if ERROR.search(line)]
+            for line in (lines or output.splitlines()[-30:])[:40]:
+                say("  " + self.redactor.apply(line))
+
+    def warnings(self, output):
+        if self.mode == "compile-only":
+            for line in sorted({line.strip() for line in output.splitlines() if WARNING.search(line)})[:20]:
+                say("  " + self.redactor.apply(line))
 
 
 def read_plist(path):
@@ -181,7 +287,7 @@ def settings_by_target(output):
 
 
 def signature(bundle):
-    """The team, whether the hardened runtime is on, and the entitlements, as codesign reads them."""
+    """The team, whether the hardened runtime is on, and the entitlements, as codesign reads them. Never printed."""
     _, details = run(["codesign", "-dv", "--verbose=4", bundle])
     team = None
     runtime = False
@@ -291,14 +397,14 @@ def check_product(app, product_name, prefix, stamp, mode, team, answer):
     answer("The host is not sandboxed", host_entitlements.get(SANDBOX_KEY) is not True)
 
 
-def pack(app, out_folder, stamp):
+def pack(app, out_folder, stamp, log):
     """Packs the app with ditto and writes SHA256SUMS. Gives back the archive's path."""
     os.makedirs(out_folder, exist_ok=True)
     name = "s1-host-{}.zip".format(stamp)
     archive = os.path.join(out_folder, name)
-    status, output = run(["ditto", "-c", "-k", "--keepParent", app, archive])
+    status, _ = run(["ditto", "-c", "-k", "--keepParent", app, archive], log)
     if status != 0:
-        raise Failed("ditto could not pack the app: " + output.strip()[-200:])
+        raise Failed("ditto could not pack the app")
     digest = hashlib.sha256()
     with open(archive, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -320,34 +426,48 @@ def build(mode, root):
         secrets = tuple(values.values())
 
     stamp = time.strftime("%Y%m%d.%H%M%S", time.gmtime())
-    logs = os.path.join(root, ".build", "s1", "logs")
-    os.makedirs(logs, exist_ok=True)
-    log = os.path.join(logs, "build-{}-{}.log".format(mode, stamp))
+    redactor = Redactor(secrets, root=root, home=os.path.expanduser("~"))
+    global _GUARD
+    _GUARD = Redactor()
+    _GUARD.secrets = redactor.secrets
+    log = Log(root, mode, stamp, redactor)
+    report = Reporter(mode, log, redactor)
     env = dict(os.environ, NO_COLOR="1", SIGHT_PRODUCT_NAME=product_name, SIGHT_BUNDLE_ID_PREFIX=prefix)
 
+    try:
+        build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, env)
+    except Failed:
+        say("  (details, private, never paste them: {})".format(log.shown))
+        raise
+
+
+def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, env):
     say("==> Watch-only check")
     status, output = run([os.path.join(root, "Scripts", "check-watch-only")], log, env, root)
     if status != 0:
-        say(output.rstrip())
+        if mode == "compile-only":
+            for line in output.splitlines():
+                say(redactor.apply(line))
         raise Failed("Scripts/check-watch-only failed")
     say("Scripts/check-watch-only passed.")
-    if not guard_holds(root, log):
-        raise Failed("the watch-only guard did not stop a build of Shared/ without SIGHT_WATCH_ONLY (see the log)")
+    status, _ = run([os.path.join(root, SPIKE, "prove-guard")], log, env, root)
+    if status != 0:
+        raise Failed("the watch-only guard did not stop a build of Shared/ without SIGHT_WATCH_ONLY")
     say("The guard in Shared/WatchVerdict.swift stops a build without SIGHT_WATCH_ONLY.")
 
     say("==> Tests (swift test)")
     status, output = run(["swift", "test", "--package-path", os.path.join(root, SPIKE)], log, env, root)
     if status != 0 or WARNING.search(output):
-        show_problems(output, log)
+        report.problems(output)
         raise Failed("the spike's tests failed or warned")
     summary = [line for line in output.splitlines() if "Test run with" in line]
-    say(summary[-1].strip() if summary else "Tests passed.")
+    say(redactor.apply(summary[-1].strip()) if summary and mode == "compile-only" else "The spike's tests passed.")
 
     say("==> Generate the project")
     status, output = run(["xcodegen", "generate", "--quiet", "--spec", os.path.join(root, SPIKE, "project.yml")], log,
                          env, root)
     if status != 0:
-        show_problems(output, log)
+        report.problems(output)
         raise Failed("xcodegen failed")
 
     project = os.path.join(root, SPIKE, "S1Filter.xcodeproj")
@@ -360,10 +480,15 @@ def build(mode, root):
         settings.append("CODE_SIGNING_ALLOWED=NO")
     else:
         settings.append("SIGHT_SIGN=YES")
-        status, output = run(["xcodebuild"] + common + ["-showBuildSettings"] + settings, log, env, root)
+        command = ["xcodebuild"] + common + ["-showBuildSettings"] + settings
+        status, output = run(command, None, env, root)
         targets = settings_by_target(output)
+        # What the build resolved to is learned first and logged after, so that the log never holds it.
+        for values in targets.values():
+            redactor.learn(values.get("DEVELOPMENT_TEAM"))
+        log.add(command, output)
         if status != 0 or set(targets) != {"S1Host", "S1Filter"}:
-            raise Failed("xcodebuild could not report the signing settings (see the log)")
+            raise Failed("xcodebuild could not report the signing settings")
         teams = {values.get("DEVELOPMENT_TEAM", "") for values in targets.values()}
         if len(teams) != 1 or not TEAM_SHAPE.match(next(iter(teams))):
             raise Failed("the build has no Team ID, or two (SIGHT_LOCAL_TEAM in Config/Signing.local.xcconfig)")
@@ -378,15 +503,12 @@ def build(mode, root):
 
     say("==> Build ({}, Release, version {})".format(mode, stamp))
     status, output = run(["xcodebuild"] + common + ["-derivedDataPath", derived, "build"] + settings, log, env, root)
-    secrets = secrets + ((team,) if team else ())
     if status != 0:
-        show_problems(output, log, secrets)
+        report.problems(output)
         raise Failed("the build failed")
-    warnings = sorted({line.strip() for line in output.splitlines() if WARNING.search(line)})
-    if warnings:
-        for line in warnings[:20]:
-            say("  " + redact(line, secrets))
-        raise Failed("the build has warnings (full log: {})".format(log))
+    if WARNING.search(output):
+        report.warnings(output)
+        raise Failed("the build has warnings")
     app = os.path.join(derived, "Build", "Products", "Release", product_name + ".app")
     if not os.path.isdir(app):
         raise Failed("the build made no app at the expected place")
@@ -400,9 +522,10 @@ def build(mode, root):
 
     if mode == "compile-only":
         say()
-        say("Compile-only build: nothing is signed, so it cannot be activated anywhere. Nothing to copy.")
+        say("Compile-only build: its binaries are signed ad hoc by the linker, with no team and no entitlement of ours, so "
+            "they cannot be activated anywhere. Nothing to copy.")
         return
-    archive = pack(app, os.path.join(root, ".build", "s1", "out"), stamp)
+    archive = pack(app, os.path.join(root, ".build", "s1", "out"), stamp, log)
     say()
     say("Packed for the test Mac: " + os.path.relpath(archive, root))
     say("Copy it and SHA256SUMS to the test Mac on a USB drive. Do not open the app on this Mac.")
@@ -419,8 +542,8 @@ def main(arguments):
     except Failed as failure:
         print("FAILED: {}".format(failure), file=sys.stderr)
         return 1
-    except OSError as error:
-        print("FAILED: {}".format(error.strerror or "a file could not be read"), file=sys.stderr)
+    except OSError:
+        print("FAILED: a file could not be read or written", file=sys.stderr)
         return 1
     return 0
 
