@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 @testable import S1Shared
 import Testing
 
@@ -23,6 +24,14 @@ struct FlowTableTests {
         #expect(table.longestProbe <= table.probeLimit)
     }
 
+    @Test func `a key is made from the sixteen bytes of a flow identifier, as they lie in memory`() {
+        let identifier: uuid_t = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+        let key = FlowKey(uuid: identifier)
+        #expect(key.high == UInt64(littleEndian: 0x0706_0504_0302_0100))
+        #expect(key.low == UInt64(littleEndian: 0x0F0E_0D0C_0B0A_0908))
+        #expect(key != FlowKey(uuid: (1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)))
+    }
+
     @Test func `a key already there is a duplicate and changes nothing`() {
         var table = FlowTable(bits: 8)
         let key = FlowKey(high: 1, low: 2)
@@ -39,7 +48,7 @@ struct FlowTableTests {
     }
 
     @Test(arguments: [UInt64(11), 12, 13, 14])
-    func `inserts and removals agree with a set, at any load`(seed: UInt64) {
+    func `inserts and removals agree with a set, at any fullness`(seed: UInt64) {
         var model = TableAgainstSet(table: FlowTable(bits: 8, probeLimit: 8))
         var generator = SeededGenerator(seed: seed)
         // Keys from a small pool, so that removals often hit, and the table fills and empties many times.

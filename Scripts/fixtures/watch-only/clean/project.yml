@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The project spec of a clean spike for Scripts/check-watch-only: the same shape as Scripts/spikes/s1-filter/project.yml,
+# which the check must accept. Each case in the check's STRUCTURE_CASES changes a copy of it once, and the check must
+# refuse the change. Never generated into a project.
+
+name: S1Filter
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  indentWidth: 4
+  tabWidth: 4
+  usesTabs: false
+  xcodeVersion: "27.2"
+
+configFiles:
+  Debug: ../../../Config/Signing.xcconfig
+  Release: ../../../Config/Signing.xcconfig
+
+settings:
+  base:
+    # The product's name and bundle identifier prefix, from the environment.
+    SIGHT_PRODUCT_NAME: "${SIGHT_PRODUCT_NAME}"
+    SIGHT_BUNDLE_ID_PREFIX: "${SIGHT_BUNDLE_ID_PREFIX}"
+    MARKETING_VERSION: "0.1"
+    ARCHS: arm64
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: true
+    GCC_TREAT_WARNINGS_AS_ERRORS: true
+    ENABLE_USER_SCRIPT_SANDBOXING: true
+    ENABLE_HARDENED_RUNTIME: true
+    OTHER_LDFLAGS: "$(inherited) -lbsm"
+    SIGHT_WATCH_ONLY: "1"
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SIGHT_WATCH_ONLY"
+
+targets:
+  S1Host:
+    type: application
+    platform: macOS
+    sources:
+      - path: Host
+      - path: Shared
+    dependencies:
+      - target: S1Filter
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)
+        PRODUCT_MODULE_NAME: S1Host
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX)
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: $(SIGHT_PRODUCT_NAME)
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        ENABLE_APP_SANDBOX: false
+        SIGHT_ENTITLEMENTS_YES: $(SRCROOT)/../../../Config/Entitlements/Sight.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
+        SIGHT_PROFILE_YES: $(SIGHT_APP_PROFILE)
+        PROVISIONING_PROFILE_SPECIFIER: $(SIGHT_PROFILE_$(SIGHT_SIGN))
+
+  S1Filter:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: Filter
+        excludes:
+          - Info.plist
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX).filter
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
+        PRODUCT_MODULE_NAME: S1Filter
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_FILE: Filter/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: "$(SIGHT_PRODUCT_NAME) (S1 spike)"
+        ENABLE_APP_SANDBOX: true
+        SKIP_INSTALL: true
+        SIGHT_ENTITLEMENTS_YES: $(SRCROOT)/../../../Config/Entitlements/NetworkFilter.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
+        SIGHT_PROFILE_YES: $(SIGHT_FILTER_PROFILE)
+        PROVISIONING_PROFILE_SPECIFIER: $(SIGHT_PROFILE_$(SIGHT_SIGN))
+
+schemes:
+  S1Host:
+    build:
+      targets:
+        S1Host: all
+        S1Filter: all
+    run:
+      config: Release
+    archive:
+      config: Release

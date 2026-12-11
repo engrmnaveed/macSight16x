@@ -136,9 +136,16 @@ struct FlowKey: Sendable, Equatable, Hashable {
 
     /// The key of a flow identifier. Copies sixteen bytes; allocates nothing.
     init(uuid: uuid_t) {
-        let bytes = uuid
-        high = withUnsafeBytes(of: bytes) { $0.loadUnaligned(fromByteOffset: 0, as: UInt64.self) }
-        low = withUnsafeBytes(of: bytes) { $0.loadUnaligned(fromByteOffset: 8, as: UInt64.self) }
+        var first: UInt64 = 0
+        var second: UInt64 = 0
+        withUnsafeBytes(of: uuid) { bytes in
+            withUnsafeMutableBytes(of: &first) { $0.copyMemory(from: UnsafeRawBufferPointer(rebasing: bytes[0 ..< 8])) }
+            withUnsafeMutableBytes(of: &second) {
+                $0.copyMemory(from: UnsafeRawBufferPointer(rebasing: bytes[8 ..< 16]))
+            }
+        }
+        high = first
+        low = second
     }
 }
 
