@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import SightNet
+import Testing
+
+extension NameRulePropertyTests {
+    /// Every line a name stands in for its slot, at every depth.
+    static func lines(_ name: String, _ slot: Slot) throws -> [String] {
+        let bursts: [Burst] = switch slot {
+        case .actor: try actorBursts(Subjects.observed(name))
+        case .agent: try agentBursts(name)
+        case .tool: try toolBursts(name)
+        case .owner: try ownerBursts(Subjects.observed(name))
+        }
+        var lines = bursts.flatMap { burst in Depth.allCases.compactMap { Words.text(burst, $0) } }
+        if slot == .actor {
+            let actor = Names.observed(name)
+            lines.append(Sentence.ongoing(actor: actor, destination: Names.anthropic, depth: .glance).text)
+            lines.append(
+                Sentence.sessionStart(agent: actor, project: .known(Names.observed("acme-api")), depth: .glance).text
+            )
+            if let status = Sentence.stoppedStatus(count: 2, actor: actor, formatter: Formats.formatter) {
+                lines.append(status.text)
+            }
+        }
+        return lines
+    }
+
+    static let unknown = Observed<ByteCounts>.unknown(.notReported)
+
+    /// The actor in every form: talked to, new, an amount each way, a download, talking, nothing sent, three holds, a
+    /// stop, and the neutral words.
+    static func actorBursts(_ subject: Subject) throws -> [Burst] {
+        let github = try Destinations.github()
+        let drop = try Destinations.drop()
+        return try [
+            Bursts.make(subject: subject, destination: github, bytes: unknown),
+            Bursts.make(subject: subject, destination: github, bytes: unknown, firstContact: .known(true)),
+            Bursts.make(subject: subject, destination: github),
+            Bursts.make(subject: subject, destination: github, bytes: .known(ByteCounts(sent: 10, received: 9000))),
+            Bursts.make(
+                subject: subject,
+                destination: Destinations.npm(),
+                bytes: .known(ByteCounts(sent: 1, received: 900))
+            ),
+            Bursts.make(subject: subject, destination: github, bytes: unknown, open: 1, talking: .whileOpen),
+            Bursts.make(
+                subject: subject,
+                destination: github,
+                connections: 3,
+                bytes: .known(ByteCounts(sent: 0, received: 0))
+            ),
+            Bursts.make(subject: subject, destination: drop, line: Bursts.hold(.keptStoppedByYou)),
+            Bursts.make(subject: subject, destination: drop, line: Bursts.hold(.waiting), unsealed: true),
+            Bursts.make(subject: subject, destination: drop, line: Bursts.hold(.allowedOnce)),
+            Bursts.make(subject: subject, destination: github, line: .stopped(reason: .lockdown)),
+            Bursts.make(subject: subject, destination: github, bytes: unknown, notOutbound: 1),
+            Bursts.make(subject: subject, destination: github, notOutbound: 1),
+            Bursts.make(subject: subject, destination: drop, line: Bursts.hold(.keptStoppedByYou), notOutbound: 1),
+        ]
+    }
+
+    /// The agent inside the helper form (a bot that acts, through `npx`), and inside "a program left over from …'s
+    /// session" and "a program from …'s session" (through `curl`).
+    static func agentBursts(_ name: String) throws -> [Burst] {
+        let github = try Destinations.github()
+        let drop = try Destinations.drop()
+        let bot = try Subjects.bot(name)
+        var bursts = [
+            Bursts.make(subject: bot, destination: github, bytes: unknown, tools: ["npx"]),
+            Bursts.make(subject: bot, destination: github, bytes: unknown, firstContact: .known(true), tools: ["npx"]),
+            Bursts.make(subject: bot, destination: github, tools: ["npx"]),
+            Bursts.make(subject: bot, destination: drop, line: Bursts.hold(.keptStoppedByYou), tools: ["npx"]),
+        ]
+        for root in [Observed<Bool>.known(false), .unknown(.notReported)] {
+            let left = try Subjects.agent(name, rootRunning: root)
+            bursts += [
+                Bursts.make(subject: left, destination: github, bytes: unknown, tools: ["curl"]),
+                Bursts.make(subject: left, destination: drop, line: Bursts.hold(.addedToScope), tools: ["curl"]),
+                Bursts.make(subject: left, destination: github, line: .stopped(reason: .lockdown), tools: ["curl"]),
+            ]
+        }
+        return bursts
+    }
+
+    /// The tool of the bot OpenClaw in the helper form at 1× and 4× and beside "through" at 16×, and in the brackets
+    /// of "a program left over from Claude Code's session (…)".
+    static func toolBursts(_ name: String) throws -> [Burst] {
+        let github = try Destinations.github()
+        let drop = try Destinations.drop()
+        let tools = [name]
+        var bursts: [Burst] = []
+        for subject in try [Subjects.bot("OpenClaw"), Subjects.registered("Claude Code", rootRunning: .known(false))] {
+            bursts += [
+                Bursts.make(subject: subject, destination: github, bytes: unknown, tools: tools),
+                Bursts.make(
+                    subject: subject,
+                    destination: github,
+                    bytes: unknown,
+                    firstContact: .known(true),
+                    tools: tools
+                ),
+                Bursts.make(subject: subject, destination: github, tools: tools),
+                Bursts.make(subject: subject, destination: drop, line: Bursts.hold(.keptStoppedByYou), tools: tools),
+                Bursts.make(subject: subject, destination: github, line: .stopped(reason: .lockdown), tools: tools),
+            ]
+        }
+        return bursts
+    }
+
+    /// The scope's owner, in a hold you answered by adding the destination to its scope, in both families of words.
+    static func ownerBursts(_ subject: Subject) throws -> [Burst] {
+        let drop = try Destinations.drop()
+        return [
+            Bursts.make(subject: subject, destination: drop, line: Bursts.hold(.addedToScope)),
+            Bursts.make(subject: subject, destination: drop, line: Bursts.hold(.addedToScope), notOutbound: 1),
+        ]
+    }
+}
