@@ -179,6 +179,82 @@ HOLD = [
 ]
 NAMES = {"verdict": VERDICT, "dynamic": DYNAMIC, "hold": HOLD}
 
+# What is refused only in the folders the filter's target compiles, Filter/ and Shared/ (the host and the tests may use
+# it): a way to write a value's bytes, rebind memory, or turn a reference into a raw address, so that a value could be
+# made that the system never gave (an action, a verdict, a setting), with none of the names above.
+FORGE = [
+    ("withMemoryRebound", "withMemoryRebound"),
+    ("assumingMemoryBound", "assumingMemoryBound"),
+    ("bindMemory", "bindMemory"),
+    ("Unmanaged", "Unmanaged"),
+    ("toOpaque", "toOpaque"),
+    ("fromOpaque", "fromOpaque"),
+    ("storeBytes", "storeBytes"),
+    ("pointee", "pointee"),
+    # The same family, by the C library's and the standard library's other names.
+    ("OpaquePointer", "OpaquePointer"),
+    ("memcpy", "memcpy"),
+    ("memmove", "memmove"),
+    ("memset", "memset"),
+    ("bcopy", "bcopy"),
+    ("bzero", "bzero"),
+    ("initializeMemory", "initializeMemory"),
+    ("moveInitializeMemory", "moveInitializeMemory"),
+]
+# Names that write into memory the spike owns, allowed only on the lines pinned in AUDITED below.
+WRITES = [
+    ("withUnsafeMutableBytes", "withUnsafeMutableBytes"),
+    ("copyMemory", "copyMemory"),
+]
+FILTER_NAMES = {"forge": FORGE, "audited": WRITES}
+SCOPED_FOLDERS = {"Filter", "Shared"}
+
+# The audited lines, pinned by their exact text (leading and trailing white space aside): the whole run of lines around
+# each use of a name in WRITES, in the file named, so that a change to the value written into, to its size or to what is
+# copied in fails the check and the lines are looked at again. Each writes bytes into a number or a C structure that
+# the spike owns, never into a type of the Network Extension. Changing a block means auditing it again, and changing it
+# here with that review.
+AUDITED = {
+    "Shared/FlowFacts.swift": [
+        (
+            "init(uuid: uuid_t) {",
+            "var first: UInt64 = 0",
+            "var second: UInt64 = 0",
+            "withUnsafeBytes(of: uuid) { bytes in",
+            "withUnsafeMutableBytes(of: &first) { $0.copyMemory(from: UnsafeRawBufferPointer(rebasing: bytes[0 ..< 8])) }",
+            "withUnsafeMutableBytes(of: &second) {",
+            "$0.copyMemory(from: UnsafeRawBufferPointer(rebasing: bytes[8 ..< 16]))",
+            "}",
+            "}",
+            "high = first",
+            "low = second",
+            "}",
+        ),
+    ],
+    "Shared/ProcessReading.swift": [
+        (
+            "guard data.count == MemoryLayout<audit_token_t>.size else {",
+            "return .malformed",
+            "}",
+            "var token = audit_token_t()",
+            "withUnsafeMutableBytes(of: &token) { destination in",
+            "_ = data.copyBytes(to: destination)",
+            "}",
+            "return .present(TokenFacts(pid: audit_token_to_pid(token), pidVersion: audit_token_to_pidversion(token)))",
+        ),
+    ],
+    "Shared/SandboxProbe.swift": [
+        (
+            "var buffer = [UInt8](repeating: 0, count: content.count + 1)",
+            "let count = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }",
+            "guard count >= 0 else {",
+            "return ([], errno)",
+            "}",
+            "return (Array(buffer[0 ..< count]), 0)",
+        ),
+    ],
+}
+
 
 def name_pattern(patterns):
     """A name stands alone: nothing that continues an identifier before or after it."""
@@ -186,6 +262,7 @@ def name_pattern(patterns):
 
 
 PATTERNS = [(rule, name_pattern(names)) for rule, names in NAMES.items()]
+FILTER_PATTERNS = [(rule, name_pattern(names)) for rule, names in FILTER_NAMES.items()]
 # Spellings that are not names. Each is also in SHAPES below, with an example, for the fixtures to hold.
 SHAPES = [
     # A selector literal, a key path to a method, and the packet provider's key in a property list.
@@ -195,6 +272,12 @@ SHAPES = [
     ("dynamic", re.compile(r"(?<![\w$])NE\w*\s*\.\s*init\b"), "NEFilterAction.init"),
     ("dynamic", re.compile(r"(?<![\w$])NEFilter\w*Verdict\s*\("), "NEFilterNewFlowVerdict()"),
     ("dynamic", re.compile(r"\.init\b(?!\s*\()"), "Generic.init"),
+]
+# Spellings refused only in Filter/ and Shared/. A leading `.init(` is an initializer of whatever type the context
+# wants, so that a verdict can be made with no verdict the system gave; `self.init(`, `super.init(` and `Type.init(` have
+# a name before the dot and stay allowed.
+FILTER_SHAPES = [
+    ("forge", re.compile(r"(?<![\w$>\])?!])\.init\s*\("), ".init()"),
 ]
 RAW_VALUE = re.compile(r"rawValue\s*:")
 # `init(rawValue:`, `init?(rawValue:`, `let rawValue:` and `var rawValue:` declare it. `SecCSFlags(rawValue:` is the one
@@ -211,6 +294,10 @@ MESSAGES = {
     "file": "is in a source folder and is not a Swift source or a property list the check lists; a target compiles "
     "every file in the folders it names, and only files the check reads are checked",
     "link": "is a symbolic link, which could lead the build to files the check did not read",
+    "forge": "writes or reinterprets raw memory (a rebind, an unmanaged reference, a stored byte, a pointee) or makes "
+    "a value with a bare `.init(`, which could give a value the system never gave; the filter may not",
+    "audited": "writes into memory on a line that is not one of the audited lines pinned in this check, or on one that "
+    "was changed since: look at it again, and pin it in AUDITED with that review",
     "provider": "the filter's own provider file was not among the files read",
     "guard": "no file under Shared/ starts with the watch-only guard (#if !SIGHT_WATCH_ONLY, then #error, then #endif)",
     "project": "project.yml sets something the spike's project may not",
@@ -220,8 +307,23 @@ MARK = re.compile(r"//\s*expect:\s*([a-z]+(?:\s*,\s*[a-z]+)*)")
 
 # MARK: What is in a file
 
-def scan_text(text):
-    """(line, rule, what) for every refused name in the raw text of a file, once per line and rule."""
+def pinned_lines(path, text):
+    """The indexes of the lines of a file that lie inside a block pinned for it in AUDITED, every line of it as pinned."""
+    lines = [line.strip() for line in text.split("\n")]
+    pinned = set()
+    for block in AUDITED.get(path, []):
+        for start in range(len(lines) - len(block) + 1):
+            if tuple(lines[start:start + len(block)]) == block:
+                pinned.update(range(start, start + len(block)))
+    return pinned
+
+
+def scan_text(text, path=None):
+    """(line, rule, what) for every refused name in the raw text of a file, once per line and rule.
+
+    `path` is the file's path in the spike when it is in Filter/ or Shared/, where the rules for what the filter
+    compiles also hold: names that write memory, and the lines pinned in AUDITED. For any other file it is None.
+    """
     found = {}
 
     def add(position, rule, what):
@@ -236,6 +338,15 @@ def scan_text(text):
     for match in RAW_VALUE.finditer(text):
         if not DECLARATION.search(text[max(0, match.start() - 40):match.start()]):
             add(match.start(), "dynamic", "rawValue:")
+    if path is not None:
+        pinned = pinned_lines(path, text)
+        for rule, pattern in FILTER_PATTERNS:
+            for match in pattern.finditer(text):
+                if rule != "audited" or text.count("\n", 0, match.start()) not in pinned:
+                    add(match.start(), rule, match.group(0))
+        for rule, pattern, _ in FILTER_SHAPES:
+            for match in pattern.finditer(text):
+                add(match.start(), rule, match.group(0).strip())
     return [(line, rule, what) for (line, rule), what in sorted(found.items())]
 
 
@@ -477,7 +588,8 @@ def check_folder(folder, layout=True):
     texts, refused = census(folder)
     found = [(os.path.join(folder, path), 0, rule, "") for path, rule in refused]
     for path, text in sorted(texts.items()):
-        found.extend((os.path.join(folder, path), line, rule, what) for line, rule, what in scan_text(text))
+        scoped = path if path.split("/", 1)[0] in SCOPED_FOLDERS and "/" in path else None
+        found.extend((os.path.join(folder, path), line, rule, what) for line, rule, what in scan_text(text, scoped))
     if layout:
         if "NEFilterDataProvider" not in texts.get(PROVIDER, ""):
             found.append((os.path.join(folder, PROVIDER), 0, "provider", ""))
@@ -554,6 +666,24 @@ FILTER_TYPE = "    type: system-extension\n"
 DEPENDENCY = "        codeSign: true\n"
 HOST_SOURCES = "      - path: Host\n"
 ONLY_PROJECT = [(SPEC_FILE, "project")]
+FLOW_FACTS = "Shared/FlowFacts.swift"
+PROCESS_READING = "Shared/ProcessReading.swift"
+SANDBOX_PROBE = "Shared/SandboxProbe.swift"
+
+
+def pinned_file(path, indent="    "):
+    """A file holding the blocks pinned for `path`, exactly as pinned and nothing else."""
+    return "// made up\n" + "".join(indent + line + "\n" for block in AUDITED[path] for line in block)
+
+
+def pinned_files(indent="    "):
+    """Every pinned block, each in the file it is pinned for."""
+    return lambda root: [write(root, path, pinned_file(path, indent)) for path in sorted(AUDITED)]
+
+
+def pinned_then(path, old, new):
+    """Every pinned block as pinned, then one change to a line of one of them."""
+    return lambda root: (pinned_files()(root), change(root, path, old, new))
 
 
 def spec_change(old, new):
@@ -676,6 +806,55 @@ STRUCTURE_CASES = [
     ("a guard only in the host's sources",
      all_of(lambda r: write(r, "Host/Guard.swift", GUARD), lambda r: write(r, GUARD_FILE, "let nothing = 1\n")),
      [(".", "guard")]),
+    # The audited lines: what writes into memory is allowed only as pinned, and only in Filter/ and Shared/.
+    ("control: every pinned block, as pinned", pinned_files(), []),
+    ("control: every pinned block, indented another way", pinned_files("\t  "), []),
+    ("a pinned line of the flow key changed",
+     pinned_then(FLOW_FACTS, "bytes[0 ..< 8]", "bytes[0 ..< 16]"), [(FLOW_FACTS, "audited")]),
+    ("a pinned declaration of the flow key changed",
+     pinned_then(FLOW_FACTS, "var first: UInt64 = 0", "var first = NEFilterAction.allow"), [(FLOW_FACTS, "audited")]),
+    ("a pinned line of the flow key removed", pinned_then(FLOW_FACTS, "    var second: UInt64 = 0\n", ""),
+     [(FLOW_FACTS, "audited")]),
+    ("a line added inside a pinned block of the flow key",
+     pinned_then(FLOW_FACTS, "    high = first\n", "    high = first\n    first = 2\n"), [(FLOW_FACTS, "audited")]),
+    ("a pinned line of the audit token changed",
+     pinned_then(PROCESS_READING, "var token = audit_token_t()", "var token = NEFilterAction.allow"),
+     [(PROCESS_READING, "audited")]),
+    ("a pinned size check of the audit token changed",
+     pinned_then(PROCESS_READING, "MemoryLayout<audit_token_t>.size", "MemoryLayout<audit_token_t>.size + 8"),
+     [(PROCESS_READING, "audited")]),
+    ("a pinned line of the sandbox probe changed",
+     pinned_then(SANDBOX_PROBE, "count: content.count + 1", "count: 1"), [(SANDBOX_PROBE, "audited")]),
+    ("a pinned block in a file it is not pinned for",
+     all_of(pinned_files(), lambda r: write(r, "Filter/Copy.swift", pinned_file(FLOW_FACTS))),
+     [("Filter/Copy.swift", "audited")]),
+    ("a pinned block moved to the host (not compiled into the filter)",
+     all_of(pinned_files(), lambda r: write(r, "Host/Copy.swift", pinned_file(FLOW_FACTS))), []),
+    ("a write into memory in a new file of the shared sources",
+     lambda r: write(r, "Shared/New.swift", "func f(_ x: inout Int) { withUnsafeMutableBytes(of: &x) { _ = $0 } }\n"),
+     [("Shared/New.swift", "audited")]),
+    ("a copy of memory in a new file of the filter's sources",
+     lambda r: write(r, "Filter/New.swift", "func f(_ d: UnsafeMutableRawBufferPointer, _ s: UnsafeRawBufferPointer) "
+                     "{ d.copyMemory(from: s) }\n"), [("Filter/New.swift", "audited")]),
+    ("a forged value in a folder inside the filter's sources",
+     lambda r: write(r, "Filter/Sub/Forged.swift", "let p = Unmanaged.passUnretained(x)\n"),
+     [("Filter/Sub/Forged.swift", "forge")]),
+    ("a forged value in a folder called Filter among the shared sources",
+     lambda r: write(r, "Shared/Filter/Forged.swift", "func f(_ p: UnsafeMutablePointer<Int>) { p.pointee = 2 }\n"),
+     [("Shared/Filter/Forged.swift", "forge")]),
+    ("a bare initializer in the shared sources",
+     lambda r: write(r, "Shared/Bare.swift", "func f() -> Verdict {\n    .init()\n}\n"), [("Shared/Bare.swift", "forge")]),
+    ("control: self.init, super.init and a type's init in the shared sources",
+     lambda r: write(r, "Shared/Inits.swift", "init() { self.init(a: 1) }\ninit(b: Int) { super.init() }\n"
+                     "let a = [Int].init(), b = Pair<Int>.init(), c = Optional<Int>.init(1)\n"), []),
+    ("control: forged names and writes in the host's sources",
+     lambda r: write(r, "Host/Forged.swift", "let p = Unmanaged.passUnretained(x)\nlet q = withUnsafeMutableBytes(of: &x) {}\n"
+                     "let m: Verdict = .init()\n"), []),
+    ("control: forged names and writes in the tests",
+     lambda r: write(r, "Tests/Forged.swift", "let p = Unmanaged.passUnretained(x)\nlet q = withUnsafeMutableBytes(of: &x) {}\n"
+                     "let m: Verdict = .init()\n"), []),
+    ("control: forged names in a Swift file at the top level",
+     lambda r: write(r, "Package.swift", "let p = Unmanaged.passUnretained(x)\n"), []),
     # The project.yml.
     ("no project.yml", lambda r: removed(r, SPEC_FILE), ONLY_PROJECT),
     ("a bridging header", setting("SWIFT_OBJC_BRIDGING_HEADER: Filter/Bridge.h"), ONLY_PROJECT),
@@ -814,9 +993,11 @@ def self_test(root):
     for path, line, rule in marked:
         with open(path, "r", encoding="utf-8") as handle:
             lines_by_rule.setdefault(rule, []).append(handle.read().splitlines()[line - 1])
-    problems.extend("{}: {}".format(FIXTURES, line) for line in uncovered(NAMES, SHAPES, lines_by_rule))
+    every_name = {**NAMES, **FILTER_NAMES}
+    problems.extend("{}: {}".format(FIXTURES, line)
+                    for line in uncovered(every_name, SHAPES + FILTER_SHAPES, lines_by_rule))
     for rule in MESSAGES:
-        if rule not in {rule for _, _, expected in STRUCTURE_CASES for _, rule in expected} | set(NAMES):
+        if rule not in {rule for _, _, expected in STRUCTURE_CASES for _, rule in expected} | set(every_name):
             problems.append("{}: nothing in the self-test refuses with the rule {}".format(FIXTURES, rule))
 
     # One change at a time to a copy of the clean spike.
