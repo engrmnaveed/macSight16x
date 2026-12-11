@@ -142,7 +142,7 @@ struct SessionEngineEndedTests {
         // A resync while both exited records are still in the table: every process held is resolved again.
         let from = world.time
         world.tick()
-        engine.apply(.gap(ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind)!))
+        try engine.apply(.gap(#require(ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind))))
         var record = try #require(world.records[tool])
         record.lastSeen = world.time
         engine.apply(.appeared(record))

@@ -146,10 +146,17 @@ struct SessionEngineRegistryTests {
         #expect(engine.session(moved)?.boundsAreKnown == false)
     }
 
+    /// The engine after `memberNoLongerTheAgent`, the agent, and the moment after its exit.
+    struct NoLongerTheAgent {
+        var engine: Engine
+        let root: ProcessKey
+        let nextMoment: Date
+    }
+
     /// An agent's member, a file at the agent's path that the old file knows by a path rule, holds the session open
     /// after the agent exits; that moment is settled. A new file without the path rule comes, before the next moment
     /// or at its end; at that moment another process starts.
-    static func memberNoLongerTheAgent(fileBeforeTheMoment: Bool) -> (engine: Engine, root: ProcessKey, at: Date) {
+    static func memberNoLongerTheAgent(fileBeforeTheMoment: Bool) -> NoLongerTheAgent {
         var world = EngineWorld()
         let root = world.start(700, .agent)
         let copy = EngineProgram(path: EngineProgram.agent.path, signing: EngineProgram.pathAgent.signing)
@@ -173,7 +180,7 @@ struct SessionEngineRegistryTests {
             engine.replaceRecognizer(file)
         }
         engine.settle()
-        return (engine, root, world.time)
+        return NoLongerTheAgent(engine: engine, root: root, nextMoment: world.time)
     }
 
     @Test(arguments: [true, false])
@@ -186,7 +193,7 @@ struct SessionEngineRegistryTests {
         // The member stopped counting as the agent when the change was resolved, at the moment after the root's exit:
         // that is when the session ended, not when the root exited. A change resolved again is not seen live.
         #expect(session.life == .ended(stillRunning: 1))
-        #expect(session.end == AgentSession.End(lastSeen: run.at, foundGone: run.at, isExact: false))
+        #expect(session.end == AgentSession.End(lastSeen: run.nextMoment, foundGone: run.nextMoment, isExact: false))
         #expect(run.engine.eventsAfterSettle == 0)
     }
 
