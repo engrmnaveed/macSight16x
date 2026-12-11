@@ -77,6 +77,12 @@ Refs: M2-03, `Scripts/probe/README.md`, hard rules 4 and 5. Done when: a test st
 **M0-22 A spike's results checked against their schema.** A script that checks a spike's committed result files (JSON) against the spike's schema: numbers, Booleans and fixed cases only, and no field the schema does not name, so no host name, path or identifier of a Mac, an account or a team can be committed with a result. `Scripts/check` runs it on every committed result. It lands with M0-03's second part, before spike S1's first results are committed.
 Refs: M0-03, roadmap §3, hard rules 4, 7 and 10. Done when: a result file with a text value, an unknown field or a case the schema does not list fails, and spike S1's first results pass.
 
+**M0-23 Package tests in parallel jobs.** Continuous integration tests every package in one job, through `Scripts/check`, and a run takes close to half an hour (`../decisions.md` #76). Test the packages in parallel jobs, so that a run takes about as long as its slowest package, each job printing what M0-20 prints when its package fails; the build, lint and the other checks keep a job of their own.
+Refs: M0-02, M0-20, `.github/workflows/ci.yml`, `Scripts/check`. Done when: each package's tests run in a job of their own, a failing package fails the run with its own last log lines on its job's page, every job is required before a pull request merges, and a run's time is recorded before and after.
+
+**M0-24 The app's signed build for any Mac.** `Scripts/build-app --signed` names the Mac it runs on as the build's destination, and Xcode refuses a development profile that does not list the Mac a build names. Spike S1's build names no Mac (`generic/platform=macOS`, Xcode's Any Mac), so its profiles can list the test Mac alone (landscape §2). Build the signed app the same way, so that a profile that lists only the test Mac signs it.
+Refs: M0-03, M0-19, `Scripts/build-app`, `Scripts/spikes/s1-filter/build`, landscape §2. Done when: the signed mode builds for the generic destination with the one architecture the product supports, `Scripts/test-build-app` pins it, and the unsigned build is unchanged.
+
 ---
 
 ## M1 — Vitals
@@ -204,6 +210,9 @@ Refs: M1-13, NFR-1, `../engineering/views.md` §11. Done when: the overviews bui
 **M1-32 A store read that never returns.** Today it stops all of System's publishing: the page stays empty or frozen, and a closed feed stays alive until the read returns. Give a history read a deadline, say on the charts that history could not be read, and let a closed feed go at once. With M1-17's deadline for a single read.
 Refs: M1-09, M1-13, M1-17, `../engineering/store.md`. Done when: with a store read that never returns, the charts say so within the deadline, the headline figures keep changing (M1-31), and closing the window releases the feed.
 
+**M1-33 Cheaper fixtures for the System feed's tests.** With the CPU detail's suites, `SightPresentation`'s tests went from 39 to 86 seconds on the hosted runner, and the feed's seven suites now allow three minutes each (`../decisions.md` #76). Make their fixtures cheaper.
+Refs: M1-13, `../engineering/views.md` §11.5. Done when: the package's tests take less time on the hosted runner, measured before and after and recorded, and every rule the suites pin is still pinned (each guard broken once still fails a named test).
+
 ---
 
 ## M2 — See
@@ -309,6 +318,13 @@ Refs: M2-09, `../engineering/destinations.md` §6.1. Review: lead, then a short 
 
 **M2-24 "A public suffix beneath" in three values.** `PublicSuffixList.knowsPublicSuffix(beneath:)` answers no for a list that could not be used, as if it had checked. Before it gains a second caller or becomes public, it answers yes, no or not known, as `RegistrableDomain.notKnown` does.
 Refs: M2-09, M3-20, `../engineering/destinations.md`. Done when: a refused list answers not known, and every caller handles all three.
+
+**M2-25 Names that can read as one of the timeline's sentences.** The timeline's sentences are made from observed names (`../decisions.md` #72), and a name must not be able to make a line read as if Sight had said something else: that another actor did something, that something was held, stopped or allowed, or that the reader did it (hard rule 4). (a) A name that holds sentence punctuation (a comma, a full stop, a colon, a semicolon, an exclamation or a question mark, after compatibility folding) followed by a space or at its end is shown in the package's own quotation marks wherever it stands outside the package's brackets: as the actor, as the agent in an actor phrase such as "a tool … ran", and as the tool beside "through" at 16×. `python3.12`, `node.js` and `Mail.app` are not quoted; "Dr. Cleaner" and "Acme, Inc." are quoted whole. (b) A name's own quotation marks cannot imitate the package's: wherever it stands in a sentence, a name is cut before its first quotation mark of any kind and marked as cut. An apostrophe between two letters is not a quotation mark. (c) A name with a bracket never stands beside the package's own brackets or beside "through": a tool whose name holds one is named beside "through" at no depth, and when an agent's name holds one, the actor phrase leaves out the tool in brackets. An actor that stands alone as the subject is shown whole. (d) "You" is the reader's word: an actor named "You" is marked; one that only begins with the word, such as "You Need A Budget", is not. (e) A scope's owner whose name is marked, or holds a bracket, a quotation mark or (a)'s punctuation, reads "its scope". **M2-11 does not start before this is merged.**
+Refs: M2-10, `../engineering/views.md` §12.2, hard rules 4 and 12. Review: full. Done when: each rule broken once fails a named test; the names the reviews found, an actor named "You", and a lead after other words as an actor, which (a) now quotes, are tests; a property over generated hostile names shows that outside the package's quotation marks and brackets a line holds no opener, verb phrase or answer of the package's other than its template's own, and states what it cannot see; a test lists real name shapes and how each reads (spared, quoted whole, cut); views.md §12.2 says what the code does, in place of its stated limits; the quotation marks and any new words are listed as proposed copy.
+State: in work.
+
+**M2-26 The doubt after a registry change ends by itself.** After a change of registry file, every chain built afresh says it may be incomplete for the rest of the attribution memory's life (`../decisions.md` #73), so a scope treats every session started after it as the stricter case (policy-engine §8.2) until Sight starts again. Start times rise down a walk, so a chain built afresh needs the doubt that comes from the change only when the top of its walk started no later than the last change, the way `began` already works. End it there, before the evaluator (M3-02) and the seam that reads sessions for the app rely on a chain's completeness.
+Refs: M2-06, `../engineering/actors-and-agents.md` §2 (Memory), `../engineering/policy-engine.md` §8.2. Done when: after a change, a chain whose walk's top started later reads as complete when nothing else makes it doubtful, one whose top started no later still says it may be incomplete, and the engine and its reference model agree over the seeded streams.
 
 ---
 
