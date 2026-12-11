@@ -89,6 +89,38 @@ struct FilterStateTests {
         #expect(state.reports.closedMatched == 1)
     }
 
+    @Test func `resetting the counts drops the flows waiting to be identified, so none lands in the next scenario`() {
+        var state = FilterState(tableBits: 8, batchCapacity: 8)
+        for index in 0 ..< 3 {
+            let key = FlowKey(high: UInt64(index), low: 1)
+            state.recordNewFlow(Samples.flow(key: key), began: uptimeNanoseconds())
+        }
+        #expect(state.batch.filled == 3)
+        state.resetCounters()
+        #expect(state.batch.filled == 0)
+        #expect(state.batch.capacity == 8)
+        // What the identifier takes next holds none of the flows from before, so no bucket counts one.
+        var identification = IdentificationState(batchCapacity: 8, cacheCapacity: 8)
+        swap(&state.batch, &identification.spare)
+        identification.identifySpare(reader: FakeReader())
+        #expect(identification.buckets.allSatisfy { $0.flows == 0 })
+        // The table still holds the three, so their closes still match.
+        #expect(state.tableStats.entries == 3)
+    }
+
+    @Test func `a byte count from the system that is negative counts as zero, and never traps`() {
+        let negative = ReportFacts(
+            event: .flowClosed, action: .allow, key: nil, inboundByteCount: -1, outboundByteCount: Int.min
+        )
+        #expect(negative.bytesIn == 0)
+        #expect(negative.bytesOut == 0)
+        let large = ReportFacts(
+            event: .flowClosed, action: .allow, key: nil, inboundByteCount: Int.max, outboundByteCount: 5
+        )
+        #expect(large.bytesIn == UInt64(Int.max))
+        #expect(large.bytesOut == 5)
+    }
+
     @Test func `the identifier puts each flow in the bucket of its app, and notes the process that made it`() {
         var state = FilterState(tableBits: 8, batchCapacity: 8)
         let start = ProcessStart(seconds: 10, microseconds: 20, parent: 1)
