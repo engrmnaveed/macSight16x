@@ -98,6 +98,14 @@ public final class MainWindowState {
         systemRoute = .overview
     }
 
+    /// Answers Escape for the window: goes back from a detail page and says it did; on a first page it changes
+    /// nothing and says so, so the key is left to whatever else would take it.
+    public func goBackOnEscape() -> Bool {
+        guard section == .system, systemRoute != .overview else { return false }
+        goBack()
+        return true
+    }
+
     // MARK: Title
 
     /// The title the toolbar shows: the section's name, or the detail page's ("CPU").

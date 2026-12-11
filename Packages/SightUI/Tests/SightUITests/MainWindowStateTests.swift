@@ -139,6 +139,32 @@ struct MainWindowStateTests {
         #expect(state.section == .system)
     }
 
+    /// Escape is the window's: it goes back from a detail page whatever holds the keyboard's focus (views.md §11.6).
+    @Test func `the Escape key goes back from the CPU detail, and says it did`() {
+        let state = MainWindowState()
+        state.showCPUDetail()
+        #expect(state.goBackOnEscape())
+        #expect(state.systemRoute == .overview)
+        #expect(state.title == "System")
+    }
+
+    @Test func `the Escape key on the overview changes nothing, and says so`() {
+        let state = MainWindowState()
+        #expect(!state.goBackOnEscape())
+        #expect(state.systemRoute == .overview)
+        #expect(state.section == .system)
+    }
+
+    /// A section with no detail page leaves the key alone, even while System's own route is the CPU detail.
+    @Test func `the Escape key in another section changes nothing, and says so`() {
+        let state = Self.everySection(.system)
+        state.showCPUDetail()
+        state.select(.agents)
+        #expect(!state.goBackOnEscape())
+        #expect(state.section == .agents)
+        #expect(state.systemRoute == .cpu)
+    }
+
     /// The CPU panel and Glance's "Open System" lead to the CPU detail from anywhere in the window.
     @Test func `showing the CPU detail selects System`() {
         let state = Self.everySection(.agents)

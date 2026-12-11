@@ -18,7 +18,6 @@ public struct CPUDetailView: View {
     private let onRefresh: (@MainActor () -> Void)?
 
     @State private var open: Set<ProcessList.RowID>
-    @FocusState private var hasFocus: Bool
 
     @Environment(\.sightDepth) private var depth
     @Environment(\.sightFormatter) private var formatter
@@ -30,8 +29,8 @@ public struct CPUDetailView: View {
     ///   - detail: What to show: the figures, the cores, the chart, the top users, the moment and the range.
     ///   - open: The apps of the table that start open, for previews; the person opens and closes them after.
     ///   - onBack: Returns to System's overview. The toolbar's back button, which answers Command-[, is the visible
-    ///     way back; this adds Escape, for a person at the keyboard, and the page takes the keyboard's focus when it
-    ///     opens so the key reaches it. Without it Escape does nothing here and the page takes no focus.
+    ///     way back; this adds Escape while the keyboard's focus is inside the page. The page takes no focus of its
+    ///     own: the window answers Escape itself whatever holds the focus (`MainWindowState.goBackOnEscape`).
     ///   - onRefresh: Called once a minute while the view is shown (`SystemOverviewView.refreshInterval`), so the feed
     ///     can publish the detail with a newer moment and its notes worked out again, even when nothing new was read.
     ///     The view reads no clock itself.
@@ -78,17 +77,9 @@ public struct CPUDetailView: View {
             guard let onRefresh else { return }
             await SystemRefresh.every(SystemOverviewView.refreshInterval, perform: onRefresh)
         }
-        // Escape goes back, only when there is somewhere to go: with no callback the key is left alone. Escape reaches
-        // only a page that holds the keyboard's focus, so something in the page takes it when the page opens, whatever
-        // opened it. That something is an empty background, not the page: the focus ring is turned off through the
-        // environment, so turning it off on the page would turn it off for every control inside the page too.
-        .background {
-            Color.clear
-                .focusable(onBack != nil, interactions: .edit)
-                .focusEffectDisabled()
-                .focused($hasFocus)
-        }
-        .onAppear { hasFocus = onBack != nil }
+        // Escape while the keyboard's focus is inside the page, only when there is somewhere to go: with no callback
+        // the key is left alone. The page takes no focus of its own: on screen that did not bring Escape to it, and
+        // the window answers the key itself whatever holds the focus (`MainWindowState.goBackOnEscape`).
         .onExitCommand(perform: onBack)
     }
 }
