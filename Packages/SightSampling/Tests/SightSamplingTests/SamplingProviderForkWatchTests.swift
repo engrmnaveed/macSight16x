@@ -11,6 +11,7 @@ import Testing
 /// A process tree the test changes between looks: what a look lists and what the fork watch reads.
 final class TreeProcesses: ProcessReader {
     private let facts: Mutex<[ProcessFacts]>
+    private let listFails = Mutex(false)
 
     init(_ facts: [ProcessFacts]) {
         self.facts = Mutex(facts)
@@ -20,8 +21,14 @@ final class TreeProcesses: ProcessReader {
         self.facts.withLock { $0 = facts }
     }
 
+    /// Makes the process list fail to be read, as a look's whole list can, or be read again.
+    func setListFails(_ fails: Bool) {
+        listFails.withLock { $0 = fails }
+    }
+
     func readProcessList() -> Result<ProcessList, ReadFailure> {
-        Fixture.list(facts.withLock { $0 })
+        guard !listFails.withLock({ $0 }) else { return .failure(.notSupported) }
+        return Fixture.list(facts.withLock { $0 })
     }
 
     func scanProcesses(comparedWith _: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {

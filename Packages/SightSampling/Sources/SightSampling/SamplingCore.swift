@@ -47,6 +47,12 @@ public struct SamplingCore: Sendable {
     /// Whether a round of the fork watch is under way: no look begins until it ends, nor a round during a look.
     public internal(set) var isWatchRoundUnderWay = false
 
+    /// Whether rounds wait for a look to complete: the latest look did not, its process list having failed. No round
+    /// runs until one does, and the notices stay with the watch meanwhile. The look that completes sends the gap over
+    /// the failure, from the last completed look or the latest round before the failure; a round in between would
+    /// start that gap at itself and leave the failure in no gap, since no gap starts before a round's events (§16.2).
+    public internal(set) var roundsWaitForLook = false
+
     /// Whether the provider has a fork watch that can watch: without one, looks ask it to watch nothing and no round
     /// is ever due.
     public let watchesForks: Bool
@@ -205,10 +211,11 @@ public extension SamplingCore {
         if outcome.isCompleted {
             deliver(outcome)
             requests = Self.signingRequests(found, focus: plan.start.attention.focus)
-        }
-        if outcome.isCompleted {
             lastEmittedElapsed = plan.start.elapsed
         }
+        // A look that did not complete leaves its gap to the next that does: no round until then. (A look whose moment
+        // is not after the stream's latest, which a clock that moves on does not give, leaves its causes the same way.)
+        roundsWaitForLook = !outcome.isCompleted
         if case let .success(scan) = read.processes, outcome.isCompleted {
             latestLook = LookReport(
                 wasWholeScan: plan.isWholeScan,

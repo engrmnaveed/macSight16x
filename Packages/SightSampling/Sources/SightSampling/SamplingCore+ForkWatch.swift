@@ -20,7 +20,8 @@ public struct WatchRoundCompletion: Sendable, Equatable {
 
 public extension SamplingCore {
     /// Takes in what the fork watch received. The notices wait in the core until a round can begin, which is never
-    /// while a look is under way: a look's reads hold the provider, and a round's events come after the look's.
+    /// while a look is under way, nor after a look that failed until one completes: a look's reads hold the provider,
+    /// and a round's events come after the look's.
     mutating func noteForkNotices(_ notices: ForkNotices) {
         guard !scheduler.isSwitchedOff else { return }
         forkWatch.note(notices)
@@ -37,13 +38,14 @@ public extension SamplingCore {
         .microseconds(1)
     }
 
-    /// When the next round of the fork watch may begin, from the start, or `nil` when there is nothing to do or the
-    /// provider is off: when the fork watch has something due within its budget, and never within `roundMargin` of the
-    /// time the latest look or round that sent its events began, so a round's moment always comes after the stream's
-    /// latest. With `noticesWaiting`, notices wait with the watch that the core has not taken: then no later than when
-    /// the budget holds a fork's round (`mayTakeNotices(at:)`).
+    /// When the next round of the fork watch may begin, from the start, or `nil` when there is nothing to do, the
+    /// provider is off, or rounds wait for a look to complete (`roundsWaitForLook`): when the fork watch has something
+    /// due within its budget, and never within `roundMargin` of the time the latest look or round that sent its events
+    /// began, so a round's moment always comes after the stream's latest. With `noticesWaiting`, notices wait with the
+    /// watch that the core has not taken: then no later than when the budget holds a fork's round
+    /// (`mayTakeNotices(at:)`).
     func nextWatchDue(noticesWaiting: Bool = false) -> Duration? {
-        guard !scheduler.isSwitchedOff else { return nil }
+        guard !scheduler.isSwitchedOff, !roundsWaitForLook else { return nil }
         var due = forkWatch.nextDue()
         if noticesWaiting {
             let takeable = forkWatch.budget.ready(for: noticeRound)
@@ -53,12 +55,11 @@ public extension SamplingCore {
         return lastEmittedElapsed.map { max(due, $0 + Self.roundMargin) } ?? due
     }
 
-    /// Whether the budget holds a round with a fork's reads at `elapsed`. Until it does, the provider leaves the
-    /// notices
-    /// with the watch, which then does not wake it again however many come: a fork storm costs the provider nothing
-    /// while the budget refills.
+    /// Whether the provider takes the notices that wait with the watch at `elapsed`: not while rounds wait for a look
+    /// to complete, and not until the budget holds a round with a fork's reads. Left with the watch, they do not wake
+    /// the provider again however many come, so a fork storm costs the provider nothing while the budget refills.
     func mayTakeNotices(at elapsed: Duration) -> Bool {
-        forkWatch.budget.available(at: elapsed) >= noticeRound
+        !roundsWaitForLook && forkWatch.budget.available(at: elapsed) >= noticeRound
     }
 
     /// What a round that takes a fork costs, in reads.
@@ -68,10 +69,10 @@ public extension SamplingCore {
 
     /// Begins a round of the fork watch at `elapsed`, the time just read from the clock, and plans its reads; `nil`,
     /// with nothing changed, when none may begin then: a look or a round is under way, the provider is off or has not
-    /// completed a look yet, it is within `roundMargin` of the latest look or round, or nothing is due within the
-    /// budget.
+    /// completed a look yet, the latest look did not complete and none has since (`roundsWaitForLook`), it is within
+    /// `roundMargin` of the latest look or round, or nothing is due within the budget.
     mutating func beginWatchRound(at elapsed: Duration) -> WatchRoundPlan? {
-        guard !scheduler.isLookUnderWay, !isWatchRoundUnderWay, !scheduler.isSwitchedOff,
+        guard !scheduler.isLookUnderWay, !isWatchRoundUnderWay, !scheduler.isSwitchedOff, !roundsWaitForLook,
               let lastEmittedElapsed, elapsed >= lastEmittedElapsed + Self.roundMargin
         else { return nil }
         let plan = forkWatch.plan(
