@@ -219,6 +219,8 @@ struct SessionReferenceModel {
             if expected.life.isEnded {
                 let now = table.latest ?? expected.firstSeen
                 expected.end = holderExits[root] ?? AgentSession.End(lastSeen: now, foundGone: now, isExact: false)
+                // No new agent process joins it from now on.
+                memory.markEnded(root)
             }
         }
         sessions[root] = expected

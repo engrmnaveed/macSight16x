@@ -147,14 +147,9 @@ private struct Run {
             if kept != expected {
                 return "a session differs: \(Self.difference(kept, expected))"
             }
-            if let first = firstSeen[root], first != session.firstSeen || dropped.contains(root) {
-                return "a session started twice"
+            if let problem = history(of: session) {
+                return problem
             }
-            firstSeen[root] = session.firstSeen
-            if let end = ends[root], end != session.end {
-                return "a session ended twice"
-            }
-            ends[root] = session.end
             note(session)
         }
         let missing = reference.sessions.filter { engine.sessions[$0.key] == nil }
@@ -178,6 +173,26 @@ private struct Run {
         }
         if engine.memory.entries != reference.memory.entries || engine.memory.evictions != reference.memory.evictions {
             return "the memories differ"
+        }
+        return nil
+    }
+
+    /// What a session's history must keep to: one start, at most one end, and, once ended, no new agent process.
+    mutating func history(of session: AgentSession) -> String? {
+        let root = session.root
+        if let first = firstSeen[root], first != session.firstSeen || dropped.contains(root) {
+            return "a session started twice"
+        }
+        firstSeen[root] = session.firstSeen
+        if let end = ends[root], end != session.end {
+            return "a session ended twice"
+        }
+        ends[root] = session.end
+        // An ended session takes no new agent process, unless the memory let go of what it knew of the session.
+        if session.life.isEnded, session.counts.agentMembersRunning > 0, engine.memory.evictions == 0,
+           !engine.memory.wasEmptied
+        {
+            return "an ended session has a running process of its agent"
         }
         return nil
     }

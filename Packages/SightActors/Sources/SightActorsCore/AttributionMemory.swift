@@ -96,6 +96,8 @@ public struct AttributionMemory: Sendable {
         var isKeptForRoot = false
         /// The next session the same root process was root of whose chain is kept for it.
         var nextOfRoot: SessionRoot?
+        /// Whether the owner marked the session ended.
+        var hasEnded = false
     }
 
     /// Makes an empty memory whose owner began resolving processes as they appear at `began`. A capacity below
@@ -146,6 +148,20 @@ public struct AttributionMemory: Sendable {
     /// Every session some remembered process is in, or a remembered root process was in, and its chain.
     public var chains: [SessionRoot: SessionChain] {
         chainOf.mapValues(\.chain)
+    }
+
+    /// Marks a session ended, as its owner's end rule says. From then on a process that would join it by running its
+    /// agent, or stay in it while it runs the agent in place of something else, starts a session of its own inside it
+    /// (actors-and-agents §2 step 3); its root stays in it. The mark lasts as long as the memory keeps the session's
+    /// chain, so a session it keeps no chain for is not marked.
+    public mutating func markEnded(_ session: SessionRoot) {
+        guard let index = chainOf.index(forKey: session) else { return }
+        chainOf.values[index].hasEnded = true
+    }
+
+    /// Whether its owner marked this session ended, while the memory keeps the session's chain.
+    public func hasEnded(_ session: SessionRoot) -> Bool {
+        chainOf[session]?.hasEnded ?? false
     }
 
     /// Forgets a process, freeing its place, and the chains kept for it as a root. This is not counted as an

@@ -15,7 +15,7 @@ import SightCore
 /// tidy: it leaves the root out of them, and it counts each process once, so that an entry for the root, or the same
 /// process twice, changes nothing. Where one process is listed twice with different answers it counts as running, and
 /// as running the agent if either entry says so: the rule claims an end less. A running process of the agent is never
-/// shown as merely still running after the end.
+/// shown as merely still running after the end, and a process that is running is never shown as exited.
 public enum SessionEndRule {
     /// The life of the session of `root`, from whether the root is running and from its other members.
     public static func life(
@@ -45,19 +45,21 @@ public enum SessionEndRule {
 
     /// What a member of the session of `session` is, given the session's `life`.
     ///
-    /// The root's standing follows the life alone, whatever its own entry says: it is in the session while it holds it
-    /// open, and has exited otherwise. After the end, no process that runs the agent is running, so an entry that says
-    /// one is running is out of date and reads as exited, never as an agent process that merely carries on.
+    /// The root is in the session while the life says it holds it open, whatever its own entry says. Otherwise an entry
+    /// that says a process has exited reads as exited, and one that says it is running never does: it is in the session
+    /// while the session goes on. After the end, a process of the agent, or the root, that is running reads as running
+    /// the agent after the end, never as merely still running; any other reads as still running after the end.
     public static func standing(
         of member: SessionMember,
         in session: SessionRoot,
         life: SessionLife
     ) -> MemberStanding {
-        if member.process == session.process {
-            return life == .running(heldOpenBy: .root) ? .inTheSession : .exited
+        let isRoot = member.process == session.process
+        if isRoot, life == .running(heldOpenBy: .root) {
+            return .inTheSession
         }
         guard member.isRunning else { return .exited }
         guard life.isEnded else { return .inTheSession }
-        return member.role == .runsTheAgent ? .exited : .stillRunningAfterTheEnd
+        return isRoot || member.role == .runsTheAgent ? .runsTheAgentAfterTheEnd : .stillRunningAfterTheEnd
     }
 }
