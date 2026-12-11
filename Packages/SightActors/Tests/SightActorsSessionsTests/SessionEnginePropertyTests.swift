@@ -62,7 +62,9 @@ struct SessionEnginePropertyTests {
         let cases = [
             "pid reused", "parent exits before its children", "names an exited parent",
             "child runs its parent's program",
-            "an agent runs another in its place", "changed folder", "registry changed", "33-deep chain",
+            "an agent runs another in its place", "changed folder", "registry changed",
+            "registry changed inside a moment",
+            "33-deep chain",
             "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
             "an answer in doubt", "a chain possibly incomplete",
         ]
@@ -88,6 +90,8 @@ struct SessionEnginePropertyTests {
                 differences.append("seed \(history.seed): two runs differ")
             } else if once.sessions != shuffled.sessions || once.tracked.keys != shuffled.tracked.keys {
                 differences.append("seed \(history.seed): its moments shuffled give other sessions")
+            } else if once.eventsAfterSettle + shuffled.eventsAfterSettle > 0 {
+                differences.append("seed \(history.seed): events came at a moment already settled")
             }
         }
         #expect(differences.isEmpty, "\(differences.prefix(5))")
@@ -183,6 +187,9 @@ private struct Run {
         let inTable = Set(engine.table.processes.map(\.key))
         if !Set(engine.memory.entries.keys).isSubset(of: inTable) || !Set(engine.tracked.keys).isSubset(of: inTable) {
             return "the memory or the engine holds a process the table let go of"
+        }
+        if engine.eventsAfterSettle > 0 {
+            return "\(engine.eventsAfterSettle) events came at a moment already settled"
         }
         if ampleMemory, engine.memory.evictions > 0 {
             return "the memory dropped a process with room for every process"

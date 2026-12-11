@@ -44,6 +44,8 @@ struct SessionReferenceModel {
         var replaced = false
         var exited = false
         var live = true
+        /// Only noted to be resolved again: an event that comes after it is news of its own.
+        var restated = false
         var time: Date
     }
 
@@ -83,7 +85,7 @@ struct SessionReferenceModel {
         if after.exit != nil, before == nil, reported[process.key] == nil {
             return
         }
-        var report = reported[process.key] ?? Report(time: time)
+        var report = reported[process.key].flatMap { $0.restated ? nil : $0 } ?? Report(time: time)
         switch event {
         case .appeared: report.started = report.started || before == nil
         case .changed: report.replaced = report.replaced || before?.executablePath != after.executablePath
@@ -99,11 +101,10 @@ struct SessionReferenceModel {
         if recognizer.identity != resolver.recognizer.identity {
             memory.removeAll()
             for record in table.processes where record.exit == nil && reported[record.key] == nil {
-                reported[record.key] = Report(live: false, time: table.latest ?? EngineWorld.base)
+                reported[record.key] = Report(live: false, restated: true, time: table.latest ?? EngineWorld.base)
             }
         }
         resolver = LineageResolver(recognizer: recognizer)
-        settle()
     }
 
     mutating func settle() {

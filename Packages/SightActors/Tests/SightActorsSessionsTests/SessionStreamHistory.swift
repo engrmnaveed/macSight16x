@@ -164,7 +164,12 @@ struct SessionStreamHistory {
         }
         registryChanges[world.events.count - 1] = EngineRegistry.matcher(sequence: sequence, other: random.chance(50))
         cases.insert("registry changed")
-        world.tick()
+        // Half of the time the moment goes on after the change, which settles nothing.
+        if random.chance(50) {
+            world.tick()
+        } else {
+            cases.insert("registry changed inside a moment")
+        }
     }
 
     /// 33 shells in a chain and an agent below them, all at one moment.
@@ -184,8 +189,8 @@ struct SessionStreamHistory {
         cases.insert("33-deep chain")
     }
 
-    /// The events with those of each moment shuffled, each process's own events kept in order. A moment is never
-    /// split across a registry change.
+    /// The events with those of each moment shuffled, each process's own events kept in order. An event stays on
+    /// its side of a registry change, which may come inside a moment.
     func permuted(seed: UInt64) -> [ProcessEvent] {
         var generator = SeededGenerator(state: seed)
         guard let opening = world.events.firstIndex(of: .resynchronized) else { return world.events }

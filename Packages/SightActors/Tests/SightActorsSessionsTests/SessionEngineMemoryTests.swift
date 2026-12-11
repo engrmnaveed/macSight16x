@@ -119,6 +119,7 @@ struct SessionEngineMemoryTests {
         #expect(engine.memory.wasEmptied == false)
 
         engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2, other: false))
+        engine.settle()
 
         #expect(engine.memory.wasEmptied)
         #expect(engine.answer(for: child)?.attribution.session == engineRoot(agent))
@@ -141,6 +142,7 @@ struct SessionEngineMemoryTests {
         engine.run(world, from: &applied)
         // A new file: the memory is emptied, and the process is recognized afresh, by its signature.
         engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2, agentPath: true))
+        engine.settle()
 
         let byPath = engineRoot(process, rule: .executablePath)
         let bySignature = engineRoot(process)

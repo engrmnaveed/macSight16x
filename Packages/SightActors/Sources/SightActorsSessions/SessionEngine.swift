@@ -12,7 +12,7 @@ import SightCore
 /// processes it concerns are resolved when its moment ends (an event at another moment, a gap, a marker, or
 /// `settle()`), oldest start first, so that every process is resolved after its ancestors, and one that replaced its
 /// program before its descendants. The rules it applies are the session rules of this package; what it adds is when
-/// to ask them and what to pass.
+/// to ask them and what to pass. Its owner calls `settle()` only when no event of the latest moment can still come.
 public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     /// The process table, as of the latest event.
     public internal(set) var table: ProcessTableState
@@ -25,6 +25,11 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
 
     /// How many ended sessions were dropped to stay within the limit. The store keeps the history.
     public internal(set) var endedSessionsDropped = 0
+
+    /// How many events were applied at or before the moment `settle()` last settled through. Each is an event that came
+    /// after the moment it belongs to was closed, which `settle()`'s contract rules out; the event is applied all the
+    /// same. An owner whose stream keeps the contract holds this at zero.
+    public internal(set) var eventsAfterSettle = 0
 
     var resolver: LineageResolver<Recognizer>
     let home: ProjectRule
@@ -52,6 +57,8 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var released: [ProcessKey] = []
     /// The moment of the latest event outside a run.
     var moment: Date?
+    /// The latest moment `settle()` settled through, the moment under way when it was called.
+    var settledThrough: Date?
     /// A run under way: the opening, until its marker, or a resync.
     var run: Run? = .opening
 
@@ -142,6 +149,9 @@ extension SessionEngine {
         var exited = false
         /// Reported live, outside a run: a start, a change or an exit seen as it came.
         var isLive = true
+        /// Only noted to be resolved again, with no event of the moment about it yet: an event that comes after it is
+        /// news of its own, as if the note had not been made.
+        var isRestated = false
         /// The moment of the latest event about it.
         var moment: Date
 
