@@ -7,37 +7,75 @@ import SightCore
 import SightVitals
 import Testing
 
-/// The live wiring (docs/engineering/views.md §10): the sampler, the per-process sampler and the history store run
-/// while the app does, history is published as the store opens and closes, and quitting waits for them for a bounded
-/// time. Nothing here reads this Mac: the sources and the per-process sampler are stood in for.
+/// Something one task waits for and another says has happened, as many times as it happens.
+final class Signal: Sendable {
+    private let stream: AsyncStream<Void>
+    private let continuation: AsyncStream<Void>.Continuation
+
+    init() {
+        (stream, continuation) = AsyncStream.makeStream()
+    }
+
+    /// Says it has happened once more.
+    func fire() {
+        continuation.yield()
+    }
+
+    /// Returns once it has happened, one time for each time it was said to.
+    func wait() async {
+        for await _ in stream {
+            return
+        }
+    }
+}
+
+/// Waits until the calling task is cancelled, without waking until then.
+func untilCancelled() async {
+    let (stream, continuation) = AsyncStream<Void>.makeStream()
+    await withTaskCancellationHandler {
+        for await _ in stream {}
+    } onCancel: {
+        continuation.finish()
+    }
+}
+
+/// The live wiring (docs/engineering/views.md §10.6): the sampler and the history store run while the app does, the
+/// per-process sampler only while the main window's System feed is open, history is published as the store opens and
+/// closes, and quitting waits for them for a bounded time. Nothing here reads this Mac: the sources and the
+/// per-process sampler are stood in for. Each test waits for what it needs to happen, never for a time, and a limit
+/// ends one that waits for something that never comes.
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct VitalsWiringLiveTests {
     // MARK: - Live
 
-    /// A stand-in for the live per-process sampler: a scripted provider, and a loop that counts its runs and waits to
-    /// be cancelled.
+    /// A stand-in for the live per-process sampler: a scripted provider, and a loop that counts its runs, says when
+    /// one begins and ends, and waits to be cancelled.
     static func standInProcesses(
         _ processes: ScriptedProcesses = ScriptedProcesses(),
-        runs: CallCount = CallCount()
+        runs: CallCount = CallCount(),
+        began: Signal = Signal(),
+        ended: Signal = Signal()
     ) -> LiveProcesses {
         LiveProcesses(provider: processes, run: {
             runs.add()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
+            began.fire()
+            await untilCancelled()
+            ended.fire()
         })
     }
 
     /// A live wiring over stand-in sources and a stand-in per-process sampler, whose store session reports the
-    /// provider it was given and whether it ran off the main thread, publishes `opened` if given, then waits to be
-    /// cancelled.
+    /// provider it was given and whether it ran off the main thread, publishes `opened` if given, says it has begun,
+    /// then waits to be cancelled.
     static func liveWiring(
         factory: CallCount,
         store: CallCount,
         offMain: Written<Bool>? = nil,
         given: Written<any VitalsProvider>? = nil,
         processes: LiveProcesses? = VitalsWiringLiveTests.standInProcesses(),
-        opened: (any VitalsHistoryProvider)? = nil
+        opened: (any VitalsHistoryProvider)? = nil,
+        began: Signal = Signal()
     ) -> VitalsWiring {
         VitalsWiring(
             demo: nil,
@@ -53,12 +91,22 @@ struct VitalsWiringLiveTests {
                 if let opened {
                     history.open(opened)
                 }
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(10))
-                }
+                began.fire()
+                await untilCancelled()
                 history.close()
             }
         )
+    }
+
+    /// Returns once a provider has answered for a source: at once if it has, otherwise at the update that says so.
+    static func answered(_ provider: any VitalsProvider, _ source: MetricSourceID) async {
+        let updates = await provider.updates()
+        guard await provider.capabilities(of: source) == nil else { return }
+        for await update in updates {
+            if case let .capabilitiesChanged(id, _) = update, id == source {
+                return
+            }
+        }
     }
 
     @Test func `live, the sources are made once and the store is opened once it starts, off the main thread`() async {
@@ -66,16 +114,15 @@ struct VitalsWiringLiveTests {
         let store = CallCount()
         let offMain = Written<Bool>()
         let given = Written<any VitalsProvider>()
-        let wiring = Self.liveWiring(factory: factory, store: store, offMain: offMain, given: given)
+        let began = Signal()
+        let wiring = Self.liveWiring(factory: factory, store: store, offMain: offMain, given: given, began: began)
         #expect(factory.value == 1)
         #expect(store.value == 0)
         #expect(!wiring.isDemo)
         #expect(wiring.provider is VitalsSampler<ContinuousClock>)
         wiring.start()
         wiring.start()
-        while store.value == 0 {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await began.wait()
         #expect(offMain.value == true)
         let sampler = wiring.provider as? VitalsSampler<ContinuousClock>
         let fed = given.value as? VitalsSampler<ContinuousClock>
@@ -88,18 +135,12 @@ struct VitalsWiringLiveTests {
     @Test func `live, the sampler runs once started and stops with the wiring`() async {
         let wiring = Self.liveWiring(factory: CallCount(), store: CallCount())
         wiring.start()
-        var answered = false
-        for _ in 0 ..< 3000 where !answered {
-            answered = await wiring.provider.capabilities(of: MeterSources.cpu) != nil
-            if !answered {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-        }
-        #expect(answered)
+        await Self.answered(wiring.provider, MeterSources.cpu)
         #expect(await wiring.stop(within: .seconds(30)))
     }
 
-    @Test func `live, the per-process sampler runs once started and stops with the wiring`() async {
+    /// With the main window closed nothing reads processes: starting the wiring does not run the per-process sampler.
+    @Test func `live, the per-process sampler does not run while the window is closed`() async {
         let runs = CallCount()
         let processes = ScriptedProcesses()
         let wiring = Self.liveWiring(
@@ -108,14 +149,38 @@ struct VitalsWiringLiveTests {
             processes: Self.standInProcesses(processes, runs: runs)
         )
         #expect(wiring.processes as? ScriptedProcesses === processes)
-        #expect(runs.value == 0)
         wiring.start()
-        wiring.start()
-        while runs.value == 0 {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await Self.answered(wiring.provider, MeterSources.cpu)
+        // Stopping waits for every task the wiring started to end, so a run started would have been counted.
         #expect(await wiring.stop(within: .seconds(30)))
+        #expect(runs.value == 0)
+    }
+
+    /// The per-process sampler runs from the window's feed being made until it closes, and again with the next
+    /// window's; quitting while it runs stops it too.
+    @Test func `live, the per-process sampler runs while the window's feed is open`() async {
+        let runs = CallCount()
+        let began = Signal()
+        let ended = Signal()
+        let wiring = Self.liveWiring(
+            factory: CallCount(),
+            store: CallCount(),
+            processes: Self.standInProcesses(runs: runs, began: began, ended: ended)
+        )
+        let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
+        wiring.start()
+        let feed = wiring.makeSystemFeed(board: board, range: .hour)
+        await began.wait()
         #expect(runs.value == 1)
+        feed.close()
+        await ended.wait()
+        let next = wiring.makeSystemFeed(board: board, range: .day)
+        _ = wiring.makeSystemFeed(board: board, range: .day)
+        await began.wait()
+        #expect(await wiring.stop(within: .seconds(30)))
+        await ended.wait()
+        #expect(runs.value == 2)
+        next.close()
     }
 
     @Test func `live, the list of sources is the sources made, before any has answered`() async {
@@ -127,21 +192,19 @@ struct VitalsWiringLiveTests {
     /// History is opening until the store session puts the store in it, and closed once the session has ended.
     @Test func `live, history opens with the store and closes with it`() async {
         let store = FixtureHistory()
-        let wiring = Self.liveWiring(factory: CallCount(), store: CallCount(), opened: store)
+        let began = Signal()
+        let wiring = Self.liveWiring(factory: CallCount(), store: CallCount(), opened: store, began: began)
         guard case .opening = wiring.history.current.state else {
             Issue.record("History is opening before the store session runs")
             return
         }
         wiring.start()
-        var opened = false
-        for _ in 0 ..< 3000 where !opened {
-            if case .open = wiring.history.current.state {
-                opened = true
-            } else {
-                try? await Task.sleep(for: .milliseconds(5))
-            }
+        await began.wait()
+        guard case let .open(opened) = wiring.history.current.state else {
+            Issue.record("History is open once the store session has opened the store")
+            return
         }
-        #expect(opened)
+        #expect(opened as? FixtureHistory === store)
         #expect(await wiring.stop(within: .seconds(30)))
         guard case .closed = wiring.history.current.state else {
             Issue.record("History is closed once the store session has ended")
@@ -149,34 +212,24 @@ struct VitalsWiringLiveTests {
         }
     }
 
-    /// A store session that returns without opening the store, as one that could not open it does: history is closed,
-    /// so a chart says it could not be opened rather than waiting.
+    /// A store session that returns without opening the store, as one that could not open it does: the sampler runs,
+    /// and history is closed, so a chart says it could not be opened rather than waiting.
     @Test func `live, a store that does not open closes history and leaves the sampler running`() async {
+        let ended = Signal()
         let wiring = VitalsWiring(
             demo: nil,
             makeLiveSources: { [StandInSource(id: MeterSources.cpu)] },
             makeLiveProcesses: { nil },
-            storeSession: { _, _ in }
+            storeSession: { _, _ in ended.fire() }
         )
         wiring.start()
-        var answered = false
-        for _ in 0 ..< 3000 where !answered {
-            answered = await wiring.provider.capabilities(of: MeterSources.cpu) != nil
-            if !answered {
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-        }
-        #expect(answered)
-        var closed = false
-        for _ in 0 ..< 3000 where !closed {
-            if case .closed = wiring.history.current.state {
-                closed = true
-            } else {
-                try? await Task.sleep(for: .milliseconds(5))
-            }
-        }
-        #expect(closed)
+        await ended.wait()
+        await Self.answered(wiring.provider, MeterSources.cpu)
         #expect(await wiring.stop(within: .seconds(30)))
+        guard case .closed = wiring.history.current.state else {
+            Issue.record("History is closed once a store session that did not open it has returned")
+            return
+        }
     }
 
     @Test func `live, now is the Mac's clock`() {
@@ -189,7 +242,7 @@ struct VitalsWiringLiveTests {
     /// Quitting cannot be held up by a store that does not return. The store here returns only when the test lets it,
     /// after `stop` has answered, so the answer proves that `stop` gave up; no reading of the clock is compared with
     /// a bound, which a busy machine would break.
-    @Test(.timeLimit(.minutes(1))) func `stopping gives up waiting after its limit`() async {
+    @Test func `stopping gives up waiting after its limit`() async {
         let (held, release) = AsyncStream<Void>.makeStream()
         let wiring = VitalsWiring(
             demo: nil,
@@ -206,22 +259,28 @@ struct VitalsWiringLiveTests {
         release.finish()
     }
 
-    /// Nor by a per-process pass that does not return.
-    @Test(.timeLimit(.minutes(1))) func `stopping gives up on a per-process sampler that does not end`() async {
+    /// Nor by a per-process pass that does not return, with the main window open.
+    @Test func `stopping gives up on a per-process sampler that does not end`() async {
         let (held, release) = AsyncStream<Void>.makeStream()
+        let began = Signal()
         let wiring = VitalsWiring(
             demo: nil,
             makeLiveSources: { [] },
             makeLiveProcesses: {
                 LiveProcesses(provider: ScriptedProcesses(), run: {
+                    began.fire()
                     await Task.detached { for await _ in held {} }.value
                 })
             },
             storeSession: { _, _ in }
         )
+        let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         wiring.start()
+        let feed = wiring.makeSystemFeed(board: board, range: .hour)
+        await began.wait()
         #expect(await wiring.stop(within: .milliseconds(200)) == false)
         release.finish()
+        feed.close()
     }
 
     // MARK: - History handle

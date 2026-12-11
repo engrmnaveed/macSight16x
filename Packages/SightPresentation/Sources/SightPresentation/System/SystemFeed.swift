@@ -55,6 +55,7 @@ public final class SystemFeed {
     @ObservationIgnored private let history: VitalsHistoryHandle
     @ObservationIgnored private let processes: (any ProcessUsageProvider)?
     @ObservationIgnored private let board: AttentionBoard
+    @ObservationIgnored private let onClose: @MainActor () -> Void
 
     @ObservationIgnored private var range: SystemRange
     @ObservationIgnored private(set) var page: SystemRoute?
@@ -90,6 +91,7 @@ public final class SystemFeed {
     ///   - processes: Where per-process figures are read, or `nil` when there are none: the lists are left out.
     ///   - board: Where the page claims what it shows while it can be seen.
     ///   - range: The range the charts start at.
+    ///   - onClose: What to do once it closes, such as stopping what reads for it alone.
     public init(
         provider: any VitalsProvider,
         now: @escaping @Sendable () -> Date,
@@ -97,7 +99,8 @@ public final class SystemFeed {
         history: VitalsHistoryHandle,
         processes: (any ProcessUsageProvider)?,
         board: AttentionBoard,
-        range: SystemRange = .hour
+        range: SystemRange = .hour,
+        onClose: @escaping @MainActor () -> Void = {}
     ) {
         self.provider = provider
         self.now = now
@@ -106,6 +109,7 @@ public final class SystemFeed {
         self.processes = processes
         self.board = board
         self.range = range
+        self.onClose = onClose
     }
 
     // MARK: - What the window tells it
@@ -146,6 +150,7 @@ public final class SystemFeed {
         charts = SystemCharts()
         snapshot = nil
         lists = nil
+        onClose()
     }
 
     /// Returns once the feed is idle: its first overview after coming into sight is built, and no work is waiting.

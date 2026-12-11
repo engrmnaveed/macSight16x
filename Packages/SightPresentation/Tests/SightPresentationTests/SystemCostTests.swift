@@ -9,18 +9,19 @@ import Testing
 
 /// Measures the System section's feed against NFR-1, as the app runs it: the live wiring's sampler with its seven
 /// sources, the meter's feed with a counting display, and System's feed shown, which watches its six sources and the
-/// process list. One run with the window closed (the meter alone), then System shown at 1 h, then at 30 d with a store
-/// fixture read once a minute. It reads this Mac's vitals and records only costs, counts and times. It runs only when
-/// asked for, in a release build:
+/// process list. One run with the window closed (the meter alone, and no per-process sampler), then System shown at
+/// 1 h, then at 30 d with a store fixture read once a minute, each with the per-process sampler the window runs. It
+/// reads this Mac's vitals and records only costs, counts and times. It runs only when asked for, in a release build:
 ///
 ///     SIGHT_MEASURE=system swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightPresentation --filter SystemCostTests
 ///
 /// `SIGHT_MEASURE_SECONDS` sets the length of each run (600 by default). The per-process sampler is stood in for by a
-/// provider that publishes the same 700 processes in 150 apps on the sampler's rule, every 2 seconds while watched and
-/// every 30 otherwise, so the lists are built at the real rate without reading this Mac's processes; the pass itself
-/// costs what docs/engineering/vitals/processes.md §5 measured, to be added. Drawing is not measured: this package has
-/// no interface framework. The figures in docs/engineering/views.md §10 come from this test.
+/// provider that publishes the same 700 processes in 150 apps, dated when published, on the sampler's rule, every 2
+/// seconds while watched and every 30 otherwise, so the lists are built at the real rate without reading this Mac's
+/// processes; the pass itself costs what docs/engineering/vitals/processes.md §5 measured, to be added. Drawing is not
+/// measured: this package has no interface framework. The figures in docs/engineering/views.md §10 come from this
+/// test.
 @Suite(.serialized, .enabled(if: SystemCostRun.isRequested))
 @MainActor
 struct SystemCostTests {
@@ -147,37 +148,29 @@ enum SystemCostRun {
         )
     }
 
-    /// Runs the live wiring, the meter and, unless `range` is `nil`, System's feed shown at that range, for `seconds`
-    /// after ten seconds to settle, and measures this process.
+    /// Runs the live wiring, the meter and, unless `range` is `nil`, the main window with System's feed shown at that
+    /// range, for `seconds` after ten seconds to settle, and measures this process.
     @MainActor
     static func measure(seconds: Int, range: SystemRange?) async throws -> Result {
         let wiring = liveWiring()
         let presenter = MeterPresenter(display: CountingDisplay(), isDemo: false, increasedContrast: false)
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
-        let feed = SystemFeed(
-            provider: wiring.provider,
-            now: wiring.now,
-            sources: { await wiring.sources() },
-            history: wiring.history,
-            processes: wiring.processes,
-            board: board,
-            range: range ?? .hour
-        )
         wiring.start()
         meter.start()
-        if range != nil {
-            feed.setPage(.overview)
-        }
+        // The window open: its feed runs the per-process sampler until it closes.
+        let feed = range.map { wiring.makeSystemFeed(board: board, range: $0) }
+        feed?.setPage(.overview)
         // The view asks once a minute while shown; this stands in for it.
         let refresh = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
-                feed.refresh()
+                feed?.refresh()
             }
         }
         try await Task.sleep(for: .seconds(10))
-        let counts = (feed.overviewsBuilt, feed.overviewsPublished, feed.chartsWorkedOut, feed.storeReads)
+        let counts = feed.map { ($0.overviewsBuilt, $0.overviewsPublished, $0.chartsWorkedOut, $0.storeReads) }
+            ?? (0, 0, 0, 0)
         let before = try MeterCostRun.Usage.now()
         let start = ContinuousClock.now
         try await Task.sleep(for: .seconds(seconds))
@@ -186,13 +179,13 @@ enum SystemCostRun {
             cpuSeconds: after.cpuSeconds - before.cpuSeconds,
             wallSeconds: start.duration(to: .now) / .seconds(1),
             interruptWakeups: after.interruptWakeups - before.interruptWakeups,
-            built: feed.overviewsBuilt - counts.0,
-            published: feed.overviewsPublished - counts.1,
-            charts: feed.chartsWorkedOut - counts.2,
-            storeReads: feed.storeReads - counts.3
+            built: (feed?.overviewsBuilt ?? 0) - counts.0,
+            published: (feed?.overviewsPublished ?? 0) - counts.1,
+            charts: (feed?.chartsWorkedOut ?? 0) - counts.2,
+            storeReads: (feed?.storeReads ?? 0) - counts.3
         )
         refresh.cancel()
-        feed.close()
+        feed?.close()
         meter.stop()
         await wiring.stop(within: .seconds(5))
         return result
@@ -222,9 +215,18 @@ actor SyntheticProcesses: ProcessUsageProvider {
 
     func run() async {
         while !Task.isCancelled {
-            newest = Self.snapshot
+            let pass = Self.snapshot
+            let snapshot = ProcessSnapshot(
+                time: .now,
+                scope: pass.scope,
+                coverage: pass.coverage,
+                processes: pass.processes,
+                groups: pass.groups,
+                unattributedCPU: pass.unattributedCPU
+            )
+            newest = snapshot
             for stream in streams {
-                stream.yield(Self.snapshot)
+                stream.yield(snapshot)
             }
             let interval: Duration = isWatched ? .seconds(2) : .seconds(30)
             try? await Task.sleep(for: interval)
