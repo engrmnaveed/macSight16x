@@ -104,4 +104,30 @@ extension ProcessTableStateTests {
         #expect(table.process(Self.shell) != nil)
         #expect(table.apply(Self.gap(30, 31)) == [Self.shell])
     }
+
+    @Test func `an exit added to what the owner holds while it waits, unnamed, for the next moment is kept`() {
+        var table = ProcessTableState()
+        let shell = Self.running(Self.shell, last: 0)
+        let tool = Self.running(Self.tool, parent: Self.shell, last: 0)
+        table.apply(.appeared(shell))
+        table.apply(.appeared(tool))
+        table.apply(.exited(Self.gone(shell, at: 5)))
+        // At 70 s the shell's minute is up, but the running tool names it: it is held past its time.
+        var named = tool
+        named.lastSeen = Self.at(70)
+        #expect(table.apply(.changed(named)).isEmpty)
+        #expect(table.process(Self.shell) != nil)
+        // In the same moment the tool's record stops naming it: it waits, unnamed, for the next moment.
+        var unnamed = named
+        unnamed.parent = .unknown(.notReported)
+        #expect(table.apply(.changed(unnamed)).isEmpty)
+        // The owner adds the shell to what it holds, then the next moment begins.
+        #expect(table.holdToo([Self.shell]).isEmpty)
+        var later = unnamed
+        later.lastSeen = Self.at(75)
+        #expect(table.apply(.changed(later)).isEmpty)
+        #expect(table.process(Self.shell) != nil, "an exit the owner holds is kept")
+        // Saying it all again without the shell lets it go.
+        #expect(table.hold([]) == [Self.shell])
+    }
 }
