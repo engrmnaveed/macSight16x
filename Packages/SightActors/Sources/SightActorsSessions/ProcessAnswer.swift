@@ -14,7 +14,7 @@ public struct ProcessAnswer: Sendable, Hashable {
     public let mayHaveLostSession: Bool
 
     /// Makes an answer.
-    public init(attribution: Attribution, mayHaveLostSession: Bool) {
+    init(attribution: Attribution, mayHaveLostSession: Bool) {
         self.attribution = attribution
         self.mayHaveLostSession = mayHaveLostSession
     }
