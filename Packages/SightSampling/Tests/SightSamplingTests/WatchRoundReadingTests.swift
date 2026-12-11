@@ -138,6 +138,18 @@ struct WatchRoundReadingTests {
         #expect(watch.started.isEmpty)
     }
 
+    @Test func `a read that gives another pid's process than the one listed is passed over`() {
+        let elsewhere = Fixture.facts(Fixture.key(13, started: 4), parent: Self.shell)
+        let read = WatchRoundReading.read(
+            Self.plan(),
+            processes: RacingReads(listed: [11], read: [11: elsewhere]),
+            sockets: LimitedSockets([:]),
+            watch: ScriptedForkWatch(alive: [elsewhere.key])
+        )
+        #expect(read.children.isEmpty)
+        #expect(read.readOnce == [11])
+    }
+
     @Test func `a child that reads pid 1 as its parent just after the listing named its parent keeps the one named`() {
         let orphaned = Fixture.facts(Self.child, parent: Fixture.launchd)
         let read = WatchRoundReading.read(
