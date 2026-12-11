@@ -176,6 +176,19 @@ public extension ProcessTableState {
         letGoUnnamedHeld(into: &released)
         return released + pruneAtLimit()
     }
+
+    /// Keeps the exited records of these processes too, as `hold(_:)` does, without letting go of what the owner said
+    /// it needs before, and returns the keys it let go of for other reasons. For an owner that only adds to what it
+    /// holds between two calls of `hold(_:)`, which says it all again: its cost is the number of keys given, not the
+    /// number held. A key the table no longer holds is not brought back. A key given that was left with nothing naming
+    /// it, to be let go when the next moment begins, is kept. It names nothing less, so it lets go only at the limit.
+    @discardableResult
+    mutating func holdToo(_ keys: some Sequence<ProcessKey>) -> [ProcessKey] {
+        for key in keys where heldByOwner.insert(key).inserted {
+            name(key)
+        }
+        return pruneAtLimit()
+    }
 }
 
 private extension ProcessTableState {

@@ -65,7 +65,8 @@ public extension SamplingCore {
         signatures: [ProcessKey: SignatureReading]
     ) -> WatchRoundCompletion {
         isWatchRoundUnderWay = false
-        let ends = processBuffers.values.reduce(into: Set<ProcessKey>()) { $0.formUnion($1.endsHeld) }
+        // A round holds in the table what the last look or round held, which covers every exit a subscriber has still
+        // to be given, so it never reads the subscribers' buffers for them (§16.9).
         let outcome = state.watchRound(
             at: time.moment(afterElapsed: plan.elapsed),
             found: RoundFindings(
@@ -75,18 +76,12 @@ public extension SamplingCore {
                 sockets: read.sockets,
                 signing: signatures
             ),
-            keeping: ends,
             keepingExits: !processBuffers.isEmpty
         )
         var taken = read
         if outcome.isCompleted {
             lastEmittedElapsed = plan.elapsed
-            for key in connectionBuffers.keys {
-                connectionBuffers[key]?.append(outcome.connectionEvents)
-            }
-            for key in processBuffers.keys {
-                processBuffers[key]?.append(outcome.processEvents)
-            }
+            deliver(outcome)
         } else {
             // Nothing of it was sent: its children are not polled as if they had been reported.
             taken.children = []

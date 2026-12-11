@@ -58,9 +58,10 @@ public struct SamplingState: Sendable, Equatable {
     /// How many of them the latest look read alive.
     var readAfterExitCount = 0
     var pendingConnectionCauses: SpanCauses = []
-    /// The exited processes the last look or round asked the table to hold: a round, which cannot tell what a whole
-    /// list tells, holds them still, with what it adds.
-    var heldInTable: [ProcessKey] = []
+    /// The parents of processes rounds put to wait since the last look or round that changed the table: held by the
+    /// next one. A round, which cannot tell what a whole list tells, keeps what the last look had the table hold and
+    /// only adds to it.
+    var unheldWaitingParents: Set<ProcessKey> = []
     /// For each of the person's processes a round read whole since the last look, the connected sockets it held then:
     /// a round that reads the same again has nothing to compare for it.
     var roundSockets: [ProcessKey: Set<SocketIdentity>] = [:]
@@ -177,7 +178,7 @@ public struct SamplingState: Sendable, Equatable {
             released += table.apply(event)
         }
         released += table.hold(held)
-        heldInTable = held
+        unheldWaitingParents = []
         roundSockets = [:]
         let connections = compareConnections(census, sockets: found.sockets, at: moment)
         return LookOutcome(

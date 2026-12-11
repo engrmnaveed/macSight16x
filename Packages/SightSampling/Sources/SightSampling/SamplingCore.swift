@@ -197,12 +197,7 @@ public extension SamplingCore {
         )
         var requests: [SigningRequest] = []
         if outcome.isCompleted {
-            for key in connectionBuffers.keys {
-                connectionBuffers[key]?.append(outcome.connectionEvents)
-            }
-            for key in processBuffers.keys {
-                processBuffers[key]?.append(outcome.processEvents)
-            }
+            deliver(outcome)
             requests = Self.signingRequests(found, focus: plan.start.attention.focus)
         }
         if outcome.isCompleted {
@@ -244,6 +239,26 @@ public extension SamplingCore {
             exited: focus.isEmpty ? [] : state.table.exitedKeys.compactMap(state.table.process),
             personUserID: state.configuration.personUserID
         )
+    }
+
+    /// Gives every subscriber a look's or a round's events. Each buffer is taken out while it is changed, so its
+    /// storage is not copied: changing it in place while the dictionary's keys were being walked copied every event a
+    /// subscriber had not taken, at every look and round.
+    internal mutating func deliver(_ outcome: LookOutcome) {
+        if !outcome.connectionEvents.isEmpty {
+            for key in Array(connectionBuffers.keys) {
+                guard var buffer = connectionBuffers.removeValue(forKey: key) else { continue }
+                buffer.append(outcome.connectionEvents)
+                connectionBuffers[key] = buffer
+            }
+        }
+        if !outcome.processEvents.isEmpty {
+            for key in Array(processBuffers.keys) {
+                guard var buffer = processBuffers.removeValue(forKey: key) else { continue }
+                buffer.append(outcome.processEvents)
+                processBuffers[key] = buffer
+            }
+        }
     }
 
     /// The signatures a look wants: every process it identified whose path it read, ranked by `SigningOrder` with the

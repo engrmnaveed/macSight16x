@@ -129,6 +129,51 @@ struct ProcessTableStateTests {
         #expect(table.isEmpty)
     }
 
+    @Test func `an owner can add to what it holds without saying it all again, and lets it go by saying it all`() {
+        var table = ProcessTableState()
+        let shell = Self.running(Self.shell, last: 0)
+        let tool = Self.running(Self.tool, last: 0)
+        for process in [shell, tool] {
+            table.apply(.appeared(process))
+            table.apply(.exited(Self.gone(process, at: 5)))
+        }
+        #expect(table.hold([Self.shell]).isEmpty)
+        // Adding the tool keeps the shell held too.
+        #expect(table.holdToo([Self.tool, Self.tool]).isEmpty)
+        #expect(table.apply(Self.gap(5, 600)).isEmpty)
+        #expect(table.process(Self.shell) != nil && table.process(Self.tool) != nil)
+        // Saying it all again replaces what was added: only the shell stays.
+        #expect(table.hold([Self.shell]) == [Self.tool])
+        #expect(table.hold([]) == [Self.shell])
+        #expect(table.isEmpty)
+    }
+
+    @Test func `an exit added to what the owner holds while it waits, unnamed, for the next moment is kept`() {
+        var table = ProcessTableState()
+        let shell = Self.running(Self.shell, last: 0)
+        let tool = Self.running(Self.tool, parent: Self.shell, last: 0)
+        table.apply(.appeared(shell))
+        table.apply(.appeared(tool))
+        table.apply(.exited(Self.gone(shell, at: 5)))
+        // At 70 s the shell's minute is up, but the running tool names it: it is held past its time.
+        var named = tool
+        named.lastSeen = Self.at(70)
+        #expect(table.apply(.changed(named)).isEmpty)
+        #expect(table.process(Self.shell) != nil)
+        // In the same moment the tool's record stops naming it: it waits, unnamed, for the next moment.
+        var unnamed = named
+        unnamed.parent = .unknown(.notReported)
+        #expect(table.apply(.changed(unnamed)).isEmpty)
+        // The owner adds the shell to what it holds, then the next moment begins.
+        #expect(table.holdToo([Self.shell]).isEmpty)
+        var later = unnamed
+        later.lastSeen = Self.at(75)
+        #expect(table.apply(.changed(later)).isEmpty)
+        #expect(table.process(Self.shell) != nil, "an exit the owner holds is kept")
+        // Saying it all again without the shell lets it go.
+        #expect(table.hold([]) == [Self.shell])
+    }
+
     @Test func `past the limit, the exit that came first is let go and counted, even one still named`() {
         var table = ProcessTableState(exitedLimit: 2)
         let shell = Self.running(Self.shell, last: 0)

@@ -31,6 +31,9 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
     /// The events not yet delivered, from `head` on.
     private var pending: [Event] = []
     private var head = 0
+    /// For each record an event not yet delivered closes, how many such events there are: kept as events come and go,
+    /// so the ends held are known without reading the events that wait.
+    private var pendingEnds: [Event.RecordID: Int] = [:]
 
     /// The records the subscriber holds open, from the events it was given, outside a run under way.
     private var held: Set<Event.RecordID> = []
@@ -89,15 +92,10 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
 
     /// The records whose end the buffer holds for its subscriber and has not delivered: in the events waiting, or
     /// kept while it is behind. A resync puts their ends in order with what is open, so whoever keeps their records
-    /// keeps them, and the chain of parents above them, until they are delivered (`SamplingCore`).
+    /// keeps them, and the chain of parents above them, until they are delivered (`SamplingCore`). Kept as events
+    /// come and go: its cost is the number of ends held, never the number of events waiting.
     public var endsHeld: Set<Event.RecordID> {
-        var ends = Set(finals.keys)
-        for event in pending[head...] {
-            if let closed = event.closedRecord {
-                ends.insert(closed)
-            }
-        }
-        return ends
+        Set(finals.keys).union(pendingEnds.keys)
     }
 
     /// Takes in one look's events, or falls behind if they do not fit.
@@ -113,6 +111,7 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
         }
         compact()
         pending += events
+        noteEnds(of: events[...])
     }
 
     /// The next event for the subscriber, or `nil` when there is none yet.
@@ -129,10 +128,16 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
             pending = resync(from: from, moment: moment, open: openNow(), order: order)
             head = 0
             behindFrom = nil
+            pendingEnds = [:]
+            noteEnds(of: pending[...])
         }
         guard head < pending.count else { return nil }
         let event = pending[head]
         head += 1
+        if let closed = event.closedRecord {
+            let left = (pendingEnds[closed] ?? 1) - 1
+            pendingEnds[closed] = left > 0 ? left : nil
+        }
         // Everything delivered: nothing is kept, so a subscriber that keeps up holds no storage between looks.
         if head == pending.count {
             pending.removeAll(keepingCapacity: true)
@@ -150,8 +155,18 @@ private extension SubscriberBuffer {
         harvest(events[...])
         pending = []
         head = 0
+        pendingEnds = [:]
         behindFrom = latest ?? start
         timesFellBehind += 1
+    }
+
+    /// Counts the records these events, now waiting, close.
+    mutating func noteEnds(of events: ArraySlice<Event>) {
+        for event in events {
+            if let closed = event.closedRecord {
+                pendingEnds[closed, default: 0] += 1
+            }
+        }
     }
 
     /// Keeps the final record of each event that closes a record the subscriber holds open.

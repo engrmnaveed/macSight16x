@@ -53,7 +53,9 @@ public extension SamplingState {
     /// - a new child is reported if the stream has room, as a look admits, and otherwise waits; a child on a pid the
     ///   stream still gives to a process that exited unseen ends that process first;
     /// - its exits go through the table as a look's do: those subscribers will hold are kept, with their chain of
-    ///   parents, so a resync stays in ancestor order;
+    ///   parents, so a resync stays in ancestor order; it holds in the table what the last look or round held, and adds
+    ///   to it, so the exits subscribers have still to be given stay held without being looked for; a round with no
+    ///   process event leaves the table alone;
     /// - connections are compared for the processes whose sockets it read, as a look compares them; the rest stay as
     ///   they are;
     /// - it sends no gap, sets no cause for the next look's, and leaves the latest look's counts as they were: what a
@@ -61,10 +63,9 @@ public extension SamplingState {
     mutating func watchRound(
         at moment: Date,
         found: RoundFindings,
-        keeping kept: Set<ProcessKey> = [],
         keepingExits: Bool = false
     ) -> LookOutcome {
-        guard let processes = roundProcesses(at: moment, found: found, keeping: kept, keepingExits: keepingExits) else {
+        guard let processes = roundProcesses(at: moment, found: found, keepingExits: keepingExits) else {
             return .notCompleted
         }
         let connectionEvents = compareRoundConnections(
@@ -98,7 +99,6 @@ extension SamplingState {
     mutating func roundProcesses(
         at moment: Date,
         found: RoundFindings,
-        keeping kept: Set<ProcessKey>,
         keepingExits: Bool
     ) -> RoundProcesses? {
         guard lastCompletedLook != nil, let latestMoment, moment > latestMoment else { return nil }
@@ -126,7 +126,11 @@ extension SamplingState {
         let events = AncestorOrder.ordered(pass.exits + pass.changes + pass.appeared) {
             pass.parent(of: $0, in: self)
         }
-        let released = holdAndApply(events, kept: kept, keepingExits: keepingExits)
+        // A round with no process event changes nothing in the table, so it holds nothing: holding longer is safe. The
+        // parents of what it put to wait are held by the next round that changes the table, or by the next look, which
+        // holds the parents of everything waiting.
+        unheldWaitingParents.formUnion(pass.waited.compactMap { waiting[$0]?.parent.knownKey })
+        let released = events.isEmpty ? [] : holdAndApply(events, keepingExits: keepingExits)
         let gone = Set(pass.exits.compactMap(\.processKey)).union(pass.goneWaiting)
         return RoundProcesses(events: events, released: released, census: census, gone: gone)
     }
@@ -140,6 +144,8 @@ struct RoundPass {
     var exited: [ProcessKey: ObservedProcess] = [:]
     var candidates: [ProcessKey: ObservedProcess] = [:]
     var goneWaiting: Set<ProcessKey> = []
+    /// The new children it put to wait over the limit.
+    var waited: [ProcessKey] = []
 
     /// The parent a process names, through every record the round and the state know.
     func parent(of key: ProcessKey, in state: SamplingState) -> ProcessKey? {
@@ -250,22 +256,20 @@ extension SamplingState {
                 pass.appeared.append(.appeared(candidate))
             } else {
                 waiting[candidate.key] = candidate
+                pass.waited.append(candidate.key)
             }
         }
     }
 
-    /// Applies a round's process events to the table, holding what the last look held, the exits subscribers have
-    /// still to be given, this round's exits when subscribers will hold them, and the parents of what waits, as a look
-    /// does. Returns the keys the table let go of.
-    private mutating func holdAndApply(
-        _ events: [ProcessEvent],
-        kept: Set<ProcessKey>,
-        keepingExits: Bool
-    ) -> [ProcessKey] {
+    /// Applies a round's process events to the table, and has it hold, besides what the last look or round had it
+    /// hold, this round's exits when subscribers will hold them, the parents of what rounds put to wait since, and the
+    /// parents of what it reports, before its events move the table's clock. A round only adds to what the table holds
+    /// (`ProcessTableState.holdToo(_:)`), at the cost of what it adds: what the last look held includes every exit a
+    /// subscriber had still to be given then, and every exit reported since was held by the look or round that
+    /// reported it, so those exits stay held without being looked for in the subscribers' buffers, and the next look
+    /// lets go of what is no longer needed. Returns the keys the table let go of.
+    private mutating func holdAndApply(_ events: [ProcessEvent], keepingExits: Bool) -> [ProcessKey] {
         let exits = keepingExits ? events.filter(\.isExit).compactMap(\.processKey) : []
-        var held = Set(heldInTable).union(kept).union(exits)
-        held.formUnion(waiting.values.compactMap(\.parent.knownKey))
-        let ordered = held.sorted(by: Self.keyOrder)
         let reported = events.compactMap { event -> ProcessKey? in
             if case let .appeared(process) = event {
                 process.parent.knownKey
@@ -273,12 +277,11 @@ extension SamplingState {
                 nil
             }
         }
-        var released = table.hold(ordered + reported)
+        var released = table.holdToo(exits + unheldWaitingParents.sorted(by: Self.keyOrder) + reported)
+        unheldWaitingParents = []
         for event in events {
             released += table.apply(event)
         }
-        released += table.hold(ordered)
-        heldInTable = ordered
         return released
     }
 }
