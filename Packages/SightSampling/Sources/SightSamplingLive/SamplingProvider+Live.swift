@@ -16,7 +16,8 @@ public extension SamplingProvider {
             signing: SigningQueue(reader: LiveSigningReader()),
             queue: SerialReadQueue(),
             clock: LiveSamplingClock(),
-            forkWatch: LiveForkWatch(personUserID: person)
+            forkWatch: LiveForkWatch(personUserID: person),
+            roundQueue: SerialReadQueue(qualityOfService: .userInitiated, label: "rounds")
         )
     }
 }

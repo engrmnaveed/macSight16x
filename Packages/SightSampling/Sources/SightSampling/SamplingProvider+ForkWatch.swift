@@ -5,6 +5,13 @@ import SightCore
 
 // MARK: - The fork watch
 
+public extension SamplingProvider {
+    /// What the fork watch watches and polls now, and its counts.
+    var forkWatchState: ForkWatchState {
+        core.forkWatch
+    }
+}
+
 extension SamplingProvider {
     /// The fork watch received a notice while none waited.
     func noticesArrived() async {
@@ -25,7 +32,7 @@ extension SamplingProvider {
             core.noteForkNotices(forkWatch.takeNotices())
             guard let plan = core.beginWatchRound(at: elapsed()) else { break }
             roundInFlight = true
-            let read = await queue.perform { [processes, sockets, forkWatch] in
+            let read = await roundQueue.perform { [processes, sockets, forkWatch] in
                 WatchRoundReading.read(plan, processes: processes, sockets: sockets, watch: forkWatch)
             }
             let completion = core.completeWatchRound(plan, read: read, signatures: signing.signatures())
@@ -48,13 +55,22 @@ extension SamplingProvider {
     }
 
     /// Sets the fork watch's poll timer for the next round due, in place of any set before: none while a look is under
-    /// way or waits (its end runs the rounds), or when nothing is due.
+    /// way or waits (its end runs the rounds), or when nothing is due. A timer already set for that very time is kept.
+    /// It runs at the priority of a person's request: a child lives tens of milliseconds, and a timer of a lower
+    /// priority may be put off by more than that.
     func armPoll() {
-        disarmPoll()
-        guard isOn, looksWaiting == 0, !core.isLookUnderWay, let due = core.nextWatchDue() else { return }
+        guard isOn, looksWaiting == 0, !core.isLookUnderWay, let due = core.nextWatchDue() else {
+            disarmPoll()
+            return
+        }
         let deadline = core.time.origin + max(.zero, due)
+        if poll != nil, pollDeadline == deadline {
+            return
+        }
+        disarmPoll()
+        pollDeadline = deadline
         let number = pollNumber
-        poll = Task { [weak self, clock] in
+        poll = Task(priority: .userInitiated) { [weak self, clock] in
             do {
                 try await clock.sleep(until: deadline, tolerance: Self.pollLeeway)
             } catch {
@@ -68,6 +84,7 @@ extension SamplingProvider {
     func disarmPoll() {
         poll?.cancel()
         poll = nil
+        pollDeadline = nil
         pollNumber &+= 1
     }
 
@@ -75,6 +92,7 @@ extension SamplingProvider {
     func pollFired(_ number: UInt64) async {
         guard number == pollNumber else { return }
         poll = nil
+        pollDeadline = nil
         await runRounds()
     }
 }
