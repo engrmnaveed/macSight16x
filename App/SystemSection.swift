@@ -124,17 +124,23 @@ final class SystemSectionController {
     }
 }
 
-/// The System section's content: the overview from the feed once it has one, which takes a moment after the window
-/// opens; until then the empty content area. The CPU detail (B17) and its entry from the CPU panel come with their own
-/// pull requests, so the CPU panel is not a button yet.
+/// The System section's content (`SystemSectionView`): the page the window's route names, the overview or the CPU
+/// detail, from the feed's model of it once there is one, which takes a moment after the window or the page opens;
+/// until then the empty content area. The overview's CPU panel opens the CPU detail, and Escape on the CPU detail goes
+/// back, as the toolbar's back button and Command-[ do; the route, the range and the depth are the window state's, so
+/// both pages share the range and the depth (views.md §11.6).
 struct SystemSection: View {
     let feed: SystemFeed
+    let state: MainWindowState
 
     var body: some View {
-        if let overview = feed.overview {
-            SystemOverviewView(overview, onRefresh: { [feed] in feed.refresh() })
-        } else {
-            SectionPlaceholder()
-        }
+        SystemSectionView(
+            route: state.systemRoute,
+            overview: feed.overview,
+            cpuDetail: feed.cpuDetail,
+            onOpenCPU: { [state] in state.showCPUDetail() },
+            onBack: { [state] in state.goBack() },
+            onRefresh: { [feed] in feed.refresh() }
+        )
     }
 }

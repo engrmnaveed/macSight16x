@@ -104,10 +104,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func makeWindow() -> MainWindow {
         state.prepareForOpening()
         let feed = system.feedForNewWindow()
-        // System shows its overview (B16); the CPU detail (B17) comes with its own pull request.
-        let root = MainWindowView(state: state, subtitle: subtitle) { section in
+        // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel.
+        let root = MainWindowView(state: state, subtitle: subtitle) { [state] section in
             if section == .system {
-                SystemSection(feed: feed)
+                SystemSection(feed: feed, state: state)
             } else {
                 SectionPlaceholder()
             }

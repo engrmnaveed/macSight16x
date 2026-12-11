@@ -3,7 +3,7 @@
 import SwiftUI
 
 /// What the window shows in a built section until its screen arrives: the section's content area, empty, inside the
-/// content's insets. System shows it until pull requests D (B16) and E (B17).
+/// content's insets. System shows it until the feed's first model of the page shown (`SystemSectionView`).
 ///
 /// It draws nothing and VoiceOver finds nothing in it: an empty surface says nothing that could be taken for data.
 public struct SectionPlaceholder: View {
