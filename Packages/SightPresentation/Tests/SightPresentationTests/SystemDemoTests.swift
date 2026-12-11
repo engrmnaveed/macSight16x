@@ -20,7 +20,16 @@ struct SystemDemoTests {
         let store: CallCount
     }
 
+    /// Demo mode's feed, as the app wires it, with the overview shown at a range.
     static func shown(_ range: SystemRange) async -> Shown {
+        let shown = await wired(range)
+        shown.feed.setPage(.overview)
+        await shown.feed.settle()
+        return shown
+    }
+
+    /// Demo mode's feed at a range, as the app wires it, with no page shown yet.
+    static func wired(_ range: SystemRange) async -> Shown {
         let factory = CallCount()
         let store = CallCount()
         // As the app wires demo mode: the session's vitals, history and per-process figures, on its clock.
@@ -35,8 +44,6 @@ struct SystemDemoTests {
         wiring.start()
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let feed = wiring.makeSystemFeed(board: board, range: range)
-        feed.setPage(.overview)
-        await feed.settle()
         return Shown(feed: feed, wiring: wiring, factory: factory, store: store)
     }
 
