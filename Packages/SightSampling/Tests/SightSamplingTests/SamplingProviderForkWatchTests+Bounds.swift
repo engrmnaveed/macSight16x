@@ -119,14 +119,19 @@ extension SamplingProviderForkWatchTests {
         await provider.setProcessAttention(Attention(isWatched: true, focus: [Self.shell]))
         await provider.switchOn()
         for second in 1 ... 3 {
+            // Between looks only the look's timer waits: no round is set, and the clock moving on runs none.
             #expect(await clock.waitForSleeper(at: Self.origin + .seconds(second)))
+            clock.advance(to: Self.origin + .seconds(second - 1) + .milliseconds(10))
+            try? await Task.sleep(for: .milliseconds(20))
+            #expect(clock.waiting == [Self.origin + .seconds(second)])
             clock.advance(to: Self.origin + .seconds(second))
         }
         for _ in 0 ..< 200 where await provider.looksCompleted < 4 {
             try? await Task.sleep(for: .milliseconds(5))
         }
         #expect(await provider.looksCompleted == 4)
-        #expect(await provider.forkWatchCounts == ForkWatchCounts())
+        let counts = await provider.forkWatchCounts
+        #expect(counts == ForkWatchCounts(), "\(counts)")
         await provider.switchOff()
     }
 }
