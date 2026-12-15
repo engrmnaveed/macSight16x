@@ -16,12 +16,12 @@ protocol ReaderWaking {
 /// count and submits the source to its queue, if it is not there already. Wakes that come before the reader runs are
 /// merged into one run, and a wake that comes while it runs makes it run once more, so no wake is lost.
 ///
-/// It neither waits nor allocates: the source is an object made at start, submitting it to its queue links that
-/// object in with atomic operations, and it takes none of the filter's locks. That is what libdispatch's published
-/// source does (`dispatch_source_merge_data`), not something the header says (**Verify**). Asking the system for a
-/// thread to run the queue on may be a system call, which returns without waiting for that thread. It is the one call
-/// `handleNewFlow` makes beyond part 1's, made only on a miss and outside every lock, and `newFlowWithMissNs` holds its
-/// cost.
+/// It takes none of the filter's locks. That it neither waits nor allocates is **Verify**: in libdispatch's published
+/// source (`dispatch_source_merge_data`) the merge is an atomic add, then a wakeup that submits the source object
+/// itself, made at start, with no allocation and no lock in that file; the push onto the queue is in a part not read,
+/// and the header says none of this. Asking the system for a thread to run the queue on may be a system call, which
+/// returns without waiting for that thread. It is the one call `handleNewFlow` makes beyond part 1's, made only on a
+/// miss and outside every lock, and `newFlowWithMissNs` holds its cost.
 final class ReaderWake: ReaderWaking, @unchecked Sendable {
     // Unchecked: `source` is set once, in `init`, and never changed. A Dispatch source is made to be used from any
     // thread: merging data into one is how other threads tell its handler to run.
