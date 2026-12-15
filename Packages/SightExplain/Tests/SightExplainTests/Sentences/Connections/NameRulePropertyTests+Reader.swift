@@ -12,6 +12,9 @@ import Foundation
 /// N3's class (an apostrophe between two letters aside) and every bracket counts, so a mark the name brings can take a
 /// package mark as its partner, and the pair then shelters nothing: a pair shelters what it encloses only when both of
 /// its marks are the package's.
+///
+/// What the reader shares with the code, and so cannot check: its list of quotation marks is a copy of the code's
+/// values, and it sees a sentence's start only after ASCII punctuation, not after a letter or a mark drawn as one.
 struct LineReader {
     /// Words that start one of the package's sentences ("New:", "Held:", "Stopped:", "Busy:", and the reader's
     /// "You"), when they stand at a sentence's start and are followed, past any white space, by something that is not a

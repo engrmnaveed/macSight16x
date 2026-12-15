@@ -31,9 +31,10 @@ import SightCore
 ///   U+2036, U+3003), the shape of this package's own marks. Only an apostrophe is spared (the lead's rulings G6 and
 ///   G10 on M2-10): one of U+0027, U+2018, U+2019 and U+FF07, alone as a character, with a letter or a digit directly
 ///   on each side, is not a quotation mark ("Bob's App", "Hits of the 90's"). It is an allow-list, so a mark a later
-///   Unicode adds to the class is cut. No double mark is ever spared, so no name holds a mark that could close the
-///   package's own from inside; a real name with one inside a word is cut there and shows the ellipsis (a Hebrew
-///   acronym written with the gershayim or with U+0022, "Obʺyedineniye"), a stated limit. The neighbours are read in
+///   Unicode adds to the class is cut. No double mark is ever spared; a real name with one inside a word is cut there
+///   and shows the ellipsis (a Hebrew acronym written with the gershayim or with U+0022, "Obʺyedineniye"), a stated
+///   limit. Two single marks side by side still draw as a double mark and are not cut, a stated limit too (U+2019
+///   before U+02BC, or two primes; `docs/engineering/views.md` §12.2). The neighbours are read in
 ///   what the name shows, after every cut, so an apostrophe the length cut leaves last is dropped. Quotation marks at
 ///   a name's start, and the white space between them, are passed over, and the name is cut at the next one:
 ///   "«Госуслуги»" shows "Госуслуги…". Marks drawn as a quotation mark that are not on the list (U+2034, U+02F6, and
@@ -130,7 +131,8 @@ extension SentenceName {
 
     /// Whether a quotation mark is spared by the exception (the lead's rulings G6 and G10): an apostrophe, alone as a
     /// character (one scalar, so no mark rides on it), with a letter or a digit directly on each side, as in "Bob's"
-    /// and "90's". No double mark is ever spared, so no name can hold a mark that closes the package's own from inside.
+    /// and "90's". No double mark is ever spared. A modifier letter counts as a letter here, so an apostrophe beside a
+    /// single look-alike (U+2019 before U+02BC) is spared, and the two draw as a double mark: a stated limit.
     /// The neighbours are read in the text as it is shown, so a cut that takes one away takes the exception away.
     static func isSpared(_ character: Character, after previous: Character?, before next: Character?) -> Bool {
         let scalars = character.unicodeScalars

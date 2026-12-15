@@ -12,6 +12,10 @@ import Testing
 /// character of 4 KiB of combining marks in descending combining class, which compatibility folding sorts: folding it
 /// whole cost tens of milliseconds a sentence. The readable text now ends at the first character of more than
 /// `SentenceName.maximumScalarsPerCharacter` scalars, where the cut already ended what is shown.
+///
+/// The test reads growth, not the clock (ruling G12). A busy machine slows a 1 KiB name and a 4 KiB name alike, so the
+/// second's time against the first's says whether the passes are linear, where a bound in milliseconds said how busy
+/// the machine was. Linear passes measured about 3.6 times; the passes before G7 measured 12.5 times.
 struct NameCostTests {
     /// Eight combining marks in descending combining class (240, 234, 233, 230, 220, 216, 202, 1).
     static let marks = "\u{345}\u{360}\u{35C}\u{301}\u{316}\u{31B}\u{327}\u{334}"
@@ -28,10 +32,32 @@ struct NameCostTests {
         return [cluster, "Held: x (\u{201C}" + cluster, repeated("\u{6F22}", bytes: bytes)]
     }
 
-    /// The lowest of three runs of `body`.
+    /// The lowest of five runs of `body`.
     static func lowest(_ body: () -> Void) -> Duration {
         let clock = ContinuousClock()
-        return (0 ..< 3).map { _ in clock.measure(body) }.min() ?? .zero
+        return (0 ..< 5).map { _ in clock.measure(body) }.min() ?? .zero
+    }
+
+    /// What a name of 1 KiB and the same name of 4 KiB cost.
+    struct Growth {
+        let short: Duration
+        let long: Duration
+
+        /// Whether four times the name costs what a linear pass would: under eight times the shorter name's time and a
+        /// millisecond, which covers what does not grow with the name, and under a ceiling no linear pass comes near.
+        var isLinear: Bool {
+            long < short * 8 + .milliseconds(1) && long < .milliseconds(100)
+        }
+    }
+
+    /// The growth from `short` to `long`. A pair that looks slow is measured twice more, and only a pair that is slow
+    /// each time counts: a busy machine can stall one measure, and a pass that is not linear is slow every time.
+    static func growth(from short: () -> Void, to long: () -> Void) -> Growth {
+        var growth = Growth(short: lowest(short), long: lowest(long))
+        for _ in 0 ..< 2 where !growth.isLinear {
+            growth = Growth(short: lowest(short), long: lowest(long))
+        }
+        return growth
     }
 
     /// Every line a name stands in as an actor, an agent, a tool and a scope's owner, at every depth.
@@ -48,17 +74,19 @@ struct NameCostTests {
         ]
     }
 
-    @Test func `the worst name the review found costs a sentence a few milliseconds at most, at every depth`() throws {
-        for name in Self.worst(bytes: ObservedString.byteLimit) {
-            #expect(!ObservedString(name).isTruncated || name.utf8.count > ObservedString.byteLimit)
-            for burst in try Self.lines(name) {
+    @Test func `four times the worst name costs a sentence what a linear pass would, at every depth`() throws {
+        let quarter = Self.worst(bytes: ObservedString.byteLimit / 4)
+        let whole = Self.worst(bytes: ObservedString.byteLimit)
+        for (short, long) in zip(quarter, whole) {
+            #expect(!ObservedString(long).isTruncated || long.utf8.count > ObservedString.byteLimit)
+            for (few, many) in try zip(Self.lines(short), Self.lines(long)) {
                 for depth in Depth.allCases {
-                    let took = Self.lowest { _ = Words.text(burst, depth) }
-                    #expect(took < .milliseconds(10), "\(depth) took \(took)")
+                    let growth = Self.growth(from: { _ = Words.text(few, depth) }, to: { _ = Words.text(many, depth) })
+                    #expect(growth.isLinear, "\(depth): \(growth.short) for 1 KiB, \(growth.long) for 4 KiB")
                 }
             }
-            let took = Self.lowest { _ = Names.observed(name) }
-            #expect(took < .milliseconds(10), "making the name took \(took)")
+            let growth = Self.growth(from: { _ = Names.observed(short) }, to: { _ = Names.observed(long) })
+            #expect(growth.isLinear, "making the name: \(growth.short) for 1 KiB, \(growth.long) for 4 KiB")
         }
     }
 }
