@@ -78,6 +78,9 @@ CERTIFICATE_NUMBER = "Q1W2E3R4T5"
 TEAM_NAME = "Made Up Team Name"
 PROFILE_IDENTIFIER = "8f1c2d3e-0000-4000-8000-123456789abc"
 HOME_USER = "made-up-user"
+# A device's name and its identifier as an Apple silicon Mac has one (8 hex digits, a dash, 16 hex digits). Made up.
+DEVICE_NAME = "Made Up Person's Made-up Mac"
+DEVICE_IDENTIFIER = "0000AB12-000E0F1A2B3C4D5E"
 NOISE_LINES = [
     CANARY,
     'Signing Identity:     "Apple Development: {} ({})"'.format(PERSON, CERTIFICATE_NUMBER),
@@ -99,11 +102,14 @@ NOISE_LINES = [
     "/Users/{}/work/repo/Scripts/spikes/s1-filter/Filter/FilterCore.swift:12:5: error: boom".format(HOME_USER),
     "error: Could not open /Users/{}/Library/MobileDevice/Provisioning Profiles/{}.provisionprofile".format(
         HOME_USER, PROFILE_IDENTIFIER),
+    'error: Provisioning profile "{}" doesn\'t include the currently selected device "{}" (identifier {}).'.format(
+        APP_PROFILE, DEVICE_NAME, DEVICE_IDENTIFIER),
+    "\t\t{{ platform:macOS, arch:arm64, id:{}, name:{} }}".format(DEVICE_IDENTIFIER, DEVICE_NAME),
 ]
 NOISE = "\n".join(NOISE_LINES)
 # None of these may reach the terminal, or the log.
 SENSITIVE = [TEAM, OTHER_TEAM, IDENTITY, APP_PROFILE, FILTER_PROFILE, PERSON, CERTIFICATE_NUMBER, TEAM_NAME,
-             PROFILE_IDENTIFIER, HOME_USER, "Mac Team Provisioning Profile"]
+             PROFILE_IDENTIFIER, HOME_USER, "Mac Team Provisioning Profile", DEVICE_NAME, DEVICE_IDENTIFIER]
 
 RECORDER = """
 import os, sys
@@ -665,6 +671,24 @@ def test_redaction():
         ("the home folder", "{}/Library/x.swift:1:1: error: boom".format(home), [HOME_USER]),
         ("another home folder", "/Users/another-made-up-user/x.swift: error: boom", ["another-made-up-user"]),
         ("the folder of the repository", "{}/Scripts/x.swift: error: boom".format(root), [root, "made-up-user"]),
+        # A device: the Mac a build names, as Xcode words it when a profile does not list it, when it lists the
+        # destinations, and in a build setting.
+        ("a device a profile does not include",
+         'Provisioning profile "{}" doesn\'t include the currently selected device "{}" (identifier {}).'.format(
+             PREFIX, DEVICE_NAME, DEVICE_IDENTIFIER), [DEVICE_NAME, "Person", DEVICE_IDENTIFIER]),
+        ("a device's name in curly quotes", "the currently selected device \u201c{}\u201d".format(DEVICE_NAME),
+         [DEVICE_NAME, "Person"]),
+        ("a device that is not registered",
+         'Device "{}" isn\'t registered in your developer account.'.format(DEVICE_NAME), [DEVICE_NAME, "Person"]),
+        ("a destination Xcode lists",
+         "\t\t{{ platform:macOS, arch:arm64, id:{}, name:{} }}".format(DEVICE_IDENTIFIER, DEVICE_NAME),
+         [DEVICE_NAME, "Person", DEVICE_IDENTIFIER]),
+        ("a destination Xcode cannot find", "\t\t{{ platform:macOS, name:{} }}".format(DEVICE_NAME),
+         [DEVICE_NAME, "Person"]),
+        ("a device's identifier in lower case", "TARGET_DEVICE_IDENTIFIER = " + DEVICE_IDENTIFIER.lower(),
+         [DEVICE_IDENTIFIER.lower()]),
+        ("a device's identifier alone", "(identifier {})".format(DEVICE_IDENTIFIER),
+         [DEVICE_IDENTIFIER, "000E0F1A2B3C4D5E"]),
     ]
     for name, text, gone in table:
         redacted = module.Redactor(secrets, root=root, home=home).apply(text)
@@ -678,6 +702,11 @@ def test_redaction():
     # Text that is not secret is left alone.
     plain = "** BUILD SUCCEEDED ** Test run with 48 tests in 12 suites passed after 1.5 seconds."
     expect("redaction: ordinary text is left as it is", module.Redactor(secrets).apply(plain) == plain)
+    # The device's patterns take the name and the identifier out, and leave the words around them.
+    device = module.Redactor(secrets).apply('the currently selected device "{}" (identifier {}).'.format(
+        DEVICE_NAME, DEVICE_IDENTIFIER))
+    expect("redaction: a device's name and identifier leave a mark of what they were",
+           device == 'the currently selected device "<device>" (identifier <device identifier>).', device)
 
 
 def test_unexpected_errors():
