@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: MainWindowController?
 
     /// The main window's state while the window is open, which the View menu's depth items read (`DepthCommands`).
-    let mainWindowHandle = MainWindowHandle()
+    let windowHandle = MainWindowHandle()
 
     /// The sample day and its providers when the app was started in demo mode, otherwise `nil`. Screens read
     /// connections, processes and vitals from here; outside demo mode connections and processes have no provider yet
@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The main window is made when it first opens, from Glance's footer or the item's menu. Its System section is
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window is open, and claims on the same board.
-        let mainWindow = MainWindowController(isDemo: wiring.isDemo, handle: mainWindowHandle) { [wiring, board] range in
+        let mainWindow = MainWindowController(isDemo: wiring.isDemo, handle: windowHandle) { [wiring, board] range in
             wiring.makeSystemFeed(board: board, range: range)
         }
         glance.onOpenApp = { [weak mainWindow] in mainWindow?.show() }

@@ -47,7 +47,7 @@ struct WindowTextTests {
     }
 
     /// The words are proposals, awaiting the owner's word (views.md §7.9); this pins them so a change is deliberate.
-    @Test func `the depth items read Show More Detail and Show Less Detail and answer Command-plus and Command-minus`() {
+    @Test func `the depth items read Show More Detail and Show Less Detail, on Command-plus and Command-minus`() {
         #expect(DepthCommand.allCases == [.deeper, .shallower])
         #expect(DepthCommand.allCases.map(\.title) == ["Show More Detail", "Show Less Detail"])
         #expect(WindowKeys.deeper.key == KeyEquivalent("+"))
