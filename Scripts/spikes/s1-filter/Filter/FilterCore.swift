@@ -17,14 +17,21 @@ struct StartFacts: Sendable {
 
 /// The filter's state and its work off the hot path, shared by the provider, the timers and the XPC service.
 ///
-/// Three locks, never nested except in one order (identification, then state): `state` is the only one the hot path
-/// takes, and every holder of it only copies or adds numbers; `identification` is held by the identifier's pass,
-/// which reads processes, and by snapshots; `start` holds what the start learned.
+/// Four locks, never nested except in one order (identification, then state):
+/// - `state` is the only lock the hot path takes outright, and every holder of it only copies or adds numbers;
+/// - `pathBuffer` guards the flow-time identifier's one path buffer, and is held across its system calls. The hot path
+///   only tries it and never waits for it, and nothing else takes it, so it is never held with another;
+/// - `identification` is held by the identifier's pass, which reads processes, and by snapshots;
+/// - `start` holds what the start learned.
 final class FilterCore: Sendable {
     private let state = Mutex(FilterState())
+    /// The one path buffer, made here, once, when the filter starts (ruling C2).
+    private let pathBuffer = Mutex(PathBuffer())
     private let identification = Mutex(IdentificationState())
     private let start = Mutex(StartFacts())
     private let logger: Logger
+    /// How many calls of `handleNewFlow` are running (ruling D8).
+    let newFlowCalls = NewFlowCalls()
     /// The queue of all work off the hot path: the identifier, the summary and the write probe.
     let queue = DispatchQueue(label: "s1.filter.work", qos: .utility)
 
@@ -35,13 +42,27 @@ final class FilterCore: Sendable {
             $0.started = ClockReading.now()
             $0.build = build
         }
+        // The fixed text the flow-time identifier compares paths with is made once, here, not on the first miss in
+        // `handleNewFlow`.
+        _ = PathBucket.paths.count
+        _ = PathShapes.systemFolder.utf8.count
+        _ = PathShapes.webKitFrameworkText.utf8.count
+        _ = PathShapes.cryptexesText.utf8.count
+        _ = PathShapes.webKitProcessPrefix.utf8.count
     }
 
     // MARK: The hot path and the system's reports
 
+    /// Identifies a new flow's processes at flow time (`FlowTimeIdentification`). Called from `handleNewFlow`: the
+    /// `state` lock once, for the lookups; on a miss, the path buffer's lock if it is free, never waited for, held
+    /// across the reads; no I/O beyond what `proc_pidpath` and `proc_pidinfo` do (**Verify**, ruling C3).
+    func identify(_ flow: NewFlow) -> FlowIdentity {
+        FlowTimeIdentification.identify(flow, state: state, buffer: pathBuffer, reader: LiveProcessReader())
+    }
+
     /// Counts a new flow. Called from `handleNewFlow`: one lock, held for a few hundred instructions at most.
-    func recordNewFlow(_ flow: NewFlow, began: UInt64) {
-        state.withLock { $0.recordNewFlow(flow, began: began) }
+    func recordNewFlow(_ flow: NewFlow, inFlight: Int, began: UInt64) {
+        state.withLock { $0.recordNewFlow(flow, inFlight: inFlight, began: began) }
     }
 
     func recordReport(_ report: ReportFacts) {
@@ -135,18 +156,20 @@ final class FilterCore: Sendable {
         var denied: UInt64 = 0
         var notKept: UInt64 = 0
         var closed: UInt64 = 0
+        var pathReadMax: UInt64 = 0
         state.withLock { state in
             flows = state.flows.flows
             p99 = state.newFlowNs.quantile(0.99)
             denied = state.flows.startDenied
             notKept = state.tableStats.full &+ state.flows.batchFull
             closed = state.reports.flowClosed
+            pathReadMax = state.hot.pathReadNs.largest
         }
         logger.notice(
             """
             S1 flows=\(flows, privacy: .public) newFlowP99Ns=\(p99, privacy: .public) \
             startDenied=\(denied, privacy: .public) notKept=\(notKept, privacy: .public) \
-            closed=\(closed, privacy: .public)
+            closed=\(closed, privacy: .public) pathReadMaxNs=\(pathReadMax, privacy: .public)
             """
         )
     }

@@ -88,7 +88,10 @@ struct HostView: View {
             return "No snapshot yet"
         }
         return "Snapshots: \(model.snapshots.count). Last: \(last.flows.flows) flows, "
-            + "handleNewFlow p99 at most \(last.newFlowNs.p99Ns) ns"
+            + "handleNewFlow p99 at most \(last.newFlowNs.p99Ns) ns, max \(last.newFlowNs.maxNs) ns; "
+            + "at flow time \(last.flowTime.hits) hits, \(last.flowTime.misses) misses, "
+            + "path read max \(last.pathReadNs.maxNs) ns; "
+            + "most calls at once \(last.newFlowCalls.peakInFlight)"
             + (model.lastSavedFile.map { ". Saved \($0)" } ?? "")
     }
 
