@@ -41,7 +41,16 @@ struct FilterSnapshot: ReportRecord {
     var processesCached: UInt64 = 0
     var buckets: [BucketCounters] = []
     var newFlowNs = HistogramRecord()
+    /// `handleNewFlow`'s time for the flows that read at least one path at flow time.
+    var newFlowWithReadNs = HistogramRecord()
     var startReadNs = HistogramRecord()
+    /// The flow-time identifier (finding F1): its cache and counts, `proc_pidpath`'s time alone, and the whole time a
+    /// miss added for one process. Read each histogram's `maxNs` as well as its percentiles (ruling C3).
+    var flowTime = FlowTimeStats()
+    var pathReadNs = HistogramRecord()
+    var missNs = HistogramRecord()
+    /// How many calls of `handleNewFlow` ran at once (ruling D8).
+    var newFlowCalls = NewFlowCallStats()
     var usage = UsageRecord()
     var sandbox: [SandboxProbeResult] = []
     var dataCallbacks: UInt64 = 0
@@ -49,8 +58,8 @@ struct FilterSnapshot: ReportRecord {
 }
 
 extension FilterSnapshot {
-    /// Copies the hot path's counts. Called under the filter's lock: it copies fixed fields and builds two small
-    /// arrays, and reads nothing of the flow table but its numbers.
+    /// Copies the hot path's counts. Called under the filter's lock: it copies fixed fields and builds five small
+    /// arrays, and reads nothing of the flow table or the flow-time cache but their numbers.
     mutating func fill(from state: FilterState) {
         firstFlow = state.firstFlow
         scenario = state.scenario
@@ -59,7 +68,12 @@ extension FilterSnapshot {
         table = state.tableStats
         batchCapacity = UInt64(state.batch.capacity)
         newFlowNs = state.newFlowNs.record
+        newFlowWithReadNs = state.newFlowWithReadNs.record
         startReadNs = state.startReadNs.record
+        flowTime = state.hot.report
+        pathReadNs = state.hot.pathReadNs.record
+        missNs = state.hot.missNs.record
+        newFlowCalls = state.calls
         dataCallbacks = state.dataCallbacks
         counterResets = state.counterResets
     }

@@ -93,10 +93,23 @@ struct ClassifierTests {
             "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc",
             .webKit
         ),
+        // The hypothesis of ruling D2 (Verify): WebKit's processes, wherever the framework lives. These paths are
+        // made up in the general forms a cryptex or a staged copy would give, not taken from any Mac.
+        (
+            "/System/Volumes/Preboot/Cryptexes/App/System/Library/Frameworks/WebKit.framework/Versions/A/"
+                + "XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking",
+            .webKit
+        ),
+        ("/System/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit", .webKit),
+        ("/System/Library/StagedFrameworks/Example/WebKit.framework/Versions/A/WebKit", .webKit),
+        ("/System/Library/Frameworks/WebKitLegacy.framework/Versions/A/WebKitLegacy", .otherApple),
+        ("/System/Library/Frameworks/WebKit.framework", .otherApple),
+        ("/System/Library/ExtensionKit/Extensions/com.apple.WebKit.Networking", .otherApple),
         ("/Applications/Firefox.app/Contents/MacOS/firefox", .firefox),
         ("/Applications/Google Chrome.app/Contents/Frameworks/Helpers/Google Chrome Helper", .chrome),
         ("/usr/sbin/mDNSResponder", .mDNSResponder),
-        ("/usr/sbin/mDNSResponderHelper", .otherApple),
+        ("/usr/sbin/mDNSResponderHelper", .mDNSResponderHelper),
+        ("/usr/sbin/mDNSResponderHelper2", .otherApple),
         ("/usr/bin/curl", .curl),
         ("/usr/bin/curl-config", .otherApple),
         ("/usr/bin/networkQuality", .networkQuality),
@@ -111,6 +124,63 @@ struct ClassifierTests {
         let bytes = Array(path.utf8)
         let bucket = bytes.withUnsafeBufferPointer { PathBucket.classify($0) }
         #expect(bucket == expected)
+    }
+
+    @Test(arguments: [
+        ShapeCase("/usr/libexec/com.apple.WebKit.Networking", PathShapes()),
+        ShapeCase("/Applications/Example.app/Contents/Frameworks/WebKit.framework/x", PathShapes()),
+        ShapeCase("/System/Library/PrivateFrameworks/Example.framework/example", PathShapes(underSystem: true)),
+        ShapeCase(
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/"
+                + "Contents/MacOS/com.apple.WebKit.Networking",
+            PathShapes(underSystem: true, webKitFramework: true, webKitProcessName: true)
+        ),
+        ShapeCase(
+            "/System/Volumes/Preboot/Cryptexes/App/System/Library/ExtensionKit/com.apple.WebKit.GPU",
+            PathShapes(underSystem: true, cryptexes: true, webKitProcessName: true)
+        ),
+        ShapeCase(
+            "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/WebKit",
+            PathShapes(underSystem: true, webKitFramework: true, cryptexes: true)
+        ),
+        // The last component, not an earlier one, is what is compared with the process name's prefix.
+        ShapeCase("/System/Library/com.apple.WebKit.Networking/helper", PathShapes(underSystem: true)),
+        ShapeCase("/System/Library/com.apple.WebKit.", PathShapes(underSystem: true, webKitProcessName: true)),
+        ShapeCase("/System/Library/com.apple.WebKit", PathShapes(underSystem: true)),
+        ShapeCase("/System/Library/Cryptexes", PathShapes(underSystem: true)),
+        ShapeCase("/System/", PathShapes(underSystem: true)),
+        ShapeCase("/System", PathShapes()),
+        ShapeCase("", PathShapes()),
+    ])
+    func `a path under /System/ is given three shapes by fixed text, and no other path is`(test: ShapeCase) {
+        let bytes = Array(test.path.utf8)
+        let shapes = bytes.withUnsafeBufferPointer { PathShapes.of($0) }
+        #expect(shapes == test.expected)
+        let found = bytes.withUnsafeBufferPointer { PathClass.of($0) }
+        #expect(found.shapes == test.expected)
+        #expect(found.bucket == bytes.withUnsafeBufferPointer { PathBucket.classify($0) })
+    }
+
+    @Test func `finding text in a path reads only within its bounds`() {
+        let text = "/WebKit.framework/"
+        for path in [
+            "",
+            "/",
+            "/WebKit.framework",
+            "/WebKit.framework/",
+            "a/WebKit.framework/",
+            "//WebKit.framework//",
+        ] {
+            let bytes = Array(path.utf8)
+            let found = bytes.withUnsafeBufferPointer { PathText.contains(text.utf8, in: $0) }
+            #expect(found == path.contains(text), "\(path)")
+        }
+        // A path that ends partway through the text, read from a buffer that holds more: only the path's bytes count.
+        let held = Array("/System/WebKit.frame".utf8) + Array("work/".utf8)
+        let found = held.withUnsafeBufferPointer { buffer in
+            PathText.contains(text.utf8, in: UnsafeBufferPointer(rebasing: buffer[0 ..< 20]))
+        }
+        #expect(!found)
     }
 
     @Test func `every bucket has its own place in a report's arrays`() {
@@ -131,5 +201,20 @@ struct NameCase: Sendable, CustomTestStringConvertible {
 
     var testDescription: String {
         name.map { String($0.prefix(24)) } ?? "no name"
+    }
+}
+
+/// A path and the shapes it must be given.
+struct ShapeCase: Sendable, CustomTestStringConvertible {
+    let path: String
+    let expected: PathShapes
+
+    init(_ path: String, _ expected: PathShapes) {
+        self.path = path
+        self.expected = expected
+    }
+
+    var testDescription: String {
+        String(path.suffix(40))
     }
 }

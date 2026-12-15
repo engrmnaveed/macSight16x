@@ -183,6 +183,29 @@ struct BucketCounters: ReportRecord {
     /// When the flow's process was not the app, the bucket of that process: one count per bucket, in the order of
     /// `PathBucket.allCases`.
     var viaProcessBucket: [UInt64] = Array(repeating: 0, count: PathBucket.allCases.count)
+    /// Flows whose bucket the flow-time identifier gave, from its cache or a read in `handleNewFlow`. The others were
+    /// put here by the background pass. A process that changed hands during the read is `notIdentified` at flow time.
+    var bucketAtFlowTime: UInt64 = 0
+    /// Distinct processes (pid and pid version) among this bucket's flows since the last reset, as far as the
+    /// identifier's set of them has room (`IdentifierStats.distinctNotCounted`).
+    var distinctProcesses: UInt64 = 0
+    /// The bucket of the parent of the flow's process, read by the background pass: one count per bucket, in the
+    /// order of `PathBucket.allCases`. A parent that could not be read, or that started after the child (its pid had
+    /// changed hands), counts as `notIdentified`.
+    var parentBucket: [UInt64] = Array(repeating: 0, count: PathBucket.allCases.count)
+    /// Of those, the parents that started after the child.
+    var parentReplaced: UInt64 = 0
+    /// Flows with no parent to read: the flow's process was not the app's, or its start was not read at flow time.
+    var parentUnknown: UInt64 = 0
+    /// Flows whose path starts with `/System/`. In `otherApple`, these are the flows that fell to the `/System/`
+    /// catch-all; the next three count shapes among them (ruling D2; `PathShapes`).
+    var systemPath: UInt64 = 0
+    /// Of the `/System/` flows, those whose path holds `/WebKit.framework/`.
+    var systemPathWithWebKitFramework: UInt64 = 0
+    /// Of the `/System/` flows, those whose path holds `/Cryptexes/`.
+    var systemPathWithCryptexes: UInt64 = 0
+    /// Of the `/System/` flows, those whose path's last component begins `com.apple.WebKit.`.
+    var systemPathWithWebKitProcessName: UInt64 = 0
 }
 
 /// The flow table, at the moment of a snapshot.
@@ -213,6 +236,48 @@ struct IdentifierStats: ReportRecord {
     /// The pid belonged to another process by the time it was identified.
     var replacedBeforeIdentified: UInt64 = 0
     var recheckFailed: UInt64 = 0
+    /// Paths of parents read, and parents whose start or path could not be read.
+    var parentPathRead: UInt64 = 0
+    var parentFailed: UInt64 = 0
+    var parentCacheHits: UInt64 = 0
+    /// Flows whose process was not counted in its bucket's `distinctProcesses` because the set of them was full.
+    var distinctNotCounted: UInt64 = 0
+}
+
+/// The flow-time identifier's work in `handleNewFlow` (finding F1; rulings C2, C3, D7).
+struct FlowTimeStats: ReportRecord {
+    /// The cache's slots, and the processes it holds at the snapshot.
+    var capacity: UInt64 = 0
+    var entries: UInt64 = 0
+    /// Lookups the cache answered.
+    var hits: UInt64 = 0
+    /// Lookups it did not: each is a path read, or `busy`.
+    var misses: UInt64 = 0
+    /// Entries replaced to make room.
+    var evictions: UInt64 = 0
+    /// Paths read and classified, including `replaced` and `notConfirmed` ones.
+    var pathRead: UInt64 = 0
+    /// Read, but the start could not be read on both sides of the path read, so the answer was used for the flow and
+    /// not cached.
+    var notConfirmed: UInt64 = 0
+    /// The start changed across the path read: the pid changed hands, and the flow is `notIdentified`.
+    var replaced: UInt64 = 0
+    /// `proc_pidpath` failed: the process had gone (`ESRCH`), the read was refused (`EPERM`), or another error, whose
+    /// last `errno` is kept. A failure is never cached; the background pass tries again.
+    var pathGone: UInt64 = 0
+    var pathDenied: UInt64 = 0
+    var pathOtherError: UInt64 = 0
+    var pathOtherLastErrno: Int64 = 0
+    /// Misses not read because another call held the path buffer; left to the background pass.
+    var busy: UInt64 = 0
+}
+
+/// How many calls of `handleNewFlow` ran at once (ruling D8).
+struct NewFlowCallStats: ReportRecord {
+    /// The most calls running at the same moment, this one counted. 1 means the calls never overlapped.
+    var peakInFlight: UInt64 = 0
+    /// Calls that began while another was running.
+    var overlapping: UInt64 = 0
 }
 
 /// A latency histogram in a report: counts by powers of two of nanoseconds, and a few quantiles read from them.
