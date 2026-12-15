@@ -18,7 +18,7 @@ struct SystemFeedTimingTests {
     static func shown(
         history: VitalsHistoryHandle.State = .closed,
         range: SystemRange = .hour,
-        values: SystemValues = SystemValues()
+        values: SystemValues? = nil
     ) async -> World {
         await SystemFeedTests.shown(history: history, range: range, values: values)
     }

@@ -131,7 +131,7 @@ enum SystemSample {
 /// attention board, on a clock the test moves. "Now" starts at 10:00:00.5 on the history tests' day.
 @MainActor
 struct SystemWorld {
-    static let start = History.base.addingTimeInterval(0.5)
+    nonisolated static let start = History.base.addingTimeInterval(0.5)
 
     let provider: ScriptedProvider
     let clock: TestNow
@@ -139,27 +139,41 @@ struct SystemWorld {
     let processes: ScriptedProcesses?
     let board: AttentionBoard
     let feed: SystemFeed
-    var values: SystemValues
+
+    /// What the sources read. Changed, the hour is no longer the one recorded once for every world.
+    var values: SystemValues {
+        didSet { readsTheSampleValues = false }
+    }
+
+    /// Whether `values` are still the copy guide's sample values the world was made with.
+    private(set) var readsTheSampleValues: Bool
 
     /// Sources that stopped being read, with no gap recorded, after a second from the start.
     var stopped: [MetricSourceID: TimeInterval] = [:]
 
-    /// Whether a source is read at a second from the start.
-    func reads(_ source: MetricSourceID, at second: TimeInterval) -> Bool {
-        stopped[source].map { second <= $0 } ?? true
-    }
+    /// The whole hour up to now at the copy guide's sample values, every source read: what most tests record, made once
+    /// for every world. A provider that takes it holds what recording each of its samples in order would give.
+    nonisolated static let sampleHour: ScriptedRecording = {
+        var recording = ScriptedRecording()
+        for second in stride(from: -3599.0, through: 0, by: 1) {
+            for sample in samples(at: second, values: SystemValues(), stopped: [:]) {
+                recording.record(sample, keepingTimeOrder: false)
+            }
+        }
+        return recording
+    }()
 
-    /// Makes a world with the laptop's six sources in the provider's list, its facts read, and history as given. A
-    /// provider that keeps time order records as the sampler's ring does, so setting the clock back drops what it held
-    /// from the time that repeats. `listing`, when given, is how the feed learns the list of sources, so a test can
-    /// hold it.
+    /// Makes a world with the laptop's six sources in the provider's list, its facts read, and history as given, whose
+    /// sources read `values`, or the copy guide's sample values when there are none. A provider that keeps time order
+    /// records as the sampler's ring does, so setting the clock back drops what it held from the time that repeats.
+    /// `listing`, when given, is how the feed learns the list of sources, so a test can hold it.
     static func make(
         table: [MetricSourceID: SourceCapabilities] = SystemTable.laptop,
         sources: Set<MetricSourceID>? = nil,
         listing: (@MainActor () async -> Set<MetricSourceID>)? = nil,
         history: VitalsHistoryHandle.State = .closed,
         processes: Bool = true,
-        values: SystemValues = SystemValues(),
+        values: SystemValues? = nil,
         range: SystemRange = .hour,
         keepsTimeOrder: Bool = false
     ) async -> SystemWorld {
@@ -188,26 +202,39 @@ struct SystemWorld {
             processes: perProcess,
             board: board,
             feed: feed,
-            values: values
+            values: values ?? SystemValues(),
+            readsTheSampleValues: values == nil
         )
     }
 
     /// Records the sampler's readings from `from` to `through` seconds before now, every second for the four sources
     /// read so while watched, every five for the battery and every ten for disk space, as if someone had watched them.
+    /// The whole hour at the sample values, into a provider that holds nothing yet, is `sampleHour`, made once.
     func record(from: TimeInterval, through: TimeInterval = 0) async {
-        var second = from
-        while second <= through {
-            for sample in samples(at: second) {
-                await provider.record(sample)
-            }
-            second += 1
+        if readsTheSampleValues, stopped.isEmpty, from == -3599, through == 0, await provider.adopt(Self.sampleHour) {
+            return
         }
+        var all: [MetricSample] = []
+        for second in stride(from: from, through: through, by: 1) {
+            all += samples(at: second)
+        }
+        // One call to the provider for the whole stretch: a call per sample made the hour 16,000 hops to and from the
+        // main actor, which every test of the package shares.
+        await provider.record(all)
     }
 
     /// What the sources read at a second from the start: the four read every second, the battery every five and disk
     /// space every ten, less the sources that have stopped.
     func samples(at second: TimeInterval) -> [MetricSample] {
-        let time = Self.start.addingTimeInterval(second - 0.5)
+        Self.samples(at: second, values: values, stopped: stopped)
+    }
+
+    nonisolated static func samples(
+        at second: TimeInterval,
+        values: SystemValues,
+        stopped: [MetricSourceID: TimeInterval]
+    ) -> [MetricSample] {
+        let time = start.addingTimeInterval(second - 0.5)
         var samples = SystemSample.wakeup(at: time, values)
         if Int(second).isMultiple(of: 5) {
             samples.append(SystemSample.battery(at: time, values))
@@ -215,7 +242,8 @@ struct SystemWorld {
         if Int(second).isMultiple(of: 10) {
             samples.append(SystemSample.disk(at: time))
         }
-        return samples.filter { reads($0.source, at: second) }
+        // A source that stopped reads nothing after its second.
+        return samples.filter { stopped[$0.source].map { second <= $0 } ?? true }
     }
 
     /// Shows a page and waits for its first overview.
@@ -228,10 +256,7 @@ struct SystemWorld {
     /// One wakeup `seconds` after the start: the four sources read every second (and the battery and disk space on
     /// their own seconds) are recorded, the clock moves just past them, and the feed takes the updates.
     func wakeup(at seconds: TimeInterval) async {
-        var updates: [VitalsUpdate] = []
-        for sample in samples(at: seconds) {
-            await updates.append(provider.record(sample))
-        }
+        let updates = await provider.record(samples(at: seconds))
         clock.set(Self.start.addingTimeInterval(seconds))
         for update in updates {
             feed.take(update)
