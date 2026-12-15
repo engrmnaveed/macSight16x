@@ -212,7 +212,7 @@ struct PublicSuffixCostTests {
             Double(after.inUse - before.inUse) / 1_048_576,
             Double(sampled.peak - before.inUse) / 1_048_576
         ))
-        #expect(try list.knowsPublicSuffix(beneath: host("a.a.aaa")))
+        #expect(try list.publicSuffix(beneath: host("a.a.aaa")) == .present)
         #expect(times[times.count / 2] < 400_000_000)
         #expect(sampled.peak - before.inUse < 80 * 1_048_576)
     }

@@ -77,12 +77,29 @@ struct DestinationSuffixBeneathTests {
         #expect(KnowledgeFile.refusal(Self.file(domains: ["www.wild.example"])) == nil)
     }
 
-    @Test func `with a list that was not read, the name is read, and every match is shared`() throws {
-        let knowledge = try KnowledgeFile.read(Self.file(domains: ["code.example"]), suffixes: .notRead)
+    /// The reader is given "not known" for a suffix beneath a domain only by a list that was refused or not read, and
+    /// then keeps the domain, as it would for "no": the knowledge base stays in use (docs/decisions.md #56 a). That is
+    /// safe only
+    /// because the file then says its domains were not checked, every match through them is shared, and no scope
+    /// reaches them (destinations.md §6.5), which this test holds for the name a known list refuses.
+    @Test(arguments: DestinationSuffixCheckTests.unknownLists)
+    func `with a list not known, the name is read, every match is shared, and no scope reaches it`(
+        _ name: String,
+        list: PublicSuffixList
+    ) throws {
+        #expect(KnowledgeFile.refusal(Self.file(domains: ["code.example"]), suffixes: Self.customerPages)
+            == .publicSuffixBeneath)
+        let knowledge = try KnowledgeFile.read(Self.file(domains: ["code.example"]), suffixes: list)
 
-        #expect(knowledge.suffixCheck == .notChecked(.notRead))
-        #expect(DestinationLookupTests.answer(knowledge.lookUp(ObservedString("site.pages.code.example")))
-            == "example-code-host via code.example, shared")
+        #expect(try list.publicSuffix(beneath: host("code.example")) == .notKnown, "\(name)")
+        #expect(try knowledge.suffixCheck == .notChecked(#require(list.refusal)), "\(name)")
+        #expect(
+            DestinationLookupTests.answer(knowledge.lookUp(ObservedString("site.pages.code.example")))
+                == "example-code-host via code.example, shared",
+            "\(name)"
+        )
+        #expect(knowledge.scopeDomains(of: DestinationServiceKey(checked: "example-code-host")).isEmpty, "\(name)")
+        #expect(knowledge.scopeDomains(in: .codeHosting).isEmpty, "\(name)")
     }
 
     // MARK: The bundled list
