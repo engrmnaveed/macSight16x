@@ -53,4 +53,30 @@ struct DemoActivityOrderTests {
         let later = Activity.records(activity.inputs(through: Day.now.addingTimeInterval(3600)))
         #expect(later == atNow)
     }
+
+    /// Two sessions that start at one instant come out in one order, by their actor's identifier, whatever order they
+    /// were found in: the starts are gathered from a table whose order can change from run to run.
+    @Test func `session starts at one instant keep one order`() throws {
+        let start = Day.scenario.dayStart.addingTimeInterval(8 * 3600)
+        let first = try Self.sessionStart(actor: "00000000-0000-0000-0000-000000000001", at: start)
+        let second = try Self.sessionStart(actor: "00000000-0000-0000-0000-000000000002", at: start)
+        let before = start.addingTimeInterval(-1)
+        let earlier = try Self.sessionStart(actor: "00000000-0000-0000-0000-000000000003", at: before)
+        #expect(DemoAttribution.inOrder([first, second, earlier]) == [earlier, first, second])
+        #expect(DemoAttribution.inOrder([second, first, earlier]) == [earlier, first, second])
+        #expect(DemoAttribution.inOrder([second, earlier, first]) == [earlier, first, second])
+    }
+
+    /// An agent's session start, for an actor with the identifier `actor`.
+    private static func sessionStart(actor: String, at time: Date) throws -> SessionStart {
+        let id = try #require(UUID(uuidString: actor))
+        let subject = try Subject(
+            id: ActorID(rawValue: id),
+            session: SessionID(),
+            kind: .agent,
+            name: .observed(ObservedString("Sample agent")),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: .known(true))
+        )
+        return try SessionStart(subject: subject, project: .unknown(.notReported), start: time)
+    }
 }
