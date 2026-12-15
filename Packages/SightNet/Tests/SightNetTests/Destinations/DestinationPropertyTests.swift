@@ -27,6 +27,10 @@ struct DestinationPropertyTests {
     struct RandomFile {
         let services: [FixtureJSON]
         let listed: [Listed]
+        /// Each service as listed.
+        let lists: [ServiceList]
+        /// Domains the generator made that nest within their service as the reader refuses, left out of the file.
+        let refusedNestings: [Nesting]
 
         /// Labels to build names from: plain, with digits and hyphens, and two that look like others.
         static let labels = ["a", "b", "api", "cdn", "code", "eu", "x1", "w-2", "models", "static", "0day", "aa"]
@@ -39,29 +43,28 @@ struct DestinationPropertyTests {
             var random = KnowledgeRandom(state: seed)
             let serviceCount = 1 + random.below(12)
             var perService: [[(String, Bool)]] = Array(repeating: [], count: serviceCount)
+            var refused: [(place: Int, nesting: Nesting)] = []
             var all: Set<String> = []
             let attempts = serviceCount * (1 + random.below(6))
             for _ in 0 ..< attempts {
                 let service = random.below(serviceCount)
-                let isShared = random.chance(15)
-                var name = isShared && random.chance(60) ? random.pick(Self.privateBases) : random.pick(Self.bases)
-                // A shared domain under a private ending needs a label of its own in front.
-                let extra = (isShared && Self.privateBases.contains(name) ? 1 : 0) + random.below(3)
-                for _ in 0 ..< extra {
-                    name = random.pick(Self.labels) + "." + name
-                }
+                let (name, isShared) = Self.name(near: perService[service], using: &random)
                 // A private ending itself is a public suffix, which only a shared list may hold, and then only a name
                 // under it.
                 guard !Self.privateBases.contains(name) else { continue }
-                // No repeat in the file, and nothing nested within one service.
-                guard !all.contains(name) else { continue }
-                let mine = perService[service].map(\.0)
-                guard !mine.contains(where: { name.hasSuffix("." + $0) || $0.hasSuffix("." + name) }) else { continue }
-                all.insert(name)
+                // No repeat in the file. Within one service, only an own domain under a shared one is listed; the
+                // other nestings are kept apart, for the test that adds each to the file it was left out of.
+                guard all.insert(name).inserted else { continue }
+                let kinds = NestingKind.kinds(of: name, isShared: isShared, among: perService[service])
+                if let kind = kinds.first(where: { $0 != .ownUnderShared }) {
+                    refused.append((service, Nesting(service: -1, domain: name, isShared: isShared, kind: kind)))
+                    continue
+                }
                 perService[service].append((name, isShared))
             }
-            var services: [FixtureJSON] = []
+            var lists: [ServiceList] = []
             var listed: [Listed] = []
+            var placeInFile: [Int: Int] = [:]
             for (place, names) in perService.enumerated() {
                 var domains = names.filter { !$0.1 }.map(\.0)
                 let shared = names.filter(\.1).map(\.0)
@@ -75,16 +78,49 @@ struct DestinationPropertyTests {
                 guard domains.count <= DestinationLimits.domains, shared.count <= DestinationLimits.sharedDomains else {
                     continue
                 }
-                listed += domains.map { Listed(service: services.count, domain: $0, isShared: false) }
-                listed += shared.map { Listed(service: services.count, domain: $0, isShared: true) }
-                services.append(KnowledgeFile.service(
-                    key: .string("service-\(place)"),
-                    domains: .array(domains.map { .string($0) }),
-                    sharedDomains: .array(shared.map { .string($0) })
-                ))
+                placeInFile[place] = lists.count
+                listed += domains.map { Listed(service: lists.count, domain: $0, isShared: false) }
+                listed += shared.map { Listed(service: lists.count, domain: $0, isShared: true) }
+                lists.append(ServiceList(key: "service-\(place)", domains: domains, shared: shared))
             }
-            self.services = services
+            self.lists = lists
+            services = lists.map(Self.service)
             self.listed = listed
+            refusedNestings = refused.compactMap { place, nesting in
+                placeInFile[place].map { nesting.placed(at: $0) }
+            }
+        }
+
+        /// A name for a domain and whether it is shared: one of a service's own names with a label put in front or its
+        /// first label taken off, so that names nest within a service in every way; or a name from the bases, with
+        /// labels in front.
+        static func name(
+            near mine: [(String, Bool)],
+            using random: inout KnowledgeRandom
+        ) -> (name: String, isShared: Bool) {
+            if !mine.isEmpty, random.chance(25) {
+                let near = random.pick(mine).0
+                let labels = near.split(separator: ".")
+                let name = labels.count > 2 && random.chance(50)
+                    ? labels.dropFirst().joined(separator: ".") : random.pick(Self.labels) + "." + near
+                return (name, random.chance(40))
+            }
+            let isShared = random.chance(15)
+            var name = isShared && random.chance(60) ? random.pick(Self.privateBases) : random.pick(Self.bases)
+            // A shared domain under a private ending needs a label of its own in front.
+            let extra = (isShared && Self.privateBases.contains(name) ? 1 : 0) + random.below(3)
+            for _ in 0 ..< extra {
+                name = random.pick(Self.labels) + "." + name
+            }
+            return (name, isShared)
+        }
+
+        static func service(_ list: ServiceList) -> FixtureJSON {
+            KnowledgeFile.service(
+                key: .string(list.key),
+                domains: .array(list.domains.map { .string($0) }),
+                sharedDomains: .array(list.shared.map { .string($0) })
+            )
         }
 
         /// The same services in another order.

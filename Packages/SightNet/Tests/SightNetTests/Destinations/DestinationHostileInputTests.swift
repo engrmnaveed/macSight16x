@@ -21,13 +21,14 @@ struct DestinationHostileInputTests {
     /// again, twice, before it counts (a stalled runner is not a slow reader).
     static let budget = Duration.milliseconds(500)
 
-    /// A valid file with services of every shape: nested across services, shared domains, a name past ASCII.
+    /// A valid file with services of every shape: nested across services, shared domains, an own domain beneath its
+    /// shared domain, a name past ASCII.
     static let validFile = KnowledgeFile.file(sequence: 7, services: .array(validServices))
 
     static let validServices: [FixtureJSON] = [
         KnowledgeFile.service(
             key: "example-code-host",
-            domains: ["code.example", "codeusercontent.example"],
+            domains: ["code.example", "codeusercontent.example", "www.site.pages.example"],
             sharedDomains: ["site.pages.example"]
         ),
         KnowledgeFile.service(
@@ -258,10 +259,12 @@ extension DestinationHostileInputTests {
         for service in knowledge.services {
             guard keys.insert(Array(service.key.rawValue.utf8)).inserted else { return "a repeated key" }
             guard (1 ... 32).contains(service.domains.count), service.sharedDomains.count <= 8 else { return "a count" }
-            let names = service.domains.map(\.untrustedBytes) + service.sharedDomains.map(\.untrustedBytes)
-            for name in names {
+            let own = service.domains.map(\.untrustedBytes)
+            let shared = service.sharedDomains.map(\.untrustedBytes)
+            for (name, isOwn) in own.map({ ($0, true) }) + shared.map({ ($0, false) }) {
                 guard all.insert(name).inserted else { return "a repeated domain" }
-                if let broken = brokenRule(name, among: names) {
+                // Within one service, only an own domain may sit under another, and only under a shared one.
+                if let broken = brokenRule(name, among: isOwn ? own : own + shared) {
                     return broken
                 }
             }
@@ -298,7 +301,7 @@ extension DestinationHostileInputTests {
         return names
     }()
 
-    /// The first rule one domain breaks, among the domains of its service, or `nil`.
+    /// The first rule one domain breaks, among the domains of its service it may not sit under, or `nil`.
     static func brokenRule(_ name: [UInt8], among names: [[UInt8]]) -> String? {
         guard !name.isEmpty, name.count <= 253, name.allSatisfy(isWrittenByte) else { return "a byte" }
         let labels = name.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)

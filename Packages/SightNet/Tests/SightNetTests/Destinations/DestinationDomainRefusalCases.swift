@@ -158,8 +158,8 @@ enum DestinationDomainRefusalCases {
             .nestedDomain
         ),
         RefusalCase(
-            "a domain under a shared domain of its service",
-            with(KnowledgeFile.service(domains: ["mine.pages.example"], sharedDomains: ["pages.example"])),
+            "a shared domain under another shared domain of its service",
+            with(KnowledgeFile.service(domains: ["code.example"], sharedDomains: ["pages.example", "a.pages.example"])),
             .nestedDomain
         ),
         RefusalCase(
