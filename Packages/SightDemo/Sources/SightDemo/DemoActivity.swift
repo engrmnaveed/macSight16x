@@ -26,8 +26,9 @@ import SightNet
 /// and the moment to read through. Pass the registry the sentence context's reserved names are made from, so that an
 /// agent named here by its entry is not read as a name that passes for one.
 public struct DemoActivity: Sendable {
-    /// The demo's knowledge base, read through the real reader.
-    public let knowledgeBase: DestinationKnowledgeBase
+    /// The demo's knowledge base, read through the real reader. It stays inside the demo, so it can never be handed to
+    /// live mode.
+    let knowledgeBase: DestinationKnowledgeBase
 
     /// Each change of the connection stream as an input, at the time the stream reported it, in the stream's order.
     private let changes: [Timed<BurstGrouper.Input>]

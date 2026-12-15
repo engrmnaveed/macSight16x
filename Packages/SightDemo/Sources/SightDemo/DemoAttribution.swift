@@ -93,8 +93,8 @@ struct DemoAttribution {
         }
     }
 
-    /// The session starts whose root started from `start` through `end`, in time order: an agent's or a bot's that
-    /// began before the day has none in it.
+    /// The session starts whose root started from `start` through `end`, in time order (`inOrder`): an agent's or a
+    /// bot's that began before the day has none in it.
     func sessionStarts(from start: Date, through end: Date) throws(DemoActivityRefusal) -> [SessionStart] {
         var starts: [SessionStart] = []
         for facts in facts.values where facts.session != nil {
@@ -107,7 +107,18 @@ struct DemoAttribution {
                 throw .input(error)
             }
         }
-        return starts.sorted { $0.start < $1.start }
+        return Self.inOrder(starts)
+    }
+
+    /// Session starts by start time, then by their actor's identifier, so that two starts at one instant keep one
+    /// order whatever order they came in.
+    static func inOrder(_ starts: [SessionStart]) -> [SessionStart] {
+        starts.sorted { first, second in
+            if first.start != second.start {
+                return first.start < second.start
+            }
+            return first.subject.id.rawValue.uuidString < second.subject.id.rawValue.uuidString
+        }
     }
 
     /// The kind of subject a sample actor is.
