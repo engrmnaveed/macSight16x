@@ -25,7 +25,7 @@ struct SightApp: App {
                 }
             }
             // View > Show More Detail and Show Less Detail, Command-plus and Command-minus, while the window is open.
-            DepthCommands(handle: appDelegate.mainWindowHandle)
+            DepthCommands(handle: appDelegate.windowHandle)
         }
     }
 }

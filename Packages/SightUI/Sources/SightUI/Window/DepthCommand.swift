@@ -7,7 +7,7 @@ import SwiftUI
 /// state, whichever section that is, and is unavailable at the end of the range the section offers. The words are
 /// proposals (views.md §7.9).
 @MainActor
-public enum DepthCommand: CaseIterable, Sendable {
+public enum DepthCommand: CaseIterable {
     /// "Show More Detail", Command-plus.
     case deeper
     /// "Show Less Detail", Command-minus.
