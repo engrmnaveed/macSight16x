@@ -325,6 +325,7 @@ Refs: NET-2, M2-09.
 
 **M2-23 A service's own domain beneath its own shared domain.** The knowledge base's reader refuses an own domain nested under another domain of the file, so a service cannot list `www.fastly.net` as its own beneath its shared `fastly.net`. Allow exactly that case in `DestinationIndex`'s nested check, decided by the domain's place in its list, never by `isShared`, which is forced true while the suffix list is not known and would make one file read or be refused by the list's state. Own under own, shared under shared and shared under own stay refused.
 Refs: M2-09, `../engineering/destinations.md` §6.1. Review: lead, then a short independent check. Done when: the case reads with the suffix list known and not known, each other nesting is refused with its case, and the property tests' generators make all four.
+State: done. The index allows a service's own domain under its own shared domain, decided by each domain's list; the three other nestings are refused with the list known and not known, and the property tests make all four, adding each refused one to its file.
 
 **M2-24 "A public suffix beneath" in three values.** `PublicSuffixList.knowsPublicSuffix(beneath:)` answers no for a list that could not be used, as if it had checked. Before it gains a second caller or becomes public, it answers yes, no or not known, as `RegistrableDomain.notKnown` does.
 Refs: M2-09, M3-20, `../engineering/destinations.md`. Done when: a refused list answers not known, and every caller handles all three.

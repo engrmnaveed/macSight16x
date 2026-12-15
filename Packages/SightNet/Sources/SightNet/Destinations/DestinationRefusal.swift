@@ -92,7 +92,9 @@ public enum DestinationRefusal: Error, Sendable, Hashable, CaseIterable, Publicl
     case specialUseName
     /// The same domain appears twice in the file, in one service or in two, as a domain or as a shared domain.
     case repeatedDomain
-    /// A domain is under another domain of the same service, so it adds nothing.
+    /// A domain is under another domain of the same service, so it adds nothing: an own domain under an own domain, a
+    /// shared domain under a shared one, or a shared domain under an own one. Only an own domain under a shared one
+    /// may be listed, since it takes that part of the shared name as the service's own.
     case nestedDomain
     /// A service's domain is a public suffix, under either section of the public suffix list, so it would name every
     /// customer under it as that service. Such a name may be listed only as a shared domain.
