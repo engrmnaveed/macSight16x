@@ -13,14 +13,10 @@ struct SystemFixturesTests {
     @Test func `the hour made once is the hour recorded sample by sample`() async {
         let adopted = await SystemWorld.make()
         await adopted.record(from: -3599)
+        // Each sample through the provider's own `record(_:)`, in order, in one call: a call per sample is the cost
+        // this fixture removes.
         let recorded = ScriptedProvider(table: SystemTable.laptop)
-        var second: TimeInterval = -3599
-        while second <= 0 {
-            for sample in adopted.samples(at: second) {
-                await recorded.record(sample)
-            }
-            second += 1
-        }
+        await recorded.record(stride(from: -3599.0, through: 0, by: 1).flatMap { adopted.samples(at: $0) })
         let held = await adopted.provider.recording
         let fresh = await recorded.recording
         #expect(held == SystemWorld.sampleHour)
