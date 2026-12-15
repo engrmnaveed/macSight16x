@@ -15,8 +15,9 @@ behind that promise, and it is the weakest of them:
   - the compile-time guard: a guard in the sources stops any build made without the SIGHT_WATCH_ONLY condition, and
     Scripts/check proves it by compiling without the condition;
   - this check;
-  - a full independent review of every change to the spike, which no tool replaces. A passing check is never a reason to
-    skip it.
+  - review by a person or an independent reviewer, which no tool replaces: a full independent review of every change to
+    Filter/ or Shared/, a short independent check of every change to this check, and the lead's read of the host, the
+    lab tool, the build script's redaction and the runbook. A passing check is never a reason to skip it.
 
 What this check is. It is a tripwire for names and for the routes found so far, not a proof. It reads text, so a route
 that nobody has thought of, or one that runs through code it does not read (a library, a framework), passes it, and its
@@ -24,8 +25,9 @@ lists grow whenever a way round them is found. It keeps the sources from naming 
 or from making a value that the system never gave, so that CI refuses the known routes and the careless mistakes without
 building the extension. It does not say that the filter cannot do anything but allow.
 
-The check does not try to tell code from comments or text. It reads the raw text of every file the spike's targets
-compile, and a refused name is refused wherever it stands in a file its rule reads, in a comment or a string too
+The check does not try to tell code from comments or text. It reads the raw text of every source file in the spike's
+folder (what its targets compile, and the tests, the lab tool and the package manifest too), and a refused name is
+refused wherever it stands in a file its rule reads, in a comment or a string too
 (`dropLast` on a string is a different name and stays allowed). The rules verdict and dynamic read every file; the rules
 hold, forge and audited read only the files in Filter/ and Shared/, the folders the filter's target compiles. Rules, by
 the name each finding carries:
@@ -43,7 +45,8 @@ the name each finding carries:
             type's name from every list here)
   hold      in Filter/ and Shared/ only (the host, the tests and the lab tool in Lab/ may wait and end, and are outside
             them): a way to hang or end the filter: exit, abort, fatalError, kill, sleeping, a semaphore or a condition
-  forge     in Filter/ and Shared/ only (the host and the tests are outside them): a way to write a value's bytes, rebind
+  forge     in Filter/ and Shared/ only (the host, the tests and the lab tool are outside them): a way to write a value's
+            bytes, rebind
             memory or turn a reference into a raw address, so that a value could be made that the system never gave, with
             none of the names above: withMemoryRebound, assumingMemoryBound, bindMemory, Unmanaged, toOpaque, fromOpaque,
             storeBytes, pointee, and the same family (OpaquePointer, memcpy, memmove, memset, bcopy, bzero,
@@ -84,7 +87,8 @@ in STRUCTURE_CASES, must give exactly that change's finding. A bypass that is ad
 
 What the check cannot see: a verdict reached through code it does not read (a library, a framework), through a name
 the lists below do not hold, or through a way nobody has found yet. The code as reviewed, the guard (which covers a build
-made without the condition) and the independent review of every change cover those, and the lists grow whenever a way
+made without the condition) and the review of every change (full and independent for Filter/ and Shared/) cover those,
+and the lists grow whenever a way
 round them is found.
 
 Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
