@@ -20,6 +20,24 @@ struct DemoActivityDestinationTests {
         #expect(base.services.dropFirst(7).map(\.name.untrusted) == (1 ... 16).map { "Sample service \($0)" })
     }
 
+    /// The services the demo states, and whose each is, are sample data stated as fact on screen, so each is pinned
+    /// here as written.
+    @Test func `the demo's knowledge base names each service and its owner as written`() throws {
+        let base = try Activity.make().knowledgeBase
+        let named = base.services.prefix(7).map { [$0.name.untrusted, $0.owner.untrusted] }
+        #expect(named == [
+            ["Anthropic", "Anthropic"],
+            ["GitHub", "GitHub"],
+            ["npm", "GitHub"],
+            ["PyPI", "Python Software Foundation"],
+            ["Toolchain telemetry", "Example Toolchain"],
+            ["Gmail", "Google"],
+            ["Telegram", "Telegram"],
+        ])
+        let samples = base.services.dropFirst(7).map { [$0.name.untrusted, $0.owner.untrusted] }
+        #expect(samples == (1 ... 16).map { ["Sample service \($0)", "Sample owner"] })
+    }
+
     /// Every named service of the scenario is the knowledge base's, under the same name, but the two the knowledge base
     /// cannot know: the person's own service (M2-22) and a service on this Mac, which is read from the address.
     @Test func `each connection goes where the scenario says, as the knowledge base names it`() throws {
