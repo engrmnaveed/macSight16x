@@ -32,10 +32,11 @@ struct NameCostTests {
         return [cluster, "Held: x (\u{201C}" + cluster, repeated("\u{6F22}", bytes: bytes)]
     }
 
-    /// The lowest of five runs of `body`.
-    static func lowest(_ body: () -> Void) -> Duration {
+    /// The lowest of five runs of `short` and of `long`, taken in turn, so that a busy spell slows both.
+    static func lowest(_ short: () -> Void, _ long: () -> Void) -> Growth {
         let clock = ContinuousClock()
-        return (0 ..< 5).map { _ in clock.measure(body) }.min() ?? .zero
+        let runs = (0 ..< 5).map { _ in (short: clock.measure(short), long: clock.measure(long)) }
+        return Growth(short: runs.map(\.short).min() ?? .zero, long: runs.map(\.long).min() ?? .zero)
     }
 
     /// What a name of 1 KiB and the same name of 4 KiB cost.
@@ -50,12 +51,14 @@ struct NameCostTests {
         }
     }
 
-    /// The growth from `short` to `long`. A pair that looks slow is measured twice more, and only a pair that is slow
-    /// each time counts: a busy machine can stall one measure, and a pass that is not linear is slow every time.
+    /// The growth from `short` to `long`. A pair that looks slow is measured up to four more times, and each name keeps
+    /// the lowest time it has had: a busy machine can stall any measure, a longer one more often (the packages' tests
+    /// run side by side, M0-23), while a pass that is not linear is slow every time.
     static func growth(from short: () -> Void, to long: () -> Void) -> Growth {
-        var growth = Growth(short: lowest(short), long: lowest(long))
-        for _ in 0 ..< 2 where !growth.isLinear {
-            growth = Growth(short: lowest(short), long: lowest(long))
+        var growth = lowest(short, long)
+        for _ in 0 ..< 4 where !growth.isLinear {
+            let again = lowest(short, long)
+            growth = Growth(short: min(growth.short, again.short), long: min(growth.long, again.long))
         }
         return growth
     }
