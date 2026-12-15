@@ -83,28 +83,7 @@ func dynamicNames() {
     _ = decodeObject // expect: dynamic
 }
 
-// Ways to hang or end the filter.
-func holdNames() {
-    _ = fatalError // expect: hold
-    _ = preconditionFailure // expect: hold
-    _ = exit // expect: hold
-    _ = _exit // expect: hold
-    _ = quick_exit // expect: hold
-    _ = abort // expect: hold
-    _ = kill // expect: hold
-    _ = killpg // expect: hold
-    _ = pthread_kill // expect: hold
-    _ = sleep // expect: hold
-    _ = usleep // expect: hold
-    _ = nanosleep // expect: hold
-    _ = sigsuspend // expect: hold
-    _ = DispatchSemaphore // expect: hold
-    _ = DispatchGroup // expect: hold
-    _ = dispatch_semaphore_wait // expect: hold
-    _ = NSCondition // expect: hold
-    _ = NSConditionLock // expect: hold
-    _ = pthread_cond_wait // expect: hold
-}
+// The ways to hang or end the filter are refused in Filter/ and Shared/ only: they are in ../held/Filter/Names.swift.
 
 // Spellings that are not names.
 func spellings() {
