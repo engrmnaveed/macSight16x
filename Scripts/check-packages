@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Build and test Swift packages side by side, and print each package's results whole, in the order given.
+
+Usage:
+  Scripts/check-packages [--jobs N] [--log-dir DIR] [--scratch-dir DIR] [--failures FILE] FOLDER...
+
+For each package folder: `swift build --build-tests`, then `swift test`, both with the package's whole output in
+DIR/test-NAME.log, where NAME is the folder's name. At most N packages are under way at once. N is --jobs, else
+SIGHT_CHECK_JOBS, else the number of cores, and never more than 4: each build already uses every core, and a package
+that waits for its turn costs less than tests that wait for a core.
+
+Build folders. Every package is built into one of N build folders under the scratch folder (lane-1, lane-2...), never
+into one another package is using at that moment. A package finds there whatever an earlier package of the same folder
+built, so a package that most of the others depend on, such as SightCore, is compiled about N times, not once per
+package. That is SwiftPM's own up-to-date check at work: a module is reused only when its sources and build command are
+the same. Every package is built with its warnings as errors, so a warning fails whichever package compiles the file
+first. The packages with the most local dependencies start first, so the folders hold the shared modules early.
+
+Output. Nothing a package prints reaches the terminal while it runs. When it ends, and every package given before it
+has ended, its lines are printed together: its test summaries, the tests skipped with their reasons, how long it took,
+and, when it failed, its log's lines with errors and its last 40 lines, each line marked with the package's name. So the
+output is the same, in the same order, however the packages' times fall, and one package's lines are never mixed into
+another's.
+
+--failures FILE: one line per failed package, for Scripts/check's list of failed checks ("tests: NAME (full log:
+PATH)", or "tests: NAME has warnings (full log: PATH)"). Written even when nothing failed.
+
+Stopping. SIGTERM or SIGINT (Control-C) stops every package under way, with all it started: each runs in a session of
+its own. So does the end of the process that started this script, seen within two seconds, so that a Scripts/check
+that is killed leaves nothing running. What has not ended ten seconds later is killed.
+
+Exit status: 0 when every package built and passed its tests with no warnings, 1 when any did not, 2 for a usage error,
+128 plus the signal's number when stopped.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+MAX_DEFAULT_JOBS = 4
+TAIL_LINES = 40
+ERROR_LINES = 60
+WARNING_PATTERN = re.compile(r"(^|: )warning: ")
+ERROR_PATTERN = re.compile(r"(^|: )error: |✘")
+SUMMARY_PATTERN = re.compile(r"Test run with")
+SKIPPED_PATTERN = re.compile(r"^.{0,4}Test .* skipped: ")
+LOCAL_DEPENDENCY = re.compile(r"\.package\(\s*path:\s*\"([^\"]+)\"")
+
+
+class Stopped(Exception):
+    """SIGTERM or SIGINT arrived."""
+
+    def __init__(self, signum):
+        super().__init__(signum)
+        self.signum = signum
+
+
+def usage(message):
+    print("check-packages: {}".format(message), file=sys.stderr)
+    print("Usage: Scripts/check-packages [--jobs N] [--log-dir DIR] [--scratch-dir DIR] [--failures FILE] FOLDER...",
+          file=sys.stderr)
+    sys.exit(2)
+
+
+def parse(arguments):
+    options = {"jobs": None, "log_dir": ".build/check-logs", "scratch_dir": ".build/check-packages", "failures": None}
+    names = {"--jobs": "jobs", "--log-dir": "log_dir", "--scratch-dir": "scratch_dir", "--failures": "failures"}
+    folders = []
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument in names:
+            if index + 1 >= len(arguments):
+                usage("{} needs a value".format(argument))
+            options[names[argument]] = arguments[index + 1]
+            index += 2
+        elif argument.startswith("--"):
+            usage("unknown option {}".format(argument))
+        else:
+            folders.append(argument)
+            index += 1
+    if not folders:
+        usage("no package folder given")
+    jobs = options["jobs"] if options["jobs"] is not None else os.environ.get("SIGHT_CHECK_JOBS")
+    if jobs is None:
+        options["jobs"] = max(1, min(os.cpu_count() or 1, MAX_DEFAULT_JOBS))
+    else:
+        if not re.fullmatch(r"[1-9][0-9]{0,2}", jobs):
+            usage("the number of jobs must be a whole number from 1 to 999, not {!r}".format(jobs))
+        options["jobs"] = int(jobs)
+    for folder in folders:
+        if not os.path.isfile(os.path.join(folder, "Package.swift")):
+            usage("{} holds no Package.swift".format(folder))
+    return options, folders
+
+
+def local_dependencies(folder, seen=None):
+    """Every package folder this one depends on by a local path, directly or not, as real paths."""
+    seen = set() if seen is None else seen
+    try:
+        with open(os.path.join(folder, "Package.swift"), "r", encoding="utf-8") as handle:
+            manifest = handle.read()
+    except OSError:
+        return seen
+    for path in LOCAL_DEPENDENCY.findall(manifest):
+        dependency = os.path.realpath(os.path.join(folder, path))
+        if dependency not in seen:
+            seen.add(dependency)
+            local_dependencies(dependency, seen)
+    return seen
+
+
+def duration(seconds):
+    seconds = int(round(seconds))
+    if seconds < 60:
+        return "{} s".format(seconds)
+    return "{}m {:02d}s".format(seconds // 60, seconds % 60)
+
+
+class Package:
+    def __init__(self, folder, log_dir):
+        self.folder = folder
+        self.name = os.path.basename(os.path.normpath(folder))
+        self.log = os.path.join(log_dir, "test-{}.log".format(self.name))
+        self.weight = len(local_dependencies(folder))
+        self.lane = None
+        self.phase = None
+        self.process = None
+        self.started = None
+        self.built = None
+        self.ended = None
+        self.cpu = 0.0
+        self.status = None
+        self.failed_step = None
+
+    def command(self, phase):
+        common = ["--package-path", self.folder, "--scratch-path", self.lane]
+        if phase == "build":
+            return ["swift", "build", "--build-tests"] + common
+        return ["swift", "test"] + common
+
+    def start(self, phase):
+        self.phase = phase
+        with open(self.log, "a", encoding="utf-8") as handle:
+            handle.write("$ {}\n".format(" ".join(self.command(phase))))
+        log = open(self.log, "ab")
+        try:
+            # A session of its own, so that stopping it stops everything it started.
+            self.process = subprocess.Popen(self.command(phase), stdin=subprocess.DEVNULL, stdout=log,
+                                            stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError as error:
+            log.write("check-packages: could not run swift: {}\n".format(error).encode())
+            self.process = None
+        finally:
+            log.close()
+
+    def lines(self):
+        with open(self.log, "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read().splitlines()
+
+    def report(self):
+        """The lines printed for this package, and its line for the list of failures, if it failed."""
+        lines = self.lines()
+        out = []
+        summaries = [line for line in lines if SUMMARY_PATTERN.search(line)]
+        out += ["{}: {}".format(self.name, line) for line in summaries] or ["{}: no test summary".format(self.name)]
+        out += ["{}: {}".format(self.name, line) for line in lines if SKIPPED_PATTERN.search(line)]
+        timing = "built in {}".format(duration(self.built - self.started))
+        if self.failed_step != "build":
+            timing += ", tested in {}".format(duration(self.ended - self.built))
+        out.append("{}: {} ({} of CPU)".format(self.name, timing, duration(self.cpu)))
+        marked = "{} | ".format(self.name)
+        if self.failed_step is not None:
+            what = "build" if self.failed_step == "build" else "tests"
+            errors = [line for line in lines if ERROR_PATTERN.search(line)][:ERROR_LINES]
+            if errors:
+                out.append("{}: FAILED: its {}. Its log's lines with errors:".format(self.name, what))
+                out += [marked + line for line in errors]
+            else:
+                out.append("{}: FAILED: its {}.".format(self.name, what))
+            out.append("{}: the last {} lines of its log (full log: {}):".format(self.name, TAIL_LINES, self.log))
+            out += [marked + line for line in lines[-TAIL_LINES:]]
+            return out, "tests: {} (full log: {})".format(self.name, self.log)
+        warnings = [line for line in lines if WARNING_PATTERN.search(line)]
+        if warnings:
+            out.append("{}: FAILED: warnings (full log: {}):".format(self.name, self.log))
+            out += [marked + line for line in warnings[:ERROR_LINES]]
+            return out, "tests: {} has warnings (full log: {})".format(self.name, self.log)
+        return out, None
+
+
+def main(arguments):
+    options, folders = parse(arguments)
+    log_dir = options["log_dir"]
+    scratch_dir = options["scratch_dir"]
+    jobs = min(options["jobs"], len(folders))
+    os.makedirs(log_dir, exist_ok=True)
+    os.makedirs(scratch_dir, exist_ok=True)
+
+    packages = [Package(folder, log_dir) for folder in folders]
+    for package in packages:
+        if os.path.exists(package.log):
+            os.remove(package.log)
+    # Most local dependencies first; the order given breaks ties.
+    queue = sorted(range(len(packages)), key=lambda index: (-packages[index].weight, index))
+    free_lanes = [os.path.join(scratch_dir, "lane-{}".format(number)) for number in range(jobs, 0, -1)]
+    running = {}
+    printed = 0
+    failures = []
+    began = time.monotonic()
+    try:
+        memory = " and {} GB of memory".format(round(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**30))
+    except (ValueError, OSError):
+        memory = ""
+    print("{} packages, {} at a time, built in {} folders under {} (this Mac: {} cores{}).".format(
+        len(packages), jobs, jobs, scratch_dir, os.cpu_count(), memory), flush=True)
+
+    def begin(package, phase):
+        package.start(phase)
+        if package.process is None:
+            finish(package, 127)
+        else:
+            running[package.process.pid] = package
+
+    def finish(package, status):
+        if package.phase == "build":
+            package.built = time.monotonic()
+            if status == 0:
+                begin(package, "test")
+                return
+            package.failed_step = "build"
+            package.ended = package.built
+        else:
+            package.ended = time.monotonic()
+            if status != 0:
+                package.failed_step = "test"
+        package.status = status
+        free_lanes.append(package.lane)
+
+    def start_next():
+        while free_lanes and queue:
+            package = packages[queue.pop(0)]
+            package.lane = free_lanes.pop()
+            package.started = time.monotonic()
+            begin(package, "build")
+
+    def stop(signum, _frame):
+        raise Stopped(signum)
+
+    parent = os.getppid()
+
+    def watch_parent(_signum, _frame):
+        if os.getppid() != parent:
+            raise Stopped(signal.SIGHUP)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGALRM, watch_parent)
+    signal.setitimer(signal.ITIMER_REAL, 2, 2)
+    try:
+        start_next()
+        while running:
+            pid, wait_status, usage_info = os.wait4(-1, 0)
+            package = running.pop(pid, None)
+            if package is None:
+                continue
+            package.cpu += usage_info.ru_utime + usage_info.ru_stime
+            package.process.returncode = os.waitstatus_to_exitcode(wait_status)
+            finish(package, package.process.returncode)
+            start_next()
+            while printed < len(packages) and packages[printed].status is not None:
+                lines, failure = packages[printed].report()
+                print("\n".join(lines), flush=True)
+                if failure is not None:
+                    failures.append(failure)
+                printed += 1
+    except Stopped as stopped:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        for package in running.values():
+            try:
+                os.killpg(package.process.pid, signal.SIGTERM)
+            except OSError:
+                pass
+        # Bounded: whatever has not ended after ten seconds is killed.
+        deadline = time.monotonic() + 10
+        while running and time.monotonic() < deadline:
+            for pid in list(running):
+                if os.waitpid(pid, os.WNOHANG)[0] == pid:
+                    running.pop(pid)
+            time.sleep(0.1)
+        for pid in running:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        print("check-packages: stopped; the packages under way were stopped too.", file=sys.stderr)
+        return 128 + stopped.signum
+
+    # A package whose swift could not start ends without a process; print whatever is left, in order.
+    while printed < len(packages):
+        lines, failure = packages[printed].report()
+        print("\n".join(lines), flush=True)
+        if failure is not None:
+            failures.append(failure)
+        printed += 1
+
+    if options["failures"] is not None:
+        with open(options["failures"], "w", encoding="utf-8") as handle:
+            handle.write("".join(line + "\n" for line in failures))
+    print("Packages done in {}.".format(duration(time.monotonic() - began)), flush=True)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

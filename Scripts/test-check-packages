@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/check-packages with a stand-in for swift.
+
+Usage:
+  Scripts/test-check-packages
+
+Each case lays out made-up package folders in a temporary folder and runs Scripts/check-packages there, with a stand-in
+swift in front of the real one on the path. The stand-in builds and tests nothing: it does what each package's
+`behaviour` file tells it (pass, fail, print a warning, print noise, take a while) and records when it started and
+ended, in which build folder, and how many stand-ins were running then. So this covers what the script itself does: the
+order of what it prints, that a package's lines are printed whole and marked with its name, the exit status and the
+list of failures, how many packages are under way at once, that no two share a build folder, and the order they start
+in. Building and testing for real are covered by Scripts/check, which runs the script on every package.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+SCRIPT = os.path.join(HERE, "check-packages")
+
+SWIFT = r"""#!/bin/bash
+phase=$1
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --package-path) folder=$2; shift ;;
+        --scratch-path) lane=$2; shift ;;
+    esac
+    shift
+done
+name=$(basename "$folder")
+build=pass test=pass pause=0 noise=0
+. "$folder/behaviour"
+touch "$STUB_RUNNING/$name"
+echo "start $name $phase $(basename "$lane") $(ls "$STUB_RUNNING" | wc -l | tr -d ' ') $$" >>"$STUB_LOG"
+for i in $(seq 1 "$noise"); do echo "$name $phase noise line $i"; done
+sleep "$pause"
+rm -f "$STUB_RUNNING/$name"
+echo "end $name $phase $(basename "$lane")" >>"$STUB_LOG"
+if [ "$phase" = build ]; then
+    echo "Build of $name"
+    [ "$build" = pass ]; exit $?
+fi
+case "$test" in
+    pass) echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
+    skip) echo "➜ Test \"a check\" skipped: \"not on this Mac\""
+          echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
+    warn) echo "/x/$name/Sources/File.swift:1:1: warning: a made-up warning"
+          echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
+    fail) echo "✘ Test \"a check\" recorded an issue"
+          echo "error: a made-up failure"
+          for i in $(seq 1 50); do echo "$name late line $i"; done
+          echo "✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue."; exit 1 ;;
+esac
+"""
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+class Sandbox:
+    """Made-up packages in a folder of their own, and the stand-in swift."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.bin = os.path.join(folder, "bin")
+        os.makedirs(self.bin)
+        path = os.path.join(self.bin, "swift")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(SWIFT)
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+        self.running = os.path.join(folder, "running")
+        os.makedirs(self.running)
+        self.stub_log = os.path.join(folder, "stub.log")
+        self.failures = os.path.join(folder, "failures.txt")
+        self.logs = os.path.join(folder, "logs")
+
+    def package(self, name, depends_on=(), **behaviour):
+        folder = os.path.join(self.folder, "Packages", name)
+        os.makedirs(folder)
+        dependencies = "".join('        .package(path: "../{}"),\n'.format(other) for other in depends_on)
+        with open(os.path.join(folder, "Package.swift"), "w", encoding="utf-8") as handle:
+            handle.write("let package = Package(\n    dependencies: [\n{}    ]\n)\n".format(dependencies))
+        with open(os.path.join(folder, "behaviour"), "w", encoding="utf-8") as handle:
+            handle.write("".join("{}={}\n".format(key, value) for key, value in behaviour.items()))
+        return os.path.join("Packages", name)
+
+    def command(self, folders, arguments=(), path=None, jobs_variable=None):
+        env = {
+            "PATH": (self.bin + ":/usr/bin:/bin") if path is None else path,
+            "HOME": self.folder,
+            "STUB_LOG": self.stub_log,
+            "STUB_RUNNING": self.running,
+        }
+        if jobs_variable is not None:
+            env["SIGHT_CHECK_JOBS"] = jobs_variable
+        command = [sys.executable, SCRIPT, "--log-dir", "logs", "--scratch-dir", "lanes", "--failures",
+                   self.failures, *arguments, *folders]
+        return command, env
+
+    def run(self, folders, arguments=(), path=None, jobs_variable=None):
+        command, env = self.command(folders, arguments, path, jobs_variable)
+        result = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, timeout=120)
+        return result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
+
+    def events(self):
+        try:
+            with open(self.stub_log, "r", encoding="utf-8") as handle:
+                return [line.split() for line in handle.read().splitlines()]
+        except OSError:
+            return []
+
+    def failure_lines(self):
+        try:
+            with open(self.failures, "r", encoding="utf-8") as handle:
+                return handle.read().splitlines()
+        except OSError:
+            return None
+
+
+def owners(out):
+    """The package each printed line belongs to, in order, from the name it starts with."""
+    names = []
+    for line in out.splitlines():
+        head = line.split(":", 1)[0].split(" | ", 1)[0]
+        if head in ("A", "B", "C", "D", "E"):
+            names.append(head)
+    return names
+
+
+def contiguous(names):
+    """Whether each package's lines come in one run."""
+    seen = []
+    for name in names:
+        if seen and seen[-1] == name:
+            continue
+        if name in seen:
+            return False
+        seen.append(name)
+    return True
+
+
+def case_order_and_success():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A", pause=2), box.package("B", pause=0.1, test="skip"), box.package("C", pause=0.1)]
+        code, out, err = box.run(folders, ["--jobs", "3"])
+        ended = [event[1] for event in box.events() if event[0] == "end" and event[2] == "test"]
+        names = owners(out)
+        expect("passing packages exit 0", code == 0, "exit {}: {}{}".format(code, out, err))
+        expect("they ended out of order (the stand-ins took different times)", ended[:1] != ["A"], str(ended))
+        expect("each package's lines come whole, in the order given", contiguous(names) and
+               [name for index, name in enumerate(names) if index == 0 or names[index - 1] != name] == ["A", "B", "C"],
+               out)
+        expect("each package's test summary is printed with its name",
+               "A: ✔ Test run with 1 test in 1 suite passed" in out and "C: ✔ Test run with 1 test" in out, out)
+        expect("a skipped test is printed with its reason", 'B: ➜ Test "a check" skipped: "not on this Mac"' in out, out)
+        expect("each package says how long it took", "A: built in " in out and ", tested in " in out, out)
+        expect("the list of failures is written, empty", box.failure_lines() == [], str(box.failure_lines()))
+        expect("each package's log is kept", all(os.path.isfile(os.path.join(box.logs, "test-{}.log".format(name)))
+                                                 for name in "ABC"), str(os.listdir(box.logs)))
+
+
+def case_failing_tests():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A", pause=0.3, noise=30), box.package("B", test="fail", noise=30),
+                   box.package("C", pause=0.2, noise=30)]
+        code, out, err = box.run(folders, ["--jobs", "3"])
+        lines = out.splitlines()
+        marked = [line for line in lines if line.startswith("B | ")]
+        expect("a failing test fails the run", code == 1, "exit {}".format(code))
+        expect("it says the package's tests failed", "B: FAILED: its tests." in out, out)
+        expect("its lines with errors are printed, marked with its name",
+               'B | ✘ Test "a check" recorded an issue' in lines and "B | error: a made-up failure" in lines, out)
+        expect("its last 40 lines are printed, marked with its name",
+               "B | B late line 50" in lines and "B | B late line 12" in lines and "B | B late line 10" not in lines
+               and "B | B test noise line 1" not in lines, "\n".join(marked))
+        expect("the full log is named", "(full log: logs/test-B.log)" in out, out)
+        expect("no other package's lines are mixed into its own", contiguous(owners(out)), out)
+        expect("no stand-in's noise reaches the output unmarked", "noise line" not in out.replace("B | ", ""), out)
+        expect("the other packages still pass", "A: ✔ Test run" in out and "C: ✔ Test run" in out, out)
+        expect("the list of failures names the package and its log",
+               box.failure_lines() == ["tests: B (full log: logs/test-B.log)"], str(box.failure_lines()))
+
+
+def case_failing_build():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A"), box.package("B", build="fail")]
+        code, out, err = box.run(folders, ["--jobs", "2"])
+        tested = [event[1] for event in box.events() if event[0] == "start" and event[2] == "test"]
+        expect("a failing build fails the run", code == 1, "exit {}".format(code))
+        expect("a package whose build failed is not tested", tested == ["A"], str(tested))
+        expect("it says the package's build failed", "B: FAILED: its build." in out, out)
+        expect("its last lines are printed, marked with its name", "B | Build of B" in out.splitlines(), out)
+        expect("no test time is claimed for it", "B: built in " in out and "B: built in 0 s, tested" not in out, out)
+        expect("the list of failures names it", box.failure_lines() == ["tests: B (full log: logs/test-B.log)"],
+               str(box.failure_lines()))
+
+
+def case_warnings():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        code, out, err = box.run([box.package("A", test="warn")])
+        expect("a warning fails a package that passed", code == 1, "exit {}".format(code))
+        expect("the warning is printed, marked with the package's name",
+               "A | /x/A/Sources/File.swift:1:1: warning: a made-up warning" in out.splitlines(), out)
+        expect("the list of failures says it has warnings",
+               box.failure_lines() == ["tests: A has warnings (full log: logs/test-A.log)"], str(box.failure_lines()))
+
+
+def lanes_problems(events):
+    """Every time a build folder is taken while another package holds it."""
+    holder = {}
+    problems = []
+    for event in events:
+        kind, name, phase, lane = event[:4]
+        if kind == "start" and phase == "build":
+            if holder.get(lane) not in (None, name):
+                problems.append("{} took {} from {}".format(name, lane, holder[lane]))
+            holder[lane] = name
+        elif kind == "start" and holder.get(lane) != name:
+            problems.append("{} was tested in {}, which it was not built in".format(name, lane))
+        elif kind == "end" and phase == "test":
+            holder[lane] = None
+    return problems
+
+
+def case_jobs_and_lanes():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package(name, pause=0.3) for name in "ABCDE"]
+        code, out, err = box.run(folders, ["--jobs", "2"])
+        events = box.events()
+        most = max(int(event[4]) for event in events if event[0] == "start")
+        lanes = sorted({event[3] for event in events})
+        expect("five packages two at a time pass", code == 0, "exit {}: {}{}".format(code, out, err))
+        expect("never more than two are under way at once", most <= 2, "{} at once".format(most))
+        expect("two build folders are used", lanes == ["lane-1", "lane-2"], str(lanes))
+        expect("no package takes a build folder another holds, and each is tested where it was built",
+               lanes_problems(events) == [], str(lanes_problems(events)))
+        expect("the header says how many at a time", "5 packages, 2 at a time" in out, out)
+
+
+def case_jobs_variable():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package(name, pause=0.2) for name in "ABC"]
+        code, out, err = box.run(folders, jobs_variable="1")
+        most = max(int(event[4]) for event in box.events() if event[0] == "start")
+        expect("SIGHT_CHECK_JOBS sets how many at a time", code == 0 and most == 1 and "1 at a time" in out,
+               "exit {}, {} at once: {}".format(code, most, out))
+
+
+def case_start_order():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A"), box.package("B", depends_on=["A"]), box.package("C"),
+                   box.package("D", depends_on=["B", "C"])]
+        code, out, err = box.run(folders, ["--jobs", "1"])
+        started = [event[1] for event in box.events() if event[0] == "start" and event[2] == "build"]
+        names = owners(out)
+        printed = [name for index, name in enumerate(names) if index == 0 or names[index - 1] != name]
+        expect("the packages with the most local dependencies start first, ties in the order given",
+               started == ["D", "B", "A", "C"], str(started))
+        expect("they are still printed in the order given", printed == ["A", "B", "C", "D"], out)
+
+
+def case_no_swift():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A"), box.package("B")]
+        code, out, err = box.run(folders, path="/nonexistent")
+        expect("without swift every package fails", code == 1, "exit {}: {}{}".format(code, out, err))
+        expect("each says its build failed, in order", out.find("A: FAILED: its build.") <
+               out.find("B: FAILED: its build.") and "B: FAILED: its build." in out, out)
+        expect("the log says swift could not run", "A | check-packages: could not run swift" in out, out)
+        expect("both are in the list of failures", len(box.failure_lines() or []) == 2, str(box.failure_lines()))
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def case_stopped():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A", pause=60), box.package("B", pause=60)]
+        command, env = box.command(folders, ["--jobs", "2"])
+        process = subprocess.Popen(command, cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        started = []
+        for _ in range(100):
+            started = [event for event in box.events() if event[0] == "start"]
+            if len(started) == 2:
+                break
+            time.sleep(0.1)
+        began = time.monotonic()
+        process.send_signal(signal.SIGTERM)
+        try:
+            out, err = process.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            out, err = process.communicate()
+        took = time.monotonic() - began
+        stand_ins = [int(event[5]) for event in started]
+        time.sleep(0.2)
+        expect("both stand-ins were under way when it was stopped", len(stand_ins) == 2, str(started))
+        expect("SIGTERM stops it at once, with status 143", process.returncode == 143 and took < 12,
+               "exit {} after {:.1f} s".format(process.returncode, took))
+        expect("the packages under way are stopped with it", not any(alive(pid) for pid in stand_ins),
+               "still running: {}".format([pid for pid in stand_ins if alive(pid)]))
+        expect("it says so", b"stopped" in err, err.decode(errors="replace"))
+
+
+def case_parent_gone():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A", pause=60)]
+        command, env = box.command(folders)
+        # A shell that starts it in the background and waits, as Scripts/check does, killed so that no trap runs.
+        quoted = " ".join("'{}'".format(part) for part in command)
+        shell = subprocess.Popen(["/bin/bash", "-c", quoted + " & wait"], cwd=folder, env=env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        started = []
+        for _ in range(100):
+            started = [event for event in box.events() if event[0] == "start"]
+            if started:
+                break
+            time.sleep(0.1)
+        shell.kill()
+        shell.wait()
+        stand_ins = [int(event[5]) for event in started]
+        for _ in range(150):
+            if stand_ins and not any(alive(pid) for pid in stand_ins):
+                break
+            time.sleep(0.1)
+        expect("the stand-in was under way when the shell was killed", len(stand_ins) == 1, str(started))
+        expect("the end of whatever started it stops it and the packages under way, within 15 seconds",
+               stand_ins and not any(alive(pid) for pid in stand_ins), "still running: {}".format(stand_ins))
+
+
+def case_usage():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        package = box.package("A")
+        os.makedirs(os.path.join(folder, "Empty"))
+        for name, arguments, folders in (
+            ("no folder", [], []),
+            ("a folder with no Package.swift", [], ["Empty"]),
+            ("no jobs", ["--jobs", "0"], [package]),
+            ("jobs that are not a number", ["--jobs", "two"], [package]),
+            ("an unknown option", ["--fast"], [package]),
+        ):
+            code, out, err = box.run(folders, arguments)
+            expect("a usage error ({}) exits 2 and says so".format(name), code == 2 and "Usage:" in err,
+                   "exit {}: {}{}".format(code, out, err))
+        expect("nothing is run after a usage error", box.events() == [], str(box.events()))
+
+
+def main():
+    case_order_and_success()
+    case_failing_tests()
+    case_failing_build()
+    case_warnings()
+    case_jobs_and_lanes()
+    case_jobs_variable()
+    case_start_order()
+    case_no_swift()
+    case_stopped()
+    case_parent_gone()
+    case_usage()
+    if failures:
+        print("{} failed.".format(len(failures)))
+        return 1
+    print("All cases passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
