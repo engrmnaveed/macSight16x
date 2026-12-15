@@ -25,8 +25,10 @@ or from making a value that the system never gave, so that CI refuses the known 
 building the extension. It does not say that the filter cannot do anything but allow.
 
 The check does not try to tell code from comments or text. It reads the raw text of every file the spike's targets
-compile, and a refused name is refused wherever it stands in one, in a comment or a string too (`dropLast` on a string
-is a different name and stays allowed). Rules, by the name each finding carries:
+compile, and a refused name is refused wherever it stands in a file its rule reads, in a comment or a string too
+(`dropLast` on a string is a different name and stays allowed). The rules verdict and dynamic read every file; the rules
+hold, forge and audited read only the files in Filter/ and Shared/, the folders the filter's target compiles. Rules, by
+the name each finding carries:
 
   verdict   a name that gives, builds or asks for a verdict, action or provider that can stop or hold a flow, as Swift
             or Objective-C spells it: drop, pause, delay, needRules, remediate and every name that starts with it,
@@ -39,7 +41,8 @@ is a different name and stays allowed). Rules, by the name each finding carries:
             number: the label `rawValue:` anywhere but in a declaration, an initializer used as a value
             (`NEFilterAction.init`), a verdict class built with its own initializer, and a type alias (which hides a
             type's name from every list here)
-  hold      a way to hang or end the filter: exit, abort, fatalError, kill, sleeping, a semaphore or a condition
+  hold      in Filter/ and Shared/ only (the host, the tests and the lab tool in Lab/ may wait and end, and are outside
+            them): a way to hang or end the filter: exit, abort, fatalError, kill, sleeping, a semaphore or a condition
   forge     in Filter/ and Shared/ only (the host and the tests are outside them): a way to write a value's bytes, rebind
             memory or turn a reference into a raw address, so that a value could be made that the system never gave, with
             none of the names above: withMemoryRebound, assumingMemoryBound, bindMemory, Unmanaged, toOpaque, fromOpaque,
@@ -71,7 +74,7 @@ The census skips build folders (.build, DerivedData, .swiftpm and *.xcodeproj) o
 else such a folder is read like any other, because XcodeGen compiles it.
 
 The rules are on names, so they also refuse our own names that happen to match (a function called `update`): pick
-another name. Tests are read too.
+another name. The tests and the lab tool are read too.
 
 Before anything is scanned, the check tests itself: every fixture folder under Scripts/fixtures/watch-only must give
 exactly the findings it marks ("// expect: rule[, rule]" on a line), every refused name must have a fixture line, the
@@ -193,6 +196,8 @@ DYNAMIC = [
     (r"unarchive\w*", "unarchivedObject"),
     (r"decode(?:TopLevel)?Object\w*", "decodeObject"),
 ]
+# What can hang or end the filter. Refused only in Filter/ and Shared/ (see FILTER_NAMES): the host, the tests and the
+# lab tool (Lab/), which are not compiled into the filter, may sleep, wait and exit.
 HOLD = [
     ("fatalError", "fatalError"),
     ("preconditionFailure", "preconditionFailure"),
@@ -214,11 +219,12 @@ HOLD = [
     ("NSConditionLock", "NSConditionLock"),
     (r"pthread_(?:cond|join)\w*", "pthread_cond_wait"),
 ]
-NAMES = {"verdict": VERDICT, "dynamic": DYNAMIC, "hold": HOLD}
+# Refused in every file the census reads, whatever folder it is in.
+NAMES = {"verdict": VERDICT, "dynamic": DYNAMIC}
 
-# What is refused only in the folders the filter's target compiles, Filter/ and Shared/ (the host and the tests may use
-# it): a way to write a value's bytes, rebind memory, or turn a reference into a raw address, so that a value could be
-# made that the system never gave (an action, a verdict, a setting), with none of the names above.
+# What is refused only in the folders the filter's target compiles, Filter/ and Shared/ (the host, the tests and the lab
+# may use it): a way to write a value's bytes, rebind memory, or turn a reference into a raw address, so that a value
+# could be made that the system never gave (an action, a verdict, a setting), with none of the names above.
 FORGE = [
     ("withMemoryRebound", "withMemoryRebound"),
     ("assumingMemoryBound", "assumingMemoryBound"),
@@ -243,7 +249,9 @@ WRITES = [
     ("withUnsafeMutableBytes", "withUnsafeMutableBytes"),
     ("copyMemory", "copyMemory"),
 ]
-FILTER_NAMES = {"forge": FORGE, "audited": WRITES}
+# Refused only in a file under Filter/ or Shared/ (the first folder of its path in the spike): HOLD, FORGE, and WRITES
+# outside the lines pinned in AUDITED.
+FILTER_NAMES = {"hold": HOLD, "forge": FORGE, "audited": WRITES}
 SCOPED_FOLDERS = {"Filter", "Shared"}
 
 # The audited lines, pinned by their exact text (leading and trailing white space aside): the whole run of lines around
@@ -361,7 +369,8 @@ def scan_text(text, path=None):
     """(line, rule, what) for every refused name in the raw text of a file, once per line and rule.
 
     `path` is the file's path in the spike when it is in Filter/ or Shared/, where the rules for what the filter
-    compiles also hold: names that write memory, and the lines pinned in AUDITED. For any other file it is None.
+    compiles also hold: names that hang or end it, names that forge or write memory, and the lines pinned in AUDITED.
+    For any other file it is None.
     """
     found = {}
 
@@ -776,6 +785,11 @@ def fifo(root, relative):
 
 
 REFUSED_LINE = "func hidden() -> NEFilterNewFlowVerdict { .drop() }\n"
+HELD_LINE = "func nap() { Thread.sleep(forTimeInterval: 1) }\n"
+# What the lab tool may do and the filter may not: pace itself, wait for a reply, and end with a status.
+HELD_LAB = ("func pace() async throws { try await Task.sleep(for: .milliseconds(10)) }\n"
+            "func wait() { let done = DispatchSemaphore(value: 0); done.signal(); done.wait() }\n"
+            "func finish(_ failed: Bool) -> Never { exit(failed ? 1 : 0) }\n")
 GUARD = '#if !SIGHT_WATCH_ONLY\n    #error("made up")\n#endif\n'
 GUARD_FILE = "Shared/WatchVerdict.swift"
 PLIST = "Filter/Info.plist"
@@ -975,6 +989,49 @@ STRUCTURE_CASES = [
                      "let m: Verdict = .init()\n"), []),
     ("control: forged names in a Swift file at the top level",
      lambda r: write(r, "Package.swift", "let p = Unmanaged.passUnretained(x)\n"), []),
+    # What can hang or end the filter: refused in Filter/ and Shared/ only, so that the host, the tests and the lab tool
+    # (Lab/) may sleep, wait and exit.
+    ("a sleep in the filter's sources", lambda r: write(r, "Filter/Wait.swift", HELD_LINE),
+     [("Filter/Wait.swift", "hold")]),
+    ("a sleep in the shared sources", lambda r: write(r, "Shared/Wait.swift", HELD_LINE),
+     [("Shared/Wait.swift", "hold")]),
+    ("an exit in a folder inside the filter's sources",
+     lambda r: write(r, "Filter/Sub/End.swift", "func end() { exit(0) }\n"), [("Filter/Sub/End.swift", "hold")]),
+    ("a semaphore in a folder called Lab among the shared sources",
+     lambda r: write(r, "Shared/Lab/Wait.swift", "let s = DispatchSemaphore(value: 0)\n"),
+     [("Shared/Lab/Wait.swift", "hold")]),
+    ("a sleep in a folder called Filter among the shared sources",
+     lambda r: write(r, "Shared/Filter/Wait.swift", HELD_LINE), [("Shared/Filter/Wait.swift", "hold")]),
+    ("control: a sleep, a semaphore and an exit in the lab's sources",
+     lambda r: write(r, "Lab/Main.swift", HELD_LAB), []),
+    ("control: a sleep, a semaphore and an exit in a folder inside the lab's sources",
+     lambda r: write(r, "Lab/Commands/Burst.swift", HELD_LAB), []),
+    ("control: a sleep, a semaphore and an exit in the host's sources",
+     lambda r: write(r, "Host/Wait.swift", HELD_LAB), []),
+    ("control: a sleep, a semaphore and an exit in the tests", lambda r: write(r, "Tests/Wait.swift", HELD_LAB), []),
+    ("control: a sleep in a Swift file at the top level", lambda r: write(r, "Package.swift", HELD_LINE), []),
+    # The lab's folder is a source folder like the others: Swift only, no link, and every list but the filter's own.
+    ("a C file among the lab's sources", lambda r: write(r, "Lab/Evil.c", "void f(void) {}\n"),
+     [("Lab/Evil.c", "file")]),
+    ("an Objective-C file among the lab's sources",
+     lambda r: write(r, "Lab/Evil.m", "@implementation X\n+ (void)load {}\n@end\n"), [("Lab/Evil.m", "file")]),
+    ("a property list among the lab's sources", lambda r: write(r, "Lab/Info.plist", "<plist/>\n"),
+     [("Lab/Info.plist", "file")]),
+    ("a file with no extension among the lab's sources", lambda r: write(r, "Lab/Runner", "#!/bin/sh\n"),
+     [("Lab/Runner", "file")]),
+    ("a symbolic link in the lab's sources",
+     all_of(lambda r: write(r, "../Elsewhere/Linked.swift", REFUSED_LINE),
+            lambda r: link(r, "Lab/Linked.swift", "../../Elsewhere/Linked.swift")), [("Lab/Linked.swift", "link")]),
+    ("a .build folder inside the lab's sources", lambda r: write(r, "Lab/.build/Hidden.swift", REFUSED_LINE),
+     [("Lab/.build/Hidden.swift", "verdict")]),
+    ("a verdict that stops a flow in the lab's sources", lambda r: write(r, "Lab/Hidden.swift", REFUSED_LINE),
+     [("Lab/Hidden.swift", "verdict")]),
+    ("a port from a raw value in the lab's sources",
+     lambda r: write(r, "Lab/Port.swift", "let port = NWEndpoint.Port(rawValue: 47101)\n"),
+     [("Lab/Port.swift", "dynamic")]),
+    ("a refused word in a comment in the lab's sources",
+     lambda r: write(r, "Lab/Words.swift", "// load the page, then update the count\n"),
+     [("Lab/Words.swift", "dynamic"), ("Lab/Words.swift", "verdict")]),
     # The project.yml.
     ("no project.yml", lambda r: removed(r, SPEC_FILE), ONLY_PROJECT),
     ("a bridging header", setting("SWIFT_OBJC_BRIDGING_HEADER: Filter/Bridge.h"), ONLY_PROJECT),
@@ -1194,8 +1251,9 @@ def self_test(root):
         folders = sorted(name for name in os.listdir(base) if os.path.isdir(os.path.join(base, name)))
     except OSError:
         return ["{}: the fixtures are missing".format(FIXTURES)]
-    if not {"clean", "names", "forged", CONFIG_FIXTURES} <= set(folders):
-        return ["{}: the folders `clean`, `names`, `forged` and `{}` are missing".format(FIXTURES, CONFIG_FIXTURES)]
+    if not {"clean", "names", "forged", "held", CONFIG_FIXTURES} <= set(folders):
+        return ["{}: the folders `clean`, `names`, `forged`, `held` and `{}` are missing".format(
+            FIXTURES, CONFIG_FIXTURES)]
     signing = os.path.join(base, CONFIG_FIXTURES, "tracked-clean.xcconfig")
     marked = set()
     for name in folders:
