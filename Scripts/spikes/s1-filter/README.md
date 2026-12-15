@@ -10,14 +10,14 @@ This file is part 1 of the runbook: building, the escape ladder, and session 1 o
 
 ## Read this first: removing the filter (the escape ladder)
 
-Learn this before anything loads the extension, and keep a printed copy next to the test Mac. Each rung is tried only if the one above it did not work. You drill rungs 1 to 4 in session 1, while everything works; rung 5 at the end of session 3.
+Learn this before anything loads the extension, and keep a copy next to the test Mac, printed, or open on another device. Each rung is tried only if the one above it did not work. You drill rungs 1 to 4 in session 1, while everything works; rung 5 at the end of session 3. The paths and results below are those session 1 saw on macOS 27.2.1 (11 December 2026); on another version, write down the path you took if it differs.
 
 | Rung | What to do | What you should see |
 |---|---|---|
 | 1 | In the host's window: **Disable filter**, then **Remove configuration** | The event list shows `filterDisableSaved`, then `filterRemoved`. Web pages load again at once |
-| 2 | System Settings → Network → Filters: turn off, or remove, "16x Sight (S1 spike)". Write down the exact path you took: it may differ between macOS 26 and 27 | The entry is off or gone. Your administrator password may be asked for |
-| 3 | System Settings → General → Login Items & Extensions → Network Extensions (the ⓘ button): switch "16x Sight" off | Asks for your administrator password. The switch stays off |
-| 4 | In the host's window: **Deactivate** | `deactivationNeedsApproval` and then `deactivationCompleted`, or `deactivationCompletesAfterRestart` |
+| 2 | System Settings → Network → Filters: set the pop-up of "16x Sight (S1 spike)" to Disabled | The filter is off in under 2 seconds. No password is asked for |
+| 3 | System Settings → General → Login Items & Extensions → Extensions. On the "By App" tab, which opens first: the row "16x Sight" (subtitle "Network Extension"), its ⓘ button, then switch it off. Or on the "By Category" tab: Network Extensions, then switch "16x Sight" off | Asks for your administrator password. The switch stays off, and the filter configuration is removed too. System Settings adds a note that turning it off may not end the extension at once |
+| 4 | In the host's window: **Deactivate** | `deactivationCompleted` after about 50 seconds, with no `deactivationNeedsApproval` before it (or `deactivationCompletesAfterRestart`). The filter configuration is removed too. Until the Mac restarts, `systemextensionsctl list` still shows the old copy as "terminated waiting to uninstall on reboot" |
 | 5 | Quit the host. Move `/Applications/16x Sight.app` to the Trash. Restart the Mac. Then, in Terminal: `systemextensionsctl list` (it only reads; no `sudo`) | After the restart the line for `com.16xbrains.sight.filter` is simply gone. If it is still listed, write down what its state says, with the team replaced by `TEAM`, and stop there: the Mac works, so this is a finding to hand back, not a reason for rung 6, which is only for a Mac that cannot be used |
 | 6 | If the Mac is unusable: start it in Safe Mode (hold the power button until the startup options appear, choose the disk, hold Shift, "Continue in Safe Mode"), then do rung 5. **No session drills this rung**: it could only be tried on a Mac that a filter had already made unusable, and no session makes one on purpose (there is no fault-injection code, ruling L5). Whether Safe Mode keeps a third-party system extension from loading is therefore not known from this spike. Treat this rung as a hope, and rungs 1 to 5 as what you can rely on | The Mac starts, and the filter is not in the way |
 | 7 | The last resort, and your choice alone: System Settings → General → Transfer or Reset → Erase All Content and Settings, on the dedicated test Mac only | A clean Mac |
@@ -40,6 +40,7 @@ The development Mac is never part of this: nothing is loaded there, so it keeps 
 | `Host/` | The host app, `S1Host`, named for the product ("16x Sight", ruling L3) so that the approval screens are the real ones. One window of fixed buttons |
 | `Shared/` | What both use, and the tests can reach: the report's schema, the counters, the flow table, the classifiers, the watch-only guard, the XPC protocol, the peer requirement |
 | `Tests/S1SharedTests/` | Tests of `Shared/`, run by `swift test` (the package in `Package.swift`) with no extension built or loaded |
+| `Tests/S1HostClientTests/` | Tests of the host's XPC client (`Host/FilterClient.swift`, built by the package as `S1HostClient`) on its error paths, against a service name that does not exist: no filter is needed |
 | `build` | The build script. `--compile-only`, or signed with your local settings |
 | `prove-guard` | Type-checks `Shared/` with and without the watch-only condition, to prove that the guard stops a build. `build` and `Scripts/check` run it |
 | `test-build` | Tests of the build script, with stand-in tools |
@@ -62,7 +63,7 @@ What stands behind the promise that the filter only allows a flow:
 1. **The code as reviewed.** The filter's verdict code is small enough to read in full, and is reviewed that way: `handleNewFlow` asks `WatchRule.verdict(for:)`, whose only answer is `WatchVerdict.allow`.
 2. **The compile-time guard**, `Shared/WatchVerdict.swift`, which stops a build made without the watch-only condition, and `prove-guard`, which shows it stopping one.
 3. **The check**, as above.
-4. **A full independent review of every change to this folder**, which no tool replaces. A change here is watch-only only after that review, whatever the check says.
+4. **Review**, which no tool replaces. From 16 December 2026: a change to `Filter/` or `Shared/`, which the filter compiles, gets a full independent review; a change to the guard check, `Scripts/check-watch-only`, gets a short independent check; a change to the host, the lab tool, the build script's redaction or this runbook gets the lead's read. A change to the filter's code is watch-only only after its review, whatever the check says.
 
 On the test Mac the report is the last check: `reports.actionOther` and `dataCallbacks` stay at zero.
 
@@ -113,7 +114,7 @@ Do these in order. Nothing here loads the extension.
 | # | Step | Gate |
 |---|---|---|
 | B1 | Copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and fill in your team, your certificate and the names of the two Mac App Development profiles (the app's and the filter's). Set only the keys the example shows: the file feeds both targets' build settings, and `build` refuses to go on if it sets any other key (a flag, a header, a search path), reads another file or holds a line that is not a setting, with one sentence that names the line and the key, never a value. Git ignores the file | — |
-| B2 | `Scripts/inspect-profile <file>` for each profile. Hand back its yes and no lines (AG-2) | Hand back |
+| B2 | `Scripts/inspect-profile <file> --device <the development Mac's Provisioning UDID>` for each profile (System Information shows the identifier under Hardware; the script only compares it, never prints it). The line "lists the device you gave" must be no: the signed host must not run on the development Mac. Hand back its yes and no lines (AG-2), never the identifier | Hand back |
 | B3 | `Scripts/spikes/s1-filter/build`. macOS asks whether codesign may use your key: **Allow** each time is safer than Always Allow. The build names no Mac as its destination (Xcode's Any Mac), so Xcode does not ask the profiles to list the Mac it is built on. Make them list the test Mac alone, so that the signed host cannot be run on the development Mac (`CLAUDE.md` hard rule 1) | Keychain |
 | B4 | Copy `.build/s1/out/s1-host-<version>.zip` and `.build/s1/out/SHA256SUMS` to a USB drive. Not AirDrop or a download, which mark the app as quarantined | — |
 
@@ -124,11 +125,11 @@ Every answer the build prints must be yes; the script fails on any no and packs 
 - macOS 27 is up to date, and you have written down its version and its build number (`sw_vers` in Terminal prints both; no identifier is in it). The test Mac is on a network where losing connectivity for a while harms no one (O8).
 - Firefox and Google Chrome are installed in `/Applications` from their own sites.
 - Confirm the path prefixes of `Shared/PathBucket.swift` with the probe (`Scripts/probe/README.md` says how to build it). With each program running, `"$PROBE" $(pgrep -x Safari)`, and the same for `firefox`, `Google Chrome`, `mDNSResponder`, and for `curl` and `git` while they run. Type these lines yourself: this repository refuses `pgrep` to a coding agent (`docs/decisions.md`, decision 64), so an agent helping you can build the probe and read its reports, but cannot look a process up. Write down, for each, yes or no: its path starts with a prefix in the table. A no means the table needs that program's real location before the counts mean anything: say which, with the path's general form (no user name).
-- Print this file.
+- Print this file, or open it on another device.
 
 ## Session 1 (test Mac)
 
-Write everything down in `notes.txt`, kept outside the repository, for example in `~/S1-results/`: each prompt's exact wording, each click, the time, anything odd. The host's event list shows every step's result as a fixed name and numbers.
+Write everything down in `notes.txt`, kept outside the repository, for example in `~/S1-results/`: each prompt's exact wording, each click, the time, anything odd. Only you can record a prompt's wording: macOS shows its prompts from system processes that an agent helping you may not read, so if you want a wording kept, type it yourself. This runbook quotes no prompt. The host's event list shows every step's result as a fixed name and numbers.
 
 **1. Check the archive.** In the folder holding the two files: `shasum -a 256 -c SHA256SUMS`. You should see `OK`.
 
@@ -138,9 +139,9 @@ Write everything down in `notes.txt`, kept outside the repository, for example i
 
 **4. Install one copy.** Move the app from `~/Downloads/S1` to `/Applications`, so there is exactly one copy on the Mac. Open it from `/Applications`. The event list should start with `hostStarted`. `peerCheckUnavailable` or `extensionNotEmbedded` here means the build is wrong: stop. Launching only reads. Now click **Ask for the app group's container**: that creates the container if it is not there, and macOS may ask you. Write down whether a prompt appeared, and its exact wording. Expected: `appGroupContainer 1 1` (the system gave the host the app group's container, and its path holds the team's prefix: question 21, AG-3).
 
-**5. Activate (questions 1 and 2).** Click **Activate**. Expected: `activationRequested`, then `activationNeedsApproval`, and macOS tells you the extension needs your approval. Follow it to System Settings → General → Login Items & Extensions → Network Extensions, and switch "16x Sight" on (administrator password). Then `activationCompleted`. Write down every prompt's wording, every click, and every place you were sent. Any `activationFailed`: stop, write down the code, and go no further this session.
+**5. Activate (questions 1 and 2).** Click **Activate**. Expected: `activationRequested`, then `activationNeedsApproval`, and macOS tells you the extension needs your approval. Follow it to System Settings → General → Login Items & Extensions → Extensions. The "By App" tab opens first: the row "16x Sight" (subtitle "Network Extension"), its ⓘ button, and a switch; the "By Category" tab has the same switch under Network Extensions. Switch it on (administrator password). Then `activationCompleted`. Write down every prompt's wording, every click, and every place you were sent. Any `activationFailed`: stop, write down the code, and go no further this session.
 
-**6. Turn the filter on (question 4).** Click **Enable filter**. macOS asks whether "16x Sight" may filter network content: write down the exact wording, then **Allow**. Expected: `filterEnableSaved`, and the status reads Enabled. Open a web page to check the network works.
+**6. Turn the filter on (question 4).** Click **Enable filter**. macOS asks whether "16x Sight" may filter network content: write down the exact wording, then **Allow**. Expected: `filterEnableSaved`, and the status reads Enabled. Open a web page to check the network works. macOS asks again on every **Enable filter** after **Remove configuration**, rung 3 or **Deactivate**, which all remove the configuration, but not after a plain **Disable filter**.
 
 **7. Talk to the filter (question 20).** Click **Take snapshot**. Expected: `snapshotReceived`, with the number of flows so far. `snapshotFailed`, `connectionInterrupted` or `connectionInvalidated`: write down which, and go on with step 8 (the drill does not need the snapshot).
 
@@ -149,7 +150,7 @@ Write everything down in `notes.txt`, kept outside the repository, for example i
 1. Rung 1, then **Enable filter** again.
 2. Rung 2, then turn it back on where you turned it off (or **Enable filter** if you removed it).
 3. Rung 3, then switch it back on.
-4. Rung 4, then **Activate** and **Enable filter** again; write down whether approval was asked again.
+4. Rung 4, then **Activate** and **Enable filter** again; write down whether approval was asked again (on macOS 27.2.1 it was, with the password).
 
 For each, write down yes or no: it worked; and the time. Rung 5 comes at the end of session 3.
 
@@ -164,7 +165,7 @@ For each, write down yes or no: it worked; and the time. Rung 5 comes at the end
 | `commandLine` | In Terminal: `curl -sS -o /dev/null https://example.com/`, then `git ls-remote https://github.com/swiftlang/swift.git HEAD`, then `softwareupdate -l` |
 | `dscacheutil` | `dscacheutil -q host -a name example.com` |
 
-**10. Save and stop.** Click **Save report**. The file is in `~/Library/Application Support/com.16xbrains.sight/S1/`, named `s1-report-<time>.json`. Then **Disable filter**, and open a web page to check the network works. The filter stays off until the next session.
+**10. Save and stop.** Click **Save report**. The file is in `~/Library/Application Support/com.16xbrains.sight/S1/`, named `s1-report-<time>.json`, where the time is when the host was opened: each launch of the host has one file, which the host writes again, whole, after every snapshot it receives and at every **Save report**. A host that closes keeps everything up to its last snapshot. Then **Disable filter**, and open a web page to check the network works. The filter stays off until the next session.
 
 ## What to hand back
 
@@ -207,7 +208,7 @@ Two things to remember when reading a report:
 - [ ] The signed build's yes lines are all yes, including the line about the Mach service: the prefix expands to `<team>.<prefix>.filter` in the built extension (B3).
 - [ ] `peerCheck` is `required` in a snapshot, and the snapshot arrives (Q20).
 - [ ] `libproc` works inside the sandbox (Q6): `flows.startRead` is not zero, and the 99th percentile, `startReadNs.p99Ns`, is under 100 microseconds, the plan's figure for Q6. Write down the largest time, `startReadNs.maxNs`, beside it: the percentile can hide a rare slow call.
-- [ ] The System Settings paths of rungs 2 and 3 are as written here, and you have written down what the deactivation prompt of rung 4 says.
+- [ ] The System Settings paths of rungs 2 and 3 are as written here, and rung 4 behaves as written (on macOS 27.2.1, session 1 confirmed both).
 - [ ] Whether a prompt appears when the host asks for the app group's container (step 4).
 - [ ] Whether close reports carry the flow: `reports.closedMatched` is not zero (Q12).
 
