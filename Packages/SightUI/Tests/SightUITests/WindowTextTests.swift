@@ -46,6 +46,18 @@ struct WindowTextTests {
         #expect(WindowKeys.back.modifiers == .command)
     }
 
+    /// The words are proposals, awaiting the owner's word (views.md §7.9); this pins them so a change is deliberate.
+    @Test func `the depth items read Show More Detail and Show Less Detail and answer Command-plus and Command-minus`() {
+        #expect(DepthCommand.allCases == [.deeper, .shallower])
+        #expect(DepthCommand.allCases.map(\.title) == ["Show More Detail", "Show Less Detail"])
+        #expect(WindowKeys.deeper.key == KeyEquivalent("+"))
+        #expect(WindowKeys.deeper.modifiers == .command)
+        #expect(WindowKeys.shallower.key == KeyEquivalent("-"))
+        #expect(WindowKeys.shallower.modifiers == .command)
+        #expect(DepthCommand.deeper.shortcut == WindowKeys.deeper)
+        #expect(DepthCommand.shallower.shortcut == WindowKeys.shallower)
+    }
+
     @Test func `the CPU detail's title is CPU`() {
         #expect(WindowText.cpuTitle == "CPU")
     }
