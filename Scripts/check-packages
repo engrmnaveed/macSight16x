@@ -19,7 +19,8 @@ first. The packages with the most local dependencies start first, so the folders
 
 Output. Nothing a package prints reaches the terminal while it runs. When it ends, and every package given before it
 has ended, its lines are printed together: its test summaries, the tests skipped with their reasons, how long it took,
-and, when it failed, its log's lines with errors and its last 40 lines, each line marked with the package's name. So the
+and, when it failed, its log's lines with errors (with the "↳" lines that follow them, such as the values an
+expectation's message gives) and its last 40 lines, each line marked with the package's name. So the
 output is the same, in the same order, however the packages' times fall, and one package's lines are never mixed into
 another's.
 
@@ -48,6 +49,7 @@ TAIL_LINES = 40
 ERROR_LINES = 60
 WARNING_PATTERN = re.compile(r"(^|: )warning: ")
 ERROR_PATTERN = re.compile(r"(^|: )error: |✘")
+COMMENT_PATTERN = re.compile(r"^\s*↳")
 SUMMARY_PATTERN = re.compile(r"Test run with")
 SKIPPED_PATTERN = re.compile(r"^.{0,4}Test .* skipped: ")
 LOCAL_DEPENDENCY = re.compile(r"\.package\(\s*path:\s*\"([^\"]+)\"")
@@ -116,6 +118,22 @@ def local_dependencies(folder, seen=None):
     return seen
 
 
+def error_lines(lines):
+    """The lines with errors, each with the comment lines that follow it (Swift Testing's "↳", such as the values an
+    expectation's message gives)."""
+    kept = []
+    after_error = False
+    for line in lines:
+        if ERROR_PATTERN.search(line):
+            kept.append(line)
+            after_error = True
+        elif after_error and COMMENT_PATTERN.match(line):
+            kept.append(line)
+        else:
+            after_error = False
+    return kept
+
+
 def duration(seconds):
     seconds = int(round(seconds))
     if seconds < 60:
@@ -178,7 +196,7 @@ class Package:
         marked = "{} | ".format(self.name)
         if self.failed_step is not None:
             what = "build" if self.failed_step == "build" else "tests"
-            errors = [line for line in lines if ERROR_PATTERN.search(line)][:ERROR_LINES]
+            errors = error_lines(lines)[:ERROR_LINES]
             if errors:
                 out.append("{}: FAILED: its {}. Its log's lines with errors:".format(self.name, what))
                 out += [marked + line for line in errors]
