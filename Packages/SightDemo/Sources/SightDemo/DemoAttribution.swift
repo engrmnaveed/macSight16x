@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightExplain
+import SightNet
+
+/// Who is behind each sample process, as the timeline's inputs name them (`DemoActivity`): stated as data, from the
+/// scenario's actors and the sample tables, never worked out from anything observed.
+struct DemoAttribution {
+    /// What an input says about one actor, whatever the moment.
+    struct Facts {
+        let actor: DemoActor
+        let kind: Subject.Kind
+        let name: Subject.Name
+        let rule: MatchRule?
+        let session: SessionID?
+        /// The process the actor started from, which its session's root is.
+        let root: ObservedProcess?
+    }
+
+    /// Each actor's facts, by its identifier.
+    private let facts: [ActorID: Facts]
+
+    /// Every sample process as it stands at "now", by its key.
+    private let processes: [ProcessKey: ObservedProcess]
+
+    /// States who each actor is. An agent the registry lists is named by its entry, with the strongest kind of rule
+    /// that entry has; with no registry, or an entry it does not list, by its name as observed.
+    init(scenario: DemoScenario, registry: AgentRegistry?) throws(DemoActivityRefusal) {
+        let rows = SampleDay.actorRows
+        guard rows.count == scenario.actors.count,
+              zip(rows, scenario.actors).allSatisfy({ $0.name == $1.name.untrusted })
+        else {
+            throw .incompleteRecord
+        }
+        let processes = Dictionary(scenario.processes.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        var facts: [ActorID: Facts] = [:]
+        for (index, (row, actor)) in zip(rows, scenario.actors).enumerated() {
+            let entry = row.registryKey.flatMap { key in registry?.entries.first { $0.key.rawValue == key } }
+            let kind = Self.kind(actor.kind)
+            var name = Subject.Name.observed(actor.name)
+            var rule: MatchRule?
+            if let entry, let strongest = entry.rules.map(\.kind).max() {
+                name = .registered(entry)
+                rule = strongest
+            } else if kind == .system {
+                name = .unnamed
+            }
+            let hasSession = kind == .agent || kind == .bot
+            facts[actor.id] = Facts(
+                actor: actor,
+                kind: kind,
+                name: name,
+                rule: rule,
+                session: hasSession ? SessionID(rawValue: DemoIdentifier.uuid(.session, index)) : nil,
+                root: actor.processes.first.flatMap { processes[$0] }
+            )
+        }
+        self.facts = facts
+        self.processes = processes
+    }
+
+    /// The subject behind `actor`'s connections at `time`.
+    func subject(of actor: DemoActor, at time: Date) throws(DemoActivityRefusal) -> Subject {
+        guard let facts = facts[actor.id] else { throw .incompleteRecord }
+        var running: Observed<Bool>?
+        if facts.session != nil {
+            running = facts.root.map { .known(Self.isRunning($0, at: time)) } ?? .unknown(.notReported)
+        }
+        do throws(InputRefusal) {
+            return try Subject(
+                id: actor.id,
+                session: facts.session,
+                kind: facts.kind,
+                name: facts.name,
+                basis: Subject.Basis(strength: .observed, rule: facts.rule, sessionRootRunning: running)
+            )
+        } catch {
+            throw .input(error)
+        }
+    }
+
+    /// The program that made a connection of `actor`'s from the process `key`: the actor itself from its first process,
+    /// otherwise a tool it ran, named by its process.
+    func tool(_ key: ProcessKey, of actor: DemoActor) -> ConnectionActivity.Tool {
+        guard key != actor.processes.first else { return .subjectItself }
+        switch processes[key]?.name {
+        case let .known(name): return .named(name)
+        case let .unknown(reason): return .notKnown(reason)
+        case nil: return .notKnown(.notReported)
+        }
+    }
+
+    /// The session starts whose root started from `start` through `end`, in time order: an agent's or a bot's that
+    /// began before the day has none in it.
+    func sessionStarts(from start: Date, through end: Date) throws(DemoActivityRefusal) -> [SessionStart] {
+        var starts: [SessionStart] = []
+        for facts in facts.values where facts.session != nil {
+            guard let root = facts.root, root.firstSeen >= start, root.firstSeen <= end else { continue }
+            let project: Observed<ObservedString> = facts.actor.project.map { .known($0) } ?? .unknown(.notReported)
+            let subject = try subject(of: facts.actor, at: root.firstSeen)
+            do throws(InputRefusal) {
+                try starts.append(SessionStart(subject: subject, project: project, start: root.firstSeen))
+            } catch {
+                throw .input(error)
+            }
+        }
+        return starts.sorted { $0.start < $1.start }
+    }
+
+    /// The kind of subject a sample actor is.
+    private static func kind(_ kind: DemoActor.Kind) -> Subject.Kind {
+        switch kind {
+        case .agent: .agent
+        case .bot: .bot
+        case .app: .app
+        case .system: .system
+        }
+    }
+
+    /// Whether a process had started and not exited at `time`.
+    private static func isRunning(_ process: ObservedProcess, at time: Date) -> Bool {
+        process.firstSeen <= time && (process.exit.map { $0.time > time } ?? true)
+    }
+}

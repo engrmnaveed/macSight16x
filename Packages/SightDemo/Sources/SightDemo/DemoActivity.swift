@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightExplain
+import SightNet
+
+/// The copy guide's sample day as the activity timeline's inputs: the grouper's (`BurstGrouper.Input`) and the session
+/// starts, at any moment of the day (M2-11).
+///
+/// The inputs at a moment are what a store that had read the demo's connection stream from midnight would give: each
+/// change the stream reported by then, in the stream's order, as a `ConnectionActivity`, then a watermark that has
+/// read both streams through that moment. Who made each connection, and what the policy did with it, are stated as
+/// data, because demo mode runs neither attribution nor a policy engine:
+///
+/// - **The subject** is the actor behind the connection's process. Its first process is the subject itself; any other
+///   is a tool it ran, named by its process (`Tool.named`). An agent the agent registry lists is named by the
+///   registry's entry, when the caller passes the registry; every other actor by its name as observed, and macOS by
+///   none. Agents and bots each have one session for the whole day.
+/// - **Where it went** is what the demo's knowledge base says of its far end and its name, read through the real reader
+///   with the suffix list the caller passes (`SampleDay.knowledgeBaseFile`).
+/// - **The verdicts, the hold and the first contacts** are the sample tables' (`SamplePolicy`, `TrafficRow`).
+///
+/// It reads nothing of the Mac and no clock: the caller passes the scenario, the public suffix list and the registry,
+/// and the moment to read through. Pass the registry the sentence context's reserved names are made from, so that an
+/// agent named here by its entry is not read as a name that passes for one.
+public struct DemoActivity: Sendable {
+    /// The demo's knowledge base, read through the real reader.
+    public let knowledgeBase: DestinationKnowledgeBase
+
+    /// Each change of the connection stream as an input, at the time the stream reported it, in the stream's order.
+    private let changes: [Timed<BurstGrouper.Input>]
+
+    /// The session starts that fall in the day, in time order.
+    private let starts: [SessionStart]
+
+    /// Makes the sample day's activity, or refuses sample tables that are broken.
+    public init(
+        scenario: DemoScenario,
+        suffixes: PublicSuffixList,
+        registry: AgentRegistry?
+    ) throws(DemoActivityRefusal) {
+        do throws(DestinationRefusal) {
+            knowledgeBase = try DestinationKnowledgeBase(decoding: SampleDay.knowledgeBaseFile, suffixes: suffixes)
+        } catch {
+            throw .knowledgeBase(error)
+        }
+        let attribution = try DemoAttribution(scenario: scenario, registry: registry)
+        let destinations = DemoDestinations(knowledgeBase: knowledgeBase)
+        var changes: [Timed<BurstGrouper.Input>] = []
+        for change in scenario.connectionChanges {
+            let input: BurstGrouper.Input
+            switch change.event {
+            case let .appeared(record), let .updated(record):
+                input = try .connection(Self.record(record, ended: false, scenario, attribution, destinations))
+            case let .ended(record):
+                input = try .connection(Self.record(record, ended: true, scenario, attribution, destinations))
+            case let .gap(gap):
+                input = .gap(StreamGap(stream: .connections, gap: gap))
+            case .resynchronized:
+                continue
+            }
+            changes.append(Timed(time: change.time, event: input))
+        }
+        self.changes = changes
+        starts = try attribution.sessionStarts(from: scenario.dayStart, through: scenario.now)
+    }
+
+    /// The grouper's inputs at `moment`: every change the stream reported by then, in its order, then the watermark.
+    public func inputs(through moment: Date) -> [BurstGrouper.Input] {
+        changes.prefix { $0.time <= moment }.map(\.event) + [.watermark(Self.watermark(at: moment))]
+    }
+
+    /// The sessions that started in the sample day by `moment`, in time order.
+    public func sessionStarts(through moment: Date) -> [SessionStart] {
+        Array(starts.prefix { $0.start <= moment })
+    }
+
+    /// A watermark that has read both of demo mode's streams through `moment`, which is also the time now.
+    public static func watermark(at moment: Date) -> Watermark {
+        Watermark(connections: .known(moment), processes: .known(moment), now: moment)
+    }
+
+    /// One record of the stream as a connection input, `ended` when the stream reported its end.
+    private static func record(
+        _ record: ObservedConnection,
+        ended: Bool,
+        _ scenario: DemoScenario,
+        _ attribution: DemoAttribution,
+        _ destinations: DemoDestinations
+    ) throws(DemoActivityRefusal) -> ConnectionActivity {
+        guard case let .known(key) = record.process,
+              let actor = scenario.actor(of: key),
+              let origin = scenario.connectionOrigins[record.id]
+        else {
+            throw .incompleteRecord
+        }
+        let policy = origin.policy.verdict(hasScope: actor.kind == .agent || actor.kind == .bot, ended: ended)
+        var hold: HoldFacts?
+        if case let .heldThenKeptStopped(attempted) = origin.policy {
+            hold = HoldFacts(
+                id: HoldID(rawValue: DemoIdentifier.uuid(.hold, origin.index)),
+                attempted: .known(attempted),
+                outcome: ended ? .keptStoppedByYou : .waiting
+            )
+        }
+        let subject = try attribution.subject(of: actor, at: record.lastSeen)
+        let destination = try destinations.destination(of: record)
+        let capabilities = ProviderCapabilities.demo
+        do throws(InputRefusal) {
+            return try ConnectionActivity(
+                id: record.id,
+                subject: subject,
+                tool: attribution.tool(key, of: actor),
+                destination: destination,
+                direction: record.direction,
+                bytes: record.bytes,
+                firstSeen: record.firstSeen,
+                firstSeenIsStart: record.firstSeenIsStart,
+                lastSeen: record.lastSeen,
+                end: record.end,
+                firstContact: ConnectionActivity.FirstContact(
+                    forActor: .known(origin.isFirstContact),
+                    forMac: .known(origin.isFirstContact)
+                ),
+                verdict: policy.verdict,
+                reason: policy.reason,
+                hold: hold,
+                coverage: capabilities.coverage,
+                interval: capabilities.interval
+            )
+        } catch {
+            throw .input(error)
+        }
+    }
+}
