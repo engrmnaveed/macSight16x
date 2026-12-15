@@ -82,7 +82,10 @@ enum ImportRules {
         "SightExplain": modelModules.union(["SightCore"]),
         "SightCapture": ["SightCore", "SightNet"],
         "SightUI": ["SightCore"],
-        "SightDemo": modelModules.union(["SightCore"]),
+        // Demo mode states who made each sample connection and what the policy did with it as data, so it makes the
+        // timeline's inputs itself (`DemoActivity`), and its tests check what the timeline reads (a lead's ruling on
+        // M2-11, D1). SightExplain imports nothing that reads the Mac.
+        "SightDemo": modelModules.union(["SightCore", "SightExplain"]),
         // What the app shows, worked out from the vitals: the menu bar meter's quantizer and presenter. Only the app
         // imports it, and it imports no interface framework: SightUI's model types, not its views.
         "SightPresentation": ["SightCore", "SightVitals", "SightExplain", "SightUI"],
