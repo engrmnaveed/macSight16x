@@ -130,7 +130,18 @@ enum DestinationFileReader {
             for domainNode in domainNodes {
                 let domain = try Self.domain(domainNode)
                 guard suffixes.registrableDomain(of: domain, in: .icannAndPrivate) != .none else { throw .publicSuffix }
-                guard !suffixes.knowsPublicSuffix(beneath: domain) else { throw .publicSuffixBeneath }
+                switch suffixes.publicSuffix(beneath: domain) {
+                case .present:
+                    throw .publicSuffixBeneath
+                case .absent:
+                    break
+                case .notKnown:
+                    // Kept, as for `.absent`, so that the knowledge base stays in use when the list cannot be. Only a
+                    // list that was refused or not read answers this, and then `suffixCheck` is `.notChecked`: every
+                    // match is shared and no scope reaches the domain (destinations.md §6.5,
+                    // `DestinationSuffixBeneathTests`).
+                    break
+                }
                 domains.append(domain)
             }
             var sharedDomains: [HostName] = []

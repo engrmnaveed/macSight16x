@@ -34,23 +34,28 @@ struct PublicSuffixBeneathTests {
     func `a name has a suffix beneath it only if a rule is under it or a wildcard is on or under it`(
         _ row: DomainCase<String, Bool>
     ) throws {
-        #expect(try PublicSuffixListTests.list.knowsPublicSuffix(beneath: host(row.input)) == row.expected)
+        #expect(try PublicSuffixListTests.list
+            .publicSuffix(beneath: host(row.input)) == (row.expected ? .present : .absent))
     }
 
     @Test func `a Unicode rule counts in its ASCII form`() throws {
         let list = SuffixFixture.list(icann: ["example", "\u{0436}.shop.example"])
         let label = try SuffixFixture.encoded("\u{0436}")
 
-        #expect(try list.knowsPublicSuffix(beneath: host("shop.example")))
-        #expect(try !list.knowsPublicSuffix(beneath: host("\(label).shop.example")))
+        #expect(try list.publicSuffix(beneath: host("shop.example")) == .present)
+        #expect(try list.publicSuffix(beneath: host("\(label).shop.example")) == .absent)
     }
 
-    @Test func `a list that was refused or not read knows no suffix beneath any name`() throws {
+    @Test func `a list that was refused or not read answers not known for every name, never no`() throws {
         let refused = SuffixFixture.list(icann: ["example", "Example"])
+        let mismatched = PublicSuffixList(bundled: BundledList.bytes, sha256: [UInt8](repeating: 0, count: 32))
         #expect(refused.refusal == .upperCase)
-        for row in Self.table {
-            #expect(try !refused.knowsPublicSuffix(beneath: host(row.input)), "\(row.name)")
-            #expect(try !PublicSuffixList.notRead.knowsPublicSuffix(beneath: host(row.input)), "\(row.name)")
+        #expect(mismatched.refusal == .digestMismatch)
+        for list in [refused, mismatched, PublicSuffixList.notRead] {
+            for row in Self.table {
+                #expect(try list.publicSuffix(beneath: host(row.input)) == .notKnown, "\(row.name)")
+            }
+            #expect(try list.publicSuffix(beneath: host("fastly.net")) == .notKnown)
         }
     }
 
@@ -100,7 +105,7 @@ struct PublicSuffixBeneathTests {
         let marked = Self.referenceMarked(rules.rules)
         for text in names {
             let expected = marked.contains(text)
-            if try list.knowsPublicSuffix(beneath: host(text)) != expected, differing.count < 8 {
+            if try list.publicSuffix(beneath: host(text)) != (expected ? .present : .absent), differing.count < 8 {
                 differing.append("\(text): expected \(expected)")
             }
         }
@@ -111,16 +116,18 @@ struct PublicSuffixBeneathTests {
         let rules = ReferenceSuffixRules(text: BundledList.text)
         let (checked, differing) = try Self.mismatches(BundledList.list, rules)
         var marked = 0
-        for text in Self.names(around: rules.rules) where try BundledList.list.knowsPublicSuffix(beneath: host(text)) {
+        for text in Self.names(around: rules.rules)
+            where try BundledList.list.publicSuffix(beneath: host(text)) == .present
+        {
             marked += 1
         }
         print("Bundled list: \(checked) names compared, \(marked) with a public suffix beneath them")
 
         #expect(differing.isEmpty, "\(differing)")
-        #expect(try BundledList.list.knowsPublicSuffix(beneath: host("global.ssl.fastly.net")) == false)
-        #expect(try BundledList.list.knowsPublicSuffix(beneath: host("fastly.net")))
-        #expect(try BundledList.list.knowsPublicSuffix(beneath: host("kawasaki.jp")))
-        #expect(try !BundledList.list.knowsPublicSuffix(beneath: host("city.kawasaki.jp")))
+        #expect(try BundledList.list.publicSuffix(beneath: host("global.ssl.fastly.net")) == .absent)
+        #expect(try BundledList.list.publicSuffix(beneath: host("fastly.net")) == .present)
+        #expect(try BundledList.list.publicSuffix(beneath: host("kawasaki.jp")) == .present)
+        #expect(try BundledList.list.publicSuffix(beneath: host("city.kawasaki.jp")) == .absent)
     }
 
     @Test func `on random lists with nested wildcards and exceptions in both sections, the index agrees`() throws {
