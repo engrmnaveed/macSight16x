@@ -79,9 +79,8 @@ struct DestinationSuffixBeneathTests {
 
     /// The reader is given "not known" for a suffix beneath a domain only by a list that was refused or not read, and
     /// then keeps the domain, as it would for "no": the knowledge base stays in use (docs/decisions.md #56 a). That is
-    /// safe only
-    /// because the file then says its domains were not checked, every match through them is shared, and no scope
-    /// reaches them (destinations.md §6.5), which this test holds for the name a known list refuses.
+    /// safe only because the file then says its domains were not checked, every match through them is shared, and no
+    /// scope reaches them (destinations.md §6.5), which this test holds for the name a known list refuses.
     @Test(arguments: DestinationSuffixCheckTests.unknownLists)
     func `with a list not known, the name is read, every match is shared, and no scope reaches it`(
         _ name: String,
