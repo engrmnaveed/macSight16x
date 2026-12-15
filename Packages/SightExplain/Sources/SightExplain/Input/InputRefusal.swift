@@ -19,6 +19,12 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case nameIsBound
     /// A name was marked as one that may stand in for a hidden one, but only a TLS server name can be.
     case coverNotFromTLS
+    /// A service the knowledge base matched was given with a host name its matched domain does not cover: the match
+    /// belongs to another host.
+    case hostNotInMatch
+    /// A knowledge base key or category that the policy does not read as a key. Both follow one rule, so this means
+    /// the two rules have drifted apart.
+    case keyNotAllowed
     /// A session's start or summary was given for a subject that has no session.
     case subjectHasNoSession
     /// Access inherited "through" something that is not an app.
