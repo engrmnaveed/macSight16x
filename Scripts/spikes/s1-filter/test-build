@@ -9,7 +9,9 @@ The build script is copied into a temporary folder laid out like the repository,
 stand-in Scripts/check-watch-only and, for some cases, a made-up local settings file. It runs with stand-ins for
 xcodegen, xcodebuild, swift, xcrun, codesign, ditto and open in front of the real ones on the path. The stand-ins
 build, sign and open nothing: they answer as each case tells them to, make a fake app where the build would put
-one, and record how they were called.
+one, and record how they were called. The stand-in xcodebuild also refuses any call whose destinations are not exactly
+generic/platform=macOS (one, and no Mac named) or whose last ARCHS is not arm64, so every case holds the build script to
+that rule on every call, and some cases break the script once to show it.
 
 So this covers what the script itself does: its arguments; that it refuses to sign without complete local settings;
 that only the signed mode asks for signing, and the compile-only mode turns signing off; that it stops when the
@@ -129,6 +131,19 @@ XCODEBUILD = RECORDER + r"""
 import plistlib
 args = sys.argv[1:]
 env = os.environ
+# Every call names exactly one destination, Xcode's Any Mac, and nothing that is this Mac: the profiles of a signed
+# build list the test Mac alone, and Xcode refuses a development profile that does not list the Mac a build names. A
+# call that names another destination, a second one or none is refused here, so that every case pins the rule on every
+# call.
+destinations = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "-destination"]
+if destinations != ["generic/platform=macOS"] or args[-1:] == ["-destination"]:
+    print("error: made-up: the call's destination is not exactly generic/platform=macOS")
+    sys.exit(70)
+# The last ARCHS of the call is the one Xcode builds with, and it must be arm64 alone.
+architectures = [arg.split("=", 1)[1] for arg in args if arg.startswith("ARCHS=")]
+if architectures[-1:] != ["arm64"]:
+    print("error: made-up: the call's last ARCHS is not arm64")
+    sys.exit(70)
 team = env.get("STUB_TEAM", "")
 if "-showBuildSettings" in args:
     if env.get("STUB_SETTINGS_FAIL") == "1":
@@ -269,13 +284,23 @@ def write_tool(path, body):
 class Sandbox:
     """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools."""
 
-    def __init__(self, folder, local=LOCAL, spec=SPEC, without=()):
+    def __init__(self, folder, local=LOCAL, spec=SPEC, without=(), build_edit=None):
         self.folder = folder
         self.spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
         os.makedirs(os.path.join(self.spike, "Shared"))
         for script in ("build", "prove-guard"):
             shutil.copyfile(os.path.join(HERE, script), os.path.join(self.spike, script))
             os.chmod(os.path.join(self.spike, script), 0o755)
+        if build_edit is not None:
+            # One change to the copy of the build script, to show that the stand-ins refuse what it breaks.
+            old, new = build_edit
+            path = os.path.join(self.spike, "build")
+            with open(path, "r", encoding="utf-8") as handle:
+                text = handle.read()
+            if text.count(old) != 1:
+                raise ValueError("the build script holds {!r} {} times, not once".format(old, text.count(old)))
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text.replace(old, new))
         with open(os.path.join(self.spike, "Shared", "WatchVerdict.swift"), "w", encoding="utf-8") as handle:
             handle.write("// made up\n")
         with open(os.path.join(folder, "project.yml"), "w", encoding="utf-8") as handle:
@@ -340,9 +365,13 @@ class Sandbox:
 
 def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(),
          calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, without=(), quiet_tools=False,
-         stderr_is=None, **stubs):
+         stderr_is=None, build_edit=None, **stubs):
     with tempfile.TemporaryDirectory() as folder:
-        sandbox = Sandbox(folder, local, spec, without)
+        try:
+            sandbox = Sandbox(folder, local, spec, without, build_edit)
+        except ValueError as error:
+            expect(name, False, str(error))
+            return
         code, out, err = sandbox.run(program, arguments, **stubs)
         facts = sandbox.facts()
         calls = sandbox.calls()
@@ -710,6 +739,33 @@ def main():
          calls_have=["-destination generic/platform=macOS", "ARCHS=arm64", "SIGHT_SIGN=YES"],
          calls_lack=["platform=macOS,arch="])
     case("--compile-only needs no local settings", ["--compile-only"], 0, local=None)
+    # The stand-in xcodebuild refuses a call whose destinations are not exactly the generic one, or whose last ARCHS is
+    # not arm64, so each of these breaks of the build script makes it fail, in the mode the break reaches.
+    common_line = '"-destination", "generic/platform=macOS"]'
+    build_line = '["-derivedDataPath", derived, "build"] + settings'
+    settings_line = 'command = ["xcodebuild"] + common + ["-showBuildSettings"] + settings'
+    for what, edit, modes in (
+        ("names this Mac as the only destination", (common_line, '"-destination", "platform=macOS"]'),
+         ([], ["--compile-only"])),
+        ("names this Mac by name", (common_line, '"-destination", "platform=macOS,name=Made-up Mac"]'),
+         ([], ["--compile-only"])),
+        ("adds a second destination that names this Mac to the build",
+         (build_line, '["-derivedDataPath", derived, "build", "-destination", "platform=macOS"] + settings'),
+         ([], ["--compile-only"])),
+        ("builds with no destination, so that Xcode picks one",
+         ('run(["xcodebuild"] + common + ', 'run(["xcodebuild"] + common[:-2] + '), ([], ["--compile-only"])),
+        ("names this Mac only when it reads the signing settings",
+         (settings_line, settings_line.replace('"-showBuildSettings"]', '"-showBuildSettings", "-destination", '
+                                               '"platform=macOS"]')), ([],)),
+        ("adds a later ARCHS with another architecture",
+         (build_line, build_line + ' + ["ARCHS=arm64 x86_64"]'), ([], ["--compile-only"])),
+        ("leaves out ARCHS", ('settings = ["CURRENT_PROJECT_VERSION=" + stamp, "ARCHS=arm64"]',
+                              'settings = ["CURRENT_PROJECT_VERSION=" + stamp]'), ([], ["--compile-only"])),
+    ):
+        for arguments in modes:
+            case("a build script that {} fails ({})".format(what, arguments[0] if arguments else "signed"),
+                 arguments, 1, build_edit=edit, has=["FAILED: "], lacks=["Packed for the test Mac"],
+                 calls_lack=["ditto"])
 
     # The local settings file feeds the build settings of both targets (Config/Signing.xcconfig includes it), so it may
     # set only the signing keys. A refusal names the key and the line, never a value, and runs before anything else.
