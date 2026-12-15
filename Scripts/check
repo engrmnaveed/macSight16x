@@ -139,6 +139,18 @@ else
     fail "watch-only: the tests of the spike's build script (full log: $s1_build_log)"
 fi
 
+step "Endpoint Security spike S6 (shared code tests)"
+s6_test_log="$log_dir/s6-tests.log"
+if swift test --package-path Scripts/spikes/s6-es >"$s6_test_log" 2>&1; then
+    grep -E 'Test run with' "$s6_test_log" | sed 's/^/s6-es: /' || echo "s6-es: no test summary"
+    if grep -E "$warning_pattern" "$s6_test_log"; then
+        fail "spike S6: the shared code's tests have warnings (full log: $s6_test_log)"
+    fi
+else
+    grep -E '(^|: )error: |✘' "$s6_test_log" || tail -n 40 "$s6_test_log"
+    fail "spike S6: the shared code's tests (full log: $s6_test_log)"
+fi
+
 step "Data file digests"
 swift Scripts/check-digests.swift || fail "data file digests: a bundled file and its digest in CompiledDigests.swift differ (see above)"
 
