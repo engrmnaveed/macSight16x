@@ -17,9 +17,8 @@
 #                       Config/Signing.xcconfig sets only the signing keys; a tripwire for names and known routes, not a
 #                       proof: the reviewed code, the guard and a review of every change stand behind it), the proof
 #                       that its guard stops a build made without the watch-only condition
-#                       (Scripts/spikes/s1-filter/prove-guard, which only type-checks Shared/), and the spike's tests:
-#                       its shared code (swift test; no extension is built or loaded) and its build script
-#                       (Scripts/spikes/s1-filter/test-build)
+#                       (Scripts/spikes/s1-filter/prove-guard, which only type-checks Shared/), and the tests of its
+#                       build script (Scripts/spikes/s1-filter/test-build). The tests of its shared code run in step 14.
 #   9. data file digests swift Scripts/check-digests.swift
 #  10. design tokens    Scripts/gen-tokens --check
 #  11. generate         xcodegen generate
@@ -27,8 +26,13 @@
 #  13. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
 #                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
 #                       of Scripts/build-app
-#  14. package tests    swift test in every folder under Packages/
-#  15. probe tool       swift build and swift test in Scripts/probe, with no warnings
+#  14. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
+#                       in the probe tool (Scripts/probe) and in spike S1's shared code (Scripts/spikes/s1-filter; no
+#                       extension is built or loaded), a few packages side by side (Scripts/check-packages, and its own
+#                       tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to 13;
+#                       what they print waits for this step, each package's lines whole and in this order. A package
+#                       that fails has its log's lines with errors and its last lines printed, marked with its name.
+#                       SIGHT_CHECK_JOBS sets how many run at once.
 #
 # Every step runs even if an earlier one fails (the build is skipped if generating the
 # project failed). Exits with status 1 if any step failed. CI runs this script.
@@ -89,6 +93,18 @@ echo "XcodeGen $(xcodegen --version | sed 's/^Version: //')"
 echo "SwiftFormat $(swiftformat --version)"
 echo "SwiftLint $(swiftlint version)"
 
+# The package tests take longest, so they start now and run beside the steps below; nothing of theirs is printed until
+# their own step (14). Stopping this script stops them too.
+package_output="$log_dir/check-packages.out"
+package_failures="$log_dir/package-failures.txt"
+rm -f "$package_output" "$package_failures"
+Scripts/check-packages --log-dir "$log_dir" --scratch-dir "$build_dir/check-packages" --failures "$package_failures" \
+    Packages/*/ Scripts/probe Scripts/spikes/s1-filter >"$package_output" 2>&1 &
+packages_pid=$!
+trap 'kill "$packages_pid" 2>/dev/null' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 step "Formatting (swiftformat --lint)"
 swiftformat --lint . || fail "formatting: run 'swiftformat .' to fix"
 
@@ -121,16 +137,6 @@ if Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
 else
     grep -E '^FAIL' "$s1_build_log" || tail -n 20 "$s1_build_log"
     fail "watch-only: the tests of the spike's build script (full log: $s1_build_log)"
-fi
-s1_test_log="$log_dir/s1-tests.log"
-if swift test --package-path Scripts/spikes/s1-filter >"$s1_test_log" 2>&1; then
-    grep -E 'Test run with' "$s1_test_log" | sed 's/^/s1-filter: /' || echo "s1-filter: no test summary"
-    if grep -E "$warning_pattern" "$s1_test_log"; then
-        fail "watch-only: the spike's tests have warnings (full log: $s1_test_log)"
-    fi
-else
-    grep -E '(^|: )error: |✘' "$s1_test_log" || tail -n 40 "$s1_test_log"
-    fail "watch-only: the spike's tests (full log: $s1_test_log)"
 fi
 
 step "Data file digests"
@@ -194,34 +200,22 @@ else
     echo "Skipped: there is no built app to look at."
 fi
 
-step "Package tests"
-for package in Packages/*/; do
-    name=$(basename "$package")
-    test_log="$log_dir/test-$name.log"
-    swift test --package-path "$package" >"$test_log" 2>&1
-    status=$?
-    grep -E 'Test run with' "$test_log" | sed "s/^/$name: /" || echo "$name: no test summary"
-    # A test skipped on purpose says why, such as a frame check on another macOS release.
-    grep -E '^.{0,4}Test .* skipped: ' "$test_log" | sed "s/^/$name: /"
-    if [ "$status" -ne 0 ]; then
-        grep -E '(^|: )error: |✘' "$test_log" || tail -n 40 "$test_log"
-        fail "tests: $name (full log: $test_log)"
-    elif grep -E "$warning_pattern" "$test_log"; then
-        fail "tests: $name has warnings (full log: $test_log)"
-    fi
-done
-
-step "Probe tool (Scripts/probe: build and tests)"
-probe_log="$log_dir/probe.log"
-if swift build --package-path Scripts/probe >"$probe_log" 2>&1 \
-    && swift test --package-path Scripts/probe >>"$probe_log" 2>&1; then
-    grep -E 'Test run with' "$probe_log" | sed 's/^/probe: /' || echo "probe: no test summary"
-    if grep -E "$warning_pattern" "$probe_log"; then
-        fail "probe tool has warnings (full log: $probe_log)"
-    fi
-else
-    grep -E '(^|: )error: |✘' "$probe_log" || tail -n 40 "$probe_log"
-    fail "probe tool: build or tests (full log: $probe_log)"
+step "Package tests (Packages/, the probe tool and spike S1's shared code, side by side)"
+check_packages_log="$log_dir/test-check-packages.log"
+Scripts/test-check-packages >"$check_packages_log" 2>&1 \
+    || { grep -E '^FAIL' "$check_packages_log" || tail -n 20 "$check_packages_log"
+        fail "package tests: the tests of Scripts/check-packages (full log: $check_packages_log)"; }
+wait "$packages_pid"
+packages_status=$?
+trap - EXIT INT TERM
+cat "$package_output"
+if [ -f "$package_failures" ]; then
+    while IFS= read -r failure; do
+        fail "$failure"
+    done <"$package_failures"
+fi
+if [ "$packages_status" -ne 0 ] && [ ! -s "$package_failures" ]; then
+    fail "package tests: Scripts/check-packages stopped with status $packages_status (see above)"
 fi
 
 echo
