@@ -6,12 +6,13 @@ import NetworkExtension
 /// Spike S1's content filter. It watches every flow and allows every one: it has no code path that can stop a flow
 /// (WatchVerdict.swift, Scripts/check-watch-only).
 ///
-/// `handleNewFlow` reads the flow's facts, identifies its processes at flow time, takes the `state` lock to count them,
-/// and allows the flow with a report at its close. It does not wait, does not log and keeps nothing of the flow but
-/// numbers and buckets. On a cache miss it reads a process's path with `proc_pidpath`: a measurement (ruling C3), since
-/// whether that call can touch the disk is not documented (**Verify**); if a miss can cost a millisecond, the product
-/// identifies off the hot path. Everything else (the background identifier, the summary in the unified log, the write
-/// probe, the XPC service) runs off it, on `FilterCore.queue`.
+/// `handleNewFlow` reads the flow's facts (with part 1's one `proc_pidinfo` start read), looks its processes up in the
+/// flow-time cache, takes the `state` lock to count them, and allows the flow with a report at its close. It does no
+/// I/O, does not log, waits for no read, and keeps nothing of the flow but numbers, cases and buckets. It never reads a
+/// path: `proc_pidpath` looks the path up in the file system (Apple's published kernel source), which hard rule 3
+/// keeps out of it. A process the cache does not know is queued, and the background reader, woken at once, reads its
+/// path. That reader and everything else (the pass once a second, the summary in the unified log, the write probe,
+/// the XPC service) run off the hot path, on `FilterCore.queue`.
 /// The filter asks for no data, so the data callbacks are never called; if they were, they would allow the flow.
 final class FilterDataProvider: NEFilterDataProvider {
     private let core = FilterCore()
@@ -82,7 +83,7 @@ final class FilterDataProvider: NEFilterDataProvider {
         let inFlight = core.newFlowCalls.begin()
         defer { core.newFlowCalls.end() }
         var facts = FlowReading.facts(of: flow)
-        facts.identity = core.identify(facts)
+        facts.identity = core.identify(facts, began: began)
         switch WatchRule.verdict(for: facts) {
         case .allow:
             let verdict = NEFilterNewFlowVerdict.allow()

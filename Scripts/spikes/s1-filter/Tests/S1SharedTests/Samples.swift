@@ -26,10 +26,10 @@ enum Samples {
         var histogram = Log2Histogram()
         histogram.record(900)
         snapshot.newFlowNs = histogram.record
-        snapshot.newFlowWithReadNs = histogram.record
+        snapshot.newFlowWithMissNs = histogram.record
         snapshot.startReadNs = histogram.record
         snapshot.pathReadNs = histogram.record
-        snapshot.missNs = histogram.record
+        snapshot.flowToReadNs = histogram.record
         snapshot.sandbox = [SandboxProbeResult(location: .appGroup)]
         return snapshot
     }

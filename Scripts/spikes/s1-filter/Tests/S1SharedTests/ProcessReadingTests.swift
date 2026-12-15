@@ -47,4 +47,25 @@ struct ProcessReadingTests {
             return
         }
     }
+
+    @Test func `only the bytes the read says it wrote are classified`() {
+        // The path, the zero byte that ends it, then bytes that a longer read would class otherwise.
+        var bytes = Array("/usr/bin/curl".utf8) + [0] + Array("/WebKit.framework/".utf8)
+        bytes.withUnsafeMutableBufferPointer { buffer in
+            #expect(ProcessReader.classify(buffer, written: 13, error: 0) == .bucket(.curl))
+            // One byte fewer is another path, in a folder only macOS writes to.
+            #expect(ProcessReader.classify(buffer, written: 12, error: 0) == .bucket(.otherApple))
+        }
+    }
+
+    @Test func `a length beyond the buffer reads nothing and is an error, and so is a failed call`() {
+        var bytes = Array("/usr/bin/curl".utf8)
+        bytes.withUnsafeMutableBufferPointer { buffer in
+            #expect(ProcessReader.classify(buffer, written: 13, error: 0) == .bucket(.curl))
+            #expect(ProcessReader.classify(buffer, written: 14, error: 0) == .failed(errno: EIO))
+            #expect(ProcessReader.classify(buffer, written: .max, error: 0) == .failed(errno: EIO))
+            #expect(ProcessReader.classify(buffer, written: 0, error: ESRCH) == .failed(errno: ESRCH))
+            #expect(ProcessReader.classify(buffer, written: -1, error: EPERM) == .failed(errno: EPERM))
+        }
+    }
 }

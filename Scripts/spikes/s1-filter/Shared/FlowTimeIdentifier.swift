@@ -1,53 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
 import Synchronization
 
-// Identification at flow time (finding F1 of session 1, ruling D7: always on). A process that makes one connection and
-// ends, as curl does, is gone before a pass that runs after the fact can read it. So `handleNewFlow` itself looks the
-// flow's processes up in a fixed cache, and on a miss reads the process's path with `proc_pidpath`, puts it in a bucket
-// and caches the answer.
+// Identification at flow time (finding F1 of session 1; ruling D7: always on; the lead's ruling G1 to G7 after the
+// review of piece D). A process that makes one connection and ends, as curl does, is gone before a pass once a second
+// can read it. So `handleNewFlow` looks the flow's processes up in a fixed cache, and hands one it does not find, at
+// once, to a background reader that reads its path off the hot path (QueuedReader.swift).
 //
-// A measurement, not yet a design (ruling C3). Whether `proc_pidpath` can touch the disk, or wait, is not documented
-// (**Verify**): it is in the hot path in this spike so that its cost can be measured on the test Mac, with its largest
-// time as well as its percentiles. If a miss can cost a millisecond, the product identifies off the hot path instead.
+// The path is never read in `handleNewFlow`. `proc_pidpath` builds the path and then looks it up again in the file
+// system (Apple's published kernel source, `proc_pidpathinfo_internal`), so a read can wait on a slow, network or
+// user-space volume, and hard rule 3 allows no I/O in `handleNewFlow`. At flow time the filter makes only the one
+// `proc_pidinfo` start read that part 1 made (`FlowReading`), looks the processes up under the `state` lock and, on a
+// miss, puts the process in a fixed queue with the class of the short name that start read returned (`ShortName`),
+// then wakes the reader outside the lock (`ReaderWake`). Nothing else it does leaves the process.
 //
-// What it keeps: the bucket and four shape Booleans per process, keyed by pid and pid version, in memory only. The path
-// is read into the filter's one buffer, compared with fixed text in place, and left there to be written over by the
-// next read. No path, name, pid or token goes into a report, a log line or anything sent: only counts, buckets and
-// histograms leave the filter (ReportSchema.swift).
-
-/// What one read cost, in nanoseconds on the hot path's clock.
-struct FlowTimeCost: Sendable, Equatable {
-    /// The `proc_pidpath` call alone.
-    var pathNs: UInt64
-    /// Everything the miss added for this process: the start reads around the path read, the path read and the
-    /// comparison with fixed text.
-    var missNs: UInt64
-}
+// What it keeps: the bucket and four shape Booleans per process, keyed by pid and pid version, in memory only. No
+// path, name, pid or token goes into a report, a log line or anything sent: only counts, cases and histograms leave the
+// filter (ReportSchema.swift).
 
 /// What the flow-time identifier made of one of a flow's processes.
 enum FlowTimeResult: Sendable, Equatable {
     /// The cache knew the process.
     case cached(PathClass)
-    /// The path was read and classified. `confirmed` when the process's start read the same just before and just after
-    /// the path read; only then is the answer cached.
-    case read(PathClass, confirmed: Bool, FlowTimeCost)
-    /// The process's start changed across the path read: the pid changed hands, and the path says nothing about the
-    /// flow.
-    case replaced(FlowTimeCost)
-    /// The path could not be read. Never cached.
-    case failed(errno: Int32, FlowTimeCost)
-    /// Another call was reading a path into the one buffer at that moment. This call did not wait for it: the flow is
-    /// left to the background pass.
-    case busy
+    /// The cache did not: the process was put in the queue, and the reader woken. The flow's record carries no class,
+    /// and the pass once a second puts it in a bucket, by then from the reader's answer if it found one.
+    case queued
+    /// The cache did not, and the queue was full: the process is left to the pass once a second.
+    case queueFull
 
-    /// Whether this result read a path.
-    var readAPath: Bool {
-        switch self {
-        case .read, .replaced, .failed: true
-        case .cached, .busy: false
+    /// Whether the cache knew the process.
+    var isCached: Bool {
+        if case .cached = self {
+            return true
         }
+        return false
     }
 }
 
@@ -58,140 +44,116 @@ struct FlowIdentity: Sendable, Equatable {
     /// The process token's process, when the flow had a process token and it named another pid than the app token's.
     var process: FlowTimeResult?
 
-    /// Whether identifying the flow read at least one path.
-    var readAPath: Bool {
-        app?.readAPath == true || process?.readAPath == true
+    /// Whether a process was put in the queue, so that the reader is to be woken.
+    var queuedAny: Bool {
+        app == .queued || process == .queued
+    }
+
+    /// Whether the cache missed a process of the flow.
+    var missed: Bool {
+        app.map { !$0.isCached } == true || process.map { !$0.isCached } == true
     }
 }
 
-/// The one buffer the flow-time identifier reads paths into (ruling C2): made once, when the filter starts, and lent to
-/// every read. It cannot be copied, so lending it never copies its bytes, and a read allocates nothing.
-struct PathBuffer: ~Copyable, Sendable {
-    private var bytes: [UInt8]
-
-    /// A buffer of `capacity` bytes. The filter's holds `ProcessReader.pathCapacity`, the most `proc_pidpath` writes.
-    init(capacity: Int = ProcessReader.pathCapacity) {
-        bytes = Array(repeating: 0, count: max(1, capacity))
-    }
-
-    var capacity: Int {
-        bytes.count
-    }
-
-    /// Lends the buffer's bytes to `body`, which may write anywhere in them and must not keep them.
-    mutating func lend<Result>(_ body: (UnsafeMutableBufferPointer<UInt8>) -> Result) -> Result {
-        bytes.withUnsafeMutableBufferPointer { body($0) }
-    }
-}
-
-/// What the flow-time identifier keeps, inside `FilterState`, behind the filter's `state` lock: the cache, its counts
-/// and the histograms of what its reads cost. Every method does bounded work, allocates nothing and makes no system
-/// call; the reads themselves happen outside the lock (`FlowTimeIdentification`).
+/// What the flow-time identifier keeps, inside `FilterState`, behind the filter's `state` lock: the cache, the queue
+/// for the background reader, and their counts. Every method does bounded work, allocates nothing and makes no system
+/// call.
 struct HotIdentifier: Sendable {
     private(set) var cache: ProcessCache
+    private var queue: ProcessQueue
     private var stats = FlowTimeStats()
-    /// `proc_pidpath` alone, for every path read, failed ones too.
-    private(set) var pathReadNs = Log2Histogram()
-    /// Everything a miss added for one process (`FlowTimeCost.missNs`).
-    private(set) var missNs = Log2Histogram()
 
-    init(cacheBits: Int = 12) {
+    init(cacheBits: Int = 12, queueCapacity: Int = ProcessQueue.filterCapacity) {
         cache = ProcessCache(bits: cacheBits)
+        queue = ProcessQueue(capacity: queueCapacity)
     }
 
-    /// The class cached for a process, if any. Counts nothing: `note` counts the result.
-    func known(_ process: TokenFacts) -> PathClass? {
-        cache.value(for: process)
-    }
-
-    /// Counts what identifying a process gave, caches a confirmed read, and gives the class the flow's record carries:
-    /// `nil` when nothing was asked or the answer is left to the background pass.
-    mutating func note(_ result: FlowTimeResult?, for process: TokenFacts) -> PathClass? {
-        guard let result else {
-            return nil
+    /// The class cached for a process, or, on a miss, the process put in the queue for the reader. Called in
+    /// `handleNewFlow`: at most `probeLimit + 1` slots of the cache and one slot of the queue. Counts nothing: `note`
+    /// counts the result.
+    mutating func look(
+        up process: TokenFacts,
+        start: ProcessRead?,
+        name: ShortName,
+        at time: UInt64
+    ) -> FlowTimeResult {
+        if let found = cache.value(for: process) {
+            return .cached(found)
         }
+        let entry = QueuedProcess(process: process, startAtFlowTime: start, name: name, queuedAt: time)
+        return queue.add(entry) ? .queued : .queueFull
+    }
+
+    /// Counts what identifying a process gave, and gives the class the flow's record carries: `nil` when nothing was
+    /// asked or the answer is left to the background.
+    mutating func note(_ result: FlowTimeResult?) -> PathClass? {
         switch result {
-        case let .cached(found):
+        case nil:
+            return nil
+        case let .cached(found)?:
             stats.hits &+= 1
             return found
-        case let .read(found, confirmed, cost):
+        case .queued?:
             stats.misses &+= 1
-            stats.pathRead &+= 1
-            record(cost)
-            if confirmed {
-                if cache.insert(process, found) == .replacedOldest {
-                    stats.evictions &+= 1
-                }
-            } else {
-                stats.notConfirmed &+= 1
-            }
-            return found
-        case let .replaced(cost):
-            stats.misses &+= 1
-            stats.pathRead &+= 1
-            stats.replaced &+= 1
-            record(cost)
-            return PathClass(bucket: .notIdentified)
-        case let .failed(errno: code, cost):
-            stats.misses &+= 1
-            countFailure(code)
-            record(cost)
+            stats.queued &+= 1
             return nil
-        case .busy:
+        case .queueFull?:
             stats.misses &+= 1
-            stats.busy &+= 1
+            stats.queueFull &+= 1
             return nil
         }
     }
 
-    private mutating func record(_ cost: FlowTimeCost) {
-        pathReadNs.record(cost.pathNs)
-        missNs.record(cost.missNs)
+    /// Hands the queue to the reader for its empty one, which the hot path fills next.
+    mutating func takeQueue(into spare: inout ProcessQueue) {
+        swap(&queue, &spare)
     }
 
-    private mutating func countFailure(_ code: Int32) {
-        switch code {
-        case ESRCH: stats.pathGone &+= 1
-        case EPERM: stats.pathDenied &+= 1
-        default:
-            stats.pathOtherError &+= 1
-            stats.pathOtherLastErrno = Int64(code)
+    /// Caches a class the reader confirmed, so that the process's next flow is answered at flow time. Called off the
+    /// hot path, under the `state` lock: one insertion, at most `probeLimit + 1` slots.
+    mutating func learn(_ process: TokenFacts, _ found: PathClass) {
+        switch cache.insert(process, found) {
+        case .inserted:
+            stats.learned &+= 1
+        case .replacedOldest:
+            stats.learned &+= 1
+            stats.evictions &+= 1
+        case .present:
+            break
         }
     }
 
-    /// Sets the counts and histograms back to zero. The cache stays.
+    /// Sets the counts back to zero and empties the queue, so that no process of the last scenario is read and counted
+    /// in the next. The cache stays.
     mutating func resetCounters() {
         stats = FlowTimeStats()
-        pathReadNs = Log2Histogram()
-        missNs = Log2Histogram()
+        queue.empty()
     }
 
-    /// The counts as a report holds them, with the cache's size now.
+    /// The counts as a report holds them, with the cache's and the queue's sizes now.
     var report: FlowTimeStats {
         var report = stats
         report.capacity = UInt64(cache.capacity)
         report.entries = UInt64(cache.held)
+        report.queueCapacity = UInt64(queue.capacity)
         return report
     }
 }
 
-/// The flow-time identifier's steps, in the order `handleNewFlow` takes them.
+/// The flow-time identifier's step in `handleNewFlow`.
 enum FlowTimeIdentification {
-    /// Identifies the processes of a flow: the app token's, and the process token's when it names another pid. At most
-    /// two path reads, one per process.
+    /// Identifies the processes of a flow from the cache: the app token's, and the process token's when it names
+    /// another pid. `began` is when `handleNewFlow` began, on `uptimeNanoseconds()`.
     ///
-    /// 1. Takes the `state` lock once, to look both processes up in the cache, and lets it go.
-    /// 2. If either missed, tries the buffer's lock, without waiting: if another call holds it, both misses are `busy`.
-    ///    Holding only the buffer's lock, for each miss: reads the start (the app's was read before, with the flow's
-    ///    facts), reads the path into the buffer, puts it in a bucket, and reads the start again.
-    ///
-    /// The `state` lock is never held across a system call, and nothing here waits for another call. What it found is
-    /// counted, and cached, under the `state` lock with the rest of the flow (`FilterState.recordNewFlow`).
+    /// Takes the `state` lock once, to look both processes up and put each one the cache does not know in the queue,
+    /// and lets it go. Then, if it queued one, wakes the reader, holding no lock. It reads no process: it is given no
+    /// reader to read with. What it found is counted under the `state` lock with the rest of the flow
+    /// (`FilterState.recordNewFlow`).
     static func identify(
         _ flow: NewFlow,
+        began: UInt64,
         state: borrowing Mutex<FilterState>,
-        buffer: borrowing Mutex<PathBuffer>,
-        reader: some FlowTimeReading
+        wake: some ReaderWaking
     ) -> FlowIdentity {
         let app = flow.appToken.facts
         let process = flow.processToken.facts.flatMap { process in
@@ -200,65 +162,15 @@ enum FlowTimeIdentification {
         guard app != nil || process != nil else {
             return FlowIdentity()
         }
-        let known = state.withLock { state in
-            (app: app.flatMap { state.hot.known($0) }, process: process.flatMap { state.hot.known($0) })
+        let identity = state.withLock { state in
+            FlowIdentity(
+                app: app.map { state.hot.look(up: $0, start: flow.start, name: flow.appName, at: began) },
+                process: process.map { state.hot.look(up: $0, start: nil, name: .notRead, at: began) }
+            )
         }
-        var identity = FlowIdentity(
-            app: known.app.map { FlowTimeResult.cached($0) },
-            process: known.process.map { FlowTimeResult.cached($0) }
-        )
-        let appMiss = known.app == nil ? app : nil
-        let processMiss = known.process == nil ? process : nil
-        guard appMiss != nil || processMiss != nil else {
-            return identity
-        }
-        let reads = buffer.withLockIfAvailable { buffer in
-            buffer.lend { bytes in
-                (
-                    app: appMiss.map { read($0, startBefore: flow.start, into: bytes, reader: reader) },
-                    process: processMiss.map { read($0, startBefore: nil, into: bytes, reader: reader) }
-                )
-            }
-        }
-        if appMiss != nil {
-            identity.app = reads?.app ?? .busy
-        }
-        if processMiss != nil {
-            identity.process = reads?.process ?? .busy
+        if identity.queuedAny {
+            wake.wake()
         }
         return identity
-    }
-
-    /// Reads one process's path into the buffer and classifies it, between two reads of its start. `startBefore` is a
-    /// start already read for it, if there is one.
-    static func read(
-        _ process: TokenFacts,
-        startBefore: ProcessRead?,
-        into bytes: UnsafeMutableBufferPointer<UInt8>,
-        reader: some FlowTimeReading
-    ) -> FlowTimeResult {
-        let began = reader.nanoseconds()
-        let before = startBefore ?? reader.start(of: process.pid)
-        let pathBegan = reader.nanoseconds()
-        let path = reader.pathClass(of: process.pid, into: bytes)
-        let pathEnded = reader.nanoseconds()
-        let pathNs = elapsed(from: pathBegan, to: pathEnded)
-        switch path {
-        case let .failed(errno: code):
-            return .failed(errno: code, FlowTimeCost(pathNs: pathNs, missNs: elapsed(from: began, to: pathEnded)))
-        case let .classified(found):
-            let after = reader.start(of: process.pid)
-            let cost = FlowTimeCost(pathNs: pathNs, missNs: elapsed(from: began, to: reader.nanoseconds()))
-            switch (before, after) {
-            case let (.read(first), .read(second)):
-                return first.sameStart(as: second) ? .read(found, confirmed: true, cost) : .replaced(cost)
-            default:
-                return .read(found, confirmed: false, cost)
-            }
-        }
-    }
-
-    private static func elapsed(from start: UInt64, to end: UInt64) -> UInt64 {
-        end >= start ? end - start : 0
     }
 }

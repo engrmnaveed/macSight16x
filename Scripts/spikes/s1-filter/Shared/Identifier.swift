@@ -4,8 +4,9 @@ import Darwin
 
 /// The background identifier: once a second, off the hot path, it puts each flow of a batch that the flow-time
 /// identifier could not identify in a bucket by the path of the program that made it, and reads the bucket of every
-/// flow's parent process. It keeps bounded caches of the buckets of the processes and parents it has read, and a
-/// bounded set of the processes it has counted, and never keeps a path.
+/// flow's parent process. It keeps bounded caches of the buckets of the processes and parents it has read (and of the
+/// processes the background reader identified), and a bounded set of the processes it has counted, and never keeps a
+/// path.
 struct Identifier {
     /// The most processes the cache holds. The oldest entry goes first when it is full.
     let capacity: Int
@@ -24,6 +25,22 @@ struct Identifier {
 
     var cached: Int {
         processes.count
+    }
+
+    /// Whether the cache holds a process. Counts nothing.
+    func knows(_ process: TokenFacts) -> Bool {
+        processes.value(for: process) != nil
+    }
+
+    /// Caches a class the background reader confirmed, unless the cache holds the process already, so that the pass
+    /// puts the process's flows in their bucket without reading it again.
+    mutating func learn(_ process: TokenFacts, _ found: PathClass) {
+        guard !knows(process) else {
+            return
+        }
+        if processes.insert(process, found) {
+            stats.cacheEvictions &+= 1
+        }
     }
 
     /// The bucket of the process a token names (`pathClass(of:expectedStart:reader:)`).

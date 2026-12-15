@@ -3,7 +3,8 @@
 import Foundation
 
 // The facts the filter takes from a new flow. Each is a number or one of a fixed set of cases: the flow's host name,
-// addresses and process path are read, sorted into these cases, and never kept.
+// addresses and its process's short name are read, sorted into these cases, and never kept. A process's path is read
+// only off the hot path (QueuedReader.swift).
 
 /// The direction a flow started in.
 enum Direction: String, ReportEnum {
@@ -171,6 +172,8 @@ struct NewFlow: Sendable, Equatable {
     var processToken: TokenRead
     /// The start of the app token's process, read in the hot path; `nil` when there was no token to read it from.
     var start: ProcessRead?
+    /// The class of the app token's process's short name, from the same read; `notRead` when it was not read.
+    var appName = ShortName.notRead
     /// How long reading the start took, in nanoseconds (zero when it was not read).
     var startReadNs: UInt64
     var address: AddressClass

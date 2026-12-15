@@ -41,14 +41,17 @@ struct FilterSnapshot: ReportRecord {
     var processesCached: UInt64 = 0
     var buckets: [BucketCounters] = []
     var newFlowNs = HistogramRecord()
-    /// `handleNewFlow`'s time for the flows that read at least one path at flow time.
-    var newFlowWithReadNs = HistogramRecord()
+    /// `handleNewFlow`'s time for the flows where the flow-time cache missed a process.
+    var newFlowWithMissNs = HistogramRecord()
     var startReadNs = HistogramRecord()
-    /// The flow-time identifier (finding F1): its cache and counts, `proc_pidpath`'s time alone, and the whole time a
-    /// miss added for one process. Read each histogram's `maxNs` as well as its percentiles (ruling C3).
+    /// The flow-time identifier (finding F1): its cache, its queue, and their counts.
     var flowTime = FlowTimeStats()
+    /// The background reader (ruling G3): what became of the processes the cache missed, by short-name class;
+    /// `proc_pidpath`'s time alone, off the hot path; and the time from a flow to the read of its process. Read each
+    /// histogram's `maxNs` as well as its percentiles.
+    var queuedRead = QueuedReadStats()
     var pathReadNs = HistogramRecord()
-    var missNs = HistogramRecord()
+    var flowToReadNs = HistogramRecord()
     /// How many calls of `handleNewFlow` ran at once (ruling D8).
     var newFlowCalls = NewFlowCallStats()
     var usage = UsageRecord()
@@ -58,8 +61,8 @@ struct FilterSnapshot: ReportRecord {
 }
 
 extension FilterSnapshot {
-    /// Copies the hot path's counts. Called under the filter's lock: it copies fixed fields and builds five small
-    /// arrays, and reads nothing of the flow table or the flow-time cache but their numbers.
+    /// Copies the hot path's counts. Called under the filter's lock: it copies fixed fields and builds three small
+    /// arrays, and reads nothing of the flow table, the flow-time cache or its queue but their numbers.
     mutating func fill(from state: FilterState) {
         firstFlow = state.firstFlow
         scenario = state.scenario
@@ -68,20 +71,21 @@ extension FilterSnapshot {
         table = state.tableStats
         batchCapacity = UInt64(state.batch.capacity)
         newFlowNs = state.newFlowNs.record
-        newFlowWithReadNs = state.newFlowWithReadNs.record
+        newFlowWithMissNs = state.newFlowWithMissNs.record
         startReadNs = state.startReadNs.record
         flowTime = state.hot.report
-        pathReadNs = state.hot.pathReadNs.record
-        missNs = state.hot.missNs.record
         newFlowCalls = state.calls
         dataCallbacks = state.dataCallbacks
         counterResets = state.counterResets
     }
 
-    /// Copies the identifier's counts.
+    /// Copies the background identifier's and the background reader's counts.
     mutating func fill(from identification: IdentificationState) {
         identifier = identification.identifier.stats
         processesCached = UInt64(identification.identifier.cached)
         buckets = identification.buckets
+        queuedRead = identification.reads.stats
+        pathReadNs = identification.reads.pathReadNs.record
+        flowToReadNs = identification.reads.flowToReadNs.record
     }
 }
