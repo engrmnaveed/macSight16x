@@ -17,47 +17,47 @@ struct StartFacts: Sendable {
 
 /// The filter's state and its work off the hot path, shared by the provider, the timers and the XPC service.
 ///
-/// Four locks, never nested except in one order (identification, then state):
-/// - `state` is the only lock the hot path takes outright, and every holder of it only copies or adds numbers;
-/// - `pathBuffer` guards the flow-time identifier's one path buffer, and is held across its system calls. The hot path
-///   only tries it and never waits for it, and nothing else takes it, so it is never held with another;
-/// - `identification` is held by the identifier's pass, which reads processes, and by snapshots;
+/// Four locks, nested only in one order (identification, then the path buffer's, then state):
+/// - `state` is the only lock the hot path takes, and every holder of it only copies or adds numbers, never across a
+///   system call;
+/// - `pathBuffer` guards the one path buffer, and is held across the background reader's path reads. Only the reader
+///   takes it, on `queue`, so it is never waited for;
+/// - `identification` is held by the background reader and the pass once a second, which read processes, and by
+///   snapshots and resets;
 /// - `start` holds what the start learned.
 final class FilterCore: Sendable {
     private let state = Mutex(FilterState())
-    /// The one path buffer, made here, once, when the filter starts (ruling C2).
+    /// The one path buffer, made here, once, when the filter starts (ruling C2), and used by the background reader
+    /// alone (ruling G3).
     private let pathBuffer = Mutex(PathBuffer())
     private let identification = Mutex(IdentificationState())
     private let start = Mutex(StartFacts())
     private let logger: Logger
     /// How many calls of `handleNewFlow` are running (ruling D8).
     let newFlowCalls = NewFlowCalls()
-    /// The queue of all work off the hot path: the identifier, the summary and the write probe.
+    /// The queue of all work off the hot path: the background reader, the identifier, the summary and the write probe.
     let queue = DispatchQueue(label: "s1.filter.work", qos: .utility)
+    /// Wakes the background reader on `queue` (ruling G2).
+    private let wake: ReaderWake
 
     init() {
         logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "s1.filter", category: "S1")
+        wake = ReaderWake(queue: queue)
         let build = BuildStamp.parse(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
         start.withLock {
             $0.started = ClockReading.now()
             $0.build = build
         }
-        // The fixed text the flow-time identifier compares paths with is made once, here, not on the first miss in
-        // `handleNewFlow`.
-        _ = PathBucket.paths.count
-        _ = PathShapes.systemFolder.utf8.count
-        _ = PathShapes.webKitFrameworkText.utf8.count
-        _ = PathShapes.cryptexesText.utf8.count
-        _ = PathShapes.webKitProcessPrefix.utf8.count
+        wake.start { [weak self] in self?.readQueued() }
     }
 
     // MARK: The hot path and the system's reports
 
-    /// Identifies a new flow's processes at flow time (`FlowTimeIdentification`). Called from `handleNewFlow`: the
-    /// `state` lock once, for the lookups; on a miss, the path buffer's lock if it is free, never waited for, held
-    /// across the reads; no I/O beyond what `proc_pidpath` and `proc_pidinfo` do (**Verify**, ruling C3).
-    func identify(_ flow: NewFlow) -> FlowIdentity {
-        FlowTimeIdentification.identify(flow, state: state, buffer: pathBuffer, reader: LiveProcessReader())
+    /// Looks a new flow's processes up in the flow-time cache, queues those it does not know and wakes the background
+    /// reader (`FlowTimeIdentification`). Called from `handleNewFlow`: the `state` lock once, then the wake, outside
+    /// it. Reads no process.
+    func identify(_ flow: NewFlow, began: UInt64) -> FlowIdentity {
+        FlowTimeIdentification.identify(flow, began: began, state: state, wake: wake)
     }
 
     /// Counts a new flow. Called from `handleNewFlow`: one lock, held for a few hundred instructions at most.
@@ -75,12 +75,22 @@ final class FilterCore: Sendable {
 
     // MARK: Off the hot path
 
-    /// Takes the hot path's batch and puts each of its flows in a bucket. Runs on `queue` once a second.
+    /// The background reader's run (`BackgroundWork.readQueued`). Runs on `queue`, when `handleNewFlow` wakes it.
+    func readQueued() {
+        BackgroundWork.readQueued(
+            state: state, identification: identification, buffer: pathBuffer, reader: LiveProcessReader()
+        )
+    }
+
+    /// The reader's run, then the batch: each of its flows put in a bucket (`BackgroundWork.pass`). Runs on `queue`
+    /// once a second.
     func identifyPending() {
-        identification.withLock { identifying in
-            state.withLock { swap(&$0.batch, &identifying.spare) }
-            identifying.identifySpare(reader: LiveProcessReader())
-        }
+        BackgroundWork.pass(
+            state: state,
+            identification: identification,
+            buffer: pathBuffer,
+            reader: LiveProcessReader()
+        )
     }
 
     func noteSettings(_ outcome: SettingsOutcome, errorCode: Int64) {
@@ -156,15 +166,14 @@ final class FilterCore: Sendable {
         var denied: UInt64 = 0
         var notKept: UInt64 = 0
         var closed: UInt64 = 0
-        var pathReadMax: UInt64 = 0
         state.withLock { state in
             flows = state.flows.flows
             p99 = state.newFlowNs.quantile(0.99)
             denied = state.flows.startDenied
             notKept = state.tableStats.full &+ state.flows.batchFull
             closed = state.reports.flowClosed
-            pathReadMax = state.hot.pathReadNs.largest
         }
+        let pathReadMax = identification.withLock { $0.reads.pathReadNs.largest }
         logger.notice(
             """
             S1 flows=\(flows, privacy: .public) newFlowP99Ns=\(p99, privacy: .public) \

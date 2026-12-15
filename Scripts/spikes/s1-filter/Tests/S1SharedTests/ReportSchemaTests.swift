@@ -26,6 +26,7 @@ struct ReportSchemaTests {
             HostnameShape.allCases.map(\.rawValue),
             NameLength.allCases.map(\.rawValue),
             LabName.allCases.map(\.rawValue),
+            ShortName.allCases.map(\.rawValue),
         ].joined()
     )
 
@@ -50,6 +51,52 @@ struct ReportSchemaTests {
         snapshot.fill(from: identification)
         let problems = SchemaWalker.problems(in: snapshot, named: "FilterSnapshot")
         #expect(problems.isEmpty, "\(problems)")
+    }
+
+    @Test func `no number read from a process reaches a report: no pid, pid version, start or parent`() throws {
+        // Numbers no count, clock or histogram here comes near, so that any of them in the report was copied there.
+        let app = TokenFacts(pid: 1_879_048_201, pidVersion: 1_610_612_741)
+        let process = TokenFacts(pid: 1_946_157_067, pidVersion: 1_543_503_877)
+        let gone = TokenFacts(pid: 1_073_741_827, pidVersion: 1_207_959_559)
+        let start = ProcessStart(seconds: 1_765_432_109, microseconds: 987_651, parent: 1_342_177_283)
+        let parentStart = ProcessStart(seconds: 1_700_000_001, microseconds: 876_543, parent: 1_234_567_899)
+        let reader = FakeReader()
+        for pid in [app.pid, process.pid, gone.pid] {
+            reader.starts[pid] = .read(start)
+        }
+        reader.starts[start.parent] = .read(parentStart)
+        reader.paths[app.pid] = .bucket(.curl)
+        reader.paths[process.pid] = .classified(PathClass(
+            bucket: .otherApple, shapes: PathShapes(underSystem: true, cryptexes: true, webKitProcessName: true)
+        ))
+        reader.paths[gone.pid] = .failed(errno: ESRCH)
+        reader.paths[start.parent] = .bucket(.otherApple)
+        let harness = Harness()
+        let both = Samples.flow(app: .present(app), process: .present(process), start: .read(start))
+        _ = harness.handle(both, began: 1000)
+        harness.readQueued(reader)
+        _ = harness.handle(Samples.flow(key: FlowKey(high: 7, low: 7), app: .present(app), start: .read(start)))
+        _ = harness.handle(Samples.flow(
+            key: FlowKey(high: 8, low: 8), app: .present(gone), process: .present(gone), start: .read(start)
+        ))
+        harness.pass(reader)
+        var snapshot = Samples.snapshot
+        harness.state.withLock { snapshot.fill(from: $0) }
+        harness.identification.withLock { snapshot.fill(from: $0) }
+        let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot))
+        let numbers = SchemaWalker.numbers(in: object)
+        let observed: Set<Int64> = [
+            Int64(app.pid), Int64(app.pidVersion), Int64(process.pid), Int64(process.pidVersion), Int64(gone.pid),
+            Int64(gone.pidVersion), Int64(start.seconds), Int64(start.microseconds), Int64(start.parent),
+            Int64(parentStart.seconds), Int64(parentStart.microseconds), Int64(parentStart.parent),
+        ]
+        #expect(numbers.count > 20)
+        #expect(numbers.isDisjoint(with: observed), "\(numbers.intersection(observed).sorted())")
+        // The run did what it should, so the numbers had every chance to get in.
+        #expect(snapshot.queuedRead.byName.reduce(0) { $0 + $1.identified } == 2)
+        #expect(snapshot.buckets[PathBucket.curl.index].flows == 2)
+        #expect(snapshot.buckets[PathBucket.notIdentified.index].flows == 1)
+        #expect(snapshot.flowTime.hits == 1)
     }
 
     @Test func `the walk catches a text field, a date, raw bytes and a dictionary`() {
@@ -231,6 +278,20 @@ enum SchemaWalker {
             }
         default:
             found.append("\(path) is a \(type(of: value)), which a report may not hold")
+        }
+    }
+
+    /// Every number in a decoded JSON object, Booleans included, as whole numbers.
+    static func numbers(in object: Any) -> Set<Int64> {
+        switch object {
+        case let number as NSNumber:
+            [number.int64Value]
+        case let array as [Any]:
+            array.reduce(into: Set<Int64>()) { $0.formUnion(numbers(in: $1)) }
+        case let dictionary as [String: Any]:
+            dictionary.values.reduce(into: Set<Int64>()) { $0.formUnion(numbers(in: $1)) }
+        default:
+            []
         }
     }
 

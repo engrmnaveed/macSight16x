@@ -183,8 +183,8 @@ struct BucketCounters: ReportRecord {
     /// When the flow's process was not the app, the bucket of that process: one count per bucket, in the order of
     /// `PathBucket.allCases`.
     var viaProcessBucket: [UInt64] = Array(repeating: 0, count: PathBucket.allCases.count)
-    /// Flows whose bucket the flow-time identifier gave, from its cache or a read in `handleNewFlow`. The others were
-    /// put here by the background pass. A process that changed hands during the read is `notIdentified` at flow time.
+    /// Flows whose bucket the flow-time identifier gave, from its cache, in `handleNewFlow`. The others were put here
+    /// by the pass once a second: from the background reader's answer when it had one, or from the pass's own read.
     var bucketAtFlowTime: UInt64 = 0
     /// Distinct processes (pid and pid version) among this bucket's flows since the last reset, as far as the
     /// identifier's set of them has room (`IdentifierStats.distinctNotCounted`).
@@ -197,10 +197,11 @@ struct BucketCounters: ReportRecord {
     var parentReplaced: UInt64 = 0
     /// Flows with no parent to read: the flow's process was not the app's, or its start was not read at flow time.
     var parentUnknown: UInt64 = 0
-    /// Flows whose path starts with `/System/`. In `otherApple`, these are the flows that fell to the `/System/`
-    /// catch-all; the next three count shapes among them (ruling D2; `PathShapes`).
+    /// Flows whose path starts with `/System/`, in whatever bucket; the next three count shapes among them (ruling D2;
+    /// `PathShapes`). In `otherApple`, these are the flows that fell to the `/System/` catch-all.
     var systemPath: UInt64 = 0
-    /// Of the `/System/` flows, those whose path holds `/WebKit.framework/`.
+    /// Of the `/System/` flows, those whose path holds `/WebKit.framework/`. Always zero in `otherApple`: the WebKit
+    /// rule takes every such path first, so read this count in the `webKit` bucket.
     var systemPathWithWebKitFramework: UInt64 = 0
     /// Of the `/System/` flows, those whose path holds `/Cryptexes/`.
     var systemPathWithCryptexes: UInt64 = 0
@@ -244,32 +245,65 @@ struct IdentifierStats: ReportRecord {
     var distinctNotCounted: UInt64 = 0
 }
 
-/// The flow-time identifier's work in `handleNewFlow` (finding F1; rulings C2, C3, D7).
+/// The flow-time identifier's work in `handleNewFlow` (finding F1; rulings D7, G1, G2): cache lookups, and the queue
+/// for the background reader. No path is read here.
 struct FlowTimeStats: ReportRecord {
     /// The cache's slots, and the processes it holds at the snapshot.
     var capacity: UInt64 = 0
     var entries: UInt64 = 0
     /// Lookups the cache answered.
     var hits: UInt64 = 0
-    /// Lookups it did not: each is a path read, or `busy`.
+    /// Lookups it did not: each is `queued` or `queueFull`.
     var misses: UInt64 = 0
+    /// Misses put in the queue for the background reader, which was woken.
+    var queued: UInt64 = 0
+    /// Misses that found the queue full: left to the pass once a second, with no early read.
+    var queueFull: UInt64 = 0
+    /// The queue's slots.
+    var queueCapacity: UInt64 = 0
+    /// Answers the background reader confirmed and put in the cache.
+    var learned: UInt64 = 0
     /// Entries replaced to make room.
     var evictions: UInt64 = 0
-    /// Paths read and classified, including `replaced` and `notConfirmed` ones.
-    var pathRead: UInt64 = 0
-    /// Read, but the start could not be read on both sides of the path read, so the answer was used for the flow and
-    /// not cached.
+}
+
+/// The background reader's work (ruling G3): what became of the processes the flow-time cache did not know.
+struct QueuedReadStats: ReportRecord {
+    /// Times the reader ran: woken by `handleNewFlow`, or on the pass once a second.
+    var runs: UInt64 = 0
+    /// Entries taken from the queue, and the most in one run.
+    var taken: UInt64 = 0
+    var largestRun: UInt64 = 0
+    /// The last `errno` of the path reads that failed with an error other than `ESRCH` and `EPERM`.
+    var otherLastErrno: Int64 = 0
+    /// The entries by the class of their process's short name, one record per class in the order of
+    /// `ShortName.allCases`.
+    var byName: [ShortNameOutcomes] = ShortName.allCases.map { ShortNameOutcomes(name: $0) }
+}
+
+/// What became of the entries of one class of short name. Every entry is counted in `taken` and in exactly one of the
+/// others. The first entry for a process is read, and gives `identified`, `notConfirmed`, `replaced`, `gone`, `denied`
+/// or `otherError`; a later entry for the same process gives `alreadyKnown` or `alreadySettled` and is not read. So the
+/// six counts after the first two are counts of processes (as far as the reader's memory of 512 settled ones goes).
+struct ShortNameOutcomes: ReportRecord {
+    var name: ShortName
+    var taken: UInt64 = 0
+    /// Identified by the time its turn came, by an earlier entry or the pass once a second: not read.
+    var alreadyKnown: UInt64 = 0
+    /// An earlier entry for the same process was read and gave no answer: not read again.
+    var alreadySettled: UInt64 = 0
+    /// The path was read and the start was the same on both sides: identified, and cached.
+    var identified: UInt64 = 0
+    /// The path was read, but the start could not be read on both sides: counted, not cached.
     var notConfirmed: UInt64 = 0
-    /// The start changed across the path read: the pid changed hands, and the flow is `notIdentified`.
+    /// The start changed across the read: the pid had changed hands. Not cached.
     var replaced: UInt64 = 0
-    /// `proc_pidpath` failed: the process had gone (`ESRCH`), the read was refused (`EPERM`), or another error, whose
-    /// last `errno` is kept. A failure is never cached; the background pass tries again.
-    var pathGone: UInt64 = 0
-    var pathDenied: UInt64 = 0
-    var pathOtherError: UInt64 = 0
-    var pathOtherLastErrno: Int64 = 0
-    /// Misses not read because another call held the path buffer; left to the background pass.
-    var busy: UInt64 = 0
+    /// Gone before the read: the start read before it, or the path read itself, found no process (`ESRCH`).
+    var gone: UInt64 = 0
+    /// The path read was refused (`EPERM`).
+    var denied: UInt64 = 0
+    /// The path read failed with another error (`QueuedReadStats.otherLastErrno`).
+    var otherError: UInt64 = 0
 }
 
 /// How many calls of `handleNewFlow` ran at once (ruling D8).

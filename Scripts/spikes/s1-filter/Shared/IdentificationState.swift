@@ -1,17 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// What the background identifier owns, behind a lock of its own that the hot path never takes: the caches, the spare
-/// batch it swaps with the hot path's, and the counts per bucket.
+/// What the background identifier and the background reader own, behind a lock of their own that the hot path never
+/// takes: the caches, the spare batch and spare queue they swap with the hot path's, and the counts per bucket.
 struct IdentificationState {
     private(set) var identifier: Identifier
     /// The batch the identifier works on. Empty between passes; swapped with the hot path's full one.
     var spare: FlowBatch
+    /// The background reader (`QueuedReader`).
+    var reads: QueuedReader
     private(set) var buckets: [BucketCounters]
 
-    init(batchCapacity: Int = 16384, cacheCapacity: Int = 4096) {
+    /// `queueCapacity` must be the hot path's (`HotIdentifier`), since the two queues are swapped.
+    init(
+        batchCapacity: Int = 16384,
+        cacheCapacity: Int = 4096,
+        queueCapacity: Int = ProcessQueue.filterCapacity
+    ) {
         identifier = Identifier(capacity: cacheCapacity)
         spare = FlowBatch(capacity: batchCapacity)
+        reads = QueuedReader(queueCapacity: queueCapacity)
         buckets = PathBucket.allCases.map { BucketCounters(bucket: $0) }
+    }
+
+    /// Reads every process of the reader's spare queue, then empties it. A process the background cache knows, or one
+    /// already read with no answer, is not read again. A confirmed answer goes into the background cache here, and to
+    /// `learn`, which caches it for the hot path.
+    mutating func readQueued(
+        into bytes: UnsafeMutableBufferPointer<UInt8>,
+        reader: some FlowTimeReading,
+        learn: (TokenFacts, PathClass) -> Void
+    ) {
+        let entries = reads.spare.filled
+        reads.countRun(entries: entries)
+        for index in 0 ..< entries {
+            let entry = reads.spare.entry(at: index)
+            if identifier.knows(entry.process) {
+                reads.count(.alreadyKnown, name: entry.name)
+            } else if reads.hasSettled(entry.process) {
+                reads.count(.alreadySettled, name: entry.name)
+            } else if case let .identified(found) = reads.read(entry, into: bytes, reader: reader) {
+                identifier.learn(entry.process, found)
+                learn(entry.process, found)
+            }
+        }
+        reads.spare.empty()
     }
 
     /// Puts every record of the spare batch in a bucket, then empties the batch. A process the flow-time identifier
@@ -48,10 +80,12 @@ struct IdentificationState {
         buckets[flow.found.bucket.index].add(record, flow)
     }
 
-    /// Sets the counts per bucket back to zero, and forgets which processes were counted. The caches stay.
+    /// Sets the counts per bucket and the reader's counts back to zero, and forgets which processes were counted. The
+    /// caches stay.
     mutating func resetCounters() {
         buckets = PathBucket.allCases.map { BucketCounters(bucket: $0) }
         identifier.resetCounted()
+        reads.resetCounters()
     }
 }
 

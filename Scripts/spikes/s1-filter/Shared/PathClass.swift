@@ -16,9 +16,11 @@ struct PathClass: Sendable, Equatable {
 }
 
 /// Three fixed shape tests on a path under `/System/`, so that a report can say where WebKit's processes are whatever
-/// the bucket table makes of them (ruling D2). Under `/System/`, a path that matches no more specific entry of the
-/// table falls to its `/System/` catch-all, the `otherApple` bucket; there these counts say how many of those flows
-/// look like WebKit's. A path outside `/System/` has no shape.
+/// the bucket table makes of them (ruling D2). They are counted in every bucket. Under `/System/`, a path that matches
+/// no more specific entry of the table falls to its `/System/` catch-all, the `otherApple` bucket; there the cryptex
+/// and process-name counts say how many of those flows look like WebKit's. The framework count is always zero there,
+/// since the WebKit rule takes every path that holds `/WebKit.framework/` first. A path outside `/System/` has no
+/// shape.
 struct PathShapes: Sendable, Equatable {
     /// The path starts with `/System/`.
     var underSystem = false

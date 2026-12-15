@@ -38,11 +38,12 @@ struct ReportFacts: Sendable, Equatable {
 
 /// Everything the hot path writes, behind the filter's `state` lock.
 ///
-/// `handleNewFlow` takes the lock twice: once to look the flow's processes up in the flow-time cache (`hot.known`), and
-/// once for `recordNewFlow`: counts and histograms held inline, at most two insertions in the fixed cache, one in the
-/// fixed flow table and one record into the fixed batch. Nothing here allocates after `init`, makes a system call,
-/// performs I/O or waits, so the lock is never held across a slow call; the path reads happen between the two, with
-/// the lock free (`FlowTimeIdentification`).
+/// `handleNewFlow` takes the lock twice: once to look the flow's processes up in the flow-time cache and queue those it
+/// does not know (`FlowTimeIdentification`), and once for `recordNewFlow`: counts and histograms held inline, one
+/// insertion in the fixed flow table and one record into the fixed batch. Nothing here allocates after `init`, makes a
+/// system call, does I/O or waits, so the lock is never held across a slow call. Off the hot path, the background
+/// reader takes it to swap the queue and to cache each answer it confirmed, and the pass once a second to swap the
+/// batch.
 struct FilterState: Sendable {
     var flows = FlowCounters()
     var reports = ReportCounters()
@@ -50,11 +51,12 @@ struct FilterState: Sendable {
     /// The batch the hot path fills. The identifier swaps it for its spare once a second.
     var batch: FlowBatch
     private(set) var newFlowNs = Log2Histogram()
-    /// `handleNewFlow`'s time for the flows that read at least one path at flow time.
-    private(set) var newFlowWithReadNs = Log2Histogram()
+    /// `handleNewFlow`'s time for the flows where the cache missed a process: queued, and the reader woken, or the
+    /// queue full.
+    private(set) var newFlowWithMissNs = Log2Histogram()
     private(set) var startReadNs = Log2Histogram()
-    /// The flow-time identifier's cache and counts.
-    private(set) var hot: HotIdentifier
+    /// The flow-time identifier's cache, its queue for the background reader, and their counts.
+    var hot: HotIdentifier
     private(set) var calls = NewFlowCallStats()
     private(set) var firstFlow: ClockReading?
     var scenario: Scenario = .none
@@ -66,10 +68,16 @@ struct FilterState: Sendable {
     var dataCallbacks: UInt64 = 0
     private(set) var counterResets: UInt64 = 0
 
-    init(tableBits: Int = 16, batchCapacity: Int = 16384, cacheBits: Int = 12) {
+    /// `queueCapacity` must be the background reader's (`IdentificationState`), since the two queues are swapped.
+    init(
+        tableBits: Int = 16,
+        batchCapacity: Int = 16384,
+        cacheBits: Int = 12,
+        queueCapacity: Int = ProcessQueue.filterCapacity
+    ) {
         table = FlowTable(bits: tableBits)
         batch = FlowBatch(capacity: batchCapacity)
-        hot = HotIdentifier(cacheBits: cacheBits)
+        hot = HotIdentifier(cacheBits: cacheBits, queueCapacity: queueCapacity)
     }
 
     /// Counts a new flow and what the flow-time identifier made of it. `inFlight` is how many calls of `handleNewFlow`
@@ -104,8 +112,8 @@ struct FilterState: Sendable {
             port: flow.port,
             hostname: flow.hostname.shape,
             address: flow.address,
-            appClass: flow.appToken.facts.flatMap { hot.note(flow.identity.app, for: $0) },
-            processClass: flow.processToken.facts.flatMap { hot.note(flow.identity.process, for: $0) }
+            appClass: hot.note(flow.identity.app),
+            processClass: hot.note(flow.identity.process)
         )
         if !batch.add(record) {
             flows.batchFull &+= 1
@@ -116,8 +124,8 @@ struct FilterState: Sendable {
         let now = uptimeNanoseconds()
         let took = now >= began ? now - began : 0
         newFlowNs.record(took)
-        if flow.identity.readAPath {
-            newFlowWithReadNs.record(took)
+        if flow.identity.missed {
+            newFlowWithMissNs.record(took)
         }
     }
 
@@ -231,14 +239,14 @@ struct FilterState: Sendable {
         }
     }
 
-    /// Sets every count and histogram back to zero, and empties the batch of flows waiting for the identifier, so that
-    /// none of them lands in the next scenario's buckets. The flows the table holds stay, so their closes still match,
-    /// and so does the flow-time cache.
+    /// Sets every count and histogram back to zero, and empties the batch of flows waiting for the identifier and the
+    /// queue of processes waiting for the reader, so that none of them is counted in the next scenario. The flows the
+    /// table holds stay, so their closes still match, and so does the flow-time cache.
     mutating func resetCounters() {
         flows = FlowCounters()
         reports = ReportCounters()
         newFlowNs = Log2Histogram()
-        newFlowWithReadNs = Log2Histogram()
+        newFlowWithMissNs = Log2Histogram()
         startReadNs = Log2Histogram()
         hot.resetCounters()
         calls = NewFlowCallStats()
