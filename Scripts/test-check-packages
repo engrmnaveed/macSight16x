@@ -57,7 +57,9 @@ case "$test" in
           echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
     warn) echo "/x/$name/Sources/File.swift:1:1: warning: a made-up warning"
           echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
-    fail) echo "✘ Test \"a check\" recorded an issue"
+    fail) echo "↳ a comment on a check that passed"
+          echo "✘ Test \"a check\" recorded an issue"
+          echo "↳ 2 ms for the short one, 40 ms for the long one"
           echo "error: a made-up failure"
           for i in $(seq 1 50); do echo "$name late line $i"; done
           echo "✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue."; exit 1 ;;
@@ -188,6 +190,9 @@ def case_failing_tests():
         expect("it says the package's tests failed", "B: FAILED: its tests." in out, out)
         expect("its lines with errors are printed, marked with its name",
                'B | ✘ Test "a check" recorded an issue' in lines and "B | error: a made-up failure" in lines, out)
+        expect("an error's comment line is printed with it, and no other comment line",
+               "B | ↳ 2 ms for the short one, 40 ms for the long one" in lines
+               and "B | ↳ a comment on a check that passed" not in lines, "\n".join(marked))
         expect("its last 40 lines are printed, marked with its name",
                "B | B late line 50" in lines and "B | B late line 12" in lines and "B | B late line 10" not in lines
                and "B | B test noise line 1" not in lines, "\n".join(marked))
