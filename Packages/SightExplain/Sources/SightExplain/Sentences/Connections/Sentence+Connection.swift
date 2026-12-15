@@ -37,6 +37,7 @@ public extension Sentence {
     /// named You", "macOS", "A program Sight couldn't identify", and for a subject that does not act "A program left
     /// over from Claude Code's session (curl)", with the one tool in brackets where the 1× sentence has it, never the
     /// agent alone. Its names have spans and its readings quote as any sentence's do (the lead's ruling G9 on M2-10).
+    /// One form differs: where the 1× sentence says "A tool Claude Code ran (npx)", the column gives "Claude Code".
     static func connectionActor(_ burst: Burst, context: SentenceContext) -> Sentence {
         Sentence(body: ConnectionWording(burst: burst, context: context).actor(atStart: true))
     }

@@ -11,8 +11,8 @@
 /// draw each name in a style no name can imitate, and it reads in two ways (`SentenceReading`):
 /// - **plain**, the one `text`, `body` and `reading()` give: for anything that cannot style a name apart (speech,
 ///   copying, a log, a view that ignores the spans). Every observed name of more than one word that stands outside
-///   the package's brackets is in the package's quotation marks, whatever its characters, so a name cannot pass its
-///   own words off as the sentence's.
+///   the package's brackets is in the package's quotation marks, whatever its characters, so a name of more than one
+///   word cannot pass its own words off as the sentence's (`docs/engineering/views.md` §12.2 states the limits).
 /// - **styled**, which a caller must ask for (`reading(.styled)`): for a view that draws every name span in a style of
 ///   its own, from the tokens. Quotation marks stand only around an observed name that shows punctuation
 ///   (`SentenceName`, step 7), as the copy guide's sentences read.
