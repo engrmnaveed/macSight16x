@@ -208,7 +208,12 @@ struct QueuedReaderTests {
         var free: [Bool] = []
         var during: [FlowIdentity] = []
         reader.onSystemCall = {
-            free.append(harness.state.withLockIfAvailable { _ in true } ?? false)
+            let isFree = harness.state.withLockIfAvailable { _ in true } ?? false
+            free.append(isFree)
+            // A flow handled now, on this thread, would wait for the read if the lock were held: try one only if not.
+            guard isFree else {
+                return
+            }
             let other = TokenRead.present(TokenFacts(pid: Int32(300 + during.count), pidVersion: 1))
             during.append(harness.handle(FlowTimeSamples.flow(
                 app: other, process: other, key: FlowKey(high: 9, low: UInt64(during.count))
@@ -220,6 +225,7 @@ struct QueuedReaderTests {
         #expect(free.count == 5)
         #expect(!free.contains(false))
         // A flow handled during each of those calls was queued for the next run: it waited for no read.
+        #expect(during.count == 5)
         #expect(during.allSatisfy { $0 == FlowIdentity(app: .queued) })
         #expect(harness.queued().count == 5)
     }
