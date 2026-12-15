@@ -9,13 +9,16 @@ enum SampleActivity {
     case notTracked
 }
 
-/// One sample actor and the processes behind it, the one it started from first.
+/// One sample actor and the processes behind it, the one it started from first. `registryKey` is the key of the
+/// bundled agent registry's entry for it, where the registry lists it: demo mode states who it is as data, and names
+/// it by that entry when the caller passes the registry in (`DemoActivity`).
 struct ActorRow {
     let name: String
     let kind: DemoActor.Kind
     var project: String?
     let activity: SampleActivity
     let processes: [SampleProcess]
+    var registryKey: String?
 }
 
 extension SampleDay {
@@ -23,16 +26,16 @@ extension SampleDay {
     static let actorRows: [ActorRow] = [
         ActorRow(
             name: "Claude Code", kind: .agent, project: "acme-api", activity: .working,
-            processes: [.claudeCode, .npx, .curl]
+            processes: [.claudeCode, .npx, .curl], registryKey: "claude-code"
         ),
         ActorRow(
             name: "Cursor", kind: .agent, project: "storefront-web", activity: .working,
-            processes: [.cursor]
+            processes: [.cursor], registryKey: "cursor"
         ),
         // "Idle 22 min" at 10:02: its last connection ended at 09:40.
         ActorRow(
             name: "Codex", kind: .agent, project: "infra-scripts", activity: .idle(since: at(9, 40)),
-            processes: [.codex]
+            processes: [.codex], registryKey: "codex"
         ),
         ActorRow(name: "OpenClaw", kind: .bot, activity: .alwaysOn, processes: [.openClaw]),
         ActorRow(name: "Safari", kind: .app, activity: .notTracked, processes: [.safari]),

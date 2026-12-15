@@ -5,6 +5,14 @@ import SightActorsCore
 import SightCore
 import SightNet
 
+/// One sample connection as the builder makes it: its life, the position of the destination it reaches, and what the
+/// tables state about it beyond its record.
+struct SampleConnection {
+    let life: ConnectionLife
+    let destination: Int
+    let origin: ConnectionOrigin
+}
+
 /// Turns the sample day's tables into records, placed on the day of a given "now".
 struct SampleDayBuilder {
     let now: Date
@@ -65,13 +73,19 @@ struct SampleDayBuilder {
         }
     }
 
-    /// Every sample connection, with the position of the destination it reaches.
-    func connectionLives() -> [(life: ConnectionLife, destination: Int)] {
-        var lives: [(life: ConnectionLife, destination: Int)] = []
+    /// Every sample connection, with the position of the destination it reaches and what the tables state about it.
+    func connectionLives() -> [SampleConnection] {
+        var lives: [SampleConnection] = []
         for row in SampleDay.traffic {
             let destination = SampleDay.services.firstIndex(of: row.service) ?? 0
             for position in 0 ..< row.count {
-                lives.append((connection(position, of: row, index: lives.count), destination))
+                let origin = ConnectionOrigin(
+                    index: lives.count,
+                    policy: row.policy,
+                    isFirstContact: row.isFirstContact && position == 0
+                )
+                let life = connection(position, of: row, index: lives.count)
+                lives.append(SampleConnection(life: life, destination: destination, origin: origin))
             }
         }
         return lives

@@ -4,7 +4,9 @@ import SightNet
 
 /// A run of connections from one process to one host: `count` of them, spread evenly from `first` to `last`,
 /// each `length` seconds long, carrying `sent` and `received` bytes between them. With `staysOpen`, the
-/// last one is still open at 10:02.
+/// last one is still open at 10:02. `policy` is what the policy did with each of them, and with
+/// `isFirstContact` the run's first connection is the first time Sight saw its actor, or any actor on the
+/// Mac, contact the host's service.
 struct TrafficRow {
     let process: SampleProcess
     let service: SampleService
@@ -18,6 +20,8 @@ struct TrafficRow {
     let received: UInt64
     var length = 2
     var staysOpen = false
+    var policy = SamplePolicy.passed
+    var isFirstContact = false
 }
 
 extension SampleDay {
@@ -113,13 +117,14 @@ extension SampleDay {
         // "09:26 New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time."
         TrafficRow(
             process: .npx, service: .telemetry, host: "telemetry.toolchain.example", remote: Remote.telemetry,
-            first: at(9, 26, 2), sent: 8000, received: 2000, length: 3
+            first: at(9, 26, 2), sent: 8000, received: 2000, length: 3, policy: .notedAsNew, isFirstContact: true
         ),
         // "09:40 Held: Claude Code tried to send 1.2 MB to files.drop.example." Sight held it for 24
         // seconds and the person kept it stopped, so nothing was sent.
         TrafficRow(
             process: .curl, service: .notRecognized, host: "files.drop.example", remote: Remote.drop,
-            first: at(9, 40, 7), sent: 0, received: 0, length: 24
+            first: at(9, 40, 7), sent: 0, received: 0, length: 24,
+            policy: .heldThenKeptStopped(attempted: 1_200_000), isFirstContact: true
         ),
     ] + (1 ... 6).map { sample($0, from: .claudeCode, at: at(9, 30 + $0), sent: 2000, received: 6000) }
 

@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightDemo
+import SightExplain
+import SightNet
+import SightPolicy
+import Testing
+
+/// Where each connection of the sample day went, as the demo's knowledge base names it: a fixture file read through
+/// the real reader (`DestinationKnowledgeBase.init(decoding:suffixes:)`) with the suffix list the caller passes in.
+struct DemoActivityDestinationTests {
+    @Test func `the demo's knowledge base is read through the real reader, with every domain checked`() throws {
+        let base = try Activity.make().knowledgeBase
+        #expect(base.suffixCheck == .checked)
+        #expect(base.services.prefix(7).map(\.name.untrusted) == [
+            "Anthropic", "GitHub", "npm", "PyPI", "Toolchain telemetry", "Gmail", "Telegram",
+        ])
+        #expect(base.services.dropFirst(7).map(\.name.untrusted) == (1 ... 16).map { "Sample service \($0)" })
+    }
+
+    /// Every named service of the scenario is the knowledge base's, under the same name, but the two the knowledge base
+    /// cannot know: the person's own service (M2-22) and a service on this Mac, which is read from the address.
+    @Test func `each connection goes where the scenario says, as the knowledge base names it`() throws {
+        let activity = try Activity.make()
+        for record in Activity.records(activity.inputs(through: Day.now)) {
+            let expected = try #require(Day.scenario.destination(of: record.id))
+            switch (expected.category, record.destination.naming) {
+            case (.unrecognized, .host), (.yourOwnService, .host):
+                #expect(record.destination.category == nil)
+                #expect(!record.destination.ownerKnown)
+            case let (.thisMacOnly, .thisMac(name, port)):
+                #expect(name == nil)
+                #expect(port == .known(5432))
+            case let (_, .service(key, name, host)):
+                let service = try #require(activity.knowledgeBase.services.first { $0.key.rawValue == key.rawValue })
+                #expect(service.name.untrusted == expected.service)
+                #expect(name == ServiceName(service: service))
+                #expect(host.knownValue != nil)
+                #expect(record.destination.category?.rawValue == service.category.rawValue)
+                #expect(record.destination.ownerKnown)
+            default:
+                Issue.record("a connection to \(expected.service ?? "an unrecognized host") reads otherwise")
+            }
+            #expect(record.destination.claim == nil)
+        }
+    }
+
+    /// The hosts of copy guide §8's services table, as the knowledge base resolves them.
+    @Test(arguments: [
+        ("api.anthropic.com", "anthropic"),
+        ("github.com", "github"),
+        ("api.github.com", "github"),
+        ("objects.githubusercontent.com", "github"),
+        ("registry.npmjs.org", "npm"),
+        ("pypi.org", "pypi"),
+        ("files.pythonhosted.org", "pypi"),
+        ("telemetry.toolchain.example", "toolchain-telemetry"),
+        ("imap.gmail.com", "gmail"),
+        ("api.telegram.org", "telegram"),
+        ("sample-16.example", "sample-service-16"),
+        ("staging.acme-api.example", nil),
+        ("files.drop.example", nil),
+    ] as [(String, String?)])
+    func `the guide's hosts resolve as its services table says`(_ host: String, _ key: String?) throws {
+        let base = try Activity.make().knowledgeBase
+        let name = try #require(HostName(ObservedString(host)))
+        switch base.lookUp(name) {
+        case let .service(match):
+            #expect(match.service.key.rawValue == key)
+            #expect(!match.isShared)
+        case .notRecognized:
+            #expect(key == nil)
+        default:
+            Issue.record("\(host) is neither a service nor a host the knowledge base does not recognize")
+        }
+    }
+
+    /// A list that could not be read checks no domain: the file is read, and every match is shared, so no service is
+    /// stated as where a connection went (destinations.md §6.5).
+    @Test func `with a suffix list that was not read, every recognized host reads as its host`() throws {
+        let activity = try Activity.make(suffixes: .notRead)
+        #expect(activity.knowledgeBase.suffixCheck != .checked)
+        for record in Activity.records(activity.inputs(through: Day.now)) {
+            if case .service = record.destination.naming {
+                Issue.record("a service is named though no domain was checked")
+            }
+        }
+    }
+}

@@ -39,6 +39,8 @@ public struct DemoScenario: Sendable, Equatable {
     let connectionChanges: [Timed<ConnectionEvent>]
     private let actorOfProcess: [ProcessKey: Int]
     private let destinationOfConnection: [ConnectionID: Int]
+    /// What the sample tables state about each connection beyond its record, for the timeline's inputs.
+    let connectionOrigins: [ConnectionID: ConnectionOrigin]
 
     /// Builds the sample day around the given "now".
     public init(now: Date) {
@@ -64,6 +66,10 @@ public struct DemoScenario: Sendable, Equatable {
         self.actorOfProcess = actorOfProcess
         destinationOfConnection = Dictionary(
             traffic.map { ($0.life.final.id, $0.destination) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        connectionOrigins = Dictionary(
+            traffic.map { ($0.life.final.id, $0.origin) },
             uniquingKeysWith: { first, _ in first }
         )
     }
