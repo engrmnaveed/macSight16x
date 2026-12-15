@@ -9,9 +9,9 @@ import SightPolicy
 /// says of its far end and of the name that came with it.
 ///
 /// Only a name tied to the address is looked up, and a service it names is stated through that name
-/// (`Destination.init(recognized:host:claim:)`). A name the program supplied is never looked up and is carried beside
-/// the destination as a claim (policy-engine §3.1). An address of this Mac reads as this Mac whatever the name, with
-/// no service named for its port, since the knowledge base names none.
+/// (`Destination.init(recognized:host:in:claim:)`). A name the program supplied is never looked up and is carried
+/// beside the destination as a claim (policy-engine §3.1). An address of this Mac reads as this Mac whatever the name,
+/// with no service named for its port, since the knowledge base names none.
 struct DemoDestinations {
     let knowledgeBase: DestinationKnowledgeBase
 
@@ -38,7 +38,7 @@ struct DemoDestinations {
                 )
             case let .service(match):
                 guard let bound else { return address }
-                return try Destination(recognized: match, host: bound, claim: claim)
+                return try Destination(recognized: match, host: bound, in: knowledgeBase, claim: claim)
             case .notRecognized:
                 guard let bound else { return address }
                 return Destination(naming: .host(bound), claim: claim, category: nil, ownerKnown: false)
