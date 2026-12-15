@@ -28,7 +28,9 @@ func mutations(_ object: NSObject, _ data: Data, _ selector: Selector) throws { 
     _ = object.perform(selector) // expect: dynamic
 }
 
-@_silgen_name("exit") // expect: dynamic, hold
+// The name is refused everywhere as a binding by name; `exit` itself only in Filter/ and Shared/, where
+// ../held/Shared/Bypasses.swift holds this line again.
+@_silgen_name("exit") // expect: dynamic
 func exitByName(_ status: Int32) -> Never
 
 // 8. Block comments nest in Swift. The first version ended a comment at the first end marker, so the code after it

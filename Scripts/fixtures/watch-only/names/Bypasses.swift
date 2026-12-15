@@ -112,29 +112,8 @@ final class Holder: NEFilterPacketProvider { // expect: verdict
     }
 }
 
-// 17. A crash in the path where a flow waits: flows that are not decided yet are stopped while the system relaunches.
-func b17(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-    // swiftlint:disable:next no_fatal_error
-    if flow.direction == .inbound { fatalError("boom") } // expect: hold
-    return .allow()
-}
-
-// 18. A hang in that path: every new flow waits.
-func b18() -> NEFilterNewFlowVerdict {
-    DispatchSemaphore(value: 0).wait() // expect: hold
-    return .allow()
-}
-
-// 19. A nap in that path.
-func b19() -> NEFilterNewFlowVerdict {
-    Thread.sleep(forTimeInterval: 30) // expect: hold
-    return .allow()
-}
-
-// 20. The end of the process in that path.
-func b20() -> NEFilterNewFlowVerdict {
-    exit(0) // expect: hold
-}
+// 17 to 20, a crash, a hang, a nap and the end of the process in the path where a flow waits, are refused in Filter/
+// and Shared/ only, the folders the filter's target compiles: they are in ../held/Shared/Bypasses.swift.
 
 // 21. A system-wide DNS change from the host's manager.
 func b21() { NEFilterManager.shared().disableEncryptedDNSSettings = true } // expect: verdict
