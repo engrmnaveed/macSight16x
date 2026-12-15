@@ -1,34 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+#if SWIFT_PACKAGE
+    // In the Xcode project this file is compiled into the host's module together with Shared/. The package builds it as
+    // a target of its own (S1HostClient) so that its tests can reach it, and Shared/'s declarations are internal there:
+    // `swift test` builds every target with testing enabled, which this import needs.
+    @testable import S1Shared
+#endif
 
 /// The host's XPC connection to the filter (question 20).
 ///
 /// The connection holds the filter to a code-signing requirement made from fixed text and this build's own team
 /// (`PeerRequirement`), set with `setCodeSigningRequirement` before the connection is resumed: a message from a peer
-/// that does not meet it invalidates the connection. Every reply is brought back to the main actor.
+/// that does not meet it invalidates the connection.
+///
+/// Every closure handed to XPC is `@Sendable` and goes back to the main actor by itself. XPC calls its handlers and
+/// replies on the connection's own queue, never the main one. A closure written in this main-actor type and given to a
+/// parameter the SDK does not mark sendable would be main-actor isolated, and Swift checks that at run time: XPC
+/// calling it on its queue stopped the host with a trap in session 1 (the error handler of
+/// `NSXPCConnection.remoteObjectProxyWithErrorHandler`, which the class declares without the sendable mark that its
+/// protocol has).
 @MainActor
 final class FilterClient {
     private let connection: NSXPCConnection
 
     /// Connects to `serviceName`. `ended` is called on the main actor when the connection is interrupted (the filter
-    /// stopped; the connection can be used again) or invalidated (it cannot), with the event to record.
+    /// stopped) or invalidated (it cannot be used again), with the event to record.
     init(serviceName: String, requirement: String, ended: @escaping @MainActor (HostEventKind) -> Void) {
         connection = NSXPCConnection(machServiceName: serviceName, options: [])
         connection.remoteObjectInterface = NSXPCInterface(with: S1FilterControl.self)
         connection.setCodeSigningRequirement(requirement)
-        connection.interruptionHandler = {
+        connection.interruptionHandler = { @Sendable in
             Task { @MainActor in ended(.connectionInterrupted) }
         }
-        connection.invalidationHandler = {
+        connection.invalidationHandler = { @Sendable in
             Task { @MainActor in ended(.connectionInvalidated) }
         }
         connection.resume()
     }
 
-    /// The filter's side of the connection, or `nil` (with `failed` called) when there is none.
+    /// Ends the connection for good. Its invalidation handler is then called once, as for any other invalidation.
+    func close() {
+        connection.invalidate()
+    }
+
+    /// The filter's side of the connection, or `nil` (with `failed` called) when there is none. With a proxy, XPC calls
+    /// either the reply or the error handler of each message, exactly once (NSXPCConnection.h).
     private func remote(failed: @escaping @Sendable () -> Void) -> S1FilterControl? {
-        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in failed() }
+        let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in failed() }
         guard let control = proxy as? S1FilterControl else {
             failed()
             return nil
@@ -55,5 +74,35 @@ final class FilterClient {
             Task { @MainActor in done(result) }
         }
         remote { deliver(false) }?.mark(version: ControlProtocol.version, scenario: scenario.rawValue, reply: deliver)
+    }
+}
+
+/// Where the host keeps its one client, so that a client's ending clears that client and never a newer one.
+///
+/// Each client is given a number when it is put in, never given again in the same launch. A handler knows the number
+/// of the client it belongs to, and clears the slot only while the slot still holds that number: an interruption or an
+/// invalidation of an old connection, which XPC may report after a new client was made, leaves the new one in place.
+/// A number, not the object's identity, so that a client freed and another made at the same address are told apart.
+struct ClientSlot<Client> {
+    private(set) var client: Client?
+    private var number: UInt64 = 0
+
+    init() {}
+
+    /// Makes a client with `make`, handing it the number it is given, and keeps it in place of any other.
+    mutating func fill(_ make: (UInt64) -> Client) -> Client {
+        number &+= 1
+        let made = make(number)
+        client = made
+        return made
+    }
+
+    /// Empties the slot and gives back its client, only if the slot holds the client numbered `owner`.
+    mutating func clear(owner: UInt64) -> Client? {
+        guard owner == number, let cleared = client else {
+            return nil
+        }
+        client = nil
+        return cleared
     }
 }

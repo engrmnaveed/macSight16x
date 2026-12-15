@@ -14,6 +14,8 @@ final class HostModel {
     static let snapshotLimit = 500
 
     let facts = HostFacts.read()
+    /// When this launch began. The report's file is named for it: one file per launch, rewritten in place.
+    let launched = ClockReading.now()
     private(set) var events: [HostEvent] = []
     private(set) var snapshots: [FilterSnapshot] = []
     private(set) var filterEnabled: Bool?
@@ -22,7 +24,7 @@ final class HostModel {
     var chosen = Scenario.idle
 
     @ObservationIgnored private var requestDelegates: [ExtensionRequestDelegate] = []
-    @ObservationIgnored private var client: FilterClient?
+    @ObservationIgnored private var clients = ClientSlot<FilterClient>()
     @ObservationIgnored private var observer: (any NSObjectProtocol)?
 
     init() {
@@ -35,7 +37,8 @@ final class HostModel {
         }
         observer = NotificationCenter.default.addObserver(
             forName: .NEFilterConfigurationDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
+        ) { @Sendable [weak self] _ in
+            // The block is sendable in the SDK, and the queue given is the main one, so this runs on the main thread.
             MainActor.assumeIsolated {
                 self?.refreshStatus(after: .filterConfigurationChanged)
             }
@@ -124,7 +127,7 @@ final class HostModel {
             manager.providerConfiguration = configuration
             manager.localizedDescription = description
             manager.isEnabled = true
-            manager.saveToPreferences { error in
+            manager.saveToPreferences { @Sendable [weak self] error in
                 Task { @MainActor in
                     self?.record(error == nil ? .filterEnableSaved : .filterEnableFailed, error: error)
                     self?.refreshStatus(after: nil)
@@ -136,7 +139,7 @@ final class HostModel {
     func disableFilter() {
         withLoadedManager { [weak self] manager in
             manager.isEnabled = false
-            manager.saveToPreferences { error in
+            manager.saveToPreferences { @Sendable [weak self] error in
                 Task { @MainActor in
                     self?.record(error == nil ? .filterDisableSaved : .filterDisableFailed, error: error)
                     self?.refreshStatus(after: nil)
@@ -147,7 +150,7 @@ final class HostModel {
 
     func removeConfiguration() {
         withLoadedManager { [weak self] manager in
-            manager.removeFromPreferences { error in
+            manager.removeFromPreferences { @Sendable [weak self] error in
                 Task { @MainActor in
                     self?.record(error == nil ? .filterRemoved : .filterRemoveFailed, error: error)
                     self?.refreshStatus(after: nil)
@@ -156,8 +159,11 @@ final class HostModel {
         }
     }
 
+    /// Loads the configuration, then does `work` on the main actor. The SDK neither marks the completion handlers of
+    /// `NEFilterManager` sendable nor says which queue calls them, so each one here is `@Sendable` and goes to the main
+    /// actor by itself.
     private func withLoadedManager(_ work: @escaping @MainActor (NEFilterManager) -> Void) {
-        NEFilterManager.shared().loadFromPreferences { [weak self] error in
+        NEFilterManager.shared().loadFromPreferences { @Sendable [weak self] error in
             Task { @MainActor in
                 guard error == nil else {
                     self?.record(.filterLoadFailed, error: error)
@@ -181,23 +187,31 @@ final class HostModel {
 
     // MARK: The filter's numbers, over XPC
 
+    /// The client in place, or a new one. After an interruption or an invalidation the client is let go, so the next
+    /// request opens a fresh connection: a message on an interrupted connection may reach no filter at all (session 1,
+    /// where the filter had been replaced in between).
     private func connectedClient() -> FilterClient? {
-        if let client {
+        if let client = clients.client {
             return client
         }
         guard let connection = facts.connection else {
             record(.peerCheckUnavailable)
             return nil
         }
-        let ended: @MainActor (HostEventKind) -> Void = { [weak self] ending in
-            self?.record(ending)
-            if ending == .connectionInvalidated {
-                self?.client = nil
+        return clients.fill { owner in
+            let ended: @MainActor (HostEventKind) -> Void = { [weak self] ending in
+                self?.clientEnded(ending, owner: owner)
             }
+            return FilterClient(serviceName: connection.serviceName, requirement: connection.requirement, ended: ended)
         }
-        let made = FilterClient(serviceName: connection.serviceName, requirement: connection.requirement, ended: ended)
-        client = made
-        return made
+    }
+
+    /// Records how a client's connection ended, and lets that client go if it is still the one in place. A newer
+    /// client is never touched. The connection let go is closed, so it is invalidated and its handlers are released;
+    /// its invalidation is then recorded too, and clears nothing.
+    private func clientEnded(_ ending: HostEventKind, owner: UInt64) {
+        record(ending)
+        clients.clear(owner: owner)?.close()
     }
 
     func takeSnapshot() {
@@ -217,6 +231,7 @@ final class HostModel {
                 snapshots.removeFirst(snapshots.count - Self.snapshotLimit)
             }
             record(.snapshotReceived, code: Int64(clamping: snapshot.flows.flows))
+            writeReport(announce: false)
         }
     }
 
@@ -252,7 +267,15 @@ final class HostModel {
 
     // MARK: The report
 
+    /// Writes the report now. The host also writes it by itself after each snapshot it receives.
     func saveReport() {
+        writeReport(announce: true)
+    }
+
+    /// Writes this launch's one report file again, whole and atomically, with every event and snapshot so far. A press
+    /// of Save report records `reportSaved`; a write after a snapshot records only a failure, so that the event list is
+    /// not doubled.
+    private func writeReport(announce: Bool) {
         let report = HostReport(
             osVersion: OSVersionRecord.current(),
             hostBuild: facts.build,
@@ -261,8 +284,10 @@ final class HostModel {
             snapshots: snapshots
         )
         do {
-            lastSavedFile = try ReportStore.save(report, folderName: facts.identifier)
-            record(.reportSaved, code: Int64(events.count), detail: Int64(snapshots.count))
+            lastSavedFile = try ReportStore.save(report, folderName: facts.identifier, launched: launched)
+            if announce {
+                record(.reportSaved, code: Int64(events.count), detail: Int64(snapshots.count))
+            }
         } catch {
             record(.reportSaveFailed, error: error)
         }
