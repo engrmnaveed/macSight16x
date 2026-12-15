@@ -288,6 +288,7 @@ Refs: EXP-3.
 From the owner (`../decisions.md` #62): a connection made by another account's program shows its address and no site name, and says clearly that it is another user's, here and wherever connections are listed (M2-13 too). It is for visibility only.
 Waits on: M2-25 (names that can read as one of the timeline's sentences); it does not start before that is merged.
 From the connection templates (M2-10, `../decisions.md` #72): a "last seen" line is worded again as time passes ("4 min ago"); a line that is talking keeps its place in the timeline while its time moves.
+State: planned in ten pieces (`../engineering/views.md` §13). P1 of ten, the sample day as the timeline's inputs (`DemoActivity`, with a recognized service named only by the knowledge base), is built; demo mode may now import `SightExplain` (the lead's ruling D1). Next: P2, the 1× timeline in demo mode, and P3, the sample day read as the guide, both on P1; P5, the depth keys, in parallel.
 
 **M2-12 Agents.** B6, B7, B8 with the Files lane in its "off" form. C5 for possible agents.
 Refs: ACT-5 to ACT-8.
@@ -314,8 +315,8 @@ Refs: NET-6.
 **M2-19 Contribution path for data.** JSON schemas for `agents.json` and `destinations.json`, validation in CI, a contributor guide for adding an agent or a service, and a review checklist (evidence from the probe tool, a public source for who operates a domain, no paid labels).
 Refs: OSS-4, open-source.md §8. Done when: a pull request with a malformed or unevidenced entry fails CI or review, and a correct one can be made by following the guide alone.
 
-**M2-20 Demo of the sampling tier.** Demo mode for the tier a build from source can really run, with nothing from Apple: connections as the sampling provider sees them (the person's own processes; addresses, with no names or sizes) and its coverage stated, so that the README's screenshots show what such a build shows (`../decisions.md` #52). Before M2-11.
-Refs: OSS-2, architecture §15.1 and §16.4, spike S7.
+**M2-20 Demo of the sampling tier.** Demo mode for the tier a build from source can really run, with nothing from Apple: connections as the sampling provider sees them (the person's own processes; addresses, with no names or sizes) and its coverage stated, so that the README's screenshots show what such a build shows (`../decisions.md` #52). M2-11 does not wait for it (the lead's ruling D2 on M2-11).
+Refs: OSS-2, architecture §15.1 and §16.4, spike S7. Done when: Activity reads the sampling-tier demo.
 
 **M2-21 One host-name type.** The rule for a host name has four copies today: `HostName` in `SightNet`, the policy's `ObservedName` and `DomainName`, the name parsers' `NameSourceText`, and the registry's rule for model hosts in `SightActorsCore`, with a fifth in the name parsers' tests. Make `HostName` the one type and the one rule, in `SightCore` so that the registry can use it too, with an observed form and a stricter written form for names in rules and data files, and give "this Mac" one definition for the policy and the knowledge base (`AddressClass` and the policy's two ranges). With it, the follow-ups of the suffix rules' review: nested exceptions checked without copying every suffix, four lines of `../engineering/destinations.md`, and one more Punycode test. Before M2-09's schema and M3-01's compiler both build on two types.
 Refs: `../engineering/destinations.md` §2 and §4, `../engineering/policy-engine.md` §3.1, `../engineering/name-sources.md`, `../decisions.md` #56. Review: full.
