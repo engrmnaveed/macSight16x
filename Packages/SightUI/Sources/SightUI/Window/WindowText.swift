@@ -85,6 +85,21 @@ enum WindowText {
     static let detailShown = String(localized: "4×", bundle: .module, comment: "The depth dial's 4× segment.")
     static let inspectShown = String(localized: "16×", bundle: .module, comment: "The depth dial's 16× segment.")
 
+    // MARK: Depth menu items (EXP-3)
+
+    /// Proposed, awaiting the owner's word (views.md §7.9): the View menu's item for one step deeper.
+    static let showMoreDetail = String(
+        localized: "Show More Detail",
+        bundle: .module,
+        comment: "View menu item that makes the current section's depth one step deeper (Command-plus)."
+    )
+    /// Proposed, awaiting the owner's word (views.md §7.9): the View menu's item for one step shallower.
+    static let showLessDetail = String(
+        localized: "Show Less Detail",
+        bundle: .module,
+        comment: "View menu item that makes the current section's depth one step shallower (Command-minus)."
+    )
+
     // MARK: Range (B16, B17)
 
     static let range = String(

@@ -9,8 +9,8 @@ import SightCore
 /// The app keeps one for the whole run, through closing and opening the window, so depth and range last for the run
 /// and each launch starts at 1× and an hour (PRD §2: every view opens in plain language). The section is kept between
 /// runs by the app. Only the sections it is given can be selected, the built ones unless a test says otherwise.
-/// `deepen()` and `shallow()` act on the current section within the depths it offers; M2-11 binds Command-+ and
-/// Command-− to them.
+/// `deepen()` and `shallow()` act on the current section within the depths it offers; the View menu's Command-+ and
+/// Command-− call them (`DepthCommand`), and `canDeepen` and `canShallow` say when they do something.
 @MainActor
 @Observable
 public final class MainWindowState {
@@ -71,6 +71,16 @@ public final class MainWindowState {
     /// Sets the current section's depth, brought within the depths it offers.
     public func setDepth(_ depth: Depth) {
         depths[section] = depth.clamped(to: section.depths)
+    }
+
+    /// Whether the current section has a depth deeper than the one it is at, so the menu's item can be enabled.
+    public var canDeepen: Bool {
+        depth.deeper(within: section.depths) != depth
+    }
+
+    /// Whether the current section has a depth shallower than the one it is at, so the menu's item can be enabled.
+    public var canShallow: Bool {
+        depth.shallower(within: section.depths) != depth
     }
 
     /// One step deeper in the current section, within the depths it offers; nothing past 16×.

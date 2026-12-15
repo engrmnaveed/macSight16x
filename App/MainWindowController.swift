@@ -31,6 +31,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let subtitle: String?
     private let defaults: UserDefaults
     private let system: SystemSectionController
+    private let handle: MainWindowHandle
     private var presence = WindowPresence()
     private var window: MainWindow?
 
@@ -38,10 +39,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// In demo mode the window's subtitle says the data is sample data, not this Mac's (copy guide §5).
     init(
         isDemo: Bool,
+        handle: MainWindowHandle,
         defaults: UserDefaults = .standard,
         makeSystemFeed: @escaping @MainActor (SystemRange) -> SystemFeed
     ) {
         self.defaults = defaults
+        self.handle = handle
         let state = MainWindowState(section: MainSection.restored(defaults.string(forKey: Self.sectionKey)))
         self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
@@ -54,6 +57,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func show() {
         let window = window ?? makeWindow()
         self.window = window
+        // The View menu's depth items exist from here, until the window closes.
+        handle.state = state
         apply(presence.handle(.opened(.main)))
         NSApplication.shared.activate()
         if window.isMiniaturized {
@@ -73,6 +78,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let closing = window
         closing?.saveFrame(usingName: Self.frameName)
         window = nil
+        handle.state = nil
         apply(presence.handle(.closed(.main)))
         // Once the close has finished, the window lets its content go, so nothing of it is kept while it is closed,
         // and gives up the frame's name, so the window made at the next opening can take it.

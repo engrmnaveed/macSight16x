@@ -62,6 +62,58 @@ struct MainWindowStateTests {
         #expect(state.depth == .glance)
     }
 
+    /// The View menu's items are enabled by these: deeper at 1× and 4×, shallower at 4× and 16×, in every section.
+    @Test func `the menu's items are enabled except at the ends, in every section`() {
+        for section in MainSection.allCases {
+            let state = Self.everySection(section)
+            state.setDepth(.glance)
+            #expect(state.canDeepen)
+            #expect(!state.canShallow)
+            state.setDepth(.detail)
+            #expect(state.canDeepen)
+            #expect(state.canShallow)
+            state.setDepth(.inspect)
+            #expect(!state.canDeepen)
+            #expect(state.canShallow)
+        }
+    }
+
+    @Test func `a new state can only go deeper`() {
+        let state = MainWindowState()
+        #expect(state.canDeepen)
+        #expect(!state.canShallow)
+    }
+
+    /// A section's own depth decides: moving to another section changes what the items offer.
+    @Test func `the items follow the section shown`() {
+        let state = Self.everySection(.system)
+        state.setDepth(.inspect)
+        state.select(.activity)
+        #expect(state.canDeepen)
+        #expect(!state.canShallow)
+        state.select(.system)
+        #expect(!state.canDeepen)
+        #expect(state.canShallow)
+    }
+
+    /// The commands act on every section and stop where the items are disabled.
+    @Test func `the depth commands step the current section and stop at the ends`() {
+        for section in MainSection.allCases {
+            let state = Self.everySection(section)
+            DepthCommand.shallower.perform(in: state)
+            #expect(state.depth == .glance)
+            DepthCommand.deeper.perform(in: state)
+            DepthCommand.deeper.perform(in: state)
+            DepthCommand.deeper.perform(in: state)
+            #expect(state.depth == .inspect)
+            #expect(!DepthCommand.deeper.isEnabled(in: state))
+            #expect(DepthCommand.shallower.isEnabled(in: state))
+            DepthCommand.shallower.perform(in: state)
+            #expect(state.depth == .detail)
+            #expect(DepthCommand.deeper.isEnabled(in: state))
+        }
+    }
+
     @Test func `the dial sets the depth directly`() {
         let state = MainWindowState()
         state.setDepth(.inspect)

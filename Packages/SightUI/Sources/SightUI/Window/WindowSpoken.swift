@@ -28,7 +28,14 @@ enum WindowSpoken {
 
 /// The keys the shell answers.
 @MainActor
-enum WindowKeys {
+public enum WindowKeys {
     /// Back, as across macOS: Command-[.
     static let back = KeyboardShortcut("[", modifiers: .command)
+
+    /// One step deeper, as "zoom in" is across macOS: Command-plus (EXP-3). On a US keyboard that is Command-Shift-=;
+    /// whether Command-= also reaches it is a **Verify** item (views.md §7.9), and no second binding is made for it.
+    public static let deeper = KeyboardShortcut("+", modifiers: .command)
+
+    /// One step shallower, as "zoom out" is across macOS: Command-minus (EXP-3).
+    public static let shallower = KeyboardShortcut("-", modifiers: .command)
 }
