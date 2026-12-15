@@ -791,7 +791,7 @@ The activity timeline: B3 at 1×, B4 at 4× and the B5 table at 16×, with the d
 - Claude Code's run to GitHub from 09:13 to 09:55 on three hosts joins the 09:31 upload: "Claude Code sent 2.1 MB to GitHub and received 3.5 MB.";
 - OpenClaw's 03:10 connections carry counts, so they read as two lines with amounts ("OpenClaw received 750 KB from Gmail.", "OpenClaw sent 20 KB to Telegram and received 100 KB.") and not as the guide's joined line (the lead's ruling D4, carried out in P3);
 - many lines the guide does not print: Claude Code's Anthropic in bursts ten minutes apart and Cursor's every few minutes, the sample services of Claude Code, Cursor, Codex, OpenClaw, the apps and macOS, Acme staging by its host, and Postgres as "a program on this Mac";
-- **Postgres on this Mac** reads "a program on this Mac", not the guide's "Postgres on this Mac". A connection to this Mac is read from its address, and a local service could be named only from a knowledge base entry, which schema 1 cannot give, since it has no ports. P3 cannot change this; naming a local listener needs its own decision;
+- the guide's "Postgres on this Mac" does not appear: the line reads "a program on this Mac". A connection to this Mac is read from its address, and a local service could be named only from a knowledge base entry, which schema 1 cannot give, since it has no ports. P3 cannot change this; naming a local listener needs its own decision;
 - connections fall inside the vitals' absence (03:25 to 07:41, architecture §15.1): macOS every 45 minutes and OpenClaw from 04:30, with no gap in the connection stream for it.
 
 The session starts are not lines of the timeline yet: their words from a `SessionStart` come with M2-10's pull request E (ruling D12).
