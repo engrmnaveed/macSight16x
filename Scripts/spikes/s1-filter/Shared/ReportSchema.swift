@@ -14,8 +14,12 @@ protocol ReportRecord: Codable, Sendable, Equatable {}
 protocol ReportEnum: Codable, Sendable, Equatable, CaseIterable, RawRepresentable where RawValue == String {}
 
 /// The version of the report format. A reader refuses a report of another version.
+///
+/// 2: identification at flow time (`FilterSnapshot.flowTime` and its histograms), the calls of `handleNewFlow` running
+/// at once, the `mDNSResponderHelper` bucket, and each bucket's parents, distinct processes and path shapes. A host and
+/// a filter of different versions cannot read each other's reports: build and install them together.
 enum ReportFormat {
-    static let version = 1
+    static let version = 2
 }
 
 /// One moment, on three clocks.

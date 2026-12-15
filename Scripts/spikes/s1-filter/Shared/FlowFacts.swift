@@ -107,6 +107,17 @@ struct ProcessStart: Sendable, Equatable {
     var seconds: UInt64
     var microseconds: UInt64
     var parent: Int32
+
+    /// Whether two reads give the same start. The parent is left out: a process whose parent ends is given another, and
+    /// is still the same process.
+    func sameStart(as other: ProcessStart) -> Bool {
+        seconds == other.seconds && microseconds == other.microseconds
+    }
+
+    /// Whether this process started after the other.
+    func started(after other: ProcessStart) -> Bool {
+        (seconds, microseconds) > (other.seconds, other.microseconds)
+    }
 }
 
 /// What reading a process's start gave.
@@ -165,4 +176,6 @@ struct NewFlow: Sendable, Equatable {
     var address: AddressClass
     var port: PortClass
     var hostname: HostnameFacts
+    /// What the flow-time identifier made of the flow's processes (`FlowTimeIdentification`).
+    var identity = FlowIdentity()
 }

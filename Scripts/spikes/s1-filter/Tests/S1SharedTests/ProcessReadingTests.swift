@@ -42,7 +42,7 @@ struct ProcessReadingTests {
     }
 
     @Test func `this process's path is put in a bucket`() {
-        guard case .bucket = ProcessReader.pathBucket(of: getpid()) else {
+        guard case .classified = ProcessReader.pathBucket(of: getpid()) else {
             Issue.record("proc_pidpath did not read this process")
             return
         }
