@@ -20,7 +20,7 @@ struct SystemFeedTests {
     static func shown(
         history: VitalsHistoryHandle.State = .closed,
         range: SystemRange = .hour,
-        values: SystemValues = SystemValues(),
+        values: SystemValues? = nil,
         stopped: [MetricSourceID: TimeInterval] = [:],
         from: TimeInterval = -3599
     ) async -> World {

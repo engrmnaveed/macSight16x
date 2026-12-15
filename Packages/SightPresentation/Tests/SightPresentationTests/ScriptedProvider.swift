@@ -9,8 +9,8 @@ import Synchronization
 /// A vitals provider whose tables, points, gaps and updates a test writes, and which keeps what it is told.
 actor ScriptedProvider: VitalsProvider {
     private var table: [MetricSourceID: SourceCapabilities]
-    private var recorded: [MetricID: [MetricPoint]] = [:]
-    private var recordedSources: [MetricID: MetricSourceID] = [:]
+    /// What it holds, as recorded.
+    private(set) var recording = ScriptedRecording()
     private var recordedGaps: [MetricSourceID: [ObservationGap]] = [:]
     private var streams: [AsyncStream<VitalsUpdate>.Continuation] = []
     private var knownFacts: [MetricSourceID: any VitalsFacts] = [:]
@@ -60,14 +60,22 @@ actor ScriptedProvider: VitalsProvider {
     /// Records a sample's readings as points, and returns the update the sampler would publish for it.
     @discardableResult
     func record(_ sample: MetricSample) -> VitalsUpdate {
-        for (metric, reading) in sample.readings {
-            if keepsTimeOrder {
-                recorded[metric]?.removeAll { $0.time >= sample.time }
-            }
-            recorded[metric, default: []].append(MetricPoint(time: sample.time, value: reading))
-            recordedSources[metric] = sample.source
-        }
+        recording.record(sample, keepingTimeOrder: keepsTimeOrder)
         return .sampled(sample)
+    }
+
+    /// Records samples in order, as `record(_:)` does each, in one call: a fixture's hour is thousands of them.
+    @discardableResult
+    func record(_ samples: [MetricSample]) -> [VitalsUpdate] {
+        samples.map { record($0) }
+    }
+
+    /// Takes a recording made beforehand as what it holds, when it holds nothing yet, as if each of its samples had
+    /// been recorded in order: the same points, without recording them again. Returns whether it took it.
+    func adopt(_ made: ScriptedRecording) -> Bool {
+        guard recording.isEmpty else { return false }
+        recording = made
+        return true
     }
 
     /// Records a gap of a source, and returns the update the sampler would publish for it.
@@ -177,20 +185,20 @@ actor ScriptedProvider: VitalsProvider {
     /// The metrics of a source that have points, as recorded: the provider keeps no clock, so none leaves the hour.
     func metrics(of source: MetricSourceID) async -> Set<MetricID> {
         await waitIfHeld(.metrics)
-        return Set(recordedSources.filter { $0.value == source && recorded[$0.key]?.isEmpty == false }.keys)
+        return Set(recording.sources.filter { $0.value == source && recording.points[$0.key]?.isEmpty == false }.keys)
     }
 
     func latest(of metric: MetricID) -> MetricPoint? {
-        recorded[metric]?.last
+        recording.points[metric]?.last
     }
 
     func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
         pointReads.append((metric, date))
-        return recorded[metric, default: []].filter { $0.time >= date }
+        return recording.points[metric, default: []].filter { $0.time >= date }
     }
 
     func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {
-        Array(recorded[metric, default: []].suffix(limit))
+        Array(recording.points[metric, default: []].suffix(limit))
     }
 
     func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
@@ -212,6 +220,31 @@ actor ScriptedProvider: VitalsProvider {
 
     func setAttention(_ attention: VitalsAttention) {
         attentions.append(attention)
+    }
+}
+
+/// The points a scripted provider holds, each metric's in the order recorded, and the source each metric came from.
+struct ScriptedRecording: Sendable, Equatable {
+    private(set) var points: [MetricID: [MetricPoint]] = [:]
+    private(set) var sources: [MetricID: MetricSourceID] = [:]
+
+    var isEmpty: Bool {
+        points.isEmpty && sources.isEmpty
+    }
+
+    /// Records a sample's readings as points. Keeping time order, as the sampler's ring does, a point replaces every
+    /// point at or after its time.
+    mutating func record(_ sample: MetricSample, keepingTimeOrder: Bool) {
+        for (metric, reading) in sample.readings {
+            if keepingTimeOrder {
+                // Kept in time order, so the points at or after this one's time are the newest end.
+                while let last = points[metric]?.last, last.time >= sample.time {
+                    points[metric]?.removeLast()
+                }
+            }
+            points[metric, default: []].append(MetricPoint(time: sample.time, value: reading))
+            sources[metric] = sample.source
+        }
     }
 }
 

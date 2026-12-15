@@ -20,7 +20,7 @@ struct CPUDetailFeedTimingTests {
     static func shown(
         history: VitalsHistoryHandle.State = .closed,
         range: SystemRange = .hour,
-        values: SystemValues = SystemValues()
+        values: SystemValues? = nil
     ) async -> World {
         await CPUDetailFeedTests.shown(history: history, range: range, values: values)
     }
