@@ -152,8 +152,58 @@ struct DestinationTablePoolTests {
         #expect(KnowledgeFile.refusal(.object(more)) == .tooCostlyForTable)
     }
 
-    @Test func `a file inside the limit still gets the refusal of its other faults`() {
+    @Test func `a file a thousand bytes inside the limit is read`() {
         let near = Self.file(services: 100, own: 24, shared: 8, cost: DestinationLimits.tablePoolBytes - 1000)
         #expect(KnowledgeFile.refusal(near) == nil)
+    }
+
+    /// The file with `more` services after its own.
+    static func appending(_ more: [FixtureJSON], to file: FixtureJSON) -> FixtureJSON? {
+        guard case var .object(members) = file,
+              let place = members.firstIndex(where: { $0.0 == "services" }),
+              case var .array(services) = members[place].1
+        else { return nil }
+        services += more
+        members[place] = ("services", .array(services))
+        return .object(members)
+    }
+
+    @Test func `a key and a category are counted before the service's own domain count is judged`() throws {
+        // 5 bytes inside the limit, then a service with a key of 10 bytes (12 for the pool) and 33 domains: the key
+        // takes the file past the limit, and that is refused before the 33 domains are looked at.
+        let base = Self.file(services: 100, own: 24, shared: 8, cost: DestinationLimits.tablePoolBytes - 5)
+        let service = KnowledgeFile.service(
+            key: "abcdefghij",
+            domains: .array((0 ..< 33).map { .string(Self.name("z\($0)", length: 40)) })
+        )
+        let file = try #require(Self.appending([service], to: base))
+        #expect(KnowledgeFile.refusal(file) == .tooCostlyForTable)
+        // With room for the key, the same service is refused for its 33 domains.
+        let roomy = try #require(Self.appending(
+            [service],
+            to: Self.file(services: 100, own: 24, shared: 8, cost: DestinationLimits.tablePoolBytes - 100)
+        ))
+        #expect(KnowledgeFile.refusal(roomy) == .badDomainCount)
+    }
+
+    @Test func `a domain is counted after its own rules, so a public suffix is refused as one at the limit`() throws {
+        // The file, the next service's key and its first domain (`good.example`, 12 bytes, 14 for the pool) leave 1
+        // byte; its second domain, `co.example`, a public suffix of the fixture list, would cost 12 and pass the limit.
+        // It is refused for what it is, since a domain's rules come before its cost is counted.
+        let base = Self.file(services: 100, own: 24, shared: 8, cost: DestinationLimits.tablePoolBytes - 1 - 5 - 14)
+        let service = KnowledgeFile.service(
+            key: "abc",
+            category: "code-hosting",
+            domains: ["good.example", "co.example"]
+        )
+        let file = try #require(Self.appending([service], to: base))
+        #expect(KnowledgeFile.refusal(file) == .publicSuffix)
+        // The same service with an ordinary second domain is over the limit, by that domain.
+        let ordinary = KnowledgeFile.service(
+            key: "abc",
+            category: "code-hosting",
+            domains: ["good.example", "other.example"]
+        )
+        #expect(KnowledgeFile.refusal(try #require(Self.appending([ordinary], to: base))) == .tooCostlyForTable)
     }
 }
