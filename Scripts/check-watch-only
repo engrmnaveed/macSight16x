@@ -316,10 +316,10 @@ AUDITED = {
         "compile-only or signed, answers what the built app must be, and prints only its own lines",
     ),
     DATA_VERDICTS: (
-        "c019cad29eeae11f6c427702a984c3bb773a16bfdf807699314620a4a6386f9e",
+        "265ebdad4f72a5eca220c87ef7e5f02af73c3b2c46aa4883ede16204e1db5c5c",
         "the one helper that builds a verdict about a flow's data (ruling K3; its exceptions: verdict, dynamic): a "
-        "new flow's data verdict from a plan, a chunk passed whole (every byte shown) with a fixed peek of at most "
-        "1 MiB, and the rest of a flow allowed; nothing else, and no byte read",
+        "new flow's data verdict from a plan, a chunk passed whole (every byte shown, given as a count, never the "
+        "bytes) with a fixed peek of at most 1 MiB, and the rest of a flow allowed; nothing else",
     ),
     "Filter/ControlListener.swift": (
         "7102bbc7e38f53b0dc98c6a61ede7c7b6213a2012e9af939cffcc5f4b36b3f77",
@@ -328,12 +328,12 @@ AUDITED = {
         "protocol's version only",
     ),
     "Filter/FilterCore.swift": (
-        "aea797472de1ddaab6c581113be55d228babbc792aa2f7e846117f4700fde262",
-        "the filter's state behind its five locks, the data mode in memory only, the work off the hot path (the "
-        "reader's timer, the pass once a second, snapshots), and what the start learned",
+        "17c30de90512e123f12d3613abbc4668563d6efadb7347976e73850c21209dd6",
+        "the filter's state behind its five locks, the data mode in memory only and ended at a stop, the work off the "
+        "hot path (the reader's timer, the pass once a second, snapshots), and what the start learned",
     ),
     "Filter/FilterDataProvider.swift": (
-        "5a57bba5fdce910ee89036ab27c66653df6b3d9a7194c3b8750f37fed31f2a31",
+        "57236d03b1c56ca5465c3b28936457c6037bda68de1fe840eda8cde284c16b5a",
         "the provider: applies the rules at start and again at the host's request, lets every new flow go with a "
         "report at its close (allowed, or in a data mode watched through the one helper), and has the data callbacks "
         "count each chunk by its length and answer through the helper alone",
@@ -414,7 +414,7 @@ AUDITED = {
         "a fixed histogram of durations, by powers of two",
     ),
     "Shared/ModeState.swift": (
-        "125957f7c5efd08cfdb500a1aa9b069004576b6608b1a3dafaca1cdbd2be1322",
+        "27216c616e0b1c647b0d398115d16c3c1a409771a9b5eb9ea8cc2ca6649c6106",
         "the data modes and their scope, set by fixed names, each in force for ten minutes on the continuous clock "
         "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each",
     ),

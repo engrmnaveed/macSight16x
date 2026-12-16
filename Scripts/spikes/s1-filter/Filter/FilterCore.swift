@@ -92,6 +92,11 @@ final class FilterCore: Sendable {
         return modes.withLock { $0.set(mode, scope: scope, now: now) }
     }
 
+    /// Ends any data mode, at the filter's stop, without counting a mode set (`ModeState.end`).
+    func endDataMode() {
+        modes.withLock { $0.end() }
+    }
+
     // MARK: Off the hot path
 
     /// The background reader's run (`BackgroundWork.readQueued`). Runs on `queue`, from the reader's timer, every
