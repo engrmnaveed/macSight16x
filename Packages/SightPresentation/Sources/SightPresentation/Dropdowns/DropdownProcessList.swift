@@ -5,7 +5,7 @@ import SightCore
 import SightUI
 import SightVitals
 
-/// A dropdown's top users (A7a, A7b) from one pass of the per-process sampler (docs/engineering/views.md §6.5;
+/// A dropdown's top users (A7a, A7b) from one pass of the per-process sampler (docs/engineering/views.md §6.7;
 /// decision #33: each list says whose processes it covers).
 ///
 /// - **Rows.** The five apps and lone processes with the largest known figure, as the snapshot ranks them (ties by

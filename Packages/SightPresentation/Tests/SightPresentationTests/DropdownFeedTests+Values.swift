@@ -7,7 +7,7 @@ import SightUI
 import SightVitals
 import Testing
 
-/// What the dropdowns show (docs/engineering/views.md §6.5): A7a's and A7b's figures from the sampler and the
+/// What the dropdowns show (docs/engineering/views.md §6.7): A7a's and A7b's figures from the sampler and the
 /// sources' facts, nothing read as zero, readings judged by the board's times, nothing dated after "now", the top users
 /// from the latest pass, and the per-process sampler held while Glance is open.
 extension DropdownFeedTests {

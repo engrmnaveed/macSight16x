@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let glance = GlanceController(wiring: wiring, presenter: presenter, board: board, statusItem: controller)
         // The main window is made when it first opens, from Glance's footer or the item's menu. Its System section is
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
-        // while the window is open, and claims on the same board.
+        // while the window or Glance is open, and claims on the same board.
         let mainWindow = MainWindowController(
             isDemo: wiring.isDemo, handle: windowHandle, makeActivityFeed: Self.activityFeeds(demo, wiring.provider)
         ) { [wiring, board] range in

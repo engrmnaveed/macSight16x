@@ -88,7 +88,7 @@ struct DropdownTails: Sendable {
 }
 
 /// What a CPU or memory dropdown shows at one moment (A7a, A7b), read from the provider and the feed's tails
-/// (docs/engineering/views.md §6.5).
+/// (docs/engineering/views.md §6.7).
 ///
 /// - **The chart's lines** are the tails' hour, with the source's gaps of the hour.
 /// - **What is shown now** (the header's value, the cores, the load averages, used memory, swap and the pressure) comes
