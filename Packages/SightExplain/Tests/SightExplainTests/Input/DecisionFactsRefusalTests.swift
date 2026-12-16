@@ -53,22 +53,69 @@ struct DecisionFactsRefusalTests {
         #expect(throws: Never.self) { try DecisionFactsTests.facts(actor: .bot, signals: [bot]) }
     }
 
-    // MARK: A pause
+    // MARK: How whole the history is, stated once
 
-    @Test(arguments: [Subject.Kind.app, .system, .possibleAgent, .program, .notKnown])
-    func `an actor that cannot be paused is not said to be`(_ actor: Subject.Kind) {
-        #expect(throws: DecisionRefusal.pausedActorNotAgentOrBot) {
-            try DecisionFactsTests.facts(reason: .pausedActor, actor: actor)
+    /// The history is stated by the facts and again by the signals that read it. A decision whose history was cut to
+    /// fit cannot carry a signal that says its history is whole, or its destination new: the detail would say "New for
+    /// this agent" and "to a new service" for it.
+    static func wholeClaims() throws -> [DecisionSignal] {
+        try [
+            DecisionSignal(.newForActor(historyComplete: true), points: 2),
+            DecisionSignal(.newForMac(historyComplete: true), points: 1),
+            DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, .new), points: 3),
+            DecisionSignal(.upload(12_000_000, .notCompared, .new, overSizeLimit: true), points: 3),
+            DecisionSignal(.upload(1_200_000, .notCompared, .new), points: 3),
+        ]
+    }
+
+    static func cutClaims() throws -> [DecisionSignal] {
+        try [
+            DecisionSignal(.newForActor(historyComplete: false), points: 2),
+            DecisionSignal(.newForMac(historyComplete: false), points: 1),
+            DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, .notInKeptHistory), points: 3),
+            DecisionSignal(.upload(12_000_000, .notCompared, .notSaid, overSizeLimit: true), points: 3),
+        ]
+    }
+
+    @Test func `a history cut to fit refuses each signal that says its history is whole or its destination new`()
+        throws
+    {
+        for signal in try Self.wholeClaims() {
+            #expect(throws: DecisionRefusal.signalClaimsWholeHistory) {
+                try DecisionFactsTests.facts(history: .cutToFit, signals: [signal])
+            }
         }
     }
 
-    @Test func `an agent or a bot can be paused, and any actor is paused with all agents`() {
-        for actor in [Subject.Kind.agent, .bot] {
-            #expect(throws: Never.self) { try DecisionFactsTests.facts(reason: .pausedActor, actor: actor) }
+    @Test func `a history cut to fit accepts the signals that claim no more than it holds`() throws {
+        for signal in try Self.cutClaims() {
+            #expect(throws: Never.self) { try DecisionFactsTests.facts(history: .cutToFit, signals: [signal]) }
         }
-        for actor in Subject.Kind.allCases {
-            #expect(throws: Never.self) { try DecisionFactsTests.facts(reason: .pausedAllAgents, actor: actor) }
+        let others = try DecisionSignal.Kind.allCases.compactMap { kind -> DecisionSignal? in
+            switch kind {
+            case .newForActor, .newForMac, .largeUpload: nil
+            default: try DecisionSignalTests.sample(kind)
+            }
         }
+        #expect(throws: Never.self) { try DecisionFactsTests.facts(history: .cutToFit, signals: others) }
+    }
+
+    @Test func `a whole history accepts both, since a signal may claim less than the history holds`() throws {
+        for signal in try Self.wholeClaims() + Self.cutClaims() {
+            #expect(throws: Never.self) { try DecisionFactsTests.facts(history: .whole, signals: [signal]) }
+        }
+    }
+
+    // MARK: A pause
+
+    /// `Policy.Paused.actors` holds an `ActorRef`, which may be an app by its signature or the system, and
+    /// policy-engine §2 step 1 and SCP-9 stop one actor's network: a pause of any kind of actor is a real decision.
+    @Test(arguments: Subject.Kind.allCases)
+    func `an actor of any kind can be the one that is paused, and any is paused with all agents`(
+        _ actor: Subject.Kind
+    ) {
+        #expect(throws: Never.self) { try DecisionFactsTests.facts(reason: .pausedActor, actor: actor) }
+        #expect(throws: Never.self) { try DecisionFactsTests.facts(reason: .pausedAllAgents, actor: actor) }
     }
 
     // MARK: The scope's setting for something new

@@ -45,6 +45,6 @@ public enum DecisionRefusal: Error, Sendable, Hashable, CaseIterable {
     case onNewFloorWithoutSetting
     /// A scope's setting and the verdict it raised to that cannot go together (`OnNew`).
     case settingDisagreesWithVerdict
-    /// "Paused by you" for an actor that is not an agent or a bot, the only actors that are paused one by one.
-    case pausedActorNotAgentOrBot
+    /// A signal that says its history is whole, or its destination new, in a decision whose history was cut to fit.
+    case signalClaimsWholeHistory
 }
