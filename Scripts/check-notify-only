@@ -160,8 +160,9 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   endpoint       in the host and the lab tool: any Endpoint Security name
   tools          in the host and the lab tool, Lab/Children.c included, and in the test scripts: sudo, tccutil,
                  systemextensionsctl, launchctl, csrutil, spctl, pkill, killall; in the test scripts also xcodebuild,
-                 codesign, and open as a program's name in a string (`"open"`, `"/usr/bin/open"`), since Python's own
-                 open() reads a file
+                 codesign, and open as a program's name at the start of a string, alone or followed by a space and
+                 its arguments (`"open"`, `"/usr/bin/open -n built.app"`, a shell's command line, an f-string), which
+                 Python's own open(), with no quote before it, does not trip
   capture        in the host: capturing the screen, the camera, the microphone or input, reading another app's windows
                  or the pasteboard, or fetching contacts, events or photos; asking for a permission stays allowed
   children       in Lab/Children.c: a program started through a shell or a search of PATH (system, popen, posix_spawnp,
@@ -970,8 +971,10 @@ SHAPES = [
     # In the lab tool, a program is started in Lab/Children.c alone (rule children holds it there).
     ("spawn", {"lab"}, re.compile(r"(?<![\w$.])(?:fork|system|daemon)\s*\("), "fork(", {LAB_CHILDREN}),
     ("capture", {"host"}, re.compile(r"\.\s*events\s*\(\s*matching\b"), ".events(matching", set()),
-    # In the test scripts, the system's open, which starts an app, as a program's name in a string.
-    ("tools", {"script"}, re.compile(r"[\"'](?:/usr/bin/)?open[\"']"), '"open"', set()),
+    # In the test scripts, the system's open, which starts an app, as a program's name at the start of a string: alone,
+    # or followed by its arguments (a command line for a shell, one to be split, an f-string). Python's own open( has no
+    # quote before it.
+    ("tools", {"script"}, re.compile(r"[\"'](?:/usr/bin/)?open(?=[\"'\s])"), '"open"', set()),
     # An initializer that names no type, in the host and the lab tool: through `.self`, after a parenthesis, a bracket
     # or sugar, on a value that holds a type, or through `Self`. `self.init(`, `super.init(` and `Type.init(` stay.
     ("value", OUTSIDE, re.compile(r"\.\s*self\s*\.[ \t]*init\b"), ".self.init", set()),
@@ -991,7 +994,7 @@ OWN_TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)"
 
 # The SHA-256 of the rules' lists (lists_digest): changed only in a change that an independent review has read, so that
 # a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "dd95e4bdd29c3104dbc53fc5f59b0067f135f5319c79b71c136a0b100cab4a2a"
+LISTS_SHA256 = "0f82b3d8f2574265f604e7a5f89eedab6493bca3c29d1fcd313ba86174d28dc7"
 
 MESSAGES = {
     "audited": "is a file the extension compiles that is not as pinned, a missing one, or a file of Client/ or Shared/ "
@@ -2262,6 +2265,15 @@ STRUCTURE_CASES = [
      [("test-lab", "tools")]),
     ("a test-lab that opens what was built through open by name",
      lambda r: write(r, "test-lab", SCRIPT + "subprocess.run(['open', 'built'])\n"), [("test-lab", "tools")]),
+    ("a test-lab that opens what was built through a shell's command line",
+     lambda r: write(r, "test-lab", SCRIPT + 'subprocess.run("open -n built.app", shell=True)\n'),
+     [("test-lab", "tools")]),
+    ("a test-lab that opens what was built from a command line split into words",
+     lambda r: write(r, "test-lab", SCRIPT + 'subprocess.run("/usr/bin/open -n built.app".split())\n'),
+     [("test-lab", "tools")]),
+    ("a test-lab that opens what was built from an f-string",
+     lambda r: write(r, "test-lab", SCRIPT + 'app = "built.app"\nsubprocess.run(f"open -n {app}", shell=True)\n'),
+     [("test-lab", "tools")]),
     ("a test-build that builds the project",
      lambda r: write(r, "test-build", SCRIPT + 'subprocess.run(["xcodebuild", "build"])\n'), [("test-build", "tools")]),
     ("a test-build that signs", lambda r: write(r, "test-build", SCRIPT + 'subprocess.run(["codesign", "-s", "-"])\n'),
@@ -2643,7 +2655,10 @@ def uncovered(findings):
             if not held(rule, name, where):
                 missing.append("{}: no fixture line gives the refused bare name {!r}".format(rule, name))
     for rule, where, pattern, example, skipped in SHAPES:
-        if not pattern.search(example) or not held(rule, example, where, skipped):
+        # The finding's text is what the pattern matches in the example: the example itself, but for a pattern that
+        # looks past its match (open followed by a quote or a space), whose example holds that one more character.
+        found = pattern.search(example)
+        if not found or not held(rule, found.group(0).strip(), where, skipped):
             missing.append("{}: no fixture line gives the refused spelling {!r}".format(rule, example))
     for name in sorted(SYSTEM_NAMES):
         if not held("shadow", name, "client"):
