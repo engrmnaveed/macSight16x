@@ -73,6 +73,9 @@ struct AgentsSkeletonView: View {
 /// offline, stands above it.
 struct AgentsEmptyView: View {
     let isOffline: Bool
+    /// One line under the sentences that says part of the picture cannot be seen, or `nil` (the lead's close-out, P1):
+    /// "No agents found." must not read as a complete list where possible agents cannot be detected.
+    var notice: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -89,6 +92,11 @@ struct AgentsEmptyView: View {
                     .sightType(.body)
                     .foregroundStyle(SightColor.ink2)
                     .multilineTextAlignment(.center)
+                    .frameProbe("empty.detail")
+                if let notice {
+                    AgentsNoticeLine(text: notice, isCentered: true)
+                        .padding(.top, SightSpacing.space4)
+                }
             }
             .padding(SightSpacing.space8)
             .accessibilityElement(children: .combine)

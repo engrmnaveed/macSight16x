@@ -44,9 +44,9 @@ public struct AgentsSectionView: View {
             case let (.unavailable, .unavailable(words)?):
                 AgentsUnavailableView(words: words, actions: actions)
             case let (.empty, .list(list)?):
-                AgentsEmptyView(isOffline: list.isOffline)
+                AgentsEmptyView(isOffline: list.isOffline, notice: list.notice)
             case let (.empty, .crowd(crowd)?):
-                AgentsEmptyView(isOffline: crowd.isOffline)
+                AgentsEmptyView(isOffline: crowd.isOffline, notice: crowd.notice)
             case let (.list, .list(list)?):
                 AgentsListView(list: list, actions: actions, initiallyOpen: start.open)
             case let (.crowd, .crowd(crowd)?), let (.noMatch, .crowd(crowd)?):

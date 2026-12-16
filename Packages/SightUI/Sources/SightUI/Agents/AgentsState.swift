@@ -15,7 +15,9 @@ import Foundation
 /// | Offline | the page says this Mac has no network path: a banner above the rest |
 ///
 /// Very little and the ordinary list draw the same view: F3 draws one row "in its normal place", and its closing line
-/// arrives with the page. A notice, one line under what is listed, is drawn wherever rows or a filter are.
+/// arrives with the page. A notice, one line, is drawn wherever agents can be seen: under what is listed, under a
+/// filter that keeps nothing and under Empty, where none is running and part of the picture still cannot be seen. A
+/// page that is Unavailable or not yet read has none: its card or its skeleton is all there is.
 struct AgentsState: Equatable {
     /// What fills the section.
     enum Content: Equatable {
@@ -52,7 +54,7 @@ struct AgentsState: Equatable {
             AgentsState(
                 content: list.isEmpty ? .empty : .list,
                 isOffline: list.isOffline,
-                hasNotice: !list.isEmpty && list.notice != nil
+                hasNotice: list.notice != nil
             )
         case let .crowd(crowd):
             crowdState(crowd)
@@ -70,7 +72,7 @@ struct AgentsState: Equatable {
         return AgentsState(
             content: content,
             isOffline: crowd.isOffline,
-            hasNotice: content != .empty && crowd.notice != nil
+            hasNotice: crowd.notice != nil
         )
     }
 }

@@ -39,6 +39,7 @@ struct AgentsReferenceTests {
             "agents-very-much": Shot(page: .crowd(AgentsSamples.crowd), actions: everything),
             "agents-offline": Shot(page: .list(AgentsSamples.offline)),
             "agents-notice": Shot(page: .list(AgentsSamples.listWithNotice)),
+            "agents-empty-notice": Shot(page: .list(AgentsSamples.emptyWithNotice)),
             "agents-no-match": Shot(page: .crowd(AgentsSamples.crowdNoMatch), actions: everything),
         ]
     }
@@ -52,7 +53,7 @@ struct AgentsReferenceTests {
     nonisolated static let names = [
         "agents-b6", "agents-b6-contrast", "agents-b6-minimum", "agents-b6-full", "agents-b6-full-minimum",
         "agents-loading", "agents-empty", "agents-unavailable", "agents-unavailable-framed", "agents-very-little",
-        "agents-very-much", "agents-offline", "agents-notice", "agents-no-match",
+        "agents-very-much", "agents-offline", "agents-notice", "agents-no-match", "agents-empty-notice",
     ]
 
     @Test(

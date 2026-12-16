@@ -43,7 +43,8 @@ struct AgentsListView: View {
                 fitted(bounded)
             }
             if bounded.hidden > 0 {
-                Text(verbatim: list.rest ?? AgentsText.moreRows(formatter.count(bounded.hidden)))
+                let fallback = AgentsText.moreRows(formatter.count(bounded.hidden), isOne: bounded.hidden == 1)
+                Text(verbatim: list.rest ?? fallback)
                     .sightType(.caption)
                     .foregroundStyle(SightColor.ink2)
                     .frameProbe("rest")
