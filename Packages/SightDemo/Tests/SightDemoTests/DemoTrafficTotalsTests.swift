@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightDemo
+import SightNet
+import Testing
+
+/// The sample day's totals, which every screen that counts the day's traffic adds up: the copy guide's "Actors today"
+/// (A3, B6), Claude Code's services (B7, B8) and the data of each service today (B9).
+///
+/// They are pinned as they stood before the day was reshaped to read as the copy guide's timeline (M2-11, third
+/// piece), so that moving a connection in time, or marking one as the sampling provider sees it, never changes what any
+/// of them adds up to: for each actor, for each destination, and for the whole day, the connections and the bytes each
+/// way, as the stream demo mode's provider gives them reports them at 10:02.
+struct DemoTrafficTotalsTests {
+    /// What some of the day's connections add up to.
+    struct Total: Equatable, CustomTestStringConvertible {
+        let connections: Int
+        let sent: UInt64
+        let received: UInt64
+
+        init(_ connections: Int, sent: UInt64, received: UInt64) {
+            self.connections = connections
+            self.sent = sent
+            self.received = received
+        }
+
+        var testDescription: String {
+            "\(connections) connections, \(sent) bytes sent and \(received) received"
+        }
+    }
+
+    /// What `connections` add up to. A connection whose counts are not known fails the test that asked.
+    static func total(of connections: [ObservedConnection]) -> Total {
+        var sent: UInt64 = 0
+        var received: UInt64 = 0
+        for connection in connections {
+            guard case let .known(bytes) = connection.bytes else {
+                Issue.record("a sample connection's counts are not known")
+                continue
+            }
+            sent += bytes.sent
+            received += bytes.received
+        }
+        return Total(connections.count, sent: sent, received: received)
+    }
+
+    /// A destination as the totals name it: its service, or "Not recognized".
+    static func name(of connection: ObservedConnection) -> String {
+        guard let destination = Day.scenario.destination(of: connection.id) else { return "no destination" }
+        return destination.service ?? "Not recognized"
+    }
+
+    @Test func `each actor's totals are as pinned`() {
+        let scenario = Day.scenario
+        var found: [String: Total] = [:]
+        for actor in scenario.actors {
+            let processes = Set(actor.processes)
+            let connections = scenario.connections.filter { connection in
+                guard case let .known(key) = connection.process else { return false }
+                return processes.contains(key)
+            }
+            found[actor.name.untrusted] = Self.total(of: connections)
+        }
+        #expect(found == Self.byActor)
+    }
+
+    @Test func `each destination's totals are as pinned`() {
+        let found = Dictionary(grouping: Day.scenario.connections, by: Self.name).mapValues(Self.total)
+        #expect(found == Self.byDestination)
+    }
+
+    @Test func `the day's totals are as pinned, and are the sum of each actor's and of each destination's`() {
+        let day = Self.total(of: Day.scenario.connections)
+        #expect(day == Self.wholeDay)
+        for parts in [Array(Self.byActor.values), Array(Self.byDestination.values)] {
+            let sum = parts.reduce(Total(0, sent: 0, received: 0)) {
+                Total($0.connections + $1.connections, sent: $0.sent + $1.sent, received: $0.received + $1.received)
+            }
+            #expect(sum == day)
+        }
+    }
+
+    // MARK: - The totals as they stood before the reshaping
+
+    static let byActor: [String: Total] = [
+        "Claude Code": Total(217, sent: 3_412_000, received: 60_954_000),
+        "Cursor": Total(52, sent: 1_110_000, received: 18_000_000),
+        "Codex": Total(9, sent: 210_000, received: 2_300_000),
+        "OpenClaw": Total(14, sent: 640_000, received: 4_800_000),
+        "Safari": Total(8, sent: 2_000_000, received: 90_000_000),
+        "Slack": Total(2, sent: 1_500_000, received: 30_000_000),
+        "Mail": Total(3, sent: 1_000_000, received: 20_000_000),
+        "Spotify": Total(2, sent: 200_000, received: 80_000_000),
+        "Xcode": Total(3, sent: 500_000, received: 20_000_000),
+        "Terminal": Total(0, sent: 0, received: 0),
+        "macOS": Total(12, sent: 1_392_000, received: 33_000_000),
+    ]
+
+    static let byDestination: [String: Total] = [
+        "Acme staging": Total(12, sent: 180_000, received: 520_000),
+        "Anthropic": Total(148, sent: 1_540_000, received: 11_200_000),
+        "GitHub": Total(38, sent: 2_550_000, received: 25_500_000),
+        "Gmail": Total(6, sent: 700_000, received: 13_000_000),
+        "Not recognized": Total(1, sent: 0, received: 0),
+        "npm": Total(51, sent: 270_000, received: 41_200_000),
+        "Postgres on this Mac": Total(9, sent: 12_000, received: 96_000),
+        "PyPI": Total(6, sent: 40_000, received: 2_100_000),
+        "Telegram": Total(3, sent: 300_000, received: 1_100_000),
+        "Toolchain telemetry": Total(1, sent: 8000, received: 2000),
+        "Sample service 1": Total(6, sent: 428_000, received: 14_306_000),
+        "Sample service 2": Total(6, sent: 428_000, received: 14_306_000),
+        "Sample service 3": Total(6, sent: 428_000, received: 14_306_000),
+        "Sample service 4": Total(4, sent: 388_000, received: 14_106_000),
+        "Sample service 5": Total(4, sent: 388_000, received: 14_106_000),
+        "Sample service 6": Total(4, sent: 388_000, received: 14_106_000),
+        "Sample service 7": Total(3, sent: 386_000, received: 14_100_000),
+        "Sample service 8": Total(2, sent: 366_000, received: 14_000_000),
+        "Sample service 9": Total(2, sent: 866_000, received: 17_750_000),
+        "Sample service 10": Total(2, sent: 866_000, received: 17_750_000),
+        "Sample service 11": Total(2, sent: 616_000, received: 12_750_000),
+        "Sample service 12": Total(2, sent: 216_000, received: 42_750_000),
+        "Sample service 13": Total(1, sent: 100_000, received: 40_000_000),
+        "Sample service 14": Total(1, sent: 200_000, received: 8_000_000),
+        "Sample service 15": Total(1, sent: 150_000, received: 6_000_000),
+        "Sample service 16": Total(1, sent: 150_000, received: 6_000_000),
+    ]
+
+    static let wholeDay = Total(322, sent: 11_964_000, received: 359_054_000)
+}
