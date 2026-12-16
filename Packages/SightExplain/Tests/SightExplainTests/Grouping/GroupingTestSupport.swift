@@ -39,7 +39,8 @@ enum Flow {
         hold: HoldFacts? = nil,
         interval: Duration? = nil,
         direction: Observed<Direction> = .known(.outbound),
-        directionInferred: Bool = false
+        directionInferred: Bool = false,
+        port: Observed<UInt16> = .unknown(.notReported)
     ) throws -> ConnectionActivity {
         let bytesCoverage: Coverage = bytes == .unknown(.notCovered) ? .unavailable : .exact
         return try ConnectionActivity(
@@ -64,7 +65,8 @@ enum Flow {
                 bytes: bytesCoverage,
                 direction: directionInferred ? .inferred : .exact
             ),
-            interval: interval
+            interval: interval,
+            remotePort: port
         )
     }
 

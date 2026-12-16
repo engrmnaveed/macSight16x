@@ -71,6 +71,11 @@ public struct ConnectionActivity: Sendable, Equatable {
     /// open connection is read as "talking" only while its last sighting is within this interval of the watermark.
     public let interval: Duration?
 
+    /// The port on the far end, when the provider reports one: for the detail strip's Port field (B4). Not known when
+    /// the provider gives none, as the sampling provider's records may not. A value that cannot be a port (0) is kept
+    /// as it was given; the formatter refuses to show it (`SightFormatter.port(_:)`).
+    public let remotePort: Observed<UInt16>
+
     /// Makes a connection, or refuses parts that contradict each other.
     public init(
         id: ConnectionID,
@@ -88,7 +93,8 @@ public struct ConnectionActivity: Sendable, Equatable {
         reason: ReasonCode?,
         hold: HoldFacts?,
         coverage: ConnectionCoverage,
-        interval: Duration?
+        interval: Duration?,
+        remotePort: Observed<UInt16> = .unknown(.notReported)
     ) throws(InputRefusal) {
         // Written so that a time that is not a number is refused as well.
         guard lastSeen >= firstSeen else { throw .lastSeenBeforeFirstSeen }
@@ -113,6 +119,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         self.hold = hold
         self.coverage = coverage
         self.interval = interval
+        self.remotePort = remotePort
     }
 }
 

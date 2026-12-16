@@ -82,6 +82,13 @@ public struct Burst: Sendable, Equatable {
     /// What the policy decided for its connections, by each one's latest record.
     public let decisions: Decisions
 
+    /// The port on the far end, for the detail strip's Port field: the port of the connection that opened the burst,
+    /// kept while every connection that has been in the burst gave the same one. A burst the connections of which used
+    /// two ports, or of which one gave none, has no port known: it is never one connection's port said for them all,
+    /// and never 0. Like its times, it counts every connection that has been in the burst, so it never comes back once
+    /// lost.
+    public let remotePort: Observed<UInt16>
+
     /// Whether the burst is over: sealed, with every connection in it ended. A closed burst never changes again.
     public var isClosed: Bool {
         seal != nil && openConnections == 0

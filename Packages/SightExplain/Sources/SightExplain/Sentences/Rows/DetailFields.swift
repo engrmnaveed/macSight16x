@@ -2,8 +2,8 @@
 
 import SightCore
 
-/// The fields of the detail strip a selected 4× row opens (B4): Who, Tool, Host and First seen. The strip's sentence is
-/// the row's 1× sentence, and its Sent, Received and Verdict are the row's cells.
+/// The fields of the detail strip a selected 4× row opens (B4): Who, Account, Tool, Host, Port and First seen. The
+/// strip's sentence is the row's 1× sentence, and its Sent, Received and Verdict are the row's cells.
 ///
 /// - **Who:** the actor as the row's Actor column names it (`Sentence.connectionActor(_:context:)`), then the project
 ///   of its session when the caller passes that session's start and the project is known: "Claude Code · acme-api".
@@ -17,12 +17,18 @@ import SightCore
 /// - **First seen:** "New · first seen 09:26" for the actor's first contact, at the time the line was first seen;
 ///   "Seen before" when it is known not to be one; "Not known" otherwise. It carries which of the three it is beside
 ///   its text (`FirstSeenField.Kind`).
-///
-/// The Port field the frame draws is not made: it needs the remote port in the burst, which a burst does not carry, as
-/// well as a format for a port, which `SightCore` does not have.
+/// - **Port:** the port on the far end through the formatter ("443"), when it is known; `nil` when it is not, when the
+///   burst's connections did not all use one (`Burst.remotePort`), or when it cannot be right (0). Never "0". B4's
+///   "443 · encrypted" is not made: no burst carries a TLS fact, and a port says nothing of encryption. This Mac's
+///   port, which its destination holds, is the port when the records gave none.
+/// - **Account:** "Another account on this Mac" for a connection another account's program made (`../decisions.md`
+///   #62 a), the same words the Destination cell says it in; `nil` for the person's own.
 public struct DetailFields: Sendable, Hashable {
     /// Who made the connections, and where it works.
     public let who: Sentence
+
+    /// Whose account the program runs as, when it is another account's; `nil` for the person's own.
+    public let account: Sentence?
 
     /// The program that made them, or `nil` when it was the actor's own.
     public let tool: Sentence?
@@ -30,15 +36,34 @@ public struct DetailFields: Sendable, Hashable {
     /// Where they went, as the Destination cell shows it beneath its title.
     public let host: Sentence?
 
+    /// The port on the far end as the formatter writes it, or `nil` when there is none to show.
+    public let port: String?
+
     /// Whether the line is the actor's first contact, and when.
     public let firstSeen: FirstSeenField
 
     /// The fields of a burst's row. `session` is the start of the burst's session, if the caller has it.
     public init(_ burst: Burst, session: SessionStart?, context: SentenceContext) {
         who = Sentence(body: Self.who(burst, session: session, context: context))
+        account = burst.subject.account == .another ? Sentence(body: RowKey.anotherAccount.text()) : nil
         tool = Self.tool(burst.tools, context: context)
         host = DestinationCell(burst, context: context).detail
+        port = Self.port(burst, formatter: context.formatter)
         firstSeen = FirstSeenField(burst, formatter: context.formatter)
+    }
+
+    /// The burst's port through the formatter, or this Mac's from its destination where the records gave none, and
+    /// `nil` where the formatter says the value cannot be a port.
+    private static func port(_ burst: Burst, formatter: SightFormatter) -> String? {
+        var known: UInt16?
+        if case let .known(port) = burst.remotePort {
+            known = port
+        } else if case let .thisMac(_, port) = burst.destination.naming, case let .known(port) = port {
+            known = port
+        }
+        guard let known else { return nil }
+        let text = formatter.port(Int(known))
+        return text == SightFormatter.placeholder ? nil : text
     }
 
     private static func who(_ burst: Burst, session: SessionStart?, context: SentenceContext) -> String {
