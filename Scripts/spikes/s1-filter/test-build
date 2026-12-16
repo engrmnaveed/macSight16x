@@ -10,8 +10,9 @@ stand-in Scripts/check-watch-only and, for some cases, a made-up local settings 
 xcodegen, xcodebuild, swift, xcrun, codesign, ditto and open in front of the real ones on the path. The stand-ins
 build, sign and open nothing: they answer as each case tells them to, make a fake app where the build would put
 one, and record how they were called. The stand-in xcodebuild also refuses any call whose destinations are not exactly
-generic/platform=macOS (one, and no Mac named) or whose last ARCHS is not arm64, so every case holds the build script to
-that rule on every call, and some cases break the script once to show it.
+generic/platform=macOS (one, and no Mac named), whose last ARCHS is not arm64, or that holds -arch, which the build is
+never given, so every case holds the build script to that rule on every call, and some cases break the script once to
+show it.
 
 So this covers what the script itself does: its arguments; that it refuses to sign without complete local settings;
 that only the signed mode asks for signing, and the compile-only mode turns signing off; that it stops when the
@@ -149,6 +150,11 @@ if destinations != ["generic/platform=macOS"] or args[-1:] == ["-destination"]:
 architectures = [arg.split("=", 1)[1] for arg in args if arg.startswith("ARCHS=")]
 if architectures[-1:] != ["arm64"]:
     print("error: made-up: the call's last ARCHS is not arm64")
+    sys.exit(70)
+# The build names its architecture with ARCHS alone and is never given -arch, which would build for another one
+# whatever ARCHS says: a call that holds it, in any spelling, is refused.
+if any(arg == "-arch" or arg.startswith("-arch=") for arg in args):
+    print("error: made-up: the call names an architecture with -arch")
     sys.exit(70)
 team = env.get("STUB_TEAM", "")
 if "-showBuildSettings" in args:
@@ -814,6 +820,13 @@ def main():
          (build_line, build_line + ' + ["ARCHS=arm64 x86_64"]'), ([], ["--compile-only"])),
         ("leaves out ARCHS", ('settings = ["CURRENT_PROJECT_VERSION=" + stamp, "ARCHS=arm64"]',
                               'settings = ["CURRENT_PROJECT_VERSION=" + stamp]'), ([], ["--compile-only"])),
+        ("adds -arch with another architecture",
+         (build_line, '["-derivedDataPath", derived, "build", "-arch", "x86_64"] + settings'), ([], ["--compile-only"])),
+        ("adds -arch arm64, which the build is never given",
+         (build_line, '["-derivedDataPath", derived, "build", "-arch", "arm64"] + settings'), ([], ["--compile-only"])),
+        ("names an architecture with -arch only when it reads the signing settings",
+         (settings_line, settings_line.replace('"-showBuildSettings"]', '"-showBuildSettings", "-arch=x86_64"]')),
+         ([],)),
     ):
         for arguments in modes:
             case("a build script that {} fails ({})".format(what, arguments[0] if arguments else "signed"),
