@@ -16,6 +16,9 @@
 /Scripts/check-notify-only      @engrmnaveed
 /Scripts/fixtures/notify-only/  @engrmnaveed
 
+# The script that runs every check, the spikes' guards and their proofs among them
+/Scripts/check                  @engrmnaveed
+
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
