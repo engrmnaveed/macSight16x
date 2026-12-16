@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import SightNet
+import SightPolicy
+import Testing
+
+/// The names in the 4× row's cells: each carries its span in both readings, a hostile name stays in its cell and
+/// changes no word around it, and every word the cells add is the guide's or a frame's, or listed as a proposal.
+struct ConnectionRowNameTests {
+    /// The text each span of a reading covers, with its slot and whether it was observed.
+    static func spans(_ sentence: Sentence?, _ kind: SentenceReading.Kind = .styled) -> [String] {
+        guard let reading = sentence?.reading(kind) else { return [] }
+        return reading.names.map { "\($0.slot) \($0.isObserved ? "observed" : "validated") \(reading.text[$0.range])" }
+    }
+
+    @Test func `every name in a cell carries its span, and no fixed word or address has one`() throws {
+        let day = try SampleDay()
+        let burst = try day.burst("09:26")
+        let session = day.starts.first { $0.subject.session == burst.subject.session }
+        let row = try #require(ConnectionRow(burst, session: session, context: Words.context))
+        for kind in SentenceReading.Kind.allCases {
+            #expect(Self.spans(row.destination.title, kind) == ["destination validated Toolchain telemetry"])
+            #expect(Self.spans(row.destination.detail, kind) == ["destination observed telemetry.toolchain.example"])
+            #expect(Self.spans(row.detail.who, kind) == ["actor validated Claude Code", "project observed acme-api"])
+            #expect(Self.spans(row.detail.tool, kind) == ["tool observed npx"])
+            #expect(Self.spans(row.detail.host, kind) == ["destination observed telemetry.toolchain.example"])
+        }
+        let agent = try Subjects.registered("Claude Code")
+        let hosts = try ["api.github.com", "github.com"].map(DestinationTests.host)
+        let github = try Destinations.github()
+        let listed = DestinationCell(
+            Bursts.make(subject: agent, destination: github, hosts: hosts),
+            context: Words.context
+        )
+        #expect(listed.detail?.text == "api.github.com and 1 more")
+        #expect(Self.spans(listed.detail) == ["destination observed api.github.com"])
+        let address = try DestinationCell(
+            Bursts.make(subject: agent, destination: Places.address(Destinations.codexAddress)),
+            context: Words.context
+        )
+        #expect(Self.spans(address.title).isEmpty && Self.spans(address.detail).isEmpty)
+        #expect(address.detail?.text == "203.0.113.42")
+    }
+
+    /// The 1× tests' hostile names, and names outside the basic plane: mathematical letters that fold to "You", and
+    /// letters of a script beyond it, with a word after them.
+    static let names = HostileNameSentenceTests.names + [
+        HostileNameSentenceTests.Hostile("mathematical letters that fold to You", "\u{1D418}\u{1D428}\u{1D42E}"),
+        HostileNameSentenceTests.Hostile("Gothic letters and a word", "\u{10330}\u{10331} tool"),
+    ]
+
+    @Test(arguments: names)
+    func `a hostile actor, project and tool stay in their fields, in both readings`(
+        _ hostile: HostileNameSentenceTests.Hostile
+    ) throws {
+        let actor = try Subjects.bot(hostile.text)
+        let burst = try Bursts.make(subject: actor, destination: Destinations.github(), tools: [hostile.text])
+        let start = try SessionStart(subject: actor, project: .known(ObservedString(hostile.text)), start: Bursts.start)
+        let fields = DetailFields(burst, session: start, context: Words.context)
+        let name = Names.observed(hostile.text)
+        for kind in SentenceReading.Kind.allCases {
+            let who = HostileNameSentenceTests.actor(name, atStart: true, kind)
+            let project = HostileNameSentenceTests.quoted(name, kind)
+            let expected = project.map { who + " · " + $0 } ?? who
+            for (sentence, text) in [
+                (fields.who, expected),
+                (fields.tool, HostileNameSentenceTests.actor(name, atStart: true, kind)),
+            ] {
+                let reading = try #require(sentence?.reading(kind))
+                #expect(reading.text == text, "\(kind)")
+                #expect(Scalars.directionIsPaired(reading.text))
+                #expect(!Scalars.hasControlOrBreak(reading.text))
+                // Each span covers the name exactly as it shows, never the words or the marks around it.
+                for span in reading.names {
+                    #expect(name.shown.map { String(reading.text[span.range]) == $0 } == true)
+                }
+            }
+        }
+        let row = try #require(ConnectionRow(burst, session: start, context: Words.context))
+        if hostile.text.count >= 6 {
+            #expect(!String(describing: row).contains(hostile.text))
+        }
+    }
+
+    @Test(arguments: names)
+    func `a hostile service name stays in the destination's title, never quoted or marked`(
+        _ hostile: HostileNameSentenceTests.Hostile
+    ) throws {
+        let agent = try Subjects.registered("Claude Code")
+        let destination = try Destination(
+            naming: .service(
+                ServiceKey("github"),
+                name: ServiceName(validated: ObservedString(hostile.text)),
+                host: .known(DestinationTests.bound("api.github.com"))
+            ),
+            claim: nil,
+            category: nil,
+            ownerKnown: true
+        )
+        let cell = DestinationCell(Bursts.make(subject: agent, destination: destination), context: Words.context)
+        let shown = Names.validated(hostile.text).shown
+        for kind in SentenceReading.Kind.allCases {
+            let reading = cell.title.reading(kind)
+            let text = reading.text
+            let expected: String = shown ?? "A service with no readable name"
+            #expect(text == expected)
+            #expect(Scalars.directionIsPaired(text))
+            #expect(!Scalars.hasControlOrBreak(text))
+            let covered: [String] = reading.names.map { String(text[$0.range]) }
+            let names: [String] = shown.map { [$0] } ?? []
+            #expect(covered == names)
+        }
+    }
+
+    // MARK: The words
+
+    /// Every key's English words, as `views.md` §13.5 lists them, with sample arguments.
+    static func words(_ key: RowKey) -> String {
+        switch key {
+        case .andMore: key.text("api.github.com", "2")
+        case .andAtLeastMore: key.text("api.github.com", "3")
+        case .atLeast: key.text("1.2 MB")
+        case .whoInProject: key.text("Claude Code", "acme-api")
+        case .newFirstSeen: key.text("09:26")
+        default: key.text()
+        }
+    }
+
+    @Test func `every word is the guide's or a frame's, or a proposal listed in views.md 13.5`() throws {
+        let source = String(decoding: Repository.bytes(
+            "Packages/SightExplain/Sources/SightExplain/Sentences/Rows/RowKey.swift"
+        ), as: UTF8.self)
+        let views = String(decoding: Repository.bytes("docs/engineering/views.md"), as: UTF8.self)
+        let guide = String(decoding: Repository.bytes("docs/design/copy-guide.md"), as: UTF8.self)
+        let section = try #require(views.components(separatedBy: "### 13.5").dropFirst().first)
+        var comment: [String] = []
+        var cases: [String: String] = [:]
+        for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("///") {
+                comment.append(trimmed)
+            } else if trimmed.hasPrefix("case "), !trimmed.hasSuffix(":"),
+                      !trimmed.contains("LocalizedStringResource")
+            {
+                cases[String(trimmed.dropFirst(5))] = comment.joined(separator: " ")
+                comment = []
+            } else {
+                comment = []
+            }
+        }
+        #expect(cases.count == RowKey.allCases.count)
+        for key in RowKey.allCases {
+            let doc = try #require(cases["\(key)"], "\(key) has no comment")
+            let words = Self.words(key)
+            if doc.contains("Proposal") {
+                #expect(section.contains("\u{201C}\(words)\u{201D}"), "\(key) is not listed as a proposal")
+            } else {
+                // A word that is not a proposal names where it comes from, and the guide or the frame has it.
+                #expect(["copy guide", "§", "B4"].contains { doc.contains($0) }, "\(key) names no source")
+                let frame = String(
+                    decoding: Repository.bytes("docs/design/handoff/B4-Activity-4x.dc.html"),
+                    as: UTF8.self
+                )
+                #expect(guide.contains(words) || frame.contains(words), "\(key): \(words)")
+            }
+        }
+    }
+
+    @Test func `the verdict words are the guide's status words, but the two proposals`() {
+        let guide = String(decoding: Repository.bytes("docs/design/copy-guide.md"), as: UTF8.self)
+        let table = guide.components(separatedBy: "**Status words**").dropFirst().first ?? ""
+        for word in VerdictWord.allCases {
+            let listed = table.contains("\n| \(word.text) | ")
+            #expect(listed == (word != .noted && word != .notDecided), "\(word)")
+        }
+    }
+}
