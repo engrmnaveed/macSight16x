@@ -51,11 +51,11 @@ struct TableReference {
     // MARK: Reading records
 
     static func text(_ table: DecisionTable, _ place: UInt32) -> String {
-        String(bytes: table.strings[Int(place)].bytes, encoding: .ascii) ?? ""
+        String(bytes: table.pool.bytes(Int(place)), encoding: .ascii) ?? ""
     }
 
     static func domain(_ table: DecisionTable, _ place: UInt32) -> DomainName {
-        try! DomainName(String(bytes: TableString.reversedLabels(table.strings[Int(place)].bytes), encoding: .ascii) ??
+        try! DomainName(String(bytes: TableString.reversedLabels(table.pool.bytes(Int(place))), encoding: .ascii) ??
             "")
     }
 

@@ -27,7 +27,7 @@ extension TableDecoding {
             case .registrableDomain:
                 try string(item.string, .name, .observedName, from: .knownNames)
                 // A registrable domain is a public suffix and one label more.
-                guard strings[Int(item.string)].bytes.contains(UInt8(ascii: ".")) else {
+                guard pool.bytes(Int(item.string)).contains(UInt8(ascii: ".")) else {
                     throw .referenceNotValid(.knownNames)
                 }
             case .host: try string(item.string, .name, .observedName, from: .knownNames)
