@@ -101,32 +101,10 @@ struct SeamRun {
     mutating func drainFast() {
         var last: [SessionRoot: AgentSession] = [:]
         while let event = seam.next(for: Self.fast) {
-            if case let .gap(gap) = event, gap.reason.startsResync {
-                if !fastAudit.isInsideRun {
-                    fastHeldBeforeRun = Set(fastAudit.goingOn.keys)
-                }
-                fastRunRoots = []
-            }
-            let wasInRun = fastAudit.isInsideRun
-            fastAudit.check(event)
-            note(event)
             if let session = event.session {
                 last[session.root] = session
-                fastRunRoots.insert(session.root)
             }
-            if case let .gap(gap) = event {
-                fastGaps.append(gap)
-            }
-            if event == .resynchronized, wasInRun {
-                // What a resync left out ended inside its gap: the engine must have ended it.
-                for root in fastHeldBeforeRun.subtracting(fastRunRoots) {
-                    cases.insert("a session ended inside a gap")
-                    if let kept = seam.engine.sessions[root], !kept.life.isEnded {
-                        problems.append("a resync left out a session the engine has going on")
-                    }
-                }
-                fastHeldBeforeRun = []
-            }
+            takeFast(event)
         }
         if let first = fastAudit.violations.first {
             problems.append("the fast reader's stream breaks \(first.rule) at \(first.index)")
@@ -142,6 +120,34 @@ struct SeamRun {
         if goingOn != fastAudit.goingOn {
             problems.append("the fast reader holds other sessions going on than the engine")
         }
+    }
+
+    /// One event the fast reader takes: audited, and, at a resync's marker, what the resync left out held to the
+    /// engine, which must have ended it.
+    mutating func takeFast(_ event: SessionEvent) {
+        if case let .gap(gap) = event, gap.reason.startsResync {
+            if !fastAudit.isInsideRun {
+                fastHeldBeforeRun = Set(fastAudit.goingOn.keys)
+            }
+            fastRunRoots = []
+        }
+        let wasInRun = fastAudit.isInsideRun
+        fastAudit.check(event)
+        note(event)
+        if let session = event.session {
+            fastRunRoots.insert(session.root)
+        }
+        if case let .gap(gap) = event {
+            fastGaps.append(gap)
+        }
+        guard event == .resynchronized, wasInRun else { return }
+        for root in fastHeldBeforeRun.subtracting(fastRunRoots) {
+            cases.insert("a session ended inside a gap")
+            if let kept = seam.engine.sessions[root], !kept.life.isEnded {
+                problems.append("a resync left out a session the engine has going on")
+            }
+        }
+        fastHeldBeforeRun = []
     }
 
     /// The slow reader takes everything now and then, some events at other times, and nothing most of the time.
@@ -176,7 +182,9 @@ struct SeamRun {
     mutating func note(_ event: SessionEvent) {
         switch event {
         case let .opened(session, _):
-            cases.insert(session.life.isEnded && !fastAudit.isInsideRun ? "a session opened already over" : "a session opened")
+            cases
+                .insert(session.life.isEnded && !fastAudit
+                    .isInsideRun ? "a session opened already over" : "a session opened")
         case .changed: cases.insert("a session changed")
         case .ended: cases.insert("a session ended")
         case let .gap(gap) where gap.reason.startsResync: cases.insert("the provider's resync reached the readers")
@@ -222,7 +230,11 @@ struct SeamRun {
             cases.insert("the engine let go of a session before its end was reported")
         }
         let given = events.compactMap { event -> ObservationGap? in
-            if case let .gap(gap) = event { gap } else { nil }
+            if case let .gap(gap) = event {
+                gap
+            } else {
+                nil
+            }
         }
         // Each in order, as it came, or, for the first of a resync, from the last moment the reader was given.
         var remaining = given[...]

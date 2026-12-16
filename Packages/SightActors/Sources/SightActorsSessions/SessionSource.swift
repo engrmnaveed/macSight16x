@@ -46,7 +46,9 @@ import SightCore
 /// A session the reader held going on that the resync neither restates nor ends ended inside the gap: the engine
 /// ended it and no longer keeps it. A session that began and ended while the reader was behind may be left out. A
 /// reader that falls behind again before the marker voids the resync: a new gap from the end of the one before, and a
-/// new resync. The provider's own resync reaches every reader the same way: its gap, then the resync, then the marker.
+/// new resync. The provider's own resync reaches every reader the same way: its gap, from the last moment the reader
+/// was given, then the resync, then the marker. So does a session going on that the engine let go of before its end
+/// could be reported, which happens only when more ended sessions than the engine keeps end at one moment.
 public protocol SessionSource: Sendable {
     /// A new stream of sessions, under the contract above. It ends only when its reader stops or the source stops.
     func events() -> AsyncStream<SessionEvent>

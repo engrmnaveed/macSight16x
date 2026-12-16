@@ -121,36 +121,51 @@ private extension SessionReaderBuffer {
                 run = Run()
             }
         case .resynchronized:
-            if let finished = run {
-                held = finished.restated
-                if let carried = finished.latest {
-                    advance(to: carried)
-                }
-            }
-            run = nil
+            finishRun()
         case let .opened(session, moment):
-            if run != nil {
-                if !session.life.isEnded {
-                    run?.restated.insert(session.root)
-                }
-                if run?.latest.map({ moment > $0 }) ?? true {
-                    run?.latest = moment
-                }
-            } else {
-                if !session.life.isEnded {
-                    held.insert(session.root)
-                }
-                advance(to: moment)
-            }
+            opened(session, at: moment)
         case let .changed(_, moment):
             advance(to: moment)
         case let .ended(session, moment):
             if run == nil {
                 held.remove(session.root)
                 advance(to: moment)
-            } else if run?.latest.map({ moment > $0 }) ?? true {
-                run?.latest = moment
+            } else {
+                carry(moment)
             }
+        }
+    }
+
+    /// A session the reader now holds going on, unless its life is over: in a run, once the run's marker comes.
+    mutating func opened(_ session: AgentSession, at moment: Date) {
+        if run != nil {
+            if !session.life.isEnded {
+                run?.restated.insert(session.root)
+            }
+            carry(moment)
+        } else {
+            if !session.life.isEnded {
+                held.insert(session.root)
+            }
+            advance(to: moment)
+        }
+    }
+
+    /// The marker: what the run restated going on is what the reader holds.
+    mutating func finishRun() {
+        if let finished = run {
+            held = finished.restated
+            if let carried = finished.latest {
+                advance(to: carried)
+            }
+        }
+        run = nil
+    }
+
+    /// Notes a moment a run carried: what follows its marker is no earlier.
+    mutating func carry(_ moment: Date) {
+        if run?.latest.map({ moment > $0 }) ?? true {
+            run?.latest = moment
         }
     }
 

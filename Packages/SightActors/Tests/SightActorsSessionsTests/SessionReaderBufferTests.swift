@@ -41,7 +41,7 @@ struct SessionReaderBufferTests {
         }
     }
 
-    @Test func `a reader that stops reading holds at most the buffer limit, then gets a gap, a resync and the marker`() {
+    @Test func `a reader that stops reading holds at most its limit, then gets a gap, a resync and the marker`() {
         var driver = SeamDriver()
         driver.subscribe(1)
         driver.subscribe(2)

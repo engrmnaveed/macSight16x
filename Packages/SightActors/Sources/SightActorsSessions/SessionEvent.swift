@@ -12,21 +12,21 @@ public enum SessionEvent: Sendable, Hashable {
     /// A session the reader did not hold: one that started, or, inside the opening or a resync, one restated as it
     /// stands. Its life may already be over: in an opening, an ended session the engine keeps; elsewhere, one that
     /// began and ended before the seam could report it. Nothing more comes for a session whose life is over.
-    case opened(AgentSession, at: Date)
+    case opened(AgentSession, at: Date) // swiftlint:disable:this identifier_name
 
     /// A session the reader holds, going on, with a fact that changed. Never sent when only time moved: idle is worked
     /// out by the reader at its own "now".
-    case changed(AgentSession, at: Date)
+    case changed(AgentSession, at: Date) // swiftlint:disable:this identifier_name
 
     /// A session the reader holds that ended, with its final record. Once.
-    case ended(AgentSession, at: Date)
+    case ended(AgentSession, at: Date) // swiftlint:disable:this identifier_name
 
     /// The provider could not observe for a while, or this reader fell behind. Sessions may have changed between the
     /// gap's two times. A gap with the reason `subscriberFellBehind` is always followed by a resync.
     case gap(ObservationGap)
 
-    /// The end of the opening, or of the resync that follows a gap with the reason `subscriberFellBehind`. A session the
-    /// reader held going on before that gap that the resync neither restated nor ended ended inside the gap.
+    /// The end of the opening, or of the resync that follows a gap with the reason `subscriberFellBehind`. A session
+    /// the reader held going on before that gap that the resync neither restated nor ended ended inside the gap.
     case resynchronized
 }
 

@@ -50,18 +50,7 @@ struct SessionPublisher: Sendable {
             if previous != session {
                 changeCount += 1
             }
-            guard let previous else {
-                changed[root] = .opened(session, at: moment)
-                continue
-            }
-            if previous.life.isEnded {
-                continue
-            }
-            if session.life.isEnded {
-                changed[root] = .ended(session, at: moment)
-            } else if session != previous {
-                changed[root] = .changed(session, at: moment)
-            }
+            changed[root] = Self.event(for: session, after: previous, at: moment)
         }
         for root in published.keys where sessions[root] == nil {
             published[root] = nil
@@ -127,6 +116,22 @@ struct SessionPublisher: Sendable {
         }
         events.append(.resynchronized)
         return events
+    }
+
+    /// The event that tells readers of `session` what they were last told as `previous`, or `nil`: `opened` for one
+    /// they
+    /// did not hold, nothing for one whose life they were told is over, `ended` once, `changed` when a fact changed.
+    private static func event(for session: AgentSession, after previous: AgentSession?, at moment: Date)
+        -> SessionEvent?
+    {
+        guard let previous else { return .opened(session, at: moment) }
+        if previous.life.isEnded {
+            return nil
+        }
+        if session.life.isEnded {
+            return .ended(session, at: moment)
+        }
+        return session != previous ? .changed(session, at: moment) : nil
     }
 
     private mutating func advance(to moment: Date) {

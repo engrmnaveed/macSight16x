@@ -63,22 +63,23 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         timing: SessionServiceTiming = SessionServiceTiming()
     ) async -> SessionService {
         await start(
-            provider: provider, recognizer: recognizer, began: began, home: home, projectIDs: projectIDs,
-            limits: limits, clock: clock, timing: timing, bufferLimit: ProviderStream.bufferLimit
+            provider: provider, recognizer: recognizer, began: began, home: home,
+            bufferLimit: ProviderStream.bufferLimit, projectIDs: projectIDs, limits: limits, clock: clock,
+            timing: timing
         )
     }
 
-    /// The same, with a buffer limit of the test's choosing.
+    /// The same, with a reader's buffer limit of the test's choosing.
     static func start(
         provider: some ProcessProvider,
         recognizer: Recognizer,
         began: Date,
         home: ProjectRule,
-        projectIDs: some ProjectIDSource,
-        limits: SessionEngineLimits,
-        clock: some Clock<Duration>,
-        timing: SessionServiceTiming,
-        bufferLimit: Int
+        bufferLimit: Int,
+        projectIDs: some ProjectIDSource = RandomProjectIDs(),
+        limits: SessionEngineLimits = SessionEngineLimits(),
+        clock: some Clock<Duration> = ContinuousClock(),
+        timing: SessionServiceTiming = SessionServiceTiming()
     ) async -> SessionService {
         let capabilities = await provider.capabilities()
         let engine = SessionEngine(

@@ -8,7 +8,7 @@ struct ServiceClock: Sendable {
     private let sleeper: @Sendable (Duration) async throws -> Void
 
     /// Wraps `clock`, counting from now.
-    init<C: Clock<Duration>>(_ clock: C) {
+    init(_ clock: some Clock<Duration>) {
         let origin = clock.now
         elapsed = { origin.duration(to: clock.now) }
         sleeper = { deadline in try await clock.sleep(until: origin.advanced(by: deadline), tolerance: nil) }

@@ -79,7 +79,7 @@ struct SessionFocus: Sendable {
     /// The agent processes of the sessions going on in `sessions`.
     func focus(in sessions: [SessionRoot: AgentSession]) -> Set<ProcessKey> {
         Set(agentProcesses.compactMap { key, root in
-            sessions[root].map { $0.life.isEnded ? nil : key } ?? nil
+            sessions[root].flatMap { $0.life.isEnded ? nil : key }
         })
     }
 
