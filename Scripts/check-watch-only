@@ -210,6 +210,8 @@ import sys
 import tempfile
 
 DEFAULT_FOLDERS = ["Scripts/spikes/s1-filter"]
+# Where this check stands, from the repository's top.
+OWN_PLACE = "Scripts/check-watch-only"
 FIXTURES = "Scripts/fixtures/watch-only"
 
 # MARK: The spike's layout
@@ -1371,6 +1373,20 @@ def config_files(folder):
     return found
 
 
+def misplaced(path, place):
+    """The finding, as a line, when the file at `path` is not where it says it is: when its real path, taken from the
+    real path of the repository's top that `place` puts above it, is not `place`. A symbolic link at the file, or at a
+    folder on the way to it from the top, is refused; a link above the top is allowed. None when it is in its place."""
+    plain = os.path.normpath(os.path.abspath(path))
+    top = plain
+    for _ in place.split("/"):
+        top = os.path.dirname(top)
+    if os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) == place:
+        return None
+    return "{}: link: {} [{}]".format(place, MESSAGES["link"], "the check is not where it says it is: its real path "
+                                      "from the repository's top is not its plain path")
+
+
 def link_findings(folder):
     """(path, rule, what) for the spike's folder and each of the repository's files in CONFIG_PINS whose real path,
     from the repository's top, is not its plain path: a symbolic link at that folder or file, or at any folder on the
@@ -1935,6 +1951,13 @@ STRUCTURE_CASES = [
      [(path, "link") for path in CONFIG_PINS]),
     ("Config/Entitlements a link to an unchanged copy elsewhere", linked("../../../Config/Entitlements"),
      [(path, "link") for path in CONFIG_PINS[1:]]),
+    # prove-guard and test-build reached through a link to a copy elsewhere (K-7; each refuses to start then too).
+    ("prove-guard a link to a copy elsewhere",
+     all_of(lambda r: write(r, "../Elsewhere/prove-guard", "# made up\n"),
+            lambda r: link(r, "prove-guard", "../Elsewhere/prove-guard")), [("prove-guard", "link")]),
+    ("test-build a link to a copy elsewhere",
+     all_of(lambda r: write(r, "../Elsewhere/test-build", "# made up\n"),
+            lambda r: link(r, "test-build", "../Elsewhere/test-build")), [("test-build", "link")]),
     # What must be read.
     ("no provider file", lambda r: removed(r, "Filter/FilterDataProvider.swift"),
      [("Filter/FilterDataProvider.swift", "provider")]),
@@ -2351,6 +2374,43 @@ def unlaid_problems():
     return []
 
 
+def placement_problems():
+    """Problems, as lines, if the check would start where it is not where it says it is: reached through a link to a
+    copy with the same bytes outside the repository's top, to one inside the top at another place, or through a link
+    at one of its folders; and, as a control, if it would not start in its place."""
+    with open(os.path.realpath(__file__), "rb") as handle:
+        data = handle.read()
+    problems = []
+    with tempfile.TemporaryDirectory() as folder:
+        def copy_at(*parts):
+            path = os.path.join(folder, *parts)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as handle:
+                handle.write(data)
+            return path
+
+        def link_at(target, *parts):
+            path = os.path.join(folder, *parts)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(target, path)
+            return path
+
+        cases = [
+            ("the check a link to a copy outside the repository's top",
+             link_at(copy_at("elsewhere", OWN_PLACE), "outside", OWN_PLACE), True),
+            ("the check a link to a copy inside the repository's top at another place",
+             link_at(copy_at("inside", "X", OWN_PLACE), "inside", OWN_PLACE), True),
+            ("the check's folder a link to a folder that holds a copy",
+             os.path.join(link_at(os.path.dirname(copy_at("other", OWN_PLACE)), "folder", "Scripts"),
+                          os.path.basename(OWN_PLACE)), True),
+            ("control: the check in its place", copy_at("placed", OWN_PLACE), False),
+        ]
+        for name, path, refused in cases:
+            if (misplaced(path, OWN_PLACE) is not None) != refused:
+                problems.append("placement: {}: the check {} start".format(name, "would" if refused else "would not"))
+    return problems
+
+
 def shadowed_problems():
     """Problems, as lines, if a name of SYSTEM_NAMES, or the example of a family, is not refused when a file of the
     host, the lab tool or the tests declares it at its top; and if one declared inside a type is refused."""
@@ -2468,6 +2528,7 @@ def clean_problems(root, base, clean, clean_pins):
     problems.extend("{}: {}".format(FIXTURES, line) for line in pin_problems(clean))
     problems.extend(pins_hold_bytes(base))
     problems.extend(unlaid_problems())
+    problems.extend(placement_problems())
 
     # One change at a time to a copy of the clean spike, whose pinned files are pinned as they are. A case is counted
     # only once it has been judged, so that a case skipped before its judgment is noticed.
@@ -2518,6 +2579,12 @@ def clean_problems(root, base, clean, clean_pins):
 
 
 def main(arguments):
+    # The check refuses to start unless it is where it says it is, before it reads anything else: it takes the
+    # repository's top, and so the fixtures and the spike it reads, from its own place.
+    problem = misplaced(__file__, OWN_PLACE)
+    if problem:
+        print(problem)
+        return 1
     root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
     problems = self_test(root)
     if problems:

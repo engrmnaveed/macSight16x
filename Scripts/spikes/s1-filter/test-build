@@ -309,6 +309,13 @@ WATCH_ONLY = RECORDER + r"""
 # Modules of the standard library, which prove-guard plants beside a copy of this stand-in to show that isolated mode
 # keeps them out, and that they are imported without it.
 import hashlib, tempfile
+# Like the real check, it refuses to start unless it is where it says it is (prove-guard runs a copy of it through a
+# link and expects that).
+here = os.path.normpath(os.path.abspath(sys.argv[0]))
+top = os.path.dirname(os.path.dirname(here))
+if os.path.relpath(os.path.realpath(here), os.path.realpath(top)) != os.path.join("Scripts", "check-watch-only"):
+    print("Scripts/check-watch-only: link: a stand-in that is not in its place")
+    sys.exit(1)
 # Run by prove-guard on copies of the spike: the copy as it stands passes, and every copy made for a forbidden edit is
 # refused with every rule, so that the edit's own rules are among them. Places are given from the repository, as the
 # real check gives them.
@@ -444,13 +451,20 @@ class Sandbox:
 
 def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, has=(), lacks=(), calls_have=(),
          calls_lack=(), files=(), log_has=(), log_lacks=(), private_log=False, without=(), quiet_tools=False,
-         stderr_is=None, build_edit=None, **stubs):
+         stderr_is=None, build_edit=None, linked=False, **stubs):
     with tempfile.TemporaryDirectory() as folder:
         try:
             sandbox = Sandbox(folder, local, spec, without, build_edit, real_guard=program == "prove-guard")
         except ValueError as error:
             expect(name, False, str(error))
             return
+        if linked:
+            # The program reached through a link at its place, to an unchanged copy elsewhere in the repository.
+            place = os.path.join(sandbox.spike, program)
+            elsewhere = os.path.join(folder, "Elsewhere", program)
+            os.makedirs(os.path.dirname(elsewhere))
+            shutil.move(place, elsewhere)
+            os.symlink(elsewhere, place)
         code, out, err = sandbox.run(program, arguments, **stubs)
         facts = sandbox.facts()
         calls = sandbox.calls()
@@ -877,9 +891,26 @@ def test_unexpected_errors():
                and ".build/s1/logs/build-compile-only-" in out.getvalue(), message + " | " + out.getvalue())
 
 
+def misplaced(path, place):
+    """Whether the file at `path` is not where it says it is: whether its real path, taken from the real path of the
+    repository's top that `place` puts above it, is not `place` (a symbolic link at the file, or at a folder on the
+    way to it from the top)."""
+    plain = os.path.normpath(os.path.abspath(path))
+    top = plain
+    for _ in place.split("/"):
+        top = os.path.dirname(top)
+    return os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) != place
+
+
 def main(arguments):
     if arguments:
         print("usage: Scripts/spikes/s1-filter/test-build", file=sys.stderr)
+        return 2
+    # It refuses to start unless it is where it says it is: it copies the build script and prove-guard from its own
+    # real folder.
+    if misplaced(__file__, "Scripts/spikes/s1-filter/test-build"):
+        print("test-build is not where it says it is (its real path from the repository's top is not "
+              "Scripts/spikes/s1-filter/test-build), so it would not test this repository's build script.")
         return 2
     for arguments in (["--bogus"], ["--compile-only", "--compile-only"], ["extra"], ["--developer-id"]):
         case("{} is a usage error and runs nothing".format(arguments), arguments, 2, has=["usage"],
@@ -1096,6 +1127,8 @@ def main(arguments):
     case("the guard proof fails when the code does not compile with the condition", [], 1, program="prove-guard",
          STUB_FAILS_WITH_CONDITION="1", has=["The guard cannot be proved"])
     case("the guard proof takes no arguments", ["--x"], 2, program="prove-guard", has=["usage"], calls_lack=["xcrun"])
+    case("the guard proof refuses to start when it is reached through a link", [], 2, program="prove-guard",
+         linked=True, has=["prove-guard is not where it says it is"], calls_lack=["xcrun", "check-watch-only"])
 
     print()
     if failures:

@@ -10,7 +10,9 @@ Five proofs, in order:
   0. None of the three scripts Scripts/check runs for the spike imports a file planted beside it: a copy of
      Scripts/check-watch-only, of this script and of test-build, with a hashlib.py, a tempfile.py and a glob.py beside
      each that end Python with status 97 when imported, is run as Scripts/check runs it (`python3 -I`) and by its first
-     line, and must not end with 97; run without -I, the same copy must (so that the plant is shown to work).
+     line, and must not end with 97; run without -I, the same copy must (so that the plant is shown to work). Then a
+     copy of each, reached through a symbolic link at its place to a copy with the same bytes elsewhere in a
+     repository's top, must refuse to start: the check with its finding of rule link, the other two with status 2.
   1. Without the SIGHT_WATCH_ONLY condition, Shared/ does not compile: every Swift source of Shared/, type-checked
      together, fails with the guard's own message. Shared/ is compiled into both the host and the filter, and
      Shared/WatchVerdict.swift refuses to compile without the condition; a guard that was wrapped in another condition,
@@ -36,13 +38,15 @@ own, in isolated mode, once for every copy; its own self-test runs too.
 It prints a line for each answer, and, when something fails, the compiler's error lines. Scripts/check runs it, and so
 does the build script, which keeps the output in its log.
 
-It refuses to start when the spike's folder is reached through a symbolic link from the repository's top: it takes
-the top from the folder's real path, and Scripts/check-watch-only reads the repository's Config/ by the plain path, so
-the two would read different repositories (the check refuses such a link too, rule link).
+It refuses to start unless it, and the Scripts/check-watch-only it runs, are where they say they are: unless the real
+path of each file, taken from the real path of the repository's top above it, is its place
+(Scripts/spikes/s1-filter/prove-guard, Scripts/check-watch-only). It takes the top from its own real path, and the
+check reads the repository's Config/ by the plain path, so that a symbolic link at either file or at a folder on the
+way would have the two read different repositories (the check refuses such links too, rule link).
 
-Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the spike's folder is
-reached through a link, the compiler or the check could not be run, or an edit no longer applies to the spike's text
-and EDITS must follow it).
+Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (this script or the
+check is not where it says it is, the compiler or the check could not be run, or an edit no longer applies to the
+spike's text and EDITS must follow it).
 
 Uses only the Python 3 standard library, Scripts/check-watch-only (run as a program), and the system's compiler by name
 (swiftc, through xcrun), with the PackageDescription module of the toolchain it belongs to.
@@ -57,6 +61,8 @@ import sys
 import tempfile
 
 SPIKE = os.path.dirname(os.path.realpath(__file__))
+# Where this script stands, from the repository's top.
+PLACE = "Scripts/spikes/s1-filter/prove-guard"
 ROOT = os.path.realpath(os.path.join(SPIKE, "..", "..", ".."))
 CHECK = os.path.join(ROOT, "Scripts", "check-watch-only")
 WATCH_ONLY_MESSAGE = "Spike S1's filter is watch-only"
@@ -254,13 +260,49 @@ def planted_changes_nothing(scratch):
                "imported without -I."]
 
 
-def reached_through_a_link():
-    """Whether the spike's folder is reached through a symbolic link from the repository's top (three folders up from
-    its plain path): then this script, which takes the top from the real path, and Scripts/check-watch-only, which
-    reads the repository's Config/ by the plain path, would not read the same repository."""
-    plain = os.path.normpath(os.path.dirname(os.path.abspath(__file__)))
-    top = os.path.normpath(os.path.join(plain, "..", "..", ".."))
-    return os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) != os.path.relpath(plain, top)
+def misplaced(path, place):
+    """Whether the file at `path` is not where it says it is: whether its real path, taken from the real path of the
+    repository's top that `place` puts above it, is not `place`. A symbolic link at the file, or at a folder on the way
+    to it from the top, makes it so; a link above the top does not."""
+    plain = os.path.normpath(os.path.abspath(path))
+    top = plain
+    for _ in place.split("/"):
+        top = os.path.dirname(top)
+    return os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) != place
+
+
+def linked_copies_refuse(scratch):
+    """(status, lines) for the proof that each of the three scripts refuses to start when it is reached through a link
+    to a copy with the same bytes elsewhere in the repository's top: the check with its finding of rule link (status
+    1), prove-guard and test-build with status 2 and the line that says so. A script that started instead would run
+    its whole work, and is cut off."""
+    lines = []
+    for name, source, place, status, said in (
+        ("the check", CHECK, "Scripts/check-watch-only", 1, ": link: "),
+        ("prove-guard", os.path.realpath(__file__), PLACE, 2, "is not where it says it is"),
+        ("test-build", os.path.join(SPIKE, "test-build"), "Scripts/spikes/s1-filter/test-build", 2,
+         "is not where it says it is"),
+    ):
+        repository = os.path.join(scratch, "linked", name.replace(" ", "-"))
+        target = os.path.join(repository, "X", place)
+        os.makedirs(os.path.dirname(target))
+        shutil.copy(source, target)
+        os.makedirs(os.path.dirname(os.path.join(repository, place)), exist_ok=True)
+        os.symlink(target, os.path.join(repository, place))
+        try:
+            result = subprocess.run([sys.executable, "-I", os.path.join(repository, place)], capture_output=True,
+                                    timeout=60)
+        except subprocess.TimeoutExpired:
+            lines.append("NOT refused: {} reached through a link started its work.".format(name))
+            continue
+        output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+        if result.returncode != status or said not in output:
+            lines.append("NOT refused: {} reached through a link ended with status {}, not {} and the line that says "
+                         "so.".format(name, result.returncode, status))
+    if lines:
+        return 1, lines
+    return 0, ["In place: the check, prove-guard and test-build each refuse to start when reached through a link to a "
+               "copy elsewhere."]
 
 
 def stop(number, _frame):
@@ -271,6 +313,10 @@ def stop(number, _frame):
 def prove(scratch):
     """The proofs, as (status, lines)."""
     status, lines = planted_changes_nothing(scratch)
+    if status:
+        return status, lines
+    status, placed = linked_copies_refuse(scratch)
+    lines.extend(placed)
     if status:
         return status, lines
     without, without_output = typecheck(SPIKE, ["Shared"], [])
@@ -342,9 +388,15 @@ def main(arguments):
     if arguments:
         print("usage: Scripts/spikes/s1-filter/prove-guard", file=sys.stderr)
         return 2
-    if reached_through_a_link():
-        print("The guard could not be proved: the spike's folder is reached through a symbolic link from the "
-              "repository's top, so this script and Scripts/check-watch-only would not read the same repository.")
+    # It refuses to start unless it, and the check it runs, are where they say they are: it takes the repository's
+    # top from its own real path, and runs the check it finds there.
+    if misplaced(__file__, PLACE):
+        print("The guard could not be proved: prove-guard is not where it says it is (its real path from the "
+              "repository's top is not {}), so it and the check would not read the same repository.".format(PLACE))
+        return 2
+    if misplaced(CHECK, "Scripts/check-watch-only"):
+        print("The guard could not be proved: Scripts/check-watch-only is not where it says it is (its real path "
+              "from the repository's top is not its plain path).")
         return 2
     for number in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(number, stop)
