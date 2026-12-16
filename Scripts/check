@@ -18,18 +18,26 @@
 #                       proof: the reviewed code, the guard and a review of every change stand behind it), the proof
 #                       that its guard stops a build made without the watch-only condition
 #                       (Scripts/spikes/s1-filter/prove-guard, which only type-checks Shared/), and the tests of its
-#                       build script (Scripts/spikes/s1-filter/test-build). The tests of its shared code run in step 14.
-#   9. data file digests swift Scripts/check-digests.swift
-#  10. design tokens    Scripts/gen-tokens --check
-#  11. generate         xcodegen generate
-#  12. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
-#  13. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
+#                       build script (Scripts/spikes/s1-filter/test-build). The tests of its shared code run in step 15.
+#   9. notify-only      Scripts/check-notify-only (spike S6's Endpoint Security client: every file it compiles pinned
+#                       whole by its SHA-256, which only a reviewed change updates, and the set of files fixed;
+#                       tripwires for the names of anything but listening in every file and the tests; not a proof;
+#                       run, like the proof, in Python's isolated mode), the proof that its guard stops a build made
+#                       without the notify-only condition and that each of a set of forbidden edits compiles and is
+#                       refused (Scripts/spikes/s6-es/prove-guard, which only type-checks), and the spike's tests
+#                       (swift test in Scripts/spikes/s6-es; no Endpoint Security client is made, built, signed or
+#                       loaded)
+#  10. data file digests swift Scripts/check-digests.swift
+#  11. design tokens    Scripts/gen-tokens --check
+#  12. generate         xcodegen generate
+#  13. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
+#  14. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
 #                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
 #                       of Scripts/build-app
-#  14. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
+#  15. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S1's shared code (Scripts/spikes/s1-filter; no
 #                       extension is built or loaded), a few packages side by side (Scripts/check-packages, and its own
-#                       tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to 13;
+#                       tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to 14;
 #                       what they print waits for this step, each package's lines whole and in this order. A package
 #                       that fails has its log's lines with errors and its last lines printed, marked with its name.
 #                       SIGHT_CHECK_JOBS sets how many run at once.
