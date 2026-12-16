@@ -107,7 +107,9 @@ public enum FilterKeyword: String, Sendable, Hashable, CaseIterable {
 
     /// The keyword a bare word is, in any ASCII case, or `nil`.
     init?(word scalars: [Unicode.Scalar]) {
-        guard scalars.count <= 3 else { return nil }
-        self.init(rawValue: FilterScalars.asciiLowercased(scalars))
+        guard scalars.count <= 3, let keyword = FilterScalars.named(scalars, in: Self.allCases, name: \.rawValue) else {
+            return nil
+        }
+        self = keyword
     }
 }
