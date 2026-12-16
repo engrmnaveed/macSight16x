@@ -49,7 +49,7 @@ struct DemoActivityTests {
     /// OpenClaw's 03:10 check, its connections to Gmail and Telegram, reads as the sampling provider sees it, with no
     /// counts (the lead's ruling D4 on M2-11), and no other connection does. Their records carry no bytes, so nothing
     /// is lost from the day's totals by reading them so (`DemoTrafficTotalsTests`).
-    @Test func `OpenClaw's 03:10 connections, and no others, read as the sampling provider sees them`() throws {
+    @Test func `only OpenClaw's 03:10 connections read as the sampling provider sees them`() throws {
         let pairs = try Activity.pairs(Activity.make())
         let sampled = pairs.filter { $0.record.coverage == ProviderCapabilities.sampling.coverage }
         #expect(Set(sampled.map(\.record.id)).count == 3)
