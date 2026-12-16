@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
 import NetworkExtension
 
 /// The one place the filter builds a verdict about a flow's data (ruling K3; Scripts/check-watch-only pins this file,
@@ -12,9 +11,10 @@ import NetworkExtension
 ///   (`PeekSize`, at most 1 MiB) is asked for (`chunk`, with `ChunkAnswer`);
 /// - the complete callbacks, and a chunk the mode no longer watches, allow the rest of the flow (`allowRest`).
 ///
-/// Nothing here reads a byte of the data: a chunk is measured by its length. **Verify** on the test Mac: that the
-/// number of bytes passed counts from the start of the chunk shown, not of the flow, and whether the system waits for
-/// a whole peek before it shows a chunk (Dt1). Either could hold up a flow; hence the lab port first, and ten minutes.
+/// It is never given a byte of the data: a chunk comes to it as its length, an `Int`. **Verify** on the test Mac: that
+/// the number of bytes passed counts from the start of the chunk shown, not of the flow, and whether the system waits
+/// for a whole peek before it shows a chunk (Dt1). Either could hold up a flow; hence the lab port first, and ten
+/// minutes.
 enum DataVerdicts {
     /// A new flow's verdict in a data mode: the flow goes on, and the system shows the filter, in each direction the
     /// plan watches, the first bytes of the plan's size.
@@ -29,12 +29,13 @@ enum DataVerdicts {
         )
     }
 
-    /// A chunk's verdict: with `passAll`, every byte shown passes and the next bytes of the step's fixed size are asked
-    /// for; with `allowRest`, the rest of the flow is allowed.
-    static func chunk(_ readBytes: Data, _ step: DataStep) -> NEFilterDataVerdict {
+    /// A chunk's verdict, from the number of bytes the system showed (`shown`): with `passAll`, every one of them
+    /// passes and the next bytes of the step's fixed size are asked for; with `allowRest`, the rest of the flow is
+    /// allowed.
+    static func chunk(_ shown: Int, _ step: DataStep) -> NEFilterDataVerdict {
         switch step {
         case let .passAll(peek):
-            let answer = ChunkAnswer(shown: readBytes.count, peek: peek)
+            let answer = ChunkAnswer(shown: shown, peek: peek)
             return NEFilterDataVerdict(passBytes: answer.passing, peekBytes: answer.seeing)
         case .allowRest:
             return allowRest()

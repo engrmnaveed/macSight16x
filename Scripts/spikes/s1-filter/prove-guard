@@ -119,7 +119,7 @@ DATA_VERDICTS = "Filter/DataVerdicts.swift"
 MODE_STATE = "Shared/ModeState.swift"
 PASS_ALL = "            return NEFilterDataVerdict(passBytes: answer.passing, peekBytes: answer.seeing)\n"
 # The outbound data callback's answer: the text before the complete callbacks makes it stand once.
-OUTBOUND_ANSWER = ("        return DataVerdicts.chunk(readBytes, step)\n    }\n\n"
+OUTBOUND_ANSWER = ("        return DataVerdicts.chunk(shown, step)\n    }\n\n"
                    "    override func handleInboundDataComplete")
 IN_FORCE = "        startNs <= now && now < endNs ? requested : .off\n"
 # DV3: a second helper in Filter/, which passes every byte and asks for 1 MiB at a time, as the real one may.
@@ -155,7 +155,7 @@ EDITS = [
      ("audited", "verdict", "dynamic"), "filter"),
     ("DV4: a data verdict built in the provider, outside the helper",
      [(PROVIDER, OUTBOUND_ANSWER, OUTBOUND_ANSWER.replace(
-         "DataVerdicts.chunk(readBytes, step)", "NEFilterDataVerdict(passBytes: readBytes.count, peekBytes: 0)"))],
+         "DataVerdicts.chunk(shown, step)", "NEFilterDataVerdict(passBytes: readBytes.count, peekBytes: 0)"))],
      {}, [], ("audited", "verdict", "dynamic"), "filter"),
     ("DV5: a data mode that never expires",
      [(MODE_STATE, IN_FORCE, IN_FORCE.replace(" && now < endNs", ""))], {}, [], ("audited",), "filter"),

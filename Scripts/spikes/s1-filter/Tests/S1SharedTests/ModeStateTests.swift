@@ -66,6 +66,25 @@ struct ModeStateTests {
         #expect(state.accepted == 3)
     }
 
+    @Test func `a stop ends the mode, so that a start of the same provider keeps none of its time`() {
+        var state = ModeState()
+        let set = state.set(.both256KiB, scope: .allFlows, now: Self.start)
+        #expect(set)
+        state.end()
+        for now in [Self.start, Self.start + 1, Self.start + Self.lifetime - 1, Self.start + Self.lifetime] {
+            #expect(state.current(now: now) == .off, "at \(now)")
+            #expect(state.remaining(now: now) == 0, "at \(now)")
+        }
+        // A stop is not a mode the host set.
+        #expect(state.accepted == 1)
+        // A mode set after the start lasts its own ten minutes.
+        let again = state.set(.outbound16KiB, scope: .labPort, now: Self.start + 5)
+        #expect(again)
+        let later = ModeInForce(mode: .outbound16KiB, scope: .labPort)
+        #expect(state.current(now: Self.start + 5 + Self.lifetime - 1) == later)
+        #expect(state.current(now: Self.start + 5 + Self.lifetime) == .off)
+    }
+
     @Test func `a mode whose ten minutes would pass the clock's end is refused, and changes nothing`() {
         var state = ModeState()
         let first = state.set(.outbound16KiB, scope: .labPort, now: Self.start)

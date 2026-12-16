@@ -83,6 +83,8 @@ final class FilterDataProvider: NEFilterDataProvider {
     }
 
     override func stopFilter(with _: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        // A stop ends any data mode, so that a start of this same provider keeps none of its time.
+        core.endDataMode()
         stopWorkOffTheHotPath()
         core.logSummary()
         completionHandler()
@@ -139,15 +141,17 @@ final class FilterDataProvider: NEFilterDataProvider {
     // The data callbacks, called only for the flows a data mode watched. Each takes the flow's identifier and the
     // chunk's length, never a byte of it: under the `state` lock, one lookup in the flow table and counts, with the
     // answer of the mode in force (`FilterState.recordData`). Every verdict comes from the one helper,
-    // `DataVerdicts`: every byte shown passed with the next asked for, or the rest of the flow allowed.
+    // `DataVerdicts`, which is given the chunk's length and never the chunk: every byte shown passed with the next
+    // asked for, or the rest of the flow allowed.
 
     override func handleInboundData(
         from flow: NEFilterFlow, readBytesStartOffset _: Int, readBytes: Data
     ) -> NEFilterDataVerdict {
         let began = uptimeNanoseconds()
         let key = FlowKey(uuid: flow.identifier.uuid)
-        let step = core.recordData(.inbound, key: key, shown: readBytes.count, began: began)
-        return DataVerdicts.chunk(readBytes, step)
+        let shown = readBytes.count
+        let step = core.recordData(.inbound, key: key, shown: shown, began: began)
+        return DataVerdicts.chunk(shown, step)
     }
 
     override func handleOutboundData(
@@ -155,8 +159,9 @@ final class FilterDataProvider: NEFilterDataProvider {
     ) -> NEFilterDataVerdict {
         let began = uptimeNanoseconds()
         let key = FlowKey(uuid: flow.identifier.uuid)
-        let step = core.recordData(.outbound, key: key, shown: readBytes.count, began: began)
-        return DataVerdicts.chunk(readBytes, step)
+        let shown = readBytes.count
+        let step = core.recordData(.outbound, key: key, shown: shown, began: began)
+        return DataVerdicts.chunk(shown, step)
     }
 
     override func handleInboundDataComplete(for flow: NEFilterFlow) -> NEFilterDataVerdict {

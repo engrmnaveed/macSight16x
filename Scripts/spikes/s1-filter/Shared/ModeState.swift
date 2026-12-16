@@ -5,7 +5,8 @@ import Darwin
 // The data modes of part 2 (rulings Dt3, D4 and L-4): which new flows the filter asks to see the data of, how much of
 // it at a time, and for how long. The host sets a mode over XPC, by fixed names only. A mode lasts ten minutes on the
 // continuous clock, which counts time asleep, and is never in force outside them; then the filter asks for no data
-// again. It is held in memory only, so a filter that starts again starts with no mode.
+// again. It is held in memory only, so a filter that starts again starts with no mode, and the filter's stop ends it,
+// so that a stop and a start of the same provider keep none of its time either.
 //
 // Whatever the mode, a verdict that answers a chunk of data passes every byte the filter was shown (`ChunkAnswer`), or
 // allows the rest of the flow. Whether the system waits for a whole peek before it shows the filter a chunk, and so
@@ -166,6 +167,14 @@ struct ModeState: Sendable {
         endNs = mode == .off ? now : end
         accepted &+= 1
         return true
+    }
+
+    /// Ends any mode now, without counting it as a mode set: the filter's stop (`stopFilter`) calls it, so that a stop
+    /// and a start of the same provider keep none of a mode's time.
+    mutating func end() {
+        requested = .off
+        startNs = 0
+        endNs = 0
     }
 
     /// The mode in force at `now`: the one set, from when it was set until ten minutes later, and `off` at any other
