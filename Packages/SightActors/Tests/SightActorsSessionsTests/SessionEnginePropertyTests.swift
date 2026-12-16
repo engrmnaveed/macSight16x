@@ -140,8 +140,11 @@ private struct Run {
     var dropped: Set<SessionRoot> = []
     /// Every session known to have ended, kept or not.
     var endedSeen: Set<SessionRoot> = []
-    /// The ended sessions whose chain the memory let go of at some point, and with it their mark.
+    /// The ended sessions whose chain the memory dropped at some point, and with it their mark.
     var markLost: Set<SessionRoot> = []
+    /// For each ended session, the memory's count of dropped processes when the session was first known to have ended.
+    var knownEndedAt: [SessionRoot: Int] = [:]
+    var evictionsAtLastLook = 0
     /// Whether the registry file has changed: from then on no chain reads complete.
     var fileChanged = false
     /// What a gap changed that it must not.
@@ -283,7 +286,7 @@ private struct Run {
         guard let named = answer.session, named.agent.rawValue.utf8.elementsEqual(match.agent.rawValue.utf8) else {
             return "a running agent process is not in a session of its agent"
         }
-        let markMayBeLost = engine.memory.evictions > 0 || markLost.contains(named)
+        let markMayBeLost = markLost.contains(named)
         guard let session = engine.sessions[named] else {
             return markMayBeLost ? nil : "a running agent process is in a session the engine does not keep"
         }
@@ -297,7 +300,11 @@ private struct Run {
         return session.life.isEnded ? "a running root's session ended" : nil
     }
 
-    /// Notes every session known to have ended, and those whose chain, and so whose mark, the memory let go of.
+    /// Notes every session known to have ended, and those whose chain, and so whose mark, the memory may have dropped:
+    /// it lacked the chain when the session was known to have ended (a session past the one limit, or one whose
+    /// processes were dropped before), or it has dropped a process since, which may have let the chain go and a later
+    /// walk hold it again without the mark. A chain let go only because the table let go of every process in the session
+    /// exempts nothing: no walk can reach that session then.
     mutating func noteEndedSessions() {
         for (root, session) in engine.sessions where session.life.isEnded {
             endedSeen.insert(root)
@@ -309,9 +316,16 @@ private struct Run {
                 endedSeen.insert(named)
             }
         }
-        for root in endedSeen where engine.memory.chain(of: root) == nil {
-            markLost.insert(root)
+        // A session first seen ended now may have ended at any time since the last look: count from then.
+        let evictions = engine.memory.evictions
+        for root in endedSeen where !markLost.contains(root) {
+            let known = knownEndedAt[root] ?? evictionsAtLastLook
+            knownEndedAt[root] = known
+            if engine.memory.chain(of: root) == nil || evictions > known {
+                markLost.insert(root)
+            }
         }
+        evictionsAtLastLook = evictions
     }
 
     /// What a session's history must keep to: one start, at most one end, and, once ended, no new agent process.
@@ -325,11 +339,9 @@ private struct Run {
             return "a session ended twice"
         }
         ends[root] = session.end
-        // An ended session takes no new agent process, unless the memory let go of what it knew of the session, or
+        // An ended session takes no new agent process, unless the memory dropped what it knew of the session, or
         // never held it (a session past the one limit of 32 links, which no walk remembers).
-        if session.life.isEnded, session.counts.agentMembersRunning > 0, engine.memory.evictions == 0,
-           !markLost.contains(root)
-        {
+        if session.life.isEnded, session.counts.agentMembersRunning > 0, !markLost.contains(root) {
             return "an ended session has a running process of its agent"
         }
         return nil

@@ -179,8 +179,13 @@ struct SessionStreamHistory {
             cases.insert("a resync voided by falling behind again")
         }
         var touched: Set<ProcessKey> = []
+        let lostFrom = world.events.count
         for _ in 0 ..< 1 + random.below(6) {
             lostStep(held: held, touched: &touched)
+        }
+        // At least one event, so that the clock of the same world without falling behind reaches the lost moment too.
+        if world.events.count == lostFrom {
+            start()
         }
         guard let gap = ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind) else { return }
         // A final record left out, as over the resync's limit: unless a process running now holds its pid, or it
