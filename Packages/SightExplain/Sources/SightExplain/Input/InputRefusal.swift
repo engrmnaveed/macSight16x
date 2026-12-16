@@ -46,6 +46,8 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case negativeCount
     /// A length of time below zero.
     case negativeDuration
+    /// A permission given as unused for less than a day: the pattern counts days ("hasn't in 90 days").
+    case unusedForLessThanADay
     /// Held or stopped connections given as there, with none counted.
     case emptyCount
     /// A share that is not a number from 0 to 1.

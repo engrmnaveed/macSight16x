@@ -20,7 +20,8 @@ public struct StatusFacts: Sendable, Equatable {
         case notTurnedOn
         /// The person turned protection off (A6b).
         case off
-        /// Network protection stopped when no one asked it to, at this time (C6).
+        /// Network protection stopped when no one asked it to, at this time (C6). A time ahead of now, from a clock
+        /// that differs, reads as now.
         case failed(since: Date)
         /// Network protection is running.
         case running

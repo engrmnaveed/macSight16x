@@ -173,4 +173,44 @@ struct StatusSentenceTests {
         let justNow = try Status.facts(protection: .failed(since: SampleTime.at(10, 1, 50)))
         #expect(Status.lines(justNow, .window).1 == "It stopped at 10:01, 10 seconds ago. Vitals are still live.")
     }
+
+    /// §7: "just now" inside a sentence, never "Just now"; and a failure time ahead of now, from a clock that differs,
+    /// reads as now, never as a time past.
+    @Test func `a failure now or ahead of now reads "just now", inside the sentence`() throws {
+        for ahead in [0.0, 0.5, 30, 300, 86400] {
+            let failed = try Status.facts(protection: .failed(since: Status.now.addingTimeInterval(ahead)))
+            #expect(
+                Status.lines(failed, .window).1 == "It stopped at 10:02, just now. Vitals are still live.",
+                "\(ahead)"
+            )
+            #expect(Status.lines(failed, .glance) == (
+                "Network protection stopped unexpectedly.",
+                "Vitals are still live."
+            ))
+        }
+    }
+
+    /// Ruling L3: the day a time falls on is the formatter's, in the person's time zone, never the Mac's. The two
+    /// times straddle midnight in the Mac's own time zone and fall on one day in the formatter's, six hours behind it.
+    @Test func `the day is read in the formatter's time zone, not the Mac's`() throws {
+        let mac = Calendar.current
+        let midnight = mac.startOfDay(for: Status.now)
+        let since = midnight.addingTimeInterval(-3600)
+        let now = midnight.addingTimeInterval(3600)
+        let zone = try #require(TimeZone(secondsFromGMT: mac.timeZone.secondsFromGMT(for: midnight) - 6 * 3600))
+        let formatter = SightFormatter(
+            locale: Locale(identifier: "en_GB"),
+            calendar: Calendar(identifier: .gregorian),
+            timeZone: zone
+        )
+        #expect(!mac.isDate(since, inSameDayAs: now))
+        #expect(formatter.calendar.isDate(since, inSameDayAs: now))
+        let facts = try Status.facts(
+            newestNotable: since,
+            watermark: Watermark(connections: .known(now), processes: .known(now), now: now)
+        )
+        let context = SentenceContext(reserved: Registry.reserved, suffixes: Suffixes.bundled, formatter: formatter)
+        #expect(StatusSentence.lines(facts, in: .window, context: context).detail?.text
+            == "Nothing new since \(formatter.clockTime(since)).")
+    }
 }
