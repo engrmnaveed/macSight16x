@@ -127,6 +127,45 @@ extension LookSchedulerTests {
         }
     }
 
+    @Test func `a look under way keeps its own begin and overdue time when the provider is turned off and on`() {
+        var scheduler = LookScheduler()
+        _ = scheduler.beginLook(at: .zero)
+        scheduler.endLook(at: .milliseconds(10))
+        _ = scheduler.beginLook(at: .seconds(5))
+        scheduler.switchOff()
+        scheduler.switchOn(at: .seconds(7))
+        // The look's events will carry 5 s: so does its begin, and it is overdue from its own time, not the switch-on.
+        #expect(scheduler.lookBegan == .seconds(5))
+        #expect(scheduler.overdueAfter() == .milliseconds(11250))
+        // Off and on again past the look's own next slot: still the look's own time.
+        scheduler.switchOff()
+        scheduler.switchOn(at: .seconds(12))
+        #expect(scheduler.lookBegan == .seconds(5))
+        #expect(scheduler.overdueAfter() == .milliseconds(11250))
+        // Once it ends, the next look is measured from the switch-on, as the lateness rule measures it.
+        scheduler.endLook(at: .seconds(13))
+        #expect(scheduler.lookBegan == nil)
+        #expect(scheduler.overdueAfter() == .milliseconds(18250))
+    }
+
+    @Test func `turned on, a first look that has not begun is overdue an interval and tolerance after`() {
+        var scheduler = LookScheduler()
+        #expect(scheduler.overdueAfter() == nil)
+        scheduler.noteTurnedOn(at: .seconds(3))
+        // The first look is still due at once; the bound counts from the time it was turned on.
+        #expect(scheduler.nextDue() == .zero)
+        #expect(scheduler.overdueAfter() == .milliseconds(9250))
+        _ = scheduler.beginLook(at: .seconds(3))
+        #expect(scheduler.overdueAfter() == .milliseconds(9250))
+        // Turned off before any look began, then on: the first look is measured from the switch-on.
+        var again = LookScheduler()
+        again.noteTurnedOn(at: .seconds(1))
+        again.switchOff()
+        #expect(again.overdueAfter() == nil)
+        again.switchOn(at: .seconds(3))
+        #expect(again.overdueAfter() == .milliseconds(9250))
+    }
+
     @Test func `before its first look, and while turned off, the provider is never overdue`() {
         var scheduler = LookScheduler()
         #expect(scheduler.overdueAfter() == nil)

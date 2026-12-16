@@ -56,6 +56,13 @@ public struct LookScheduler: Sendable, Equatable {
     /// When the last look ended.
     private var lastEnded: Duration?
     private var isLooking = false
+    /// When the look under way began, kept apart from `lastBegan`, which turning the provider on again moves.
+    private var lookStarted: Duration?
+    /// The time the look under way is overdue from, fixed when the provider is turned on again during it: a switch-on
+    /// moves the next look's slot and lateness, never the look under way's.
+    private var lookOverdueFixed: Duration?
+    /// When the provider was last turned on, its first time included; `nil` before.
+    public private(set) var turnedOnAt: Duration?
     /// The time of a change the next look must not come before: a change of attention, or turning on again.
     private var notBefore: Duration?
     /// The slot that stays due because attention changed at or after it.
@@ -70,26 +77,38 @@ public struct LookScheduler: Sendable, Equatable {
         isLooking
     }
 
-    /// When the look under way began, from the start, or `nil` when none is under way.
+    /// When the look under way began, from the start, or `nil` when none is under way: turning the provider off and on
+    /// during it does not move it, as it does not move the moment that stamps the look's events.
     public var lookBegan: Duration? {
-        isLooking ? lastBegan : nil
+        isLooking ? lookStarted : nil
     }
 
     /// From when the provider is overdue, from the start: past this time, the look under way has not ended, or the
-    /// next look has not begun, within what the schedule allows. A look that begins after it is late by
-    /// `GapRules.lateness`, so the look after the delay sends a gap over the span. `nil` while the provider is turned
-    /// off, and before its first look has begun.
+    /// next look has not begun, within what the schedule allows. `nil` while the provider is turned off, and before it
+    /// has been turned on (`noteTurnedOn(at:)`, `switchOn(at:)`).
     ///
     /// It is the later of the next look's slot and its tolerance, and the slot's interval and its tolerance after the
-    /// look before it began (or the provider was turned on again): the two times the lateness rule needs a look's
-    /// begin to pass. A look under way past it has run longer than its interval allows, as one whose reads are stuck
-    /// in a system call does; with none under way, the next has not begun in time, as when the provider's timer did not
-    /// fire or a look waits for something else to end.
+    /// look before it began, or the provider was turned on (again): the two times the lateness rule (`GapRules`) needs
+    /// a look's begin to pass, so a look that begins after it is late and the look after the delay sends a gap. A look
+    /// under way past it has run longer than its schedule allows, as one whose reads are stuck in a system call does;
+    /// its time is its own, from its own begin, and fixed if the provider is turned on again during it. With none under
+    /// way, the next has not begun in time: the look before overran and the next waits for its slot, or the provider
+    /// was not woken in time, or the look that came due waits behind something else. Before the first look the bound
+    /// counts from the time the provider was turned on, though no gap follows: nothing came before.
     public func overdueAfter() -> Duration? {
-        guard !isSwitchedOff, lastSlot != nil, let lastBegan else { return nil }
+        guard !isSwitchedOff else { return nil }
+        if isLooking, let lookStarted {
+            return lookOverdueFixed ?? overdue(since: lookStarted)
+        }
+        guard let since = lastBegan ?? turnedOnAt else { return nil }
+        return overdue(since: since)
+    }
+
+    /// The later of the next look's slot and its tolerance, and its interval and tolerance after `since`.
+    private func overdue(since: Duration) -> Duration {
         let slot = dueSlot
         let tolerance = GapRules.wakeTolerance(for: slot.interval)
-        return max(slot.time + tolerance, lastBegan + slot.interval + tolerance)
+        return max(slot.time + tolerance, since + slot.interval + tolerance)
     }
 
     /// The two seams' attention combined: watched when either is, with the focus of both.
@@ -168,6 +187,8 @@ public struct LookScheduler: Sendable, Equatable {
         let ownSlot = max(slot.time, Self.slot(of: interval, atOrBefore: now))
         lastSlot = ownSlot
         lastBegan = now
+        lookStarted = now
+        lookOverdueFixed = nil
         isLooking = true
         isSwitchedOff = false
         wasSwitchedOff = false
@@ -179,6 +200,8 @@ public struct LookScheduler: Sendable, Equatable {
         guard isLooking else { return }
         lastEnded = now
         isLooking = false
+        lookStarted = nil
+        lookOverdueFixed = nil
     }
 
     /// Notes that the person turned the provider off. The look after it is turned on again says so.
@@ -187,9 +210,19 @@ public struct LookScheduler: Sendable, Equatable {
         wasSwitchedOff = true
     }
 
+    /// Notes that the provider was turned on for the first time at `now`. Its first look stays due at once; this only
+    /// bounds how long that look may take to begin (`overdueAfter()`).
+    public mutating func noteTurnedOn(at now: Duration) {
+        turnedOnAt = now
+    }
+
     /// Notes that the person turned the provider on again at `now`: the next look is the first slot from then, and
-    /// is late or not as measured from then.
+    /// is late or not as measured from then. A look under way keeps the time it is overdue from.
     public mutating func switchOn(at now: Duration) {
+        if isLooking, lookOverdueFixed == nil, let lookStarted {
+            lookOverdueFixed = overdue(since: lookStarted)
+        }
+        turnedOnAt = now
         isSwitchedOff = false
         notBefore = now
         keptSlot = nil
