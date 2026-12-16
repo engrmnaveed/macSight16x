@@ -132,6 +132,57 @@ struct BatteryDropdownFillTests {
         expectFill(pixels, at: CGPoint(x: block.midX, y: block.midY), over(.surface3, .surface1, scheme), "the block")
     }
 
+    // MARK: The top users' heading
+
+    /// How many pixels of a section differ, past the reference tolerance, from the same rows of a whole drawing that
+    /// starts `top` pixels down.
+    private func differing(_ section: Pixels, from top: Int, in whole: Pixels) -> Int {
+        var count = 0
+        for row in 0 ..< section.height {
+            for column in 0 ..< section.width {
+                let (here, there) = ((row * section.width + column) * 4, ((top + row) * whole.width + column) * 4)
+                guard there + 3 < whole.bytes.count else {
+                    count += 1
+                    continue
+                }
+                if (0 ..< 4).contains(where: {
+                    abs(Int(section.bytes[here + $0]) - Int(whole.bytes[there + $0])) > ReferenceImages.channelTolerance
+                }) {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
+    /// The top users are headed "by app · power", and nothing else: the dropdown's list, as drawn, is the shared
+    /// section handed the power words. Both are drawn here in the same run, so this holds on every macOS release,
+    /// where the reference images are skipped on another one. Swapping memory's words in makes the headings differ.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `the top users' detail says power`(scheme: ColorScheme) throws {
+        let (rects, whole) = try drawn(BatteryPreviewContent.battery(), scheme)
+        let users = try #require(rects["topUsers"])
+        let section = { (detail: String) throws -> Pixels in
+            let view = TopUsersSection(
+                list: BatteryDropdownSamples.battery.topUsers,
+                detail: detail,
+                whole: nil,
+                open: .constant(BatteryDropdownSamples.open)
+            )
+            return try #require(Pixels(ReferenceImages.render(view, scheme: scheme)))
+        }
+        let top = Int(users.minY * 2)
+        let power = try section(DropdownText.detail(of: .power))
+        #expect(power.width == Int(users.width * 2) && power.height == Int(users.height * 2))
+        #expect(differing(power, from: top, in: whole) == 0, "the list is the shared section with the power words")
+        // The check can fail: the same section with another measure's words differs, in the heading only.
+        for words in [DropdownText.detail(of: .memory), DropdownText.detail(of: .cpu), DropdownText.detail(of: .disk)] {
+            let other = try section(words)
+            #expect(differing(other, from: top, in: whole) > 0, "\"\(words)\" would not be told apart")
+        }
+        #expect(DropdownText.detail(of: .power) == "by app · power")
+    }
+
     // MARK: Time
 
     /// Nothing in the view depends on the time, an animation, the pointer or a load that ends later. Drawn by Core
