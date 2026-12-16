@@ -180,7 +180,8 @@ extension SessionSeam {
         if let first = gaps.first, let last = gaps.last {
             let from = min(publisher.latest ?? first.from, first.from)
             if !gaps.allSatisfy(\.reason.startsResync) {
-                gaps = ObservationGap(from: from, to: max(from, last.to), reason: .subscriberFellBehind).map { [$0] } ?? []
+                gaps = ObservationGap(from: from, to: max(from, last.to), reason: .subscriberFellBehind)
+                    .map { [$0] } ?? []
             } else if let widened = ObservationGap(from: from, to: first.to, reason: first.reason) {
                 gaps[0] = widened
             }

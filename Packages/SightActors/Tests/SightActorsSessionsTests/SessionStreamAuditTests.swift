@@ -103,7 +103,10 @@ struct SessionStreamAuditTests {
         ]
         #expect(SessionStreamAudit.rules(in: change) == [.lifeMismatch])
         let end: [SessionEvent] = [
-            .resynchronized, .opened(Self.outer, at: Fixture.at(0)), .ended(Fixture.joined(Self.outer), at: Fixture.at(1)),
+            .resynchronized, .opened(Self.outer, at: Fixture.at(0)), .ended(
+                Fixture.joined(Self.outer),
+                at: Fixture.at(1)
+            ),
         ]
         #expect(SessionStreamAudit.rules(in: end) == [.lifeMismatch])
         let restated: [SessionEvent] = [
@@ -154,7 +157,10 @@ struct SessionStreamAuditTests {
 
     @Test func `time that goes back, after an event, after a gap's end, and a gap before an earlier moment`() {
         let event: [SessionEvent] = [
-            .resynchronized, .opened(Self.outer, at: Fixture.at(5)), .changed(Fixture.joined(Self.outer), at: Fixture.at(4)),
+            .resynchronized, .opened(Self.outer, at: Fixture.at(5)), .changed(
+                Fixture.joined(Self.outer),
+                at: Fixture.at(4)
+            ),
         ]
         #expect(SessionStreamAudit.rules(in: event) == [.timeWentBack(.eventBeforeEarlierEvent)])
         let gapEnd: [SessionEvent] = [

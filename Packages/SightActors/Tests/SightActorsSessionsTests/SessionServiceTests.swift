@@ -27,11 +27,11 @@ struct SessionServiceTests {
                 recognizer: recognizer,
                 began: EngineWorld.began,
                 home: ProjectFixture.rule,
+                bufferLimit: bufferLimit,
                 projectIDs: CountingProjectIDs(),
                 limits: SessionEngineLimits(),
                 clock: clock,
-                timing: SessionServiceTests.timing,
-                bufferLimit: bufferLimit
+                timing: SessionServiceTests.timing
             )
             await provider.waitForSubscriptions(1)
         }
@@ -54,7 +54,8 @@ struct SessionServiceTests {
         }
     }
 
-    /// A reader of the service: its stream, its number (readers are numbered in the order they first ask), and the audit
+    /// A reader of the service: its stream, its number (readers are numbered in the order they first ask), and the
+    /// audit
     /// of what it was given.
     struct Reader {
         var iterator: AsyncStream<SessionEvent>.Iterator
@@ -94,7 +95,7 @@ struct SessionServiceTests {
         let root = harness.world.start(700, .agent)
         await harness.send([.resynchronized])
         // The opening's marker resolves it whole.
-        #expect(SeamDriver.shape(await reader.take(1)) == ["opened 700"])
+        #expect(await SeamDriver.shape(reader.take(1)) == ["opened 700"])
 
         harness.world.tick()
         harness.world.start(701, .curl, parent: root)
@@ -102,7 +103,7 @@ struct SessionServiceTests {
         // The moment is not over until the next one, or until the stream goes quiet.
         #expect(await harness.service.snapshot().sessions.first?.counts.membersRunning == 0)
         await harness.goQuiet()
-        #expect(SeamDriver.shape(await reader.take(1)) == ["changed 700"])
+        #expect(await SeamDriver.shape(reader.take(1)) == ["changed 700"])
         #expect(await harness.service.snapshot().sessions.first?.counts.membersRunning == 1)
         #expect(await harness.service.snapshot().counts.eventsAfterSettle == 0)
         #expect(reader.audit.violations.isEmpty)
