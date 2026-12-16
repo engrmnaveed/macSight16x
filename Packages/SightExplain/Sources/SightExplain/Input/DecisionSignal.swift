@@ -63,8 +63,11 @@ public struct DecisionSignal: Sendable, Equatable {
 
     /// How strong a signal that adds is, as a word: Strong is 4 points or more, Medium 2 or 3, Light 1 (decision #50).
     public enum Strength: Sendable, Hashable, CaseIterable, Comparable {
+        /// A signal of 1 point.
         case light
+        /// A signal of 2 or 3 points.
         case medium
+        /// A signal of 4 points or more.
         case strong
 
         /// The strength of a signal of this many points, or `nil` for one that adds nothing.
@@ -85,14 +88,19 @@ public struct DecisionSignal: Sendable, Equatable {
 
     /// What kind of actor made the connection, where the table says "agent or bot".
     public enum Autonomy: Sendable, Hashable, CaseIterable {
+        /// An agent made it.
         case agent
+        /// A bot made it.
         case bot
     }
 
     /// The categories that lower the score (policy-engine §4).
     public enum Lowering: Sendable, Hashable, CaseIterable {
+        /// A model provider.
         case modelProvider
+        /// Code hosting.
         case codeHosting
+        /// A package registry.
         case packageRegistry
     }
 

@@ -11,7 +11,8 @@ import SightPolicy
 /// connections (`canEnforce`) is, for a record made where it was not kept.
 ///
 /// The parts must agree with each other, and `init` refuses any that do not (`DecisionRefusal`): the answer to a hold
-/// goes with a hold, and with a provider that can hold; the enclosing agent goes with the reason that names it.
+/// goes with a hold, and with a provider that can hold; the enclosing agent goes with the reason that names it, and is
+/// an agent or a bot, the only actors with sessions.
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent. Printing it
 /// gives a placeholder, since it holds an actor's name.
@@ -51,7 +52,10 @@ public struct DecisionFacts: Sendable, Equatable {
             guard verdict == .hold else { throw .holdForAnotherVerdict }
             guard canEnforce != .known(false) else { throw .holdWithoutEnforcement }
         }
-        guard outer == nil || reason == .outerSession else { throw .outerWithoutOuterSessionReason }
+        if let outer {
+            guard reason == .outerSession else { throw .outerWithoutOuterSessionReason }
+            guard outer.kind == .agent || outer.kind == .bot else { throw .outerNotAnAgentOrBot }
+        }
         self.verdict = verdict
         self.reason = reason
         self.outer = outer
