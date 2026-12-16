@@ -9,7 +9,7 @@ import SwiftUI
 /// The header's second line reads "Offline" while the Mac is not connected and is otherwise absent. The frame also
 /// draws today's totals, the network's name, how the Mac is connected, the public address and the top users by data;
 /// each needs a source no documented interface gives yet, so each is left out, with no placeholder and no empty row
-/// (`docs/engineering/views.md` §6.5).
+/// (`docs/engineering/views.md` §6.6).
 public struct NetworkDropdownView: View {
     private let model: NetworkDropdown
     private let onBack: (@MainActor () -> Void)?

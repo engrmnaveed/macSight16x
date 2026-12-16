@@ -255,6 +255,67 @@ For design to look at and object to:
 
 **Words proposed for the copy guide** (never edited by the builder): the detail beside "Top users" in the disk dropdown, "by app · reading and writing now", and in the battery dropdown, "by app · power" (decision #58); and watts for §7 ("14.2 W", "1.4 W", "<0.1 W", "0 W"; "—" from 999.95 W). Their spoken forms are the same words, with watts read "14.2 watts" and "less than 0.1 watts".
 
+### 6.6 The network dropdown (M1-12, second part: A7c)
+
+**As built.** `NetworkDropdown` (the model), `NetworkDropdownView`, `NetworkDropdownText`, `NetworkDropdownSpoken`, `NetworkDropdownSamples` and `NetworkDropdownPreviews`, in `SightUI/Dropdowns/`, on `DropdownScaffold` and `VitalChart` as A7a and A7b are. Nothing opens it yet: the feed and the tile that opens it are the next piece. It shows, top to bottom:
+
+- **The header.** "Network" with, at its right, ↓ received over ↑ sent, each in `body-strong` with its unit in `micro` (the frame's `.t-strong`), right-aligned, in two 18 pt lines. The scaffold's header takes either one value in `stat` (A7a, A7b: drawn as before, pixel for pixel) or this pair (`DropdownHeaderValue`, `DropdownRateLine`; the lines of the network tile, `VitalRateLine`, are 16 pt to fit the strip, and these are 18, as the frame's). A rate is written exactly, never in the tiles' compact form ("0 bytes/s", "512 bytes/s": copy guide §7). The second line reads "Offline" only while the Mac is not connected, and is otherwise absent: no network name, no "Connected through".
+- **A chart of the last hour**, received solid in `viz-1` and sent dashed in `viz-2`, on one scale, by `VitalChart` as A7a's. The title is "Last hour · MB/s" and the scale's top follows the rule for rates (§2): 8.0 for the sample's 7.0 MB/s peak, where the frame writes "8".
+- **The private address**, the Mac's own address on its network, in a 28 pt row: the label in `caption`, `ink-2`, the address in `data-small`, `ink`, right-aligned.
+- **One sentence**, "Sight can't see yet how much each app sends or receives.", in `caption`, `ink-2`, in a section of its own where the frame has its top users (the words are the accepted ones, said once: `NetworkDropdownText.noUsers` is `SystemText.networkNoUsers`). There is no "Top users" heading over it: a heading would promise a list.
+- **The footer**, "Open System", only when the view is given `onOpenSystem`, and the back button only when it is given `onBack`, as A7a and A7b.
+
+**What it leaves out, and why.** Each is drawn by the frame and needs a source no documented interface gives, so each is left out with no placeholder and no empty row (decisions of the lead on this part's plan, 16 December 2026, pending the records piece):
+
+- **"Today" totals** (the frame's "↓ 359 MB ↑ 11.9 MB"). No source counts from midnight: the counters run since an interface attached, and the store's rates have gaps. A ticket defines the figure (VIT-4's "session totals").
+- **"Connected through" and the network's name** ("Wi-Fi, Studio-5G", and the header's "Wi-Fi · Studio-5G"). The path monitor's interfaces are never read (`vitals/network.md` §2); a ticket reads the path's interface kind through `NWPath`. The network's name needs Location.
+- **The public address** and its "Show" button ("Hidden until you ask"). It needs a lookup service the owner has not chosen; a ticket, and a question for him.
+- **The top users by data**, which the sentence stands for. No per-process network source before M2-15.
+- **The range switch** (1 h, 24 h, 7 d): the chart shows the last hour and says so, as A7a and A7b do (§6.2). A ticket for a range switch in the dropdowns; `HistorySeries` exists.
+
+The number forms follow §7, not the frame: "12 MB" for the frame's "11.9 MB" would be today's total, which is left out, and the scale's top is "8.0", not "8".
+
+**The private address.** The model (`NetworkDropdown`) takes the Mac's interfaces as `Port`s (whether it is a Wi-Fi, wired or cellular port, whether it is up, its IPv4 and IPv6 addresses) and works the row out (`privateAddress`), so the rule is in `SightUI` and tested there. A feed hands it: `isCounted` is `NetworkInterfaceKind.countsTowardTotals` of each interface's kind, `isUp` is `isUp`, and the addresses are each `NetworkAddress.text` as an `ObservedString`; `ports` is unknown, not reported, until the sampler has read the facts, and `isOffline` is true only while `NetworkConnectivity` reads `notConnected`.
+
+- **For each port that is up and counts, one address: its first IPv4 address; where it has no IPv4 address, its first IPv6 address.** Loopback, tunnels, bridges and the system's other interfaces are not ports and are not shown, and neither is a port that is down. A port's addresses come in the order of their text, so "first" is the same every time. Two ports give two addresses in the order the ports are given (the sampler's facts keep the interfaces in the order of their names), one over the other under one label; the same address on two ports is shown once.
+- **"None" only when the facts were read and hold no such address.** Not read yet is the not-read-yet look of copy guide §5, a block in the address's place; facts the source cannot read here are "Unavailable". **Unknown is never "None":** a port whose kind is not known yet (System Configuration has not said what the interface is) with an address on it may be a port that counts, so if nothing else is shown the row has not read yet.
+- **An address with nothing readable in it is no address** (`ObservedString.displayText` is `nil`) and one that comes twice is one, in the initializer and in decoding alike. An address is observed text: it is shown only as plain text, never put into a format, never logged, and printing a port or the model gives a placeholder in its place.
+- **An address too long to sit beside its label goes under it**, with the row a line taller; the longest in the documentation range (38 characters) does. Only an absurd length is cut, from the middle.
+- **The sample addresses** are 192.168.1.24 and addresses under 2001:db8::/32; nothing is read from any Mac.
+
+**Where the build departs from the frame.** For design to look at and object to:
+
+- **No second line unless the Mac is offline.** The frame's "Wi-Fi · Studio-5G" needs a name and a kind of connection no source gives; while offline the line reads "Offline", in `caption`, `ink-2`.
+- **The private address is the first row of its section**, so it has no line of its own on top: the line between the chart and it is the section's. The frame's row follows two others.
+- **Gaps snapped to the scale, and the chart's strokes and dash**, as A7a's and for the same reasons (§6.2): 8 under the title, 4 beside the axis, the sparkline's width and the stroke tokens' dash.
+- **The chart's samples follow the frame's polylines**, with one change: the frame's sent line reaches 1.3 MB/s at its fifth point, where its own description says it "stayed under 1 MB per second", so the sample's stays under, and ends at 310 KB/s as the copy guide's sample has it.
+- **A rate that cannot be right is "—"** in `body-strong`, in `ink`, as the tile's; a rate with no reading is "No reading" in `micro`, `ink-3`, after its arrow; one not read yet is a block after it. The arrows are drawn and never read.
+- **The references are drawn with the back button and the footer**, as Glance will show the dropdown, 348 pt wide (Glance's 360 less its 6 pt rim) as A7a's and A7b's are, which have no footer until P2 draws them again with one.
+
+**Words proposed for the copy guide.** For the lead's records piece, never edited into the guide by this part:
+
+| Where | Words |
+|---|---|
+| Chart's keys, and the header's rates for VoiceOver | "Received", "Sent" (proposed already in §9.6) |
+| The label of the Mac's own address | "Private address" |
+| That address when the facts hold none | "None" |
+| The header's second line while the Mac is not connected | "Offline" (the guide's "This Mac is offline." is Glance's status second line, a sentence; this is a word beside a name) |
+| Where the top users would be | "Sight can't see yet how much each app sends or receives." (accepted, §9.6) |
+
+VoiceOver reads the header as one heading, "Network", then "Received, 4.2 megabytes per second. Sent, 310 kilobytes per second." and, while offline, "Offline." as a third sentence; both rates in the same state without a value say it once ("not read yet."). The chart is one element ("Network, last hour": each series' value and highest point). The private address is one element: "Private address", then "192.168.1.24", several joined by commas, "None", "not read yet" or "not available". The sentence is read as text. The arrows are never read. `NetworkDropdownSpokenTests` pins each word for word.
+
+**Checked.** `NetworkDropdownModelTests` (the initializer's rules, decoding, every state of the address and of a rate), `NetworkDropdownSpokenTests`, `NetworkDropdownGeometryTests` (A7c's numbers; the widest rate of every unit fits the header with and without a back button and a second line, and the name is never cut; nothing overlaps; the row grows by a line for a long address or a second port; 640 pt with 40 ports), `NetworkDropdownFillTests` (surfaces, lines, text colors, the received line solid and the sent line dashed, ten gaps in 50 pt, and that two drawings of the view by Core Graphics are the same) and `NetworkDropdownReferenceTests` (`dropdown-network` and `dropdown-network-states`, light and dark). The eight A7a and A7b references are unchanged: their tests pass, with no reference file of theirs touched, after the scaffold's change.
+
+**Verify** with a person at a Mac, live and with `--demo`, once Glance opens it:
+
+- The look of the whole dropdown against A7c in light and dark, the header's rates above all: their right edge 12 pt from the side, ↓ over ↑, the unit's weight against the number's, and that the widest rate ("999 bytes/s") is not cut with the back button and "Offline" both showing.
+- The chart: the sent line dashed and distinct from the received one in both themes and with Increase Contrast; the top of the scale changing as the traffic does.
+- **Offline:** turn Wi-Fi off and on. "Offline" appears under the name within about a second and goes when the Mac is connected again; the rates read zero bytes while connected and idle, and "No reading" never stands for zero.
+- **The private address:** on Wi-Fi; on Ethernet with Wi-Fi off; on both (two lines, in the order of the interfaces' names); on a network that gives only IPv6; with a port that is up and has no address (a cable plugged into nothing); with the Mac offline. Whether the row shows a link-local IPv6 address (fe80::…) alone for a port that has no other: the ruling says "that address", and a link-local one says little as a "private address", so design may want it left out.
+- That the first address of a port is the right one where a port has several of a family (an alias, a second IPv4 address), or whether all should show.
+- That a port whose kind System Configuration never answers keeps the row at "not read yet", not "None".
+- VoiceOver on the header, the chart, the row and the sentence; Command-[ and the back button; the footer.
+
 ## 7. The main window (M1-13, first part: the shell)
 
 The window every section lives in (screen-spec B; B16, B17, X2), built by the first of M1-13's pull requests. The System screens themselves (B16, B17) come after it; until then System's area is empty. Where a choice follows one of the lead's rulings on the ticket's plan, the text says so.
