@@ -36,16 +36,23 @@ struct SessionSeamTests {
         var driver = SeamDriver()
         driver.subscribe(1)
         driver.world.start(700, .agent)
+        let busy = driver.world.start(710, .agent)
         driver.run()
         _ = driver.read(1)
         let before = driver.seam.snapshot().changeCount
         driver.seam.settle()
         driver.world.tick(600)
-        // A process in no session, at a later moment: the session's facts are the same.
+        // A process in no session, at a later moment: the sessions' facts are the same.
         driver.world.start(800, .shell)
         driver.run()
         #expect(driver.read(1).isEmpty)
         #expect(driver.seam.snapshot().changeCount == before)
+        // One session changes: the other, whose facts are the same, gets nothing.
+        driver.world.tick()
+        driver.world.start(711, .curl, parent: busy)
+        driver.run()
+        #expect(SeamDriver.shape(driver.read(1)) == ["changed 710"])
+        #expect(driver.violations(1).isEmpty)
     }
 
     @Test func `an ended session gets nothing more while what it left runs on, and the snapshot shows it as it is`() {

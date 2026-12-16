@@ -54,27 +54,47 @@ struct SessionServiceTests {
         }
     }
 
-    /// Takes `count` events from a reader, audited.
-    static func take(_ count: Int, from iterator: inout AsyncStream<SessionEvent>.Iterator,
-                     audit: inout SessionStreamAudit) async -> [SessionEvent]
-    {
-        var events: [SessionEvent] = []
-        while events.count < count, let event = await iterator.next() {
-            audit.check(event)
-            events.append(event)
+    /// A reader of the service: its stream, its number (readers are numbered in the order they first ask), and the audit
+    /// of what it was given.
+    struct Reader {
+        var iterator: AsyncStream<SessionEvent>.Iterator
+        let id: UInt64
+        let service: Service
+        var audit = SessionStreamAudit()
+
+        init(_ service: Service, number: UInt64) {
+            iterator = service.events().makeAsyncIterator()
+            id = number
+            self.service = service
         }
-        return events
+
+        /// Takes `count` events, each one the service already holds for it: an event that is not there is recorded as
+        /// an issue, never waited for, so a test that breaks fails rather than waits.
+        mutating func take(_ count: Int) async -> [SessionEvent] {
+            var events: [SessionEvent] = []
+            while events.count < count {
+                // Before it first asks, a reader has its opening at once.
+                let known = await service.state.isSubscribed(id)
+                if known, await !service.state.hasEvent(for: id) {
+                    Issue.record("Reader \(id) has no event to take after \(events.count) of \(count).")
+                    break
+                }
+                guard let event = await iterator.next() else { break }
+                audit.check(event)
+                events.append(event)
+            }
+            return events
+        }
     }
 
     @Test func `it reads the provider's stream, and publishes a moment once the stream goes quiet`() async {
         var harness = await Harness()
-        var reader = harness.service.events().makeAsyncIterator()
-        var audit = SessionStreamAudit()
-        #expect(await Self.take(1, from: &reader, audit: &audit) == [.resynchronized])
+        var reader = Reader(harness.service, number: 0)
+        #expect(await reader.take(1) == [.resynchronized])
         let root = harness.world.start(700, .agent)
         await harness.send([.resynchronized])
         // The opening's marker resolves it whole.
-        #expect(SeamDriver.shape(await Self.take(1, from: &reader, audit: &audit)) == ["opened 700"])
+        #expect(SeamDriver.shape(await reader.take(1)) == ["opened 700"])
 
         harness.world.tick()
         harness.world.start(701, .curl, parent: root)
@@ -82,38 +102,35 @@ struct SessionServiceTests {
         // The moment is not over until the next one, or until the stream goes quiet.
         #expect(await harness.service.snapshot().sessions.first?.counts.membersRunning == 0)
         await harness.goQuiet()
-        #expect(SeamDriver.shape(await Self.take(1, from: &reader, audit: &audit)) == ["changed 700"])
+        #expect(SeamDriver.shape(await reader.take(1)) == ["changed 700"])
         #expect(await harness.service.snapshot().sessions.first?.counts.membersRunning == 1)
         #expect(await harness.service.snapshot().counts.eventsAfterSettle == 0)
-        #expect(audit.violations.isEmpty)
+        #expect(reader.audit.violations.isEmpty)
         await harness.service.stop()
     }
 
     @Test func `two readers at once get the same events, and a late one gets no history`() async {
         var harness = await Harness()
-        var first = harness.service.events().makeAsyncIterator()
-        var second = harness.service.events().makeAsyncIterator()
-        var firstAudit = SessionStreamAudit()
-        var secondAudit = SessionStreamAudit()
-        _ = await Self.take(1, from: &first, audit: &firstAudit)
-        _ = await Self.take(1, from: &second, audit: &secondAudit)
+        var first = Reader(harness.service, number: 0)
+        var second = Reader(harness.service, number: 1)
+        _ = await first.take(1)
+        _ = await second.take(1)
         let root = harness.world.start(700, .agent)
         await harness.send([.resynchronized])
         harness.world.tick()
         harness.world.start(701, .curl, parent: root)
         await harness.send()
         await harness.goQuiet()
-        let one = await Self.take(2, from: &first, audit: &firstAudit)
-        let two = await Self.take(2, from: &second, audit: &secondAudit)
+        let one = await first.take(2)
+        let two = await second.take(2)
         #expect(one == two)
         #expect(SeamDriver.shape(one) == ["opened 700", "changed 700"])
 
-        var late = harness.service.events().makeAsyncIterator()
-        var lateAudit = SessionStreamAudit()
-        let opening = await Self.take(2, from: &late, audit: &lateAudit)
+        var late = Reader(harness.service, number: 2)
+        let opening = await late.take(2)
         #expect(SeamDriver.shape(opening) == ["opened 700", "marker"])
         #expect(opening.first?.session == one.last?.session)
-        #expect(firstAudit.violations.isEmpty && secondAudit.violations.isEmpty && lateAudit.violations.isEmpty)
+        #expect(first.audit.violations.isEmpty && second.audit.violations.isEmpty && late.audit.violations.isEmpty)
         #expect(await harness.service.readerCount == 3)
         await harness.service.stop()
     }
@@ -138,12 +155,10 @@ struct SessionServiceTests {
 
     @Test func `a reader that stops reading falls behind at its limit, costs nothing more, and others go on`() async {
         var harness = await Harness(bufferLimit: 4)
-        var stopped = harness.service.events().makeAsyncIterator()
-        var going = harness.service.events().makeAsyncIterator()
-        var stoppedAudit = SessionStreamAudit()
-        var goingAudit = SessionStreamAudit()
-        _ = await Self.take(1, from: &stopped, audit: &stoppedAudit)
-        _ = await Self.take(1, from: &going, audit: &goingAudit)
+        var stopped = Reader(harness.service, number: 0)
+        var going = Reader(harness.service, number: 1)
+        _ = await stopped.take(1)
+        _ = await going.take(1)
         let root = harness.world.start(700, .agent)
         await harness.send([.resynchronized])
         for pid: Int32 in 701 ... 710 {
@@ -151,29 +166,28 @@ struct SessionServiceTests {
             harness.world.start(pid, .curl, parent: root)
             await harness.send()
             await harness.goQuiet()
-            _ = await Self.take(1, from: &going, audit: &goingAudit)
+            _ = await going.take(1)
         }
         // The one that goes on is one event behind: the last change.
-        _ = await Self.take(1, from: &going, audit: &goingAudit)
+        _ = await going.take(1)
         let buffer = await harness.service.state.buffer(of: 0)
         #expect(buffer?.isBehind == true)
         #expect(buffer?.pendingCount == 0)
-        let caughtUp = await Self.take(3, from: &stopped, audit: &stoppedAudit)
+        let caughtUp = await stopped.take(3)
         #expect(SeamDriver.shape(caughtUp) == ["gap subscriberFellBehind", "opened 700", "marker"])
-        #expect(stoppedAudit.goingOn == goingAudit.goingOn)
-        #expect(stoppedAudit.violations.isEmpty && goingAudit.violations.isEmpty)
+        #expect(stopped.audit.goingOn == going.audit.goingOn)
+        #expect(stopped.audit.violations.isEmpty && going.audit.violations.isEmpty)
         await harness.service.stop()
     }
 
     @Test func `when the provider's stream ends, it subscribes again and reads the new opening as a resync`() async {
         var harness = await Harness()
-        var reader = harness.service.events().makeAsyncIterator()
-        var audit = SessionStreamAudit()
-        _ = await Self.take(1, from: &reader, audit: &audit)
+        var reader = Reader(harness.service, number: 0)
+        _ = await reader.take(1)
         let left = harness.world.start(700, .agent)
         let stays = harness.world.start(710, .agent)
         await harness.send([.resynchronized])
-        _ = await Self.take(2, from: &reader, audit: &audit)
+        _ = await reader.take(2)
         // Quiet first, so that the only sleeper on the clock is the one that waits to subscribe again.
         await harness.goQuiet()
         harness.provider.finish()
@@ -187,12 +201,12 @@ struct SessionServiceTests {
         let before = await harness.service.eventsTaken
         harness.provider.send([record.map(ProcessEvent.appeared), .resynchronized].compactMap(\.self))
         await harness.service.waitUntilTaken(before + 2)
-        let events = await Self.take(3, from: &reader, audit: &audit)
+        let events = await reader.take(3)
         #expect(SeamDriver.shape(events) == ["gap sourceFailed", "ended 700", "changed 710"])
-        #expect(events[1].session?.root == engineRoot(left))
-        #expect(events[1].session?.end?.isInsideGap == true)
+        #expect(events.dropFirst().first?.session?.root == engineRoot(left))
+        #expect(events.dropFirst().first?.session?.end?.isInsideGap == true)
         #expect(await harness.service.snapshot().counts.resubscriptions == 1)
-        #expect(audit.violations.isEmpty)
+        #expect(reader.audit.violations.isEmpty)
         await harness.service.stop()
     }
 
