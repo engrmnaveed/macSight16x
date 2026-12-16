@@ -57,7 +57,10 @@
 //
 // The flow pipeline's model, SightFlows, is pure (architecture §3; `FlowsCheck`): its sources import no module but
 // Foundation, SightCore, SightNet, SightActorsCore and SightActorsSessions, and use none of what the sampling
-// provider's pure target may not use (`SamplingCheck.pureReads`). The rule is proved on its own fixture
+// provider's pure target may not use (`SamplingCheck.pureReads`) nor what `FlowsCheck.flowsReads` adds: `.now`,
+// `.continuous`, `.suspending`, `Task.sleep`, `randomElement`, `shuffle`, `shuffled`, `Bundle`, `FileWrapper`,
+// `CommandLine`, `currentDirectory`, `homeDirectory`, `temporaryDirectory`, `checkResourceIsReachable` and
+// `.formatted(`. The rule is proved on its own fixture
 // (Scripts/fixtures/flows-imports-violations.swift), line for line, and fails if the target's folder is missing or
 // empty, or if the sources hold a folder that is not the target. What spelling cannot catch is as above.
 //
@@ -1598,10 +1601,10 @@ extension SamplingCheck {
 
 /// The flow pipeline's model, SightFlows, is pure (architecture §3, M2-07): its one target imports Foundation and the
 /// four Sight modules its rule allows, and uses nothing the sampling provider's pure target may not use
-/// (`SamplingCheck.pureReads`: no clock, no file, no system call, no chance). The pipeline that reads streams reads
-/// time only through a clock it is given. The rule is the sampling check's, read on the same cleaned code, proved on a
-/// fixture of its own that it must refuse line for line, and it fails if the target's folder is missing or empty, or
-/// if the sources hold a folder that is not the target.
+/// (`SamplingCheck.pureReads`: no clock, no file, no system call, no chance) nor what `flowsReads` adds. The pipeline
+/// that reads streams reads time only through a clock it is given. The rule is the sampling check's, read on the same
+/// cleaned code, proved on a fixture of its own that it must refuse line for line, and it fails if the target's folder
+/// is missing or empty, or if the sources hold a folder that is not the target.
 enum FlowsCheck {
     static let sources = "Packages/SightFlows/Sources"
     static let folder = sources + "/SightFlows"
@@ -1612,12 +1615,29 @@ enum FlowsCheck {
         needed: [
             "GRDB", "SwiftUI", "AppKit", "SightStore", "SightSampling", "SightExplain", "SightPolicy", "Darwin",
             "Date()", "ContinuousClock", "UUID()", "Data(contentsOf:", "FileManager", "ProcessInfo", "DispatchQueue",
-            ".random(", "fopen", "time(",
+            ".random(", "fopen", "time(", ".now", ".continuous", ".suspending", "Task.sleep", ".randomElement",
+            ".shuffle", ".shuffled", "Bundle", "FileWrapper", "CommandLine", "currentDirectory", "homeDirectory",
+            "temporaryDirectory", "checkResourceIsReachable", ".formatted(",
         ]
     )
 
+    /// What the flow model may not use beyond the sampling provider's pure list (`SamplingCheck.pureReads`, which is
+    /// left as it is): the clock, chance, files and the process's own arguments by the names Swift and Foundation also
+    /// give them, and formatting, which reads the person's locale and time zone. Any member named `now`, `continuous`
+    /// or `suspending` is refused, so a type of the package's own may not use those names.
+    static let flowsReads: [(what: String, pattern: String)] = [
+        ("the clock by another name", #"\.\s*(?:now|continuous|suspending)\b|\bTask\s*\.\s*sleep\b"#),
+        ("chance by another name", #"\.\s*(?:randomElement|shuffled?)\b"#),
+        (
+            "a file, a folder or the program's own arguments",
+            #"\b(?:NS|CF)?Bundle\w*\b|\bFileWrapper\b|\bCommandLine\b|"#
+                + #"\b(?:currentDirectory|homeDirectory|temporaryDirectory)\w*|\bcheckResourceIsReachable\b"#
+        ),
+        ("formatting, which reads the person's locale and time zone", #"\.\s*formatted\s*\("#),
+    ]
+
     static func run(root: URL) -> [Violation] {
-        guard let pure = SamplingCheck.compiled(SamplingCheck.pureReads) else {
+        guard let pure = SamplingCheck.compiled(SamplingCheck.pureReads + flowsReads) else {
             return [Violation(
                 location: "Scripts/check-imports.swift",
                 message: "a SightFlows pattern does not compile"
