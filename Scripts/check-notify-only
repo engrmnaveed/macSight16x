@@ -80,8 +80,10 @@ is text and hides nothing). Where a file sits says which rules read it (folder n
   config    every file of Config/, project.yml and the repository's signing settings: pinned whole, and read for
             ascii, plist, entitlement and settings
   script    test-build and test-lab at the top, once parts 3b and 3c bring them: not pinned, but read by the rules
-            marked "everywhere" (a call read as a call or a module's, `os.fork`, never as a bare name, since Python's
-            `raise` stands alone) and refused unless they start with `#!/usr/bin/env -S python3 -I` (interpreter)
+            marked "everywhere" and by tools (a call read as a call or a module's, `os.fork`, never as a bare name,
+            since Python's `raise` stands alone) and refused unless they start with `#!/usr/bin/env -S python3 -I`
+            (interpreter). A tripwire for plain names only: a name built from parts, code read from a file and run,
+            or a library reached through ctypes passes it; what these scripts run rests on review
 
 "Everywhere" is the client, the tests, the manifest and the test scripts. Every file it reads, in each of these
 places, and build-values and the build script, is also read as raw bytes for control characters (control).
@@ -156,8 +158,10 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   earlyboot      everywhere, in the host and in the lab tool: NSEndpointSecurityEarlyBoot, which makes the system wait
                  for the client at start-up
   endpoint       in the host and the lab tool: any Endpoint Security name
-  tools          in the host and the lab tool, Lab/Children.c included: sudo, tccutil, systemextensionsctl, launchctl,
-                 csrutil, spctl, pkill, killall
+  tools          in the host and the lab tool, Lab/Children.c included, and in the test scripts: sudo, tccutil,
+                 systemextensionsctl, launchctl, csrutil, spctl, pkill, killall; in the test scripts also xcodebuild,
+                 codesign, and open as a program's name in a string (`"open"`, `"/usr/bin/open"`), since Python's own
+                 open() reads a file
   capture        in the host: capturing the screen, the camera, the microphone or input, reading another app's windows
                  or the pasteboard, or fetching contacts, events or photos; asking for a permission stays allowed
   children       in Lab/Children.c: a program started through a shell or a search of PATH (system, popen, posix_spawnp,
@@ -713,9 +717,12 @@ WORDS = [
     # The host and the lab tool name nothing of Endpoint Security's: only the client does.
     ("endpoint", OUTSIDE, set(), [(r"[eE][sS]_\w+", "es_new_client ES_EVENT_TYPE_NOTIFY_EXEC es_message_t")]),
     # The system's tools for privileges, permissions, protections, extensions, launch jobs and ending processes, which
-    # neither the host nor the lab tool may name, in Lab/Children.c too.
-    ("tools", OUTSIDE, set(), ["sudo", "tccutil", "systemextensionsctl", "launchctl", "csrutil", "spctl", "pkill",
-                               "killall"]),
+    # neither the host, the lab tool (Lab/Children.c too) nor the test scripts may name.
+    ("tools", OUTSIDE | {"script"}, set(), ["sudo", "tccutil", "systemextensionsctl", "launchctl", "csrutil", "spctl",
+                                            "pkill", "killall"]),
+    # And in the test scripts, the tools that build, sign or open what was built (SHAPES holds `open`, as a program's
+    # name in a string, since Python's own open() reads a file).
+    ("tools", {"script"}, set(), ["xcodebuild", "codesign"]),
     # What the host may not do with a permission it is given: capture the screen, the camera, the microphone or
     # input, read another app's windows or the pasteboard, or fetch contacts, events or photos. It may ask.
     ("capture", {"host"}, set(), [
@@ -963,6 +970,8 @@ SHAPES = [
     # In the lab tool, a program is started in Lab/Children.c alone (rule children holds it there).
     ("spawn", {"lab"}, re.compile(r"(?<![\w$.])(?:fork|system|daemon)\s*\("), "fork(", {LAB_CHILDREN}),
     ("capture", {"host"}, re.compile(r"\.\s*events\s*\(\s*matching\b"), ".events(matching", set()),
+    # In the test scripts, the system's open, which starts an app, as a program's name in a string.
+    ("tools", {"script"}, re.compile(r"[\"'](?:/usr/bin/)?open[\"']"), '"open"', set()),
     # An initializer that names no type, in the host and the lab tool: through `.self`, after a parenthesis, a bracket
     # or sugar, on a value that holds a type, or through `Self`. `self.init(`, `super.init(` and `Type.init(` stay.
     ("value", OUTSIDE, re.compile(r"\.\s*self\s*\.[ \t]*init\b"), ".self.init", set()),
@@ -982,7 +991,7 @@ OWN_TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)"
 
 # The SHA-256 of the rules' lists (lists_digest): changed only in a change that an independent review has read, so that
 # a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "5962916e88df981ed6ce203b8a229167711890a0fdab70d588e95665d1502487"
+LISTS_SHA256 = "dd95e4bdd29c3104dbc53fc5f59b0067f135f5319c79b71c136a0b100cab4a2a"
 
 MESSAGES = {
     "audited": "is a file the extension compiles that is not as pinned, a missing one, or a file of Client/ or Shared/ "
@@ -1278,6 +1287,8 @@ def scope_of(path):
     parts = path.split("/")
     folded = [part.casefold() for part in parts]
     if len(parts) == 1:
+        if parts[0] in TOP_SCRIPTS:
+            return "script"
         return "manifest" if folded[0] == MANIFEST.casefold() else None
     if folded[0] == "shared":
         return "client"
@@ -2052,7 +2063,7 @@ def expected_in(folder):
     for current, folders, names in os.walk(folder):
         folders[:] = sorted(folders)
         for name in sorted(names):
-            if name.endswith(MARKED):
+            if name.endswith(MARKED) or name in TOP_SCRIPTS:
                 path = os.path.join(current, name)
                 expected.update((path, number, rule, what) for number, rule, what in marks_in(path))
     return expected
@@ -2126,9 +2137,11 @@ def appended(relative, text):
 
 
 FORGED = "let p = Unmanaged.passUnretained(x)\n"
-# A test script that the rules allow: isolated mode, a program started through subprocess, a bare re-raise.
+# A test script that the rules allow: isolated mode, a file read with Python's open(), a program started through
+# subprocess by its absolute path, a bare re-raise.
 SCRIPT = ("#!/usr/bin/env -S python3 -I\n# SPDX-License-Identifier: Apache-2.0\nimport os\nimport subprocess\n\n\n"
-          "def main():\n    try:\n        return subprocess.run([\"/usr/bin/true\"], check=False).returncode\n"
+          "def main():\n    with open(__file__, encoding=\"utf-8\") as handle:\n        handle.read()\n"
+          "    try:\n        return subprocess.run([\"/usr/bin/true\"], check=False).returncode\n"
           "    except OSError:\n        raise\n")
 GUARD = '#if !SIGHT_NOTIFY_ONLY\n    #error("made up")\n#endif\n'
 ONLY_MANIFEST = [(MANIFEST, "manifest")]
@@ -2235,13 +2248,24 @@ STRUCTURE_CASES = [
     ("a test-build run by a python3 not in isolated mode", lambda r: write(r, "test-build", "#!/usr/bin/env python3\n"),
      [("test-build", "interpreter")]),
     ("a test-build that names a system tool", lambda r: write(r, "test-build", SCRIPT + 'TOOL = ["launchctl"]\n'),
-     [("test-build", "spawn")]),
+     [("test-build", "spawn"), ("test-build", "tools")]),
     ("a test-lab that ends another process", lambda r: write(r, "test-lab", SCRIPT + "os.kill(1, 9)\n"),
      [("test-lab", "signal")]),
     ("a test-lab that forks", lambda r: write(r, "test-lab", SCRIPT + "child = os.fork()\n"),
      [("test-lab", "spawn")]),
     ("a test-build that makes an Endpoint Security client",
      lambda r: write(r, "test-build", SCRIPT + "es_new_client\n"), [("test-build", "call")]),
+    ("a test-build that runs a command as root",
+     lambda r: write(r, "test-build", SCRIPT + 'subprocess.run(["sudo", "true"])\n'), [("test-build", "tools")]),
+    ("a test-lab that opens what was built",
+     lambda r: write(r, "test-lab", SCRIPT + 'subprocess.run(["/usr/bin/open", "-a", "built"])\n'),
+     [("test-lab", "tools")]),
+    ("a test-lab that opens what was built through open by name",
+     lambda r: write(r, "test-lab", SCRIPT + "subprocess.run(['open', 'built'])\n"), [("test-lab", "tools")]),
+    ("a test-build that builds the project",
+     lambda r: write(r, "test-build", SCRIPT + 'subprocess.run(["xcodebuild", "build"])\n'), [("test-build", "tools")]),
+    ("a test-build that signs", lambda r: write(r, "test-build", SCRIPT + 'subprocess.run(["codesign", "-s", "-"])\n'),
+     [("test-build", "tools")]),
     # project.yml, pinned whole (rule project).
     ("project.yml changed by one byte", appended(SPEC, " "), []),
     ("a carriage return in a comment of project.yml", lambda r: change(r, SPEC, "# Made up.\n", "# Made up.\r\n"),
@@ -2977,7 +3001,7 @@ def self_test(root):
                 shutil.copytree(folder, copy, symlinks=True)
             for current, _, names in os.walk(copy):
                 for file_name in names:
-                    if file_name.endswith(MARKED):
+                    if file_name.endswith(MARKED) or file_name in TOP_SCRIPTS:
                         blank_marks(os.path.join(current, file_name))
             findings = [(os.path.join(folder, os.path.relpath(path, copy)), line, rule, what)
                         for path, line, rule, what in check_folder(copy, layout=name == "clean",

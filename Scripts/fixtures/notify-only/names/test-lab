@@ -1,0 +1,10 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+#
+# The names and spellings the spike's test scripts may not use beyond the rules they share with the client's files and
+# the tests, one to a line, for the self-test of Scripts/check-notify-only: each line must give exactly the finding it
+# marks, with the name as its text. This file is never run.
+
+# xcodebuild  // expect: tools=xcodebuild
+# codesign  // expect: tools=codesign
+# subprocess.run(["open", app])  // expect: tools="open"
