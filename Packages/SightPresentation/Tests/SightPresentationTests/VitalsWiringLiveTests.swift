@@ -40,10 +40,11 @@ func untilCancelled() async {
 }
 
 /// The live wiring (docs/engineering/views.md §11.6): the sampler and the history store run while the app does, the
-/// per-process sampler only while the main window's System feed is open, history is published as the store opens and
-/// closes, and quitting waits for them for a bounded time. Nothing here reads this Mac: the sources and the
-/// per-process sampler are stood in for. Each test waits for what it needs to happen, never for a time, and a limit
-/// ends one that waits for something that never comes.
+/// per-process sampler only while the main window's System feed or Glance is open (its two owners: the tests in
+/// `VitalsWiringLiveTests+Owners`), history is published as the store opens and closes, and quitting waits for them
+/// for a bounded time. Nothing here reads this Mac: the sources and the per-process sampler are stood in for. Each test
+/// waits for what it needs to happen, never for a time, and a limit ends one that waits for something that never
+/// comes.
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct VitalsWiringLiveTests {

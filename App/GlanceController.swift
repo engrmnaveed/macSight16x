@@ -35,19 +35,15 @@ final class GlanceController {
     }
 
     /// Glance in the app, live or demo: the feed reads the wiring's provider at its "now", draws the presenter's
-    /// picture in its header, and claims its fourth tile's source on the attention board while open.
+    /// picture in its header, claims what it shows on the attention board while open (the fourth tile's source on the
+    /// strip; a dropdown's source and the process list), and keeps the per-process sampler running while open.
     convenience init(
         wiring: VitalsWiring,
         presenter: MeterPresenter<StatusItemController>,
         board: AttentionBoard,
         statusItem: StatusItemController
     ) {
-        let feed = GlanceFeed(
-            provider: wiring.provider,
-            now: wiring.now,
-            meter: { [weak presenter] in presenter?.picture },
-            watch: { [weak board] in board?.claim(AttentionBoard.Claim(sources: $0), for: .glance) }
-        )
+        let feed = wiring.makeGlanceFeed(board: board, meter: { [weak presenter] in presenter?.picture })
         self.init(feed: feed, statusItem: statusItem)
     }
 

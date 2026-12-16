@@ -7,16 +7,30 @@ import SightExplain
 import SightUI
 import SightVitals
 
-/// Feeds Glance from a vitals provider while it is open (docs/engineering/views.md §6.4).
+/// Feeds Glance from a vitals provider while it is open (docs/engineering/views.md §6.4, §6.5): the strip, or a
+/// metric's dropdown in its place.
 ///
-/// Opening builds the first model at once and then one a second until Glance closes; closed, it builds nothing and
-/// holds no model. The model's tiles come from the provider (`GlanceReadings`), its header from `GlanceStatusText`
-/// and the menu bar's own picture, and its "now" from the provider's clock: the Mac's live, the demo clock in demo
-/// mode. A model equal to the one shown is not assigned again, so the view is not told.
+/// **Routes.** Glance opens on the strip (`route`). `show(_:)` swaps it for a dropdown and `back()` swaps the strip
+/// back; each builds the first model of the route it goes to before the swap, so neither the strip nor a dropdown is
+/// ever shown empty, and the route left is shown until then. Then the route shown is built once every
+/// `refreshInterval`, and only that route: the strip's tiles, or the dropdown's readings. Each change of route, and
+/// closing, starts a new generation; a model built for a generation that has ended is not published, so a route that
+/// was left never shows over the one come to. Closed, it builds nothing and holds no model.
 ///
-/// While open it asks for the fourth tile's source to be watched (the battery, or disk space on a Mac without one),
-/// through `watch`, which the app points at Glance's claim on the attention board (`AttentionBoard`); on closing, for
-/// nothing.
+/// **The strip's model.** Tiles from the provider (`GlanceReadings`), the header from `GlanceStatusText` and the menu
+/// bar's own picture. A model equal to the one shown is not assigned again, so the view is not told.
+///
+/// **A dropdown's model** (`DropdownReadings`): its chart's lines from the sampler's hour, read once when it is shown
+/// and then only what is new (`DropdownTails`); what it shows now from recent readings, judged by the attention board's
+/// times; its top users from the per-process sampler's latest pass (`DropdownProcessList`). Nothing dated after the
+/// model's "now" is used.
+///
+/// **What it claims** (`AttentionBoard`, for Glance): on the strip, the fourth tile's source (the battery, or disk
+/// space on a Mac without one); on a dropdown, the dropdown's source and the process list; on closing, nothing. While
+/// open it holds the per-process sampler (`holdProcesses`), so the claim that comes with a dropdown wakes it into a
+/// pass with rates.
+///
+/// "Now" is the provider's clock: the Mac's live, the demo clock in demo mode.
 @MainActor
 @Observable
 public final class GlanceFeed {
@@ -24,8 +38,22 @@ public final class GlanceFeed {
         SightLog(.presentation)
     }
 
-    /// What Glance shows, or `nil` while it is closed and before the first model.
+    /// Where Glance is: the strip, or a metric's dropdown in its place.
+    public enum Route: Sendable, Hashable {
+        /// The strip of tiles.
+        case strip
+        /// A metric's dropdown.
+        case dropdown(DropdownKind)
+    }
+
+    /// The route shown. It changes only once the first model of the route come to is built.
+    public private(set) var route: Route = .strip
+
+    /// What the strip shows, or `nil` while Glance is closed, before the first model, and while a dropdown shows.
     public private(set) var model: GlanceVitalsModel?
+
+    /// What the dropdown shows, or `nil` while the strip shows and while Glance is closed.
+    public private(set) var dropdown: MetricDropdown?
 
     /// Whether Glance is open.
     public private(set) var isOpen = false
@@ -33,44 +61,131 @@ public final class GlanceFeed {
     @ObservationIgnored private let provider: any VitalsProvider
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let meter: @MainActor () -> MeterPicture?
-    @ObservationIgnored private let watch: @MainActor (Set<MetricSourceID>) -> Void
+    @ObservationIgnored private let processes: (any ProcessUsageProvider)?
+    @ObservationIgnored private let claimOnBoard: @MainActor (AttentionBoard.Claim) -> Void
+    @ObservationIgnored private let watchOf: (@MainActor (MetricSourceID) -> MeterWatch)?
+    @ObservationIgnored private let holdProcesses: @MainActor (Bool) -> Void
     @ObservationIgnored private let refreshInterval: Duration
     @ObservationIgnored private var openedAt: Date?
-    @ObservationIgnored private var watched: Set<MetricSourceID> = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// How many models were built, and how many differed from the one before: for tests and measurement.
+    /// The route asked for last: the one shown, or the one whose first model is being built.
+    @ObservationIgnored private var target: Route = .strip
+    /// Counts changes of route, openings and closings: a model built in an earlier one is not published.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var claimed = AttentionBoard.Claim.none
+    /// The strip's claim as last made: the fourth tile's source.
+    @ObservationIgnored private var stripSources: Set<MetricSourceID> = []
+    /// The shown dropdown's chart lines.
+    @ObservationIgnored private var tails: DropdownTails?
+    /// The last list made, and from what: a pass is ranked once, not at every build.
+    @ObservationIgnored private var lastList: (key: ListKey, list: Observed<ProcessList>)?
+
+    /// How many models of each route were built, and how many differed from the one before: for tests and
+    /// measurement.
     @ObservationIgnored private(set) var modelsBuilt = 0
     @ObservationIgnored private(set) var modelChanges = 0
+    @ObservationIgnored private(set) var dropdownsBuilt = 0
+    @ObservationIgnored private(set) var dropdownsPublished = 0
 
-    /// Makes a feed.
+    /// What a list was made from.
+    private struct ListKey: Equatable {
+        let pass: Date
+        let kind: DropdownKind
+        let cores: Observed<Int>
+    }
+
+    /// Makes a feed that claims on the attention board, as the app does (`VitalsWiring.makeGlanceFeed`).
+    ///
+    /// - Parameters:
+    ///   - provider: Where vitals are read from.
+    ///   - now: The provider's clock.
+    ///   - meter: The menu bar meter's picture, for the header (`MeterPresenter.picture`); `nil` draws it unlit.
+    ///   - board: Where Glance claims what it shows, and whose times say since when a source is watched.
+    ///   - processes: Where per-process figures are read, or `nil` when there are none.
+    ///   - holdProcesses: Keeps the per-process sampler running (`true`, as Glance opens) or lets it go (`false`).
+    ///   - refreshInterval: How often the route shown is built while Glance is open.
+    public convenience init(
+        provider: any VitalsProvider,
+        now: @escaping @Sendable () -> Date,
+        meter: @escaping @MainActor () -> MeterPicture?,
+        board: AttentionBoard,
+        processes: (any ProcessUsageProvider)?,
+        holdProcesses: @escaping @MainActor (Bool) -> Void,
+        refreshInterval: Duration = .seconds(1)
+    ) {
+        self.init(
+            provider: provider,
+            now: now,
+            meter: meter,
+            processes: processes,
+            claim: { [weak board] in board?.claim($0, for: .glance) },
+            watchOf: { [weak board] in board?.watch(of: [$0]) ?? .background },
+            holdProcesses: holdProcesses,
+            refreshInterval: refreshInterval
+        )
+    }
+
+    /// Makes a feed that asks for the sources it shows through `watch`, with no per-process figures. A dropdown's
+    /// readings are then judged as the strip's are, as watched since Glance opened.
     ///
     /// - Parameters:
     ///   - provider: Where vitals are read from.
     ///   - now: The provider's clock.
     ///   - meter: The menu bar meter's picture, for the header (`MeterPresenter.picture`); `nil` draws it unlit.
     ///   - watch: Asks for sources to be watched besides the meter's.
-    ///   - refreshInterval: How often the model is built while Glance is open.
-    public init(
+    ///   - refreshInterval: How often the route shown is built while Glance is open.
+    public convenience init(
         provider: any VitalsProvider,
         now: @escaping @Sendable () -> Date,
         meter: @escaping @MainActor () -> MeterPicture?,
         watch: @escaping @MainActor (Set<MetricSourceID>) -> Void,
         refreshInterval: Duration = .seconds(1)
     ) {
+        self.init(
+            provider: provider,
+            now: now,
+            meter: meter,
+            processes: nil,
+            claim: { watch($0.sources) },
+            watchOf: nil,
+            holdProcesses: { _ in },
+            refreshInterval: refreshInterval
+        )
+    }
+
+    private init(
+        provider: any VitalsProvider,
+        now: @escaping @Sendable () -> Date,
+        meter: @escaping @MainActor () -> MeterPicture?,
+        processes: (any ProcessUsageProvider)?,
+        claim: @escaping @MainActor (AttentionBoard.Claim) -> Void,
+        watchOf: (@MainActor (MetricSourceID) -> MeterWatch)?,
+        holdProcesses: @escaping @MainActor (Bool) -> Void,
+        refreshInterval: Duration
+    ) {
         self.provider = provider
         self.now = now
         self.meter = meter
-        self.watch = watch
+        self.processes = processes
+        claimOnBoard = claim
+        self.watchOf = watchOf
+        self.holdProcesses = holdProcesses
         self.refreshInterval = refreshInterval
     }
 
-    /// Opens: builds the first model, then one every `refreshInterval` until `close()`. Returns once the first model
-    /// is built, so the panel can show with it.
+    // MARK: - Opening, closing and routes
+
+    /// Opens on the strip: holds the per-process sampler, builds the first model, then builds the route shown every
+    /// `refreshInterval` until `close()`. Returns once the first model is built, so the panel can show with it.
     public func open() async {
         guard !isOpen else { return }
         isOpen = true
         openedAt = now()
+        target = .strip
+        route = .strip
+        generation += 1
+        holdProcesses(true)
         await refresh()
         guard isOpen, task == nil else { return }
         let interval = refreshInterval
@@ -83,24 +198,69 @@ public final class GlanceFeed {
         }
     }
 
-    /// Closes: stops building, lets go of the model, and stops watching the fourth tile's source.
+    /// Closes: stops building, lets go of every model and what was read, withdraws its claim and lets the per-process
+    /// sampler go. Glance opens on the strip again.
     public func close() {
         guard isOpen else { return }
         isOpen = false
+        generation += 1
         task?.cancel()
         task = nil
         openedAt = nil
+        target = .strip
+        route = .strip
         model = nil
-        setWatched([])
+        dropdown = nil
+        tails = nil
+        lastList = nil
+        claim(.none)
+        holdProcesses(false)
     }
 
-    /// Builds the model from the provider now, while open.
+    /// Shows a metric's dropdown in the strip's place, or in another dropdown's: claims its source and the process
+    /// list at once, builds its first model, then swaps. Returns once swapped, or once the route was left meanwhile.
+    public func show(_ kind: DropdownKind) async {
+        guard isOpen, target != .dropdown(kind) else { return }
+        target = .dropdown(kind)
+        generation += 1
+        let current = generation
+        claim(kind.claim)
+        Self.log.debug("Glance route: a dropdown")
+        await buildDropdown(kind, generation: current)
+    }
+
+    /// Goes back to the strip: gives the strip its claim again at once, builds its first model, then swaps. Returns
+    /// once swapped, or once the route was left meanwhile.
+    public func back() async {
+        guard isOpen, target != .strip else { return }
+        target = .strip
+        generation += 1
+        let current = generation
+        claim(AttentionBoard.Claim(sources: stripSources))
+        Self.log.debug("Glance route: the strip")
+        await buildStrip(generation: current)
+    }
+
+    /// Builds the route shown, from the provider now, while open and while no other route's first model is being
+    /// built.
     func refresh() async {
-        guard isOpen, let openedAt else { return }
+        guard isOpen, route == target else { return }
+        switch route {
+        case .strip: await buildStrip(generation: generation)
+        case let .dropdown(kind): await buildDropdown(kind, generation: generation)
+        }
+    }
+
+    // MARK: - Building
+
+    /// Builds the strip's model, and swaps to the strip if a dropdown shows.
+    private func buildStrip(generation current: Int) async {
+        guard let openedAt else { return }
         let readings = await GlanceReadings.read(from: provider, now: now, openedAt: openedAt)
-        // Closed, or closed and opened again, while it read: this model is not the one to show.
-        guard isOpen, self.openedAt == openedAt else { return }
-        setWatched([readings.fourthSource])
+        // Closed, or the route changed, while it read: this model is not the one to show.
+        guard isOpen, generation == current else { return }
+        stripSources = [readings.fourthSource]
+        claim(AttentionBoard.Claim(sources: stripSources))
         let next = GlanceVitalsModel(
             status: GlanceStatus(
                 sentence: GlanceStatusText.sentence,
@@ -111,15 +271,84 @@ public final class GlanceFeed {
             now: readings.now
         )
         modelsBuilt += 1
-        guard next != model else { return }
+        let swapping = route != .strip
+        guard swapping || next != model else { return }
         model = next
         modelChanges += 1
+        if swapping {
+            route = .strip
+            dropdown = nil
+            tails = nil
+        }
     }
 
-    private func setWatched(_ sources: Set<MetricSourceID>) {
-        guard sources != watched else { return }
-        watched = sources
-        watch(sources)
-        Self.log.debug("Glance sources watched: \(sources.count, privacy: .public)")
+    /// Builds a dropdown's model: its lines' hour when it is not shown yet, what is new otherwise. Swaps to it if it is
+    /// not shown.
+    private func buildDropdown(_ kind: DropdownKind, generation current: Int) async {
+        let time = now()
+        let capabilities = await provider.capabilities()
+        let kept = route == .dropdown(kind) ? tails.flatMap { $0.kind == kind ? $0 : nil } : nil
+        let updated = await kept?.updated(from: provider, now: time)
+        let lines = if let updated {
+            updated
+        } else {
+            await DropdownTails.hour(of: kind, from: provider, now: time)
+        }
+        let topUsers = await topUsers(kind, at: time)
+        guard isOpen, generation == current else { return }
+        let readings = DropdownReadings(
+            provider: provider,
+            now: time,
+            capabilities: capabilities,
+            watch: watchOf?(kind.source) ?? MeterWatch(isWatched: true, since: openedAt),
+            tails: lines,
+            topUsers: topUsers
+        )
+        let next = await readings.model()
+        // Closed, or the route changed, while it read: this model is not the one to show.
+        guard isOpen, generation == current else { return }
+        dropdownsBuilt += 1
+        tails = lines
+        let swapping = route != .dropdown(kind)
+        guard swapping || next != dropdown else { return }
+        dropdown = next
+        dropdownsPublished += 1
+        if swapping {
+            route = .dropdown(kind)
+            model = nil
+        }
+    }
+
+    /// A dropdown's top users from the latest pass, made again only when the pass, the dropdown or the core count
+    /// changes; not reported when the pass does not stand for now; unavailable with no per-process figures.
+    private func topUsers(_ kind: DropdownKind, at time: Date) async -> Observed<ProcessList> {
+        guard let processes else { return .unknown(.notCovered) }
+        guard let pass = await processes.latest(), DropdownProcessList.standsForNow(pass, at: time) else {
+            return .unknown(.notReported)
+        }
+        let cores: Observed<Int> = switch kind {
+        case .cpu:
+            switch await provider.facts(CPUFacts.self) {
+            case let .known(facts): facts.logicalCores
+            case let .unknown(reason): .unknown(reason)
+            }
+        case .memory:
+            .unknown(.notCovered)
+        }
+        let key = ListKey(pass: pass.time, kind: kind, cores: cores)
+        if let lastList, lastList.key == key {
+            return lastList.list
+        }
+        let list = DropdownProcessList.made(kind, from: pass, cores: cores)
+        lastList = (key, list)
+        return list
+    }
+
+    private func claim(_ claim: AttentionBoard.Claim) {
+        guard claim != claimed else { return }
+        claimed = claim
+        claimOnBoard(claim)
+        let (count, processes) = (claim.sources.count, claim.processes)
+        Self.log.debug("Glance claims sources: \(count, privacy: .public), processes: \(processes, privacy: .public)")
     }
 }

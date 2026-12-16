@@ -60,7 +60,8 @@ public typealias VitalsStoreSession = @Sendable (any VitalsProvider, VitalsHisto
 ///
 /// **Live**, the seven sources (`liveSources()`) on a `VitalsSampler` on the continuous clock, whose loop goes in a
 /// task cancelled at `stop`; the per-process sampler (`liveProcesses()`), whose loop runs only while the main window's
-/// System feed is open (`makeSystemFeed(board:range:)`); "now" is the Mac's clock; and the history store, opened off
+/// System feed (`makeSystemFeed(board:range:)`) or Glance (`makeGlanceFeed(board:meter:)`) is open, each counted as
+/// an owner, and stops when the last lets it go; "now" is the Mac's clock; and the history store, opened off
 /// the main actor, fed from the sampler and published in `history`. **Demo mode** (docs/decisions.md #41) takes the
 /// provider, "now", history and per-process figures it is given and nothing else: it makes no source, runs no sampler
 /// and opens no store. The source factory, the process factory and the store session are closures, so demo mode never
@@ -90,6 +91,9 @@ public final class VitalsWiring {
     private let storeSession: VitalsStoreSession?
     private var tasks: [Task<Void, Never>] = []
     private var processTask: Task<Void, Never>?
+    /// What keeps the per-process sampler running: each main window's System feed and each Glance feed, while open.
+    private var processOwners: Set<Int> = []
+    private var processOwnersMade = 0
     private var isStopped = false
 
     /// Makes the wiring: demo mode's when `demo` is given, otherwise live, with sources from `makeLiveSources`, the
@@ -166,7 +170,7 @@ public final class VitalsWiring {
 
     /// Starts the sampler and the store, live; in demo mode there is nothing to start. Each runs at utility priority,
     /// away from the main actor. Calling it again while they run does nothing. Once the store session has ended, opened
-    /// or not, history is closed. The per-process sampler waits for the main window (`makeSystemFeed(board:range:)`).
+    /// or not, history is closed. The per-process sampler waits for the main window or Glance to open.
     public func start() {
         isStopped = false
         guard tasks.isEmpty else { return }
@@ -184,10 +188,12 @@ public final class VitalsWiring {
     }
 
     /// System's feed for a main window being made, from this wiring's provider, history and per-process provider. The
-    /// per-process sampler runs from now until the feed closes, every 2 seconds while a page that lists processes can
-    /// be seen and every 30 otherwise; with the window closed nothing reads processes (vitals/processes.md §6).
+    /// feed holds the per-process sampler from now until it closes, so it reads every 2 seconds while a page that lists
+    /// processes can be seen and every 30 otherwise; with neither the window nor Glance open nothing reads processes
+    /// (vitals/processes.md §6).
     public func makeSystemFeed(board: AttentionBoard, range: SystemRange) -> SystemFeed {
-        startProcesses()
+        let owner = newProcessOwner()
+        holdProcesses(for: owner)
         return SystemFeed(
             provider: provider,
             now: now,
@@ -196,8 +202,66 @@ public final class VitalsWiring {
             processes: processes,
             board: board,
             range: range,
-            onClose: { [weak self] in self?.stopProcesses() }
+            onClose: { [weak self] in self?.releaseProcesses(for: owner) }
         )
+    }
+
+    /// Glance's feed, from this wiring's provider and per-process provider, claiming on `board`. The per-process
+    /// sampler runs while Glance is open, as it does while a main window is (vitals/processes.md §6).
+    public func makeGlanceFeed(board: AttentionBoard, meter: @escaping @MainActor () -> MeterPicture?) -> GlanceFeed {
+        makeGlanceFeed(board: board, meter: meter, refreshInterval: .seconds(1))
+    }
+
+    /// Glance's feed, built every `refreshInterval` while open: for tests and measurement.
+    func makeGlanceFeed(
+        board: AttentionBoard,
+        meter: @escaping @MainActor () -> MeterPicture?,
+        refreshInterval: Duration
+    ) -> GlanceFeed {
+        let owner = newProcessOwner()
+        return GlanceFeed(
+            provider: provider,
+            now: now,
+            meter: meter,
+            board: board,
+            processes: processes,
+            holdProcesses: { [weak self] hold in
+                if hold {
+                    self?.holdProcesses(for: owner)
+                } else {
+                    self?.releaseProcesses(for: owner)
+                }
+            },
+            refreshInterval: refreshInterval
+        )
+    }
+
+    /// Whether the per-process sampler's loop runs: for tests.
+    var isReadingProcesses: Bool {
+        processTask != nil
+    }
+
+    /// A name for one more thing that may keep the per-process sampler running.
+    private func newProcessOwner() -> Int {
+        processOwnersMade += 1
+        return processOwnersMade
+    }
+
+    /// Keeps the per-process sampler running for an owner, starting it unless it runs or the wiring has stopped.
+    /// Holding twice is holding once.
+    func holdProcesses(for owner: Int) {
+        guard !isStopped, runProcesses != nil else { return }
+        processOwners.insert(owner)
+        startProcesses()
+    }
+
+    /// Lets an owner's hold go, and stops the per-process sampler once no owner holds it. Letting go twice, or without
+    /// a hold, changes nothing.
+    func releaseProcesses(for owner: Int) {
+        processOwners.remove(owner)
+        if processOwners.isEmpty {
+            stopProcesses()
+        }
     }
 
     /// Starts the per-process sampler's loop at utility priority, away from the main actor, unless it runs or the
@@ -207,8 +271,8 @@ public final class VitalsWiring {
         processTask = Task.detached(priority: .utility) { await runProcesses() }
     }
 
-    /// Cancels the per-process sampler's loop: the main window closed.
-    func stopProcesses() {
+    /// Cancels the per-process sampler's loop: neither the main window nor Glance is open.
+    private func stopProcesses() {
         processTask?.cancel()
         processTask = nil
     }
@@ -222,6 +286,7 @@ public final class VitalsWiring {
         let running = tasks + (processTask.map { [$0] } ?? [])
         tasks = []
         processTask = nil
+        processOwners = []
         guard !running.isEmpty else { return true }
         for task in running {
             task.cancel()
