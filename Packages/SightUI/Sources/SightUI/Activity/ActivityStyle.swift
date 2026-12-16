@@ -25,7 +25,7 @@ enum ActivityStyle {
     /// The font of a name in a 4× cell: the cell's type at the name's weight (ruling D5: every name at body-strong's
     /// weight). In a `body` cell it is `name` itself; under the destination's title it is `data-small` at that weight,
     /// so a host keeps the frame's monospaced type and is set apart from "and 2 more" beside it. No token pairs
-    /// `data-small` with weight 600, so that font is the one name style that is not a token's own (views.md §13.9).
+    /// `data-small` with weight 600, so that font is the one name style that is not a token's own (views.md §13.10).
     static func nameFont(_ style: ActivityCellText.Style) -> Font {
         switch style {
         case .body: name.font

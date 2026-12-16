@@ -16,7 +16,7 @@ struct ActivitySourceTests {
         .appending(path: "Sources/SightUI/Activity")
 
     /// Spellings that search text, or read it as a key or as Markdown, among them `contains` over a reading's text
-    /// (the 4× table's cells, views.md §13.9).
+    /// (the 4× table's cells, views.md §13.10).
     static let refused = [
         "range(of:", "ranges(of:", "firstRange(", "firstMatch(", "wholeMatch(", "prefixMatch(", "Regex",
         "NSRegularExpression", "LocalizedStringKey", "markdown", "Markdown(", ".text.contains(", ".spoken.contains(",

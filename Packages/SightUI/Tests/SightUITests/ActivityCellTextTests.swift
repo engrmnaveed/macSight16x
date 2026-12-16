@@ -5,7 +5,7 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// A 4× cell's words as drawn (views.md §12.3, §13.9): the text as it is, each name one run in the name's font for the
+/// A 4× cell's words as drawn (views.md §12.3, §13.10): the text as it is, each name one run in the name's font for the
 /// cell's type, from the places given, never found in the text; places out of order or outside the text left out.
 struct ActivityCellTextTests {
     static func nameRuns(_ cell: ActivityCellText) -> [(String, Font?)] {

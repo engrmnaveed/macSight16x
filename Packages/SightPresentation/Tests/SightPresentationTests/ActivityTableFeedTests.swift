@@ -9,7 +9,7 @@ import SightExplain
 import Synchronization
 import Testing
 
-/// The feed's 4× page (B4; views.md §13.9): one row for each burst that has a 1× line, each made from the burst's
+/// The feed's 4× page (B4; views.md §13.10): one row for each burst that has a 1× line, each made from the burst's
 /// `ConnectionRow` and the connection templates once, off the main actor, and again only when the burst's value
 /// changes; the chips and the gaps as at 1×.
 @MainActor

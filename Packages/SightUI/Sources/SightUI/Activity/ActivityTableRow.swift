@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 
-/// One row of the activity table at 4× (B4; docs/engineering/views.md §13.9): one burst's time, actor, what happened,
+/// One row of the activity table at 4× (B4; docs/engineering/views.md §13.10): one burst's time, actor, what happened,
 /// destination, amounts and verdict, as `SightExplain`'s `ConnectionRow` and the connection templates made them.
 ///
 /// `SightUI` words nothing: `SightPresentation` makes each row once, off the main actor, and again only when its
@@ -29,7 +29,7 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
         case notDecided
 
         /// How strict the verdict is, for the column's order: nothing to decide, then nothing decided, the passes, a
-        /// note, a hold and a stop (views.md §13.9; a proposal). Verdicts of one strictness are ordered by time.
+        /// note, a hold and a stop (views.md §13.10; a proposal). Verdicts of one strictness are ordered by time.
         var strictness: Int {
             switch self {
             case .notAConnection: 0

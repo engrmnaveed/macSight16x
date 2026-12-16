@@ -13,7 +13,7 @@ struct ActivitySourceScanTests {
         .deletingLastPathComponent() // SightPresentation
         .appending(path: "Sources/SightPresentation/Activity")
 
-    /// Spellings that search text, among them `contains` over a reading's text (views.md §13.9).
+    /// Spellings that search text, among them `contains` over a reading's text (views.md §13.10).
     static let refused = [
         "range(of:", "ranges(of:", "firstRange(", "firstMatch(", "wholeMatch(", "prefixMatch(", "Regex",
         "NSRegularExpression", "LocalizedStringKey", "markdown", ".text.contains(", "text.firstIndex(",

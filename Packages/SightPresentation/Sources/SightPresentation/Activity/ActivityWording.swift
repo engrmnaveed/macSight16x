@@ -26,9 +26,9 @@ import SightUI
 /// reads against the time keeps its place: its time is when its newest connection was first seen, which the clock does
 /// not move. The cache holds the parts of the latest read, at each depth worded.
 ///
-/// **The table at 4×** (B4; views.md §13.9). Every burst has its own line at 4× (§12.4), so each burst is a part of its
-/// own, and its row (`ActivityTableRow`) is made from its line and its `ConnectionRow` once, then again only when the
-/// burst's value changes, or, for a row that reads against the time, when the watermark moves: the same rule as a
+/// **The table at 4×** (B4; views.md §13.10). Every burst has its own line at 4× (§12.4), so each burst is a part of
+/// its own, and its row (`ActivityTableRow`) is made from its line and its `ConnectionRow` once, then again only when
+/// the burst's value changes, or, for a row that reads against the time, when the watermark moves: the same rule as a
 /// line's. A burst has a row exactly where it has a 1× line, so the two depths show the same events.
 actor ActivityWording {
     private let source: ActivitySource

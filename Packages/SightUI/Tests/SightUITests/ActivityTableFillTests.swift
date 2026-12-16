@@ -6,7 +6,7 @@ import SightCore
 import SwiftUI
 import Testing
 
-/// The 4× table's fills sampled against the color tokens, in light and dark (views.md §5.1, §13.9): the header on
+/// The 4× table's fills sampled against the color tokens, in light and dark (views.md §5.1, §13.10): the header on
 /// `surface-2`, the rows on `surface-1` with a `line` hairline above each, the time in `ink-2`, the words in `ink`, the
 /// host and what is not known in `ink-3`, and each verdict's chip in its tone, with a `line` outline under Increase
 /// Contrast. Each is sampled where a rendered rectangle says the part is, at 2×, within 2 of 255 on every channel.

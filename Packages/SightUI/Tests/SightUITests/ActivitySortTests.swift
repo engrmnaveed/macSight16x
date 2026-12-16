@@ -5,7 +5,7 @@ import SightCore
 @testable import SightUI
 import Testing
 
-/// The 4× table's orders (views.md §13.9): the newest first by default; each sortable column both ways; amounts by
+/// The 4× table's orders (views.md §13.10): the newest first by default; each sortable column both ways; amounts by
 /// their bytes with the not-known ones last in both directions; verdicts by strictness; ties by time, the newest first;
 /// and the gaps placed by time, or first under any other column.
 struct ActivitySortTests {

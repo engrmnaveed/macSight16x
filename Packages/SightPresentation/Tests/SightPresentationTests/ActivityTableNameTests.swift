@@ -8,7 +8,7 @@ import SightExplain
 @testable import SightUI
 import Testing
 
-/// Names in the 4× table's cells (views.md §12.3 and §13.9; checks 1 to 3 of M2-11's plan): the Actor column is
+/// Names in the 4× table's cells (views.md §12.3 and §13.10; checks 1 to 3 of M2-11's plan): the Actor column is
 /// `connectionActor`'s reading, so a subject that does not act is named as the 1× sentence names it; each name is one
 /// run at the reading's own place, no character of the words around it is drawn as a name, and VoiceOver gets the
 /// plain reading.

@@ -15,7 +15,7 @@ import SightCore
 /// | Very much | at 1×, a day of more than 200 lines is grouped by hour (`ActivityGroups`); at 4× it does not apply |
 /// | Offline | the Mac had no network path at the timeline's moment: a banner above the rest |
 ///
-/// The states hold at 1× and at 4× alike (views.md §13.9), but Very much: the table is one list a person sorts by any
+/// The states hold at 1× and at 4× alike (views.md §13.10), but Very much: the table is one list a person sorts by any
 /// column, which groups by the hour would break, and B4 draws none; bounding a long table is P10's.
 struct ActivityState: Equatable {
     /// What fills the section.
