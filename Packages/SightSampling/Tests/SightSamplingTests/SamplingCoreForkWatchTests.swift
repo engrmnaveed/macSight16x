@@ -111,8 +111,7 @@ struct SamplingCoreForkWatchTests {
             round,
             read: WatchRoundRead(),
             signatures: [:],
-            endedAt: .seconds(10),
-            heldLook: true
+            endedAt: .seconds(10)
         )
         #expect(!driver.core.isWatchRoundUnderWay)
         #expect(driver.core.beginLook(at: .seconds(10)) != nil)

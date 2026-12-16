@@ -85,7 +85,46 @@ public struct SamplingStatus: Sendable, Equatable {
 }
 
 public extension SamplingStatus {
-    /// Whether the provider is overdue: stuck in a look or a round, or behind, the next look not begun in time.
+    /// What a reader shows: the first state of connections/sampling.md §5's table that holds.
+    enum Reading: String, Sendable, Hashable, CaseIterable {
+        /// The provider is turned off.
+        case off
+        /// Overdue with a look or a round under way: stuck in its reads.
+        case stuck
+        /// Overdue with nothing under way, or a look under way that began late: the span before it is lost.
+        case behind
+        /// The latest look could not read the process list.
+        case notObserving
+        /// The latest completed look stopped at a cap.
+        case behindCap
+        /// Turned on, and no look begun since has completed.
+        case starting
+        /// None of the above: no look has been lost.
+        case quiet
+    }
+
+    /// What a reader shows, the first state that holds: a late look under way reads behind, never on schedule.
+    var reading: Reading {
+        let underWay = lookUnderWaySince != nil || roundUnderWaySince != nil
+        return if !isOn {
+            .off
+        } else if isOverdue, underWay {
+            .stuck
+        } else if isOverdue || lookUnderWayIsLate {
+            .behind
+        } else if latestLookFailed {
+            .notObserving
+        } else if latestLookHitCap {
+            .behindCap
+        } else if turnedOnSince != nil {
+            .starting
+        } else {
+            .quiet
+        }
+    }
+
+    /// Whether the provider is past the time its schedule allows: stuck in a look or a round, or the next look not
+    /// begun in time. A late look under way is behind without being overdue: `reading` says so.
     var isOverdue: Bool {
         overdueSince != nil
     }
