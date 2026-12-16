@@ -85,6 +85,9 @@ public extension ConnectionStreamAudit {
         /// An `appeared` outside a run, the opening or a resync, that is not sighted: a connection is first reported
         /// by a look that sees it.
         case appearedNotSighted
+        /// Outside a run, an `updated` of a connection that was not sighted and still is not, with another `lastSeen`:
+        /// while not sighted, its last real sighting does not move.
+        case lastSeenMovedWhileNotSighted
     }
 
     /// Which way a `lookedAt` breaks the contract. Its moment going back is `timeWentBack`, and one after the moment a

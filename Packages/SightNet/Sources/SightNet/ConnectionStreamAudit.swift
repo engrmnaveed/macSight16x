@@ -186,13 +186,19 @@ private extension ConnectionStreamAudit {
     mutating func updated(_ connection: ObservedConnection) {
         checkRecord(connection, isFinal: false)
         // A record no longer sighted carries its last real sighting, from before the look that could not tell: it
-        // reports no moment, so the time rule does not apply to it. `lastSeen` still never goes back.
+        // reports no moment, so the time rule does not apply to it, though its sighting raises the floor for what
+        // follows. `lastSeen` still never goes back.
         if connection.sighted != false {
             checkAfterLook(connection.lastSeen, connection.id)
             observe(connection.lastSeen, connection.id)
+        } else {
+            advance(to: connection.lastSeen, isGapEnd: false)
         }
         guard let previous = openRecord(connection.id) else { return }
         checkSameConnection(previous, connection)
+        if previous.sighted == false, connection.sighted == false, connection.lastSeen != previous.lastSeen {
+            report(.sighting(.lastSeenMovedWhileNotSighted), connection.id)
+        }
         var unchanged = previous
         unchanged.lastSeen = connection.lastSeen
         if unchanged == connection {

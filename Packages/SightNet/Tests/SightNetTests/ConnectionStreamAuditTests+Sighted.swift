@@ -100,6 +100,29 @@ extension ConnectionStreamAuditTests {
         #expect(Self.rules(events).isEmpty)
     }
 
+    @Test func `a connection no longer sighted still raises the floor for what follows, though it is not checked`() {
+        let open = Self.sampled(1, last: 0)
+        let events: [ConnectionEvent] = [
+            .appeared(open), .resynchronized, .updated(Self.sampled(1, last: 1000, sighted: false)),
+            .appeared(Self.sampled(2, first: 5, last: 5)),
+        ]
+        #expect(Self.rules(events) == [.timeWentBack(.eventBeforeEarlierEvent)])
+    }
+
+    @Test func `while a connection is not sighted its last sighting does not move`() {
+        let lost = Self.sampled(1, last: 0, sighted: false)
+        let moved = Self.sampled(1, last: 5, sighted: false)
+        // Moving only the last sighting is a heartbeat as well.
+        #expect(Self.rules([.appeared(lost), .resynchronized, .updated(moved)]) == [
+            .sighting(.lastSeenMovedWhileNotSighted), .heartbeat,
+        ])
+        // A resync may restate a newer one: the connection was seen again and lost in the span the subscriber lost.
+        let resync: [ConnectionEvent] = [
+            .appeared(lost), .resynchronized, Self.fellBehind(0, 10), .appeared(moved), .resynchronized,
+        ]
+        #expect(Self.rules(resync).isEmpty)
+    }
+
     @Test func `a sighted update still reports its moment, and a sighting that goes back is still refused`() {
         let lost = Self.sampled(1, last: 0, sighted: false)
         let late = Self.sampled(2, first: 10, last: 10)

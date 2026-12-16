@@ -130,12 +130,14 @@ struct SamplingSightedTests {
         #expect(run.violations.isEmpty)
     }
 
-    @Test func `an update that says a connection is no longer sighted reports no moment of its own`() throws {
+    @Test func `an update that says a connection is no longer sighted carries its last sighting, the buffer's floor`(
+    ) throws {
         var run = Run()
         run.look(0, Self.look([Self.agent: .complete([Self.shared])]))
         let lost = try #require(run.look(5, Self.look([Self.agent: .failed(.refused)])).connectionEvents.first)
         #expect(lost.summary == "updated 10")
-        #expect(lost.reportedMoment == nil)
+        // Not the look's moment: the last real sighting, which a buffer takes as a floor, unchecked.
+        #expect(lost.reportedMoment == Fixture.at(0))
         let again = try #require(run.look(10, Self.look([Self.agent: .complete([Self.shared])])).connectionEvents.first)
         #expect(again.reportedMoment == Fixture.at(10))
     }
