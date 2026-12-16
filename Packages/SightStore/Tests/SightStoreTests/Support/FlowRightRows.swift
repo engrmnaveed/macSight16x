@@ -70,7 +70,7 @@ enum FlowRightRows {
         ]),
         right("actor", "a possible agent, by its app", ["kind": 4]),
         right("actor", "macOS", ["kind": 3, "key_kind": 3, "key": Data(), "name": nil]),
-        notKnownActor(1), notKnownActor(2), notKnownActor(3),
+        notKnownActor(1), notKnownActor(2),
         right("session", "a session with its project and host"),
         right("session", "a bot's, with no outer session", ["kind": 1, "outer": nil]),
         right("session", "matched by its executable's path", ["rule": 1]),

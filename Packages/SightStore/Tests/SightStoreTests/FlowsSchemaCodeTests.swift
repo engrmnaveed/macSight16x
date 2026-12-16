@@ -82,7 +82,7 @@ struct FlowsSchemaCodeTests {
         let kinds = (tables["destination"] ?? "").matches(of: #/WHEN x'([0-9A-F]{2})'/#).map { String($0.output.1) }
         #expect(kinds == ["01", "02", "03", "04"])
         let reasons = (tables["actor"] ?? "").matches(of: #/x'([0-9A-F]{2})'/#).map { String($0.output.1) }
-        #expect(reasons == ["01", "02", "03"], "a not-known actor's key is its reason's code")
+        #expect(reasons == ["01", "02"], "a not-known actor's key is its reason's code, never 3")
     }
 
     /// Which kinds of actor each kind of key may name (`ActorKind.fits`): every pair is tried, and only these hold.

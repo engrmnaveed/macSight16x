@@ -30,7 +30,7 @@ CREATE TABLE actor (
   CONSTRAINT key_fits_kind CHECK (CASE key_kind
     WHEN 0 THEN key_truncated = 0
     WHEN 3 THEN length(key) = 0 AND key_truncated = 0
-    WHEN 4 THEN key IN (x'01', x'02', x'03') AND key_truncated = 0
+    WHEN 4 THEN key IN (x'01', x'02') AND key_truncated = 0
     ELSE 1 END),
   CONSTRAINT kind_fits_key CHECK (CASE key_kind
     WHEN 0 THEN kind IN (1, 2)
@@ -54,7 +54,7 @@ CREATE TABLE contact (
 ) WITHOUT ROWID;
 
 CREATE TABLE destination (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY CONSTRAINT id_positive CHECK (id >= 1),
   key BLOB NOT NULL UNIQUE CONSTRAINT key_is_blob CHECK (typeof(key) = 'blob'),
   first_seen REAL NOT NULL,
   last_seen REAL NOT NULL,
@@ -64,6 +64,8 @@ CREATE TABLE destination (
     WHEN x'03' THEN length(key) >= 2
     WHEN x'04' THEN length(key) = 1
     ELSE 0 END),
+  CONSTRAINT address_not_ipv4_mapped CHECK (NOT (substr(key, 1, 1) = x'01' AND length(key) = 17
+    AND substr(key, 2, 12) = x'00000000000000000000FFFF')),
   CONSTRAINT last_seen_after_first CHECK (last_seen >= first_seen)
 );
 
@@ -142,13 +144,15 @@ CREATE TABLE flow (
     CHECK ((end_exact IS NULL) = (end_time IS NULL) AND (end_in_gap IS NULL) = (end_time IS NULL)),
   CONSTRAINT end_in_gap_inexact_without_bytes
     CHECK (end_in_gap IS NOT 1 OR (end_exact = 0 AND bytes_sent IS NULL AND bytes_received IS NULL)),
+  CONSTRAINT end_in_gap_bytes_reason CHECK (end_in_gap IS NOT 1 OR bytes_unknown IN (1, 2)),
   CONSTRAINT new_for_actor_known_or_reason CHECK ((new_for_actor_unknown IS NULL) = (new_for_actor IS NOT NULL)),
   CONSTRAINT new_for_mac_known_or_reason CHECK ((new_for_mac_unknown IS NULL) = (new_for_mac IS NOT NULL)),
   CONSTRAINT new_for_mac_is_new_for_actor CHECK (NOT (new_for_mac = 1 AND new_for_actor = 0)),
-  CONSTRAINT far_end_not_kept_whole CHECK ((remote_unknown IS 3) = (host_unknown IS 3)),
-  CONSTRAINT far_end_not_kept_has_destination CHECK (remote_unknown IS NOT 3 OR destination IS NOT NULL),
-  CONSTRAINT far_end_not_kept_has_no_first_contact
-    CHECK (remote_unknown IS NOT 3 OR (new_for_actor IS NULL AND new_for_mac IS NULL))
+  CONSTRAINT far_end_not_kept_whole CHECK ((remote_unknown IS 3) = (host_unknown IS 3)
+    AND (remote_unknown IS 3) = (local_unknown IS 3)
+    AND (remote_unknown IS 3) = (new_for_actor_unknown IS 3)
+    AND (remote_unknown IS 3) = (new_for_mac_unknown IS 3)),
+  CONSTRAINT far_end_not_kept_has_destination CHECK (remote_unknown IS NOT 3 OR destination IS NOT NULL)
 );
 
 CREATE TABLE flow_coverage (
@@ -386,7 +390,7 @@ CREATE TABLE process (
 );
 
 CREATE TABLE session (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY CONSTRAINT id_positive CHECK (id >= 1),
   uuid BLOB NOT NULL UNIQUE CONSTRAINT uuid_shape CHECK (typeof(uuid) = 'blob' AND length(uuid) = 16),
   actor INTEGER NOT NULL REFERENCES actor (id),
   root_pid INTEGER NOT NULL CONSTRAINT root_pid_range CHECK (root_pid >= 0),
