@@ -25,8 +25,12 @@ The proofs, in order:
      sources proof, which only refuses, reads the generated project.pbxproj (plutil -convert json): the client
      target's sources must be exactly the Swift files of Client/ and Shared/ that AUDITED pins, without
      Client/Core/BuildValues.swift and with main.swift, plus the one generated BuildValues.swift; no file of Host/,
-     Lab/, Tests/ or Config/; the client has a sources phase and nothing else (no copy-files, frameworks or resources
-     phase); no target has a script phase, a build rule or a package dependency, and the project no package; the
+     Lab/, Tests/ or Config/; the project holds only the kinds of object the proof reads (OBJECT_KINDS: so no legacy
+     or aggregate target, synchronized folder, script, resources, headers or frameworks phase, build rule or package);
+     every target is an ordinary one of its kind with exactly its phases (the client and the lab tool a sources phase
+     alone); the host's two copy phases write only into its system-extensions folder (the client alone) and its
+     Contents/Helpers (the lab tool alone), never into the embedded client; no target has a script phase, a build
+     rule or a package dependency, and the project no package; the
      client is built with SIGHT_NOTIFY_ONLY and links exactly -lbsm and -lEndpointSecurity; no configuration sets a
      flag, a search path or a setting under a condition that could change what is compiled or linked; and no key of
      Endpoint Security's own stands anywhere in the project.
@@ -57,7 +61,9 @@ The proofs, in order:
      every rule it names, the generated project is not the one GENERATED pins, and, where the edit names it, the
      sources proof refuses the project too: Host/ or a lab file added to the client's sources, a file added to Shared/,
      a script phase on the host that could sign the embedded client again, a flag, Endpoint Security's early-boot key
-     as a setting, a build rule, a package, and a library linked into the client.
+     as a setting, a build rule, a package, a library linked into the client, a legacy target in place of the lab
+     tool, the host's copy of the lab tool written into the embedded client's bundle, and Shared/ given to the client
+     as a synchronized folder; for the last three the sources proof must refuse for the edit's own reason.
 
 Nothing is built, linked, signed or run but XcodeGen, which writes a project into a temporary folder: the compiler is
 only asked to type-check (`swiftc -typecheck`), which writes no product, and no Endpoint Security client is made.
@@ -124,6 +130,21 @@ BUILD_FOLDERS = {".build", "DerivedData", "S6ES.xcodeproj"}
 PROJECT = "S6ES.xcodeproj"
 TARGETS = {"S6Client", "S6Host", "S6Lab"}
 CLIENT = "S6Client"
+# The kinds of object the generated project may hold: every other kind is refused whole by the sources proof.
+OBJECT_KINDS = {"PBXProject", "PBXNativeTarget", "PBXBuildFile", "PBXFileReference", "PBXGroup", "PBXSourcesBuildPhase",
+                "PBXCopyFilesBuildPhase", "PBXTargetDependency", "PBXContainerItemProxy", "XCBuildConfiguration",
+                "XCConfigurationList"}
+# Each target's kind of product, and its phases, exactly.
+PRODUCT_TYPES = {"S6Client": "com.apple.product-type.system-extension",
+                 "S6Host": "com.apple.product-type.application",
+                 "S6Lab": "com.apple.product-type.application"}
+PHASES = {"S6Client": ["PBXSourcesBuildPhase"],
+          "S6Host": ["PBXCopyFilesBuildPhase", "PBXCopyFilesBuildPhase", "PBXSourcesBuildPhase"],
+          "S6Lab": ["PBXSourcesBuildPhase"]}
+# The host's two copy phases, by (Xcode's number for the destination, the folder), and whose product each copies: the
+# client into the system-extensions folder, the lab tool into Contents/Helpers of the host's own bundle (1 is the
+# bundle, 16 the system-extensions folder).
+HOST_COPIES = {("16", "$(SYSTEM_EXTENSIONS_FOLDER_PATH)"): "S6Client", ("1", "Contents/Helpers"): "S6Lab"}
 # What the client links, exactly.
 CLIENT_LINKS = "$(inherited) -lbsm -lEndpointSecurity"
 # Settings no configuration of the generated project may set: flags, search paths, a header bridged into Swift for the
@@ -301,6 +322,16 @@ PROJECT_EDITS = [
     ("a library linked into the client through a frameworks phase",
      [("project.yml", CLIENT_TARGET, CLIENT_TARGET + "    dependencies:\n      - sdk: libsqlite3.tbd\n")], {},
      ("project",), True),
+    ("a legacy target, a tool run at build time with no script phase, in place of the lab tool (the review's P5)",
+     [("project.yml", LAB_TARGET, "  S6Lab:\n    type: \"\"\n    platform: macOS\n    legacy:\n"
+       "      toolPath: /usr/bin/true\n")], {}, ("project",), "not an ordinary target"),
+    ("the host's copy of the lab tool written into the embedded client's bundle (the review's P6)",
+     [("project.yml", "          subpath: Contents/Helpers\n",
+       "          subpath: Contents/Library/SystemExtensions/$(SIGHT_BUNDLE_ID_PREFIX).endpointsecurity.systemextension"
+       "/Contents/Helpers\n")], {}, ("project",), "S6Host copies into 1 Contents/Library/SystemExtensions/"),
+    ("Shared/ given to the client as a synchronized folder, whose files the project does not list (the review's P4)",
+     [("project.yml", CLIENT_SOURCES, "      - path: Shared\n        type: syncedFolder\n      # No groups")], {},
+     ("project",), "synchronized folder"),
 ]
 
 
@@ -560,10 +591,41 @@ def sources_problems(check, data, text):
     root = objects[data["rootObject"]]
     if root.get("packageReferences"):
         problems.append("the project names a package")
+    # Only the kinds of object the proof reads: anything else (a legacy or aggregate target, a synchronized folder, a
+    # script, resources, headers or frameworks phase, a build rule, a package) is refused whole.
+    for kind in sorted({item.get("isa") for item in objects.values()} - OBJECT_KINDS, key=str):
+        problems.append("the project holds a {}, which the proof does not read".format(kind))
     targets = {objects[identifier]["name"]: objects[identifier] for identifier in root.get("targets", [])}
     if set(targets) != TARGETS:
         problems.append("the project's targets are {}, not {}".format(", ".join(sorted(targets)),
                                                                      ", ".join(sorted(TARGETS))))
+    for name, target in sorted(targets.items()):
+        if target.get("isa") != "PBXNativeTarget" or target.get("productType") != PRODUCT_TYPES.get(name):
+            problems.append("{} is not an ordinary target of its kind ({}, {})".format(
+                name, target.get("isa"), target.get("productType")))
+        if target.get("fileSystemSynchronizedGroups"):
+            problems.append("{} compiles a synchronized folder, whose files the project does not list".format(name))
+        kinds = sorted(objects[phase]["isa"] for phase in target.get("buildPhases", []))
+        if kinds != PHASES.get(name):
+            problems.append("{} has the phases {}, not {}".format(name, ", ".join(kinds),
+                                                                ", ".join(PHASES.get(name, []))))
+        # Where each copy phase writes: the host's two, into its system-extensions folder (the client alone) and its
+        # helpers folder (the lab tool alone), and no other, so that nothing is copied into the embedded client.
+        copies = [objects[phase] for phase in target.get("buildPhases", [])
+                  if objects[phase]["isa"] == "PBXCopyFilesBuildPhase"]
+        for phase in copies:
+            place = (phase.get("dstSubfolderSpec"), phase.get("dstPath"))
+            owner = HOST_COPIES.get(place) if name == "S6Host" else None
+            if owner is None:
+                problems.append("{} copies into {} {}".format(name, *place))
+                continue
+            product = targets.get(owner, {}).get("productReference")
+            copied = [objects[identifier].get("fileRef") for identifier in phase.get("files", [])]
+            if copied != [product]:
+                problems.append("{} copies into {} {} something other than {} alone".format(name, *place, owner))
+        if name == "S6Host" and sorted((phase.get("dstSubfolderSpec"), phase.get("dstPath")) for phase in copies) != \
+                sorted(HOST_COPIES):
+            problems.append("the host does not copy the client and the lab tool to their two places, once each")
     lists = [(name, target["buildConfigurationList"]) for name, target in targets.items()]
     lists.append(("the project", root["buildConfigurationList"]))
     for name, identifier in lists:
@@ -795,8 +857,12 @@ def prove_project_edit(check, scratch, index, edit, name, prefix):
             lines.append("NOT refused: {} (the generated project is the one GENERATED pins).".format(what))
         data, text = project_of(spike)
         problems = sources_problems(check, data, text)
+        # A text the edit names must stand in one of the sources proof's refusals, so that it refuses for its reason.
+        reason = sources_refuse if isinstance(sources_refuse, str) else ""
+        problems = [problem for problem in problems if reason in problem]
         if sources_refuse and not problems:
-            lines.append("NOT refused: {} (the sources proof passes the project).".format(what))
+            lines.append("NOT refused: {} (the sources proof passes the project{}).".format(
+                what, ", for this reason" if reason else ""))
     if not set(rules) <= set(found):
         lines.append("NOT refused: {} (the check gave {}, not {}).".format(what, ", ".join(found) or "nothing",
                                                                           ", ".join(rules)))
