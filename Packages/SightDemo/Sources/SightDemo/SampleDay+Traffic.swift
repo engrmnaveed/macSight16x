@@ -168,7 +168,8 @@ extension SampleDay {
         ),
     ] + (1 ... 3).map { sample($0, from: .codex, at: at(8, 10 * $0), sent: 20000, received: 100_000) }
 
-    /// 9 services, 640 KB sent, 4.8 MB received.
+    /// 9 services, 640 KB sent, 4.8 MB received. Its night's other work, with seven sample services, comes every 25
+    /// minutes from 00:25, before its 03:10 check and the Mac's sleep.
     private static let openClawTraffic: [TrafficRow] = [
         // "03:10 OpenClaw talked to Gmail and Telegram." The sampling provider saw these three connections and counted
         // no bytes, so the line names no amount and the two services share it (the lead's ruling D4 on M2-11). What
@@ -183,13 +184,13 @@ extension SampleDay {
         ),
         TrafficRow(
             process: .openClaw, service: .gmail, host: "imap.gmail.com", remote: Remote.gmail,
-            first: at(5, 10), last: at(9, 10), count: 3, sent: 200_000, received: 3_000_000, length: 5
+            first: at(7, 50), last: at(9, 10), count: 3, sent: 200_000, received: 3_000_000, length: 5
         ),
         TrafficRow(
             process: .openClaw, service: .telegram, host: "api.telegram.org", remote: Remote.telegram,
             first: at(9, 30), sent: 300_000, received: 1_100_000, length: 20, staysOpen: true
         ),
-    ] + (1 ... 7).map { sample($0, from: .openClaw, at: at(4, 30 * $0), sent: 20000, received: 100_000) }
+    ] + (1 ... 7).map { sample($0, from: .openClaw, at: at(0, 25 * $0), sent: 20000, received: 100_000) }
 
     /// Safari, Slack, Mail, Spotify and Xcode together: 17 services, 5.2 MB sent, 240 MB received.
     private static let appTraffic: [TrafficRow] = (1 ... 8).map {
@@ -209,8 +210,10 @@ extension SampleDay {
         sample(16, from: .xcode, at: at(8, 43), sent: 150_000, received: 6_000_000),
     ]
 
-    /// 12 services, 1.4 MB sent, 33 MB received.
-    private static let macOSTraffic: [TrafficRow] = (1 ... 12).map {
-        sample($0, from: .macOS, at: at(0, 30 + 45 * ($0 - 1)), sent: 116_000, received: 2_750_000)
+    /// 12 services, 1.4 MB sent, 33 MB received: every 45 minutes from 00:30 until the Mac slept, and every 15
+    /// minutes from 07:45, once it woke.
+    private static let macOSTraffic: [TrafficRow] = (1 ... 12).map { number in
+        let time = number <= 4 ? at(0, 30 + 45 * (number - 1)) : at(7, 45 + 15 * (number - 5))
+        return sample(number, from: .macOS, at: time, sent: 116_000, received: 2_750_000)
     }
 }

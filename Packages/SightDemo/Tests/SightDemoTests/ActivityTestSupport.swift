@@ -61,6 +61,16 @@ enum Activity {
         }
     }
 
+    /// The gaps among inputs, in their order.
+    static func gaps(_ inputs: [BurstGrouper.Input]) -> [StreamGap] {
+        inputs.compactMap { input in
+            if case let .gap(gap) = input {
+                return gap
+            }
+            return nil
+        }
+    }
+
     /// The watermarks among inputs, in their order.
     static func watermarks(_ inputs: [BurstGrouper.Input]) -> [Watermark] {
         inputs.compactMap { input in
