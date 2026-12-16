@@ -45,7 +45,7 @@ struct PolicyCompilerTests {
         })
         #expect(other.preset == .modelOnly && other.onNew == .stop)
         // No scope names the app's registry key, and the app's signature has only the person's scope.
-        #expect(!table.strings.contains { $0.kind == .agentKey && $0.bytes == Array("example-app".utf8) })
+        #expect(!table.pool.strings.contains { $0.kind == .agentKey && $0.bytes == Array("example-app".utf8) })
         // An agent with only a project scope still gets the registry's default.
         let projectOnly = try TableFixture.compiler.compile(CompileCase.policy(scopes: [CompileCase.scope(
             1,

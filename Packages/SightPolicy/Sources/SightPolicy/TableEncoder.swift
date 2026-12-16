@@ -21,10 +21,13 @@ public enum TableEncoder {
             writer.u32(UInt32(count))
             offset += count * section.recordBytes
         }
-        for string in table.strings {
-            writer.u8(string.kind.rawValue)
-            writer.u8(UInt8(string.bytes.count))
-            writer.append(string.bytes)
+        // Each string's kind and length come from the pool's word for it, not from bytes kept from the input, so a word
+        // that is wrong gives other bytes and the decoder refuses what it read (`notCanonical`).
+        let pool = table.pool
+        for place in 0 ..< pool.count {
+            writer.u8(pool.kind(place).rawValue)
+            writer.u8(UInt8(truncatingIfNeeded: pool.length(place)))
+            writer.append(pool.bytes(place))
         }
         table.actors.forEach { $0.write(to: &writer) }
         table.services.forEach { $0.write(to: &writer) }

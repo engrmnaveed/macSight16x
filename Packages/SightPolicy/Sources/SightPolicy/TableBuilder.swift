@@ -38,7 +38,7 @@ struct TableBuilder {
 
         return DecisionTable(
             header: header,
-            strings: numbering.strings,
+            pool: numbering.pool,
             actors: numbering.actors,
             services: services,
             classes: classes,
@@ -146,13 +146,15 @@ struct TableBuilder {
 /// The places of the strings and actors, once sorted, and the records made with them. Every string and actor a record
 /// names was collected first, so every lookup finds its place.
 private struct TableNumbering {
-    let strings: [TableString]
+    /// The strings, sorted, as the table holds them.
+    let pool: TablePool
     let actors: [TableActor]
     private let stringPlace: [TableString: UInt32]
     private let actorPlace: [ActorName: UInt32]
 
     init(strings collected: Set<TableString>, actors collectedActors: Set<ActorName>) {
-        strings = collected.sorted { $0.precedes($1) }
+        let strings = collected.sorted { $0.precedes($1) }
+        pool = TablePool(strings)
         var stringPlace: [TableString: UInt32] = [:]
         for (index, string) in strings.enumerated() {
             stringPlace[string] = UInt32(index)

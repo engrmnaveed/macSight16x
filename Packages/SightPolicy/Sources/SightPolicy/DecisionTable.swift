@@ -11,7 +11,7 @@ public struct DecisionTable: Sendable, Equatable {
     /// The header.
     public let header: TableHeader
 
-    let strings: [TableString]
+    let pool: TablePool
     let actors: [TableActor]
     let services: [TableService]
     let classes: [TableClass]
@@ -35,7 +35,7 @@ public struct DecisionTable: Sendable, Equatable {
     /// Every section's count, in the order of `TableSection`.
     private var counts: [Int] {
         [
-            strings.reduce(0) { $0 + 2 + $1.bytes.count }, actors.count, services.count, classes.count, scopes.count,
+            pool.byteCount, actors.count, services.count, classes.count, scopes.count,
             nameEntries.count, addressEntries.count, groupEntries.count, rules.count, grants.count, sessions.count,
             knownNames.count, knownAddresses.count, usualUpload.count, paused.count,
         ]

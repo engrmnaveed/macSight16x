@@ -59,8 +59,8 @@ enum CompileCase {
     }
 
     static func text(_ table: DecisionTable, _ place: UInt32) -> String {
-        let string = table.strings[Int(place)]
-        let bytes = string.kind == .name ? TableString.reversedLabels(string.bytes) : string.bytes
+        let string = table.pool.bytes(Int(place))
+        let bytes = table.pool.kind(Int(place)) == .name ? TableString.reversedLabels(string) : Array(string)
         return String(bytes: bytes, encoding: .ascii) ?? ""
     }
 

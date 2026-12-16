@@ -335,7 +335,7 @@ extension DecisionTable {
     func with(header: TableHeader? = nil, rules: [TableRule]? = nil) -> DecisionTable {
         DecisionTable(
             header: header ?? self.header,
-            strings: strings,
+            pool: pool,
             actors: actors,
             services: services,
             classes: classes,
@@ -357,7 +357,7 @@ extension DecisionTable {
     static func onlyMacOSPaused(header: TableHeader = TableFixture.table.header) -> DecisionTable {
         DecisionTable(
             header: header,
-            strings: [],
+            pool: TablePool(),
             actors: [TableActor(kind: .system, first: 0, second: 0)],
             services: [],
             classes: [],
@@ -373,5 +373,12 @@ extension DecisionTable {
             usualUpload: [],
             paused: [0]
         )
+    }
+}
+
+extension TablePool {
+    /// Every string of the pool as a value of its own, read through the accessors, for tests that look for one.
+    var strings: [TableString] {
+        (0 ..< count).map { TableString(kind: kind($0), bytes: Array(bytes($0))) }
     }
 }

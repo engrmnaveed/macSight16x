@@ -15,7 +15,7 @@ struct TableDecoding {
     let places: [Place]
     let header: TableHeader
 
-    private(set) var strings: [TableString] = []
+    private(set) var pool = TablePool()
     private var uses: [TableString.Use] = []
     private var stringUsed: [Bool] = []
     private(set) var actors: [TableActor] = []
@@ -62,7 +62,7 @@ struct TableDecoding {
         from section: TableSection
     ) throws(TableRefusal) {
         let index = Int(place)
-        guard index < strings.count, strings[index].kind == kind, uses[index].contains(use) else {
+        guard index < pool.count, pool.kind(index) == kind, uses[index].contains(use) else {
             throw .referenceNotValid(section)
         }
         stringUsed[index] = true
@@ -86,8 +86,8 @@ struct TableDecoding {
     }
 
     mutating func table() throws(TableRefusal) -> DecisionTable {
-        try checkCounts()
-        try readStrings()
+        let stringCount = try checkCounts()
+        try readStrings(count: stringCount)
         try readActors()
         let (services, classes) = try readServicesAndClasses()
         let scopes = try readScopes()
@@ -116,7 +116,7 @@ struct TableDecoding {
         guard actorUsed.allSatisfy(\.self) else { throw .notReferenced(.actors) }
         return DecisionTable(
             header: header,
-            strings: strings,
+            pool: pool,
             actors: actors,
             services: services,
             classes: classes,
@@ -136,8 +136,8 @@ struct TableDecoding {
 
     /// What the directory's counts alone show, before anything is allocated: every service needs a class that names
     /// it, and there cannot be more actors or strings than records that may refer to one. The string pool is walked
-    /// once without allocating to count its strings.
-    private func checkCounts() throws(TableRefusal) {
+    /// once without allocating to count its strings, and the count is given back to size the pool.
+    private func checkCounts() throws(TableRefusal) -> Int {
         guard count(.services) <= count(.classes) else { throw .notReferenced(.services) }
         let actorReferences = count(.scopes) + count(.rules) + count(.grants)
             + count(.sessions) * (1 + TableLimits.sessionsInChain) + count(.knownNames) + count(.knownAddresses)
@@ -145,7 +145,9 @@ struct TableDecoding {
         guard count(.actors) <= actorReferences else { throw .notReferenced(.actors) }
         let stringReferences = 2 * count(.actors) + 2 * count(.services) + count(.classes) + count(.nameEntries)
             + count(.groupEntries) + count(.grants) + count(.knownNames)
-        guard try countStrings() <= stringReferences else { throw .notReferenced(.strings) }
+        let strings = try countStrings()
+        guard strings <= stringReferences else { throw .notReferenced(.strings) }
+        return strings
     }
 
     /// The number of strings in the pool, from each one's length, with the same checks on lengths as reading it.
@@ -230,28 +232,31 @@ struct TableDecoding {
         return Entries(names: names, addresses: addresses, groups: groups)
     }
 
-    /// Walks the pool: each string's kind, length and bytes, checked by its kind's rule and against the one before it.
-    private mutating func readStrings() throws(TableRefusal) {
+    /// Walks the pool: each string's kind, length and bytes, checked by its kind's rule and against the one before it,
+    /// then added to one run of bytes with a word for it. `count` is the number of strings the walk before it found,
+    /// so the run and the words are each allocated once, at their size.
+    private mutating func readStrings(count: Int) throws(TableRefusal) {
         let place = place(.strings)
         let end = place.offset + place.count
-        // Every string takes at least three bytes.
-        strings.reserveCapacity(place.count / 3)
-        uses.reserveCapacity(place.count / 3)
+        // Each string's kind and length take two bytes of the section that the run does not hold.
+        pool = TablePool(reservingStrings: count, bytes: place.count - 2 * count)
+        uses.reserveCapacity(count)
         var offset = place.offset
         while offset < end {
             guard end - offset >= 3 else { throw .stringNotValid }
             let length = try Int(reader.u8(offset + 1))
             guard let kind = try TableString.Kind(rawValue: reader.u8(offset)), length >= 1, length <= end - offset - 2
             else { throw .stringNotValid }
-            let string = try TableString(kind: kind, bytes: reader.array(offset + 2, length))
-            guard let use = string.use else { throw .stringNotValid }
-            if let last = strings.last, !last.precedes(string) {
+            let bytes = try reader.slice(offset + 2, length)
+            guard let use = TableString.use(of: kind, bytes) else { throw .stringNotValid }
+            let last = pool.count - 1
+            if last >= 0, !TableString.precedes(pool.kind(last), pool.bytes(last), kind, bytes) {
                 throw .recordsOutOfOrder(.strings)
             }
-            strings.append(string)
+            pool.append(kind, bytes)
             uses.append(use)
             offset += 2 + length
         }
-        stringUsed = [Bool](repeating: false, count: strings.count)
+        stringUsed = [Bool](repeating: false, count: pool.count)
     }
 }

@@ -57,6 +57,12 @@ struct ByteReader {
         return Array(bytes[offset ..< offset + length])
     }
 
+    /// `length` bytes from `offset`, as a view of the bytes: nothing is copied.
+    func slice(_ offset: Int, _ length: Int) throws(TableRefusal) -> ArraySlice<UInt8> {
+        guard holds(offset, length) else { throw .truncated }
+        return bytes[offset ..< offset + length]
+    }
+
     /// A word of `width` bytes most significant first, for an address or an identifier's bytes, which are written in
     /// network order. `width` is 1 to 8.
     func bigEndian(_ offset: Int, _ width: Int) throws(TableRefusal) -> UInt64 {

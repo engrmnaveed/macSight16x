@@ -41,7 +41,7 @@ struct ByteWriter {
         bytes.append(contentsOf: repeatElement(0, count: count))
     }
 
-    mutating func append(_ run: [UInt8]) {
+    mutating func append(_ run: some Sequence<UInt8>) {
         bytes.append(contentsOf: run)
     }
 

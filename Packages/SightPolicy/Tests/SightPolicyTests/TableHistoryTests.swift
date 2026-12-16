@@ -60,7 +60,7 @@ struct TableHistoryTests {
         let many = DestinationHistory(byActor: [:], onThisMac: Self.longDomains(20000), usualUpload: [:])
         let table = try Self.compiler.compile(policy, history: many)
         #expect(table.header.allAgentsPaused && table.header.knownShed && !table.header.usualUploadsShed)
-        let pool = table.strings.reduce(0) { $0 + 2 + $1.bytes.count }
+        let pool = table.pool.strings.reduce(0) { $0 + 2 + $1.bytes.count }
         #expect(pool <= TableSection.strings.maximumCount)
         // One more domain would not have fitted.
         #expect(pool > TableSection.strings.maximumCount - 72)
@@ -216,7 +216,7 @@ struct TableHistoryTests {
         #expect(addresses.count == 4)
         #expect(table.knownAddresses.filter { $0.address.family == .ipv4 }.count == 3)
         // The app with no scope is never scored: nothing of it is kept, not even its usual upload.
-        #expect(!table.strings.contains { $0.kind == .team && $0.bytes == Array("EXAMPLETM7".utf8) })
+        #expect(!table.pool.strings.contains { $0.kind == .team && $0.bytes == Array("EXAMPLETM7".utf8) })
         #expect(table.usualUpload.map(\.bytes).sorted() == [250_000, 4_000_000])
         #expect(table.paused.count == 2)
         #expect(!table.header.knownShed && !table.header.usualUploadsShed)
