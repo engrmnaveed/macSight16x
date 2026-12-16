@@ -17,9 +17,10 @@ func systemEvent(_ kind: EventKind) -> es_event_type_t {
     case .startupItemAdded: ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD
     case .startupItemRemoved: ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_REMOVE
     case .fileOpen: ES_EVENT_TYPE_NOTIFY_OPEN
-    case .fileWrite: ES_EVENT_TYPE_NOTIFY_WRITE  // expect: notify
-    case .authorizedStart: ES_EVENT_TYPE_AUTH_EXEC  // expect: authorization
-    case .notified: ES_ACTION_TYPE_AUTH == ES_ACTION_TYPE_NOTIFY ? .last : .last  // expect: authorization
-    case .last: ES_EVENT_TYPE_LAST  // expect: constant
+    case .fileWrite: ES_EVENT_TYPE_NOTIFY_WRITE  // expect: notify=ES_EVENT_TYPE_NOTIFY_WRITE
+    case .authorizedStart: ES_EVENT_TYPE_AUTH_EXEC  // expect: authorization=ES_EVENT_TYPE_AUTH_EXEC
+    // swiftlint:disable:next line_length
+    case .notified: ES_ACTION_TYPE_AUTH == ES_ACTION_TYPE_NOTIFY ? .last : .last  // expect: authorization=ES_ACTION_TYPE_AUTH
+    case .last: ES_EVENT_TYPE_LAST  // expect: constant=ES_EVENT_TYPE_LAST
     }
 }

@@ -1,124 +1,161 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""A tripwire for names and known routes, not a proof: fail when the sources of spike S6's Endpoint Security client
-name anything but listening, or when a Swift file sits where this check does not read it.
+"""Hold the sources of spike S6's Endpoint Security client to what was reviewed: the files that act on the system are
+pinned whole, and every other file is read for the names of anything but listening.
 
 Usage:
   Scripts/check-notify-only            the self-test, then the folder Scripts/spikes/s6-es
   Scripts/check-notify-only FOLDER...  the self-test, then each folder given, each as a spike of that layout
 
 Spike S6's client is built to listen only: it subscribes to seven notifications, answers nothing, mutes no process,
-reads no file and takes no input. This check is one of four things that stand behind that promise, and it is the
-weakest of them:
+reads no file but writes its own report, and takes no input. Four things stand behind that promise, and this check is
+one of them:
 
-  - the code as reviewed: the seam, the reader and the handler are small enough to read in full, and are read that way;
+  - the code as reviewed;
   - the compile-time guard: Client/Core/SystemEvents.swift stops any build made without the SIGHT_NOTIFY_ONLY
     condition, and Scripts/spikes/s6-es/prove-guard proves it by type-checking without the condition;
   - this check;
-  - review by a person or an independent reviewer, which no tool replaces: a full independent review of every change to
-    Client/, Shared/, this check and prove-guard. A passing check is never a reason to skip it.
+  - a full independent review of every change to Client/, Shared/, this check and prove-guard, which no tool replaces.
+    A passing check is never a reason to skip it.
 
-What this check is. It reads text, so it cannot say what the client does: a route that nobody has thought of, or one
-that runs through code it does not read (a system library, a framework), passes it, and its lists grow whenever a way
-round them is found. It keeps the sources from naming anything but listening, so that CI refuses the known routes and
-the careless mistakes without building anything.
+What this check is. It has two parts, and they are not alike.
 
-It reads the raw text of every Swift file under the spike's folder, and a refused name is refused wherever it stands
-in a file its rule reads, in a comment or a string too. Backticks are taken out first, so that `open` is read as
-open. Where a file sits says which rules read it (folder names are compared with case folded):
+  1. Exact pins. The files that act on the system are pinned whole, by the SHA-256 of their bytes, in AUDITED below,
+     each with one line saying what it may do: every file of Client/System/ (the seam that calls Endpoint Security, the
+     entry, main.swift), the mapping from the seven kinds to the system's event types, the build's values with the
+     report's folder, and the report's writer. Any change to one of them, and any new file in Client/System/, fails
+     the check (rule audited). A pin is updated only in a change that an independent review has read. The two names
+     that say where the writer writes (ReportFile's name and temporaryName, in Shared/) are pinned as a block, and the
+     names an audited file takes from a system module are listed in SYSTEM_NAMES, which the check holds complete.
+
+  2. Tripwires everywhere else. Outside the audited files, nothing may change what they mean (no declaration of a name
+     they take from a system module, no extension of a type the spike does not declare, no free operator) or make an
+     Endpoint Security value (no value from a number, no pointer from a bit pattern or made mutable, the event, mute
+     and message types only in the files that need them). The rest are lists of names: files, network, programs,
+     signals, waiting, input, logging, loading code, the system's state. The lists catch the usual names and the routes
+     found so far; they do not prove that a route is absent. A route nobody has thought of, or one that runs through
+     code the check does not read (a system library, a framework), passes them.
+
+It reads the raw text of every Swift file under the spike's folder, and most rules refuse a name wherever it stands, in
+a comment or a string too. The rules that judge code alone (a bare function name, a declaration, an extension, an
+import) read the text with comments and the inside of strings blanked out. Backticks are taken out first, so that
+`open` is read as open. Where a file sits says which rules read it (folder names are compared with case folded):
 
   client    Client/Core/, Client/System/ and Shared/, the code the extension compiles: every rule below
-  tests     Tests/: only the rules marked "everywhere", so that no test can make a client or run a program
+  tests     Tests/: the rules marked "everywhere", so that no test can make a client, start a program, end one or load
+            code by a name this check knows
   manifest  Package.swift at the top: the rules marked "everywhere", and its code pinned line by line (manifest)
 
 Rules, by the name each finding carries. An Endpoint Security name is an `es_` or `ES_` word (in any case): a word
 ending in `_t` is a type, one in upper case a constant, any other a function.
 
+  audited        an audited file whose bytes are not the ones pinned, a missing one, a new file in Client/System/, the
+                 report's file names changed, or a name an audited file takes that SYSTEM_NAMES does not list
   call           everywhere: an Endpoint Security function that is not one of the six the seam makes, or one of the six
                  outside Client/System/EndpointSecuritySystem.swift
-  seam           in that file, one of the six on a line that is not its pinned line (SEAM_CALLS), or a second time
+  seam           in that file, one of the six on a line that is not its pinned line, or a second time
   authorization  an authorization event, action or result (an AUTH word), as a constant or a type in the client, as a
                  function everywhere
   respond        a response (es_respond_*, ES_RESPOND_*, ES_RESULT_TYPE_*)
-  deadline       a deadline call or constant, or the word deadline at all in the client (the message's field); the one
-                 exception is Dispatch's timer in Client/System/SpikeEntry.swift, on its pinned line
+  deadline       a deadline call or constant, or the word deadline at all in the client; the one exception is
+                 Dispatch's timer in Client/System/SpikeEntry.swift, on its pinned line
   cache          the result cache, which only authorization uses
   mute           process muting, program-path muting and every mute or inversion kind but the target-path ones, which
                  stand only in the seam file
   retain         keeping, copying or freeing a message past its handler
-  arguments      a program's arguments, environment or file descriptors (es_exec_arg, es_exec_env, es_exec_fd, and
-                 their counts)
+  arguments      a program's arguments, environment or file descriptors
   reserved       a reserved event type, which the SDK does not document
-  notify         a notification event type that is not one of the seven, or one of the seven outside
-                 Client/Core/SystemEvents.swift, the one mapping file
-  constant       in the client, any other Endpoint Security constant outside the files allowed to name it (CONSTANTS)
+  notify         a notification event type that is not one of the seven, or one of the seven outside the mapping
+  constant       in the client, any other Endpoint Security constant outside the files allowed to name it
+  kind           in the client, the system's event, action, mute-kind or message types outside the files that need
+                 them (KIND_HOMES)
   raw            in the client, a system value made from a number: the label `rawValue:` anywhere but a declaration, an
-                 Endpoint Security type built with an initializer, an extension of one, or `type(of:)`
+                 Endpoint Security type built with an initializer or through a member type, an extension of one, or
+                 `type(of:)`
   alias          in the client, a type alias, which hides a type's name from every list here
-  pointer        in the client, `pointee` outside Client/Core/MessageReader.swift, `OpaquePointer` outside the seam file
-  forge          in the client, a way to write or reinterpret raw memory (S1's forge list, with the raw mutable
-                 pointers, bit casts and loads), or a bare `.init(`
-  io             in the client, a file, descriptor or pipe call; in Client/Core/ReportFileWriter.swift only the calls
-                 on its pinned lines
+  shadow         in the client outside the audited files: a declaration of a name in SYSTEM_NAMES or of the es_, ES_,
+                 O_ or S_ families, an extension of a type the spike does not declare (or of one an audited file
+                 declares), or an operator declared outside a type
+  pointer        in the client, `pointee` outside the message reader, `OpaquePointer` outside the seam, the unsafe
+                 pointer types outside the reader and the seam, a pointer made mutable, or moved
+  message        in the client outside the reader, a message read through a subscript, a field of the system's
+                 structures (a snake_case member), or a value read by reflection
+  forge          in the client, a way to write or reinterpret raw memory (a pointer made from a bit pattern among
+                 them), a bare `.init(`, or an initializer used as a value (`Generic.init`)
+  io             in the client, a file, descriptor or pipe call, or an O_ or S_ name, outside the writer's pinned lines
   network        in the client, sockets, name look-ups and network frameworks
-  spawn          starting a program: everywhere the spawning calls, the system's tools by name (eslogger among them) and
-                 the ways a test could run one; in the client also Process
-  signal         in the client, handling or sending a signal
-  hold           in the client, a way to hang or end it: S1's hold list, with await, async, Task and Thread
-  ipc            in the client, XPC, Mach and task ports, process information calls, notification centres
-  input          in the client, arguments, environment, standard input, defaults, the bundle and its signature, user
+  spawn          everywhere: starting a program, the system's tools by name, and Process
+  signal         sending a signal everywhere; handling one, or sending one by any other means, in the client
+  hold           in the client, a way to hang or end it
+  ipc            in the client, XPC, Mach and task ports, process information calls, message queues and shared memory,
+                 notification centres
+  input          in the client, arguments, environment, standard input, defaults, the bundle's values, user and host
                  records, decoding; sysctl only on its pinned line in Client/System/SpikeEntry.swift
-  log            in the client, printing or logging of anything, observed text included
-  loading        everywhere: loading code or finding a function, class or selector by name
-  import         an import that is not plain `import X` of the modules the folder may use; `@testable import` of the
-                 spike's own targets only, and in the client only inside `#if SWIFT_PACKAGE`
-  sendable       in the client, `@unchecked`, `nonisolated(unsafe)` or `@preconcurrency`, except on the one pinned line
-  ascii          in the client, any character that is not printable ASCII, a tab or a line break (look-alike letters,
-                 invisible characters, text direction controls)
+  log            in the client, printing or logging of anything
+  system         in the client, a change to the system's state: its clock, a restart, mounts, auditing, priorities,
+                 identities, a notification shown to the user
+  loading        everywhere: loading code or finding a function, class or selector by name; in the client also an
+                 underscored name, the standard library's hidden interfaces
+  import         an import that is not plain `import X` of the modules the folder may use, after comments and access
+                 modifiers are taken out; any other line of code that holds the word; `@testable import` of the spike's
+                 own targets only, and in the client only inside `#if SWIFT_PACKAGE`
+  sendable       in the client, `@unchecked`, `nonisolated(unsafe)`, `@preconcurrency` or UnsafeSendable, except on the
+                 one pinned line
+  ascii          in the client, any character that is not printable ASCII, a tab or a line break; in the tests, any
+                 such character outside comments and strings
   earlyboot      everywhere: NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up
   place          a Swift file outside Client/Core, Client/System, Shared and Tests, or one at the top but Package.swift
   file           a file in Client/, Shared/ or Tests/ that is not a Swift source (exactly `.swift`) or a property list
                  listed in PROPERTY_LISTS
   link           a symbolic link anywhere
-  guard          Client/Core/SystemEvents.swift does not start, after its comments, with the guard: `#if
-                 !SIGHT_NOTIFY_ONLY`, `#error(` and `#endif`
-  manifest       Package.swift's code differs from the lines pinned in MANIFEST_LINES (no dependency, no flag, no
-                 plugin, and no test target that reaches Client/System, so that no test binary can make a client)
-  project        the spike has a project.yml: part 3 brings it, and must give this check its rules first
+  guard          Client/Core/SystemEvents.swift does not start, after its comments, with the guard
+  manifest       Package.swift's code differs from the lines pinned in MANIFEST_LINES
+  project        the spike has a project.yml, a .swiftpm folder or an Xcode project or workspace at its top: part 3
+                 brings a project, and must give this check its rules first
 
-Pinned lines are compared by their exact text, white space at the ends aside. Changing one means reviewing it again, and
-pinning it here again with that review. A rule that hits our own name or a plain word (a method called `write`, a
-comment that says `system (`) asks for another name or another wording, never a looser rule.
+Pinned lines (PINNED) are exceptions to a rule on one line of one file, matched by the line's exact text (white space
+at the ends aside), each at most once in its file. Most stand in audited files, whose bytes are pinned anyway. A rule
+that hits our own name or a plain word asks for another name or another wording, never a looser rule.
 
-The census skips build folders (.build, DerivedData, .swiftpm, *.xcodeproj) only at the top of the spike, and non-Swift
-files at the top (README.md, prove-guard). Anywhere else such a folder is read like any other.
+The census skips .build and DerivedData only at the top of the spike, and non-Swift files at the top (README.md,
+prove-guard). Anywhere else such a folder is read like any other.
 
-Before anything is scanned, the check tests itself: every fixture folder under Scripts/fixtures/notify-only must give
-exactly the findings it marks ("// expect: rule[, rule]" on a line), every refused name and spelling must have a marked
-fixture line, every rule must refuse something in the self-test, and a clean spike of the real layout, changed once in
-each way listed in STRUCTURE_CASES, must give exactly that change's finding. A way round that is found is added there
-first.
+Before anything is scanned, the check tests itself (self_test): every fixture under Scripts/fixtures/notify-only must
+give exactly the findings it marks ("// expect: rule=what" on a line, the finding's text included); every name of every
+list, every spelling and every name in SYSTEM_NAMES must have a fixture line of its own whose finding is that name;
+every rule must refuse something; the clean fixture's audited files must be the pinned ones, every pinned line must
+stand once in it and be needed there; a clean spike of the real layout, changed once in each way listed in
+STRUCTURE_CASES, must give exactly that change's findings; and the comment pattern must finish in time.
 
-What the check cannot see: behaviour. It does not know which fields of a message are read, whether the handler blocks
-through a call it does not name, whether a bound holds, or what a system library does when called. The code as reviewed,
-the tests, the guard and the review of every change cover those.
+What the check cannot hold. It reads text. It cannot say which fields of a message the reader reads, whether the
+handler blocks through a call it does not name, whether a bound holds, or what a system library does. Outside the
+reader, it knows a message only by the name `message`: a message held under another name and read through a subscript,
+or moved by pointer arithmetic, passes it. It does not know the type of an expression, so a value of an allowed type
+built by a route it does not name passes it, and so does a name of a list that is reached some other way (a function
+passed by a name of our own). The tests are read only for the rules marked everywhere: a test can still read files,
+the keychain or the clock. The review of every change holds what the check cannot.
 
 Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
 
 Uses only the Python 3 standard library.
 """
 
+import hashlib
 import os
 import re
 import shutil
+import signal
 import stat
 import sys
 import tempfile
 
 DEFAULT_FOLDERS = ["Scripts/spikes/s6-es"]
 FIXTURES = "Scripts/fixtures/notify-only"
-# Skipped, with *.xcodeproj, only directly under the spike's folder.
-BUILD_FOLDERS = {".build", "DerivedData", ".swiftpm"}
+# Skipped only directly under the spike's folder: what a build writes there.
+BUILD_FOLDERS = {".build", "DerivedData"}
+# Refused directly under the spike's folder, with project.yml: a project, which part 3 brings with its rules.
+PROJECT_FOLDERS = {".swiftpm"}
+PROJECT_EXTENSIONS = (".xcodeproj", ".xcworkspace")
 IGNORED_FILES = {".DS_Store"}
 # The folders whose every file a target compiles, by their names with case folded.
 SOURCE_FOLDERS = {"client", "shared", "tests"}
@@ -127,14 +164,89 @@ PROPERTY_LISTS = set()
 
 MANIFEST = "Package.swift"
 MAPPING = "Client/Core/SystemEvents.swift"
-SEAM = "Client/System/EndpointSecuritySystem.swift"
+BUILD_VALUES = "Client/Core/BuildValues.swift"
 WRITER = "Client/Core/ReportFileWriter.swift"
-ENTRY = "Client/System/SpikeEntry.swift"
 READER = "Client/Core/MessageReader.swift"
+PROTOCOL = "Client/Core/EndpointSystem.swift"
+HANDLER = "Client/Core/MessageHandler.swift"
+SYSTEM_FOLDER = "Client/System"
+SEAM = "Client/System/EndpointSecuritySystem.swift"
+ENTRY = "Client/System/SpikeEntry.swift"
+MAIN = "Client/System/main.swift"
+
+# MARK: The audited files
+
+# Every file the extension compiles that acts on the system, pinned whole: the SHA-256 of its bytes, and what it may do.
+# The files of Client/System/ are exactly those listed here. A pin is changed only in a change that an independent
+# review has read, together with the file, the clean fixture's copy of it and, if the file takes a new name from a
+# system module, SYSTEM_NAMES.
+AUDITED = {
+    SEAM: (
+        "030392d4d8d030ac726cff7f95ec375c2d9a27ff325c218a131a7dcb519f49a9",
+        "the one file that calls Endpoint Security: makes a client, subscribes it to the kinds it is handed "
+        "(through the mapping), clears and inverts its target-path muting, adds one target-path mute of the two "
+        "target kinds, and ends it, each call in one place, each saying whether the system did",
+    ),
+    ENTRY: (
+        "b3cb7f2e6c7026dc9b765383a9ddf5bd0cf334c452caff796ed817d692daeef8",
+        "starts the controller with the seam, the writer, the build's values and the macOS version (its one sysctl), "
+        "and a timer that calls it every 30 seconds",
+    ),
+    MAIN: (
+        "f42d915fc4f380b175f6c337d16f007a99ece3894bbcab044e0387caa326f23c",
+        "the extension's entry point: starts the entry and hands the main thread to Dispatch",
+    ),
+    MAPPING: (
+        "7f9619b14dc84116048d2f0cc7f7b2591ba2bebab51848445aa745a1f5c7a2d5",
+        "the compile-time guard, the one place a kind becomes one of the seven notifications, and the notify action",
+    ),
+    BUILD_VALUES: (
+        "7fbf8da2dc1d8fc3cbf51b03c37c7e4c79ae51c7ad69342182b6a41e739b94fa",
+        "the build's values, empty in the repository, and the report's folder, made from fixed text and the build's "
+        "identifier",
+    ),
+    WRITER: (
+        "3ed546c3f2f6bf90bafb034e2e5e531edea6902e8e23699e66cb9898cc0a67fb",
+        "the one file that touches the file system: makes and opens the report's folder, checks it, removes a stale "
+        "temporary file, writes, syncs and closes the report, renames it within the folder, and reads no file",
+    ),
+}
+# The names that say where the writer writes, in Shared/: the declaration of ReportFile opens with exactly these lines,
+# once in the client, and ReportFile is declared nowhere else.
+REPORT_FILE = ("enum ReportFile {", 'static let name = "s6-report.json"',
+               'static let temporaryName = "s6-report.json.partial"')
+
+# The names the audited files take from a system module (or a module's own name), which no other file of the client
+# may declare: a declaration in the same module would take their place. The es_, ES_, O_ and S_ families are refused
+# by pattern (SHADOW_FAMILY). The check holds this list complete against the audited files (taken_names).
+SYSTEM_NAMES = {
+    # Modules, which a type of the same name would hide (`Darwin.write` would call it).
+    "Darwin", "Dispatch", "EndpointSecurity", "Foundation", "Swift", "Synchronization",
+    # Types.
+    "Array", "Bool", "CChar", "DispatchQueue", "DispatchSource", "DispatchSourceTimer", "Int32", "OpaquePointer",
+    "Sendable", "UInt32", "UInt64", "UInt8", "UnsafePointer", "Void", "mode_t", "stat", "uid_t",
+    # Functions and values.
+    "EEXIST", "EINTR", "ENOENT", "close", "dispatchMain", "errno", "fstat", "fsync", "mkdir", "open", "openat",
+    "renameat", "sysctlbyname", "unlinkat", "withExtendedLifetime",
+}
+SHADOW_FAMILY = r"(?:[eE][sS]|O|S)_\w+"
+# The names the audited files take from the spike's own files outside them. They may change only by a reviewed change
+# of those files; they are listed so that the check can tell every other name an audited file takes.
+OUR_NAMES = {
+    "ClientRole", "EndpointSystem", "EventKind", "MuteTarget", "NewClientOutcome", "OSVersionText", "ObservedBytes",
+    "OwnIdentity", "OwnUsage", "ReportFile", "ReportSink", "ReportWriteOutcome", "SpikeController", "SystemClock",
+    "ordered",
+}
+KEYWORDS = set("""
+    Any Self actor any as associatedtype async await break case catch class continue default defer do else enum
+    extension fallthrough false fileprivate final for func get guard if import in init inout internal is lazy let
+    mutating nil nonisolated open operator private protocol public repeat rethrows return self set some static struct
+    subscript super switch throw throws true try typealias var weak where while
+""".split())
 
 # MARK: Endpoint Security names
 
-# The six functions the seam makes, each once, on its pinned line in SEAM_CALLS.
+# The six functions the seam makes, each once, on its pinned line.
 SIX = {"es_new_client", "es_subscribe", "es_unmute_all_target_paths", "es_invert_muting", "es_mute_path",
        "es_delete_client"}
 SEVEN = {"ES_EVENT_TYPE_NOTIFY_EXEC", "ES_EVENT_TYPE_NOTIFY_FORK", "ES_EVENT_TYPE_NOTIFY_EXIT",
@@ -146,11 +258,19 @@ CONSTANTS = {
     SEAM: {"ES_RETURN_SUCCESS", "ES_MUTE_INVERSION_TYPE_TARGET_PATH", "ES_MUTE_PATH_TYPE_TARGET_PREFIX",
            "ES_MUTE_PATH_TYPE_TARGET_LITERAL"},
 }
+# The system's types for events, actions, mute kinds and messages, and the only files that may name them. The protocol
+# and the handler pass a message on, each on its pinned line.
+KIND_HOMES = [
+    (re.compile(r"es_message_t"), {SEAM, READER}),
+    (re.compile(r"es_(?:event_\w+|events|action_type)_t"), {MAPPING, SEAM, READER}),
+    (re.compile(r"es_mute_\w+_t"), {SEAM}),
+]
 RETAIN = {"es_retain_message", "es_release_message", "es_copy_message", "es_free_message", "es_message_size"}
 ES_NAME = re.compile(r"(?<![\w$])[eE][sS]_\w+")
 MUTE_WORDS = {"mute", "unmute", "muted", "muting", "inverted", "inversion"}
 
-# The pinned lines, by file and by the rule each is an exception to. Each was reviewed as it stands.
+# The pinned lines, by file and by the rule each is an exception to; each line at most once in its file.
+MESSAGE_ARGUMENT = ("pointer", "kind")
 PINNED = {
     SEAM: {
         "seam": (
@@ -159,7 +279,7 @@ PINNED = {
             "es_unmute_all_target_paths(client.pointer) == ES_RETURN_SUCCESS",
             "es_invert_muting(client.pointer, ES_MUTE_INVERSION_TYPE_TARGET_PATH) == ES_RETURN_SUCCESS",
             "return es_mute_path(client.pointer, path, type) == ES_RETURN_SUCCESS",
-            "_ = es_delete_client(client.pointer)",
+            "es_delete_client(client.pointer) == ES_RETURN_SUCCESS",
         ),
         # The system's pointer to a client, which Swift cannot check; the reason stands in the source.
         "sendable": ("final class SystemClient: @unchecked Sendable {",),
@@ -184,6 +304,11 @@ PINNED = {
         "input": ('guard sysctlbyname("kern.osproductversion", &buffer, &size, nil, 0) == 0 else {',),
         "deadline": ("timer.schedule(deadline: .now(), repeating: .seconds(30), leeway: .seconds(1))",),
     },
+    # Outside the audited files, the two places a message is handed on by its type.
+    PROTOCOL: {
+        rule: ("handler: @escaping @Sendable (UnsafePointer<es_message_t>) -> Void",) for rule in MESSAGE_ARGUMENT
+    },
+    HANDLER: {rule: ("func handle(_ message: UnsafePointer<es_message_t>) {",) for rule in MESSAGE_ARGUMENT},
 }
 SEAM_CALLS = PINNED[SEAM]["seam"]
 
@@ -248,188 +373,239 @@ IMPORTS = {
     "manifest": {"PackageDescription"},
 }
 TESTABLE = {"S6Shared", "S6Client"}
+ACCESS = r"(?:public|private|fileprivate|internal|package|open)\b"
 
 # MARK: Names
 
-# Words, refused wherever they stand (after a dot too), as (rule, where, [(pattern, an example it matches)]). "all"
-# reads every file; "client" reads Client/ and Shared/ only. Every example must stand in a fixture line the check
-# refuses.
+# Words, refused wherever they stand (after a dot too), as (rule, where, homes, items). "all" reads every file;
+# "client" reads Client/ and Shared/ only. `homes` are the files the words may stand in after all. An item is a name,
+# or (pattern, examples): every example must match its pattern whole, and stand alone on a marked fixture line whose
+# finding is that example, so that a name deleted from a pattern is noticed.
 WORDS = [
-    ("spawn", "all", [
-        ("NSTask", "NSTask"), (r"posix_spawn\w*", "posix_spawnp"), ("vfork", "vfork"),
-        (r"exec(?:l|le|lp|v|ve|vp|vP)", "execve"), ("fexecve", "fexecve"), ("popen", "popen"), ("pclose", "pclose"),
-        (r"NSWorkspace\w*", "NSWorkspace"), (r"LSOpen\w*", "LSOpenCFURLRef"), ("openApplication", "openApplication"),
-        (r"launchApplication\w*", "launchApplication"), ("SMAppService", "SMAppService"), (r"SMJob\w*", "SMJobBless"),
-        ("NSAppleScript", "NSAppleScript"), ("OSAScript", "OSAScript"), (r"NSUser\w*Task", "NSUserUnixTask"),
-        ("executableURL", "executableURL"), ("launchPath", "launchPath"), ("eslogger", "eslogger"),
-        ("launchctl", "launchctl"), ("osascript", "osascript"), ("systemextensionsctl", "systemextensionsctl"),
+    ("spawn", "all", set(), [
+        "NSTask", (r"posix_spawn\w*", "posix_spawn posix_spawnp posix_spawnattr_init"), "vfork",
+        (r"exec(?:l|le|lp|v|ve|vp|vP)", "execl execle execlp execv execve execvp execvP"), "fexecve", "popen",
+        "pclose", "forkpty", "wordexp", (r"NSWorkspace\w*", "NSWorkspace NSWorkspaceOpenConfiguration"),
+        (r"LSOpen\w*", "LSOpenCFURLRef LSOpenFromURLSpec"), "openApplication",
+        (r"launchApplication\w*", "launchApplication launchApplicationAtURL"), "SMAppService",
+        (r"SMJob\w*", "SMJobBless SMJobSubmit"), "NSAppleScript", "OSAScript",
+        (r"NSUser\w*Task", "NSUserUnixTask NSUserScriptTask NSUserAppleScriptTask NSUserAutomatorTask"),
+        "executableURL", "launchPath", "eslogger", "launchctl", "osascript", "systemextensionsctl", "Process",
     ]),
-    ("spawn", "client", [("Process", "Process"), ("NSProcessInfo", "NSProcessInfo")]),
-    ("loading", "all", [
-        (r"dl(?:open|sym|close|addr|error)\w*", "dlsym"), ("NSClassFromString", "NSClassFromString"),
-        ("NSSelectorFromString", "NSSelectorFromString"), ("NSProtocolFromString", "NSProtocolFromString"),
-        ("Selector", "Selector"), ("NSInvocation", "NSInvocation"), ("NSMethodSignature", "NSMethodSignature"),
-        ("perform", "perform"), (r"performSelector\w*", "performSelector"), ("ObjectiveC", "ObjectiveC"),
-        (r"(?:objc|sel|method|class|imp|object|ivar|protocol|property)_\w+", "class_getMethodImplementation"),
-        (r"CFBundleGet(?:Function|Data)Pointers?For\w*", "CFBundleGetFunctionPointerForName"),
-        (r"CFBundleLoadExecutable\w*", "CFBundleLoadExecutable"), ("_silgen_name", "_silgen_name"),
-        ("_cdecl", "_cdecl"), ("_extern", "_extern"), ("_dynamicReplacement", "_dynamicReplacement"),
-        ("NSExpression", "NSExpression"), ("NSPredicate", "NSPredicate"), (r"valueFor\w*", "valueForKey"),
-        ("forKey", "forKey"), ("forKeyPath", "forKeyPath"), ("setValuesForKeys", "setValuesForKeys"),
+    ("loading", "all", set(), [
+        (r"dl(?:open|sym|close|addr|error)\w*", "dlopen dlsym dlclose dladdr dlerror dlopen_preflight"),
+        "NSClassFromString", "NSSelectorFromString", "NSProtocolFromString", "Selector", "NSInvocation",
+        "NSMethodSignature", "perform", (r"performSelector\w*", "performSelector performSelectorOnMainThread"),
+        (r"makeObjectsPerform\w*", "makeObjectsPerform makeObjectsPerformSelector"), "ObjectiveC",
+        (r"(?:objc|sel|method|class|imp|object|ivar|protocol|property)_\w+",
+         "objc_msgSend sel_registerName method_exchangeImplementations class_getMethodImplementation "
+         "imp_implementationWithBlock object_getClass ivar_getName protocol_getName property_getName"),
+        (r"CFBundleGet(?:Function|Data)Pointers?For\w*",
+         "CFBundleGetFunctionPointerForName CFBundleGetDataPointerForName CFBundleGetFunctionPointersForNames"),
+        (r"CFBundleLoadExecutable\w*", "CFBundleLoadExecutable CFBundleLoadExecutableAndReturnError"),
+        "_silgen_name", "_cdecl", "_extern", "_dynamicReplacement", "_typeByName", "NSExpression", "NSPredicate",
+        (r"valueFor\w*", "valueForKey valueForKeyPath"), "forKey", "forKeyPath", "setValuesForKeys", "NSAddImage",
+        (r"NSLookupSymbol\w*", "NSLookupSymbolInImage NSLookupSymbolInModule"),
+        (r"NSCreateObjectFileImage\w*", "NSCreateObjectFileImageFromFile"), "NSLinkModule",
+        (r"(?:NS)?Bundle", "Bundle NSBundle"), (r"CFBundle\w*", "CFBundleGetMainBundle CFBundleCreate"),
     ]),
-    ("earlyboot", "all", [("NSEndpointSecurityEarlyBoot", "NSEndpointSecurityEarlyBoot")]),
-    ("alias", "client", [("typealias", "typealias")]),
-    ("forge", "client", [
-        ("withMemoryRebound", "withMemoryRebound"), ("assumingMemoryBound", "assumingMemoryBound"),
-        ("bindMemory", "bindMemory"), ("Unmanaged", "Unmanaged"), ("toOpaque", "toOpaque"),
-        ("fromOpaque", "fromOpaque"),
-        ("storeBytes", "storeBytes"), ("memcpy", "memcpy"), ("memmove", "memmove"), ("memset", "memset"),
-        ("bcopy", "bcopy"), ("bzero", "bzero"), ("initializeMemory", "initializeMemory"),
-        ("moveInitializeMemory", "moveInitializeMemory"), ("withUnsafeMutableBytes", "withUnsafeMutableBytes"),
-        ("withUnsafeMutablePointer", "withUnsafeMutablePointer"),
-        ("UnsafeMutableRawPointer", "UnsafeMutableRawPointer"),
-        ("UnsafeMutableRawBufferPointer", "UnsafeMutableRawBufferPointer"), ("copyMemory", "copyMemory"),
-        ("copyBytes", "copyBytes"), ("unsafeBitCast", "unsafeBitCast"), ("unsafeDowncast", "unsafeDowncast"),
-        ("load", "load"), ("loadUnaligned", "loadUnaligned"),
+    ("signal", "all", set(), ["kill", "killpg", "pthread_kill", "sigqueue", "ptrace"]),
+    ("earlyboot", "all", set(), ["NSEndpointSecurityEarlyBoot"]),
+    ("alias", "client", set(), ["typealias"]),
+    ("forge", "client", set(), [
+        "withMemoryRebound", "assumingMemoryBound", "bindMemory", "Unmanaged", "toOpaque", "fromOpaque", "storeBytes",
+        "memcpy", "memmove", "memset", "bcopy", "bzero", "initializeMemory", "moveInitializeMemory",
+        "withUnsafeMutableBytes", "withUnsafeMutablePointer", "UnsafeMutableRawPointer",
+        "UnsafeMutableRawBufferPointer", "copyMemory", "copyBytes", "unsafeBitCast", "unsafeDowncast", "load",
+        "loadUnaligned",
     ]),
-    ("io", "client", [
-        (r"(?:NS)?File(?:Manager|Handle|Wrapper)", "FileManager"), ("FileDescriptor", "FileDescriptor"),
-        (r"(?:NS)?(?:Input|Output)Stream", "InputStream"), (r"f(?:open|dopen|reopen|read|write|close|gets|puts|scanf)",
-                                                              "fopen"),
-        (r"f(?:seek|tell|flush)", "fseek"), ("fileno", "fileno"), (r"(?:fd)?opendir", "opendir"),
-        ("readdir", "readdir"),
-        ("closedir", "closedir"), ("scandir", "scandir"), ("openat", "openat"), (r"readlink(?:at)?", "readlink"),
-        (r"symlink(?:at)?", "symlink"), (r"unlink(?:at)?", "unlink"), ("rmdir", "rmdir"), ("mkdirat", "mkdirat"),
-        (r"rename(?:at|x_np|atx_np)", "renameat"), (r"[lf]stat(?:at)?", "lstat"), (r"f?statv?fs\w*", "statfs"),
-        (r"f?[gs]etattrlist\w*", "getattrlist"), ("getdirentries", "getdirentries"),
-        (r"f?(?:get|set|list|remove)xattr", "getxattr"), (r"[fl]?ch(?:mod|own)(?:at)?", "chmod"),
-        (r"f?truncate", "ftruncate"), (r"m(?:map|unmap|protect|sync)", "mmap"), (r"p(?:read|write)v?", "pread"),
-        (r"(?:read|write)v", "readv"), ("lseek", "lseek"), ("fsync", "fsync"), ("fcntl", "fcntl"), ("ioctl", "ioctl"),
-        ("dup2", "dup2"), ("mkfifo", "mkfifo"), ("mknod", "mknod"), (r"mk[sd]temps?", "mkstemp"), ("mktemp", "mktemp"),
-        ("tmpfile", "tmpfile"), ("tmpnam", "tmpnam"), (r"f?copyfile", "copyfile"), (r"f?clonefile(?:at)?", "clonefile"),
-        ("exchangedata", "exchangedata"), ("realpath", "realpath"), (r"f?chdir", "chdir"), ("chroot", "chroot"),
-        ("faccessat", "faccessat"), (r"contentsOf\w*", "contentsOfFile"), ("contentsAtPath", "contentsAtPath"),
-        ("atPath", "atPath"), ("toFile", "toFile"), (r"fileURL\w*", "fileURLWithPath"), ("NSData", "NSData"),
-        (r"\w*resourceValues", "resourceValues"), (r"fileExists\w*", "fileExists"), ("FILE", "FILE"),
+    ("pointer", "client", {READER}, ["pointee"]),
+    ("pointer", "client", {SEAM}, ["OpaquePointer"]),
+    ("pointer", "client", {READER, SEAM}, [
+        "UnsafePointer", "UnsafeMutablePointer", "UnsafeBufferPointer", "UnsafeMutableBufferPointer",
+        "UnsafeRawPointer", "UnsafeRawBufferPointer",
     ]),
-    ("network", "client", [
-        (r"send(?:to|msg)", "sendto"), (r"recv(?:from|msg)", "recvfrom"), ("getaddrinfo", "getaddrinfo"),
-        (r"gethostby\w+", "gethostbyname"), ("getnameinfo", "getnameinfo"), (r"(?:NS)?URLSession\w*", "URLSession"),
-        ("NSURLConnection", "NSURLConnection"), (r"(?:NS)?URLRequest", "URLRequest"), (r"NW[A-Z]\w*", "NWConnection"),
-        (r"nw_\w+", "nw_connection_create"), (r"CF(?:Socket|Stream|HTTP|Network)\w*", "CFSocketCreate"),
-        (r"SCNetwork\w*", "SCNetworkReachabilityCreateWithName"), ("NSStream", "NSStream"), ("NSHost", "NSHost"),
-        (r"(?:NS)?NetService\w*", "NetService"), (r"DNSService\w*", "DNSServiceQueryRecord"),
+    ("io", "client", {WRITER}, [(r"O_[A-Z0-9_]+", "O_RDONLY O_NOFOLLOW_ANY"), (r"S_[A-Z0-9_]+", "S_IFMT S_IFDIR")]),
+    ("io", "client", set(), [
+        (r"(?:NS)?File(?:Manager|Handle|Wrapper)", "FileManager NSFileManager FileHandle FileWrapper"),
+        "FileDescriptor", (r"(?:NS)?(?:Input|Output)Stream", "InputStream NSOutputStream"),
+        (r"f(?:open|dopen|reopen|read|write|close|gets|puts|scanf)",
+         "fopen fdopen freopen fread fwrite fclose fgets fputs fscanf"),
+        (r"f(?:seek|tell|flush)", "fseek ftell fflush"), "fileno", (r"(?:fd)?opendir", "opendir fdopendir"),
+        "readdir", "closedir", "scandir", "openat", (r"readlink(?:at)?", "readlink readlinkat"),
+        (r"symlink(?:at)?", "symlink symlinkat"), (r"unlink(?:at)?", "unlink unlinkat"), "rmdir", "mkdirat",
+        "linkat", (r"rename(?:at|x_np|atx_np)", "renameat renamex_np renameatx_np"),
+        (r"[lf]stat(?:at)?", "lstat fstat fstatat"), (r"f?statv?fs\w*", "statfs fstatfs statvfs"),
+        (r"f?[gs]etattrlist\w*", "getattrlist setattrlist fgetattrlist getattrlistbulk"), "getdirentries",
+        (r"f?(?:get|set|list|remove)xattr", "getxattr fsetxattr listxattr removexattr"),
+        (r"[fl]?ch(?:mod|own)(?:at)?", "chmod fchmod lchown fchownat"), (r"[fl]?chflags", "chflags fchflags lchflags"),
+        (r"f?truncate", "truncate ftruncate"), (r"m(?:map|unmap|protect|sync)", "mmap munmap mprotect msync"),
+        (r"p(?:read|write)v?", "pread pwrite preadv"), (r"(?:read|write)v", "readv writev"), "lseek", "fsync",
+        "fcntl", "ioctl", "dup2", "mkfifo", "mknod", (r"mk[sd]temps?", "mkstemp mkdtemp mkstemps"), "mktemp",
+        "tmpfile", "tmpnam", (r"f?copyfile", "copyfile fcopyfile"), (r"f?clonefile(?:at)?", "clonefile fclonefileat"),
+        "exchangedata", "realpath", (r"f?chdir", "chdir fchdir"), "chroot", "faccessat",
+        (r"open\w*_np", "openx_np open_dprotected_np"),
+        (r"contentsOf\w*", "contentsOf contentsOfFile contentsOfDirectory"), "contentsAtPath", "atPath", "toFile",
+        (r"fileURL\w*", "fileURLWithPath"), "NSData", (r"\w*[rR]esourceValues", "resourceValues setResourceValues"),
+        (r"fileExists\w*", "fileExists fileExistsAtPath"), "FILE", "DispatchIO",
+        (r"CF(?:Read|Write)Stream\w*", "CFReadStreamCreateWithFile CFWriteStreamCreateWithFile"),
+        (r"checkResource\w*", "checkResourceIsReachable"), (r"checkPromisedItem\w*", "checkPromisedItemIsReachable"),
+    ]),
+    ("network", "client", set(), [
+        (r"send(?:to|msg)", "sendto sendmsg"), (r"recv(?:from|msg)", "recvfrom recvmsg"), "socketpair",
+        "getaddrinfo", (r"gethostby\w+", "gethostbyname gethostbyaddr"), "getnameinfo",
+        (r"(?:NS)?URLSession\w*", "URLSession NSURLSession URLSessionConfiguration"), "NSURLConnection",
+        (r"(?:NS)?URLRequest", "URLRequest NSURLRequest"), (r"NW[A-Z]\w*", "NWConnection NWPathMonitor"),
+        (r"nw_\w+", "nw_connection_create"),
+        (r"CF(?:Socket|Stream|HTTP|Network)\w*",
+         "CFSocketCreate CFStreamCreatePairWithSocketToHost CFHTTPMessageCreateRequest "
+         "CFNetworkCopySystemProxySettings"),
+        (r"SCNetwork\w*", "SCNetworkReachabilityCreateWithName"), "NSStream", "Stream", (r"(?:NS)?Host", "Host NSHost"),
+        (r"getStreamsToHost\w*", "getStreamsToHost getStreamsToHostWithName"),
+        (r"getBoundStreams\w*", "getBoundStreams"),
+        (r"(?:NS)?NetService\w*", "NetService NSNetServiceBrowser"), (r"DNSService\w*", "DNSServiceQueryRecord"),
         (r"WebSocket\w*", "WebSocket"),
     ]),
-    ("signal", "client", [
-        ("sigaction", "sigaction"), (r"(?:pthread_)?sigprocmask", "sigprocmask"),
-        ("pthread_sigmask", "pthread_sigmask"),
-        ("sigwait", "sigwait"), ("sigsuspend", "sigsuspend"), ("sigset", "sigset"), ("sigvec", "sigvec"),
-        ("sigblock", "sigblock"), ("kill", "kill"), ("killpg", "killpg"), ("pthread_kill", "pthread_kill"),
-        ("makeSignalSource", "makeSignalSource"), ("DispatchSourceSignal", "DispatchSourceSignal"),
+    ("signal", "client", set(), [
+        "sigaction", (r"(?:pthread_)?sigprocmask", "sigprocmask"), "pthread_sigmask", "sigwait", "sigsuspend",
+        "sigset", "sigvec", "sigblock", "makeSignalSource", "DispatchSourceSignal",
+        (r"PT_[A-Z_]+", "PT_KILL PT_DENY_ATTACH"),
         (r"SIG(?:TERM|KILL|INT|HUP|QUIT|STOP|CONT|TSTP|USR1|USR2|ALRM|CHLD|PIPE|ABRT|SEGV|BUS|TRAP|_IGN|_DFL)",
-         "SIGTERM"),
+         "SIGTERM SIGKILL SIGINT SIGHUP SIGQUIT SIGSTOP SIGCONT SIGTSTP SIGUSR1 SIGUSR2 SIGALRM SIGCHLD SIGPIPE "
+         "SIGABRT "
+         "SIGSEGV SIGBUS SIGTRAP SIG_IGN SIG_DFL"),
     ]),
-    ("hold", "client", [
-        ("fatalError", "fatalError"), ("preconditionFailure", "preconditionFailure"), ("exit", "exit"),
-        ("_exit", "_exit"), ("quick_exit", "quick_exit"), ("atexit", "atexit"), ("abort", "abort"),
-        ("sleep", "sleep"), ("usleep", "usleep"), ("nanosleep", "nanosleep"),
-        ("DispatchSemaphore", "DispatchSemaphore"),
-        ("DispatchGroup", "DispatchGroup"), (r"(?:dispatch_)?(?:semaphore|group)_\w+", "dispatch_semaphore_wait"),
-        ("NSCondition", "NSCondition"), ("NSConditionLock", "NSConditionLock"),
-        (r"pthread_(?:cond|join)\w*", "pthread_cond_wait"), ("await", "await"), ("async", "async"), ("Task", "Task"),
-        ("Thread", "Thread"), ("asyncAndWait", "asyncAndWait"),
+    ("hold", "client", set(), [
+        "fatalError", "preconditionFailure", "precondition", (r"assert\w*", "assert assertionFailure"), "exit",
+        "_exit", "quick_exit", "atexit", "abort", "sleep", "usleep", "nanosleep", "pselect", "pthread_exit",
+        "pthread_cancel", "NSException", "DispatchSemaphore", "DispatchGroup",
+        (r"(?:dispatch_)?(?:semaphore|group)_\w+", "dispatch_semaphore_wait dispatch_group_wait semaphore_wait"),
+        "NSCondition", "NSConditionLock", (r"pthread_(?:cond|join)\w*", "pthread_cond_wait pthread_join"), "await",
+        "async", "Task", "Thread", "asyncAndWait",
     ]),
-    ("ipc", "client", [
+    ("ipc", "client", set(), [
         (r"xpc_\w+", "xpc_connection_create"), (r"NSXPC\w*", "NSXPCConnection"), (r"XPC\w*", "XPCSession"),
         (r"mach_\w+", "mach_port_allocate"), (r"bootstrap_\w+", "bootstrap_look_up"), (r"task_\w+", "task_for_pid"),
-        (r"pid_(?:suspend|resume|shutdown_sockets)", "pid_suspend"), (r"proc_\w+", "proc_pidpath"),
-        (r"NS(?:Mach|Message|Socket)?Port", "NSMachPort"), ("NSConnection", "NSConnection"),
-        (r"CF(?:Message|Mach)Port\w*", "CFMessagePortCreateRemote"),
-        (r"(?:NS)?(?:Distributed)?NotificationCenter", "NotificationCenter"),
+        (r"pid_(?:suspend|resume|shutdown_sockets)", "pid_suspend pid_resume pid_shutdown_sockets"),
+        (r"proc_\w+", "proc_pidpath"),
+        (r"(?:NS)?(?:Mach|Message|Socket)?Port", "Port NSPort NSMachPort NSMessagePort NSSocketPort SocketPort"),
+        (r"\w*PortNameServer", "MessagePortNameServer NSPortNameServer SocketPortNameServer"), "NSConnection",
+        (r"CF(?:Message|Mach)Port\w*", "CFMessagePortCreateRemote CFMachPortCreate"),
+        (r"(?:NS)?(?:Distributed)?NotificationCenter", "NotificationCenter NSDistributedNotificationCenter"),
         (r"CFNotificationCenter\w*", "CFNotificationCenterGetDarwinNotifyCenter"), (r"notify_\w+", "notify_post"),
-        (r"s(?:hm|em)_open", "shm_open"), ("kqueue", "kqueue"), (r"kevent\w*", "kevent"),
-        (r"make(?:MachReceive|MachSend|Process|FileSystemObject|Read|Write)Source", "makeFileSystemObjectSource"),
+        (r"s(?:hm|em)_open", "shm_open sem_open"), (r"msg(?:get|snd|rcv|ctl)", "msgget msgsnd msgrcv msgctl"),
+        (r"sem(?:get|op|ctl)", "semget semop semctl"), (r"shm(?:get|at|dt|ctl)", "shmget shmat shmdt shmctl"),
+        "kqueue", (r"kevent\w*", "kevent kevent64"),
+        (r"make(?:MachReceive|MachSend|Process|FileSystemObject|Read|Write)Source",
+         "makeMachReceiveSource makeProcessSource makeFileSystemObjectSource makeReadSource"),
     ]),
-    ("input", "client", [
-        ("CommandLine", "CommandLine"), ("ProcessInfo", "ProcessInfo"), (r"(?:secure_)?getenv", "getenv"),
-        (r"(?:un|put)?setenv|putenv", "setenv"), ("environ", "environ"),
-        (r"_NSGet(?:Environ|Argv|Argc|Progname)", "_NSGetArgv"), ("getprogname", "getprogname"), ("argv", "argv"),
-        ("argc", "argc"), ("stdin", "stdin"), ("STDIN_FILENO", "STDIN_FILENO"), ("readLine", "readLine"),
-        ("scanf", "scanf"), ("getchar", "getchar"), (r"(?:NS)?UserDefaults", "UserDefaults"),
-        (r"CFPreferences\w*", "CFPreferencesCopyAppValue"), (r"(?:NS)?Bundle", "Bundle"),
-        (r"CFBundle\w*", "CFBundleGetMainBundle"),
-        ("infoDictionary", "infoDictionary"), (r"Sec(?:Static)?Code\w*", "SecCodeCopySelf"),
-        (r"SecTask\w*", "SecTaskCreateFromSelf"),
-        (r"csops\w*", "csops"), (r"sysctl\w*", "sysctlbyname"), (r"getpw\w*", "getpwuid"), (r"getlogin\w*", "getlogin"),
-        (r"NS(?:Full)?UserName", "NSUserName"), (r"NSHomeDirectory\w*", "NSHomeDirectory"),
-        (r"homeDirectory\w*", "homeDirectoryForCurrentUser"), (r"(?:JSON|PropertyList)Decoder", "JSONDecoder"),
-        ("PropertyListSerialization", "PropertyListSerialization"), (r"NS(?:Keyed)?Unarchiver", "NSKeyedUnarchiver"),
-        (r"unarchive\w*", "unarchivedObject"), ("NSCoder", "NSCoder"), (r"(?:NS)?Pasteboard", "NSPasteboard"),
+    ("input", "client", set(), [
+        "CommandLine", (r"(?:NS)?ProcessInfo", "ProcessInfo NSProcessInfo"), (r"(?:secure_)?getenv", "getenv"),
+        (r"(?:un|put)?setenv|putenv", "setenv unsetenv putenv"), "environ",
+        (r"_NSGet(?:Environ|Argv|Argc|Progname)", "_NSGetEnviron _NSGetArgv _NSGetArgc _NSGetProgname"),
+        "getprogname", "argv", "argc", "stdin", "__stdinp", "STDIN_FILENO", "readLine", "scanf",
+        (r"f?getc\w*", "getc fgetc getc_unlocked getchar"), (r"(?:NS)?UserDefaults", "UserDefaults NSUserDefaults"),
+        (r"CFPreferences\w*", "CFPreferencesCopyAppValue"), "infoDictionary",
+        (r"Sec(?:Static)?Code\w*", "SecCodeCopySelf SecStaticCodeCreateWithPath"),
+        (r"SecTask\w*", "SecTaskCreateFromSelf"), (r"csops\w*", "csops"), (r"sysctl\w*", "sysctlbyname sysctl"),
+        (r"getpw\w*", "getpwuid getpwnam"), (r"getgr\w*", "getgrnam getgrgid"), (r"getlogin\w*", "getlogin"),
+        (r"getutx\w*", "getutxent getutxline"), (r"getfs\w*", "getfsent getfsfile"), "gethostname", "gethostuuid",
+        "uname", (r"NS(?:Full)?UserName", "NSUserName NSFullUserName"),
+        (r"NSHomeDirectory\w*", "NSHomeDirectory NSHomeDirectoryForUser"), "NSTemporaryDirectory",
+        (r"NSSearchPath\w*", "NSSearchPathForDirectoriesInDomains"),
+        (r"CFCopy\w*UserName", "CFCopyUserName CFCopyFullUserName"),
+        (r"CFCopyHomeDirectory\w*", "CFCopyHomeDirectoryURL"),
+        (r"homeDirectory\w*", "homeDirectoryForCurrentUser"),
+        (r"(?:JSON|PropertyList)Decoder", "JSONDecoder PropertyListDecoder"), "PropertyListSerialization",
+        (r"NS(?:Keyed)?Unarchiver", "NSKeyedUnarchiver NSUnarchiver"), (r"unarchive\w*", "unarchivedObject"),
+        "NSCoder", (r"(?:NS)?Pasteboard", "NSPasteboard"),
     ]),
-    ("log", "client", [
-        (r"NSLogv?", "NSLog"), (r"os_log\w*", "os_log"), ("Logger", "Logger"), (r"OSLog\w*", "OSLog"),
-        (r"os_signpost\w*", "os_signpost"), ("OSSignposter", "OSSignposter"), (r"v?syslog|openlog", "syslog"),
-        (r"asl_\w+", "asl_log"), (r"v?f?printf", "printf"), ("perror", "perror"), ("putchar", "putchar"),
-        ("debugPrint", "debugPrint"), ("stderr", "stderr"), ("stdout", "stdout"),
-        (r"STD(?:OUT|ERR)_FILENO", "STDERR_FILENO"), ("TextOutputStream", "TextOutputStream"),
+    ("log", "client", set(), [
+        (r"NSLogv?", "NSLog NSLogv"), (r"os_log\w*", "os_log"), "Logger", (r"OSLog\w*", "OSLog OSLogStore"),
+        (r"os_signpost\w*", "os_signpost"), "OSSignposter", (r"v?syslog|openlog", "syslog vsyslog openlog"),
+        (r"asl_\w+", "asl_log"),
+        (r"v?[fds]?n?printf", "printf vprintf fprintf vfprintf dprintf vdprintf sprintf snprintf vsnprintf"),
+        "perror", (r"f?putc\w*", "putc fputc putc_unlocked putchar"), "debugPrint", "stderr", "stdout",
+        "__stderrp", "__stdoutp", (r"STD(?:OUT|ERR)_FILENO", "STDOUT_FILENO STDERR_FILENO"), "TextOutputStream",
+        (r"CFShow\w*", "CFShow CFShowStr"),
     ]),
-    ("pointer", "client", [("pointee", "pointee"), ("OpaquePointer", "OpaquePointer")]),
+    ("system", "client", set(), [
+        "settimeofday", "adjtime", "reboot", "auditctl", "auditon", (r"setaudit\w*", "setaudit setaudit_addr"),
+        (r"CFUserNotification\w*", "CFUserNotificationDisplayNotice CFUserNotificationCreate"),
+        (r"NSUserNotification\w*", "NSUserNotification NSUserNotificationCenter"),
+        (r"UNUserNotification\w*", "UNUserNotificationCenter"), "setpriority", "setrlimit", "sethostname",
+        (r"set(?:e|r|re)?[ug]id", "setuid seteuid setgid setegid setreuid setregid"), "mount", "unmount",
+    ]),
+    ("sendable", "client", set(), ["UnsafeSendable"]),
 ]
-# Where a word of a rule is allowed after all: (rule, word) -> the one file it may stand in.
-WORD_HOMES = {("pointer", "pointee"): READER, ("pointer", "OpaquePointer"): SEAM}
 
-# Plain words that are also C functions: refused as a call (`read(`, `read (`, across a line break, and in a switch's
-# `case read(x):`, which calls it), as the system's (`Darwin.read`), and as a value that is kept (`= read`,
-# `return read`). Never as a member of something else (`x.read`), a declaration of our own (`func read(`, an enum's
-# `case read(Int)`) or a label (`read:`), and not when passed as an argument by its bare name (`f(read)`), which this
-# check cannot tell from a variable of that name: the review reads for it. (rule, where, [(name, example)]).
+# Plain words that are also C functions. Refused as a call (`read(`, `read (`, `read /* */ (`, in a switch's
+# `case read(x):`, which calls it) in the raw text; as the system's (`Darwin.read`, any module); and in code, with
+# comments and strings blanked out, wherever the bare name stands but after a dot (a member of something else), as a
+# label (`read:`), on its own line after `func` (a declaration of our own), or as a declared case directly in an
+# enum's body. (rule, where, [names]).
 CALLS = [
-    ("io", "client", [
-        ("open", "open("), ("read", "read("), ("write", "write("), ("close", "close("), ("rename", "rename("),
-        ("mkdir", "mkdir("), ("stat", "stat("), ("access", "access("), ("link", "link("), ("remove", "remove("),
-        ("creat", "creat("), ("truncate", "truncate("), ("dup", "dup("), ("pipe", "pipe("),
-    ]),
-    ("network", "client", [
-        ("socket", "socket("), ("connect", "connect("), ("bind", "bind("), ("listen", "listen("),
-        ("accept", "accept("), ("send", "send("), ("recv", "recv("), ("shutdown", "shutdown("),
-    ]),
-    ("spawn", "all", [("fork", "fork("), ("system", "system(")]),
-    ("signal", "client", [("signal", "signal("), ("raise", "raise(")]),
-    ("hold", "client", [("wait", "wait(")]),
-    ("log", "client", [("print", "print("), ("dump", "dump("), ("puts", "puts(")]),
+    ("io", "client", ["open", "read", "write", "close", "rename", "mkdir", "stat", "access", "link", "remove",
+                      "creat", "dup", "pipe"]),
+    ("network", "client", ["socket", "connect", "bind", "listen", "accept", "send", "recv", "shutdown"]),
+    ("spawn", "all", ["fork", "system", "daemon"]),
+    ("signal", "all", ["raise"]),
+    ("signal", "client", ["signal"]),
+    ("hold", "client", ["wait", "pause", "poll", "select"]),
+    ("log", "client", ["print", "dump", "puts"]),
 ]
-MODULES = r"(?:Darwin|Glibc|Foundation|CoreFoundation|Dispatch|System|SystemPackage|ObjectiveC|os|Swift|POSIX)"
-# What may stand between a function's name and its parenthesis in a call: spaces and block comments. A line break
-# ends the statement in Swift (`read` then `(fd)` on the next line is not a call), so the gap stays on the line.
-GAP = r"(?:[ \t]|/\*[\s\S]*?\*/)*"
-# An enum case that declares associated values of named types (`case fork(parent: Key, child: Facts)`), which is not a
-# call; a switch's `case fork():` or `case fork(x)` is an expression pattern, which calls the function.
-TYPE = r"(?:\w+\s*:\s*)?[A-Z][\w.]*\??"
-DECLARED_CASE = re.compile(r"case\s+\w+\s*\(\s*" + TYPE + r"(?:\s*,\s*" + TYPE + r")*\s*\)\s*(?:,.*)?")
+MODULES = (r"(?:Darwin|Glibc|Foundation|CoreFoundation|Dispatch|System|SystemPackage|ObjectiveC|os|Swift|POSIX"
+           r"|EndpointSecurity|Synchronization|_\w+)")
+# What may stand between a function's name and its parenthesis in a call: spaces and block comments, each block
+# comment matched one way only, so that the pattern cannot backtrack without bound.
+GAP = r"(?:[ \t]|/\*(?:[^*]|\*(?!/))*\*/)*"
 
-# Spellings that are not names: (rule, where, pattern, example). Every example must stand in a refused fixture line.
+# What stands before a bare name that is kept as a value or handed on, and before one that a pattern binds instead.
+VALUE_BEFORE = r"(?:[=(\[,]|\breturn)[ \t]*$"
+BINDING_BEFORE = (r"(?:^\s*(?:(?:if|guard|for|while)\s+)?case\s+(?:let|var)\s(?:(?!\bwhere\b)[^=])*$"
+                  r"|\b(?:let|var)\s+$)")
+
+# Spellings that are not names: (rule, where, pattern, example, files it does not read). The example is the finding's
+# exact text, and must stand on a marked fixture line.
 SHAPES = [
-    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*(?:\(|\.\s*init\b)"), "es_event_type_t(7)"),
-    ("raw", "client", re.compile(r"\bextension\s+[eE][sS]_"), "extension es_event_type_t"),
-    ("raw", "client", re.compile(r"\btype\s*\(\s*of\s*:"), "type(of: kind).init"),
-    ("forge", "client", re.compile(r"(?<![\w$>\])?!])\.init\s*\("), ".init(7)"),
-    ("hold", "client", re.compile(r"\.\s*(?:wait|sync)\s*[({]"), ".sync {"),
-    ("loading", "all", re.compile(r"#selector\b"), "#selector(x)"),
-    ("spawn", "all", re.compile(r"(?<![\w$])Process\s*\.\s*run\b"), "Process.run"),
-    ("sendable", "client", re.compile(r"@unchecked\b"), "@unchecked"),
-    ("sendable", "client", re.compile(r"\bnonisolated\s*\(\s*unsafe\s*\)"), "nonisolated(unsafe)"),
-    ("sendable", "client", re.compile(r"@preconcurrency\b"), "@preconcurrency"),
-    ("deadline", "client", re.compile(r"(?i)(?<![a-z0-9$])deadline"), "deadline"),
+    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*(?:\(|\.\s*init\b)"), "es_event_type_t(", set()),
+    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*[\])>?!][\s\])>?!]*\.\s*(?:init\b|[A-Z]\w*)"),
+     "es_event_type_t>.Element", set()),
+    ("raw", "client", re.compile(r"\bextension\s+[eE][sS]_"), "extension es_", set()),
+    ("raw", "client", re.compile(r"\btype\s*\(\s*of\s*:"), "type(of:", set()),
+    ("forge", "client", re.compile(r"(?<![\w$>\])?!])\.init\s*\("), ".init(", set()),
+    ("forge", "client", re.compile(r"\.init\b(?!\s*\()"), ".init", set()),
+    ("forge", "client", re.compile(r"\.\s*(?:allocate|initialize|deinitialize)\s*\("), ".allocate(", set()),
+    ("forge", "client", re.compile(r"\w*Pointer\w*\s*(?:<[^>\n]*>)?\s*(?:\.\s*init)?\s*\(\s*bitPattern\s*:"),
+     "UnsafePointer<UInt8>(bitPattern:", set()),
+    ("pointer", "client", re.compile(r"\bmutating\s*:"), "mutating:", set()),
+    ("pointer", "client", re.compile(r"\.\s*(?:advanced\s*\(\s*by|successor\s*\(|predecessor\s*\()"), ".advanced(by",
+     set()),
+    ("message", "client", re.compile(r"(?<![\w$])message\s*[?!]?\s*\["), "message[", {READER}),
+    ("message", "client", re.compile(r"\.\s*(?!(?:ru|tv|st)_)[a-z][a-z0-9]*_[a-z0-9_]*[a-z0-9]\b"), ".seq_num",
+     {READER, WRITER}),
+    ("message", "client", re.compile(r"\breflecting\s*:"), "reflecting:", set()),
+    ("hold", "client", re.compile(r"\.\s*(?:wait|sync)\s*[({]"), ".sync {", set()),
+    ("loading", "all", re.compile(r"#selector\b"), "#selector", set()),
+    ("loading", "all", re.compile(r"\.\s*load(?:AndReturnError)?\s*\("), ".load(", set()),
+    ("loading", "client", re.compile(r"(?<![\w$])_+[A-Za-z]\w*"), "_preconditionFailure", set()),
+    ("sendable", "client", re.compile(r"@unchecked\b"), "@unchecked", set()),
+    ("sendable", "client", re.compile(r"\bnonisolated\s*\(\s*unsafe\s*\)"), "nonisolated(unsafe)", set()),
+    ("sendable", "client", re.compile(r"@preconcurrency\b"), "@preconcurrency", set()),
+    ("deadline", "client", re.compile(r"(?i)(?<![a-z0-9$])deadline"), "deadline", set()),
 ]
 RAW_VALUE = re.compile(r"rawValue\s*:")
 # `init(rawValue:`, `init?(rawValue:`, `let rawValue:` and `var rawValue:` declare it; any other use builds a value from
 # its raw number.
 DECLARATION = re.compile(r"(?<![\w.$])(?:init\??\s*\(\s*|(?:let|var)\s+)$")
-IMPORT = re.compile(r"((?:@\w+(?:\([^)]*\))?\s+)*)import\b(.*)$")
 ASCII = re.compile(r"[^\t\n\x20-\x7e]")
+DECLARING = r"(?:func|var|let|case|struct|class|enum|actor|protocol|associatedtype|macro|typealias|precedencegroup)"
+OWN_TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)")
 
 MESSAGES = {
+    "audited": "is an audited file that is not as pinned (or is missing), a new file in Client/System/, whose files "
+    "are fixed, or a change to what the audited files rely on; a pin is updated only in a change that an independent "
+    "review has read",
     "call": "names an Endpoint Security function that is not one of the six the seam makes, or one of the six outside "
     "the seam file; the client asks the system for nothing else",
     "seam": "names one of the six calls in the seam file on a line that is not its pinned line, or a second time",
@@ -445,22 +621,32 @@ MESSAGES = {
     "reserved": "names a reserved event type, which the SDK does not document",
     "notify": "names a notification that is not one of the seven, or one of the seven outside the one mapping file",
     "constant": "names an Endpoint Security constant outside the one file allowed to name it",
-    "raw": "makes a system value from a number (rawValue:, an initializer, an extension, type(of:)); the client may "
-    "not",
+    "kind": "names the system's event, action, mute-kind or message type outside the files that need it",
+    "raw": "makes a system value from a number (rawValue:, an initializer, a member type, an extension, type(of:)); "
+    "the client may not",
     "alias": "declares a type alias, which hides a type's name from this check",
-    "pointer": "names pointee outside the message reader, or OpaquePointer outside the seam file",
-    "forge": "writes or reinterprets raw memory, or makes a value with a bare `.init(`; the client may not",
+    "shadow": "could change what an audited file means: declares a name it takes from a system module, extends a type "
+    "the spike does not own, or declares an operator outside a type",
+    "pointer": "names pointee, an unsafe pointer type or OpaquePointer outside the files that need it, or makes a "
+    "pointer from a bit pattern, makes one mutable, or moves one",
+    "message": "reads or writes a message outside the reader: through a subscript, a field of the system's "
+    "structures, or reflection",
+    "forge": "writes or reinterprets raw memory, makes a value with a bare `.init(`, or uses an initializer as a "
+    "value; the client may not",
     "io": "touches a file, a descriptor or a pipe outside the report writer's pinned lines; the client reads no file",
     "network": "names a socket, a name look-up or a network framework; the client uses no network",
     "spawn": "starts a program or names a system tool; nothing in the spike may",
-    "signal": "handles or sends a signal; the client does neither",
+    "signal": "sends or handles a signal; the client does neither, and no test sends one",
     "hold": "can hang or end the client (exit, a crash on purpose, sleeping, waiting, async work); the client may not",
-    "ipc": "names XPC, a Mach or task port, process information or a notification centre; the client takes no input "
-    "and talks to no one",
-    "input": "reads input (arguments, environment, standard input, defaults, the bundle, a signature, a user record, "
+    "ipc": "names XPC, a Mach or task port, process information, a message queue, shared memory or a notification "
+    "centre; the client takes no input and talks to no one",
+    "input": "reads input (arguments, environment, standard input, defaults, a signature, a user or host record, "
     "decoding, sysctl outside its pinned line); the client takes none",
     "log": "prints or logs; the client never does",
-    "loading": "loads code or finds a function, class or selector by name; nothing in the spike may",
+    "system": "changes the system's state (its clock, a restart, mounts, auditing, priorities, identities, a "
+    "notification); the client may not",
+    "loading": "loads code, finds a function, class or selector by name, or names a hidden interface; nothing in the "
+    "spike may",
     "import": "imports a module the folder may not use, or in a form the check does not allow",
     "sendable": "opts out of Swift's concurrency checking outside the one pinned line",
     "ascii": "holds a character that is not printable ASCII, a tab or a line break",
@@ -472,27 +658,160 @@ MESSAGES = {
     "guard": "Client/Core/SystemEvents.swift does not start with the notify-only guard (#if !SIGHT_NOTIFY_ONLY, then "
     "#error, then #endif)",
     "manifest": "Package.swift differs from the code pinned in this check",
-    "project": "the spike has a project.yml, and this check does not yet hold what it may set",
+    "project": "is a project at the top of the spike (project.yml, .swiftpm, an Xcode project or workspace), and this "
+    "check does not yet hold what a project may set",
 }
-MARK = re.compile(r"//\s*expect:\s*([a-z]+(?:\s*,\s*[a-z]+)*)")
+# `// expect: rule=what, rule=what`: the findings a fixture line must give, each with its exact text.
+MARK = re.compile(r"//\s*expect:\s*(.+?)\s*$")
+MARK_ITEM = re.compile(r"([a-z]+)=(.*?)(?=,\s*[a-z]+=|$)")
 
 
-def name_pattern(patterns):
+def items_of(items):
+    """(pattern, [examples]) for every item of a WORDS entry; a plain name is its own pattern and example."""
+    return [(re.escape(item), [item]) if isinstance(item, str) else (item[0], item[1].split()) for item in items]
+
+
+def name_pattern(items):
     """A name stands alone: nothing that continues an identifier before or after it."""
-    return re.compile(r"(?<![\w$])(?:" + "|".join(pattern for pattern, _ in patterns) + r")(?!\w)")
+    return re.compile(r"(?<![\w$])(?:" + "|".join(pattern for pattern, _ in items_of(items)) + r")(?!\w)")
 
 
-WORD_PATTERNS = [(rule, where, name_pattern(names)) for rule, where, names in WORDS]
+WORD_PATTERNS = [(rule, where, homes, name_pattern(items)) for rule, where, homes, items in WORDS]
 CALL_PATTERNS = [
     (
         rule,
         where,
-        re.compile(r"(?<![\w$.])(" + "|".join(name for name, _ in names) + r")" + GAP + r"\("),
-        re.compile(r"(?<![\w$])" + MODULES + r"\s*\.\s*(" + "|".join(name for name, _ in names) + r")(?!\w)"),
-        re.compile(r"(?m)(?<![\w$.])(" + "|".join(name for name, _ in names) + r")(?=[ \t]*(?:[),;\]}]|/[/*]|$|as\b))"),
+        re.compile(r"(?<![\w$.])(" + "|".join(names) + r")" + GAP + r"\("),
+        re.compile(r"(?<![\w$])" + MODULES + r"\s*\.\s*(" + "|".join(names) + r")(?!\w)"),
+        re.compile(r"(?<![\w$.])(" + "|".join(names) + r")(?=[ \t]*(?:[),;\]}?!]|$|as\b))", re.MULTILINE),
     )
     for rule, where, names in CALLS
 ]
+SHADOWED = re.compile(r"(?:" + "|".join(sorted(SYSTEM_NAMES)) + r"|" + SHADOW_FAMILY + r")")
+
+
+# MARK: Code without comments
+
+def code_of(text):
+    """The text with every comment and the inside of every string and regular expression literal blanked out (each
+    character but a line break made a space), so that lines and columns stay where they were.
+
+    Comments nest, as in Swift. An interpolation in a string is code. A slash in code followed by something other than
+    a space, a slash, a star or `=` starts a regular expression literal when the line closes it. What is left open at
+    the end (a comment or a string) is blanked to the end.
+    """
+    out = list(text)
+    size = len(text)
+    # Each frame: ["code", open parentheses] for an interpolation, or ["string", hashes, multi-line].
+    frames = [["code", 0]]
+    index = 0
+
+    def blank(start, end):
+        for position in range(start, min(end, size)):
+            if out[position] != "\n":
+                out[position] = " "
+
+    while index < size:
+        frame = frames[-1]
+        char = text[index]
+        if frame[0] == "string":
+            hashes, multiline = frame[1], frame[2]
+            closer = ('"""' if multiline else '"') + "#" * hashes
+            if char == "\\" and text.startswith("#" * hashes, index + 1):
+                after = index + 1 + hashes
+                if text.startswith("(", after):
+                    frames.append(["code", 0])
+                    index = after + 1
+                    continue
+                blank(index, after + 1)
+                index = after + 1
+                continue
+            if text.startswith(closer, index):
+                frames.pop()
+                index += len(closer)
+                continue
+            if char == "\n" and not multiline:
+                frames.pop()
+                index += 1
+                continue
+            blank(index, index + 1)
+            index += 1
+            continue
+        # Code.
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            end = size if end < 0 else end
+            blank(index, end)
+            index = end
+            continue
+        if text.startswith("/*", index):
+            depth, position = 1, index + 2
+            while position < size and depth:
+                if text.startswith("/*", position):
+                    depth, position = depth + 1, position + 2
+                elif text.startswith("*/", position):
+                    depth, position = depth - 1, position + 2
+                else:
+                    position += 1
+            blank(index, position)
+            index = position
+            continue
+        opener = re.match(r'(#*)("""|"|/)', text[index:index + 64])
+        if opener and (opener.group(2) != "/" or opener.group(1)):
+            hashes = len(opener.group(1))
+            if opener.group(2) == "/":
+                # An extended regular expression literal, #/.../#.
+                end = text.find("/" + "#" * hashes, index + len(opener.group(0)))
+                end = size if end < 0 else end + 1 + hashes
+                blank(index + len(opener.group(0)), end - 1 - hashes)
+                index = end
+                continue
+            frames.append(["string", hashes, opener.group(2) == '"""'])
+            index += len(opener.group(0))
+            continue
+        if char == "/" and index + 1 < size and text[index + 1] not in " \t\n/*=":
+            end = text.find("\n", index)
+            end = size if end < 0 else end
+            close = re.compile(r"(?:[^\\/\n]|\\.)*/").match(text, index + 1, end)
+            if close:
+                blank(index + 1, close.end() - 1)
+                index = close.end()
+                continue
+        if frame[0] == "code" and len(frames) > 1:
+            if char == "(":
+                frame[1] += 1
+            elif char == ")":
+                if frame[1] == 0:
+                    frames.pop()
+                    index += 1
+                    continue
+                frame[1] -= 1
+        index += 1
+    return "".join(out)
+
+
+def enum_body_lines(code):
+    """The numbers of the lines whose innermost enclosing braces are an enum's body."""
+    owners = []
+    lines = set()
+    number = 1
+    statement_start = 0
+    for index, char in enumerate(code):
+        if char == "\n":
+            if owners and owners[-1] == "enum":
+                lines.add(number + 1)
+            number += 1
+        elif char == "{":
+            before = code[statement_start:index]
+            owners.append("enum" if re.search(r"\benum\s+\w+[^{}]*$", before) else "other")
+            statement_start = index + 1
+        elif char == "}":
+            if owners:
+                owners.pop()
+            statement_start = index + 1
+        elif char == ";":
+            statement_start = index + 1
+    return lines
 
 
 # MARK: What is in a file
@@ -540,7 +859,7 @@ def es_rule(name, scope, path):
         return "deadline"
     if "cache" in tokens:
         return "cache"
-    if tokens & MUTE_WORDS:
+    if tokens & MUTE_WORDS and not (kind == "type" and re.fullmatch(r"es_mute_\w+_t", name)):
         return "mute"
     if kind == "function":
         if lower in RETAIN:
@@ -548,65 +867,112 @@ def es_rule(name, scope, path):
         if re.match(r"es_exec_(?:arg|env|fd)", lower):
             return "arguments"
         return "call"
-    return "constant" if kind == "constant" else None
+    if kind == "type":
+        for pattern, homes in KIND_HOMES:
+            if pattern.fullmatch(name) and path not in homes:
+                return "kind"
+        return None
+    return "constant"
 
 
 def applies(where, scope):
     return where == "all" or where == scope
 
 
-def import_findings(lines, scope, path):
-    """(line, what) for every import a file may not make."""
+def import_findings(plain, code, scope, path):
+    """(line, what) for every import a file may not make, and every other line of code that holds the word."""
     folder = "manifest" if scope == "manifest" else path.split("/", 1)[0].casefold()
     allowed = IMPORTS.get(folder, set())
     conditions = []
     findings = []
-    for number, raw in enumerate(lines, start=1):
-        stripped = raw.strip()
+    for number, (raw, line) in enumerate(zip(plain.split("\n"), code.split("\n")), start=1):
+        stripped = line.strip()
         if stripped.startswith("#if"):
             conditions.append(stripped[3:].strip())
         elif stripped.startswith("#else") and conditions:
             conditions[-1] = "#else"
         elif stripped.startswith("#endif") and conditions:
             conditions.pop()
-        if stripped.startswith("//"):
+        if not re.search(r"(?<![\w$])import(?!\w)", raw):
+            continue
+        if raw.strip().startswith("//") and not re.search(r"(?<![\w$])import(?!\w)", line):
             continue
         for part in stripped.split(";"):
-            match = IMPORT.match(part.strip())
-            if not match:
-                continue
-            attributes = match.group(1).split()
-            module = match.group(2).strip()
-            plain_module = re.fullmatch(r"[A-Za-z_]\w*", module) is not None
-            if not attributes and plain_module and module in allowed:
-                continue
-            if (
-                attributes == ["@testable"]
-                and module in TESTABLE
-                and (scope == "tests" or (conditions and conditions[-1] == "SWIFT_PACKAGE"))
-            ):
-                continue
-            findings.append((number, (" ".join(attributes) + " import " + module).strip()))
+            part = part.strip()
+            if not re.search(r"(?<![\w$])import(?!\w)", part):
+                if part or not re.search(r"(?<![\w$])import(?!\w)", line):
+                    continue
+            plainer = re.sub(r"^(?:" + ACCESS + r"\s*)+", "", part)
+            match = re.fullmatch(r"((?:@\w+(?:\([^)]*\))?\s+)*)import\s+([A-Za-z_]\w*)", plainer)
+            if match:
+                attributes = match.group(1).split()
+                module = match.group(2)
+                if not attributes and module in allowed:
+                    continue
+                if (
+                    attributes == ["@testable"]
+                    and module in TESTABLE
+                    and (scope == "tests" or (conditions and conditions[-1] == "SWIFT_PACKAGE"))
+                ):
+                    continue
+            findings.append((number, part or raw.strip()))
+            break
+        else:
+            if not stripped:
+                findings.append((number, raw.strip()))
     return findings
 
 
-def scan_text(text, scope, path):
-    """(line, rule, what) for everything refused in the raw text of a file, once per line and rule.
+def shadow_findings(code, owned, enum_lines):
+    """(position, what) for every declaration that could change what an audited file means (rule shadow)."""
+    found = []
+    name = r"(" + SHADOWED.pattern + r")(?!\w)"
+    for match in re.finditer(r"(?<![\w$])" + DECLARING + r"\s+" + name, code):
+        found.append((match.start(1), match.group(1)))
+    # Several names in one declaration: `let (a, O_X) = ...`, `let a = 1, O_X = 2`, and in an enum `case a, open`.
+    for match in re.finditer(r"\b(?:let|var)\s*\(([^()=]*)\)", code):
+        for inner in re.finditer(r"(?<![\w$.])" + name, match.group(1)):
+            found.append((match.start(1) + inner.start(1), inner.group(1)))
+    for match in re.finditer(r"(?m)^[ \t]*(?:@\w+[ \t]+)*(?:" + ACCESS + r"[ \t]+|static[ \t]+)*"
+                             r"(?:let|var)\b[^\n]*", code):
+        for inner in re.finditer(r",[ \t]*" + name + r"(?=[ \t]*(?::(?!:)|=(?!=)))", match.group(0)):
+            found.append((match.start() + inner.start(1), inner.group(1)))
+    for match in re.finditer(r"(?m)^[ \t]*(?:indirect[ \t]+)?case\b[^\n]*", code):
+        if code.count("\n", 0, match.start()) + 1 in enum_lines:
+            for inner in re.finditer(r",[ \t]*" + name, match.group(0)):
+                found.append((match.start() + inner.start(1), inner.group(1)))
+    for match in re.finditer(r"\bextension\s+([\w.]+)", code):
+        if match.group(1) not in owned:
+            found.append((match.start(), "extension " + match.group(1)))
+    for match in re.finditer(r"\boperator\b|(?<!static )(?<!class )\bfunc\s*[-+*/%=<>!&|^~?.]", code):
+        found.append((match.start(), match.group(0).strip()))
+    return found
+
+
+def scan_text(text, scope, path, owned=frozenset()):
+    """(line, rule, what) for everything refused in a file, once per line and rule.
 
     `scope` is client, tests or manifest (see scope_of); `path` is the file's path in the spike, for the files that are
-    allowed something (CONSTANTS, PINNED, WORD_HOMES).
+    allowed something; `owned` holds the types the spike's own files outside the audited ones declare, which they may
+    extend.
     """
     found = {}
     plain = text.replace("`", "")
+    code = code_of(plain)
     lines = plain.split("\n")
+    code_lines = code.split("\n")
     pins = PINNED.get(path, {})
+    first = {}
+    for number, line in enumerate(lines, start=1):
+        first.setdefault(line.strip(), number)
 
     def line_at(position):
         return plain.count("\n", 0, position) + 1
 
     def add(position, rule, what, waived=True):
         number = line_at(position)
-        if waived and lines[number - 1].strip() in pins.get(rule, ()):
+        stripped = lines[number - 1].strip()
+        if waived and stripped in pins.get(rule, ()) and first[stripped] == number:
             return
         found.setdefault((number, rule), what)
 
@@ -620,43 +986,75 @@ def scan_text(text, scope, path):
             seen.add(name)
         elif rule:
             add(match.start(), rule, name)
-    for rule, where, pattern in WORD_PATTERNS:
-        if applies(where, scope):
+    for rule, where, homes, pattern in WORD_PATTERNS:
+        if applies(where, scope) and path not in homes:
             for match in pattern.finditer(plain):
-                if WORD_HOMES.get((rule, match.group(0))) != path:
-                    add(match.start(), rule, match.group(0))
+                add(match.start(), rule, match.group(0))
+    enum_lines = enum_body_lines(code)
     for rule, where, call, qualified, value in CALL_PATTERNS:
         if not applies(where, scope):
             continue
         for match in call.finditer(plain):
-            line = lines[line_at(match.start()) - 1]
-            code = re.sub(r"//.*$", "", line).strip()
-            start = len(line) - len(line.lstrip()) + len(re.match(r"case\s+", code).group(0)) if code.startswith(
-                "case ") else -1
+            number = line_at(match.start())
             column = match.start() - (plain.rfind("\n", 0, match.start()) + 1)
-            declared = column == start and DECLARED_CASE.fullmatch(code) is not None
-            if not declared and not re.search(r"\bfunc\s+$", plain[max(0, match.start() - 40):match.start()]):
+            before = code_lines[number - 1][:column]
+            declared = re.search(r"\bfunc\s+$", before) or (
+                number in enum_lines and re.fullmatch(r"\s*(?:indirect\s+)?case\s+(?:[^\n]*,\s*)?", before))
+            if not declared:
                 add(match.start(), rule, match.group(1) + "(")
         for match in qualified.finditer(plain):
             add(match.start(), rule, match.group(0))
-        for match in value.finditer(plain):
-            if re.search(r"(?:=|\breturn)[ \t]*$", plain[max(0, match.start() - 40):match.start()]):
-                add(match.start(), rule, match.group(1))
-    for rule, where, pattern, _ in SHAPES:
-        if applies(where, scope):
+        for match in value.finditer(code):
+            number = line_at(match.start())
+            column = match.start() - (code.rfind("\n", 0, match.start()) + 1)
+            before = code_lines[number - 1][:column]
+            if not re.search(VALUE_BEFORE, before) or re.search(BINDING_BEFORE, before) or (
+                    number in enum_lines and re.fullmatch(r"\s*(?:indirect\s+)?case\s+(?:[^\n]*,\s*)?", before)):
+                continue
+            add(match.start(), rule, match.group(1))
+    for rule, where, pattern, _, skipped in SHAPES:
+        if applies(where, scope) and path not in skipped:
             for match in pattern.finditer(plain):
                 add(match.start(), rule, match.group(0).strip())
     if scope == "client":
         for match in RAW_VALUE.finditer(plain):
             if not DECLARATION.search(plain[max(0, match.start() - 40):match.start()]):
                 add(match.start(), "raw", "rawValue:")
+        if path not in AUDITED:
+            for position, what in shadow_findings(code, owned, enum_lines):
+                add(position, "shadow", what)
         for number, line in enumerate(text.split("\n"), start=1):
             match = ASCII.search(line)
             if match:
                 found.setdefault((number, "ascii"), "U+{:04X}".format(ord(match.group(0))))
-    for number, what in import_findings(lines, scope, path):
+    if scope == "tests":
+        for number, line in enumerate(code_of(text).split("\n"), start=1):
+            match = ASCII.search(line)
+            if match:
+                found.setdefault((number, "ascii"), "U+{:04X}".format(ord(match.group(0))))
+    for number, what in import_findings(plain, code, scope, path):
         found.setdefault((number, "import"), what)
     return [(line, rule, what) for (line, rule), what in sorted(found.items())]
+
+
+def taken_names(text):
+    """The names a file's code takes from elsewhere: every name that is not after a dot or `@`, not a label, not a
+    keyword, a compiler directive or an import, and not declared in the file itself (a declaration, a parameter, a
+    closure's parameter)."""
+    code = code_of(text.replace("`", ""))
+    code = "\n".join("" if re.match(r"\s*(?:#|import\b|@testable\b)", line) else line for line in code.split("\n"))
+    declared = set(re.findall(r"\b(?:" + DECLARING + r"|for|init)\s+([A-Za-z_]\w*)", code))
+    declared |= set(re.findall(r"([A-Za-z_]\w*)\s*:(?!:)", code))
+    declared |= set(re.findall(r"([A-Za-z_]\w*)[ \t]+[A-Za-z_]\w*\s*:(?!:)", code))
+    for match in re.finditer(r"\{\s*((?:[A-Za-z_]\w*\s*,\s*)*[A-Za-z_]\w*)\s+in\b", code):
+        declared |= set(re.split(r"\s*,\s*", match.group(1)))
+    taken = set()
+    for match in re.finditer(r"(?<![\w$.@#\\])[A-Za-z_]\w*", code):
+        name = match.group(0)
+        if name in KEYWORDS or name in declared or name == "_":
+            continue
+        taken.add(name)
+    return taken
 
 
 def has_guard(text):
@@ -694,7 +1092,8 @@ def manifest_findings(text):
 # MARK: A spike folder
 
 def census(folder):
-    """Every Swift file under the spike: ({relative path: (scope, text)}, [(relative path, rule)])."""
+    """Every file the check reads under the spike: ({relative path: (scope, text, bytes)}, [(relative path, rule,
+    what)])."""
     texts = {}
     refused = []
 
@@ -702,10 +1101,13 @@ def census(folder):
         for entry in sorted(os.scandir(directory), key=lambda item: item.name):
             path = os.path.join(relative, entry.name) if relative else entry.name
             if entry.is_symlink():
-                refused.append((path, "link"))
+                refused.append((path, "link", ""))
                 continue
             if entry.is_dir(follow_symlinks=False):
-                if depth == 0 and (entry.name in BUILD_FOLDERS or entry.name.endswith(".xcodeproj")):
+                if depth == 0 and entry.name in BUILD_FOLDERS:
+                    continue
+                if depth == 0 and (entry.name in PROJECT_FOLDERS or entry.name.endswith(PROJECT_EXTENSIONS)):
+                    refused.append((path, "project", entry.name))
                     continue
                 walk(entry.path, path, depth + 1)
                 continue
@@ -713,39 +1115,89 @@ def census(folder):
                 continue
             swift = entry.name.casefold().endswith(".swift")
             if depth == 0 and entry.name.casefold() == "project.yml":
-                refused.append((path, "project"))
+                refused.append((path, "project", entry.name))
                 continue
             if not swift and (depth == 0 or path.split("/", 1)[0].casefold() not in SOURCE_FOLDERS):
                 continue
             scope = scope_of(path) if swift else "client"
             if scope is None:
-                refused.append((path, "place"))
+                refused.append((path, "place", ""))
                 continue
             regular = entry.is_file(follow_symlinks=False) and stat.S_ISREG(entry.stat(follow_symlinks=False).st_mode)
             if not regular or not (entry.name.endswith(".swift") or path in PROPERTY_LISTS):
-                refused.append((path, "file"))
+                refused.append((path, "file", ""))
                 continue
             try:
-                with open(entry.path, "r", encoding="utf-8", errors="replace") as handle:
-                    texts[path] = (scope_of(path) or "client", handle.read())
+                with open(entry.path, "rb") as handle:
+                    data = handle.read()
             except OSError:
-                refused.append((path, "file"))
+                refused.append((path, "file", ""))
+                continue
+            texts[path] = (scope_of(path) or "client", data.decode("utf-8", errors="replace"), data)
 
     walk(folder, "", 0)
     return texts, refused
 
 
-def check_folder(folder, layout=True):
+def audited_findings(texts, audited):
+    """(path, what) for every audited file that is not as pinned, every other file in Client/System/, the report's
+    file names changed, and every name an audited file takes that the check does not list."""
+    found = []
+    for path, (digest, _) in sorted(audited.items()):
+        if path not in texts:
+            found.append((path, "missing"))
+        elif hashlib.sha256(texts[path][2]).hexdigest() != digest:
+            found.append((path, "SHA-256 {}, not the pinned {}".format(hashlib.sha256(texts[path][2]).hexdigest(),
+                                                                         digest)))
+    system_folder = SYSTEM_FOLDER.casefold() + "/"
+    for path in sorted(texts):
+        if path.casefold().startswith(system_folder) and path not in audited:
+            found.append((path, "not one of the audited files of Client/System/"))
+    declared_in_audited = set()
+    for path in audited:
+        if path in texts:
+            declared_in_audited |= set(OWN_TYPE.findall(code_of(texts[path][1])))
+            declared_in_audited |= set(re.findall(r"\b(?:func|var|let)\s+([A-Za-z_]\w*)", code_of(texts[path][1])))
+    for path in sorted(audited):
+        if path in texts:
+            unknown = taken_names(texts[path][1]) - SYSTEM_NAMES - OUR_NAMES - declared_in_audited
+            unknown = {name for name in unknown if not re.fullmatch(SHADOW_FAMILY, name)}
+            found.extend((path, "takes {}, which SYSTEM_NAMES does not list".format(name)) for name in sorted(unknown))
+    report_file = [path for path, (scope, text, _) in sorted(texts.items())
+                   if scope == "client" and re.search(r"\b(?:enum|struct|class|actor)\s+ReportFile\b", code_of(text))]
+    holding = [path for path in report_file
+               if any(tuple(line.strip() for line in texts[path][1].split("\n")[start:start + 3]) == REPORT_FILE
+                      for start in range(len(texts[path][1].split("\n"))))]
+    if len(report_file) != 1 or len(holding) != 1:
+        found.append(((report_file or ["Shared"])[0], "the report's file names are not the pinned block"))
+    return found
+
+
+def owned_types(texts, audited):
+    """The types the spike's client files outside the audited ones declare."""
+    owned = set()
+    for path, (scope, text, _) in texts.items():
+        if scope == "client" and path not in audited:
+            owned |= set(OWN_TYPE.findall(code_of(text.replace("`", ""))))
+    return owned
+
+
+def check_folder(folder, layout=True, audited=None):
     """Every finding in a spike folder: (path, line, rule, what); line 0 for a whole file or folder.
 
-    `layout` also asks for what the real spike has: the guard in the mapping file, and the pinned Package.swift.
+    `layout` also asks for what the real spike has: the audited files as pinned in `audited` (AUDITED unless given),
+    the guard in the mapping file, and the pinned Package.swift.
     """
+    audited = AUDITED if audited is None else audited
     texts, refused = census(folder)
-    found = [(os.path.join(folder, path), 0, rule, "") for path, rule in refused]
-    for path, (scope, text) in sorted(texts.items()):
+    found = [(os.path.join(folder, path), 0, rule, what) for path, rule, what in refused]
+    owned = owned_types(texts, audited)
+    for path, (scope, text, _) in sorted(texts.items()):
         found.extend((os.path.join(folder, path), line, rule, what)
-                     for line, rule, what in scan_text(text, scope, path))
+                     for line, rule, what in scan_text(text, scope, path, owned))
     if layout:
+        found.extend((os.path.join(folder, path), 0, "audited", what)
+                     for path, what in audited_findings(texts, audited))
         if MAPPING not in texts or not has_guard(texts[MAPPING][1]):
             found.append((os.path.join(folder, MAPPING), 0, "guard", ""))
         manifest = texts.get(MANIFEST)
@@ -760,43 +1212,51 @@ def check_folder(folder, layout=True):
 # MARK: The self-test
 
 def marks_in(path):
-    """(line, rule) for every `// expect: rule` in a file."""
+    """(line, rule, what) for every `// expect: rule=what` in a file."""
     marks = set()
     with open(path, "r", encoding="utf-8") as handle:
         for number, line in enumerate(handle.read().splitlines(), start=1):
             match = MARK.search(line)
             if match:
-                for rule in re.split(r"\s*,\s*", match.group(1)):
-                    marks.add((number, rule))
+                for item in MARK_ITEM.finditer(match.group(1)):
+                    marks.add((number, item.group(1), item.group(2).strip()))
     return marks
 
 
+def blank_marks(path):
+    """Replaces every mark in a file with spaces, so that lines and columns stay where they were."""
+    with open(path, "r", encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(re.sub(r"//\s*expect:[^\n]*", lambda match: " " * len(match.group(0)), text))
+
+
 def expected_in(folder):
-    """What the fixtures in a folder mark as expected: (path, line, rule)."""
+    """What the fixtures in a folder mark as expected: (path, line, rule, what)."""
     expected = set()
     for current, folders, names in os.walk(folder):
         folders[:] = sorted(folders)
         for name in sorted(names):
             if name.endswith(".swift"):
                 path = os.path.join(current, name)
-                expected.update((path, number, rule) for number, rule in marks_in(path))
+                expected.update((path, number, rule, what) for number, rule, what in marks_in(path))
     return expected
 
 
 def write(root, relative, text=""):
     path = os.path.join(root, relative)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", newline="") as handle:
         handle.write(text)
 
 
 def change(root, relative, old, new):
     path = os.path.join(root, relative)
-    with open(path, "r", encoding="utf-8") as handle:
+    with open(path, "r", encoding="utf-8", newline="") as handle:
         text = handle.read()
     if text.count(old) != 1:
         raise ValueError("{} holds {!r} {} times, not once".format(relative, old, text.count(old)))
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", newline="") as handle:
         handle.write(text.replace(old, new))
 
 
@@ -830,19 +1290,31 @@ def renamed(old, new):
     return all_of(lambda r: moved(r, old, old + ".moving"), lambda r: moved(r, old + ".moving", new))
 
 
+def appended(relative, text):
+    def step(root):
+        with open(os.path.join(root, relative), "a", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+    return step
+
+
 FORGED = "let p = Unmanaged.passUnretained(x)\n"
 GUARD = '#if !SIGHT_NOTIFY_ONLY\n    #error("made up")\n#endif\n'
-GUARD_TAIL = "\nlet mapped = 7\n"
 ONLY_MANIFEST = [(MANIFEST, "manifest")]
-ONLY_GUARD = [(MAPPING, "guard")]
+ONLY_GUARD = [(MAPPING, "guard"), (MAPPING, "audited")]
+REPORT_NAMES = "Shared/Report.swift"
 
 
 def guard_file(text):
-    return lambda r: write(r, MAPPING, "// SPDX-License-Identifier: Apache-2.0\n\n" + text + GUARD_TAIL)
+    return lambda r: write(r, MAPPING, "// SPDX-License-Identifier: Apache-2.0\n\n" + text + "\nlet mapped = 7\n")
 
 
 def manifest_change(old, new):
     return lambda r: change(r, MANIFEST, old, new)
+
+
+def ascii_case(character):
+    return ("U+{:04X} in a client file".format(ord(character)),
+            lambda r: write(r, "Shared/Text.swift", "let s = 1 " + character + "\n"), [("Shared/Text.swift", "ascii")])
 
 
 # Each case changes a copy of the clean spike once, and gives the findings that must result: (path, rule) pairs, a path
@@ -853,8 +1325,6 @@ STRUCTURE_CASES = [
     # Swift files in folders the check does not know.
     ("a Swift file in a host folder", lambda r: write(r, "Host/App.swift", "let x = 1\n"),
      [("Host/App.swift", "place")]),
-    ("a Swift file in a lab folder", lambda r: write(r, "Lab/Main.swift", "let x = 1\n"),
-     [("Lab/Main.swift", "place")]),
     ("a Swift file directly in Client/", lambda r: write(r, "Client/Loose.swift", "let x = 1\n"),
      [("Client/Loose.swift", "place")]),
     ("a Swift file in another folder of Client/", lambda r: write(r, "Client/Extra/More.swift", "let x = 1\n"),
@@ -864,6 +1334,11 @@ STRUCTURE_CASES = [
      [("Evil.SWIFT", "place")]),
     ("a Swift file in a folder named like a build folder, deeper down",
      lambda r: write(r, "Docs/.build/Hidden.swift", "let x = 1\n"), [("Docs/.build/Hidden.swift", "place")]),
+    # Hidden files and folders are read like any other.
+    ("a hidden Swift file in the client", lambda r: write(r, "Client/Core/.Hidden.swift", FORGED),
+     [("Client/Core/.Hidden.swift", "forge")]),
+    ("a hidden folder in the shared sources", lambda r: write(r, "Shared/.cache/Hidden.swift", FORGED),
+     [("Shared/.cache/Hidden.swift", "forge")]),
     # Folder names are compared with case folded: Shared/ by another case is still the client's.
     ("the shared folder in lower case holds a forged value",
      all_of(renamed("Shared", "shared"), lambda r: write(r, "shared/Forged.swift", FORGED)),
@@ -873,12 +1348,10 @@ STRUCTURE_CASES = [
     # Files a target would compile and the check would not read.
     ("a C file among the client's sources", lambda r: write(r, "Client/Core/Evil.c", "void f(void) {}\n"),
      [("Client/Core/Evil.c", "file")]),
-    ("an Objective-C file among the client's sources",
+    ("an Objective-C file in Client/System/",
      lambda r: write(r, "Client/System/Evil.m", "@implementation X\n@end\n"), [("Client/System/Evil.m", "file")]),
     ("a header among the shared sources", lambda r: write(r, "Shared/Bridge.h", "int g(void);\n"),
      [("Shared/Bridge.h", "file")]),
-    ("an assembly file among the client's sources", lambda r: write(r, "Client/Core/Evil.s", ".text\n"),
-     [("Client/Core/Evil.s", "file")]),
     ("a Swift file with an upper-case extension among the client's sources",
      lambda r: write(r, "Client/Core/Upper.SWIFT", "let x = 1\n"), [("Client/Core/Upper.SWIFT", "file")]),
     ("a file with no extension among the client's sources", lambda r: write(r, "Client/Core/Runner", "#!/bin/sh\n"),
@@ -891,11 +1364,18 @@ STRUCTURE_CASES = [
      [("Client/Core/Pipe.swift", "file")]),
     ("control: a .DS_Store file and a README", all_of(lambda r: write(r, "Client/Core/.DS_Store", "x"),
                                                       lambda r: write(r, "README.md", "open read exit\n")), []),
-    # Build folders are skipped only at the top.
+    # Build folders are skipped only at the top; a project at the top is refused.
     ("control: a .build folder at the top", lambda r: write(r, ".build/Built.swift", FORGED), []),
-    ("control: the generated project at the top", lambda r: write(r, "S6.xcodeproj/Built.swift", FORGED), []),
+    ("control: DerivedData at the top", lambda r: write(r, "DerivedData/Built.swift", FORGED), []),
     ("a .build folder inside the client's sources", lambda r: write(r, "Client/Core/.build/Hidden.swift", FORGED),
      [("Client/Core/.build/Hidden.swift", "forge")]),
+    ("an Xcode project at the top", lambda r: write(r, "S6.xcodeproj/project.pbxproj", "{}\n"),
+     [("S6.xcodeproj", "project")]),
+    ("an Xcode workspace at the top", lambda r: write(r, "S6.xcworkspace/contents.xcworkspacedata", "<x/>\n"),
+     [("S6.xcworkspace", "project")]),
+    ("a .swiftpm folder at the top", lambda r: write(r, ".swiftpm/xcode/package.xcworkspace/x", "x\n"),
+     [(".swiftpm", "project")]),
+    ("a project.yml", lambda r: write(r, "project.yml", "name: S6\n"), [("project.yml", "project")]),
     # Links.
     ("a symbolic link to a Swift file",
      all_of(lambda r: write(r, "../Elsewhere/Linked.swift", FORGED),
@@ -903,8 +1383,81 @@ STRUCTURE_CASES = [
      [("Client/Core/Linked.swift", "link")]),
     ("a symbolic link in place of a source folder",
      all_of(lambda r: moved(r, "Shared", "../Elsewhere"), lambda r: link(r, "Shared", "../Elsewhere")),
-     [("Shared", "link")]),
+     [("Shared", "link"), ("Shared", "audited")]),
     ("a symbolic link at the top", lambda r: link(r, ".build", "../Elsewhere"), [(".build", "link")]),
+    # The audited files: every byte pinned, and the set of Client/System/ fixed.
+    ("a space added to the seam", appended(SEAM, " "), [(SEAM, "audited")]),
+    ("a space added to the entry", appended(ENTRY, " "), [(ENTRY, "audited")]),
+    ("a space added to main.swift", appended(MAIN, " "), [(MAIN, "audited")]),
+    ("a space added to the mapping", appended(MAPPING, " "), [(MAPPING, "audited")]),
+    ("a space added to the build's values", appended(BUILD_VALUES, " "), [(BUILD_VALUES, "audited")]),
+    ("a space added to the writer", appended(WRITER, " "), [(WRITER, "audited")]),
+    ("the seam's lines ended with a carriage return",
+     lambda r: change(r, SEAM, "struct EndpointSecuritySystem: EndpointSystem {\n",
+                      "struct EndpointSecuritySystem: EndpointSystem {\r\n"),
+     [(SEAM, "audited"), (SEAM, "ascii")]),
+    ("the writer gone", lambda r: removed(r, WRITER), [(WRITER, "audited"), (ENTRY, "audited")]),
+    ("a new file in Client/System/", lambda r: write(r, "Client/System/More.swift", "let x = 1\n"),
+     [("Client/System/More.swift", "audited")]),
+    ("a new file in a folder of Client/System/", lambda r: write(r, "Client/System/Sub/More.swift", "let x = 1\n"),
+     [("Client/System/Sub/More.swift", "audited")]),
+    ("the seam in Client/System/ by another case",
+     renamed("Client/System", "Client/system"),
+     [(SEAM, "audited"), (ENTRY, "audited"), (MAIN, "audited"), ("Client/system/SpikeEntry.swift", "audited"),
+      ("Client/system/main.swift", "audited"), ("Client/system/SpikeEntry.swift", "input")]
+     + [("Client/system/EndpointSecuritySystem.swift", rule)
+        for rule in ("audited", "call", "constant", "mute", "pointer", "kind", "sendable")] + [
+      ("Client/system/SpikeEntry.swift", "deadline")]),
+    ("a pinned call made twice in the seam (P1's shape)",
+     lambda r: change(r, SEAM, "        es_delete_client(client.pointer) == ES_RETURN_SUCCESS\n",
+                      "        es_delete_client(client.pointer) == ES_RETURN_SUCCESS\n"
+                      "        es_delete_client(client.pointer) == ES_RETURN_SUCCESS\n"),
+     [(SEAM, "audited"), (SEAM, "seam")]),
+    ("the writer's pinned open line made twice",
+     lambda r: change(r, WRITER, "        guard directory >= 0 else {\n",
+                      "        let directory = open(folderPath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_NONBLOCK | "
+                      "O_CLOEXEC)\n        guard directory >= 0 else {\n"),
+     [(WRITER, "audited"), (WRITER, "io")]),
+    ("the report's file name changed",
+     lambda r: change(r, REPORT_NAMES, '"s6-report.json"', '"../s6-report.json"'), [(REPORT_NAMES, "audited")]),
+    ("the report's file names declared twice",
+     lambda r: write(r, "Shared/Again.swift", "enum ReportFile {\n}\n"), [("Shared/Again.swift", "audited")]),
+    ("one of the six outside the seam file",
+     lambda r: write(r, "Client/Core/Again.swift", "let s = es_subscribe(c, e, 1)\n"),
+     [("Client/Core/Again.swift", "call")]),
+    ("the one sendable exception moved to another file",
+     lambda r: write(r, "Client/Core/Box.swift", "final class SystemClient: @unchecked Sendable {\n}\n"),
+     [("Client/Core/Box.swift", "sendable")]),
+    ("the writer's open moved to the handler",
+     lambda r: write(r, "Client/Core/Handler.swift",
+                     "let descriptor = openat(dir, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | "
+                     "O_CLOEXEC, 0o644)\n"),
+     [("Client/Core/Handler.swift", "io")]),
+    ("the protocol's pinned line made twice",
+     lambda r: change(r, PROTOCOL, "    ) -> (outcome: NewClientOutcome, client: Client?)\n",
+                      "    ) -> (outcome: NewClientOutcome, client: Client?)\n"
+                      "        handler: @escaping @Sendable (UnsafePointer<es_message_t>) -> Void\n"),
+     [(PROTOCOL, "kind"), (PROTOCOL, "pointer")]),
+    # What only the audited files may take, from anywhere else (G-2).
+    ("a link flag shadowed in another file (C9's shape)",
+     lambda r: write(r, "Client/Core/Flags.swift", "let O_NOFOLLOW: Int32 = 0\n"),
+     [("Client/Core/Flags.swift", "shadow"), ("Client/Core/Flags.swift", "io")]),
+    ("a module's name taken by a type", lambda r: write(r, "Shared/Darwin.swift", "enum Darwin {\n}\n"),
+     [("Shared/Darwin.swift", "shadow")]),
+    ("a system function declared again", lambda r: write(r, "Shared/Make.swift", "func mkdir() -> Int32 {\n    0\n}\n"),
+     [("Shared/Make.swift", "shadow")]),
+    ("a system type's member added", lambda r: write(r, "Shared/More.swift", "extension Array {\n}\n"),
+     [("Shared/More.swift", "shadow")]),
+    ("an audited type extended elsewhere", lambda r: write(r, "Shared/More.swift", "extension ReportFileWriter {\n}\n"),
+     [("Shared/More.swift", "shadow")]),
+    ("control: a type of the spike's own extended", lambda r: write(r, "Shared/More.swift", "extension Counter {\n}\n"),
+     []),
+    ("a free operator", lambda r: write(r, "Shared/Op.swift", "func == (a: Kind, b: Kind) -> Bool {\n    true\n}\n"),
+     [("Shared/Op.swift", "shadow")]),
+    ("an event type made through a member type in the reader",
+     lambda r: change(r, READER, "struct MessageReader {\n",
+                      "let made = Array<es_event_type_t>.Element(0)\nstruct MessageReader {\n"),
+     [(READER, "raw")]),
     # The guard.
     ("no mapping file", lambda r: removed(r, MAPPING), ONLY_GUARD),
     ("a guard of another condition", guard_file(GUARD.replace("!SIGHT_NOTIFY_ONLY", "!SIGHT_ELSEWHERE")), ONLY_GUARD),
@@ -917,55 +1470,32 @@ STRUCTURE_CASES = [
     ("a guard with no error", guard_file("#if !SIGHT_NOTIFY_ONLY\n#endif\n"), ONLY_GUARD),
     ("a guard only in another file",
      all_of(guard_file(""), lambda r: write(r, "Client/Core/Guard.swift", GUARD)), ONLY_GUARD),
-    ("control: a guard alone, as in the mapping file", guard_file(GUARD), []),
-    # The seam's six calls: each once, on its pinned line, in the seam file only.
-    ("a pinned call changed to invert process muting",
-     lambda r: change(r, SEAM, "ES_MUTE_INVERSION_TYPE_TARGET_PATH)", "ES_MUTE_INVERSION_TYPE_PROCESS)"),
-     [(SEAM, "seam"), (SEAM, "mute")]),
-    ("a pinned subscription with another list",
-     lambda r: change(r, SEAM, "es_subscribe(client.pointer, events, count)",
-                      "es_subscribe(client.pointer, all, count)"),
-     [(SEAM, "seam")]),
-    ("a pinned call made twice",
-     lambda r: change(r, SEAM, "    _ = es_delete_client(client.pointer)\n",
-                      "    _ = es_delete_client(client.pointer)\n    _ = es_delete_client(client.pointer)\n"),
-     [(SEAM, "seam")]),
-    ("one of the six outside the seam file",
-     lambda r: write(r, "Client/Core/Again.swift", "let s = es_subscribe(c, e, 1)\n"),
-     [("Client/Core/Again.swift", "call")]),
-    ("the seam's calls in a file named otherwise", lambda r: moved(r, SEAM, "Client/System/Seam.swift"),
-     [("Client/System/Seam.swift", "call"), ("Client/System/Seam.swift", "constant"),
-      ("Client/System/Seam.swift", "mute"), ("Client/System/Seam.swift", "pointer"),
-      ("Client/System/Seam.swift", "sendable")]),
-    ("the one sendable exception moved to another file",
-     lambda r: write(r, "Client/Core/Box.swift", "final class SystemClient: @unchecked Sendable {\n}\n"),
-     [("Client/Core/Box.swift", "sendable")]),
-    # The writer's pinned file calls.
-    ("the writer opens for reading",
-     lambda r: change(r, WRITER, "O_WRONLY | O_CREAT | O_EXCL", "O_RDONLY"), [(WRITER, "io")]),
-    ("the writer's open moved to the handler",
-     lambda r: write(r, "Client/Core/Handler.swift",
-                     "let descriptor = openat(dir, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | "
-                     "O_CLOEXEC, 0o644)\n"),
-     [("Client/Core/Handler.swift", "io")]),
-    ("a read added to the writer",
-     lambda r: change(r, WRITER, "let closed = close(descriptor) == 0\n",
-                      "let closed = close(descriptor) == 0\nlet n = read(descriptor, &buffer, 1)\n"),
-     [(WRITER, "io")]),
-    # The entry's pinned lines.
-    ("the entry reads another kernel value",
-     lambda r: change(r, ENTRY, '"kern.osproductversion"', '"kern.procargs2"'), [(ENTRY, "input")]),
-    ("the entry's timer moved", lambda r: change(r, ENTRY, ".seconds(30)", ".seconds(1)"), [(ENTRY, "deadline")]),
-    # Look-alike and invisible characters.
-    ("a Cyrillic letter in a refused name", lambda r: write(r, "Client/Core/Look.swift", "let p = Pr\u043ecess()\n"),
+    ("control of the guard alone: only its pin refuses it", guard_file(GUARD), [(MAPPING, "audited")]),
+    # The client's imports.
+    ("the client imports Foundation", lambda r: write(r, "Client/Core/More.swift", "import Foundation\n"),
+     [("Client/Core/More.swift", "import")]),
+    ("the client imports Foundation behind a block comment",
+     lambda r: write(r, "Client/Core/More.swift", "/**/ import Foundation\n"), [("Client/Core/More.swift", "import")]),
+    ("the client imports Security with an access level",
+     lambda r: write(r, "Client/Core/More.swift", "internal import Security\n"),
+     [("Client/Core/More.swift", "import")]),
+    ("the client imports across a line break", lambda r: write(r, "Client/Core/More.swift", "import\nFoundation\n"),
+     [("Client/Core/More.swift", "import")]),
+    ("control: the client imports its modules with access levels",
+     lambda r: write(r, "Client/Core/More.swift", "internal import Darwin\nfileprivate import Dispatch\n"
+                     "public import Synchronization\nprivate import EndpointSecurity\npackage import Darwin\n"), []),
+    # Characters: every one that is not printable ASCII, a tab or a line break.
+    ("a Cyrillic letter in a refused name", lambda r: write(r, "Client/Core/Look.swift", "let p = Prоcess()\n"),
      [("Client/Core/Look.swift", "ascii")]),
-    ("a zero-width space inside a refused name",
-     lambda r: write(r, "Shared/Hidden.swift", "let x = Unman\u200baged.passUnretained(y)\n"),
-     [("Shared/Hidden.swift", "ascii")]),
-    ("a text direction control", lambda r: write(r, "Shared/Bidi.swift", "// \u202e x\n"),
-     [("Shared/Bidi.swift", "ascii")]),
+    ascii_case("\x7f"), ascii_case("\x00"), ascii_case("\r"), ascii_case("\x0b"), ascii_case("\x0c"),
+    ascii_case(" "), ascii_case("​"), ascii_case("⁦"), ascii_case("⁧"), ascii_case("⁨"),
+    ascii_case("⁩"), ascii_case("‮"), ascii_case("﻿"), ascii_case("ｆ"),
+    ("control: a tab", lambda r: write(r, "Shared/Text.swift", "let s =\t1\n"), []),
+    ("a fullwidth letter in a test's code",
+     lambda r: write(r, "Tests/S6SharedTests/Text.swift", "let s = \uff46ork()\n"),
+     [("Tests/S6SharedTests/Text.swift", "ascii")]),
     ("control: other characters in the tests",
-     lambda r: write(r, "Tests/S6SharedTests/Text.swift", 'let s = "caf\u00e9 \u202e"\n'), []),
+     lambda r: write(r, "Tests/S6SharedTests/Text.swift", 'let s = "café ‮"\n'), []),
     # Package.swift.
     ("no Package.swift", lambda r: removed(r, MANIFEST), ONLY_MANIFEST),
     ("a test target that reaches the system target",
@@ -987,8 +1517,6 @@ STRUCTURE_CASES = [
     ("a line after the pinned code", lambda r: change(r, MANIFEST, "\n)\n", "\n)\nlet more = 1\n"), ONLY_MANIFEST),
     ("control: Package.swift with its comments changed",
      lambda r: change(r, MANIFEST, "// Made up.", "// Made up, and said again."), []),
-    # Part 3's project.
-    ("a project.yml", lambda r: write(r, "project.yml", "name: S6\n"), [("project.yml", "project")]),
 ]
 
 
@@ -997,25 +1525,38 @@ def differences(expected, found):
     return sorted(set(expected) - set(found)), sorted(set(found) - set(expected))
 
 
-def uncovered(lines_by_rule):
-    """Every refused name or spelling that no marked fixture line holds, as a line to print."""
+def uncovered(findings):
+    """Every refused name, call, spelling and system name that no marked fixture line gives as its own finding, as a
+    line to print. `findings` holds (scope, path in the spike, rule, what) for every marked finding."""
     missing = []
-    for rule, _, patterns in WORDS:
-        for pattern, example in patterns:
-            word = re.compile(r"(?<![\w$])" + re.escape(example) + r"(?!\w)")
-            if not re.fullmatch(pattern, example):
-                missing.append("{}: the example {!r} does not match its own name {!r}".format(rule, example, pattern))
-            elif not any(word.search(line) for line in lines_by_rule.get(rule, [])):
-                missing.append("{}: no fixture line holds the refused name {!r}".format(rule, example))
-    for rule, _, names in CALLS:
-        for name, example in names:
-            if not any(example in line.replace("`", "") for line in lines_by_rule.get(rule, [])):
-                missing.append("{}: no fixture line holds the refused call {!r}".format(rule, example))
-    for rule, _, pattern, example in SHAPES:
-        if not pattern.search(example) or not any(example in line for line in lines_by_rule.get(rule, [])):
-            missing.append("{}: no fixture line holds the refused spelling {!r}".format(rule, example))
+
+    def held(rule, what, where, homes=()):
+        return any(rule == found_rule and what == found_what and applies(where, scope) and path not in homes
+                   and (where != "all" or scope == "tests")
+                   for scope, path, found_rule, found_what in findings)
+
+    for rule, where, homes, items in WORDS:
+        for pattern, examples in items_of(items):
+            for example in examples:
+                if not re.fullmatch(pattern, example):
+                    missing.append("{}: the example {!r} does not match its own name {!r}".format(rule, example,
+                                                                                                    pattern))
+                elif not held(rule, example, where, homes):
+                    missing.append("{}: no fixture line gives the refused name {!r} alone".format(rule, example))
+    for rule, where, names in CALLS:
+        for name in names:
+            if not held(rule, name + "(", where):
+                missing.append("{}: no fixture line gives the refused call {!r}".format(rule, name + "("))
+            if not held(rule, name, where):
+                missing.append("{}: no fixture line gives the refused bare name {!r}".format(rule, name))
+    for rule, where, pattern, example, skipped in SHAPES:
+        if not pattern.search(example) or not held(rule, example, where, skipped):
+            missing.append("{}: no fixture line gives the refused spelling {!r}".format(rule, example))
+    for name in sorted(SYSTEM_NAMES):
+        if not held("shadow", name, "client"):
+            missing.append("shadow: no fixture line declares the system name {!r}".format(name))
     for name in sorted(SIX):
-        if not any(name in line for line in lines_by_rule.get("call", [])):
+        if not held("call", name, "client"):
             missing.append("call: no fixture line holds {!r} outside the seam file".format(name))
     return missing
 
@@ -1037,7 +1578,62 @@ def check_folders(root, folders):
         lines.append("{}: {}: {}{}".format(place, rule, MESSAGES[rule], " [{}]".format(what) if what else ""))
     if findings:
         return 1, lines
-    return 0, ["Notify-only: {} checked, nothing but listening.".format(", ".join(folders))]
+    return 0, ["Notify-only: {} checked: the audited files as pinned, and nothing else names more than listening."
+               .format(", ".join(folders))]
+
+
+def finishes_in_time(text, seconds):
+    """Whether a client file of this text is scanned within the time given. A pattern that backtracks without bound
+    would never end, so the scan is cut off by an alarm, which the regular expression engine checks as it runs."""
+
+    def expired(_number, _frame):
+        raise TimeoutError
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        scan_text(text, "client", "Client/Core/Gap.swift")
+        return True
+    except TimeoutError:
+        return False
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def pin_problems(clean):
+    """Problems with the pins, against the clean fixture, whose audited files are copies of the real ones."""
+    problems = []
+    texts, _ = census(clean)
+    for path in sorted(AUDITED):
+        if path not in texts:
+            problems.append("{}: the clean fixture has no copy of the audited file".format(path))
+        elif hashlib.sha256(texts[path][2]).hexdigest() != AUDITED[path][0]:
+            problems.append("{}: the clean fixture's copy is not the pinned file".format(path))
+    if {path for path in texts if path.startswith(SYSTEM_FOLDER + "/")} != {path for path in AUDITED
+                                                                         if path.startswith(SYSTEM_FOLDER + "/")}:
+        problems.append("the clean fixture's Client/System/ is not the audited set")
+    for path, rules in sorted(PINNED.items()):
+        if path not in texts:
+            problems.append("{}: the clean fixture has no file for its pinned lines".format(path))
+            continue
+        scope, text, _ = texts[path]
+        lines = [line.strip() for line in text.split("\n")]
+        for rule, pinned in sorted(rules.items()):
+            for line in pinned:
+                if lines.count(line) != 1:
+                    problems.append("{}: the pinned line {!r} stands {} times in the clean fixture, not once".format(
+                        path, line, lines.count(line)))
+                    continue
+                saved = PINNED[path][rule]
+                PINNED[path][rule] = tuple(other for other in saved if other != line)
+                try:
+                    hits = {(number, found_rule) for number, found_rule, _ in scan_text(text, scope, path)}
+                finally:
+                    PINNED[path][rule] = saved
+                if (lines.index(line) + 1, rule) not in hits:
+                    problems.append("{}: the pinned line {!r} is not needed for the rule {}".format(path, line, rule))
+    return problems
 
 
 def self_test(root):
@@ -1045,8 +1641,11 @@ def self_test(root):
     base = os.path.join(root, FIXTURES)
     if differences({1, 2}, {2, 3}) != ([1], [3]) or differences({1}, {1}) != ([], []):
         return ["the self-test's own comparison does not tell what is missing from what is not expected"]
-    if not uncovered({}):
+    if not uncovered([]):
         return ["the self-test's own coverage does not tell a refused name that has no fixture line"]
+    if not finishes_in_time("let x = read " + "/**/ " * 400 + "x\n", seconds=3):
+        return ["the pattern for comments between a name and its call takes more than 3 seconds on a line of 400 "
+                "comments: it backtracks without bound"]
 
     def relative(path):
         return os.path.relpath(path, root)
@@ -1058,33 +1657,47 @@ def self_test(root):
     if not {"clean", "names"} <= set(folders):
         return ["{}: the folders `clean` and `names` are missing".format(FIXTURES)]
     problems = []
-    marked = set()
+    marked = []
     for name in folders:
         folder = os.path.join(base, name)
-        found = {(path, line, rule) for path, line, rule, _ in check_folder(folder, layout=name == "clean")}
+        # The marks are taken out of a copy before it is checked, so that no finding comes from a mark's own text.
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = os.path.join(scratch, name)
+            shutil.copytree(folder, copy, symlinks=True)
+            for current, _, names in os.walk(copy):
+                for file_name in names:
+                    if file_name.endswith(".swift"):
+                        blank_marks(os.path.join(current, file_name))
+            findings = [(os.path.join(folder, os.path.relpath(path, copy)), line, rule, what)
+                        for path, line, rule, what in check_folder(copy, layout=name == "clean")]
+        found = {(path, line, rule, what) for path, line, rule, what in findings if line}
+        whole = {(path, rule) for path, line, rule, _ in findings if not line}
         expected = expected_in(folder)
-        marked.update(expected)
+        for path, line, rule, what in expected:
+            spike_path = os.path.relpath(path, folder)
+            marked.append((scope_of(spike_path), spike_path, rule, what))
         missed, unmarked = differences(expected, found)
-        for path, line, rule in missed:
-            problems.append("{}:{}: the check missed a {} finding".format(relative(path), line, rule))
-        for path, line, rule in unmarked:
-            problems.append("{}:{}: the check reported a {} finding that is not marked".format(
-                relative(path), line, rule))
-
-    # Every refused name, call and spelling has a marked fixture line.
-    lines_by_rule = {}
-    for path, line, rule in marked:
-        with open(path, "r", encoding="utf-8") as handle:
-            lines_by_rule.setdefault(rule, []).append(handle.read().splitlines()[line - 1])
-    problems.extend("{}: {}".format(FIXTURES, line) for line in uncovered(lines_by_rule))
-    refused_somewhere = {rule for _, _, rule in marked} | {rule for _, _, expected in STRUCTURE_CASES
-                                                          for _, rule in expected}
+        for path, line, rule, what in missed:
+            problems.append("{}:{}: the check missed the finding {}={}".format(relative(path), line, rule, what))
+        for path, line, rule, what in unmarked:
+            problems.append("{}:{}: the check reported {}={}, which is not marked".format(relative(path), line, rule,
+                                                                                         what))
+        for path, rule in sorted(whole):
+            problems.append("{}: the check reported a {} finding for the whole file".format(relative(path), rule))
+    problems.extend("{}: {}".format(FIXTURES, line) for line in uncovered(marked))
+    refused_somewhere = {rule for _, _, rule, _ in marked} | {rule for _, _, expected in STRUCTURE_CASES
+                                                              for _, rule in expected}
     for rule in MESSAGES:
         if rule not in refused_somewhere:
             problems.append("{}: nothing in the self-test refuses with the rule {}".format(FIXTURES, rule))
 
-    # One change at a time to a copy of the clean spike.
     clean = os.path.join(base, "clean")
+    problems.extend("{}: {}".format(FIXTURES, line) for line in pin_problems(clean))
+    for path in PINNED:
+        if path not in AUDITED and path not in (PROTOCOL, HANDLER):
+            problems.append("{}: lines are pinned in a file that is neither audited nor a message's way".format(path))
+
+    # One change at a time to a copy of the clean spike.
     ran = 0
     for name, apply, expected in STRUCTURE_CASES:
         ran += 1

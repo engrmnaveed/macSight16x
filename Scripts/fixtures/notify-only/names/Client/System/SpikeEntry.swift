@@ -10,9 +10,9 @@ import Dispatch
 
 func start(_ timer: any DispatchSourceTimer, buffer: inout [CChar], size: inout Int) -> Bool {
     timer.schedule(deadline: .now(), repeating: .seconds(30), leeway: .seconds(1))
-    timer.schedule(deadline: .now() + 1)  // expect: deadline
+    timer.schedule(deadline: .now() + 1)  // expect: deadline=deadline
     guard sysctlbyname("kern.osproductversion", &buffer, &size, nil, 0) == 0 else {
         return false
     }
-    return sysctlbyname("kern.procargs2", &buffer, &size, nil, 0) == 0  // expect: input
+    return sysctlbyname("kern.procargs2", &buffer, &size, nil, 0) == 0  // expect: input=sysctlbyname
 }

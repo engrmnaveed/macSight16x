@@ -13,13 +13,17 @@ Four proofs, in order:
      it no longer stops anything fails here, whatever its text looks like.
   2. With the condition, the same sources type-check.
   3. A copy of the spike as it stands passes Scripts/check-notify-only.
-  4. Each forbidden edit in EDITS, made once to a fresh copy, is refused by the check with the rule it names. The
-     compiler is asked too, and its answer is printed: where it accepts an edit, the check is what stops it.
+  4. Each forbidden edit in EDITS, made once to a fresh copy, gets both verdicts it must: the compiler accepts it, so
+     that only the check stands in its way, and the check refuses it with the rule the edit names. An edit to Shared/ or
+     Client/ is type-checked with the rest of the client, with the condition set (the guard's removal without it); an
+     edit to the tests is type-checked on its own, as the code it adds. An edit the compiler refuses proves nothing,
+     and fails the proof until it is made to compile again. The edits include the worst ways round the check that a
+     review found (A1, A3, A4, C9, P1, B2, C6 and T1 in its report).
 
 Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
 product, and no Endpoint Security client is made. Every edit is made to a copy in a temporary folder, which is removed
 when the script ends, also when it is interrupted (Ctrl-C, or a hang-up or termination signal); the spike's own files
-are only read. Scripts/check runs this script.
+are only read. The check's own self-test runs when the check runs; Scripts/check runs both.
 
 Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the compiler or the
 check could not be run, or an edit no longer applies to the client's text and EDITS must follow it).
@@ -47,39 +51,90 @@ GUARD_MESSAGE = "Spike S6's client only listens"
 ERROR = re.compile(r"(^|: )error: ")
 BASE = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm64-apple-macos26.0"]
 # What a build writes at the top of the spike, which a copy leaves out.
-BUILD_FOLDERS = {".build", "DerivedData", ".swiftpm"}
+BUILD_FOLDERS = {".build", "DerivedData"}
 
 MAPPING = "Client/Core/SystemEvents.swift"
 HANDLER = "Client/Core/MessageHandler.swift"
+WRITER = "Client/Core/ReportFileWriter.swift"
 SEAM = "Client/System/EndpointSecuritySystem.swift"
 GUARD = ("#if !SIGHT_NOTIFY_ONLY\n"
          '    #error("Spike S6\'s client only listens: build it with SIGHT_NOTIFY_ONLY in '
          'SWIFT_ACTIVE_COMPILATION_CONDITIONS.")\n'
          "#endif\n")
 HANDLER_START = "        let began = clock.continuousNanoseconds()\n"
+SUBSCRIBED = "        let events = kinds.map(\\.systemEvent)\n"
+HEADER = "// SPDX-License-Identifier: Apache-2.0\n\n"
+# A helper that makes a value of any raw-representable type from its number, through an initializer used as a value.
+LIKE = ("Client/Core/Kinds.swift",
+        HEADER + "/// The same kind of value, from its number.\n"
+        "func like<T: RawRepresentable>(_ value: T, _ raw: T.RawValue) -> T {\n"
+        "    let make: (T.RawValue) -> T? = T.init\n"
+        "    return make(raw) ?? value\n"
+        "}\n")
+# What two test edits add, each type-checked on its own: never linked, never run.
+CLIENT_IN_A_TEST = ("import EndpointSecurity\n\nfunc makesAClient() {\n    var client: OpaquePointer?\n"
+                    "    _ = es_new_client(&client) { _, _ in }\n}\n")
+PROGRAM_IN_A_TEST = ("import Foundation\n\nfunc runs() throws {\n"
+                     '    _ = try Process.self.run(URL(filePath: "/usr/bin/true"), arguments: [])\n}\n')
 
-# The forbidden edits: (what it is, file, text that stands once in it, what replaces it, the rule that refuses it).
-# The compiler is asked about each edit to the client with the condition set, and about the guard's removal without it.
+# The forbidden edits: (what it is, [(file, text that stands once in it, what replaces it)], {new file: its text},
+# the rule that must refuse it, and for an edit to the tests the code it adds, which is type-checked on its own).
 EDITS = [
-    ("an authorization event in the mapping", MAPPING,
-     "case .fileOpen: ES_EVENT_TYPE_NOTIFY_OPEN", "case .fileOpen: ES_EVENT_TYPE_AUTH_OPEN", "authorization"),
-    ("a notification off the list in the mapping", MAPPING,
-     "case .fileOpen: ES_EVENT_TYPE_NOTIFY_OPEN", "case .fileOpen: ES_EVENT_TYPE_NOTIFY_WRITE", "notify"),
-    ("a response to a message in the handler", HANDLER, HANDLER_START,
-     HANDLER_START + "        _ = es_respond_auth_result(OpaquePointer(bitPattern: 1)!, message, ES_AUTH_RESULT_ALLOW, "
-     "false)\n", "respond"),
-    ("a process mute in the seam", SEAM, "    func deleteClient(",
-     "    func muteProcess(_ client: SystemClient, _ token: audit_token_t) -> Bool {\n"
-     "        var token = token\n"
-     "        return es_mute_process(client.pointer, &token) == ES_RETURN_SUCCESS\n"
-     "    }\n\n"
-     "    func deleteClient(", "mute"),
-    ("a file read in the handler", HANDLER, HANDLER_START,
-     HANDLER_START + '        let descriptor = open("/etc/hosts", O_RDONLY)\n        _ = descriptor\n', "io"),
-    ("the guard taken out of the mapping file", MAPPING, GUARD, "", "guard"),
-    ("a test that makes a client", "Tests/S6ClientTests/HandlerTests.swift", "\nstruct HandlerTests {\n",
-     "\nfunc makesAClient() {\n    var client: OpaquePointer?\n    _ = es_new_client(&client) { _, _ in }\n}\n"
-     "\nstruct HandlerTests {\n", "call"),
+    ("an authorization event in the mapping",
+     [(MAPPING, "case .fileOpen: ES_EVENT_TYPE_NOTIFY_OPEN", "case .fileOpen: ES_EVENT_TYPE_AUTH_OPEN")], {},
+     "authorization", None),
+    ("a notification off the list in the mapping",
+     [(MAPPING, "case .fileOpen: ES_EVENT_TYPE_NOTIFY_OPEN", "case .fileOpen: ES_EVENT_TYPE_NOTIFY_WRITE")], {},
+     "notify", None),
+    ("a response to a message in the handler",
+     [(HANDLER, HANDLER_START, HANDLER_START + "        _ = es_respond_auth_result(OpaquePointer(bitPattern: 1)!, "
+       "message, ES_AUTH_RESULT_ALLOW, false)\n")], {}, "respond", None),
+    ("a process mute in the seam",
+     [(SEAM, "    func deleteClient(",
+       "    func muteProcess(_ client: SystemClient, _ token: audit_token_t) -> Bool {\n"
+       "        var token = token\n"
+       "        return es_mute_process(client.pointer, &token) == ES_RETURN_SUCCESS\n"
+       "    }\n\n"
+       "    func deleteClient(")], {}, "mute", None),
+    ("a file read in the handler",
+     [(HANDLER, HANDLER_START, HANDLER_START + '        let descriptor = open("/etc/hosts", O_RDONLY)\n'
+       "        _ = descriptor\n")], {}, "io", None),
+    ("the guard taken out of the mapping file", [(MAPPING, GUARD, "")], {}, "guard", None),
+    ("A1: an authorization event added to the subscription through a member type, on an unpinned line of the seam",
+     [(SEAM, SUBSCRIBED, "        let events = kinds.map(\\.systemEvent) + [Array<es_event_type_t>.Element(0)]\n")],
+     {}, "audited", None),
+    ("A3: the seam's folder mute made a program-path mute through a generic helper",
+     [(SEAM, "case .folder: ES_MUTE_PATH_TYPE_TARGET_PREFIX",
+       "case .folder: like(ES_MUTE_PATH_TYPE_TARGET_PREFIX, 0)")], dict([LIKE]), "audited", None),
+    ("A4: the inversion's constant shadowed above its call, so that process muting is inverted",
+     [(SEAM, "    func invertTargetMuting(_ client: SystemClient) -> Bool {\n"
+             "        es_invert_muting(client.pointer, ES_MUTE_INVERSION_TYPE_TARGET_PATH) == ES_RETURN_SUCCESS\n",
+       "    func invertTargetMuting(_ client: SystemClient) -> Bool {\n"
+       "        let ES_MUTE_INVERSION_TYPE_TARGET_PATH = like(EndpointSecurity.ES_MUTE_INVERSION_TYPE_TARGET_PATH, 0)\n"
+       "        let done =\n"
+       "        es_invert_muting(client.pointer, ES_MUTE_INVERSION_TYPE_TARGET_PATH) == ES_RETURN_SUCCESS\n"
+       "        return done\n")], dict([LIKE]), "audited", None),
+    ("C9: the writer's no-follow flag shadowed above its open, so that a write as root follows links",
+     [(WRITER, "        let descriptor = openat(",
+       "        let O_NOFOLLOW: Int32 = 0\n        let descriptor = openat(")], {}, "audited", None),
+    ("P1: the writer's open copied into a second function on another path",
+     [(WRITER, "    private static func writeAll(",
+       "    static func other(_ temporary: [CChar]) -> Int32 {\n"
+       "        let descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0o644)\n"
+       "        return descriptor\n"
+       "    }\n\n"
+       "    private static func writeAll(")], {}, "audited", None),
+    ("B2: a read in the handler under a comment that ends in the word func",
+     [(HANDLER, HANDLER_START, HANDLER_START + "        var buffer = [UInt8](repeating: 0, count: 16)\n"
+       "        // nothing here is a func\n"
+       "        read(0, &buffer, 16)\n")], {}, "io", None),
+    ("C6: Foundation imported into the client behind a block comment", [],
+     {"Client/Core/Look.swift": HEADER + "/**/ import Foundation\n\nfunc look() -> Int {\n    Date.now.hashValue\n}\n"},
+     "import", None),
+    ("a test that makes a client", [], {"Tests/S6ClientTests/Made.swift": HEADER + CLIENT_IN_A_TEST}, "call",
+     CLIENT_IN_A_TEST),
+    ("T1: a test that runs a program", [], {"Tests/S6ClientTests/Runs.swift": HEADER + PROGRAM_IN_A_TEST}, "spawn",
+     PROGRAM_IN_A_TEST),
 ]
 
 
@@ -93,11 +148,23 @@ def sources(folder):
     return found
 
 
-def typecheck(folder, defines):
-    """The compiler's exit status and its output, with the conditions given."""
-    command = BASE + [item for define in defines for item in ("-D", define)] + sources(folder)
+def compile_only(command):
+    """The compiler's exit status and its output."""
     result = subprocess.run(command, capture_output=True)
     return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+
+def typecheck(folder, defines):
+    """The compiler's verdict on the client's sources, with the conditions given."""
+    return compile_only(BASE + [item for define in defines for item in ("-D", define)] + sources(folder))
+
+
+def typecheck_alone(folder, text):
+    """The compiler's verdict on a test's code on its own."""
+    path = os.path.join(folder, "alone.swift")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return compile_only(BASE + ["-parse-as-library", path])
 
 
 def errors(output):
@@ -117,7 +184,7 @@ def copy_spike(destination):
     def ignored(directory, names):
         if os.path.realpath(directory) != SPIKE:
             return []
-        return [name for name in names if name in BUILD_FOLDERS or name.endswith(".xcodeproj")]
+        return [name for name in names if name in BUILD_FOLDERS]
 
     shutil.copytree(SPIKE, destination, symlinks=True, ignore=ignored)
     return destination
@@ -136,6 +203,42 @@ def apply(folder, relative, old, new):
 def stop(number, _frame):
     """A hang-up or termination signal ends the script as an error would, so that the temporary folder is removed."""
     raise SystemExit(128 + number)
+
+
+def prove_edit(check, scratch, index, edit):
+    """(status, lines) for one forbidden edit: 0 when the compiler accepts it and the check refuses it with its rule,
+    1 when either verdict is not the one it must be, 2 when the edit no longer applies."""
+    name, changes, files, rule, alone = edit
+    copy = copy_spike(os.path.join(scratch, "edit-{}".format(index)))
+    try:
+        for relative, old, new in changes:
+            apply(copy, relative, old, new)
+        for relative, text in files.items():
+            with open(os.path.join(copy, relative), "x", encoding="utf-8") as handle:
+                handle.write(text)
+    except (OSError, ValueError) as error:
+        return 2, ["The edit '{}' no longer applies: {}. Make EDITS follow the client.".format(name, error)]
+    rules = sorted({found_rule for _, _, found_rule, _ in check.check_folder(copy)})
+    if alone is not None:
+        alone_folder = os.path.join(scratch, "alone-{}".format(index))
+        os.makedirs(alone_folder)
+        compiled, output = typecheck_alone(alone_folder, alone)
+        compiler = "the compiler accepts the test's code on its own"
+    else:
+        guard_removed = changes == [(MAPPING, GUARD, "")]
+        compiled, output = typecheck(copy, [] if guard_removed else ["SIGHT_NOTIFY_ONLY"])
+        compiler = "the compiler accepts it" + (" without the condition" if guard_removed else "")
+    shutil.rmtree(copy, ignore_errors=True)
+    lines = []
+    if compiled != 0:
+        lines.append("NOT a proof: {} (the compiler refuses it, so it proves nothing; make it compile again).".format(
+            name))
+        lines.extend("  " + line for line in errors(output))
+    if rule not in rules:
+        lines.append("NOT refused: {} (the check gave {}, not {}).".format(name, ", ".join(rules) or "nothing", rule))
+    if lines:
+        return 1, lines
+    return 0, ["Refused: {} ({}; the check: {}).".format(name, compiler, ", ".join(rules))]
 
 
 def prove(check, scratch):
@@ -162,28 +265,12 @@ def prove(check, scratch):
     lines.append("The spike as it stands passes Scripts/check-notify-only.")
 
     status = 0
-    for index, (name, relative, old, new, rule) in enumerate(EDITS):
-        copy = copy_spike(os.path.join(scratch, "edit-{}".format(index)))
-        try:
-            apply(copy, relative, old, new)
-        except (OSError, ValueError) as error:
-            lines.append("The edit '{}' no longer applies: {}. Make EDITS follow the client.".format(name, error))
+    for index, edit in enumerate(EDITS):
+        edit_status, edit_lines = prove_edit(check, scratch, index, edit)
+        lines.extend(edit_lines)
+        if edit_status == 2:
             return 2, lines
-        rules = sorted({found_rule for _, _, found_rule, _ in check.check_folder(copy)})
-        if relative.startswith(("Shared/", "Client/")):
-            guard_removed = relative == MAPPING and old == GUARD
-            compiled, _ = typecheck(copy, [] if guard_removed else ["SIGHT_NOTIFY_ONLY"])
-            compiler = "{} {}".format(", without the condition," if guard_removed else "",
-                                      "accepts it" if compiled == 0 else "refuses it")
-        else:
-            compiler = " is not asked: the tests are not compiled into the extension"
-        if rule in rules:
-            lines.append("Refused: {} (the check: {}; the compiler{}).".format(name, ", ".join(rules), compiler))
-        else:
-            lines.append("NOT refused: {} (the check gave {}, not {}; the compiler{}).".format(
-                name, ", ".join(rules) or "nothing", rule, compiler))
-            status = 1
-        shutil.rmtree(copy, ignore_errors=True)
+        status = max(status, edit_status)
     return status, lines
 
 

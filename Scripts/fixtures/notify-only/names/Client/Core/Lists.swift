@@ -1,55 +1,429 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // swiftformat:disable all
+// swiftlint:disable file_length
 
-// Every name and spelling Scripts/check-notify-only refuses in the client, one rule to a line, for its self-test: a
-// refused name is refused in a comment as in code, so a list in a comment is enough to show that each is held. The
-// realistic routes are in the other files beside this one. This file is never built: no target or package includes
-// Scripts/fixtures.
+// Every name the client may not use, in a comment, where every rule reads it, one to a line, for the self-test of
+// Scripts/check-notify-only: each line must give exactly the finding it marks, with the name as its text, so that a
+// name taken out of a list, or a pattern made narrower, is noticed. This file is never built: no target or package
+// includes Scripts/fixtures.
 
-// Process NSProcessInfo  // expect: spawn
-// typealias  // expect: alias
-// withMemoryRebound assumingMemoryBound bindMemory Unmanaged toOpaque fromOpaque storeBytes memcpy  // expect: forge
-// memmove memset bcopy bzero initializeMemory moveInitializeMemory withUnsafeMutableBytes  // expect: forge
-// withUnsafeMutablePointer UnsafeMutableRawPointer UnsafeMutableRawBufferPointer copyMemory  // expect: forge
-// copyBytes unsafeBitCast unsafeDowncast load loadUnaligned  // expect: forge
-// FileManager FileDescriptor InputStream fopen fseek fileno opendir readdir closedir scandir openat  // expect: io
-// readlink symlink unlink rmdir mkdirat renameat lstat statfs getattrlist getdirentries getxattr  // expect: io
-// chmod ftruncate mmap pread readv lseek fsync fcntl ioctl dup2 mkfifo mknod mkstemp mktemp tmpfile  // expect: io
-// tmpnam copyfile clonefile exchangedata realpath chdir chroot faccessat contentsOfFile  // expect: io
-// contentsAtPath atPath toFile fileURLWithPath NSData resourceValues fileExists FILE  // expect: io
-// sendto recvfrom getaddrinfo gethostbyname getnameinfo URLSession NSURLConnection URLRequest  // expect: network
-// NWConnection nw_connection_create CFSocketCreate SCNetworkReachabilityCreateWithName NSStream  // expect: network
-// NSHost NetService DNSServiceQueryRecord WebSocket  // expect: network
-// sigaction sigprocmask pthread_sigmask sigwait sigsuspend sigset sigvec sigblock kill killpg  // expect: signal
-// pthread_kill makeSignalSource DispatchSourceSignal SIGTERM  // expect: signal
-// fatalError preconditionFailure exit _exit quick_exit atexit abort sleep usleep nanosleep  // expect: hold
-// DispatchSemaphore DispatchGroup dispatch_semaphore_wait NSCondition NSConditionLock  // expect: hold
-// pthread_cond_wait await async Task Thread asyncAndWait  // expect: hold
-// xpc_connection_create NSXPCConnection XPCSession mach_port_allocate bootstrap_look_up task_for_pid  // expect: ipc
-// pid_suspend proc_pidpath NSMachPort NSConnection CFMessagePortCreateRemote NotificationCenter  // expect: ipc
-// CFNotificationCenterGetDarwinNotifyCenter notify_post shm_open kqueue kevent  // expect: ipc
-// makeFileSystemObjectSource  // expect: ipc
-// CommandLine ProcessInfo getenv setenv environ _NSGetArgv getprogname argv argc stdin  // expect: input
-// STDIN_FILENO readLine scanf getchar UserDefaults CFPreferencesCopyAppValue Bundle  // expect: input
-// CFBundleGetMainBundle infoDictionary SecCodeCopySelf SecTaskCreateFromSelf csops sysctlbyname  // expect: input
-// getpwuid getlogin NSUserName NSHomeDirectory homeDirectoryForCurrentUser JSONDecoder  // expect: input
-// PropertyListSerialization NSKeyedUnarchiver unarchivedObject NSCoder NSPasteboard  // expect: input
-// NSLog os_log Logger OSLog os_signpost OSSignposter syslog asl_log printf perror putchar debugPrint  // expect: log
-// stderr stdout STDERR_FILENO TextOutputStream  // expect: log
-// pointee OpaquePointer  // expect: pointer
-// open(x) read(x) write(x) close(x) rename(x) mkdir(x) stat(x) access(x) link(x) remove(x) creat(x)  // expect: io
-// truncate(x) dup(x) pipe(x)  // expect: io
-// socket(x) connect(x) bind(x) listen(x) accept(x) send(x) recv(x) shutdown(x)  // expect: network
-// signal(x) raise(x)  // expect: signal
-// wait(x)  // expect: hold
-// print(x) dump(x) puts(x)  // expect: log
-// es_event_type_t(7)  // expect: raw
-// extension es_event_type_t  // expect: raw
-// type(of: kind).init  // expect: raw
-// .init(7)  // expect: forge
-// .sync {  // expect: hold
-// @unchecked  // expect: sendable
-// nonisolated(unsafe)  // expect: sendable
-// @preconcurrency  // expect: sendable
-// deadline  // expect: deadline
+// typealias  // expect: alias=typealias
+// withMemoryRebound  // expect: forge=withMemoryRebound
+// assumingMemoryBound  // expect: forge=assumingMemoryBound
+// bindMemory  // expect: forge=bindMemory
+// Unmanaged  // expect: forge=Unmanaged
+// toOpaque  // expect: forge=toOpaque
+// fromOpaque  // expect: forge=fromOpaque
+// storeBytes  // expect: forge=storeBytes
+// memcpy  // expect: forge=memcpy
+// memmove  // expect: forge=memmove
+// memset  // expect: forge=memset
+// bcopy  // expect: forge=bcopy
+// bzero  // expect: forge=bzero
+// initializeMemory  // expect: forge=initializeMemory
+// moveInitializeMemory  // expect: forge=moveInitializeMemory
+// withUnsafeMutableBytes  // expect: forge=withUnsafeMutableBytes
+// withUnsafeMutablePointer  // expect: forge=withUnsafeMutablePointer
+// UnsafeMutableRawPointer  // expect: forge=UnsafeMutableRawPointer
+// UnsafeMutableRawBufferPointer  // expect: forge=UnsafeMutableRawBufferPointer
+// copyMemory  // expect: forge=copyMemory
+// copyBytes  // expect: forge=copyBytes
+// unsafeBitCast  // expect: forge=unsafeBitCast
+// unsafeDowncast  // expect: forge=unsafeDowncast
+// load  // expect: forge=load
+// loadUnaligned  // expect: forge=loadUnaligned
+// pointee  // expect: pointer=pointee
+// OpaquePointer  // expect: pointer=OpaquePointer
+// UnsafePointer  // expect: pointer=UnsafePointer
+// UnsafeMutablePointer  // expect: pointer=UnsafeMutablePointer
+// UnsafeBufferPointer  // expect: pointer=UnsafeBufferPointer
+// UnsafeMutableBufferPointer  // expect: pointer=UnsafeMutableBufferPointer
+// UnsafeRawPointer  // expect: pointer=UnsafeRawPointer
+// UnsafeRawBufferPointer  // expect: pointer=UnsafeRawBufferPointer
+// O_RDONLY  // expect: io=O_RDONLY
+// O_NOFOLLOW_ANY  // expect: io=O_NOFOLLOW_ANY
+// S_IFMT  // expect: io=S_IFMT
+// S_IFDIR  // expect: io=S_IFDIR
+// FileManager  // expect: io=FileManager
+// NSFileManager  // expect: io=NSFileManager
+// FileHandle  // expect: io=FileHandle
+// FileWrapper  // expect: io=FileWrapper
+// FileDescriptor  // expect: io=FileDescriptor
+// InputStream  // expect: io=InputStream
+// NSOutputStream  // expect: io=NSOutputStream
+// fopen  // expect: io=fopen
+// fdopen  // expect: io=fdopen
+// freopen  // expect: io=freopen
+// fread  // expect: io=fread
+// fwrite  // expect: io=fwrite
+// fclose  // expect: io=fclose
+// fgets  // expect: io=fgets
+// fputs  // expect: io=fputs
+// fscanf  // expect: io=fscanf
+// fseek  // expect: io=fseek
+// ftell  // expect: io=ftell
+// fflush  // expect: io=fflush
+// fileno  // expect: io=fileno
+// opendir  // expect: io=opendir
+// fdopendir  // expect: io=fdopendir
+// readdir  // expect: io=readdir
+// closedir  // expect: io=closedir
+// scandir  // expect: io=scandir
+// openat  // expect: io=openat
+// readlink  // expect: io=readlink
+// readlinkat  // expect: io=readlinkat
+// symlink  // expect: io=symlink
+// symlinkat  // expect: io=symlinkat
+// unlink  // expect: io=unlink
+// unlinkat  // expect: io=unlinkat
+// rmdir  // expect: io=rmdir
+// mkdirat  // expect: io=mkdirat
+// linkat  // expect: io=linkat
+// renameat  // expect: io=renameat
+// renamex_np  // expect: io=renamex_np
+// renameatx_np  // expect: io=renameatx_np
+// lstat  // expect: io=lstat
+// fstat  // expect: io=fstat
+// fstatat  // expect: io=fstatat
+// statfs  // expect: io=statfs
+// fstatfs  // expect: io=fstatfs
+// statvfs  // expect: io=statvfs
+// getattrlist  // expect: io=getattrlist
+// setattrlist  // expect: io=setattrlist
+// fgetattrlist  // expect: io=fgetattrlist
+// getattrlistbulk  // expect: io=getattrlistbulk
+// getdirentries  // expect: io=getdirentries
+// getxattr  // expect: io=getxattr
+// fsetxattr  // expect: io=fsetxattr
+// listxattr  // expect: io=listxattr
+// removexattr  // expect: io=removexattr
+// chmod  // expect: io=chmod
+// fchmod  // expect: io=fchmod
+// lchown  // expect: io=lchown
+// fchownat  // expect: io=fchownat
+// chflags  // expect: io=chflags
+// fchflags  // expect: io=fchflags
+// lchflags  // expect: io=lchflags
+// truncate  // expect: io=truncate
+// ftruncate  // expect: io=ftruncate
+// mmap  // expect: io=mmap
+// munmap  // expect: io=munmap
+// mprotect  // expect: io=mprotect
+// msync  // expect: io=msync
+// pread  // expect: io=pread
+// pwrite  // expect: io=pwrite
+// preadv  // expect: io=preadv
+// readv  // expect: io=readv
+// writev  // expect: io=writev
+// lseek  // expect: io=lseek
+// fsync  // expect: io=fsync
+// fcntl  // expect: io=fcntl
+// ioctl  // expect: io=ioctl
+// dup2  // expect: io=dup2
+// mkfifo  // expect: io=mkfifo
+// mknod  // expect: io=mknod
+// mkstemp  // expect: io=mkstemp
+// mkdtemp  // expect: io=mkdtemp
+// mkstemps  // expect: io=mkstemps
+// mktemp  // expect: io=mktemp
+// tmpfile  // expect: io=tmpfile
+// tmpnam  // expect: io=tmpnam
+// copyfile  // expect: io=copyfile
+// fcopyfile  // expect: io=fcopyfile
+// clonefile  // expect: io=clonefile
+// fclonefileat  // expect: io=fclonefileat
+// exchangedata  // expect: io=exchangedata
+// realpath  // expect: io=realpath
+// chdir  // expect: io=chdir
+// fchdir  // expect: io=fchdir
+// chroot  // expect: io=chroot
+// faccessat  // expect: io=faccessat
+// openx_np  // expect: io=openx_np
+// open_dprotected_np  // expect: io=open_dprotected_np
+// contentsOf  // expect: io=contentsOf
+// contentsOfFile  // expect: io=contentsOfFile
+// contentsOfDirectory  // expect: io=contentsOfDirectory
+// contentsAtPath  // expect: io=contentsAtPath
+// atPath  // expect: io=atPath
+// toFile  // expect: io=toFile
+// fileURLWithPath  // expect: io=fileURLWithPath
+// NSData  // expect: io=NSData
+// resourceValues  // expect: io=resourceValues
+// setResourceValues  // expect: io=setResourceValues
+// fileExists  // expect: io=fileExists
+// fileExistsAtPath  // expect: io=fileExistsAtPath
+// FILE  // expect: io=FILE
+// DispatchIO  // expect: io=DispatchIO
+// CFReadStreamCreateWithFile  // expect: io=CFReadStreamCreateWithFile
+// CFWriteStreamCreateWithFile  // expect: io=CFWriteStreamCreateWithFile
+// checkResourceIsReachable  // expect: io=checkResourceIsReachable
+// checkPromisedItemIsReachable  // expect: io=checkPromisedItemIsReachable
+// sendto  // expect: network=sendto
+// sendmsg  // expect: network=sendmsg
+// recvfrom  // expect: network=recvfrom
+// recvmsg  // expect: network=recvmsg
+// socketpair  // expect: network=socketpair
+// getaddrinfo  // expect: network=getaddrinfo
+// gethostbyname  // expect: network=gethostbyname
+// gethostbyaddr  // expect: network=gethostbyaddr
+// getnameinfo  // expect: network=getnameinfo
+// URLSession  // expect: network=URLSession
+// NSURLSession  // expect: network=NSURLSession
+// URLSessionConfiguration  // expect: network=URLSessionConfiguration
+// NSURLConnection  // expect: network=NSURLConnection
+// URLRequest  // expect: network=URLRequest
+// NSURLRequest  // expect: network=NSURLRequest
+// NWConnection  // expect: network=NWConnection
+// NWPathMonitor  // expect: network=NWPathMonitor
+// nw_connection_create  // expect: network=nw_connection_create
+// CFSocketCreate  // expect: network=CFSocketCreate
+// CFStreamCreatePairWithSocketToHost  // expect: network=CFStreamCreatePairWithSocketToHost
+// CFHTTPMessageCreateRequest  // expect: network=CFHTTPMessageCreateRequest
+// CFNetworkCopySystemProxySettings  // expect: network=CFNetworkCopySystemProxySettings
+// SCNetworkReachabilityCreateWithName  // expect: network=SCNetworkReachabilityCreateWithName
+// NSStream  // expect: network=NSStream
+// Stream  // expect: network=Stream
+// Host  // expect: network=Host
+// NSHost  // expect: network=NSHost
+// getStreamsToHost  // expect: network=getStreamsToHost
+// getStreamsToHostWithName  // expect: network=getStreamsToHostWithName
+// getBoundStreams  // expect: network=getBoundStreams
+// NetService  // expect: network=NetService
+// NSNetServiceBrowser  // expect: network=NSNetServiceBrowser
+// DNSServiceQueryRecord  // expect: network=DNSServiceQueryRecord
+// WebSocket  // expect: network=WebSocket
+// sigaction  // expect: signal=sigaction
+// sigprocmask  // expect: signal=sigprocmask
+// pthread_sigmask  // expect: signal=pthread_sigmask
+// sigwait  // expect: signal=sigwait
+// sigsuspend  // expect: signal=sigsuspend
+// sigset  // expect: signal=sigset
+// sigvec  // expect: signal=sigvec
+// sigblock  // expect: signal=sigblock
+// makeSignalSource  // expect: signal=makeSignalSource
+// DispatchSourceSignal  // expect: signal=DispatchSourceSignal
+// PT_KILL  // expect: signal=PT_KILL
+// PT_DENY_ATTACH  // expect: signal=PT_DENY_ATTACH
+// SIGTERM  // expect: signal=SIGTERM
+// SIGKILL  // expect: signal=SIGKILL
+// SIGINT  // expect: signal=SIGINT
+// SIGHUP  // expect: signal=SIGHUP
+// SIGQUIT  // expect: signal=SIGQUIT
+// SIGSTOP  // expect: signal=SIGSTOP
+// SIGCONT  // expect: signal=SIGCONT
+// SIGTSTP  // expect: signal=SIGTSTP
+// SIGUSR1  // expect: signal=SIGUSR1
+// SIGUSR2  // expect: signal=SIGUSR2
+// SIGALRM  // expect: signal=SIGALRM
+// SIGCHLD  // expect: signal=SIGCHLD
+// SIGPIPE  // expect: signal=SIGPIPE
+// SIGABRT  // expect: signal=SIGABRT
+// SIGSEGV  // expect: signal=SIGSEGV
+// SIGBUS  // expect: signal=SIGBUS
+// SIGTRAP  // expect: signal=SIGTRAP
+// SIG_IGN  // expect: signal=SIG_IGN
+// SIG_DFL  // expect: signal=SIG_DFL
+// fatalError  // expect: hold=fatalError
+// preconditionFailure  // expect: hold=preconditionFailure
+// precondition  // expect: hold=precondition
+// assert  // expect: hold=assert
+// assertionFailure  // expect: hold=assertionFailure
+// exit  // expect: hold=exit
+// _exit  // expect: hold=_exit, loading=_exit
+// quick_exit  // expect: hold=quick_exit
+// atexit  // expect: hold=atexit
+// abort  // expect: hold=abort
+// sleep  // expect: hold=sleep
+// usleep  // expect: hold=usleep
+// nanosleep  // expect: hold=nanosleep
+// pselect  // expect: hold=pselect
+// pthread_exit  // expect: hold=pthread_exit
+// pthread_cancel  // expect: hold=pthread_cancel
+// NSException  // expect: hold=NSException
+// DispatchSemaphore  // expect: hold=DispatchSemaphore
+// DispatchGroup  // expect: hold=DispatchGroup
+// dispatch_semaphore_wait  // expect: hold=dispatch_semaphore_wait
+// dispatch_group_wait  // expect: hold=dispatch_group_wait
+// semaphore_wait  // expect: hold=semaphore_wait
+// NSCondition  // expect: hold=NSCondition
+// NSConditionLock  // expect: hold=NSConditionLock
+// pthread_cond_wait  // expect: hold=pthread_cond_wait
+// pthread_join  // expect: hold=pthread_join
+// await  // expect: hold=await
+// async  // expect: hold=async
+// Task  // expect: hold=Task
+// Thread  // expect: hold=Thread
+// asyncAndWait  // expect: hold=asyncAndWait
+// xpc_connection_create  // expect: ipc=xpc_connection_create
+// NSXPCConnection  // expect: ipc=NSXPCConnection
+// XPCSession  // expect: ipc=XPCSession
+// mach_port_allocate  // expect: ipc=mach_port_allocate
+// bootstrap_look_up  // expect: ipc=bootstrap_look_up
+// task_for_pid  // expect: ipc=task_for_pid
+// pid_suspend  // expect: ipc=pid_suspend
+// pid_resume  // expect: ipc=pid_resume
+// pid_shutdown_sockets  // expect: ipc=pid_shutdown_sockets
+// proc_pidpath  // expect: ipc=proc_pidpath
+// Port  // expect: ipc=Port
+// NSPort  // expect: ipc=NSPort
+// NSMachPort  // expect: ipc=NSMachPort
+// NSMessagePort  // expect: ipc=NSMessagePort
+// NSSocketPort  // expect: ipc=NSSocketPort
+// SocketPort  // expect: ipc=SocketPort
+// MessagePortNameServer  // expect: ipc=MessagePortNameServer
+// NSPortNameServer  // expect: ipc=NSPortNameServer
+// SocketPortNameServer  // expect: ipc=SocketPortNameServer
+// NSConnection  // expect: ipc=NSConnection
+// CFMessagePortCreateRemote  // expect: ipc=CFMessagePortCreateRemote
+// CFMachPortCreate  // expect: ipc=CFMachPortCreate
+// NotificationCenter  // expect: ipc=NotificationCenter
+// NSDistributedNotificationCenter  // expect: ipc=NSDistributedNotificationCenter
+// CFNotificationCenterGetDarwinNotifyCenter  // expect: ipc=CFNotificationCenterGetDarwinNotifyCenter
+// notify_post  // expect: ipc=notify_post
+// shm_open  // expect: ipc=shm_open
+// sem_open  // expect: ipc=sem_open
+// msgget  // expect: ipc=msgget
+// msgsnd  // expect: ipc=msgsnd
+// msgrcv  // expect: ipc=msgrcv
+// msgctl  // expect: ipc=msgctl
+// semget  // expect: ipc=semget
+// semop  // expect: ipc=semop
+// semctl  // expect: ipc=semctl
+// shmget  // expect: ipc=shmget
+// shmat  // expect: ipc=shmat
+// shmdt  // expect: ipc=shmdt
+// shmctl  // expect: ipc=shmctl
+// kqueue  // expect: ipc=kqueue
+// kevent  // expect: ipc=kevent
+// kevent64  // expect: ipc=kevent64
+// makeMachReceiveSource  // expect: ipc=makeMachReceiveSource
+// makeProcessSource  // expect: ipc=makeProcessSource
+// makeFileSystemObjectSource  // expect: ipc=makeFileSystemObjectSource
+// makeReadSource  // expect: ipc=makeReadSource
+// CommandLine  // expect: input=CommandLine
+// ProcessInfo  // expect: input=ProcessInfo
+// NSProcessInfo  // expect: input=NSProcessInfo
+// getenv  // expect: input=getenv
+// setenv  // expect: input=setenv
+// unsetenv  // expect: input=unsetenv
+// putenv  // expect: input=putenv
+// environ  // expect: input=environ
+// _NSGetEnviron  // expect: input=_NSGetEnviron, loading=_NSGetEnviron
+// _NSGetArgv  // expect: input=_NSGetArgv, loading=_NSGetArgv
+// _NSGetArgc  // expect: input=_NSGetArgc, loading=_NSGetArgc
+// _NSGetProgname  // expect: input=_NSGetProgname, loading=_NSGetProgname
+// getprogname  // expect: input=getprogname
+// argv  // expect: input=argv
+// argc  // expect: input=argc
+// stdin  // expect: input=stdin
+// __stdinp  // expect: input=__stdinp, loading=__stdinp
+// STDIN_FILENO  // expect: input=STDIN_FILENO
+// readLine  // expect: input=readLine
+// scanf  // expect: input=scanf
+// getc  // expect: input=getc
+// fgetc  // expect: input=fgetc
+// getc_unlocked  // expect: input=getc_unlocked
+// getchar  // expect: input=getchar
+// UserDefaults  // expect: input=UserDefaults
+// NSUserDefaults  // expect: input=NSUserDefaults
+// CFPreferencesCopyAppValue  // expect: input=CFPreferencesCopyAppValue
+// infoDictionary  // expect: input=infoDictionary
+// SecCodeCopySelf  // expect: input=SecCodeCopySelf
+// SecStaticCodeCreateWithPath  // expect: input=SecStaticCodeCreateWithPath
+// SecTaskCreateFromSelf  // expect: input=SecTaskCreateFromSelf
+// csops  // expect: input=csops
+// sysctlbyname  // expect: input=sysctlbyname
+// sysctl  // expect: input=sysctl
+// getpwuid  // expect: input=getpwuid
+// getpwnam  // expect: input=getpwnam
+// getgrnam  // expect: input=getgrnam
+// getgrgid  // expect: input=getgrgid
+// getlogin  // expect: input=getlogin
+// getutxent  // expect: input=getutxent
+// getutxline  // expect: input=getutxline
+// getfsent  // expect: input=getfsent
+// getfsfile  // expect: input=getfsfile
+// gethostname  // expect: input=gethostname
+// gethostuuid  // expect: input=gethostuuid
+// uname  // expect: input=uname
+// NSUserName  // expect: input=NSUserName
+// NSFullUserName  // expect: input=NSFullUserName
+// NSHomeDirectory  // expect: input=NSHomeDirectory
+// NSHomeDirectoryForUser  // expect: input=NSHomeDirectoryForUser
+// NSTemporaryDirectory  // expect: input=NSTemporaryDirectory
+// NSSearchPathForDirectoriesInDomains  // expect: input=NSSearchPathForDirectoriesInDomains
+// CFCopyUserName  // expect: input=CFCopyUserName
+// CFCopyFullUserName  // expect: input=CFCopyFullUserName
+// CFCopyHomeDirectoryURL  // expect: input=CFCopyHomeDirectoryURL
+// homeDirectoryForCurrentUser  // expect: input=homeDirectoryForCurrentUser
+// JSONDecoder  // expect: input=JSONDecoder
+// PropertyListDecoder  // expect: input=PropertyListDecoder
+// PropertyListSerialization  // expect: input=PropertyListSerialization
+// NSKeyedUnarchiver  // expect: input=NSKeyedUnarchiver
+// NSUnarchiver  // expect: input=NSUnarchiver
+// unarchivedObject  // expect: input=unarchivedObject
+// NSCoder  // expect: input=NSCoder
+// NSPasteboard  // expect: input=NSPasteboard
+// NSLog  // expect: log=NSLog
+// NSLogv  // expect: log=NSLogv
+// os_log  // expect: log=os_log
+// Logger  // expect: log=Logger
+// OSLog  // expect: log=OSLog
+// OSLogStore  // expect: log=OSLogStore
+// os_signpost  // expect: log=os_signpost
+// OSSignposter  // expect: log=OSSignposter
+// syslog  // expect: log=syslog
+// vsyslog  // expect: log=vsyslog
+// openlog  // expect: log=openlog
+// asl_log  // expect: log=asl_log
+// printf  // expect: log=printf
+// vprintf  // expect: log=vprintf
+// fprintf  // expect: log=fprintf
+// vfprintf  // expect: log=vfprintf
+// dprintf  // expect: log=dprintf
+// vdprintf  // expect: log=vdprintf
+// sprintf  // expect: log=sprintf
+// snprintf  // expect: log=snprintf
+// vsnprintf  // expect: log=vsnprintf
+// perror  // expect: log=perror
+// putc  // expect: log=putc
+// fputc  // expect: log=fputc
+// putc_unlocked  // expect: log=putc_unlocked
+// putchar  // expect: log=putchar
+// debugPrint  // expect: log=debugPrint
+// stderr  // expect: log=stderr
+// stdout  // expect: log=stdout
+// __stderrp  // expect: log=__stderrp, loading=__stderrp
+// __stdoutp  // expect: log=__stdoutp, loading=__stdoutp
+// STDOUT_FILENO  // expect: log=STDOUT_FILENO
+// STDERR_FILENO  // expect: log=STDERR_FILENO
+// TextOutputStream  // expect: log=TextOutputStream
+// CFShow  // expect: log=CFShow
+// CFShowStr  // expect: log=CFShowStr
+// settimeofday  // expect: system=settimeofday
+// adjtime  // expect: system=adjtime
+// reboot  // expect: system=reboot
+// auditctl  // expect: system=auditctl
+// auditon  // expect: system=auditon
+// setaudit  // expect: system=setaudit
+// setaudit_addr  // expect: system=setaudit_addr
+// CFUserNotificationDisplayNotice  // expect: system=CFUserNotificationDisplayNotice
+// CFUserNotificationCreate  // expect: system=CFUserNotificationCreate
+// NSUserNotification  // expect: system=NSUserNotification
+// NSUserNotificationCenter  // expect: system=NSUserNotificationCenter
+// UNUserNotificationCenter  // expect: system=UNUserNotificationCenter
+// setpriority  // expect: system=setpriority
+// setrlimit  // expect: system=setrlimit
+// sethostname  // expect: system=sethostname
+// setuid  // expect: system=setuid
+// seteuid  // expect: system=seteuid
+// setgid  // expect: system=setgid
+// setegid  // expect: system=setegid
+// setreuid  // expect: system=setreuid
+// setregid  // expect: system=setregid
+// mount  // expect: system=mount
+// unmount  // expect: system=unmount
+// UnsafeSendable  // expect: sendable=UnsafeSendable
+
+// swiftlint:enable file_length

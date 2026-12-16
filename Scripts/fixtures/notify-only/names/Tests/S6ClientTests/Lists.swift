@@ -2,17 +2,109 @@
 
 // swiftformat:disable all
 
-// The names and spellings Scripts/check-notify-only refuses everywhere, tests included, one rule to a line: no test may
-// run a program, load code or find a function by name. This file is never built: no target or package includes
+// Every name nothing in the spike may use, in a test's comment, one to a line, for the self-test of Scripts/check-
+// notify-only: each line must give exactly the finding it marks, with the name as its text, so that a name taken out of
+// a list, or a pattern made narrower, is noticed. This file is never built: no target or package includes
 // Scripts/fixtures.
 
-// NSTask posix_spawnp vfork execve fexecve popen pclose NSWorkspace LSOpenCFURLRef openApplication  // expect: spawn
-// launchApplication SMAppService SMJobBless NSAppleScript OSAScript NSUserUnixTask executableURL  // expect: spawn
-// launchPath eslogger launchctl osascript systemextensionsctl  // expect: spawn
-// dlsym NSClassFromString NSSelectorFromString NSProtocolFromString Selector NSInvocation  // expect: loading
-// NSMethodSignature perform performSelector ObjectiveC class_getMethodImplementation  // expect: loading
-// CFBundleGetFunctionPointerForName CFBundleLoadExecutable _silgen_name _cdecl _extern  // expect: loading
-// _dynamicReplacement NSExpression NSPredicate valueForKey forKey forKeyPath setValuesForKeys  // expect: loading
-// NSEndpointSecurityEarlyBoot  // expect: earlyboot
-// fork(x) system(x)  // expect: spawn
-// #selector(x)  // expect: loading
+// NSTask  // expect: spawn=NSTask
+// posix_spawn  // expect: spawn=posix_spawn
+// posix_spawnp  // expect: spawn=posix_spawnp
+// posix_spawnattr_init  // expect: spawn=posix_spawnattr_init
+// vfork  // expect: spawn=vfork
+// execl  // expect: spawn=execl
+// execle  // expect: spawn=execle
+// execlp  // expect: spawn=execlp
+// execv  // expect: spawn=execv
+// execve  // expect: spawn=execve
+// execvp  // expect: spawn=execvp
+// execvP  // expect: spawn=execvP
+// fexecve  // expect: spawn=fexecve
+// popen  // expect: spawn=popen
+// pclose  // expect: spawn=pclose
+// forkpty  // expect: spawn=forkpty
+// wordexp  // expect: spawn=wordexp
+// NSWorkspace  // expect: spawn=NSWorkspace
+// NSWorkspaceOpenConfiguration  // expect: spawn=NSWorkspaceOpenConfiguration
+// LSOpenCFURLRef  // expect: spawn=LSOpenCFURLRef
+// LSOpenFromURLSpec  // expect: spawn=LSOpenFromURLSpec
+// openApplication  // expect: spawn=openApplication
+// launchApplication  // expect: spawn=launchApplication
+// launchApplicationAtURL  // expect: spawn=launchApplicationAtURL
+// SMAppService  // expect: spawn=SMAppService
+// SMJobBless  // expect: spawn=SMJobBless
+// SMJobSubmit  // expect: spawn=SMJobSubmit
+// NSAppleScript  // expect: spawn=NSAppleScript
+// OSAScript  // expect: spawn=OSAScript
+// NSUserUnixTask  // expect: spawn=NSUserUnixTask
+// NSUserScriptTask  // expect: spawn=NSUserScriptTask
+// NSUserAppleScriptTask  // expect: spawn=NSUserAppleScriptTask
+// NSUserAutomatorTask  // expect: spawn=NSUserAutomatorTask
+// executableURL  // expect: spawn=executableURL
+// launchPath  // expect: spawn=launchPath
+// eslogger  // expect: spawn=eslogger
+// launchctl  // expect: spawn=launchctl
+// osascript  // expect: spawn=osascript
+// systemextensionsctl  // expect: spawn=systemextensionsctl
+// Process  // expect: spawn=Process
+// dlopen  // expect: loading=dlopen
+// dlsym  // expect: loading=dlsym
+// dlclose  // expect: loading=dlclose
+// dladdr  // expect: loading=dladdr
+// dlerror  // expect: loading=dlerror
+// dlopen_preflight  // expect: loading=dlopen_preflight
+// NSClassFromString  // expect: loading=NSClassFromString
+// NSSelectorFromString  // expect: loading=NSSelectorFromString
+// NSProtocolFromString  // expect: loading=NSProtocolFromString
+// Selector  // expect: loading=Selector
+// NSInvocation  // expect: loading=NSInvocation
+// NSMethodSignature  // expect: loading=NSMethodSignature
+// perform  // expect: loading=perform
+// performSelector  // expect: loading=performSelector
+// performSelectorOnMainThread  // expect: loading=performSelectorOnMainThread
+// makeObjectsPerform  // expect: loading=makeObjectsPerform
+// makeObjectsPerformSelector  // expect: loading=makeObjectsPerformSelector
+// ObjectiveC  // expect: loading=ObjectiveC
+// objc_msgSend  // expect: loading=objc_msgSend
+// sel_registerName  // expect: loading=sel_registerName
+// method_exchangeImplementations  // expect: loading=method_exchangeImplementations
+// class_getMethodImplementation  // expect: loading=class_getMethodImplementation
+// imp_implementationWithBlock  // expect: loading=imp_implementationWithBlock
+// object_getClass  // expect: loading=object_getClass
+// ivar_getName  // expect: loading=ivar_getName
+// protocol_getName  // expect: loading=protocol_getName
+// property_getName  // expect: loading=property_getName
+// CFBundleGetFunctionPointerForName  // expect: loading=CFBundleGetFunctionPointerForName
+// CFBundleGetDataPointerForName  // expect: loading=CFBundleGetDataPointerForName
+// CFBundleGetFunctionPointersForNames  // expect: loading=CFBundleGetFunctionPointersForNames
+// CFBundleLoadExecutable  // expect: loading=CFBundleLoadExecutable
+// CFBundleLoadExecutableAndReturnError  // expect: loading=CFBundleLoadExecutableAndReturnError
+// _silgen_name  // expect: loading=_silgen_name
+// _cdecl  // expect: loading=_cdecl
+// _extern  // expect: loading=_extern
+// _dynamicReplacement  // expect: loading=_dynamicReplacement
+// _typeByName  // expect: loading=_typeByName
+// NSExpression  // expect: loading=NSExpression
+// NSPredicate  // expect: loading=NSPredicate
+// valueForKey  // expect: loading=valueForKey
+// valueForKeyPath  // expect: loading=valueForKeyPath
+// forKey  // expect: loading=forKey
+// forKeyPath  // expect: loading=forKeyPath
+// setValuesForKeys  // expect: loading=setValuesForKeys
+// NSAddImage  // expect: loading=NSAddImage
+// NSLookupSymbolInImage  // expect: loading=NSLookupSymbolInImage
+// NSLookupSymbolInModule  // expect: loading=NSLookupSymbolInModule
+// NSCreateObjectFileImageFromFile  // expect: loading=NSCreateObjectFileImageFromFile
+// NSLinkModule  // expect: loading=NSLinkModule
+// Bundle  // expect: loading=Bundle
+// NSBundle  // expect: loading=NSBundle
+// CFBundleGetMainBundle  // expect: loading=CFBundleGetMainBundle
+// CFBundleCreate  // expect: loading=CFBundleCreate
+// kill  // expect: signal=kill
+// killpg  // expect: signal=killpg
+// pthread_kill  // expect: signal=pthread_kill
+// sigqueue  // expect: signal=sigqueue
+// ptrace  // expect: signal=ptrace
+// NSEndpointSecurityEarlyBoot  // expect: earlyboot=NSEndpointSecurityEarlyBoot
+// #selector  // expect: loading=#selector
+// .load(  // expect: loading=.load(
