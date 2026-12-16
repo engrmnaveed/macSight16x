@@ -75,7 +75,9 @@ struct SessionEngineReopeningTests {
         var first = FirstStream(startsAreExact: true)
         var engine = first.engine
         engine.beginOpening(after: .notRunning)
-        let opening = try [first.stays, first.shell].map { try ProcessEvent.appeared(#require(first.world.records[$0])) }
+        let opening = try [first.stays, first.shell].map { key in
+            try ProcessEvent.appeared(#require(first.world.records[key]))
+        }
         opening.forEach { engine.apply($0) }
         engine.apply(.resynchronized)
         first.world.tick(700)
@@ -174,32 +176,69 @@ struct SessionEngineReopeningTests {
         #expect(engine.table.process(keys[limit + 1]) == nil)
     }
 
-    @Test func `a second opening gives the sessions a resync of the same records gives`() throws {
-        // A provider that looks at intervals, whose opening is read at its marker.
-        var first = FirstStream(startsAreExact: false)
+    @Test func `a session first found at a second opening is no start, counts the gap and doubts its chain`() throws {
+        // An agent started at +20, while the owner was not subscribed; the new stream's first news comes at +701.
+        var first = FirstStream(startsAreExact: true)
+        var engine = first.engine
+        first.world.tick(19)
+        let started = first.world.start(703, .agent)
+        engine.beginOpening(after: .notRunning)
+        try engine.apply(.appeared(#require(first.world.records[first.stays])))
+        #expect(engine.isInRun && engine.session(started) == nil)
+        try engine.apply(.appeared(#require(first.world.records[started])))
+        engine.apply(.resynchronized)
+        #expect(engine.isInRun && engine.session(started) == nil)
+
+        first.world.tick(681)
+        first.world.chdir(first.shell, "/Users/example/dev/acme-api")
+        try engine.apply(#require(first.world.events.last))
+        engine.settle()
+
+        let found = try #require(engine.session(started))
+        #expect(!found.firstSeenIsStart && !found.chain.isComplete && !found.boundsAreKnown)
+        #expect(found.gaps == AgentSession.Gaps(
+            count: 1, latest: ObservationGap(from: first.at(1), to: first.at(701), reason: .notRunning)
+        ))
+    }
+
+    @Test(arguments: [false, true])
+    func `a second opening gives the sessions a resync of the same records gives`(startsAreExact: Bool) throws {
+        // Looking at intervals, the opening is read at its marker, its latest moment as now; with exact times, at the
+        // new stream's first news after it. A resync after a gap ending there gives the same.
+        var first = FirstStream(startsAreExact: startsAreExact)
         let given = first.world.time
         first.world.tick(20)
         first.world.exit(first.goes)
         let started = first.world.start(703, .agent, parent: first.stays)
+        let opened = first.world.time
         let opening = try [first.stays, started].map { key in
             var record = try #require(first.world.records[key])
-            record.lastSeen = first.world.time
+            record.lastSeen = opened
             return ProcessEvent.appeared(record)
         }
+        first.world.tick()
+        first.world.chdir(first.shell, "/Users/example/dev/acme-api")
+        let news = try #require(first.world.events.last)
 
         var reopened = first.engine
         reopened.beginOpening(after: .subscriberFellBehind)
         opening.forEach { reopened.apply($0) }
         reopened.apply(.resynchronized)
+        reopened.apply(news)
+        reopened.settle()
         var resynced = first.engine
         try resynced.apply(.gap(#require(ObservationGap(
-            from: given, to: first.world.time, reason: .subscriberFellBehind
+            from: given, to: startsAreExact ? first.world.time : opened, reason: .subscriberFellBehind
         ))))
         opening.forEach { resynced.apply($0) }
         resynced.apply(.resynchronized)
+        resynced.apply(news)
+        resynced.settle()
 
         #expect(reopened.sessions == resynced.sessions)
         #expect(reopened.tracked.mapValues(\.answer) == resynced.tracked.mapValues(\.answer))
         #expect(reopened.table == resynced.table)
+        #expect(reopened.answer(for: started)?.attribution.session == engineRoot(first.stays))
+        #expect(reopened.session(first.stays)?.gaps.latest?.to == (startsAreExact ? first.world.time : opened))
     }
 }
