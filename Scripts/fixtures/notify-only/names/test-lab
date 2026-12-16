@@ -7,4 +7,4 @@
 
 # xcodebuild  // expect: tools=xcodebuild
 # codesign  // expect: tools=codesign
-# subprocess.run(["open", app])  // expect: tools="open"
+# subprocess.run(["open", app])  // expect: tools="open
