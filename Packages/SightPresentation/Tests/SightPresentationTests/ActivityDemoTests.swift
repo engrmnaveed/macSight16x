@@ -124,8 +124,8 @@ struct ActivityDemoTests {
     /// The row whose words are not a connection's or a session start's.
     static let read = "09:39"
 
-    /// The guide's timeline at a moment: at 10:02 with the 09:40 row as the "Two clock times" paragraph gives it, and at
-    /// 09:40:20 the rows up to then, with the row's own "Held:" sentence.
+    /// The guide's timeline at a moment. At 10:02 the 09:40 row is the one the "Two clock times" paragraph gives; at
+    /// 09:40:20 the rows are those up to then, with the 09:40 row's own "Held:" sentence.
     static func guideRows(at moment: Moment) throws -> [Row] {
         let rows = try CopyGuide.table(after: "**Timeline, newest first:**").map { cells in
             try Row(#require(cells.first), #require(cells.last))
@@ -218,7 +218,10 @@ struct ActivityDemoTests {
             #expect(line == pinned, "line \(index + 1)")
         }
     }
+}
 
+extension ActivityDemoTests {
+    /// The lines at 10:02 that are not the guide's rows, newest first.
     static let others: [Row] = [
         Row("10:00", "Cursor is talking to Anthropic."),
         Row("09:58", "Claude Code sent 1.3 KB to a program on this Mac and received 11 KB."),

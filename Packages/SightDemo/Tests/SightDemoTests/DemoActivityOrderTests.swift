@@ -61,7 +61,7 @@ struct DemoActivityOrderTests {
         }
 
         let inputs = activity.inputs(through: Day.now)
-        let place = try #require(inputs.firstIndex { if case .gap = $0 { true } else { false } })
+        let place = try #require(inputs.firstIndex { !Activity.gaps([$0]).isEmpty })
         let before = Activity.records(Array(inputs[..<place]))
         let after = Activity.records(Array(inputs[(place + 1)...]))
         #expect(before.allSatisfy { Activity.moment($0) <= absence.from })
