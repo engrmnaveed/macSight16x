@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""Hold the sources of spike S6's Endpoint Security client to what was reviewed: the files that act on the system are
-pinned whole, and every other file is read for the names of anything but listening.
+"""Hold the sources of spike S6's Endpoint Security client to what was reviewed: every file the extension compiles is
+pinned whole, and every file, pinned or not, is read for the names of anything but listening.
 
 Usage:
   Scripts/check-notify-only            the self-test, then the folder Scripts/spikes/s6-es
@@ -20,21 +20,24 @@ one of them:
 
 What this check is. It has two parts, and they are not alike.
 
-  1. Exact pins. The files that act on the system are pinned whole, by the SHA-256 of their bytes, in AUDITED below,
-     each with one line saying what it may do: every file of Client/System/ (the seam that calls Endpoint Security, the
-     entry, main.swift), the mapping from the seven kinds to the system's event types, the build's values with the
-     report's folder, and the report's writer. Any change to one of them, and any new file in Client/System/, fails
-     the check (rule audited). A pin is updated only in a change that an independent review has read. The two names
-     that say where the writer writes (ReportFile's name and temporaryName, in Shared/) are pinned as a block, and the
-     names an audited file takes from a system module are listed in SYSTEM_NAMES, which the check holds complete.
+  1. Exact pins. Every file the extension compiles is pinned whole: every Swift file under Client/ and Shared/ by the
+     SHA-256 of its bytes, in AUDITED below, each with one line saying what it is for, and Package.swift line by line
+     (MANIFEST_LINES). The set of files is fixed: a changed, added, removed or moved file fails the check (rule
+     audited). This is what holds what the code means. In Swift a declaration in any file of a module can change which
+     function a line of another file calls (an overload in an extension, a type named like a module), and no pattern
+     over text follows the language closely enough to refuse every such declaration; so every file of the module is
+     pinned. A pin is updated only in a change that an independent review has read: the file, its SHA-256 here and,
+     for the six files that act on the system (ACTING), the clean fixture's copy. Nothing but that review stops the
+     three edits from being made together in one change: the self-test cannot tell them from a reviewed update.
+     .github/CODEOWNERS names who must read them.
 
-  2. Tripwires everywhere else. Outside the audited files, nothing may change what they mean (no declaration of a name
-     they take from a system module, no extension of a type the spike does not declare, no free operator) or make an
-     Endpoint Security value (no value from a number, no pointer from a bit pattern or made mutable, the event, mute
-     and message types only in the files that need them). The rest are lists of names: files, network, programs,
-     signals, waiting, input, logging, loading code, the system's state. The lists catch the usual names and the routes
-     found so far; they do not prove that a route is absent. A route nobody has thought of, or one that runs through
-     code the check does not read (a system library, a framework), passes them.
+  2. Tripwires everywhere. Every rule below reads every file, pinned or not, and the tests: names of files, network,
+     programs, signals, waiting, input, logging, loading code and the system's state, the ways to make an Endpoint
+     Security value from a number, and the declarations that could change what a file that acts on the system means.
+     A pinned file may break a rule only by an exception (EXCEPTIONS), which its pin holds to the reviewed text. The
+     lists catch the usual names and the routes found so far; they do not prove that a route is absent. A route nobody
+     has thought of, one the patterns do not follow (they read text, not Swift), or one that runs through code the
+     check does not read (a system library, a framework) passes them. In the tests they are all the check has.
 
 It reads the raw text of every Swift file under the spike's folder, and most rules refuse a name wherever it stands, in
 a comment or a string too. The rules that judge code alone (a bare function name, a declaration, an extension, an
@@ -49,16 +52,16 @@ import) read the text with comments and the inside of strings blanked out. Backt
 Rules, by the name each finding carries. An Endpoint Security name is an `es_` or `ES_` word (in any case): a word
 ending in `_t` is a type, one in upper case a constant, any other a function.
 
-  audited        an audited file whose bytes are not the ones pinned, a missing one, a new file in Client/System/, the
-                 report's file names changed, or a name an audited file takes that SYSTEM_NAMES does not list
+  audited        a pinned file whose bytes are not the ones pinned, a missing one, a file of Client/ or Shared/ that is
+                 not pinned, or a name a file that acts on the system takes that SYSTEM_NAMES does not list
   call           everywhere: an Endpoint Security function that is not one of the six the seam makes, or one of the six
                  outside Client/System/EndpointSecuritySystem.swift
-  seam           in that file, one of the six on a line that is not its pinned line, or a second time
+  seam           in that file, one of the six a second time
   authorization  an authorization event, action or result (an AUTH word), as a constant or a type in the client, as a
                  function everywhere
   respond        a response (es_respond_*, ES_RESPOND_*, ES_RESULT_TYPE_*)
   deadline       a deadline call or constant, or the word deadline at all in the client; the one exception is
-                 Dispatch's timer in Client/System/SpikeEntry.swift, on its pinned line
+                 Dispatch's timer in Client/System/SpikeEntry.swift
   cache          the result cache, which only authorization uses
   mute           process muting, program-path muting and every mute or inversion kind but the target-path ones, which
                  stand only in the seam file
@@ -70,19 +73,21 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   kind           in the client, the system's event, action, mute-kind or message types outside the files that need
                  them (KIND_HOMES)
   raw            in the client, a system value made from a number: the label `rawValue:` anywhere but a declaration, an
-                 Endpoint Security type built with an initializer or through a member type, an extension of one, or
-                 `type(of:)`
+                 Endpoint Security type built with an initializer (comments before its parenthesis too), through a
+                 member type or after a parenthesis, named as a value (`.self`), an extension of one, or `type(of:)`
   alias          in the client, a type alias, which hides a type's name from every list here
-  shadow         in the client outside the audited files: a declaration of a name in SYSTEM_NAMES or of the es_, ES_,
-                 O_ or S_ families, an extension of a type the spike does not declare (or of one an audited file
-                 declares), or an operator declared outside a type
+  shadow         in the client outside the files that act on the system: a declaration of a name in SYSTEM_NAMES or
+                 of the es_, ES_, O_ or S_ families, an extension of anything but a plain name of a type the spike
+                 declares outside those files (all that stands between `extension` and its brace is read, up to a
+                 conformance or a where clause, so `[T]`, `T?` and `[K: V]` are refused), or an operator declared
+                 outside a type
   pointer        in the client, `pointee` outside the message reader, `OpaquePointer` outside the seam, the unsafe
                  pointer types outside the reader and the seam, a pointer made mutable, or moved
   message        in the client outside the reader, a message read through a subscript, a field of the system's
                  structures (a snake_case member), or a value read by reflection
   forge          in the client, a way to write or reinterpret raw memory (a pointer made from a bit pattern among
                  them), a bare `.init(`, or an initializer used as a value (`Generic.init`)
-  io             in the client, a file, descriptor or pipe call, or an O_ or S_ name, outside the writer's pinned lines
+  io             in the client, a file, descriptor or pipe call, or an O_ or S_ name, outside the writer
   network        in the client, sockets, name look-ups and network frameworks
   spawn          everywhere: starting a program, the system's tools by name, and Process
   signal         sending a signal everywhere; handling one, or sending one by any other means, in the client
@@ -90,7 +95,7 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   ipc            in the client, XPC, Mach and task ports, process information calls, message queues and shared memory,
                  notification centres
   input          in the client, arguments, environment, standard input, defaults, the bundle's values, user and host
-                 records, decoding; sysctl only on its pinned line in Client/System/SpikeEntry.swift
+                 records, decoding; sysctl only in Client/System/SpikeEntry.swift
   log            in the client, printing or logging of anything
   system         in the client, a change to the system's state: its clock, a restart, mounts, auditing, priorities,
                  identities, a notification shown to the user
@@ -99,8 +104,8 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   import         an import that is not plain `import X` of the modules the folder may use, after comments and access
                  modifiers are taken out; any other line of code that holds the word; `@testable import` of the spike's
                  own targets only, and in the client only inside `#if SWIFT_PACKAGE`
-  sendable       in the client, `@unchecked`, `nonisolated(unsafe)`, `@preconcurrency` or UnsafeSendable, except on the
-                 one pinned line
+  sendable       in the client, `@unchecked`, `nonisolated(unsafe)`, `@preconcurrency` or UnsafeSendable, except the
+                 seam file's one
   ascii          in the client, any character that is not printable ASCII, a tab or a line break; in the tests, any
                  such character outside comments and strings
   earlyboot      everywhere: NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up
@@ -113,27 +118,35 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   project        the spike has a project.yml, a .swiftpm folder or an Xcode project or workspace at its top: part 3
                  brings a project, and must give this check its rules first
 
-Pinned lines (PINNED) are exceptions to a rule on one line of one file, matched by the line's exact text (white space
-at the ends aside), each at most once in its file. Most stand in audited files, whose bytes are pinned anyway. A rule
-that hits our own name or a plain word asks for another name or another wording, never a looser rule.
+Exceptions (EXCEPTIONS) let a pinned file break a rule it must break to do its work: the writer io, the entry its
+sysctl and its timer, the seam its one opt-out of concurrency checking, the protocol and the handler the message's type.
+An exception holds only for a pinned file, so only a reviewed change can use it, and the self-test takes each away and
+expects a finding. A rule that hits our own name or a plain word asks for another name or another wording, never a
+looser rule.
 
 The census skips .build and DerivedData only at the top of the spike, and non-Swift files at the top (README.md,
 prove-guard). Anywhere else such a folder is read like any other.
 
-Before anything is scanned, the check tests itself (self_test): every fixture under Scripts/fixtures/notify-only must
-give exactly the findings it marks ("// expect: rule=what" on a line, the finding's text included); every name of every
+Before anything is scanned, the check tests itself (self_test): the alarm that bounds its slow cases must cut off a
+pattern that backtracks; the comment pattern and the bit-pattern rule must finish in time on lines made to be slow; the
+rules' lists must be the ones reviewed (LISTS_SHA256); every fixture under Scripts/fixtures/notify-only must give
+exactly the findings it marks ("// expect: rule=what" on a line, the finding's text included); every name of every
 list, every spelling and every name in SYSTEM_NAMES must have a fixture line of its own whose finding is that name;
-every rule must refuse something; the clean fixture's audited files must be the pinned ones, every pinned line must
-stand once in it and be needed there; a clean spike of the real layout, changed once in each way listed in
-STRUCTURE_CASES, must give exactly that change's findings; and the comment pattern must finish in time.
+every rule must refuse something; the clean fixture's copies of the files that act on the system must be the pinned
+ones, and every exception must be needed; and a clean spike of the real layout, its own files of Client/ and Shared/
+pinned as they are, changed once in each way listed in STRUCTURE_CASES, must give exactly that change's findings.
 
 What the check cannot hold. It reads text. It cannot say which fields of a message the reader reads, whether the
 handler blocks through a call it does not name, whether a bound holds, or what a system library does. Outside the
 reader, it knows a message only by the name `message`: a message held under another name and read through a subscript,
 or moved by pointer arithmetic, passes it. It does not know the type of an expression, so a value of an allowed type
 built by a route it does not name passes it, and so does a name of a list that is reached some other way (a function
-passed by a name of our own). The tests are read only for the rules marked everywhere: a test can still read files,
-the keychain or the clock. The review of every change holds what the check cannot.
+passed by a name of our own). The tests are read only for the rules marked everywhere, and they run on the Mac that
+runs them: a test can still read files, the keychain or the clock, load code (a plug-in through CFPlugIn), have another
+app run a program (an Apple event to Terminal), write a launch agent, or use the network. The check trusts the Python
+it runs on and its standard library: it runs in isolated mode (`python3 -I`, in its first line and in Scripts/check),
+so that no file beside it or in the folder it is run from is imported, but nothing stops a changed interpreter. The
+review of every change holds what the check cannot.
 
 Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
 
@@ -174,18 +187,65 @@ SEAM = "Client/System/EndpointSecuritySystem.swift"
 ENTRY = "Client/System/SpikeEntry.swift"
 MAIN = "Client/System/main.swift"
 
-# MARK: The audited files
+# MARK: The pinned files
 
-# Every file the extension compiles that acts on the system, pinned whole: the SHA-256 of its bytes, and what it may do.
-# The files of Client/System/ are exactly those listed here. A pin is changed only in a change that an independent
-# review has read, together with the file, the clean fixture's copy of it and, if the file takes a new name from a
-# system module, SYSTEM_NAMES.
+# The folders whose every file the extension compiles, by their names with case folded. Every Swift file under them is
+# pinned whole, and the set of their files is fixed.
+PINNED_FOLDERS = {"client", "shared"}
+
+# Every file the extension compiles, pinned whole: the SHA-256 of its bytes, and what it is for. A pin is changed only
+# in a change that an independent review has read, together with the file and, for a file the self-test copies (ACTING),
+# the clean fixture's copy of it; if one of those takes a new name from a system module, SYSTEM_NAMES as well.
 AUDITED = {
+    BUILD_VALUES: (
+        "7fbf8da2dc1d8fc3cbf51b03c37c7e4c79ae51c7ad69342182b6a41e739b94fa",
+        "the build's values, empty in the repository, and the report's folder, made from fixed text and the build's "
+        "identifier",
+    ),
+    PROTOCOL: (
+        "479126ae788ef56be2ed4d77ffbc63c28e953c33fd3addd06988fda1860870c6",
+        "the protocols the controller works through (the system's calls, the report's sink, the clock, the cost "
+        "sampler); hands a message on by its type",
+    ),
+    "Client/Core/HandlerState.swift": (
+        "ee59ecabcfc5c6e406c560027c2ba59a427c4089c2ba1595c3af2af11246dde5",
+        "the run's counts, and the state the handler and the controller share",
+    ),
+    HANDLER: (
+        "ed2e7a4b507328bf1e97a0976532ffbf571d8c72f798d431951ce95ab62d89d0",
+        "handles one message: has the reader read it, records it, and times itself",
+    ),
+    READER: (
+        "8a59c18cf9e2c7b9f8e2a6948c4464b570bda64e4c38edd1bf68a356517f81c4",
+        "the one place that reads the system's message, each field only from the message version that carries it",
+    ),
+    "Client/Core/OwnProcess.swift": (
+        "02c9df75017b5494e9ec098979daccc9fb62a02546efa1dc8074b7df1b68cb4d",
+        "the client's clock, its own processor time and memory, and the macOS version as text",
+    ),
+    WRITER: (
+        "3ed546c3f2f6bf90bafb034e2e5e531edea6902e8e23699e66cb9898cc0a67fb",
+        "the one file that touches the file system: makes and opens the report's folder, checks it, removes a stale "
+        "temporary file, writes, syncs and closes the report, renames it within the folder, and reads no file",
+    ),
+    "Client/Core/SpikeController.swift": (
+        "6519a9beda42a88406446c5d74b89f5385164fc8a318034ad2035229efa09952",
+        "starts the clients through the seam, subscribes each to its kinds, mutes by target path, and writes the "
+        "report every 30 seconds",
+    ),
+    MAPPING: (
+        "7f9619b14dc84116048d2f0cc7f7b2591ba2bebab51848445aa745a1f5c7a2d5",
+        "the compile-time guard, the one place a kind becomes one of the seven notifications, and the notify action",
+    ),
+    "Client/Core/Warmup.swift": (
+        "5aea268081fe8f538db029b3dae60564411dfb15a20aa52d916a1f5904beba1f",
+        "touches every table once before the first subscription, so that the first message finds them ready",
+    ),
     SEAM: (
         "030392d4d8d030ac726cff7f95ec375c2d9a27ff325c218a131a7dcb519f49a9",
-        "the one file that calls Endpoint Security: makes a client, subscribes it to the kinds it is handed "
-        "(through the mapping), clears and inverts its target-path muting, adds one target-path mute of the two "
-        "target kinds, and ends it, each call in one place, each saying whether the system did",
+        "the one file that calls Endpoint Security: makes a client, subscribes it to the kinds it is handed (through "
+        "the mapping), clears and inverts its target-path muting, adds one target-path mute of the two target kinds, "
+        "and ends it, each call in one place, each saying whether the system did",
     ),
     ENTRY: (
         "b3cb7f2e6c7026dc9b765383a9ddf5bd0cf334c452caff796ed817d692daeef8",
@@ -196,29 +256,81 @@ AUDITED = {
         "f42d915fc4f380b175f6c337d16f007a99ece3894bbcab044e0387caa326f23c",
         "the extension's entry point: starts the entry and hands the main thread to Dispatch",
     ),
-    MAPPING: (
-        "7f9619b14dc84116048d2f0cc7f7b2591ba2bebab51848445aa745a1f5c7a2d5",
-        "the compile-time guard, the one place a kind becomes one of the seven notifications, and the notify action",
+    "Shared/AllowedEvents.swift": (
+        "c69985c6bf63e9c17785200dcf776483c98d8dfaec3a75e8eca5d2c7ae5442f7",
+        "the seven kinds, and which kinds each client is given (the lists the plan was approved on)",
     ),
-    BUILD_VALUES: (
-        "7fbf8da2dc1d8fc3cbf51b03c37c7e4c79ae51c7ad69342182b6a41e739b94fa",
-        "the build's values, empty in the repository, and the report's folder, made from fixed text and the build's "
-        "identifier",
+    "Shared/FixedCases.swift": (
+        "48d760cbdac3f5628799701a12cba12029e1a8563da9c416dfbf406d2fa759d2",
+        "the system's small enumerations mirrored as fixed cases, each from its raw number",
     ),
-    WRITER: (
-        "3ed546c3f2f6bf90bafb034e2e5e531edea6902e8e23699e66cb9898cc0a67fb",
-        "the one file that touches the file system: makes and opens the report's folder, checks it, removes a stale "
-        "temporary file, writes, syncs and closes the report, renames it within the folder, and reads no file",
+    "Shared/Lab.swift": (
+        "ea1f09ee64423f8a4294a524b5601f0ba036b9bd4e143bd80fee4791aa0c2651",
+        "the lab's process tree and how its first process is recognized",
+    ),
+    "Shared/Lineage.swift": (
+        "86ee3179c4f07c62fd63a1b71997ff706240b43aeea4c9068106889e7358441c",
+        "the facts kept about a process, and which fields each kind of event carried",
+    ),
+    "Shared/Log2Histogram.swift": (
+        "88fbf46e59ea2e75d2bce8e72ee7c7a227b47c190d297c43121b7dbcb7ba066c",
+        "a fixed histogram of durations, by powers of two",
+    ),
+    "Shared/MinuteRing.swift": (
+        "3dbb0c35d35e10b194ba5a8422c17eb29369e1ee1233a92178385ea9ce2843fc",
+        "counts per minute, in a ring of fixed size",
+    ),
+    "Shared/ObservedBytes.swift": (
+        "237f092b4903865e7f22a3df0f481b5392b92a924523db6c0264d7f6586c6f7d",
+        "compares observed byte strings with constants, within bounds, and never keeps them",
+    ),
+    "Shared/PermissionClassifier.swift": (
+        "d091028fba356fa547ce13159a07e3c7d2dda6e33d65b96eb0279c0e886619ea",
+        "sorts a permission change into its kind and form",
+    ),
+    "Shared/ProcessClassifier.swift": (
+        "180d6632065f8cf331f35dad7091bc30ec353b6821d3b1247dcf5cafe2c8c883",
+        "sorts a process by its signature: our lab tool, ours, a browser, Apple's, ad hoc, another team's",
+    ),
+    "Shared/ProcessTable.swift": (
+        "8505333edb74ad2f06d65c1afcc8c0827e29d6964904bd017bb065a9c3d2ba22",
+        "the preallocated table of live processes, keyed by audit token",
+    ),
+    "Shared/Records.swift": (
+        "c9c2873d0a792ef493444611b8443201e366c3956db2c0f39fcd0282b4765786",
+        "the report's records of permission changes, startup items and file opens",
+    ),
+    "Shared/ReportSchema.swift": (
+        "4b8e2db5acb67eeb141bed7f77c216f47b7af505257c9e0937a0aa39785b36ab",
+        "what the report is made of: numbers, Booleans and fixed cases, never observed text",
+    ),
+    "Shared/RunRecord.swift": (
+        "56b4cdd4fd8e146d8ab0373c3250182cb8be5435a472f71e9b27fe02d0ae4cfe",
+        "the run's own record: the home folder's state, the report's outcomes, the counts",
+    ),
+    "Shared/SequenceGaps.swift": (
+        "bb135be91a3e34532c89578ca26f04b256ee91f7e856e8521a49348c34da8e2f",
+        "counts gaps in the system's sequence numbers",
+    ),
+    "Shared/SpikeReport.swift": (
+        "e543ea02aeaffb7ec0a93979ed6291d2db405b8c2c14783cc4c2dfaff5e19d4e",
+        "builds the report from the state, and names the report's file and its temporary sibling",
+    ),
+    "Shared/SpikeState.swift": (
+        "cac3fc48bd89d60d6df6d5d5287ce09eae046328b32424605efac68ccf16485a",
+        "the state each message updates",
+    ),
+    "Shared/WatchList.swift": (
+        "e43dceb1f4dc4741ae6e6a678ea6a177dbab55399cef4b1b560b74b7f6b8879c",
+        "the decoy folder and the usual places for secrets in the test account's home (placeholders)",
     ),
 }
-# The names that say where the writer writes, in Shared/: the declaration of ReportFile opens with exactly these lines,
-# once in the client, and ReportFile is declared nowhere else.
-REPORT_FILE = ("enum ReportFile {", 'static let name = "s6-report.json"',
-               'static let temporaryName = "s6-report.json.partial"')
-
-# The names the audited files take from a system module (or a module's own name), which no other file of the client
-# may declare: a declaration in the same module would take their place. The es_, ES_, O_ and S_ families are refused
-# by pattern (SHADOW_FAMILY). The check holds this list complete against the audited files (taken_names).
+# The files that act on the system, which the guard's first round pinned. The clean fixture holds copies of them, the
+# names they take are held to SYSTEM_NAMES, and the shadow rule reads every client file but these.
+ACTING = (SEAM, ENTRY, MAIN, MAPPING, BUILD_VALUES, WRITER)
+# The names the files that act on the system take from a system module (or a module's own name), which no other file
+# of the client may declare: a declaration in the same module would take their place. The es_, ES_, O_ and S_ families
+# are refused by pattern (SHADOW_FAMILY). The check holds this list complete against those files (taken_names).
 SYSTEM_NAMES = {
     # Modules, which a type of the same name would hide (`Darwin.write` would call it).
     "Darwin", "Dispatch", "EndpointSecurity", "Foundation", "Swift", "Synchronization",
@@ -230,13 +342,16 @@ SYSTEM_NAMES = {
     "renameat", "sysctlbyname", "unlinkat", "withExtendedLifetime",
 }
 SHADOW_FAMILY = r"(?:[eE][sS]|O|S)_\w+"
-# The names the audited files take from the spike's own files outside them. They may change only by a reviewed change
-# of those files; they are listed so that the check can tell every other name an audited file takes.
+# The names the files that act on the system take from the spike's other files, which are pinned too; they are listed
+# so that the check can tell every other name those files take.
 OUR_NAMES = {
     "ClientRole", "EndpointSystem", "EventKind", "MuteTarget", "NewClientOutcome", "OSVersionText", "ObservedBytes",
     "OwnIdentity", "OwnUsage", "ReportFile", "ReportSink", "ReportWriteOutcome", "SpikeController", "SystemClock",
     "ordered",
 }
+# Keywords after which a slash opens a regular expression literal rather than dividing.
+OPERAND_KEYWORDS = {"return", "case", "in", "throw", "try", "await", "where", "if", "guard", "while", "else", "yield",
+                    "switch", "is", "as", "repeat", "do"}
 KEYWORDS = set("""
     Any Self actor any as associatedtype async await break case catch class continue default defer do else enum
     extension fallthrough false fileprivate final for func get guard if import in init inout internal is lazy let
@@ -246,7 +361,7 @@ KEYWORDS = set("""
 
 # MARK: Endpoint Security names
 
-# The six functions the seam makes, each once, on its pinned line.
+# The six functions the seam makes, each once.
 SIX = {"es_new_client", "es_subscribe", "es_unmute_all_target_paths", "es_invert_muting", "es_mute_path",
        "es_delete_client"}
 SEVEN = {"ES_EVENT_TYPE_NOTIFY_EXEC", "ES_EVENT_TYPE_NOTIFY_FORK", "ES_EVENT_TYPE_NOTIFY_EXIT",
@@ -259,7 +374,7 @@ CONSTANTS = {
            "ES_MUTE_PATH_TYPE_TARGET_LITERAL"},
 }
 # The system's types for events, actions, mute kinds and messages, and the only files that may name them. The protocol
-# and the handler pass a message on, each on its pinned line.
+# and the handler pass a message on, each by its exception.
 KIND_HOMES = [
     (re.compile(r"es_message_t"), {SEAM, READER}),
     (re.compile(r"es_(?:event_\w+|events|action_type)_t"), {MAPPING, SEAM, READER}),
@@ -269,48 +384,20 @@ RETAIN = {"es_retain_message", "es_release_message", "es_copy_message", "es_free
 ES_NAME = re.compile(r"(?<![\w$])[eE][sS]_\w+")
 MUTE_WORDS = {"mute", "unmute", "muted", "muting", "inverted", "inversion"}
 
-# The pinned lines, by file and by the rule each is an exception to; each line at most once in its file.
-MESSAGE_ARGUMENT = ("pointer", "kind")
-PINNED = {
-    SEAM: {
-        "seam": (
-            "let answer = es_new_client(&pointer) { _, message in",
-            "return es_subscribe(client.pointer, events, count) == ES_RETURN_SUCCESS",
-            "es_unmute_all_target_paths(client.pointer) == ES_RETURN_SUCCESS",
-            "es_invert_muting(client.pointer, ES_MUTE_INVERSION_TYPE_TARGET_PATH) == ES_RETURN_SUCCESS",
-            "return es_mute_path(client.pointer, path, type) == ES_RETURN_SUCCESS",
-            "es_delete_client(client.pointer) == ES_RETURN_SUCCESS",
-        ),
-        # The system's pointer to a client, which Swift cannot check; the reason stands in the source.
-        "sendable": ("final class SystemClient: @unchecked Sendable {",),
-    },
-    WRITER: {
-        "io": (
-            "if mkdir(folderPath, 0o755) != 0, errno != EEXIST {",
-            "let directory = open(folderPath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)",
-            "_ = close(directory)",
-            "var status = stat()",
-            "guard fstat(dir, &status) == 0, Self.isPrivateFolder(status, owner: owner) else {",
-            "if unlinkat(dir, partial, 0) != 0, errno != ENOENT {",
-            "let descriptor = openat(dir, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, "
-            "0o644)",
-            "let synced = written && fsync(descriptor) == 0",
-            "let closed = close(descriptor) == 0",
-            "guard renameat(dir, partial, dir, Self.text(Array(ReportFile.name.utf8))) == 0 else {",
-            "let count = bytes[offset...].withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }",
-        ),
-    },
-    ENTRY: {
-        "input": ('guard sysctlbyname("kern.osproductversion", &buffer, &size, nil, 0) == 0 else {',),
-        "deadline": ("timer.schedule(deadline: .now(), repeating: .seconds(30), leeway: .seconds(1))",),
-    },
-    # Outside the audited files, the two places a message is handed on by its type.
-    PROTOCOL: {
-        rule: ("handler: @escaping @Sendable (UnsafePointer<es_message_t>) -> Void",) for rule in MESSAGE_ARGUMENT
-    },
-    HANDLER: {rule: ("func handle(_ message: UnsafePointer<es_message_t>) {",) for rule in MESSAGE_ARGUMENT},
+# The rules a pinned file may break to do its work. An exception holds only for a file that is pinned whole, so that
+# only a change an independent review has read can use it, and each must be needed (the self-test takes it away and
+# expects a finding). The six calls stand in the seam file without one: each may stand there once (rule seam).
+EXCEPTIONS = {
+    # The system's pointer to a client, which Swift cannot check; the reason stands in the source.
+    SEAM: {"sendable"},
+    # The report's folder and file.
+    WRITER: {"io"},
+    # The macOS version, read once, and the timer that calls the controller.
+    ENTRY: {"input", "deadline"},
+    # The two places outside the seam and the reader that hand a message on by its type.
+    PROTOCOL: {"pointer", "kind"},
+    HANDLER: {"pointer", "kind"},
 }
-SEAM_CALLS = PINNED[SEAM]["seam"]
 
 # The code of Package.swift, line by line (white space at the ends aside), comments and blank lines left out but for
 # the tools version. No dependency, no flag, no plugin, and the system target (Client/System) is a dependency of no
@@ -565,19 +652,57 @@ VALUE_BEFORE = r"(?:[=(\[,]|\breturn)[ \t]*$"
 BINDING_BEFORE = (r"(?:^\s*(?:(?:if|guard|for|while)\s+)?case\s+(?:let|var)\s(?:(?!\bwhere\b)[^=])*$"
                   r"|\b(?:let|var)\s+$)")
 
+
+
+class BitPattern:
+    """A pointer made from a bit pattern: a name that holds `Pointer`, then `(bitPattern:`, perhaps with a generic
+    argument or `.init` between. The names are found first and tested here, so that no pattern can backtrack without
+    bound over a long name or a long run of spaces. It answers as a compiled pattern would."""
+
+    pattern = r"[\w$]*Pointer[\w$]* (?:<...>)? (?:.init)? ( bitPattern :"
+    NAME = re.compile(r"(?<![\w$])[A-Za-z_$][\w$]*")
+    REST = re.compile(r"\s*(?:<[^>\n]*>\s*)?(?:\.\s*init\s*)?\(\s*bitPattern\s*:")
+
+    class Found:
+        def __init__(self, text, start, end):
+            self.text, self.begin, self.end_at = text, start, end
+
+        def start(self):
+            return self.begin
+
+        def group(self, _number=0):
+            return self.text[self.begin:self.end_at]
+
+    def finditer(self, text):
+        for name in self.NAME.finditer(text):
+            if "Pointer" in name.group(0):
+                rest = self.REST.match(text, name.end())
+                if rest:
+                    yield self.Found(text, name.start(), rest.end())
+
+    def search(self, text):
+        return next(self.finditer(text), None)
+
+
 # Spellings that are not names: (rule, where, pattern, example, files it does not read). The example is the finding's
 # exact text, and must stand on a marked fixture line.
 SHAPES = [
-    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*(?:\(|\.\s*init\b)"), "es_event_type_t(", set()),
-    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*[\])>?!][\s\])>?!]*\.\s*(?:init\b|[A-Z]\w*)"),
+    # An initializer, with spaces or comments before its parenthesis: `es_event_type_t/**/(0)`.
+    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t(?:\s|/\*(?:[^*]|\*(?!/))*\*/)*(?:\(|\.\s*init\b)"),
+     "es_event_type_t(", set()),
+    # A member type or an initializer after a bracket, a parenthesis or sugar: `Array<es_event_type_t>.Element(0)`,
+    # `(es_event_type_t)(0)`.
+    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*[\])>?!][\s\])>?!]*(?:\.\s*(?:init\b|[A-Z]\w*)|\()"),
      "es_event_type_t>.Element", set()),
-    ("raw", "client", re.compile(r"\bextension\s+[eE][sS]_"), "extension es_", set()),
+    # The type as a value, whose initializer can then be called under another name: `let meta = es_event_type_t.self`.
+    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*\.\s*self\b"), "es_event_type_t.self", set()),
+    # An extension of one, read up to its brace: `extension es_...`, `extension [es_...]`, `extension Array<es_...>`.
+    ("raw", "client", re.compile(r"(?<![\w$])extension(?![\w$])[^{]*?(?<![\w$])[eE][sS]_"), "extension es_", set()),
     ("raw", "client", re.compile(r"\btype\s*\(\s*of\s*:"), "type(of:", set()),
     ("forge", "client", re.compile(r"(?<![\w$>\])?!])\.init\s*\("), ".init(", set()),
     ("forge", "client", re.compile(r"\.init\b(?!\s*\()"), ".init", set()),
     ("forge", "client", re.compile(r"\.\s*(?:allocate|initialize|deinitialize)\s*\("), ".allocate(", set()),
-    ("forge", "client", re.compile(r"\w*Pointer\w*\s*(?:<[^>\n]*>)?\s*(?:\.\s*init)?\s*\(\s*bitPattern\s*:"),
-     "UnsafePointer<UInt8>(bitPattern:", set()),
+    ("forge", "client", BitPattern(), "UnsafePointer<UInt8>(bitPattern:", set()),
     ("pointer", "client", re.compile(r"\bmutating\s*:"), "mutating:", set()),
     ("pointer", "client", re.compile(r"\.\s*(?:advanced\s*\(\s*by|successor\s*\(|predecessor\s*\()"), ".advanced(by",
      set()),
@@ -602,17 +727,21 @@ ASCII = re.compile(r"[^\t\n\x20-\x7e]")
 DECLARING = r"(?:func|var|let|case|struct|class|enum|actor|protocol|associatedtype|macro|typealias|precedencegroup)"
 OWN_TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)")
 
+# The SHA-256 of the rules' lists (lists_digest): changed only in a change that an independent review has read, so that
+# a name taken out of a list together with its fixture line is noticed.
+LISTS_SHA256 = "1bfa07e3fc2c59251bf4ffca41324050c992d9595b3c8e3836e361cff81e2848"
+
 MESSAGES = {
-    "audited": "is an audited file that is not as pinned (or is missing), a new file in Client/System/, whose files "
-    "are fixed, or a change to what the audited files rely on; a pin is updated only in a change that an independent "
-    "review has read",
+    "audited": "is a file the extension compiles that is not as pinned, a missing one, or a file of Client/ or Shared/ "
+    "that is not pinned (their files are fixed), or a name a file that acts on the system takes that the check does "
+    "not list; a pin is updated only in a change that an independent review has read",
     "call": "names an Endpoint Security function that is not one of the six the seam makes, or one of the six outside "
     "the seam file; the client asks the system for nothing else",
-    "seam": "names one of the six calls in the seam file on a line that is not its pinned line, or a second time",
+    "seam": "names one of the six calls a second time in the seam file",
     "authorization": "names an authorization event, action or result; the client listens only and answers nothing",
     "respond": "names a response to a message; the client answers nothing",
-    "deadline": "names a deadline, or the word deadline outside its one pinned line; the client neither sets nor reads "
-    "one",
+    "deadline": "names a deadline, or the word deadline outside the entry, which sets the timer; the client neither "
+    "sets nor reads one",
     "cache": "names the result cache, which only authorization uses",
     "mute": "names process muting, program-path muting or a mute or inversion kind that is not the target-path one "
     "in the seam file; the client mutes no process",
@@ -622,18 +751,18 @@ MESSAGES = {
     "notify": "names a notification that is not one of the seven, or one of the seven outside the one mapping file",
     "constant": "names an Endpoint Security constant outside the one file allowed to name it",
     "kind": "names the system's event, action, mute-kind or message type outside the files that need it",
-    "raw": "makes a system value from a number (rawValue:, an initializer, a member type, an extension, type(of:)); "
-    "the client may not",
+    "raw": "makes a system value from a number (rawValue:, an initializer, a member type, the type as a value, an "
+    "extension, type(of:)); the client may not",
     "alias": "declares a type alias, which hides a type's name from this check",
-    "shadow": "could change what an audited file means: declares a name it takes from a system module, extends a type "
-    "the spike does not own, or declares an operator outside a type",
+    "shadow": "could change what a file that acts on the system means: declares a name it takes from a system module, "
+    "extends anything but a plain name of a type the spike declares, or declares an operator outside a type",
     "pointer": "names pointee, an unsafe pointer type or OpaquePointer outside the files that need it, or makes a "
     "pointer from a bit pattern, makes one mutable, or moves one",
     "message": "reads or writes a message outside the reader: through a subscript, a field of the system's "
     "structures, or reflection",
     "forge": "writes or reinterprets raw memory, makes a value with a bare `.init(`, or uses an initializer as a "
     "value; the client may not",
-    "io": "touches a file, a descriptor or a pipe outside the report writer's pinned lines; the client reads no file",
+    "io": "touches a file, a descriptor or a pipe outside the report writer; the client reads no file",
     "network": "names a socket, a name look-up or a network framework; the client uses no network",
     "spawn": "starts a program or names a system tool; nothing in the spike may",
     "signal": "sends or handles a signal; the client does neither, and no test sends one",
@@ -641,14 +770,14 @@ MESSAGES = {
     "ipc": "names XPC, a Mach or task port, process information, a message queue, shared memory or a notification "
     "centre; the client takes no input and talks to no one",
     "input": "reads input (arguments, environment, standard input, defaults, a signature, a user or host record, "
-    "decoding, sysctl outside its pinned line); the client takes none",
+    "decoding, sysctl outside the entry); the client takes none",
     "log": "prints or logs; the client never does",
     "system": "changes the system's state (its clock, a restart, mounts, auditing, priorities, identities, a "
     "notification); the client may not",
     "loading": "loads code, finds a function, class or selector by name, or names a hidden interface; nothing in the "
     "spike may",
     "import": "imports a module the folder may not use, or in a form the check does not allow",
-    "sendable": "opts out of Swift's concurrency checking outside the one pinned line",
+    "sendable": "opts out of Swift's concurrency checking outside the seam file's one opt-out",
     "ascii": "holds a character that is not printable ASCII, a tab or a line break",
     "earlyboot": "names NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up",
     "place": "is a Swift file in a folder the check does not know, so it would be read by no rule for the client",
@@ -697,8 +826,10 @@ def code_of(text):
     character but a line break made a space), so that lines and columns stay where they were.
 
     Comments nest, as in Swift. An interpolation in a string is code. A slash in code followed by something other than
-    a space, a slash, a star or `=` starts a regular expression literal when the line closes it. What is left open at
-    the end (a comment or a string) is blanked to the end.
+    a space, a slash, a star or `=`, where an operand may begin (not after a name, a number, `)` or `]`, which makes it
+    a division, unless the name is a keyword such as return), starts a regular expression literal when the line closes
+    it. What is left open at the end (a comment or a string) is blanked to the end. This follows Swift's rules closely
+    enough for tripwires, not exactly.
     """
     out = list(text)
     size = len(text)
@@ -710,6 +841,21 @@ def code_of(text):
         for position in range(start, min(end, size)):
             if out[position] != "\n":
                 out[position] = " "
+
+    def operand_may_start(index):
+        """Whether a slash stands where an operand may begin, so that it can open a regular expression: not after a
+        name, a number, `)` or `]` (a division, `4/2`), unless that name is a keyword such as return."""
+        before = index - 1
+        while before >= 0 and text[before] in " \t":
+            before -= 1
+        if before < 0 or not (text[before].isalnum() or text[before] in "_$)]"):
+            return True
+        if text[before] in ")]":
+            return False
+        start = before
+        while start > 0 and (text[start - 1].isalnum() or text[start - 1] in "_$"):
+            start -= 1
+        return text[start:before + 1] in OPERAND_KEYWORDS
 
     while index < size:
         frame = frames[-1]
@@ -769,7 +915,7 @@ def code_of(text):
             frames.append(["string", hashes, opener.group(2) == '"""'])
             index += len(opener.group(0))
             continue
-        if char == "/" and index + 1 < size and text[index + 1] not in " \t\n/*=":
+        if char == "/" and index + 1 < size and text[index + 1] not in " \t\n/*=" and operand_may_start(index):
             end = text.find("\n", index)
             end = size if end < 0 else end
             close = re.compile(r"(?:[^\\/\n]|\\.)*/").match(text, index + 1, end)
@@ -924,7 +1070,8 @@ def import_findings(plain, code, scope, path):
 
 
 def shadow_findings(code, owned, enum_lines):
-    """(position, what) for every declaration that could change what an audited file means (rule shadow)."""
+    """(position, what) for every declaration that could change what a file that acts on the system means (rule
+    shadow)."""
     found = []
     name = r"(" + SHADOWED.pattern + r")(?!\w)"
     for match in re.finditer(r"(?<![\w$])" + DECLARING + r"\s+" + name, code):
@@ -941,9 +1088,12 @@ def shadow_findings(code, owned, enum_lines):
         if code.count("\n", 0, match.start()) + 1 in enum_lines:
             for inner in re.finditer(r",[ \t]*" + name, match.group(0)):
                 found.append((match.start() + inner.start(1), inner.group(1)))
-    for match in re.finditer(r"\bextension\s+([\w.]+)", code):
-        if match.group(1) not in owned:
-            found.append((match.start(), "extension " + match.group(1)))
+    # What is extended is everything between `extension` and its brace, up to a conformance or a where clause: it must
+    # be exactly the name of a type the spike declares. `[T]`, `T?`, `[K: V]` and `Array where ...` are not.
+    for match in re.finditer(r"(?<![\w$])extension(?![\w$])([^{]*)", code):
+        extended = re.split(r":|(?<![\w$])where(?![\w$])", match.group(1), maxsplit=1)[0].strip()
+        if extended not in owned:
+            found.append((match.start(), " ".join(("extension " + extended).split())))
     for match in re.finditer(r"\boperator\b|(?<!static )(?<!class )\bfunc\s*[-+*/%=<>!&|^~?.]", code):
         found.append((match.start(), match.group(0).strip()))
     return found
@@ -953,36 +1103,31 @@ def scan_text(text, scope, path, owned=frozenset()):
     """(line, rule, what) for everything refused in a file, once per line and rule.
 
     `scope` is client, tests or manifest (see scope_of); `path` is the file's path in the spike, for the files that are
-    allowed something; `owned` holds the types the spike's own files outside the audited ones declare, which they may
-    extend.
+    allowed something; `owned` holds the types the spike's client files declare outside the files that act on the
+    system, which the other files may extend.
     """
     found = {}
     plain = text.replace("`", "")
     code = code_of(plain)
     lines = plain.split("\n")
     code_lines = code.split("\n")
-    pins = PINNED.get(path, {})
-    first = {}
-    for number, line in enumerate(lines, start=1):
-        first.setdefault(line.strip(), number)
+    excepted = EXCEPTIONS.get(path, set())
 
     def line_at(position):
         return plain.count("\n", 0, position) + 1
 
-    def add(position, rule, what, waived=True):
-        number = line_at(position)
-        stripped = lines[number - 1].strip()
-        if waived and stripped in pins.get(rule, ()) and first[stripped] == number:
-            return
-        found.setdefault((number, rule), what)
+    def add(position, rule, what):
+        if rule not in excepted:
+            found.setdefault((line_at(position), rule), what)
 
     seen = set()
     for match in ES_NAME.finditer(plain):
         name = match.group(0)
         rule = es_rule(name, scope, path)
         if rule == "seam":
-            # Each of the six once in the seam file, on its pinned line.
-            add(match.start(), rule, name, waived=name not in seen)
+            # Each of the six once in the seam file.
+            if name in seen:
+                add(match.start(), rule, name)
             seen.add(name)
         elif rule:
             add(match.start(), rule, name)
@@ -1020,7 +1165,7 @@ def scan_text(text, scope, path, owned=frozenset()):
         for match in RAW_VALUE.finditer(plain):
             if not DECLARATION.search(plain[max(0, match.start() - 40):match.start()]):
                 add(match.start(), "raw", "rawValue:")
-        if path not in AUDITED:
+        if path not in ACTING:
             for position, what in shadow_findings(code, owned, enum_lines):
                 add(position, "shadow", what)
         for number, line in enumerate(text.split("\n"), start=1):
@@ -1139,9 +1284,14 @@ def census(folder):
     return texts, refused
 
 
+def pinned_folder(path):
+    """Whether a file's path in the spike is in a folder whose every file is pinned (case folded)."""
+    return path.split("/", 1)[0].casefold() in PINNED_FOLDERS
+
+
 def audited_findings(texts, audited):
-    """(path, what) for every audited file that is not as pinned, every other file in Client/System/, the report's
-    file names changed, and every name an audited file takes that the check does not list."""
+    """(path, what) for every pinned file that is not as pinned or is missing, every file of Client/ or Shared/ that is
+    not pinned, and every name a file that acts on the system takes that the check does not list."""
     found = []
     for path, (digest, _) in sorted(audited.items()):
         if path not in texts:
@@ -1149,35 +1299,26 @@ def audited_findings(texts, audited):
         elif hashlib.sha256(texts[path][2]).hexdigest() != digest:
             found.append((path, "SHA-256 {}, not the pinned {}".format(hashlib.sha256(texts[path][2]).hexdigest(),
                                                                          digest)))
-    system_folder = SYSTEM_FOLDER.casefold() + "/"
     for path in sorted(texts):
-        if path.casefold().startswith(system_folder) and path not in audited:
-            found.append((path, "not one of the audited files of Client/System/"))
-    declared_in_audited = set()
-    for path in audited:
-        if path in texts:
-            declared_in_audited |= set(OWN_TYPE.findall(code_of(texts[path][1])))
-            declared_in_audited |= set(re.findall(r"\b(?:func|var|let)\s+([A-Za-z_]\w*)", code_of(texts[path][1])))
-    for path in sorted(audited):
-        if path in texts:
-            unknown = taken_names(texts[path][1]) - SYSTEM_NAMES - OUR_NAMES - declared_in_audited
-            unknown = {name for name in unknown if not re.fullmatch(SHADOW_FAMILY, name)}
-            found.extend((path, "takes {}, which SYSTEM_NAMES does not list".format(name)) for name in sorted(unknown))
-    report_file = [path for path, (scope, text, _) in sorted(texts.items())
-                   if scope == "client" and re.search(r"\b(?:enum|struct|class|actor)\s+ReportFile\b", code_of(text))]
-    holding = [path for path in report_file
-               if any(tuple(line.strip() for line in texts[path][1].split("\n")[start:start + 3]) == REPORT_FILE
-                      for start in range(len(texts[path][1].split("\n"))))]
-    if len(report_file) != 1 or len(holding) != 1:
-        found.append(((report_file or ["Shared"])[0], "the report's file names are not the pinned block"))
+        if pinned_folder(path) and path not in audited:
+            found.append((path, "not a pinned file: the files of Client/ and Shared/ are fixed"))
+    acting = [path for path in ACTING if path in texts]
+    declared_in_acting = set()
+    for path in acting:
+        declared_in_acting |= set(OWN_TYPE.findall(code_of(texts[path][1])))
+        declared_in_acting |= set(re.findall(r"\b(?:func|var|let)\s+([A-Za-z_]\w*)", code_of(texts[path][1])))
+    for path in sorted(acting):
+        unknown = taken_names(texts[path][1]) - SYSTEM_NAMES - OUR_NAMES - declared_in_acting
+        unknown = {name for name in unknown if not re.fullmatch(SHADOW_FAMILY, name)}
+        found.extend((path, "takes {}, which SYSTEM_NAMES does not list".format(name)) for name in sorted(unknown))
     return found
 
 
-def owned_types(texts, audited):
-    """The types the spike's client files outside the audited ones declare."""
+def owned_types(texts):
+    """The types the spike's client files declare outside the files that act on the system."""
     owned = set()
     for path, (scope, text, _) in texts.items():
-        if scope == "client" and path not in audited:
+        if scope == "client" and path not in ACTING:
             owned |= set(OWN_TYPE.findall(code_of(text.replace("`", ""))))
     return owned
 
@@ -1185,13 +1326,13 @@ def owned_types(texts, audited):
 def check_folder(folder, layout=True, audited=None):
     """Every finding in a spike folder: (path, line, rule, what); line 0 for a whole file or folder.
 
-    `layout` also asks for what the real spike has: the audited files as pinned in `audited` (AUDITED unless given),
-    the guard in the mapping file, and the pinned Package.swift.
+    `layout` also asks for what the real spike has: the files of Client/ and Shared/ as pinned in `audited` (AUDITED
+    unless given), the guard in the mapping file, and the pinned Package.swift.
     """
     audited = AUDITED if audited is None else audited
     texts, refused = census(folder)
     found = [(os.path.join(folder, path), 0, rule, what) for path, rule, what in refused]
-    owned = owned_types(texts, audited)
+    owned = owned_types(texts)
     for path, (scope, text, _) in sorted(texts.items()):
         found.extend((os.path.join(folder, path), line, rule, what)
                      for line, rule, what in scan_text(text, scope, path, owned))
@@ -1318,8 +1459,10 @@ def ascii_case(character):
 
 
 # Each case changes a copy of the clean spike once, and gives the findings that must result: (path, rule) pairs, a path
-# relative to the spike. A case that must give none is a control: it shows that what the check allows on purpose is
-# allowed.
+# relative to the spike. The copy's files of Client/ and Shared/ are pinned as the clean fixture holds them, and every
+# such file a case adds, removes or changes must also give its audited finding, which the self-test works out from the
+# copy's files and adds. A case that must give no other finding is a control: it shows that what the check allows on
+# purpose is allowed.
 STRUCTURE_CASES = [
     ("control: the clean spike as it is", lambda r: None, []),
     # Swift files in folders the check does not know.
@@ -1383,9 +1526,9 @@ STRUCTURE_CASES = [
      [("Client/Core/Linked.swift", "link")]),
     ("a symbolic link in place of a source folder",
      all_of(lambda r: moved(r, "Shared", "../Elsewhere"), lambda r: link(r, "Shared", "../Elsewhere")),
-     [("Shared", "link"), ("Shared", "audited")]),
+     [("Shared", "link")]),
     ("a symbolic link at the top", lambda r: link(r, ".build", "../Elsewhere"), [(".build", "link")]),
-    # The audited files: every byte pinned, and the set of Client/System/ fixed.
+    # The files that act on the system: every byte pinned, and the set of Client/System/ fixed.
     ("a space added to the seam", appended(SEAM, " "), [(SEAM, "audited")]),
     ("a space added to the entry", appended(ENTRY, " "), [(ENTRY, "audited")]),
     ("a space added to main.swift", appended(MAIN, " "), [(MAIN, "audited")]),
@@ -1413,11 +1556,11 @@ STRUCTURE_CASES = [
                       "        es_delete_client(client.pointer) == ES_RETURN_SUCCESS\n"
                       "        es_delete_client(client.pointer) == ES_RETURN_SUCCESS\n"),
      [(SEAM, "audited"), (SEAM, "seam")]),
-    ("the writer's pinned open line made twice",
+    ("the writer's open made twice: its exception holds only for the file as pinned",
      lambda r: change(r, WRITER, "        guard directory >= 0 else {\n",
                       "        let directory = open(folderPath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_NONBLOCK | "
                       "O_CLOEXEC)\n        guard directory >= 0 else {\n"),
-     [(WRITER, "audited"), (WRITER, "io")]),
+     [(WRITER, "audited")]),
     ("the report's file name changed",
      lambda r: change(r, REPORT_NAMES, '"s6-report.json"', '"../s6-report.json"'), [(REPORT_NAMES, "audited")]),
     ("the report's file names declared twice",
@@ -1433,12 +1576,12 @@ STRUCTURE_CASES = [
                      "let descriptor = openat(dir, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | "
                      "O_CLOEXEC, 0o644)\n"),
      [("Client/Core/Handler.swift", "io")]),
-    ("the protocol's pinned line made twice",
+    ("the protocol's message line made twice: its exception holds only for the file as pinned",
      lambda r: change(r, PROTOCOL, "    ) -> (outcome: NewClientOutcome, client: Client?)\n",
                       "    ) -> (outcome: NewClientOutcome, client: Client?)\n"
                       "        handler: @escaping @Sendable (UnsafePointer<es_message_t>) -> Void\n"),
-     [(PROTOCOL, "kind"), (PROTOCOL, "pointer")]),
-    # What only the audited files may take, from anywhere else (G-2).
+     [(PROTOCOL, "audited")]),
+    # What only the files that act on the system may take, from anywhere else (G-2), as tripwires now.
     ("a link flag shadowed in another file (C9's shape)",
      lambda r: write(r, "Client/Core/Flags.swift", "let O_NOFOLLOW: Int32 = 0\n"),
      [("Client/Core/Flags.swift", "shadow"), ("Client/Core/Flags.swift", "io")]),
@@ -1457,7 +1600,43 @@ STRUCTURE_CASES = [
     ("an event type made through a member type in the reader",
      lambda r: change(r, READER, "struct MessageReader {\n",
                       "let made = Array<es_event_type_t>.Element(0)\nstruct MessageReader {\n"),
-     [(READER, "raw")]),
+     [(READER, "raw"), (READER, "audited")]),
+    # Extensions, read from `extension` to the brace (B1): only a plain name of the spike's own may be extended.
+    ("an array extended through brackets", lambda r: write(r, "Shared/More.swift", "extension [EventKind] {\n}\n"),
+     [("Shared/More.swift", "shadow")]),
+    ("an array of bytes extended through brackets",
+     lambda r: write(r, "Shared/More.swift", "extension [UInt8] {\n    static func + (a: Self, b: Self) -> Self {\n"
+                     "        a\n    }\n}\n"), [("Shared/More.swift", "shadow")]),
+    ("a dictionary extended through brackets",
+     lambda r: write(r, "Shared/More.swift", "extension [Int: Counter] {\n}\n"), [("Shared/More.swift", "shadow")]),
+    ("an optional of the spike's own type extended",
+     lambda r: write(r, "Shared/More.swift", "extension Counter? {\n}\n"), [("Shared/More.swift", "shadow")]),
+    ("an array extended where its element is the spike's own",
+     lambda r: write(r, "Shared/More.swift", "extension Array where Element == Counter {\n}\n"),
+     [("Shared/More.swift", "shadow")]),
+    ("control: a type of the spike's own extended with a conformance and a where clause",
+     lambda r: write(r, "Shared/More.swift", "extension Counter: Equatable where Self: Sendable {\n}\n"), []),
+    # A division is not a regular expression's start (B2): what follows it on the line is read.
+    ("a division and a slash in a string before a declaration of a module's name",
+     lambda r: write(r, "Shared/Half.swift", 'let half = 4/2; let slash = "/"; enum Darwin {\n}\n'),
+     [("Shared/Half.swift", "shadow")]),
+    ("a regular expression after return, holding a quote, before a declaration of a module's name",
+     lambda r: write(r, "Shared/Half.swift", 'func f() -> Regex<Substring> {\n    return /"/; enum Darwin {}\n}\n'),
+     [("Shared/Half.swift", "shadow")]),
+    # The files of Client/ and Shared/: every one pinned, and the set fixed (H-1).
+    ("a space added to a file of Shared/", appended("Shared/Allowed.swift", " "),
+     [("Shared/Allowed.swift", "audited")]),
+    ("a space added to the reader", appended(READER, " "), [(READER, "audited")]),
+    ("a file of Shared/ removed", lambda r: removed(r, "Shared/Allowed.swift"), [("Shared/Allowed.swift", "audited")]),
+    ("a file of Shared/ moved to Client/Core/", lambda r: moved(r, "Shared/Allowed.swift", "Client/Core/Allowed.swift"),
+     [("Shared/Allowed.swift", "audited"), ("Client/Core/Allowed.swift", "audited"),
+      ("Client/Core/Allowed.swift", "import")]),
+    ("a file of Client/Core/ moved to a folder of its own",
+     all_of(lambda r: os.makedirs(os.path.join(r, "Client/Core/Sub")),
+            lambda r: moved(r, PROTOCOL, "Client/Core/Sub/EndpointSystem.swift")),
+     [(PROTOCOL, "audited"), ("Client/Core/Sub/EndpointSystem.swift", "audited"),
+      ("Client/Core/Sub/EndpointSystem.swift", "kind"), ("Client/Core/Sub/EndpointSystem.swift", "pointer")]),
+    ("a new file in Shared/", lambda r: write(r, "Shared/New.swift", "let x = 1\n"), [("Shared/New.swift", "audited")]),
     # The guard.
     ("no mapping file", lambda r: removed(r, MAPPING), ONLY_GUARD),
     ("a guard of another condition", guard_file(GUARD.replace("!SIGHT_NOTIFY_ONLY", "!SIGHT_ELSEWHERE")), ONLY_GUARD),
@@ -1561,7 +1740,7 @@ def uncovered(findings):
     return missing
 
 
-def check_folders(root, folders):
+def check_folders(root, folders, audited=None):
     """(status, lines) for the folders given, each as a spike: 0 nothing found, 1 findings, 2 a folder missing."""
     findings = []
     for folder in folders:
@@ -1569,7 +1748,7 @@ def check_folders(root, folders):
         if not os.path.isdir(path):
             return 2, ["{}: no such folder".format(folder)]
         try:
-            findings.extend(check_folder(path))
+            findings.extend(check_folder(path, audited=audited))
         except OSError:
             return 2, ["{}: could not be read".format(folder)]
     lines = []
@@ -1578,13 +1757,13 @@ def check_folders(root, folders):
         lines.append("{}: {}: {}{}".format(place, rule, MESSAGES[rule], " [{}]".format(what) if what else ""))
     if findings:
         return 1, lines
-    return 0, ["Notify-only: {} checked: the audited files as pinned, and nothing else names more than listening."
+    return 0, ["Notify-only: {} checked: every file the extension compiles is as pinned, and no tripwire fired."
                .format(", ".join(folders))]
 
 
-def finishes_in_time(text, seconds):
-    """Whether a client file of this text is scanned within the time given. A pattern that backtracks without bound
-    would never end, so the scan is cut off by an alarm, which the regular expression engine checks as it runs."""
+def finishes_in_time(work, seconds):
+    """Whether the work given ends within the time given. A pattern that backtracks without bound would never end, so
+    the work is cut off by an alarm, which the regular expression engine checks as it runs."""
 
     def expired(_number, _frame):
         raise TimeoutError
@@ -1592,7 +1771,7 @@ def finishes_in_time(text, seconds):
     previous = signal.signal(signal.SIGALRM, expired)
     signal.setitimer(signal.ITIMER_REAL, seconds)
     try:
-        scan_text(text, "client", "Client/Core/Gap.swift")
+        work()
         return True
     except TimeoutError:
         return False
@@ -1601,38 +1780,66 @@ def finishes_in_time(text, seconds):
         signal.signal(signal.SIGALRM, previous)
 
 
+def pins_of(folder):
+    """The pins of a folder's files of Client/ and Shared/ as they are, as AUDITED holds them."""
+    texts, _ = census(folder)
+    return {path: (hashlib.sha256(data).hexdigest(), "") for path, (_, _, data) in texts.items() if pinned_folder(path)}
+
+
+def lists_digest():
+    """The SHA-256 of the rules' lists, so that a name taken out of a list together with its fixture line is noticed."""
+
+    def plain(value):
+        if hasattr(value, "pattern"):
+            return value.pattern
+        if isinstance(value, (set, frozenset)):
+            return sorted(plain(item) for item in value)
+        if isinstance(value, dict):
+            return sorted((plain(key), plain(item)) for key, item in value.items())
+        if isinstance(value, (list, tuple)):
+            return [plain(item) for item in value]
+        return value
+
+    lists = (WORDS, CALLS, SHAPES, OPERAND_KEYWORDS, SYSTEM_NAMES, SHADOW_FAMILY, OUR_NAMES, SIX, SEVEN, CONSTANTS,
+             KIND_HOMES, RETAIN, MUTE_WORDS, EXCEPTIONS, ACTING, PINNED_FOLDERS, IMPORTS, TESTABLE, MODULES, GAP,
+             VALUE_BEFORE, BINDING_BEFORE, MANIFEST_LINES, SOURCE_FOLDERS, BUILD_FOLDERS, PROJECT_FOLDERS, PROJECT_EXTENSIONS,
+             IGNORED_FILES, PROPERTY_LISTS)
+    return hashlib.sha256(repr(plain(lists)).encode("utf-8")).hexdigest()
+
+
 def pin_problems(clean):
-    """Problems with the pins, against the clean fixture, whose audited files are copies of the real ones."""
+    """Problems with the pins and the exceptions, against the clean fixture, whose files that act on the system are
+    copies of the real ones."""
     problems = []
     texts, _ = census(clean)
     for path in sorted(AUDITED):
-        if path not in texts:
-            problems.append("{}: the clean fixture has no copy of the audited file".format(path))
+        if not pinned_folder(path) or not path.endswith(".swift"):
+            problems.append("{}: a pin of a file that is not a Swift file of Client/ or Shared/".format(path))
+    for path in sorted(ACTING):
+        if path not in AUDITED:
+            problems.append("{}: a file that acts on the system is not pinned".format(path))
+        elif path not in texts:
+            problems.append("{}: the clean fixture has no copy of the pinned file".format(path))
         elif hashlib.sha256(texts[path][2]).hexdigest() != AUDITED[path][0]:
             problems.append("{}: the clean fixture's copy is not the pinned file".format(path))
     if {path for path in texts if path.startswith(SYSTEM_FOLDER + "/")} != {path for path in AUDITED
                                                                          if path.startswith(SYSTEM_FOLDER + "/")}:
-        problems.append("the clean fixture's Client/System/ is not the audited set")
-    for path, rules in sorted(PINNED.items()):
+        problems.append("the clean fixture's Client/System/ is not the pinned set")
+    for path, rules in sorted(EXCEPTIONS.items()):
+        if path not in AUDITED:
+            problems.append("{}: an exception for a file that is not pinned".format(path))
         if path not in texts:
-            problems.append("{}: the clean fixture has no file for its pinned lines".format(path))
+            problems.append("{}: the clean fixture has no file for its exceptions".format(path))
             continue
         scope, text, _ = texts[path]
-        lines = [line.strip() for line in text.split("\n")]
-        for rule, pinned in sorted(rules.items()):
-            for line in pinned:
-                if lines.count(line) != 1:
-                    problems.append("{}: the pinned line {!r} stands {} times in the clean fixture, not once".format(
-                        path, line, lines.count(line)))
-                    continue
-                saved = PINNED[path][rule]
-                PINNED[path][rule] = tuple(other for other in saved if other != line)
-                try:
-                    hits = {(number, found_rule) for number, found_rule, _ in scan_text(text, scope, path)}
-                finally:
-                    PINNED[path][rule] = saved
-                if (lines.index(line) + 1, rule) not in hits:
-                    problems.append("{}: the pinned line {!r} is not needed for the rule {}".format(path, line, rule))
+        for rule in sorted(rules):
+            EXCEPTIONS[path] = rules - {rule}
+            try:
+                hits = {found_rule for _, found_rule, _ in scan_text(text, scope, path)}
+            finally:
+                EXCEPTIONS[path] = rules
+            if rule not in hits:
+                problems.append("{}: the exception for the rule {} is not needed".format(path, rule))
     return problems
 
 
@@ -1643,9 +1850,20 @@ def self_test(root):
         return ["the self-test's own comparison does not tell what is missing from what is not expected"]
     if not uncovered([]):
         return ["the self-test's own coverage does not tell a refused name that has no fixture line"]
-    if not finishes_in_time("let x = read " + "/**/ " * 400 + "x\n", seconds=3):
-        return ["the pattern for comments between a name and its call takes more than 3 seconds on a line of 400 "
-                "comments: it backtracks without bound"]
+    # Work the alarm must cut off: some seconds of backtracking, so that with no alarm it still ends, and says so.
+    if finishes_in_time(lambda: re.match(r"(?:a|a)*b", "a" * 28), seconds=0.2):
+        return ["the alarm does not cut off a pattern that backtracks, so the time limits below would prove nothing"]
+    for what, text in (
+        ("comments between a name and its call, on a line of 400 comments", "let x = read " + "/**/ " * 400 + "x\n"),
+        ("a pointer made from a bit pattern, on a line of one name 5,000 characters long", "let p = " + "aPointer" * 625
+         + "\n"),
+        ("a pointer made from a bit pattern, on a line of 5,000 spaces", "let p = UnsafePointer" + " " * 5000 + "x\n"),
+    ):
+        if not finishes_in_time(lambda: scan_text(text, "client", "Client/Core/Gap.swift"), seconds=3):
+            return ["the pattern for {} takes more than 3 seconds: it backtracks without bound".format(what)]
+    if lists_digest() != LISTS_SHA256:
+        return ["the rules' lists are not the ones reviewed: SHA-256 {}, not the pinned {}; a list is changed only in "
+                "a change that an independent review has read, with LISTS_SHA256".format(lists_digest(), LISTS_SHA256)]
 
     def relative(path):
         return os.path.relpath(path, root)
@@ -1668,8 +1886,10 @@ def self_test(root):
                 for file_name in names:
                     if file_name.endswith(".swift"):
                         blank_marks(os.path.join(current, file_name))
+            # The clean fixture is checked with its own files pinned as they are.
             findings = [(os.path.join(folder, os.path.relpath(path, copy)), line, rule, what)
-                        for path, line, rule, what in check_folder(copy, layout=name == "clean")]
+                        for path, line, rule, what in check_folder(copy, layout=name == "clean",
+                                                                   audited=pins_of(copy))]
         found = {(path, line, rule, what) for path, line, rule, what in findings if line}
         whole = {(path, rule) for path, line, rule, _ in findings if not line}
         expected = expected_in(folder)
@@ -1685,21 +1905,20 @@ def self_test(root):
         for path, rule in sorted(whole):
             problems.append("{}: the check reported a {} finding for the whole file".format(relative(path), rule))
     problems.extend("{}: {}".format(FIXTURES, line) for line in uncovered(marked))
-    refused_somewhere = {rule for _, _, rule, _ in marked} | {rule for _, _, expected in STRUCTURE_CASES
-                                                              for _, rule in expected}
+    clean = os.path.join(base, "clean")
+    clean_pins = pins_of(clean)
+    cases = [(name, apply, expected(clean_pins) if callable(expected) else expected)
+             for name, apply, expected in STRUCTURE_CASES]
+    refused_somewhere = {rule for _, _, rule, _ in marked} | {rule for _, _, expected in cases for _, rule in expected}
     for rule in MESSAGES:
         if rule not in refused_somewhere:
             problems.append("{}: nothing in the self-test refuses with the rule {}".format(FIXTURES, rule))
 
-    clean = os.path.join(base, "clean")
     problems.extend("{}: {}".format(FIXTURES, line) for line in pin_problems(clean))
-    for path in PINNED:
-        if path not in AUDITED and path not in (PROTOCOL, HANDLER):
-            problems.append("{}: lines are pinned in a file that is neither audited nor a message's way".format(path))
 
-    # One change at a time to a copy of the clean spike.
+    # One change at a time to a copy of the clean spike, whose files of Client/ and Shared/ are pinned as they are.
     ran = 0
-    for name, apply, expected in STRUCTURE_CASES:
+    for name, apply, expected in cases:
         ran += 1
         with tempfile.TemporaryDirectory() as folder:
             copy = os.path.join(folder, "spike")
@@ -1709,7 +1928,12 @@ def self_test(root):
             except (OSError, ValueError) as error:
                 problems.append("structure case {!r} could not be set up: {}".format(name, error))
                 continue
-            found = {(os.path.relpath(path, copy), rule) for path, _, rule, _ in check_folder(copy)}
+            found = {(os.path.relpath(path, copy), rule)
+                     for path, _, rule, _ in check_folder(copy, audited=clean_pins)}
+            # Every file of Client/ and Shared/ the case adds, removes or changes is refused as not as pinned too.
+            pins = pins_of(copy)
+            expected = set(expected) | {(path, "audited") for path in set(pins) ^ set(clean_pins)} | {
+                (path, "audited") for path in set(pins) & set(clean_pins) if pins[path] != clean_pins[path]}
         missed, unexpected = differences(expected, found)
         for path, rule in missed:
             problems.append("structure case {!r}: the check missed a {} finding at {}".format(name, rule, path))
@@ -1725,7 +1949,7 @@ def self_test(root):
         ("a spike with findings", [os.path.join(base, "names")], 1),
         ("a folder that is not there", [os.path.join(base, "missing")], 2),
     ):
-        status, _ = check_folders(root, given)
+        status, _ = check_folders(root, given, audited=clean_pins)
         if status != wanted:
             problems.append("{}: the check ends with status {}, not {}".format(name, status, wanted))
     return problems
