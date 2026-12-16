@@ -28,10 +28,10 @@ func forgeNames() {
     _ = moveInitializeMemory // expect: forge
 }
 
-// Names that are allowed only on the lines the check pins, byte for byte.
-func auditedNames() {
-    _ = withUnsafeMutableBytes // expect: audited
-    _ = copyMemory // expect: audited
+// Names that write into memory, allowed only in the three pinned files that need them (the check's EXCEPTIONS).
+func writeNames() {
+    _ = withUnsafeMutableBytes // expect: writes
+    _ = copyMemory // expect: writes
 }
 
 // Spellings that are not names.

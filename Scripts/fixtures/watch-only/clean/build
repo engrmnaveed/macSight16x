@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The build script of a clean spike for Scripts/check-watch-only: made up, and never run. The check's self-test pins it
+# as it is, and every case that changes it must be refused.

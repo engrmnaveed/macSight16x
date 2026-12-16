@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# The project spec of a clean spike for Scripts/check-watch-only: the same shape as Scripts/spikes/s1-filter/project.yml,
-# which the check must accept. Each case in the check's STRUCTURE_CASES changes a copy of it once, and the check must
-# refuse the change. Never generated into a project.
+# The project spec of a clean spike for Scripts/check-watch-only: the same shape as Scripts/spikes/s1-filter/project.yml.
+# The check's self-test pins it as it is, and every case in its STRUCTURE_CASES that changes it must be refused. Never
+# generated into a project.
 
 name: S1Filter
 
