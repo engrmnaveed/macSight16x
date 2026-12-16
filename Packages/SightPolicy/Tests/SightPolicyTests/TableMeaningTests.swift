@@ -13,6 +13,10 @@ import Testing
 /// decides. The review's two smallest cases come first.
 @Suite("Decision table: what it means while the suffix list is not known")
 struct TableMeaningTests {
+    // The cases here that compile with the list not known use classes made by hand, with own domains and the list
+    // still not known. The public initializer, made from a knowledge base that was read, can no longer make such
+    // classes: with the list not known it gives every domain as shared, so a category or a service entry reaches no
+    // name (policy-engine §8.2, §8.7). What these cases hold is what the table means, not what the compiler is fed.
     static let unknownList = PolicyCompiler(
         registry: TableFixture.emptyRegistry,
         classes: TableFixture.classes,
