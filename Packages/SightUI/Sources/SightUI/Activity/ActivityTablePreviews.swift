@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SwiftUI
+
+// Previews are for debug builds: previews and tests. A release build has none.
+#if DEBUG
+
+    /// Rows as the sample day gives B4's connection rows at 10:02 (views.md §13.7's table), for previews and the frame
+    /// checks. Each cell is put together from its parts, so a name's place comes from how the cell is made, never from
+    /// searching its text. The names are the registry's or of one word, so the plain reading is the same text.
+    enum ActivityTableSamples {
+        /// A cell put together from its parts.
+        static func cell(_ parts: [ActivitySamples.Part], style: ActivityCellText.Style = .body) -> ActivityCellText {
+            var text = ""
+            var names: [Range<Int>] = []
+            for part in parts {
+                switch part {
+                case let .words(words), let .lead(words, _):
+                    text += words
+                case let .name(name):
+                    let start = text.unicodeScalars.count
+                    text += name
+                    names.append(start ..< text.unicodeScalars.count)
+                }
+            }
+            return ActivityCellText(text: text, names: names, spoken: text, style: style)
+        }
+
+        /// A sample row's parts, `secondsAgo` before the sample's 10:02.
+        struct Sample {
+            let id: UInt64
+            let actor: ActivityLine.Actor
+            let secondsAgo: Double
+            var notice: ActivityLine.Notice?
+            let who: String
+            let what: [ActivitySamples.Part]
+            let destination: [ActivitySamples.Part]
+            let host: [ActivitySamples.Part]?
+            let sent: ActivityAmount
+            let received: ActivityAmount
+            let verdict: ActivityTableRow.Verdict
+            let verdictText: String
+
+            var row: ActivityTableRow {
+                ActivityTableRow(
+                    id: ActivityLine.Identity(id),
+                    actor: actor,
+                    time: ActivitySamples.now.addingTimeInterval(-secondsAgo),
+                    notice: notice,
+                    who: cell([.name(who)]),
+                    what: cell(what),
+                    destination: cell(destination),
+                    destinationDetail: host.map { cell($0, style: .dataSmall) },
+                    sent: sent,
+                    received: received,
+                    verdict: verdict,
+                    verdictText: verdictText
+                )
+            }
+        }
+
+        static func size(_ text: String, _ bytes: UInt64) -> ActivityAmount {
+            ActivityAmount(kind: .exact, text: text, bytes: bytes)
+        }
+
+        static let notKnown = ActivityAmount(kind: .notKnown, text: "Not known", bytes: nil)
+        static let notKnownYet = ActivityAmount(kind: .notKnownYet, text: "Not known yet", bytes: nil)
+
+        /// B4's connection rows as the sample day gives them, newest first.
+        static let rows: [ActivityTableRow] = [
+            Sample(
+                id: 16, actor: .agent, secondsAgo: 48, who: "Claude Code",
+                what: [.words("Talking to "), .name("Anthropic")],
+                destination: [.name("Anthropic")], host: [.name("api.anthropic.com")],
+                sent: notKnownYet, received: notKnownYet,
+                verdict: .inScope, verdictText: "In scope"
+            ).row,
+            Sample(
+                id: 15, actor: .agent, secondsAgo: 200, who: "Cursor",
+                what: [.words("Received data from "), .name("GitHub")],
+                destination: [.name("GitHub")], host: [.name("github.com")],
+                sent: size("4.0 KB", 4000), received: size("4.1 MB", 4_100_000),
+                verdict: .inScope, verdictText: "In scope"
+            ).row,
+            Sample(
+                id: 14, actor: .agent, secondsAgo: 1313, notice: .stopped, who: "Claude Code",
+                what: [.words("Tried to send 1.2 MB, kept stopped by you")],
+                destination: [.words("Not recognized")], host: [.name("files.drop.example")],
+                sent: size("0 bytes", 0), received: size("0 bytes", 0),
+                verdict: .stoppedByYou, verdictText: "Stopped by you"
+            ).row,
+            Sample(
+                id: 13, actor: .agent, secondsAgo: 1842, who: "Claude Code",
+                what: [.words("Sent data to "), .name("GitHub")],
+                destination: [.name("GitHub")], host: [.name("api.github.com")],
+                sent: size("2.1 MB", 2_100_000), received: size("38 KB", 38000),
+                verdict: .inScope, verdictText: "In scope"
+            ).row,
+            Sample(
+                id: 12, actor: .agent, secondsAgo: 2157, notice: .new, who: "Claude Code",
+                what: [.words("A tool it ran ("), .name("npx"), .words(") made first contact")],
+                destination: [.name("Toolchain telemetry")], host: [.name("telemetry.toolchain.example")],
+                sent: size("8.0 KB", 8000), received: size("2.0 KB", 2000),
+                verdict: .new, verdictText: "New"
+            ).row,
+            Sample(
+                id: 11, actor: .agent, secondsAgo: 2878, who: "Claude Code",
+                what: [.words("Downloaded 38 MB · 41 connections")],
+                destination: [.name("npm")], host: [.name("registry.npmjs.org")],
+                sent: size("120 KB", 120_000), received: size("38 MB", 38_000_000),
+                verdict: .inScope, verdictText: "In scope"
+            ).row,
+            Sample(
+                id: 10, actor: .other, secondsAgo: 1920, who: "Safari",
+                what: [.words("Received data from "), .name("Sample service 8")],
+                destination: [.name("Sample service 8")], host: [.name("cdn8.sample.example"), .words(" and 2 more")],
+                sent: size("310 KB", 310_000), received: size("11 MB", 11_000_000),
+                verdict: .allowed, verdictText: "Allowed"
+            ).row,
+            Sample(
+                id: 9, actor: .bot, secondsAgo: 24676, who: "OpenClaw",
+                what: [.words("Talked to "), .name("Gmail")],
+                destination: [.name("Gmail")], host: [.name("mail.google.com")],
+                sent: notKnown, received: notKnown,
+                verdict: .inScope, verdictText: "In scope"
+            ).row,
+        ].sorted { ($0.time, $0.id) > ($1.time, $1.id) }
+
+        /// The sample rows at 4×, with the gap.
+        static let timeline = ActivityTimeline(
+            lines: [], rows: rows, now: ActivitySamples.now, depth: .detail, gaps: ActivitySamples.gaps
+        )
+    }
+
+    #Preview("B4, light") {
+        WindowPreviewFrame(scheme: .light) {
+            ActivityPreviewContent.content(.timeline(ActivityTableSamples.timeline), depth: .detail)
+        }
+    }
+
+    #Preview("B4, dark") {
+        WindowPreviewFrame(scheme: .dark) {
+            ActivityPreviewContent.content(.timeline(ActivityTableSamples.timeline), depth: .detail)
+        }
+    }
+
+#endif

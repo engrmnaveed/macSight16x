@@ -31,9 +31,14 @@ public enum ActivityFilter: Sendable, Hashable, CaseIterable {
 
     /// How many of the lines each chip keeps.
     static func counts(_ lines: [ActivityLine]) -> [ActivityFilter: Int] {
-        var counts: [ActivityFilter: Int] = [.all: lines.count, .new: 0, .heldAndStopped: 0]
-        for line in lines {
-            for filter in [ActivityFilter.new, .heldAndStopped] where filter.includes(line.notice) {
+        counts(notices: lines.map(\.notice))
+    }
+
+    /// How many lines or rows each chip keeps, from their notices: a row at 4× belongs to a chip as a line at 1× does.
+    static func counts(notices: [ActivityLine.Notice?]) -> [ActivityFilter: Int] {
+        var counts: [ActivityFilter: Int] = [.all: notices.count, .new: 0, .heldAndStopped: 0]
+        for notice in notices {
+            for filter in [ActivityFilter.new, .heldAndStopped] where filter.includes(notice) {
                 counts[filter, default: 0] += 1
             }
         }

@@ -25,6 +25,11 @@ import SightUI
 /// `ConnectionTimeline` joins only bursts that read "talked to", so the parts give the run's own lines. A line that
 /// reads against the time keeps its place: its time is when its newest connection was first seen, which the clock does
 /// not move. The cache holds the parts of the latest read, at each depth worded.
+///
+/// **The table at 4×** (B4; views.md §13.9). Every burst has its own line at 4× (§12.4), so each burst is a part of its
+/// own, and its row (`ActivityTableRow`) is made from its line and its `ConnectionRow` once, then again only when the
+/// burst's value changes, or, for a row that reads against the time, when the watermark moves: the same rule as a
+/// line's. A burst has a row exactly where it has a 1× line, so the two depths show the same events.
 actor ActivityWording {
     private let source: ActivitySource
     private let context: SentenceContext
@@ -70,11 +75,12 @@ actor ActivityWording {
         let depth: Depth
     }
 
-    /// A part's lines as worded, with the bursts and the watermark they were worded from.
+    /// A part's lines, or at 4× its rows, as worded, with the bursts and the watermark they were worded from.
     struct WordedRun {
         let bursts: [Burst]
         let watermark: Watermark
         let lines: [ActivityLine]
+        let rows: [ActivityTableRow]
     }
 
     init(source: ActivitySource, context: SentenceContext) {
@@ -91,10 +97,13 @@ actor ActivityWording {
             now: moment
         )
         var lines: [ActivityLine] = []
+        var rows: [ActivityTableRow] = []
         var worded = 0
         var kept: [RunKey: WordedRun] = [:]
-        let parts = Self.runs(of: bursts).flatMap(Self.parts)
-        let current = Set(parts.map { $0.map(\.id) })
+        let runParts = Self.runs(of: bursts).flatMap(Self.parts)
+        let parts = depth == .detail ? bursts.map { [$0] } : runParts
+        // The parts of every depth that are still current, so a depth not shown keeps what it worded.
+        let current = Set(runParts.map { $0.map(\.id) }).union(bursts.map { [$0.id] })
         for (key, part) in cache where current.contains(key.bursts) && key.depth != depth {
             kept[key] = part
         }
@@ -104,27 +113,44 @@ actor ActivityWording {
                cached.watermark == watermark || !part.contains(where: Self.readsAgainstTime)
             {
                 lines += cached.lines
+                rows += cached.rows
                 kept[key] = cached
                 continue
             }
-            let made = ConnectionTimeline.lines(of: part, at: watermark, depth: depth, context: context).compactMap {
-                Self.line($0, of: part)
-            }
+            let made = word(part, at: watermark, depth: depth)
             worded += part.count
-            kept[key] = WordedRun(bursts: part, watermark: watermark, lines: made)
-            lines += made
+            kept[key] = made
+            lines += made.lines
+            rows += made.rows
         }
         cache = kept
         // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders.
         lines.sort { ($0.time, $0.id) > ($1.time, $1.id) }
+        rows.sort { ($0.time, $0.id) > ($1.time, $1.id) }
         let timeline = ActivityTimeline(
             lines: lines,
+            rows: rows,
             now: moment,
             depth: depth,
             gaps: gapLines(gaps, through: moment),
             isOffline: isOffline
         )
         return Read(timeline: timeline, worded: worded)
+    }
+
+    /// A part worded at a depth: at 4× its rows, at any other depth its lines.
+    private func word(_ part: [Burst], at watermark: Watermark, depth: Depth) -> WordedRun {
+        let lines = ConnectionTimeline.lines(of: part, at: watermark, depth: depth, context: context)
+        guard depth == .detail else {
+            let made = lines.compactMap { Self.line($0, of: part) }
+            return WordedRun(bursts: part, watermark: watermark, lines: made, rows: [])
+        }
+        let rows = lines.compactMap { line in
+            line.bursts.min().flatMap { first in part.first { $0.id == first } }.flatMap {
+                ActivityTableRow(line, burst: $0, context: context)
+            }
+        }
+        return WordedRun(bursts: part, watermark: watermark, lines: [], rows: rows)
     }
 
     /// Whether a burst's line reads against the time: flowing, with a connection still open, and not a first contact,

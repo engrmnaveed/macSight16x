@@ -25,6 +25,14 @@ struct ActivityStateTests {
         ActivityTimeline(lines: lines, now: now, depth: .glance, gaps: gaps, isOffline: offline)
     }
 
+    /// A 4× timeline of `count` of the sample rows, the newest, all of today.
+    static func table(_ count: Int, gaps: [ActivityGapLine] = [], offline: Bool = false) -> ActivityTimeline {
+        ActivityTimeline(
+            lines: [], rows: Array(ActivityTableSamples.rows.prefix(count)), now: now, depth: .detail, gaps: gaps,
+            isOffline: offline
+        )
+    }
+
     static func headings(_ entries: [ActivityEntry]) -> [String] {
         ActivityGroups.make(entries, now: now, calendar: formatter.calendar).map {
             $0.heading(now: now, formatter: formatter)
@@ -148,8 +156,20 @@ struct ActivityStateTests {
             Case(state(.timeline(Self.timeline([]))), .empty, false, false),
             Case(state(.timeline(Self.timeline([], offline: true))), .empty, true, false),
             Case(state(.timeline(other)), .loading, false, false),
-            Case(state(.timeline(Self.timeline(few)), depth: .detail), .none, false, false),
+            // At 4×, lines worded at 1× are all there is until the rows come.
+            Case(state(.timeline(Self.timeline(few)), depth: .detail), .loading, false, false),
+            Case(state(.timeline(Self.table(3)), depth: .detail), .table, false, true),
+            Case(state(.timeline(Self.table(4)), depth: .detail), .table, false, false),
+            Case(state(.timeline(Self.table(3, offline: true)), depth: .detail), .table, true, true),
+            Case(state(.timeline(Self.table(3, gaps: ActivitySamples.gaps)), depth: .detail), .table, false, false),
+            Case(state(.timeline(Self.table(0)), depth: .detail), .empty, false, false),
+            Case(state(.timeline(Self.table(3)), depth: .glance), .loading, false, false),
+            Case(state(nil, depth: .detail), .loading, false, false),
+            Case(state(.unavailable, depth: .detail), .unavailable, false, false),
+            Case(state(.timeline(ActivityTableSamples.timeline), depth: .detail), .table, false, false),
+            // 16× is not offered: nothing is drawn.
             Case(state(.unavailable, depth: .inspect), .none, false, false),
+            Case(state(.timeline(Self.table(3)), depth: .inspect), .none, false, false),
             Case(state(.timeline(Self.timeline(few))), .lines, false, true),
             Case(state(.timeline(Self.timeline(four))), .lines, false, false),
             // Under a chip that filters, the sentence would be said of part of the day: never.

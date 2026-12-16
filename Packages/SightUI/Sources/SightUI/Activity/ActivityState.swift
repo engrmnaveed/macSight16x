@@ -10,14 +10,17 @@ import SightCore
 /// |---|---|
 /// | Loading | before the feed's first page, or while lines worded at another depth are all there is |
 /// | Unavailable | the build has no source of connections (ruling D8) |
-/// | Empty | the timeline has no line and no gap |
-/// | Very little | under All with no gap, `fewLines` lines or fewer, all of today: a closing sentence follows |
-/// | Very much | a day of more than 200 lines is grouped by hour (`ActivityGroups`) |
+/// | Empty | the timeline has no line, row or gap |
+/// | Very little | under All with no gap, `fewLines` lines or rows or fewer, all of today: a closing sentence follows |
+/// | Very much | at 1×, a day of more than 200 lines is grouped by hour (`ActivityGroups`); at 4× it does not apply |
 /// | Offline | the Mac had no network path at the timeline's moment: a banner above the rest |
+///
+/// The states hold at 1× and at 4× alike (views.md §13.9), but Very much: the table is one list a person sorts by any
+/// column, which groups by the hour would break, and B4 draws none; bounding a long table is P10's.
 struct ActivityState: Equatable {
     /// What fills the section.
     enum Content: Equatable {
-        /// Nothing: 4× and 16×, which later pieces build. The empty content area.
+        /// Nothing: 16×, which a later piece builds and Activity does not offer yet. The empty content area.
         case none
         /// Skeleton rows at their final size, with the chips usable.
         case loading
@@ -25,8 +28,10 @@ struct ActivityState: Equatable {
         case unavailable
         /// "Nothing yet.", with the chips but All disabled.
         case empty
-        /// The timeline.
+        /// The timeline at 1×.
         case lines
+        /// The table at 4× (B4).
+        case table
     }
 
     let content: Content
@@ -37,9 +42,12 @@ struct ActivityState: Equatable {
     /// Whether the closing sentence follows the lines (F2, Very little): only when it is true of the whole day.
     let isComplete: Bool
 
-    /// The most lines after which the closing sentence still follows (F2, Very little: "One line sits at the top"). A
-    /// proposal.
+    /// The most lines or rows after which the closing sentence still follows (F2, Very little: "One line sits at the
+    /// top"). A proposal.
     static let fewLines = 3
+
+    /// The depths Activity draws: 1× as the timeline, 4× as the table.
+    static let drawn: [Depth: Content] = [.glance: .lines, .detail: .table]
 
     /// The state for a page at a depth, with the chip in force.
     static func of(
@@ -48,7 +56,7 @@ struct ActivityState: Equatable {
         filter: ActivityFilter,
         calendar: Calendar
     ) -> ActivityState {
-        guard depth == .glance else {
+        guard let shown = drawn[depth] else {
             return ActivityState(content: .none, isOffline: false, isComplete: false)
         }
         switch page {
@@ -57,14 +65,14 @@ struct ActivityState: Equatable {
         case .unavailable:
             return ActivityState(content: .unavailable, isOffline: false, isComplete: false)
         case let .timeline(timeline):
-            guard timeline.depth == .glance else {
+            guard timeline.depth == depth else {
                 return ActivityState(content: .loading, isOffline: timeline.isOffline, isComplete: false)
             }
             guard !timeline.isEmpty else {
                 return ActivityState(content: .empty, isOffline: timeline.isOffline, isComplete: false)
             }
             return ActivityState(
-                content: .lines,
+                content: shown,
                 isOffline: timeline.isOffline,
                 isComplete: isComplete(timeline, filter: filter, calendar: calendar)
             )
@@ -72,11 +80,11 @@ struct ActivityState: Equatable {
     }
 
     /// Whether "That's everything so far today." is true of what is shown: the whole day's list is shown (All is in
-    /// force), it holds no gap, since a gap says Sight may not have seen everything, and it is `fewLines` lines or
-    /// fewer, all of today. Never under a chip that filters, which shows only part of the day.
+    /// force), it holds no gap, since a gap says Sight may not have seen everything, and it is `fewLines` lines or rows
+    /// or fewer, all of today. Never under a chip that filters, which shows only part of the day.
     private static func isComplete(_ timeline: ActivityTimeline, filter: ActivityFilter, calendar: Calendar) -> Bool {
         guard filter.inForce(timeline.counts) == .all, timeline.gaps.isEmpty else { return false }
         let today = calendar.startOfDay(for: timeline.now)
-        return timeline.lines.count <= fewLines && timeline.lines.allSatisfy { $0.time >= today }
+        return timeline.eventCount <= fewLines && timeline.eventTimes.allSatisfy { $0 >= today }
     }
 }

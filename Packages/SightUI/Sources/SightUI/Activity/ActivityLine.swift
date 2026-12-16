@@ -138,8 +138,14 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     }
 
     /// The text with the lead's run in the notice's style and color, and each name's run in the name's style, marked
-    /// with its place among the names.
-    private static func drawn(_ text: String, names: [Range<Int>], lead: (Range<Int>, Notice)?) -> AttributedString {
+    /// with its place among the names. `nameFont` is the font a name takes: `ActivityStyle.name`'s in a sentence, or a
+    /// cell's name font in the 4× table (`ActivityStyle.nameFont(_:)`).
+    static func drawn(
+        _ text: String,
+        names: [Range<Int>],
+        lead: (Range<Int>, Notice)?,
+        nameFont: Font = ActivityStyle.name.font
+    ) -> AttributedString {
         var drawn = AttributedString(text)
         let scalars = drawn.unicodeScalars
         if let (range, notice) = lead {
@@ -151,7 +157,7 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
         for (place, name) in names.enumerated() {
             let lower = scalars.index(scalars.startIndex, offsetBy: name.lowerBound)
             let upper = scalars.index(lower, offsetBy: name.count)
-            drawn[lower ..< upper].font = ActivityStyle.name.font
+            drawn[lower ..< upper].font = nameFont
             drawn[lower ..< upper][ActivityNameRun.self] = place
         }
         return drawn

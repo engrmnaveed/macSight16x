@@ -5,8 +5,12 @@ import SightCore
 
 /// The lines of the activity timeline at one moment, newest first, and the depth they were worded at.
 public struct ActivityTimeline: Sendable, Hashable {
-    /// The lines, newest first.
+    /// The lines, newest first: the timeline at 1× (and at 16× until its table is built). Empty at 4×.
     public let lines: [ActivityLine]
+
+    /// The table's rows, newest first, one for each burst that has a line at 1×: the timeline at 4× (B4). Empty at
+    /// any other depth.
+    public let rows: [ActivityTableRow]
 
     /// The stretches in which Sight could not see connections, newest first, each drawn as a line of its own so that
     /// silence there never reads as "nothing happened" (views.md §13.8).
@@ -15,34 +19,46 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// The moment the lines were read at, which each line's time is shown against ("4 min ago").
     public let now: Date
 
-    /// The depth the lines were worded at. The timeline is drawn at 1× only (M2-11's second piece).
+    /// The depth the lines or rows were worded at: lines at 1×, the table's rows at 4× (views.md §13.9).
     public let depth: Depth
 
     /// Whether the Mac had no network path at `now`, as System's notice reads it (F2, Offline).
     public let isOffline: Bool
 
-    /// How many lines each chip keeps (`ActivityFilter`), counted once when the timeline is made.
+    /// How many lines or rows each chip keeps (`ActivityFilter`), counted once when the timeline is made.
     let counts: [ActivityFilter: Int]
 
     /// Makes a timeline.
     public init(
         lines: [ActivityLine],
+        rows: [ActivityTableRow] = [],
         now: Date,
         depth: Depth,
         gaps: [ActivityGapLine] = [],
         isOffline: Bool = false
     ) {
         self.lines = lines
+        self.rows = rows
         self.gaps = gaps
         self.now = now
         self.depth = depth
         self.isOffline = isOffline
-        counts = ActivityFilter.counts(lines)
+        counts = ActivityFilter.counts(notices: lines.map(\.notice) + rows.map(\.notice))
     }
 
-    /// Whether the timeline has nothing to show: no line and no gap.
+    /// Whether the timeline has nothing to show: no line, no row and no gap.
     var isEmpty: Bool {
-        lines.isEmpty && gaps.isEmpty
+        lines.isEmpty && rows.isEmpty && gaps.isEmpty
+    }
+
+    /// How many lines or rows the whole day holds, which "That's everything so far today." counts (F2, Very little).
+    var eventCount: Int {
+        lines.count + rows.count
+    }
+
+    /// The times of every line and row, which the closing sentence reads for "today".
+    var eventTimes: [Date] {
+        lines.map(\.time) + rows.map(\.time)
     }
 
     /// What a chip shows, newest first: the lines it keeps and every gap, since connections a gap hid could be of any
@@ -59,6 +75,62 @@ public struct ActivityTimeline: Sendable, Hashable {
         }
         entries += gaps.map(ActivityEntry.gap)
         return entries
+    }
+}
+
+extension ActivityTimeline {
+    /// What a chip shows at 4× in an order (views.md §13.9): the rows it keeps, sorted, and every gap, as at 1×. Sorted
+    /// by time, a gap stands at its time, after a row of the same time when the newest come first; sorted by any other
+    /// column, where it has no value, the gaps come first, newest first, so a sort never hides that Sight may have
+    /// missed something.
+    func tableEntries(_ filter: ActivityFilter, sort: ActivitySort) -> [ActivityTableEntry] {
+        let shown = filter.inForce(counts)
+        let rows = sort.sorted(rows.filter { shown.includes($0.notice) })
+        guard sort.column == .time else {
+            return gaps.map(ActivityTableEntry.gap) + rows.map(ActivityTableEntry.row)
+        }
+        var entries: [ActivityTableEntry] = []
+        var gaps = gaps[...]
+        for row in sort.isAscending ? rows.reversed() : rows {
+            while let gap = gaps.first, gap.time > row.time {
+                entries.append(.gap(gap))
+                gaps = gaps.dropFirst()
+            }
+            entries.append(.row(row))
+        }
+        entries += gaps.map(ActivityTableEntry.gap)
+        return sort.isAscending ? entries.reversed() : entries
+    }
+}
+
+/// One entry of the 4× table as drawn: a row, or a gap's row across the table.
+enum ActivityTableEntry: Hashable, Identifiable {
+    case row(ActivityTableRow)
+    case gap(ActivityGapLine)
+
+    enum Key: Hashable {
+        case row(ActivityLine.Identity)
+        case gap(ObservationGap)
+    }
+
+    var id: Key {
+        switch self {
+        case let .row(row): .row(row.id)
+        case let .gap(gap): .gap(gap.gap)
+        }
+    }
+
+    /// The row, or `nil` for a gap.
+    var row: ActivityTableRow? {
+        if case let .row(row) = self {
+            return row
+        }
+        return nil
+    }
+
+    /// Whether the entry is a gap, which no chip counts.
+    var isGap: Bool {
+        row == nil
     }
 }
 
