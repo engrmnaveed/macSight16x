@@ -81,6 +81,29 @@ enum WindowText {
         bundle: .module,
         comment: "Help tag of the depth dial's 16× segment (artboard 00)."
     )
+    /// The help tag of a dial segment whose depth Agents does not offer, read by VoiceOver as its hint. Proposed.
+    static let depthNotYetAgents = String(
+        localized: "Not available in Agents yet",
+        bundle: .module,
+        comment: "Help tag of a depth dial segment that is disabled in Agents, which does not offer that depth yet."
+    )
+    /// The help tag of a dial segment whose depth Network does not offer, read by VoiceOver as its hint. Proposed.
+    static let depthNotYetNetwork = String(
+        localized: "Not available in Network yet",
+        bundle: .module,
+        comment: "Help tag of a depth dial segment that is disabled in Network, which does not offer that depth yet."
+    )
+
+    /// The help tag of a dial segment whose depth a section with no words of its own does not offer: "Not available
+    /// in System yet". The argument is the section's title. Activity, Agents and Network have words of their own.
+    static func depthNotYet(in title: String) -> String {
+        String(
+            localized: "Not available in \(title) yet",
+            bundle: .module,
+            comment: "Help tag of a depth dial segment that is disabled in a section that does not offer that depth yet. The argument is the section's name."
+        )
+    }
+
     static let glanceShown = String(localized: "1×", bundle: .module, comment: "The depth dial's 1× segment.")
     static let detailShown = String(localized: "4×", bundle: .module, comment: "The depth dial's 4× segment.")
     static let inspectShown = String(localized: "16×", bundle: .module, comment: "The depth dial's 16× segment.")
