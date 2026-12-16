@@ -132,6 +132,50 @@ struct AgentsSourceTests {
             quiet: [".font(.system(size: AgentsLayout.smallGlyph))", ".font(TypeStyle.caption.font)"]
         ),
         Rule(
+            name: "no opacity: a state is drawn in its token, not faded",
+            breaks: { $0.contains(".opacity(") },
+            fires: [".opacity(0.45)", ".opacity(isEnabled ? 1 : 0.3)", "content.opacity(level)"],
+            quiet: ["let opacity = 1", "SightColor.surface3", "Color.clear"]
+        ),
+        Rule(
+            name: "no foregroundColor",
+            breaks: { $0.contains("foregroundColor(") },
+            fires: [".foregroundColor(SightColor.ink)", ".foregroundColor(.primary)", "text.foregroundColor(color)"],
+            quiet: [".foregroundStyle(SightColor.ink)", "let foreground = SightColor.ink2"]
+        ),
+        Rule(
+            name: "no number as a shadow's radius",
+            breaks: { matches($0, #"\.shadow\((color:[^,]+,\s*)?radius:\s*[1-9]"#) },
+            fires: [".shadow(radius: 4)", ".shadow(color: SightColor.line, radius: 2, y: 1)", ".shadow(radius: 8.5)"],
+            quiet: [".shadow(radius: 0)", ".shadow(radius: AgentsLayout.shadow)", "let shadowRadius = 4"]
+        ),
+        Rule(
+            name: "no number as a line spacing",
+            breaks: { matches($0, #"\.lineSpacing\(\s*[1-9]"#) },
+            fires: [".lineSpacing(4)", ".lineSpacing(1.5)", "text.lineSpacing( 2)"],
+            quiet: [".lineSpacing(0)", ".lineSpacing(SightSpacing.space1)", "let lineSpacing = 4"]
+        ),
+        Rule(
+            name: "no help tag but through Text(verbatim:), so observed text is no format and no key",
+            breaks: { line in
+                let modifier = line.replacingOccurrences(of: "AgentsSpoken.help(", with: "")
+                return modifier.contains(".help(") && !modifier.contains(".help(Text(verbatim:")
+            },
+            fires: [
+                ".help(name)",
+                ".help(\"Pause\")",
+                ".help(LocalizedStringKey(text))",
+                ".help(Text(text))",
+                ".help(AgentsSpoken.help(row))",
+            ],
+            quiet: [
+                ".help(Text(verbatim: AgentsSpoken.help(row)))",
+                "element.help(Text(verbatim: help))",
+                "help: AgentsSpoken.help(row)",
+                "let help = 1",
+            ]
+        ),
+        Rule(
             name: "no number as a padding",
             breaks: { matches($0, #"\.padding\((\.[a-z]+,\s*)?"# + number) },
             fires: [".padding(12)", ".padding(.horizontal, 12)", ".padding(.top, 8)", ".padding(.leading, 4.5)"],
@@ -177,24 +221,6 @@ struct AgentsSourceTests {
         ),
     ]
 
-    /// The Agents folder of `SightUI`'s sources.
-    static let folder = URL(filePath: #filePath)
-        .deletingLastPathComponent() // SightUITests
-        .deletingLastPathComponent() // Tests
-        .deletingLastPathComponent() // SightUI
-        .appending(path: "Sources/SightUI/Agents")
-
-    static func sources() throws -> [(name: String, text: String)] {
-        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path()).filter { $0.hasSuffix(".swift") }
-        return try names.sorted().map { try ($0, String(contentsOf: folder.appending(path: $0), encoding: .utf8)) }
-    }
-
-    /// The code lines of a source: those that are not a comment.
-    static func code(_ text: String) -> [String] {
-        text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-    }
-
     @Test func `the folder is read`() throws {
         let names = try Self.sources().map(\.name)
         for name in [
@@ -238,5 +264,25 @@ struct AgentsSourceTests {
         for (name, text) in try Self.sources() {
             #expect(text.hasPrefix("// SPDX-License-Identifier: Apache-2.0\n"), "\(name)")
         }
+    }
+}
+
+extension AgentsSourceTests {
+    /// The Agents folder of `SightUI`'s sources.
+    static let folder = URL(filePath: #filePath)
+        .deletingLastPathComponent() // SightUITests
+        .deletingLastPathComponent() // Tests
+        .deletingLastPathComponent() // SightUI
+        .appending(path: "Sources/SightUI/Agents")
+
+    static func sources() throws -> [(name: String, text: String)] {
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path()).filter { $0.hasSuffix(".swift") }
+        return try names.sorted().map { try ($0, String(contentsOf: folder.appending(path: $0), encoding: .utf8)) }
+    }
+
+    /// The code lines of a source: those that are not a comment.
+    static func code(_ text: String) -> [String] {
+        text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
     }
 }
