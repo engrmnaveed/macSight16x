@@ -31,6 +31,21 @@ enum ObservedBytes {
         offset >= 0 && observed.count - offset == constant.count && matches(observed, at: offset, constant)
     }
 
+    /// Whether the observed bytes are, from `offset` on, exactly the constant with ASCII letters in either case. The
+    /// constant's letters are in lower case; any other byte is compared as it is.
+    static func endsFoldingCase(_ observed: Span<CChar>, at offset: Int, with lowercased: [UInt8]) -> Bool {
+        guard offset >= 0, observed.count - offset == lowercased.count else {
+            return false
+        }
+        for index in lowercased.indices {
+            let byte = UInt8(bitPattern: observed[offset + index])
+            if (isLetter(byte) ? byte | 0x20 : byte) != lowercased[index] {
+                return false
+            }
+        }
+        return true
+    }
+
     /// Whether every byte in the range is an ASCII letter.
     static func allLetters(_ observed: Span<CChar>, upTo end: Int) -> Bool {
         guard end <= observed.count else {
@@ -104,12 +119,13 @@ struct HomeFolder: Sendable, CustomStringConvertible, CustomReflectable {
     let bytes: [UInt8]
 
     /// The folder, or `nil` unless it is `/Users/` and one name: 1 to 64 ASCII letters, digits, dots, hyphens and
-    /// underscores, not starting with a dot, and not `Shared` (the folder that holds the decoys, not a home).
+    /// underscores, not starting with a dot, and not `Shared` in any case (the folder that holds the decoys, not a
+    /// home; a volume that ignores case finds it by any of them).
     static func validated(_ candidate: Span<CChar>) -> HomeFolder? {
         let start = usersFolder.count
         let nameLength = candidate.count - start
         guard (1 ... longestName).contains(nameLength), ObservedBytes.matches(candidate, at: 0, usersFolder),
-              !ObservedBytes.ends(candidate, at: start, with: Array("Shared".utf8)),
+              !ObservedBytes.endsFoldingCase(candidate, at: start, with: Array("shared".utf8)),
               UInt8(bitPattern: candidate[start]) != 0x2E
         else {
             return nil

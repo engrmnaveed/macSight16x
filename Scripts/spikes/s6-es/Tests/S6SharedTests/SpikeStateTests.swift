@@ -120,4 +120,33 @@ struct SpikeStateTests {
         #expect(report.minuteCapacity == 1440 && report.permissionChangeCapacity == 512)
         #expect(report.startupItemCapacity == 128)
     }
+
+    /// A report takes copies of the state's lists, so that a count the handler makes while the report is still being
+    /// written finds the state's storage its own and copies nothing, under the lock, in the handler.
+    @Test func `a report holds lists of its own, and the counts after it copy nothing`() {
+        var state = SpikeState()
+        state.notePermissionChange(PermissionChangeRecord(kind: .camera))
+        state.noteStartupItem(StartupItemRecord(itemType: .agent))
+        state.noteMessage(Self.message(.fork, 1, 1))
+        let versions = Self.storage(state.versionCounts)
+        let changes = Self.storage(state.permissionChanges.items)
+        let items = Self.storage(state.startupItems.items)
+        let report = state.report(ReportContext())
+        #expect(report.messageVersions == state.versionCounts && Self.storage(report.messageVersions) != versions)
+        #expect(report.permissionChanges.count == 1 && Self.storage(report.permissionChanges) != changes)
+        #expect(report.startupItems.count == 1 && Self.storage(report.startupItems) != items)
+        state.notePermissionChange(PermissionChangeRecord(kind: .camera))
+        state.noteStartupItem(StartupItemRecord(itemType: .agent))
+        state.noteMessage(Self.message(.fork, 2, 2))
+        #expect(Self.storage(state.versionCounts) == versions)
+        #expect(Self.storage(state.permissionChanges.items) == changes)
+        #expect(Self.storage(state.startupItems.items) == items)
+        #expect(report.permissionChanges.count == 1 && report.messageVersions[8] == 1)
+        withExtendedLifetime(report) {}
+    }
+
+    /// Where a list's elements are stored.
+    private static func storage(_ list: [some Any]) -> UnsafeRawPointer? {
+        list.withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress) }
+    }
 }

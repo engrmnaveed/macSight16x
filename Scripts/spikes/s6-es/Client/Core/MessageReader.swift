@@ -40,7 +40,8 @@ enum HeaderReading: Sendable, Equatable {
 /// later, under the state's lock (`MessageReader.openedTarget`, `MessageReader.workingFolder`).
 enum MessageBody: Sendable, Equatable {
     /// A program start: the process as it was, and as it is now. `fromOurLab` is true when the new program is our lab
-    /// tool with a signature the kernel holds valid (P2-1).
+    /// tool (`ProcessBucket.ourLab`, which takes a validation category our signed build has) with a signature the
+    /// kernel holds valid (P2-1).
     case processStart(before: ProcessKey, after: ProcessFacts, fromOurLab: Bool)
     case fork(parent: ProcessKey, child: ProcessFacts)
     case processEnd(ProcessFacts)
@@ -172,8 +173,9 @@ struct MessageReader {
             facts.parent = Self.key(process.pointee.parent_audit_token)
             facts.responsible = Self.key(process.pointee.responsible_audit_token)
         }
-        facts.hasSigningID = present(process.pointee.signing_id)
-        facts.hasTeam = present(process.pointee.team_id)
+        // Whether the two are given, without counting them: `bucket` counts each one that cannot be read, once.
+        facts.hasSigningID = Self.isGiven(process.pointee.signing_id)
+        facts.hasTeam = Self.isGiven(process.pointee.team_id)
         facts.isPlatformBinary = process.pointee.is_platform_binary
         facts.bucket = bucket(process)
         return facts
@@ -183,16 +185,20 @@ struct MessageReader {
         self.process(UnsafePointer(process))
     }
 
-    /// The bucket of a process, from its signing identifier, team, flags and platform mark.
+    /// The bucket of a process, from its signing identifier, team, flags, platform mark and, from the version that
+    /// carries it, its validation category. Counts each of the two strings that cannot be read.
     private mutating func bucket(_ process: UnsafePointer<es_process_t>) -> ProcessBucket {
         let signing = process.pointee.signing_id
         let team = process.pointee.team_id
         note(signing)
         note(team)
-        let facts = SigningFacts(
+        var facts = SigningFacts(
             flags: process.pointee.codesigning_flags,
             isPlatformBinary: process.pointee.is_platform_binary
         )
+        if version >= SignatureCategory.firstVersion {
+            facts.category = process.pointee.cs_validation_category.rawValue
+        }
         let own = own
         return Self.withBytes(signing) { signingID in
             Self.withBytes(team) { teamID in
@@ -254,10 +260,16 @@ struct MessageReader {
         return record
     }
 
-    /// Whether a byte string is given: a length that is not zero, with bytes. Its bytes are not read.
+    /// Whether a byte string is given: a length that is not zero, with bytes. Its bytes are not read. Counts it if it
+    /// cannot be read.
     private mutating func present(_ token: es_string_token_t) -> Bool {
         note(token)
-        return !Self.isUnreadable(token) && token.length > 0
+        return Self.isGiven(token)
+    }
+
+    /// Whether a byte string is given, without counting it.
+    static func isGiven(_ token: es_string_token_t) -> Bool {
+        !isUnreadable(token) && token.length > 0
     }
 
     /// Counts a byte string that cannot be read as given.

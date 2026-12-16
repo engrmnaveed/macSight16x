@@ -65,6 +65,8 @@ final class MessageArena {
         var platform = false
         var tty = false
         var startTime = false
+        /// The validation category, which the reader reads from message version 10. Zero, invalid, unless set.
+        var category = ES_CS_VALIDATION_CATEGORY_INVALID
     }
 
     func process(_ facts: Process) -> UnsafeMutablePointer<es_process_t> {
@@ -78,6 +80,7 @@ final class MessageArena {
         process.pointee.team_id = string(facts.team)
         process.pointee.codesigning_flags = facts.flags
         process.pointee.is_platform_binary = facts.platform
+        process.pointee.cs_validation_category = facts.category
         process.pointee.executable = file("/bin/example")
         if facts.tty {
             process.pointee.tty = file("/dev/ttys000")
@@ -88,10 +91,11 @@ final class MessageArena {
         return process
     }
 
-    /// A notification message of `kind` from `process`, with sequence numbers set whatever its version.
+    /// A notification message of `kind` from `process`, with sequence numbers set whatever its version. Version 10 by
+    /// default: the first that carries every field the reader reads.
     func message(
         _ kind: EventKind,
-        version: UInt32 = 8,
+        version: UInt32 = 10,
         process: Process = Process(),
         kindSequence: UInt64 = 1,
         clientSequence: UInt64 = 1
@@ -108,7 +112,7 @@ final class MessageArena {
     }
 
     func programStart(
-        version: UInt32 = 8,
+        version: UInt32 = 10,
         before: Process = Process(),
         after: Process,
         folder: String = "/",
@@ -207,13 +211,15 @@ enum ClientSamples {
         )
     }
 
-    /// Our lab tool, signed by our team and held valid by the kernel.
+    /// Our lab tool, signed by our team with a development signature, as the signed build is, and held valid by the
+    /// kernel.
     static var lab: MessageArena.Process {
         MessageArena.Process(
             key: ProcessKey(pid: 700, version: 2),
             signingID: labSigningID,
             team: team,
-            flags: ClientSigningFlags.valid
+            flags: ClientSigningFlags.valid,
+            category: ES_CS_VALIDATION_CATEGORY_DEVELOPMENT
         )
     }
 

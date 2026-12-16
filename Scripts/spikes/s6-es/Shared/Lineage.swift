@@ -78,6 +78,13 @@ struct LineageRecord: ReportRecord {
 
 /// Follows processes through their forks, program starts and ends. Each call touches the fixed table and a few
 /// counts, allocates nothing and does no I/O, so it can run in the client's handler under its lock.
+///
+/// An end that never arrives (lost while the client was busy, or before it started) leaves its process in the table
+/// for the rest of the run: no message says the process is gone, and its number and version name that one execution
+/// (`ESMessageCore.h`), so nothing else frees its slot. The table never grows past its capacity for it. Once it is
+/// full, each new process is counted as `tableFull` and not kept, so its fork, program start and end go unmatched; the
+/// report's `tableHeld` and `tableFull` show how far a run got, and the per-kind `lost` count of ends says how many
+/// were lost.
 struct Lineage: Sendable {
     private(set) var table: ProcessTable
     private(set) var counts = LineageRecord()

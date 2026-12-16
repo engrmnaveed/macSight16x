@@ -126,6 +126,29 @@ struct LineageTests {
         #expect(record.tableFull == 4)
     }
 
+    /// Processes whose ends are lost stay until the table is full; then each new one is counted and not kept, the
+    /// table holds no more, and an end that does arrive frees its room for the next.
+    @Test func `ends that never arrive fill the table to its room and no further, and are counted`() {
+        var lineage = Lineage(capacity: 16)
+        for child in Int32(1) ... 16 {
+            lineage.fork(parent: ProcessKey(pid: 0, version: 0), child: Self.process(child))
+        }
+        for child in Int32(17) ... 40 {
+            lineage.fork(parent: ProcessKey(pid: 0, version: 0), child: Self.process(child))
+            lineage.end(Self.process(child))
+        }
+        var record = lineage.record
+        #expect(record.tableHeld == 16)
+        #expect(record.tableFull == 24)
+        #expect(record.endsUnmatched == 24)
+        lineage.end(Self.process(1))
+        lineage.fork(parent: ProcessKey(pid: 0, version: 0), child: Self.process(41))
+        record = lineage.record
+        #expect(record.tableHeld == 16)
+        #expect(record.tableFull == 24)
+        #expect(record.endsMatchingFork == 1)
+    }
+
     @Test func `field presence is counted per kind of event`() {
         var lineage = Lineage(capacity: 64)
         var child = Self.process(600, parent: 1, original: 2)
