@@ -19,8 +19,10 @@ import Testing
 /// guide's 24-hour format on the sample day's clock (§7), so the lines read as the guide prints them.
 ///
 /// Three of the guide's rows are not connection lines, and each is a known issue that fails once its line exists, so
-/// that the marker is taken out: the 09:39 read of the credentials file (its words are M2-10's pull request E's), and
-/// the session starts at 09:12 and 08:47 (pull request E words them, and the seventh piece adds them; ruling D12).
+/// that the marker is taken out: the 09:39 read of the credentials file, and the session starts at 09:12 and 08:47.
+/// Their words exist (`Sentence.sensitiveRead` and `Sentence.sessionStart`, views.md §12.8) and the 4× table has a
+/// row for each (`ActivityEventRowFeedTests`, which holds the whole guide timeline at 4×), but the 1× timeline has no
+/// line for them yet: a later piece makes them (ruling D12).
 @MainActor
 struct ActivityDemoTests {
     // MARK: - The sample day, read as the app reads it
@@ -182,25 +184,24 @@ struct ActivityDemoTests {
         #expect(!lines.contains { $0.time > "09:40" })
     }
 
-    @Test func `the read of the credentials file has its line, once pull request E words it`() async throws {
+    @Test func `the read of the credentials file has its line, once the 1× timeline has event lines`() async throws {
         let guide = try Self.guideRows(at: .now)
         let starts = try Self.startTimes(at: .now)
         let rows = guide.filter { !starts.contains($0.time) }
         #expect(rows.contains { $0.time == Self.read })
         let lines = try await Self.lines(at: .now)
-        withKnownIssue("The Sensitive read pattern (copy guide §3) is M2-10's pull request E's.") {
+        withKnownIssue("The 1× timeline has no lines for events that are not connections yet; the 4× table has rows.") {
             #expect(Self.places(of: rows, in: lines).missing == nil)
         }
     }
 
-    @Test func `the session starts have their lines, once pull request E words them and the seventh piece adds them`(
-    ) async throws {
+    @Test func `the session starts have their lines, once the 1× timeline has event lines`() async throws {
         let starts = try Self.startTimes(at: .now)
         #expect(starts.isSuperset(of: ["09:12", "08:47"]))
         let rows = try Self.guideRows(at: .now).filter { $0.time != Self.read }
         #expect(rows.count(where: { starts.contains($0.time) }) == 2)
         let lines = try await Self.lines(at: .now)
-        withKnownIssue("Session starts are lines once M2-10's pull request E words them (ruling D12).") {
+        withKnownIssue("The 1× timeline has no lines for session starts yet (ruling D12); the 4× table has rows.") {
             #expect(Self.places(of: rows, in: lines).missing == nil)
         }
     }
