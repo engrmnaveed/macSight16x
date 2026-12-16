@@ -3,7 +3,8 @@
 @testable import SightCapture
 import Testing
 
-/// How long reading one small input may take in a debug build before the test calls it slow.
+/// How much processor time reading one small input may take in a debug build before the test calls it slow. It bounds
+/// processor time, not the wall clock: a busy machine makes a read wait, and waiting is not the reader's cost (M0-23).
 private let readingBudget = Duration.milliseconds(250)
 
 /// Valid files for the seeded test to change, each mapped by its blocks and length fields.
@@ -236,7 +237,7 @@ struct RandomHostileInputTests {
     static func trial(seed: UInt64) -> Trial {
         let bytes = input(seed: seed)
         var read = ReadOutcome()
-        let took = ContinuousClock().measure {
+        let took = processorTime {
             read = readAll(bytes, keeping: Fixture.keptTypes.union([BlockType.decryptionSecrets, 0x8000_0001]))
         }
         var problems: [String] = []
