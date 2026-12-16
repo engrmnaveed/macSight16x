@@ -14,9 +14,8 @@ import SightNet
 /// changes while it is open (another subject, another destination, a stricter line) moves to the burst of its new key,
 /// and the facts below that are about connections ("connections", amounts, direction, tools, hosts, first contact)
 /// count the connections in the burst now. Its times, its subject's basis and its destination are those of every
-/// connection
-/// that has been in it, so that a line keeps its identity. It shows only what its key says: its subject's actor and
-/// session, its destination and its line are its key's.
+/// connection that has been in it, so that a line keeps its identity. It shows only what its key says: its subject's
+/// actor and session, its destination and its line are its key's.
 ///
 /// A figure is known only when every connection's figure is known. Printing a burst gives a placeholder.
 public struct Burst: Sendable, Equatable {
