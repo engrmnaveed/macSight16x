@@ -201,50 +201,6 @@ struct FilterState: Sendable {
         return mode.step(direction, port: entry?.port)
     }
 
-    private mutating func countKinds(_ flow: NewFlow) {
-        flows.flows &+= 1
-        if flow.isSocket {
-            flows.socketFlows &+= 1
-        } else {
-            flows.otherFlows &+= 1
-        }
-        switch flow.direction {
-        case .outbound: flows.outbound &+= 1
-        case .inbound: flows.inbound &+= 1
-        case .other: flows.directionOther &+= 1
-        }
-        switch flow.family {
-        case .ipv4: flows.ipv4 &+= 1
-        case .ipv6: flows.ipv6 &+= 1
-        case .other: flows.familyOther &+= 1
-        }
-        switch flow.transport {
-        case .tcp: flows.tcp &+= 1
-        case .udp: flows.udp &+= 1
-        case .other: flows.transportOther &+= 1
-        }
-    }
-
-    private mutating func countTokens(_ flow: NewFlow) {
-        switch flow.appToken {
-        case .absent: flows.appTokenAbsent &+= 1
-        case .malformed: flows.appTokenMalformed &+= 1
-        case .present: flows.appToken &+= 1
-        }
-        switch flow.processToken {
-        case .absent: flows.processTokenAbsent &+= 1
-        case .malformed: flows.processTokenMalformed &+= 1
-        case .present: flows.processToken &+= 1
-        }
-        if let app = flow.appToken.facts, let process = flow.processToken.facts {
-            if app.pid != process.pid {
-                flows.pidsDiffer &+= 1
-            } else if app.pidVersion != process.pidVersion {
-                flows.samePidOtherVersion &+= 1
-            }
-        }
-    }
-
     /// Counts a report, and matches a close to the flow the table holds.
     mutating func recordReport(_ report: ReportFacts) {
         countKinds(report)
@@ -270,21 +226,6 @@ struct FilterState: Sendable {
         reports.closedMatched &+= 1
         reports.bytesInByPort.add(entry.port, report.bytesIn)
         reports.bytesOutByPort.add(entry.port, report.bytesOut)
-    }
-
-    private mutating func countKinds(_ report: ReportFacts) {
-        switch report.event {
-        case .newFlow: reports.newFlow &+= 1
-        case .dataDecision: reports.dataDecision &+= 1
-        case .flowClosed: reports.flowClosed &+= 1
-        case .statistics: reports.statistics &+= 1
-        case .other: reports.otherEvent &+= 1
-        }
-        switch report.action {
-        case .allow: reports.actionAllow &+= 1
-        case .filterData: reports.actionFilterData &+= 1
-        case .other: reports.actionOther &+= 1
-        }
     }
 
     /// Sets every count and histogram back to zero, and empties the batch of flows waiting for the identifier and the
@@ -324,53 +265,64 @@ struct FilterState: Sendable {
     }
 }
 
-/// Which of the four data callbacks was called.
-enum DataCallback: Sendable, Equatable, CaseIterable {
-    case inbound, outbound, inboundComplete, outboundComplete
-}
-
-/// A count per bucket, held inline so that the hot path adds to it without allocating, and one more for the flows whose
-/// bucket was not known at flow time.
-struct BucketTotals: Sendable {
-    /// One slot per bucket, and the last for `nil`. A test holds `PathBucket` to fewer cases than this.
-    static let slots = 16
-
-    private var counts = InlineArray<16, UInt64>(repeating: 0)
-
-    /// The slot of a bucket: its place in `PathBucket.allCases`, found without building that array (which allocates);
-    /// the last slot for `nil`. A test holds the two to the same order.
-    static func slot(_ bucket: PathBucket?) -> Int { // swiftlint:disable:this cyclomatic_complexity
-        switch bucket {
-        case .safari?: 0
-        case .webKit?: 1
-        case .firefox?: 2
-        case .chrome?: 3
-        case .mDNSResponder?: 4
-        case .mDNSResponderHelper?: 5
-        case .curl?: 6
-        case .networkQuality?: 7
-        case .git?: 8
-        case .otherApple?: 9
-        case .other?: 10
-        case .notIdentified?: 11
-        case .noToken?: 12
-        case nil: slots - 1
+/// The counts by kind of a new flow and of a report, outside the type's body so that it stays within the lint's length.
+private extension FilterState {
+    mutating func countKinds(_ flow: NewFlow) {
+        flows.flows &+= 1
+        if flow.isSocket {
+            flows.socketFlows &+= 1
+        } else {
+            flows.otherFlows &+= 1
+        }
+        switch flow.direction {
+        case .outbound: flows.outbound &+= 1
+        case .inbound: flows.inbound &+= 1
+        case .other: flows.directionOther &+= 1
+        }
+        switch flow.family {
+        case .ipv4: flows.ipv4 &+= 1
+        case .ipv6: flows.ipv6 &+= 1
+        case .other: flows.familyOther &+= 1
+        }
+        switch flow.transport {
+        case .tcp: flows.tcp &+= 1
+        case .udp: flows.udp &+= 1
+        case .other: flows.transportOther &+= 1
         }
     }
 
-    /// Adds to the count of a bucket, or of the flows whose bucket was not known at flow time (`nil`).
-    mutating func add(_ bucket: PathBucket?, _ amount: UInt64) {
-        counts[Self.slot(bucket)] &+= amount
+    mutating func countTokens(_ flow: NewFlow) {
+        switch flow.appToken {
+        case .absent: flows.appTokenAbsent &+= 1
+        case .malformed: flows.appTokenMalformed &+= 1
+        case .present: flows.appToken &+= 1
+        }
+        switch flow.processToken {
+        case .absent: flows.processTokenAbsent &+= 1
+        case .malformed: flows.processTokenMalformed &+= 1
+        case .present: flows.processToken &+= 1
+        }
+        if let app = flow.appToken.facts, let process = flow.processToken.facts {
+            if app.pid != process.pid {
+                flows.pidsDiffer &+= 1
+            } else if app.pidVersion != process.pidVersion {
+                flows.samePidOtherVersion &+= 1
+            }
+        }
     }
 
-    /// The count of a bucket, or of the flows whose bucket was not known at flow time (`nil`).
-    func total(_ bucket: PathBucket?) -> UInt64 {
-        counts[Self.slot(bucket)]
-    }
-
-    /// One count per bucket, in the order of `PathBucket.allCases`, then the count of the flows whose bucket was not
-    /// known at flow time. Allocates; never called in the hot path.
-    var record: [UInt64] {
-        PathBucket.allCases.map { total($0) } + [total(nil)]
+    mutating func countKinds(_ report: ReportFacts) {
+        switch report.event {
+        case .newFlow: reports.newFlow &+= 1
+        case .dataDecision: reports.dataDecision &+= 1
+        case .flowClosed: reports.flowClosed &+= 1
+        case .statistics: reports.statistics &+= 1
+        case .other: reports.otherEvent &+= 1
+        }
+        switch report.action {
+        case .allow: reports.actionAllow &+= 1
+        case .filterData: reports.actionFilterData &+= 1
+        case .other: reports.actionOther &+= 1
+        }
     }
 }

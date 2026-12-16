@@ -363,6 +363,11 @@ AUDITED = {
         "ef8cefa69f660fba465e57dd106183bd89d288e48480573a8eef1a9db1ac80ce",
         "the extension's entry point: starts the provider machinery and hands the main thread to Dispatch",
     ),
+    "Shared/BucketTotals.swift": (
+        "85f2814197c3216302c2c4c0c2dba06163c91977e504b930c7992799cb5818cf",
+        "which of the four data callbacks was called, and a count per bucket held inline, with the slot of each "
+        "bucket",
+    ),
     "Shared/Classifiers.swift": (
         "bb7cef86471121558746344674bb820e282564c1d44ee98cbeef76b23a6a55a1",
         "sorts a flow's observed address, port, host name and socket values into fixed cases, keeping none of them",
@@ -382,7 +387,7 @@ AUDITED = {
         "copy of fixed fields made under its lock, with no allocation, and turned into arrays after",
     ),
     "Shared/FilterState.swift": (
-        "71db08a799274ac2cca39f88230d03f455241d97f27166d98af0293e8d66b4ae",
+        "73d270dbd0a6d815d9b24bd13895b398640375c3f02320d01159b722febd4169",
         "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, and "
         "the data callbacks' counts by length, port class and bucket",
     ),
