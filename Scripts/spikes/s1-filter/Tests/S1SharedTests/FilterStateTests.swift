@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
 @testable import S1Shared
 import Testing
 
@@ -13,7 +12,6 @@ struct FilterStateTests {
             transport: .udp,
             app: .present(TokenFacts(pid: 10, pidVersion: 1)),
             process: .present(TokenFacts(pid: 11, pidVersion: 1)),
-            start: .failed(errno: EPERM),
             address: .loopback,
             port: .dns,
             hostname: HostnameFacts(shape: .ipLiteral, length: .upTo15, lab: .none)
@@ -25,13 +23,11 @@ struct FilterStateTests {
         #expect(state.flows.appToken == 1)
         #expect(state.flows.processToken == 1)
         #expect(state.flows.pidsDiffer == 1)
-        #expect(state.flows.startDenied == 1)
         #expect(state.flows.addresses.loopback == 1)
         #expect(state.flows.ports.dns == 1)
         #expect(state.flows.names.ipLiteral == 1)
         #expect(state.flows.names.lengthUpTo15 == 1)
         #expect(state.newFlowNs.recorded == 1)
-        #expect(state.startReadNs.recorded == 1)
         #expect(state.firstFlow != nil)
         #expect(state.batch.filled == 1)
         #expect(state.tableStats.entries == 1)
@@ -102,7 +98,7 @@ struct FilterStateTests {
         // What the identifier takes next holds none of the flows from before, so no bucket counts one.
         var identification = IdentificationState(batchCapacity: 8, cacheCapacity: 8)
         swap(&state.batch, &identification.spare)
-        identification.identifySpare(reader: FakeReader())
+        identification.identifySpare()
         #expect(identification.buckets.allSatisfy { $0.flows == 0 })
         // The table still holds the three, so their closes still match.
         #expect(state.tableStats.entries == 3)
@@ -123,26 +119,22 @@ struct FilterStateTests {
 
     @Test func `the identifier puts each flow in the bucket of its app, and notes the process that made it`() {
         var state = FilterState(tableBits: 8, batchCapacity: 8)
-        let start = ProcessStart(seconds: 10, microseconds: 20, parent: 1)
+        let app = TokenFacts(pid: 100, pidVersion: 1)
+        let process = TokenFacts(pid: 200, pidVersion: 1)
         state.recordNewFlow(
-            Samples.flow(
-                app: .present(TokenFacts(pid: 100, pidVersion: 1)),
-                process: .present(TokenFacts(pid: 200, pidVersion: 1)),
-                start: .read(start)
-            ),
+            Samples.flow(app: .present(app), process: .present(process)),
             began: uptimeNanoseconds()
         )
         state.recordNewFlow(
-            Samples.flow(key: FlowKey(high: 3, low: 3), app: .absent, process: .absent, start: nil),
+            Samples.flow(key: FlowKey(high: 3, low: 3), app: .absent, process: .absent),
             began: uptimeNanoseconds()
         )
-        let reader = FakeReader()
-        reader.starts[100] = .read(start)
-        reader.paths[100] = .bucket(.safari)
-        reader.paths[200] = .bucket(.webKit)
         var identification = IdentificationState(batchCapacity: 8, cacheCapacity: 8)
+        // The reader's answers, as it would have given them before the pass.
+        identification.learnForTest(app, PathClass(bucket: .safari))
+        identification.learnForTest(process, PathClass(bucket: .webKit))
         swap(&state.batch, &identification.spare)
-        identification.identifySpare(reader: reader)
+        identification.identifySpare()
         let safari = identification.buckets[PathBucket.safari.index]
         #expect(safari.flows == 1)
         #expect(safari.pidsDiffer == 1)

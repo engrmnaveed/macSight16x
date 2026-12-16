@@ -5,8 +5,8 @@ import Dispatch
 import Synchronization
 import Testing
 
-/// Identification at flow time: the cache, the queue for the background reader, and the wake. `handleNewFlow`'s step
-/// is given no reader at all, so no test here can see it read a process: it cannot.
+/// Identification at flow time: the cache and the queue for the background reader. `handleNewFlow`'s step is given no
+/// reader and nothing that runs one, so no test here can see it read a process: the queue shows that it did not.
 struct FlowTimeIdentifierTests {
     // MARK: The cache
 
@@ -83,19 +83,32 @@ struct FlowTimeIdentifierTests {
         #expect(report.evictions == 6)
     }
 
+    @Test(arguments: [UInt64(0), 1, 2])
+    func `distinct keys far beyond one probe run are all found again`(seed: UInt64) {
+        // Half the slots: a cache that kept fewer homes than keys, or probed fewer slots, loses some of them.
+        var cache = ProcessCache()
+        var generator = SeededGenerator(seed: seed)
+        let keys = (0 ..< cache.capacity / 2).map { index in
+            seed == 0
+                ? TokenFacts(pid: Int32(index + 1), pidVersion: 1)
+                : TokenFacts(
+                    pid: Int32(truncatingIfNeeded: generator.next()),
+                    pidVersion: Int32(truncatingIfNeeded: generator.next())
+                )
+        }
+        let inserted = keys.map { cache.insert($0, PathClass(bucket: .curl)) }
+        #expect(inserted.allSatisfy { $0 == .inserted })
+        #expect(keys.allSatisfy { cache.value(for: $0) == PathClass(bucket: .curl) })
+        #expect(cache.held == keys.count)
+    }
+
     // MARK: Hits, misses and the queue
 
-    @Test func `a miss queues the process with what flow time knows of it, and wakes the reader once`() {
+    @Test func `a miss queues the process with its pid, pid version and time, and nothing else`() {
         let harness = Harness()
-        let identity = harness.handle(FlowTimeSamples.flow(name: .curl), began: 5000)
+        let identity = harness.handle(FlowTimeSamples.flow(), began: 5000)
         #expect(identity == FlowIdentity(app: .queued))
-        #expect(harness.wake.wakes == 1)
-        #expect(harness.queued() == [
-            QueuedProcess(
-                process: FlowTimeSamples.app, startAtFlowTime: .read(FlowTimeSamples.start), name: .curl,
-                queuedAt: 5000
-            ),
-        ])
+        #expect(harness.queued() == [QueuedProcess(process: FlowTimeSamples.app, queuedAt: 5000)])
         let report = harness.state.withLock { $0.hot.report }
         #expect(report.hits == 0)
         #expect(report.misses == 1)
@@ -107,12 +120,32 @@ struct FlowTimeIdentifierTests {
         #expect(harness.state.withLock { $0.newFlowWithMissNs.recorded } == 1)
     }
 
-    @Test func `a hit answers from the cache, queues nothing and wakes no one`() {
+    @Test func `flows read no process and run no reader: their misses wait in the queue for the reader's run`() {
+        let harness = Harness()
+        let reader = FakeReader()
+        harness.state.withLock { $0.hot.learn(TokenFacts(pid: 1, pidVersion: 1), PathClass(bucket: .curl)) }
+        for pid in Int32(1) ... 4 {
+            reader.starts[pid] = .read(FlowTimeSamples.start)
+            let token = TokenRead.present(TokenFacts(pid: pid, pidVersion: 1))
+            _ = harness.handle(FlowTimeSamples.flow(
+                app: token, process: .present(TokenFacts(pid: pid + 100, pidVersion: 1)),
+                key: FlowKey(high: UInt64(pid), low: 0)
+            ))
+        }
+        // Seven misses, one hit: no read was made, the reader never ran, and every miss is still in the queue.
+        #expect(reader.calls == 0)
+        #expect(harness.identification.withLock { $0.reads.stats.runs } == 0)
+        #expect(harness.state.withLock { $0.hot.report.queued } == 7)
+        harness.readQueued(reader)
+        #expect(harness.identification.withLock { $0.reads.stats.taken } == 7)
+        #expect(reader.calls > 0)
+    }
+
+    @Test func `a hit answers from the cache and queues nothing`() {
         let harness = Harness()
         harness.state.withLock { $0.hot.learn(FlowTimeSamples.app, PathClass(bucket: .curl)) }
         let identity = harness.handle(FlowTimeSamples.flow())
         #expect(identity == FlowIdentity(app: .cached(PathClass(bucket: .curl))))
-        #expect(harness.wake.wakes == 0)
         #expect(harness.queued().isEmpty)
         let report = harness.state.withLock { $0.hot.report }
         #expect(report.hits == 1)
@@ -123,7 +156,17 @@ struct FlowTimeIdentifierTests {
         #expect(harness.state.withLock { $0.newFlowNs.recorded } == 1)
     }
 
-    @Test func `a full queue takes no more: the miss is counted, no one is woken, and the pass still has the flow`() {
+    @Test func `an answer learned twice is counted once`() {
+        let harness = Harness()
+        for _ in 0 ..< 2 {
+            harness.state.withLock { $0.hot.learn(FlowTimeSamples.app, PathClass(bucket: .curl)) }
+        }
+        let report = harness.state.withLock { $0.hot.report }
+        #expect(report.learned == 1)
+        #expect(report.entries == 1)
+    }
+
+    @Test func `a full queue takes no more: the miss is counted, and a process never queued is not identified`() {
         let harness = Harness(queueCapacity: 2)
         let reader = FakeReader()
         var identities: [FlowIdentity] = []
@@ -131,30 +174,22 @@ struct FlowTimeIdentifierTests {
             reader.starts[pid] = .read(FlowTimeSamples.start)
             reader.paths[pid] = .bucket(.curl)
             let token = TokenRead.present(TokenFacts(pid: pid, pidVersion: 1))
-            identities.append(harness.handle(FlowTimeSamples.flow(app: token, process: token)))
+            identities.append(harness.handle(FlowTimeSamples.flow(
+                app: token, process: token, key: FlowKey(high: UInt64(pid), low: 0)
+            )))
         }
         #expect(identities.map(\.app) == [.queued, .queued, .queueFull])
-        #expect(harness.wake.wakes == 2)
         let report = harness.state.withLock { $0.hot.report }
         #expect(report.misses == 3)
         #expect(report.queued == 2)
         #expect(report.queueFull == 1)
         #expect(harness.state.withLock { $0.newFlowWithMissNs.recorded } == 3)
-        // The pass reads the queued two first, then reads the third itself, for its flow's bucket.
+        // The pass reads the queued two, and nothing of its own: the third flow is not identified.
         harness.pass(reader)
-        #expect(reader.pathPids == [11, 12, 13])
-        #expect(harness.identification.withLock { $0.buckets[PathBucket.curl.index].flows } == 3)
-    }
-
-    @Test func `the state lock is free when the reader is woken, and one flow wakes it once`() {
-        let harness = Harness()
-        var free: [Bool] = []
-        harness.wake.onWake = {
-            free.append(harness.state.withLockIfAvailable { _ in true } ?? false)
-        }
-        _ = harness.handle(FlowTimeSamples.flow(process: .present(TokenFacts(pid: 200, pidVersion: 1))))
-        #expect(harness.queued().count == 2)
-        #expect(free == [true])
+        #expect(reader.pathPids == [11, 12])
+        let buckets = harness.identification.withLock { $0.buckets }
+        #expect(buckets[PathBucket.curl.index].flows == 2)
+        #expect(buckets[PathBucket.notIdentified.index].flows == 1)
     }
 
     // MARK: Which processes are looked up
@@ -162,14 +197,11 @@ struct FlowTimeIdentifierTests {
     @Test func `the process token is looked up when it names another pid, and no flow queues more than two`() {
         let harness = Harness()
         let process = TokenFacts(pid: 200, pidVersion: 1)
-        let both = harness.handle(FlowTimeSamples.flow(process: .present(process), name: .curl), began: 7)
+        let both = harness.handle(FlowTimeSamples.flow(process: .present(process)), began: 7)
         #expect(both == FlowIdentity(app: .queued, process: .queued))
-        // The process token's start is not read at flow time, so it has none, and no name.
         #expect(harness.queued() == [
-            QueuedProcess(
-                process: FlowTimeSamples.app, startAtFlowTime: .read(FlowTimeSamples.start), name: .curl, queuedAt: 7
-            ),
-            QueuedProcess(process: process, startAtFlowTime: nil, name: .notRead, queuedAt: 7),
+            QueuedProcess(process: FlowTimeSamples.app, queuedAt: 7),
+            QueuedProcess(process: process, queuedAt: 7),
         ])
         // The same pid in another version is the app's own process: looked up once, as the app.
         let samePid = harness.handle(FlowTimeSamples.flow(
@@ -180,16 +212,27 @@ struct FlowTimeIdentifierTests {
         #expect(harness.queued().map(\.process) == [TokenFacts(pid: 300, pidVersion: 1)])
         // No app token: the process token's process is looked up.
         let processOnly = harness.handle(FlowTimeSamples.flow(
-            app: .absent, process: .present(TokenFacts(pid: 400, pidVersion: 1)), start: nil, name: .notRead
+            app: .absent, process: .present(TokenFacts(pid: 400, pidVersion: 1))
         ))
         #expect(processOnly == FlowIdentity(process: .queued))
         #expect(harness.queued().map(\.process) == [TokenFacts(pid: 400, pidVersion: 1)])
-        // No token at all: nothing is looked up, and no one is woken.
-        let wakes = harness.wake.wakes
-        let none = harness.handle(FlowTimeSamples.flow(app: .absent, process: .malformed, start: nil, name: .notRead))
+        // No token at all: nothing is looked up.
+        let none = harness.handle(FlowTimeSamples.flow(app: .absent, process: .malformed))
         #expect(none == FlowIdentity())
         #expect(harness.queued().isEmpty)
-        #expect(harness.wake.wakes == wakes)
+    }
+
+    @Test func `the process token is looked up when the app's process hits, and its miss is timed as a miss`() {
+        let harness = Harness()
+        let process = TokenFacts(pid: 200, pidVersion: 1)
+        harness.state.withLock { $0.hot.learn(FlowTimeSamples.app, PathClass(bucket: .safari)) }
+        let identity = harness.handle(FlowTimeSamples.flow(process: .present(process)))
+        #expect(identity == FlowIdentity(app: .cached(PathClass(bucket: .safari)), process: .queued))
+        #expect(harness.queued().map(\.process) == [process])
+        let report = harness.state.withLock { $0.hot.report }
+        #expect(report.hits == 1)
+        #expect(report.misses == 1)
+        #expect(harness.state.withLock { $0.newFlowWithMissNs.recorded } == 1)
     }
 
     @Test func `a reset sets the flow-time counts to zero, empties the queue and keeps the cache`() {
@@ -243,30 +286,34 @@ struct FlowTimeIdentifierTests {
 
 /// The values the flow-time tests share.
 enum FlowTimeSamples {
-    static let start = ProcessStart(seconds: 10, microseconds: 20, parent: 1)
+    static let start = ProcessStart(seconds: 10, microseconds: 20)
     static let app = TokenFacts(pid: 100, pidVersion: 1)
 
-    /// A flow whose app and process are the same, with its start read as `start`, and its short name's class `name`.
+    static func token(_ pid: Int32) -> TokenRead {
+        .present(TokenFacts(pid: pid, pidVersion: 1))
+    }
+
+    /// A flow of one process, the app's and the process token's, keyed by its pid.
+    static func own(_ pid: Int32) -> NewFlow {
+        flow(app: token(pid), process: token(pid), key: FlowKey(high: UInt64(pid), low: 0))
+    }
+
+    /// A flow whose app and process are the same unless given.
     static func flow(
         app: TokenRead = .present(app),
         process: TokenRead = .present(app),
-        start: ProcessRead? = .read(start),
-        name: ShortName = .other,
         key: FlowKey = FlowKey(high: 1, low: 2)
     ) -> NewFlow {
-        var flow = Samples.flow(key: key, app: app, process: process, start: start)
-        flow.appName = name
-        return flow
+        Samples.flow(key: key, app: app, process: process)
     }
 }
 
 /// The filter's locks, as `FilterCore` holds them, and the steps it takes with them: `handleNewFlow`'s, the background
-/// reader's run, and the pass once a second. The system, the clock and the wake are stand-ins.
+/// reader's run, and the pass once a second. The system and the clock are stand-ins.
 final class Harness: Sendable {
     let state: Mutex<FilterState>
     let identification: Mutex<IdentificationState>
     let buffer: Mutex<PathBuffer>
-    let wake = CountingWake()
     private let queueCapacity: Int
 
     init(cacheBits: Int = 4, queueCapacity: Int = 16, bufferCapacity: Int = 64) {
@@ -279,12 +326,12 @@ final class Harness: Sendable {
     /// Identifies a flow and records it, as `handleNewFlow` does. `began` is when it began.
     func handle(_ flow: NewFlow, began: UInt64 = 0) -> FlowIdentity {
         var flow = flow
-        flow.identity = FlowTimeIdentification.identify(flow, began: began, state: state, wake: wake)
+        flow.identity = FlowTimeIdentification.identify(flow, began: began, state: state)
         state.withLock { $0.recordNewFlow(flow, began: uptimeNanoseconds()) }
         return flow.identity
     }
 
-    /// The background reader's run, as a wake starts it.
+    /// The background reader's run, as its timer starts it.
     func readQueued(_ reader: FakeReader) {
         BackgroundWork.readQueued(state: state, identification: identification, buffer: buffer, reader: reader)
     }

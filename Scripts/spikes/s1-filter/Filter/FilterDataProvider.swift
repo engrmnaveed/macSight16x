@@ -6,13 +6,15 @@ import NetworkExtension
 /// Spike S1's content filter. It watches every flow and allows every one: it has no code path that can stop a flow
 /// (WatchVerdict.swift, Scripts/check-watch-only).
 ///
-/// `handleNewFlow` reads the flow's facts (with part 1's one `proc_pidinfo` start read), looks its processes up in the
-/// flow-time cache, takes the `state` lock to count them, and allows the flow with a report at its close. It does no
-/// I/O, does not log, waits for no read, and keeps nothing of the flow but numbers, cases and buckets. It never reads a
-/// path: `proc_pidpath` looks the path up in the file system (Apple's published kernel source), which hard rule 3
-/// keeps out of it. A process the cache does not know is queued, and the background reader, woken at once, reads its
-/// path. That reader and everything else (the pass once a second, the summary in the unified log, the write probe,
-/// the XPC service) run off the hot path, on `FilterCore.queue`.
+/// `handleNewFlow` reads the flow's facts and its tokens' pids and pid versions (`FlowReading`), looks its processes up
+/// in the flow-time cache under the `state` lock, queueing those it does not know, takes the lock again to count the
+/// flow, and allows it with a report at its close. It does no I/O, does not log, and keeps nothing of the flow but
+/// numbers, cases and buckets. It asks the kernel nothing about a process and makes no Dispatch call (rulings K1, K2):
+/// Apple's published source shows that a pid-based `proc_*` call can wait, without interruption, for an exec that is
+/// itself waiting for a path lookup to end, and that waking an idle queue makes a system call that allocates in the
+/// kernel. The background reader takes the queue from a timer, every `BackgroundWork.readerIntervalMs` milliseconds.
+/// That reader and everything else (the pass once a second, the summary in the unified log, the write probe, the XPC
+/// service) run off the hot path, on `FilterCore.queue`.
 /// The filter asks for no data, so the data callbacks are never called; if they were, they would allow the flow.
 final class FilterDataProvider: NEFilterDataProvider {
     private let core = FilterCore()
@@ -46,8 +48,11 @@ final class FilterDataProvider: NEFilterDataProvider {
             core.runSandboxProbe(team: own.team, hostIdentifier: hostIdentifier)
         }
         timers = [
-            repeating(every: .seconds(1)) { [core] in core.identifyPending() },
-            repeating(every: .seconds(60)) { [core] in core.logSummary() },
+            repeating(
+                every: .milliseconds(BackgroundWork.readerIntervalMs), leeway: .milliseconds(1)
+            ) { [core] in core.readQueued() },
+            repeating(every: .seconds(1), leeway: .milliseconds(250)) { [core] in core.identifyPending() },
+            repeating(every: .seconds(60), leeway: .milliseconds(250)) { [core] in core.logSummary() },
         ]
         let control = ControlListener(core: core)
         control.start(own: own)
@@ -56,10 +61,11 @@ final class FilterDataProvider: NEFilterDataProvider {
 
     private func repeating(
         every interval: DispatchTimeInterval,
+        leeway: DispatchTimeInterval,
         _ work: @escaping @Sendable () -> Void
     ) -> any DispatchSourceTimer {
         let timer = DispatchSource.makeTimerSource(queue: core.queue)
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(250))
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: leeway)
         timer.setEventHandler(handler: work)
         timer.resume()
         return timer

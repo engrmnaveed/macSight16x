@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
-
 /// A report from the system about a flow, as numbers and cases.
 struct ReportFacts: Sendable, Equatable {
     enum Event: Sendable, Equatable {
@@ -41,9 +39,9 @@ struct ReportFacts: Sendable, Equatable {
 /// `handleNewFlow` takes the lock twice: once to look the flow's processes up in the flow-time cache and queue those it
 /// does not know (`FlowTimeIdentification`), and once for `recordNewFlow`: counts and histograms held inline, one
 /// insertion in the fixed flow table and one record into the fixed batch. Nothing here allocates after `init`, makes a
-/// system call, does I/O or waits, so the lock is never held across a slow call. Off the hot path, the background
-/// reader takes it to swap the queue and to cache each answer it confirmed, and the pass once a second to swap the
-/// batch.
+/// system call, does I/O or waits. Off the hot path, the background reader takes it to swap the queue and to cache
+/// each answer it confirmed, the pass once a second to swap the batch and the queue, and a snapshot to copy the counts,
+/// which allocates the arrays of two histograms while it holds the lock (`FilterSnapshot.fill`).
 struct FilterState: Sendable {
     var flows = FlowCounters()
     var reports = ReportCounters()
@@ -51,10 +49,8 @@ struct FilterState: Sendable {
     /// The batch the hot path fills. The identifier swaps it for its spare once a second.
     var batch: FlowBatch
     private(set) var newFlowNs = Log2Histogram()
-    /// `handleNewFlow`'s time for the flows where the cache missed a process: queued, and the reader woken, or the
-    /// queue full.
+    /// `handleNewFlow`'s time for the flows where the cache missed a process: queued, or the queue full.
     private(set) var newFlowWithMissNs = Log2Histogram()
-    private(set) var startReadNs = Log2Histogram()
     /// The flow-time identifier's cache, its queue for the background reader, and their counts.
     var hot: HotIdentifier
     private(set) var calls = NewFlowCallStats()
@@ -100,13 +96,6 @@ struct FilterState: Sendable {
         let record = FlowRecord(
             app: flow.appToken.facts,
             process: flow.processToken.facts,
-            start: flow.start.flatMap {
-                if case let .read(start) = $0 {
-                    start
-                } else {
-                    nil
-                }
-            },
             direction: flow.direction,
             transport: flow.transport,
             port: flow.port,
@@ -171,30 +160,6 @@ struct FilterState: Sendable {
                 flows.samePidOtherVersion &+= 1
             }
         }
-        countStart(flow)
-    }
-
-    private mutating func countStart(_ flow: NewFlow) {
-        switch flow.start {
-        case nil:
-            break
-        case .read:
-            flows.startRead &+= 1
-            startReadNs.record(flow.startReadNs)
-        case let .failed(errno: code):
-            startReadNs.record(flow.startReadNs)
-            countStartFailure(code)
-        }
-    }
-
-    private mutating func countStartFailure(_ code: Int32) {
-        switch code {
-        case ESRCH: flows.startGone &+= 1
-        case EPERM: flows.startDenied &+= 1
-        default:
-            flows.startOtherError &+= 1
-            flows.startOtherLastErrno = Int64(code)
-        }
     }
 
     /// Counts a report, and matches a close to the flow the table holds.
@@ -247,7 +212,6 @@ struct FilterState: Sendable {
         reports = ReportCounters()
         newFlowNs = Log2Histogram()
         newFlowWithMissNs = Log2Histogram()
-        startReadNs = Log2Histogram()
         hot.resetCounters()
         calls = NewFlowCallStats()
         tableInserted = 0

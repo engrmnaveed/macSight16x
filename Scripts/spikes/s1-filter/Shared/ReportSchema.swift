@@ -17,8 +17,8 @@ protocol ReportEnum: Codable, Sendable, Equatable, CaseIterable, RawRepresentabl
 ///
 /// 2: identification at flow time (`FilterSnapshot.flowTime`) and the background reader (`queuedRead` and its
 /// histograms), the calls of `handleNewFlow` running at once, the `mDNSResponderHelper` bucket, and each bucket's
-/// parents, distinct processes and path shapes. A host and a filter of different versions cannot read each other's
-/// reports: build and install them together.
+/// distinct processes and path shapes; no start is read at flow time, so format 1's start counts are gone. A host and
+/// a filter of different versions cannot read each other's reports: build and install them together.
 enum ReportFormat {
     static let version = 2
 }

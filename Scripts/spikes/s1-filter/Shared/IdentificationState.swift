@@ -22,22 +22,23 @@ struct IdentificationState {
         buckets = PathBucket.allCases.map { BucketCounters(bucket: $0) }
     }
 
-    /// Reads every process of the reader's spare queue, then empties it. A process the background cache knows, or one
-    /// already read with no answer, is not read again. A confirmed answer goes into the background cache here, and to
-    /// `learn`, which caches it for the hot path.
+    /// Reads every process of the reader's spare queue, then empties it, keeping its slots. A process the background
+    /// cache knows, or one already read with no answer, is not read again, and is counted under `notRead`. A confirmed
+    /// answer goes into the background cache here, and to `learn`, which caches it for the hot path.
     mutating func readQueued(
         into bytes: UnsafeMutableBufferPointer<UInt8>,
-        reader: some FlowTimeReading,
+        reader: some ProcessReading,
         learn: (TokenFacts, PathClass) -> Void
     ) {
         let entries = reads.spare.filled
         reads.countRun(entries: entries)
         for index in 0 ..< entries {
             let entry = reads.spare.entry(at: index)
+            reads.noteTaken(entry, reader: reader)
             if identifier.knows(entry.process) {
-                reads.count(.alreadyKnown, name: entry.name)
+                reads.count(.alreadyKnown, name: .notRead)
             } else if reads.hasSettled(entry.process) {
-                reads.count(.alreadySettled, name: entry.name)
+                reads.count(.alreadySettled, name: .notRead)
             } else if case let .identified(found) = reads.read(entry, into: bytes, reader: reader) {
                 identifier.learn(entry.process, found)
                 learn(entry.process, found)
@@ -46,33 +47,32 @@ struct IdentificationState {
         reads.spare.empty()
     }
 
-    /// Puts every record of the spare batch in a bucket, then empties the batch. A process the flow-time identifier
-    /// gave a class is not read again; the parent of every flow whose start was read is.
-    mutating func identifySpare(reader: some ProcessReading) {
+    /// Puts every record of the spare batch in a bucket, then empties the batch. Reads no process: a class comes from
+    /// the flow-time cache, through the record, or from the background reader's answers, and a process the reader has
+    /// no answer for is `notIdentified` (ruling K3).
+    mutating func identifySpare() {
         let records = spare.added
         identifier.countPass(records: records.count)
         for record in records {
-            count(record, reader: reader)
+            count(record)
         }
         spare.empty()
     }
 
-    private mutating func count(_ record: FlowRecord, reader: some ProcessReading) {
+    private mutating func count(_ record: FlowRecord) {
         var flow = CountedFlow(found: PathClass(bucket: .noToken))
         var counted: TokenFacts?
         if let app = record.app {
-            flow.found = record.appClass ?? identifier.pathClass(of: app, expectedStart: record.start, reader: reader)
+            flow.found = record.appClass ?? identifier.pathClass(of: app)
             flow.atFlowTime = record.appClass != nil
             counted = app
-            flow.parent = record.start.map { identifier.parent(of: $0, reader: reader) }
         } else if let process = record.process {
-            flow.found = record.processClass ?? identifier.pathClass(of: process, expectedStart: nil, reader: reader)
+            flow.found = record.processClass ?? identifier.pathClass(of: process)
             flow.atFlowTime = record.processClass != nil
             counted = process
         }
         if let app = record.app, let process = record.process, app.pid != process.pid {
-            flow.via = record.processClass?.bucket
-                ?? identifier.bucket(of: process, expectedStart: nil, reader: reader)
+            flow.via = (record.processClass ?? identifier.pathClass(of: process)).bucket
         }
         if let counted {
             flow.newProcess = identifier.countsAsNew(counted, in: flow.found.bucket)
@@ -97,8 +97,6 @@ struct CountedFlow {
     var atFlowTime = false
     /// The bucket of the process that made the flow, when that was not the app.
     var via: PathBucket?
-    /// The flow's parent, when the app's start was read at flow time.
-    var parent: ParentRead?
     /// The flow's process is counted in its bucket for the first time since the last reset.
     var newProcess = false
 }
@@ -122,9 +120,6 @@ extension BucketCounters {
             pidsDiffer &+= 1
             viaProcessBucket[via.index] &+= 1
         }
-        if record.start != nil {
-            startRead &+= 1
-        }
         if record.address == .loopback {
             loopback &+= 1
         }
@@ -134,7 +129,6 @@ extension BucketCounters {
         }
         bucketAtFlowTime &+= flow.atFlowTime ? 1 : 0
         distinctProcesses &+= flow.newProcess ? 1 : 0
-        addParent(flow.parent)
         addShapes(flow.found.shapes)
     }
 
@@ -153,20 +147,6 @@ extension BucketCounters {
         }
         if record.hostname == .ipLiteral {
             outboundWithIPLiteral &+= 1
-        }
-    }
-
-    private mutating func addParent(_ parent: ParentRead?) {
-        switch parent {
-        case nil:
-            parentUnknown &+= 1
-        case let .bucket(bucket)?:
-            parentBucket[bucket.index] &+= 1
-        case .replaced?:
-            parentReplaced &+= 1
-            parentBucket[PathBucket.notIdentified.index] &+= 1
-        case .failed?:
-            parentBucket[PathBucket.notIdentified.index] &+= 1
         }
     }
 

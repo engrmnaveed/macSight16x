@@ -5,41 +5,32 @@ import Darwin
 import Synchronization
 import Testing
 
-/// The background reader: what it reads and caches, what it counts by short-name class, the one buffer, the locks, and
-/// what a read costs on the injected clock.
+/// The background reader's one rule for reading a process: what it reads, what it caches, and what it counts by
+/// short-name class.
 struct QueuedReaderTests {
-    private static func outcomes(_ harness: Harness, _ name: ShortName) -> ShortNameOutcomes {
-        harness.identification.withLock { $0.reads.stats.byName[name.index] }
-    }
-
-    private static func cachedAnywhere(_ harness: Harness, _ process: TokenFacts) -> Bool {
-        harness.state.withLock { $0.hot.cache.value(for: process) != nil }
-            || harness.identification.withLock { $0.identifier.knows(process) }
-    }
-
-    // MARK: What it reads and caches
-
     @Test func `a run reads each queued process once, caches what it confirmed, and the next flow hits at flow time`() {
         let harness = Harness()
         let reader = FakeReader()
         reader.starts[100] = .read(FlowTimeSamples.start)
+        reader.names[100] = .curl
         reader.paths[100] = .bucket(.curl)
         // Two flows of the process before the reader runs: both queued.
-        _ = harness.handle(FlowTimeSamples.flow(name: .curl))
-        _ = harness.handle(FlowTimeSamples.flow(name: .curl, key: FlowKey(high: 3, low: 4)))
+        _ = harness.handle(FlowTimeSamples.flow())
+        _ = harness.handle(FlowTimeSamples.flow(key: FlowKey(high: 3, low: 4)))
         harness.readQueued(reader)
         #expect(reader.pathPids == [100])
+        #expect(reader.startCalls == 2)
         #expect(harness.state.withLock { $0.hot.report.learned } == 1)
         #expect(harness.identification.withLock { $0.identifier.knows(FlowTimeSamples.app) })
         let stats = harness.identification.withLock { $0.reads.stats }
         #expect(stats.runs == 1)
         #expect(stats.taken == 2)
         #expect(stats.largestRun == 2)
-        let curl = Self.outcomes(harness, .curl)
-        #expect(curl.taken == 2)
-        #expect(curl.identified == 1)
-        #expect(curl.alreadyKnown == 1)
-        let next = harness.handle(FlowTimeSamples.flow(name: .curl, key: FlowKey(high: 5, low: 6)))
+        #expect(harness.outcomes(.curl).taken == 1)
+        #expect(harness.outcomes(.curl).identified == 1)
+        // The second entry was not read, so its name was not either.
+        #expect(harness.outcomes(.notRead).alreadyKnown == 1)
+        let next = harness.handle(FlowTimeSamples.flow(key: FlowKey(high: 5, low: 6)))
         #expect(next == FlowIdentity(app: .cached(PathClass(bucket: .curl))))
         // The pass puts all three flows in curl's bucket and reads nothing again.
         harness.pass(reader)
@@ -50,90 +41,76 @@ struct QueuedReaderTests {
         #expect(harness.identification.withLock { $0.reads.stats.runs } == 2)
     }
 
-    @Test func `a start read that found no process is gone: its path is not read, and nothing is cached`() {
+    @Test func `a first start read that found no process is gone: no path is read, nothing is cached, no class read`() {
         let harness = Harness()
         let reader = FakeReader()
-        // By the time the reader runs, each pid holds a process again: a path read now would read another process.
-        reader.starts[100] = .read(FlowTimeSamples.start)
-        reader.paths[100] = .bucket(.curl)
+        // By the time of a second read, each pid holds a process again: a path read then would read another process.
+        reader.startSequence[100] = [.failed(errno: ESRCH), .read(FlowTimeSamples.start)]
         reader.startSequence[200] = [.failed(errno: ESRCH), .read(FlowTimeSamples.start)]
+        reader.names[100] = .curl
+        reader.paths[100] = .bucket(.curl)
         reader.paths[200] = .bucket(.git)
-        // The app's start failed at flow time; the process token's, first read by the reader, fails there.
-        _ = harness.handle(FlowTimeSamples.flow(start: .failed(errno: ESRCH), name: .notRead))
-        _ = harness.handle(FlowTimeSamples.flow(
-            app: .absent, process: .present(TokenFacts(pid: 200, pidVersion: 1)), start: nil, name: .notRead
-        ))
+        _ = harness.handle(FlowTimeSamples.flow())
+        _ = harness.handle(
+            FlowTimeSamples.flow(app: .absent, process: FlowTimeSamples.token(200), key: FlowKey(high: 3, low: 4))
+        )
         harness.readQueued(reader)
         #expect(reader.pathCalls == 0)
-        #expect(Self.outcomes(harness, .notRead).gone == 2)
-        #expect(!Self.cachedAnywhere(harness, FlowTimeSamples.app))
-        #expect(!Self.cachedAnywhere(harness, TokenFacts(pid: 200, pidVersion: 1)))
+        #expect(reader.startCalls == 2)
+        #expect(harness.outcomes(.notRead).gone == 2)
+        #expect(harness.outcomes(.curl).taken == 0)
+        #expect(!harness.cachedAnywhere(FlowTimeSamples.app))
+        #expect(!harness.cachedAnywhere(TokenFacts(pid: 200, pidVersion: 1)))
     }
 
-    @Test func `a refused start read leaves a read unconfirmed: counted, not cached, and not read again`() {
+    @Test func `a refused first start read leaves a read unconfirmed: counted, not cached, and not read again`() {
         let harness = Harness()
         let reader = FakeReader()
+        reader.startSequence[100] = [.failed(errno: EPERM)]
         reader.starts[100] = .read(FlowTimeSamples.start)
         reader.paths[100] = .bucket(.curl)
-        _ = harness.handle(FlowTimeSamples.flow(start: .failed(errno: EPERM), name: .notRead))
-        _ = harness.handle(FlowTimeSamples.flow(
-            start: .failed(errno: EPERM), name: .notRead, key: FlowKey(high: 3, low: 4)
-        ))
+        _ = harness.handle(FlowTimeSamples.flow())
+        _ = harness.handle(FlowTimeSamples.flow(key: FlowKey(high: 3, low: 4)))
         harness.readQueued(reader)
         #expect(reader.pathCalls == 1)
-        let notRead = Self.outcomes(harness, .notRead)
+        let notRead = harness.outcomes(.notRead)
         #expect(notRead.notConfirmed == 1)
         #expect(notRead.alreadySettled == 1)
-        #expect(!Self.cachedAnywhere(harness, FlowTimeSamples.app))
+        #expect(!harness.cachedAnywhere(FlowTimeSamples.app))
         #expect(harness.state.withLock { $0.hot.report.learned } == 0)
     }
 
     @Test func `a start that could not be read after the path is unconfirmed, and not cached`() {
         let harness = Harness()
         let reader = FakeReader()
+        reader.startSequence[100] = [.read(FlowTimeSamples.start), .failed(errno: ESRCH)]
+        reader.names[100] = .curl
         reader.paths[100] = .bucket(.curl)
-        _ = harness.handle(FlowTimeSamples.flow(name: .curl))
+        _ = harness.handle(FlowTimeSamples.flow())
         harness.readQueued(reader)
         #expect(reader.pathCalls == 1)
-        #expect(Self.outcomes(harness, .curl).notConfirmed == 1)
-        #expect(!Self.cachedAnywhere(harness, FlowTimeSamples.app))
+        #expect(harness.outcomes(.curl).notConfirmed == 1)
+        #expect(!harness.cachedAnywhere(FlowTimeSamples.app))
     }
 
-    @Test func `a start that changed across the read is a replaced process: not cached`() {
+    @Test(arguments: [
+        ProcessStart(seconds: 11, microseconds: 20),
+        ProcessStart(seconds: 10, microseconds: 21),
+        ProcessStart(seconds: 10, microseconds: 19),
+    ])
+    func `a start that changed across the read, by as little as a microsecond, is a replaced process`(
+        after: ProcessStart
+    ) {
         let harness = Harness()
         let reader = FakeReader()
-        reader.starts[100] = .read(ProcessStart(seconds: 11, microseconds: 0, parent: 1))
+        reader.startSequence[100] = [.read(FlowTimeSamples.start), .read(after)]
         reader.paths[100] = .bucket(.curl)
-        _ = harness.handle(FlowTimeSamples.flow(name: .curl))
+        _ = harness.handle(FlowTimeSamples.flow())
         harness.readQueued(reader)
-        #expect(Self.outcomes(harness, .curl).replaced == 1)
-        #expect(!Self.cachedAnywhere(harness, FlowTimeSamples.app))
-    }
-
-    @Test func `the process token's start is read by the reader before its path, so a change there is seen too`() {
-        let harness = Harness()
-        let reader = FakeReader()
-        let process = TokenFacts(pid: 200, pidVersion: 1)
-        reader.startSequence[200] = [
-            .read(ProcessStart(seconds: 30, microseconds: 0, parent: 1)),
-            .read(ProcessStart(seconds: 31, microseconds: 0, parent: 1)),
-        ]
-        _ = harness.handle(FlowTimeSamples.flow(app: .absent, process: .present(process), start: nil, name: .notRead))
-        harness.readQueued(reader)
-        #expect(reader.startCalls == 2)
-        #expect(Self.outcomes(harness, .other).replaced == 1)
-        #expect(!Self.cachedAnywhere(harness, process))
-    }
-
-    @Test func `a process given a new parent between the two reads is the same process`() {
-        let harness = Harness()
-        let reader = FakeReader()
-        reader.starts[100] = .read(ProcessStart(seconds: 10, microseconds: 20, parent: 99))
-        reader.paths[100] = .bucket(.curl)
-        _ = harness.handle(FlowTimeSamples.flow(name: .curl))
-        harness.readQueued(reader)
-        #expect(Self.outcomes(harness, .curl).identified == 1)
-        #expect(Self.cachedAnywhere(harness, FlowTimeSamples.app))
+        #expect(harness.outcomes(.other).replaced == 1)
+        #expect(!harness.cachedAnywhere(FlowTimeSamples.app))
+        #expect(!FlowTimeSamples.start.sameStart(as: after))
+        #expect(FlowTimeSamples.start.sameStart(as: ProcessStart(seconds: 10, microseconds: 20)))
     }
 
     @Test func `path failures are counted by error under their class, never cached, and not read twice`() {
@@ -141,53 +118,145 @@ struct QueuedReaderTests {
         let reader = FakeReader()
         for (pid, code) in [(Int32(1), ESRCH), (2, EPERM), (3, EINVAL)] {
             reader.starts[pid] = .read(FlowTimeSamples.start)
+            reader.names[pid] = .curl
             reader.paths[pid] = .failed(errno: code)
-            let token = TokenRead.present(TokenFacts(pid: pid, pidVersion: 1))
             for flow in 0 ..< 2 {
                 _ = harness.handle(FlowTimeSamples.flow(
-                    app: token, process: token, name: .curl, key: FlowKey(high: UInt64(pid), low: UInt64(flow))
+                    app: FlowTimeSamples.token(pid),
+                    process: FlowTimeSamples.token(pid),
+                    key: FlowKey(high: UInt64(pid), low: UInt64(flow))
                 ))
             }
         }
         harness.readQueued(reader)
         #expect(reader.pathCalls == 3)
-        let curl = Self.outcomes(harness, .curl)
-        #expect(curl.taken == 6)
+        let curl = harness.outcomes(.curl)
+        #expect(curl.taken == 3)
         #expect(curl.gone == 1)
         #expect(curl.denied == 1)
         #expect(curl.otherError == 1)
-        #expect(curl.alreadySettled == 3)
+        #expect(harness.outcomes(.notRead).alreadySettled == 3)
         #expect(harness.identification.withLock { $0.reads.stats.otherLastErrno } == Int64(EINVAL))
         #expect(harness.state.withLock { $0.hot.report.entries } == 0)
         #expect(harness.identification.withLock { $0.identifier.cached } == 0)
     }
 
-    @Test func `entries are counted by short-name class: the app's from flow time, the process's from the reader`() {
+    @Test func `entries are counted by the short-name class of the reader's own first start read`() {
         let harness = Harness()
         let reader = FakeReader()
-        let process = TokenFacts(pid: 200, pidVersion: 1)
         reader.starts[100] = .read(FlowTimeSamples.start)
         reader.starts[200] = .read(FlowTimeSamples.start)
         reader.names[100] = .git
         reader.names[200] = .networkQuality
-        _ = harness.handle(FlowTimeSamples.flow(process: .present(process), name: .curl))
+        _ = harness.handle(FlowTimeSamples.flow(process: FlowTimeSamples.token(200)))
         harness.readQueued(reader)
-        #expect(Self.outcomes(harness, .curl).identified == 1)
-        #expect(Self.outcomes(harness, .networkQuality).identified == 1)
-        #expect(Self.outcomes(harness, .git).taken == 0)
+        #expect(harness.outcomes(.git).identified == 1)
+        #expect(harness.outcomes(.networkQuality).identified == 1)
+        #expect(harness.outcomes(.other).taken == 0)
         #expect(harness.identification.withLock { $0.reads.stats.byName.map(\.name) } == ShortName.allCases)
     }
+}
 
-    // MARK: The one buffer, the locks and the clock
+/// The pass once a second reads nothing of its own: it takes the background reader's answers.
+struct BackgroundPassReadsNothingTests {
+    @Test func `the pass reads no path: a process the reader found gone stays unidentified, though its pid is back`() {
+        let harness = Harness()
+        let reader = FakeReader()
+        // Gone at the reader's first start read; by the pass, a new process holds the pid.
+        reader.startSequence[100] = [.failed(errno: ESRCH)]
+        reader.starts[100] = .read(FlowTimeSamples.start)
+        reader.paths[100] = .bucket(.curl)
+        _ = harness.handle(FlowTimeSamples.flow())
+        harness.readQueued(reader)
+        harness.pass(reader)
+        #expect(reader.pathCalls == 0)
+        #expect(reader.startCalls == 1)
+        let buckets = harness.identification.withLock { $0.buckets }
+        #expect(buckets[PathBucket.notIdentified.index].flows == 1)
+        #expect(buckets[PathBucket.curl.index].flows == 0)
+        #expect(harness.identification.withLock { $0.identifier.stats.cacheMisses } == 1)
+    }
+
+    @Test func `a flow handled while the pass reads is counted by the next pass, from the reader's answer`() {
+        let harness = Harness()
+        let reader = FakeReader()
+        for pid in Int32(1) ... 3 {
+            reader.starts[pid] = .read(FlowTimeSamples.start)
+            reader.paths[pid] = .bucket(.curl)
+        }
+        var handled = 0
+        reader.onSystemCall = {
+            // During the pass's first read, a flow of a process not yet queued.
+            guard handled == 0 else {
+                return
+            }
+            handled += 1
+            _ = harness.handle(FlowTimeSamples.own(3))
+        }
+        _ = harness.handle(FlowTimeSamples.own(1))
+        _ = harness.handle(FlowTimeSamples.own(2))
+        harness.pass(reader)
+        let first = harness.identification.withLock { $0.buckets }
+        #expect(first[PathBucket.curl.index].flows == 2)
+        #expect(first[PathBucket.notIdentified.index].flows == 0)
+        harness.pass(reader)
+        let second = harness.identification.withLock { $0.buckets }
+        #expect(second[PathBucket.curl.index].flows == 3)
+        #expect(second[PathBucket.notIdentified.index].flows == 0)
+        #expect(reader.pathPids == [1, 2, 3])
+    }
+}
+
+/// The background reader's runs: its queue, its timer, the one buffer, the locks and the clock.
+struct QueuedReaderRunTests {
+    @Test func `the reader's queue comes back empty and whole: a full queue taken twice is read once each time`() {
+        let capacity = 4
+        let harness = Harness(queueCapacity: capacity)
+        let reader = FakeReader()
+        for round in 0 ..< 3 {
+            let pids = (1 ... capacity).map { Int32(round * 10 + $0) }
+            for pid in pids {
+                reader.starts[pid] = .read(FlowTimeSamples.start)
+                let identity = harness.handle(FlowTimeSamples.own(pid))
+                #expect(identity == FlowIdentity(app: .queued), "round \(round)")
+            }
+            harness.readQueued(reader)
+            let spare = harness.identification.withLock { $0.reads.spare }
+            #expect(spare.filled == 0)
+            #expect(spare.capacity == capacity)
+            #expect(Array(reader.pathPids.suffix(capacity)) == pids)
+        }
+        #expect(reader.pathCalls == 3 * capacity)
+        #expect(harness.state.withLock { $0.hot.report.queueFull } == 0)
+    }
+
+    @Test func `the reader's timer fires every 10 ms, the report says so, and runs that found nothing are counted`() {
+        #expect(BackgroundWork.readerIntervalMs == 10)
+        let harness = Harness()
+        let reader = FakeReader()
+        reader.starts[100] = .read(FlowTimeSamples.start)
+        harness.readQueued(reader)
+        _ = harness.handle(FlowTimeSamples.flow())
+        harness.readQueued(reader)
+        harness.readQueued(reader)
+        var snapshot = FilterSnapshot()
+        harness.identification.withLock { snapshot.fill(from: $0) }
+        #expect(snapshot.queuedRead.timerIntervalMs == 10)
+        #expect(snapshot.queuedRead.runs == 3)
+        #expect(snapshot.queuedRead.emptyRuns == 2)
+        harness.identification.withLock { $0.resetCounters() }
+        #expect(harness.identification.withLock { $0.reads.stats.timerIntervalMs } == 10)
+    }
 
     @Test func `every read writes into the one buffer, made once, and nothing is copied for a read`() {
         let harness = Harness(bufferCapacity: 96)
         let reader = FakeReader()
         for pid in Int32(1) ... 5 {
-            let token = TokenRead.present(TokenFacts(pid: pid, pidVersion: 1))
-            _ = harness.handle(
-                FlowTimeSamples.flow(app: token, process: .present(TokenFacts(pid: pid + 100, pidVersion: 1)))
-            )
+            _ = harness.handle(FlowTimeSamples.flow(
+                app: FlowTimeSamples.token(pid),
+                process: FlowTimeSamples.token(pid + 100),
+                key: FlowKey(high: UInt64(pid), low: 0)
+            ))
             reader.starts[pid] = .read(FlowTimeSamples.start)
             reader.starts[pid + 100] = .read(FlowTimeSamples.start)
         }
@@ -214,43 +283,47 @@ struct QueuedReaderTests {
             guard isFree else {
                 return
             }
-            let other = TokenRead.present(TokenFacts(pid: Int32(300 + during.count), pidVersion: 1))
+            let other = FlowTimeSamples.token(Int32(300 + during.count))
             during.append(harness.handle(FlowTimeSamples.flow(
                 app: other, process: other, key: FlowKey(high: 9, low: UInt64(during.count))
             )))
         }
-        _ = harness.handle(FlowTimeSamples.flow(process: .present(TokenFacts(pid: 200, pidVersion: 1))))
+        _ = harness.handle(FlowTimeSamples.flow(process: FlowTimeSamples.token(200)))
         harness.readQueued(reader)
-        // The app: its path and its start after; the process: its start before, its path, its start after.
-        #expect(free.count == 5)
+        // Each process: its start before, its path, its start after.
+        #expect(free.count == 6)
         #expect(!free.contains(false))
         // A flow handled during each of those calls was queued for the next run: it waited for no read.
-        #expect(during.count == 5)
+        #expect(during.count == 6)
         #expect(during.allSatisfy { $0 == FlowIdentity(app: .queued) })
-        #expect(harness.queued().count == 5)
+        #expect(harness.queued().count == 6)
     }
 
-    @Test func `each read is timed on the injected clock: the path read alone, and the time from the flow to it`() {
+    @Test func `each entry is timed from its flow, gone ones too, and each path read alone, on the injected clock`() {
         let harness = Harness()
         let reader = FakeReader()
         reader.clockStart = 10000
         reader.tick = 10
         reader.starts[100] = .read(FlowTimeSamples.start)
         reader.starts[200] = .read(FlowTimeSamples.start)
-        _ = harness.handle(FlowTimeSamples.flow(process: .present(TokenFacts(pid: 200, pidVersion: 1))), began: 4000)
+        _ = harness.handle(FlowTimeSamples.flow(process: FlowTimeSamples.token(200)), began: 4000)
+        // A process gone by the reader's first start read: timed, though its path is not read.
+        _ = harness.handle(FlowTimeSamples.own(300), began: 5000)
         harness.readQueued(reader)
-        // Two clock readings a read, ten nanoseconds apart: the app's path read from 10,000, the process's from 10,020.
+        // One reading as the reader turns to an entry, two around a path read, ten nanoseconds apart: the app's entry
+        // at 10,000 and its path read from 10,010; the process's at 10,030 and from 10,040; the gone one's at 10,060.
         let (pathReads, waits) = harness.identification.withLock { ($0.reads.pathReadNs, $0.reads.flowToReadNs) }
         #expect(pathReads.recorded == 2)
         #expect(pathReads.largest == 10)
-        #expect(waits.recorded == 2)
-        #expect(waits.largest == 6020)
-        #expect(waits.sum == 6000 + 6020)
+        #expect(waits.recorded == 3)
+        #expect(waits.largest == 6030)
+        #expect(waits.sum == 6000 + 6030 + 5060)
         var snapshot = FilterSnapshot()
         harness.identification.withLock { snapshot.fill(from: $0) }
         #expect(snapshot.pathReadNs.maxNs == 10)
-        #expect(snapshot.flowToReadNs.maxNs == 6020)
+        #expect(snapshot.flowToReadNs.count == snapshot.queuedRead.taken)
         #expect(snapshot.queuedRead.byName[ShortName.other.index].identified == 2)
+        #expect(snapshot.queuedRead.byName[ShortName.notRead.index].gone == 1)
     }
 
     @Test func `a reset sets the reader's counts to zero, and keeps the caches`() {
@@ -264,6 +337,19 @@ struct QueuedReaderTests {
         #expect(reads.stats == QueuedReadStats())
         #expect(reads.pathReadNs.recorded == 0)
         #expect(reads.flowToReadNs.recorded == 0)
-        #expect(Self.cachedAnywhere(harness, FlowTimeSamples.app))
+        #expect(harness.cachedAnywhere(FlowTimeSamples.app))
+    }
+}
+
+extension Harness {
+    /// The reader's outcomes for one short-name class.
+    func outcomes(_ name: ShortName) -> ShortNameOutcomes {
+        identification.withLock { $0.reads.stats.byName[name.index] }
+    }
+
+    /// Whether either cache holds a process.
+    func cachedAnywhere(_ process: TokenFacts) -> Bool {
+        state.withLock { $0.hot.cache.value(for: process) != nil }
+            || identification.withLock { $0.identifier.knows(process) }
     }
 }

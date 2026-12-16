@@ -27,22 +27,28 @@ struct ProcessReadingTests {
         #expect(AuditTokens.read(Data(repeating: 0, count: MemoryLayout<audit_token_t>.size + 1)) == .malformed)
     }
 
-    @Test func `this process's start and parent are read`() {
-        guard case let .read(start) = ProcessReader.start(of: getpid()) else {
+    @Test func `this process's start is read`() {
+        guard case let .read(start) = ProcessReader.startAndName(of: getpid()).start else {
             Issue.record("proc_pidinfo did not read this process")
             return
         }
-        #expect(start.parent == getppid())
         #expect(start.seconds > 1_600_000_000)
     }
 
     @Test func `a pid that names no process is an error`() {
-        #expect(ProcessReader.start(of: 999_999_999) == .failed(errno: ESRCH))
-        #expect(ProcessReader.pathBucket(of: 999_999_999) == .failed(errno: ESRCH))
+        var buffer = PathBuffer()
+        #expect(ProcessReader.startAndName(of: 999_999_999).start == .failed(errno: ESRCH))
+        #expect(buffer.lend { ProcessReader.pathClass(of: 999_999_999, into: $0) } == .failed(errno: ESRCH))
+    }
+
+    @Test func `the one path buffer holds 4,096 bytes, the most a path read writes`() {
+        #expect(ProcessReader.pathCapacity == 4096)
+        #expect(PathBuffer().capacity == 4096)
     }
 
     @Test func `this process's path is put in a bucket`() {
-        guard case .classified = ProcessReader.pathBucket(of: getpid()) else {
+        var buffer = PathBuffer()
+        guard case .classified = buffer.lend({ ProcessReader.pathClass(of: getpid(), into: $0) }) else {
             Issue.record("proc_pidpath did not read this process")
             return
         }

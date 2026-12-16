@@ -27,7 +27,6 @@ enum Samples {
         histogram.record(900)
         snapshot.newFlowNs = histogram.record
         snapshot.newFlowWithMissNs = histogram.record
-        snapshot.startReadNs = histogram.record
         snapshot.pathReadNs = histogram.record
         snapshot.flowToReadNs = histogram.record
         snapshot.sandbox = [SandboxProbeResult(location: .appGroup)]
@@ -51,7 +50,6 @@ enum Samples {
         transport: Transport = .tcp,
         app: TokenRead = .present(TokenFacts(pid: 100, pidVersion: 1)),
         process: TokenRead = .present(TokenFacts(pid: 100, pidVersion: 1)),
-        start: ProcessRead? = .read(ProcessStart(seconds: 10, microseconds: 20, parent: 1)),
         address: AddressClass = .publicNetwork,
         port: PortClass = .https,
         hostname: HostnameFacts = HostnameFacts(shape: .name, length: .upTo15, lab: .none)
@@ -64,8 +62,6 @@ enum Samples {
             transport: transport,
             appToken: app,
             processToken: process,
-            start: start,
-            startReadNs: 700,
             address: address,
             port: port,
             hostname: hostname

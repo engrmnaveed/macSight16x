@@ -2,9 +2,9 @@
 
 import Foundation
 
-// The facts the filter takes from a new flow. Each is a number or one of a fixed set of cases: the flow's host name,
-// addresses and its process's short name are read, sorted into these cases, and never kept. A process's path is read
-// only off the hot path (QueuedReader.swift).
+// The facts the filter takes from a new flow. Each is a number or one of a fixed set of cases: the flow's host name and
+// addresses are read, sorted into these cases, and never kept. Of its processes, only the pid and pid version are read
+// from the audit tokens; a process itself is read only off the hot path (QueuedReader.swift).
 
 /// The direction a flow started in.
 enum Direction: String, ReportEnum {
@@ -103,21 +103,15 @@ enum TokenRead: Sendable, Equatable {
     }
 }
 
-/// When a process started, and its parent, from `proc_pidinfo`.
+/// When a process started, from `proc_pidinfo`, as the background reader reads it.
 struct ProcessStart: Sendable, Equatable {
     var seconds: UInt64
     var microseconds: UInt64
-    var parent: Int32
 
-    /// Whether two reads give the same start. The parent is left out: a process whose parent ends is given another, and
-    /// is still the same process.
+    /// Whether two reads give the same start: the same second and the same microsecond. The start time alone says
+    /// whether a pid still holds the same process.
     func sameStart(as other: ProcessStart) -> Bool {
         seconds == other.seconds && microseconds == other.microseconds
-    }
-
-    /// Whether this process started after the other.
-    func started(after other: ProcessStart) -> Bool {
-        (seconds, microseconds) > (other.seconds, other.microseconds)
     }
 }
 
@@ -170,12 +164,6 @@ struct NewFlow: Sendable, Equatable {
     var transport: Transport
     var appToken: TokenRead
     var processToken: TokenRead
-    /// The start of the app token's process, read in the hot path; `nil` when there was no token to read it from.
-    var start: ProcessRead?
-    /// The class of the app token's process's short name, from the same read; `notRead` when it was not read.
-    var appName = ShortName.notRead
-    /// How long reading the start took, in nanoseconds (zero when it was not read).
-    var startReadNs: UInt64
     var address: AddressClass
     var port: PortClass
     var hostname: HostnameFacts
