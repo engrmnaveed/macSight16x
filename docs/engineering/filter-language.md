@@ -213,11 +213,13 @@ On this system, `inet_pton` is laxer than this reader in three ways, each refuse
 | `FilterErrorTests` | Every reason with its offset and length, including offsets past emoji and decomposed letters, and that the first problem met is the one reported |
 | `FilterLimitTests` | Each limit at its bound, one under and one over; text far over the limit; 10,000 `(`, `not` and `)`; 30,000 terms; a value that never ends; text whose printed form is over the limit |
 | `FilterRoundTripTests` | Seeds 0 to 4,999, each for both subjects: a generated filter of every key, nested `and`, `or` and `not`, and text from the hostile alphabet prints as text that parses to the same filter and prints the same again |
-| `FilterRandomInputTests` | Seeds 0 to 9,999, each for both subjects: random bytes, random pieces of syntax and hidden characters, and valid filters cut, with pieces inserted or removed, or spliced; every valid filter cut at every scalar; a reserved or hidden character put at every place. Each parses and round-trips, or is refused with a position within the input |
+| `FilterRandomInputTests` | Seeds 0 to 9,999, each for both subjects: random bytes, random pieces of syntax and hidden characters, and valid filters cut, with pieces inserted or removed, or spliced; every valid filter cut at every scalar; a reserved or hidden character put at every place. Each parses and round-trips, or is refused with a position within the input. Text that parses holds no hidden character raw (other than tab, line feed and carriage return between tokens), no printed filter holds one, and a hidden character put anywhere is refused |
 | `FilterCopyTests` | Seeds 0 to 4,999 of hostile names, and each hostile piece alone, copied with every key and parsed back to exactly that name; names of 4,096 bytes; canonically equivalent names and names that differ in case copy to different terms; the refusals |
-| `AddressPrefixTests`, `AddressPrefixRandomTests` | 34 accepted and 69 refused texts; seeds 0 to 19,999 of random and mutated address text, each read back from its printed form and compared with `inet_pton` where that reader is not laxer; 20,000 random IPv6 addresses printed and read back |
+| `AddressPrefixTests`, `AddressPrefixRandomTests` | 34 accepted and 69 refused texts; seeds 0 to 19,999 of random and mutated address text, each read back from its printed form, held to no bit set past its length, and compared with `inet_pton` where that reader is not laxer; 20,000 random IPv6 addresses printed and read back |
 
 Suites that loop over seeds have a time limit; no test bounds wall-clock time.
+
+Each rule was also broken on purpose, one at a time, to see a test fail: each limit off by one (text, terms, depth, value, stars), a hidden character accepted raw, a format character no longer hidden, an unknown escape accepted, a quoted value folded, `not` taking the whole `and` after it, the printer dropping needed parentheses or writing a hidden character raw, the subject check dropped, a cut name copied, and in the address reader a leading zero accepted and bits past the prefix kept. Every one was caught.
 
 ## 11. Left for the next pieces
 
