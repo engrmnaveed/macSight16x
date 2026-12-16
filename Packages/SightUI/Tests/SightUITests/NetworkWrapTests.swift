@@ -12,14 +12,18 @@ import Testing
 /// image.
 @MainActor
 struct NetworkWrapTests {
-    /// The reviewer's host: a registrable domain of 53 characters under a subdomain, 58 in all.
+    /// The reviewer's host: a registrable domain of 53 characters under a subdomain, 59 in all.
     nonisolated static let longHost = "login.a-very-long-registrable-domain-name-for-tests.example"
 
-    /// A host SightExplain can hand over: 40 characters, its longest.
+    /// A host of 40 characters, which `SightExplain` once cut hosts to.
     nonisolated static let boundedHost = "accounts.google.com.verify-login.example"
 
-    /// A host of more than four lines at the smallest window.
-    static let veryLongHost = "a-very-long-subdomain-label.another-very-long-subdomain-label."
+    /// A host that is all registrable domain, 68 characters, one label as long as its registrant chose
+    /// (`SentenceName` says a registrable domain may be longer than 40 characters and is then shown whole).
+    nonisolated static let wholeDomainHost = "paypal-com-account-verification-secure-login-update-centerxx.example"
+
+    /// A host of 163 characters under several subdomains.
+    nonisolated static let veryLongHost = "a-very-long-subdomain-label.another-very-long-subdomain-label."
         + "yet-another-very-long-label.and-more-labels-before-the-end.final-registrable-domain-for-tests.example"
 
     /// A full IPv6 address, and one in brackets with a port, as `SightNet` writes them.
@@ -35,31 +39,30 @@ struct NetworkWrapTests {
 
     // MARK: What each kind of text may do
 
-    /// Words wrap to two lines and are cut at their end; a host wraps to four and is cut at its head; an address has no
-    /// limit and is never cut.
-    @Test func `each kind of text has its lines and its cut`() {
-        #expect(NetworkStyle.lines(.words) == 2 && NetworkStyle.lines(.host) == 4)
-        #expect(NetworkStyle.lines(.address) == nil)
-        #expect(NetworkStyle.truncation(.words) == .tail && NetworkStyle.truncation(.host) == .head)
+    /// Words wrap to two lines and are cut at their end; a host and an address have no limit and are never cut.
+    @Test func `each kind of text has its lines`() {
+        #expect(NetworkStyle.lines(.words) == 2)
+        #expect(NetworkStyle.lines(.host) == nil && NetworkStyle.lines(.address) == nil)
         #expect(NetworkStyle.title(.words).type == .body && NetworkStyle.title(.host).type == .data)
         #expect(NetworkStyle.title(.address).lineHeight == 16 && NetworkStyle.title(.words).lineHeight == 18)
         #expect(NetworkStyle.detail(.words) == .caption && NetworkStyle.detail(.address) == .dataSmall)
         #expect(NetworkStyle.detail(.host) == .dataSmall)
     }
 
-    // MARK: A host wraps before it is cut
+    // MARK: A host is never cut
 
-    /// A host takes as many lines as it needs, up to four, before anything is cut: drawn as tall as the same text is
-    /// with no limit, so nothing of it is gone, its first glyph is the host's own and what is drawn ends with the
-    /// host's end. SightExplain hands over at most 40 characters, which is three lines at the smallest window.
-    @Test(arguments: [longHost, boundedHost])
-    func `a host wraps onto more lines before it is cut`(host: String) throws {
+    /// A host has no line limit, as an address has none: a registrable domain can be as long as its registrant chose
+    /// (one DNS label up to 63 characters, a domain longer than 40 shown whole), and cutting a host anywhere can cut
+    /// inside it. It takes as many lines as it needs and the row grows: drawn as tall as the same text is with no
+    /// limit, at the first window and at the smallest, so nothing of it is gone, its first glyph is the host's own and
+    /// what is drawn ends with the host's end, not an ellipsis.
+    @Test(arguments: [longHost, boundedHost, wholeDomainHost, veryLongHost])
+    func `a host is never cut, whatever its length`(host: String) throws {
         let ledger = NetworkTextCheck.place(title: host, .host, detail: nil)
         for (size, service) in NetworkTextCheck.sizes {
             let (rects, pixels) = try draw(ledger, size: size)
             let title = try #require(rects["row.0.title"])
             let natural = NetworkTextCheck.naturalHeight(host, type: .data, lineHeight: 16, width: service)
-            #expect(natural <= 64, "four lines or fewer at \(service): \(natural)")
             #expect(abs(title.height - natural) <= 0.5, "\(host) at \(service) is \(title.height), whole is \(natural)")
             #expect(title.width <= service + 0.5)
             let bands = NetworkTextCheck.bands(of: title, lineHeight: 16)
@@ -72,20 +75,24 @@ struct NetworkWrapTests {
         #expect(try #require(narrow.rects["row.0.title"]).height >= 32, "it wrapped at the smallest window")
     }
 
-    /// Past four lines a host is cut at its head, which the text system does by keeping its first line and the end of
-    /// the host after an ellipsis at the start of the last: the last glyph drawn is still the host's end.
-    @Test func `past four lines a host is cut, and what is drawn ends with the host's end`() throws {
-        let ledger = NetworkTextCheck.place(title: Self.veryLongHost, .host, detail: nil)
-        let (size, service) = NetworkTextCheck.sizes[1]
-        let (rects, pixels) = try draw(ledger, size: size)
-        let title = try #require(rects["row.0.title"])
-        let natural = NetworkTextCheck.naturalHeight(Self.veryLongHost, type: .data, lineHeight: 16, width: service)
-        #expect(natural > 64, "more than four lines whole: \(natural)")
-        #expect(abs(title.height - 64) <= 0.5, "four lines: \(title.height)")
-        let bands = NetworkTextCheck.bands(of: title, lineHeight: 16)
-        let last = try #require(NetworkTextCheck.ends(pixels, band: bands.last, background: background))
-        #expect(last.end >= 8, "ends with the host's end: \(last.end)")
-        #expect(last.start > 0 && last.start <= 4, "the last line starts with the ellipsis: \(last.start)")
+    /// The row of the host that is all registrable domain grows to hold every line of it, with 4 above and below, and
+    /// no row is cut short of it: at the smallest window a line holds about 20 characters, the text system breaks
+    /// after a hyphen, and the 68 characters take as many lines as `naturalHeight` says.
+    @Test func `a row grows to hold a host of any length`() throws {
+        for host in [Self.wholeDomainHost, Self.veryLongHost] {
+            let ledger = NetworkTextCheck.place(title: host, .host, detail: nil)
+            for (size, service) in NetworkTextCheck.sizes {
+                let (rects, _) = try draw(ledger, size: size)
+                let natural = NetworkTextCheck.naturalHeight(host, type: .data, lineHeight: 16, width: service)
+                let row = try #require(rects["row.0"])
+                #expect(abs(row.height - max(44, natural + 8)) <= 0.5, "\(host.count) characters at \(service)")
+            }
+        }
+        // Five lines at the smallest window (a row of 88 with no second line), three at the first (56).
+        let host = Self.wholeDomainHost
+        let first = NetworkTextCheck.sizes[0].service, smallest = NetworkTextCheck.sizes[1].service
+        #expect(NetworkTextCheck.naturalHeight(host, type: .data, lineHeight: 16, width: smallest) == 80)
+        #expect(NetworkTextCheck.naturalHeight(host, type: .data, lineHeight: 16, width: first) == 48)
     }
 
     // MARK: An address is never cut

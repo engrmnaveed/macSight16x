@@ -52,14 +52,15 @@ public struct NetworkRow: Sendable, Hashable, Identifiable {
         case place
     }
 
-    /// What a line of the row is, which picks its type and where it is cut.
+    /// What a line of the row is, which picks its type and the lines it takes.
     public enum Content: Sendable, Hashable, CaseIterable {
         /// Words: a service's name or owner, "This Mac", "Not kept", what an address is. Drawn in `body` (the title)
         /// or `caption` (the second line); on two lines at most, cut at their end.
         case words
-        /// A host, observed text. Drawn in the data type; wrapped onto up to four lines before it is cut, and then
-        /// cut at its head, so its end, which says whose it is, stays. A host `SightExplain` hands over is at most 40
-        /// characters, which is three lines at the smallest window.
+        /// A host, observed text. Drawn in the data type; wrapped onto as many lines as it needs and never cut, and
+        /// the row grows. A registrable domain can be as long as its registrant chose (a label up to 63 characters,
+        /// and `SentenceName` shows a domain longer than 40 whole), so a cut at either end can fall inside it, and
+        /// nothing here assumes `SightExplain` shortens a host.
         case host
         /// An address, written from its bytes (RFC 5952, in brackets with a port). Drawn in the data type; wrapped by
         /// character onto as many lines as it needs and never cut, since for another account's connection it is all

@@ -40,8 +40,8 @@ enum NetworkOwnerRun: AttributedStringKey {
 /// in `caption` and `ink-3`, cut at its end so that the name stays and the owner goes first. A place's row is a title
 /// over a second line: the title a host in `data`, an address in `data` or words in `body`, the second line `caption`
 /// and `ink-2` (words) or `data-small` and `ink-2` (a host or an address). Each takes the lines its content allows
-/// (`NetworkStyle.lines`) and the row grows to hold them: words two, then cut at their end; a host four, then cut at
-/// its head; an address as many as it needs, never cut. The words come from the row's values and are drawn as they are,
+/// (`NetworkStyle.lines`) and the row grows to hold them: words two, then cut at their end; a host and an address as
+/// many as they need, never cut. The words come from the row's values and are drawn as they are,
 /// never read as a key or as Markdown. Each line that can be cut carries its whole plain reading as its help tag.
 struct NetworkServiceCell: View {
     let row: NetworkRow
@@ -66,7 +66,7 @@ struct NetworkServiceCell: View {
                     .foregroundStyle(SightColor.ink)
                     .lineLimit(NetworkStyle.lines(row.titleContent))
                     .fixedSize(horizontal: false, vertical: true)
-                    .truncationMode(NetworkStyle.truncation(row.titleContent))
+                    .truncationMode(.tail)
                     .helpTag(help.title)
                     .frameProbe("row.\(place).title")
                 if let detail = row.detail {
@@ -75,7 +75,7 @@ struct NetworkServiceCell: View {
                         .foregroundStyle(SightColor.ink2)
                         .lineLimit(NetworkStyle.lines(row.detailContent))
                         .fixedSize(horizontal: false, vertical: true)
-                        .truncationMode(NetworkStyle.truncation(row.detailContent))
+                        .truncationMode(.tail)
                         .helpTag(help.detail)
                         .frameProbe("row.\(place).detail")
                 }

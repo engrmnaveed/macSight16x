@@ -43,8 +43,7 @@ enum NetworkLayout {
 
     /// The least the Service column keeps while First seen is shown (B9 is drawn at one width; a proposal): a window
     /// narrower than `firstSeenRowWidth` buys the room by sending First seen away. 160 holds a service's name and the
-    /// start of its owner ("Toolchain telemetry" is about 125 pt in `body`) and a host cut at its head to its
-    /// registrable domain.
+    /// start of its owner ("Toolchain telemetry" is about 125 pt in `body`).
     static let serviceMinimum: CGFloat = 160
 
     // MARK: Parts of a row
@@ -146,23 +145,15 @@ enum NetworkStyle {
         content == .words ? .caption : .dataSmall
     }
 
-    /// How many lines a title or a second line of a place may take, and so when it is cut (the fix round's F2 to F4):
-    /// words wrap to two and are then cut at their end; a host wraps to four and is then cut at its head; an address
-    /// has no limit and is never cut. "Another account on this Mac" is about 174 pt in `body`, more than the Service
-    /// column holds at the smallest window (148), and a cut would hide whose connection it is; the row grows by the
-    /// lines it needs (a proposal, views.md §15.3). A service's line is one line, and its owner gives way first.
+    /// How many lines a title or a second line of a place may take, and so when it is cut (the fix round): words wrap
+    /// to two and are then cut at their end; **a host and an address have no limit and are never cut**, since a
+    /// registrable domain can be as long as its registrant chose (one label up to 63 characters, a domain longer than
+    /// 40 shown whole) and a cut anywhere can fall inside it. "Another account on this Mac" is about 174 pt in `body`,
+    /// more than the Service column holds at the smallest window (148), and a cut would hide whose connection it is;
+    /// the row grows by the lines it needs (a proposal, views.md §15.3). A service's line is one line, and its owner
+    /// gives way first.
     static func lines(_ content: NetworkRow.Content) -> Int? {
-        switch content {
-        case .words: 2
-        case .host: 4
-        case .address: nil
-        }
-    }
-
-    /// Where a line is cut when it is cut: a host at its head, so its end, which says whose it is, stays; words at
-    /// their end. An address is never cut.
-    static func truncation(_ content: NetworkRow.Content) -> Text.TruncationMode {
-        content == .host ? .head : .tail
+        content == .words ? 2 : nil
     }
 }
 
