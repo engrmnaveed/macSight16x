@@ -61,6 +61,23 @@ extension ActivityStateTests {
         #expect(ActivityChips.chosen(.new, counts: nil) == .new)
     }
 
+    /// The binding the chips give the control reads the chip in force and writes the choice as made (M7): a chosen
+    /// chip that keeps no line reads as All, and the choice itself stays.
+    @MainActor
+    @Test func `the chips' binding reads the chip in force and keeps the choice`() {
+        let none: [ActivityFilter: Int] = [.all: 2, .new: 0, .heldAndStopped: 1]
+        var choice = ActivityFilter.new
+        let selection = Binding { choice } set: { choice = $0 }
+        let shown = ActivityChips.shown(selection, counts: none)
+        #expect(shown.wrappedValue == .all)
+        #expect(ActivityChips.shown(selection, counts: nil).wrappedValue == .new)
+        shown.wrappedValue = .heldAndStopped
+        #expect(choice == .heldAndStopped)
+        #expect(shown.wrappedValue == .heldAndStopped)
+        choice = .new
+        #expect(shown.wrappedValue == .all, "the choice stays New; the chip in force is All")
+    }
+
     /// At one time, a line comes before a gap: the gap is placed at its end, when Sight could see again (M4).
     @Test func `a line comes before a gap at one time`() throws {
         let gap = try Self.gap(from: 600, to: 300)

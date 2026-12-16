@@ -90,7 +90,7 @@ struct ActivityChips: View {
         SightSegmentedControl(
             label: ActivityText.chips,
             options: ActivityFilter.allCases,
-            selection: shown(counts),
+            selection: Self.shown($selection, counts: counts),
             name: \.name,
             help: { filter in counts.map { ActivitySpoken.chip(filter, counts: $0, formatter: formatter) } },
             isEnabled: { filter in counts.map(filter.isEnabled) ?? true },
@@ -103,12 +103,13 @@ struct ActivityChips: View {
         )
     }
 
-    /// The chip shown as chosen: the one in force, so a chip that keeps no line never shows as chosen.
-    private func shown(_ counts: [ActivityFilter: Int]?) -> Binding<ActivityFilter> {
+    /// The binding the control is given: it reads the chip in force (`chosen`), so a chip that keeps no line never
+    /// shows as chosen, and it writes the person's choice as made.
+    static func shown(_ selection: Binding<ActivityFilter>, counts: [ActivityFilter: Int]?) -> Binding<ActivityFilter> {
         Binding {
-            Self.chosen(selection, counts: counts)
+            chosen(selection.wrappedValue, counts: counts)
         } set: { filter in
-            selection = filter
+            selection.wrappedValue = filter
         }
     }
 
