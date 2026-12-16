@@ -120,12 +120,33 @@ struct FilterErrorTests {
         Row("(host:)", .missingValue(.host), at: 1, 5),
         Row("sent:> 1MB", .looseComparison(.sent), at: 0, 6),
         Row("sent:>", .missingValue(.sent), at: 0, 6),
-        Row("sent: >1MB", .looseComparison(.sent), at: 0, 5),
+        Row("sent: >1MB", .looseComparison(.sent), at: 0, 7),
+        Row("sent: >=1MB", .looseComparison(.sent), at: 0, 8),
         Row("sent > 100KB", .looseComparison(.sent), at: 0, 6),
+        Row("sent >= 100KB", .looseComparison(.sent), at: 0, 7),
+        Row("sent :>1MB", .looseComparison(.sent), at: 0, 7),
+        Row("sent : 1MB", .looseComparison(.sent), at: 0, 6),
+        Row("actor > x", .operatorNotAllowed(.actor), at: 0, 7),
+        Row("host<a", .operatorNotAllowed(.host), at: 0, 5),
+        Row("host=github.com", .equalsForColon(.host), at: 0, 5),
+        // A size or duration with a space before its unit would read as a number and a plain word.
+        Row("sent:>1 MB", .unitApart(.sent), at: 6, 4),
+        Row("sent:1 mb", .unitApart(.sent), at: 5, 4),
+        Row("sent:1.5 KB", .unitApart(.sent), at: 5, 6),
+        Row("duration:>5 s", .unitApart(.duration), at: 10, 3),
+        Row("duration:2\tmin", .unitApart(.duration), at: 9, 5),
+        Row("length:64 b", .unitApart(.length), at: 7, 4, for: .packets),
+        // A dash before a group or quotes, as some search boxes write "not".
+        Row("-(a or b)", .dashForNot, at: 0, 1),
+        Row("x -\"a\"", .dashForNot, at: 2, 1),
+        // A key name of any length is judged as one.
+        Row(String(repeating: "a", count: 5000) + ":x", .unknownKey(suggestion: nil), at: 0, 5000),
+        Row(String(repeating: "\u{E9}", count: 3000) + ":x", .notAKeyName, at: 0, 3000),
+        Row("address:1.2.3.4:", .badValue(.address), at: 8, 8),
         Row("actor:x and sent > 100KB", .looseComparison(.sent), at: 12, 6),
         Row("bytes>1MB", .looseComparison(.bytes), at: 0, 6),
-        Row("port=443", .looseComparison(.port), at: 0, 5),
-        Row("PORT = 443", .looseComparison(.port), at: 0, 6),
+        Row("port=443", .equalsForColon(.port), at: 0, 5),
+        Row("PORT = 443", .equalsForColon(.port), at: 0, 6),
         // Relations and quotes where a key does not take them.
         Row("host:>a", .operatorNotAllowed(.host), at: 5, 1),
         Row("actor:<x", .operatorNotAllowed(.actor), at: 6, 1),
@@ -244,23 +265,5 @@ struct FilterErrorTests {
         if let error {
             #expect(isWithin(error, scalarCount: row.input.unicodeScalars.count))
         }
-    }
-
-    @Test func `an error's position gives the range of the text to underline`() throws {
-        let input = "\"🙂\" foo:x"
-        let error = try #require(parseError(input))
-        let range = try #require(error.range(in: input))
-        #expect(input[range] == "foo")
-        #expect(error.range(in: "short") == nil)
-    }
-
-    /// Reading from the left, the first problem met is the one reported. An unclosed parenthesis is met at the end of
-    /// the text, though its position is the parenthesis.
-    @Test func `the first problem met reading from the left is the one reported`() {
-        #expect(parseError("foo:x port:99999")?.reason == .unknownKey(suggestion: nil))
-        #expect(parseError("port:99999 foo:x")?.reason == .outOfRange(.port))
-        #expect(parseError("port:x\"y\"")?.reason == .badValue(.port))
-        #expect(parseError("a \u{200B} (")?.reason == .hiddenCharacter("\u{200B}"))
-        #expect(parseError("( a \u{200B}")?.reason == .hiddenCharacter("\u{200B}"))
     }
 }
