@@ -242,27 +242,8 @@ struct ActivityStripCapTests {
         #expect(fields.minY >= sentence.maxY + ActivityLayout.stripGap - 0.5, "the fields are under the sentence")
         // Nothing is drawn outside the strip's frame: the rows above are the rows of the same table with an ordinary
         // sentence, and below the strip there is only the window.
-        let ordinary = Self.fiveRowsOffline()
-        let plain = Self.view(ordinary, selection: ActivityDetailStripTests.longest.id)
-        let reference = try WindowCheck.pixels(of: plain, scheme: scheme)
-        let pixels = try WindowCheck.pixels(of: view, scheme: scheme)
-        let top = Int(strip.minY * 2) - 2
-        #expect(top > 0 && pixels.width == reference.width)
-        var changed = 0
-        for row in 0 ..< top {
-            for column in stride(from: 0, to: pixels.width, by: 3) where pixels[column, row] != reference[column, row] {
-                changed += 1
-            }
-        }
-        #expect(changed == 0, "\(changed) pixels above the strip differ from the same table with an ordinary sentence")
-        let below = Int(strip.maxY * 2) + 3
-        let background = pixels[4, pixels.height - 2]
-        var stray = 0
-        for row in below ..< pixels.height {
-            for column in stride(from: 0, to: pixels.width, by: 3) where pixels[column, row] != background {
-                stray += 1
-            }
-        }
-        #expect(stray == 0, "\(stray) pixels below the strip are not the window's")
+        try ActivityStripSweepTests.expectNothingDrawnOutside(
+            hostile, isOffline: true, area: Self.minimum, scheme: scheme
+        )
     }
 }
