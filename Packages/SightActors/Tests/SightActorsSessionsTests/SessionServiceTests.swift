@@ -7,8 +7,9 @@ import SightCore
 import Testing
 
 /// The session service over a provider and a clock the test drives. Every wait is on something the service, the
-/// provider or the clock does, never on time.
-@Suite("Session service")
+/// provider or the clock does, never on time; the time limit only turns a broken service into a failure rather than a
+/// run that never ends.
+@Suite("Session service", .timeLimit(.minutes(1)))
 struct SessionServiceTests {
     typealias Service = SessionService<AgentMatcher>
     static let timing = SessionServiceTiming()
