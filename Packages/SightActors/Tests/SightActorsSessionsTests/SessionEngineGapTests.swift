@@ -267,6 +267,65 @@ struct SessionEngineGapTests {
         #expect(engine.session(again) == nil)
     }
 
+    /// A world with an agent that keeps running and one that exits, the engine that followed it, and the moment the
+    /// engine was last given.
+    static func secondOpeningWorld() -> (world: EngineWorld, engine: Engine, stays: ProcessKey, goes: ProcessKey) {
+        var world = EngineWorld()
+        let stays = world.start(700, .agent)
+        let goes = world.start(701, .agent)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        return (world, engine, stays, goes)
+    }
+
+    @Test func `a second opening is read as a resync after a gap of the owner's reason`() throws {
+        var (world, engine, stays, goes) = Self.secondOpeningWorld()
+        let given = world.time
+        // The owner subscribes again. While it was not subscribed, one agent exited and another started.
+        world.tick(20)
+        world.exit(goes)
+        let started = world.start(702, .agent)
+        engine.beginOpening(after: .notRunning)
+        try engine.apply(.appeared(#require(world.records[stays])))
+        #expect(engine.isInRun && engine.session(started) == nil)
+        try engine.apply(.appeared(#require(world.records[started])))
+        engine.apply(.resynchronized)
+
+        let gap = try #require(ObservationGap(from: given, to: world.time, reason: .notRunning))
+        #expect(!engine.isInRun)
+        #expect(engine.session(stays)?.life == .running(heldOpenBy: .root))
+        #expect(engine.session(stays)?.gaps == AgentSession.Gaps(count: 1, latest: gap))
+        #expect(engine.session(goes)?.end == AgentSession.End(
+            lastSeen: given, foundGone: world.time, isExact: false, isInsideGap: true
+        ))
+        let found = try #require(engine.session(started))
+        #expect(!found.firstSeenIsStart && !found.chain.isComplete && found.gaps.count == 1)
+    }
+
+    @Test func `a second opening gives the sessions a resync of the same records gives`() throws {
+        let start = Self.secondOpeningWorld()
+        var world = start.world
+        let given = world.time
+        world.tick(20)
+        world.exit(start.goes)
+        let started = world.start(702, .agent, parent: start.stays)
+        let opening = try [start.stays, started].map { try ProcessEvent.appeared(#require(world.records[$0])) }
+
+        var reopened = start.engine
+        reopened.beginOpening(after: .subscriberFellBehind)
+        opening.forEach { reopened.apply($0) }
+        reopened.apply(.resynchronized)
+        var resynced = start.engine
+        try resynced.apply(.gap(#require(ObservationGap(from: given, to: world.time, reason: .subscriberFellBehind))))
+        opening.forEach { resynced.apply($0) }
+        resynced.apply(.resynchronized)
+
+        #expect(reopened.sessions == resynced.sessions)
+        #expect(reopened.tracked.mapValues(\.answer) == resynced.tracked.mapValues(\.answer))
+        #expect(reopened.table == resynced.table)
+    }
+
     @Test func `a resync voided by falling behind again counts both gaps`() throws {
         var world = EngineWorld()
         let root = world.start(700, .agent)
