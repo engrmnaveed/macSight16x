@@ -8,15 +8,17 @@ import SwiftUI
 /// Runs the Activity section of the main window (docs/engineering/views.md §13.5): makes its feed with the window,
 /// tells it whether Activity is shown and at which depth, and lets it go when the window closes.
 ///
-/// Activity is taken to be seen while the window is open and shows it. Its view asks for a newer page once a minute
-/// while it is in the window (`ActivitySectionView`), which re-words only the lines that read against the time; the
-/// window's occlusion and the displays' sleep, which System follows, do not stop that yet (views.md §13.8). It lives as
-/// long as the app.
+/// Activity can be seen under the rule System's page follows (`SystemPresence.canBeSeen(_:)`): the window open, on
+/// screen and not minimized, the app not hidden, Activity selected, the displays awake and the session active. System's
+/// controller, which hears AppKit and the workspace watch, tells it each change (`presenceChanged(_:)`), and the window
+/// state tells it the section. While Activity can be seen its view asks for a newer page once a minute, which re-words
+/// only the lines that read against the time; while it cannot, the view does not tick and the feed reads and words
+/// nothing, and it reads once when it comes into sight again (views.md §13.8). It lives as long as the app.
 @MainActor
 final class ActivitySectionController {
     private let state: MainWindowState
     private let makeFeed: @MainActor () -> ActivityFeed
-    private var windowIsOpen = false
+    private var presence = SystemPresence()
 
     /// The feed while the window exists, or `nil` while it is closed.
     private(set) var feed: ActivityFeed?
@@ -35,23 +37,25 @@ final class ActivitySectionController {
         return feed
     }
 
-    /// The window was shown or brought to the front.
-    func windowShown() {
-        windowIsOpen = true
+    /// What System's controller last said of the window, the app and the displays.
+    func presenceChanged(_ presence: SystemPresence) {
+        self.presence = presence
         update()
     }
 
     /// The window is closing: the feed stops and is let go.
     func windowClosing() {
-        windowIsOpen = false
+        presence.windowIsOpen = false
         feed?.close()
         feed = nil
     }
 
-    /// Tells the feed the depth and whether Activity is shown.
+    /// Tells the feed the depth and whether Activity can be seen, with the section the window state shows now.
     private func update() {
+        var presence = presence
+        presence.section = state.section
         feed?.setDepth(state.depth(of: .activity))
-        feed?.setShown(windowIsOpen && state.section == .activity)
+        feed?.setShown(presence.canBeSeen(.activity))
     }
 
     /// Follows the section and Activity's depth, for as long as the app runs.
@@ -68,12 +72,12 @@ final class ActivitySectionController {
     }
 }
 
-/// The Activity section's content (`ActivitySectionView`): F2's state for the feed's page, and the minute tick that
-/// asks the feed for a newer one.
+/// The Activity section's content (`ActivitySectionView`): F2's state for the feed's page, and, while Activity can be
+/// seen, the minute tick that asks the feed for a newer one.
 struct ActivitySection: View {
     let feed: ActivityFeed
 
     var body: some View {
-        ActivitySectionView(page: feed.page, onRefresh: { [feed] in feed.refresh() })
+        ActivitySectionView(page: feed.page, onRefresh: feed.isShown ? { @MainActor [feed] in feed.refresh() } : nil)
     }
 }

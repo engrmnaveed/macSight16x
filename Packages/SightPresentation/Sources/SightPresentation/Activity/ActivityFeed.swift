@@ -9,10 +9,12 @@ import SightUI
 /// Feeds the main window's Activity section (B3 at 1×; docs/engineering/views.md §13.5), in demo mode from the sample
 /// day, and in live mode, which has no source of connections yet (M2-07), with the Unavailable state alone.
 ///
-/// **When it works.** Only while Activity can be seen (`setShown(_:)`): each time it is shown, at each change of depth
-/// while shown, and when asked (`refresh()`), it reads the source at the clock's moment and publishes the timeline at
-/// the depth the section shows. Hidden, it reads nothing and keeps what it published; closed (`close()`), it
-/// publishes nothing more.
+/// **When it works.** Only while Activity can be seen (`setShown(_:)`, from `SystemPresence.canBeSeen(_:)`, as System
+/// follows it: the window open, on screen and not minimized, the app not hidden, Activity selected, the displays awake
+/// and the session active): each time it comes into sight, which catches up once on what it missed, at each change of
+/// depth while shown, and when asked (`refresh()`, the view's minute tick, which runs only while `isShown`), it reads
+/// the source at the clock's moment and publishes the timeline at the depth the section shows. Hidden, it reads and
+/// words nothing and keeps what it published; closed (`close()`), it publishes nothing more.
 ///
 /// **Where the words are made.** Grouping and wording run on `ActivityWording`, off the main actor, which also builds
 /// each line's drawn text, so the main actor only compares and publishes a timeline. A burst is worded once per depth
@@ -30,7 +32,8 @@ public final class ActivityFeed {
     @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var depth: Depth = .glance
-    @ObservationIgnored private var isShown = false
+    /// Whether Activity can be seen, as the window last said: the view ticks only while it can.
+    public private(set) var isShown = false
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var latest = 0
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -76,7 +79,8 @@ public final class ActivityFeed {
         page = wording == nil ? .unavailable : nil
     }
 
-    /// Whether Activity can be seen: the window is open and shows it.
+    /// Whether Activity can be seen (`SystemPresence.canBeSeen(_:)`). Coming into sight reads once, so what changed
+    /// while it could not be seen shows at once.
     public func setShown(_ shown: Bool) {
         guard shown != isShown else { return }
         isShown = shown
@@ -95,7 +99,8 @@ public final class ActivityFeed {
     }
 
     /// Reads the source again while Activity can be seen: once a minute (`ActivitySectionView`), so the times and the
-    /// lines that read against the time move on; only those are worded again (`ActivityWording`).
+    /// lines that read against the time move on; only those are worded again (`ActivityWording`). While it cannot be
+    /// seen, nothing is read or worded.
     public func refresh() {
         if isShown {
             read()

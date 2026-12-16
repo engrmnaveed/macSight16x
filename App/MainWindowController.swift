@@ -16,9 +16,10 @@ import SwiftUI
 /// `WindowPresence` says. Command-W closes it and never quits the app.
 ///
 /// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
-/// kept in the user's defaults; depth and range last only while the app runs (`MainWindowState`), and System always
-/// opens on its overview. System's content is fed by a `SystemFeed` made with the window and let go with it
-/// (`SystemSectionController`), and Activity's by an `ActivityFeed` (`ActivitySectionController`).
+/// kept in the user's defaults in live mode, never in demo mode, which always opens on System; depth and range last
+/// only while the app runs (`MainWindowState`), and System always opens on its overview. System's content is fed by a
+/// `SystemFeed` made with the window and let go with it (`SystemSectionController`), and Activity's by an
+/// `ActivityFeed` (`ActivitySectionController`).
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     /// The name AppKit keeps the window's frame under in the user's defaults.
@@ -33,12 +34,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let system: SystemSectionController
     private let activity: ActivitySectionController
     private let handle: MainWindowHandle
+    private let isDemo: Bool
     private var presence = WindowPresence()
     private var window: MainWindow?
 
-    /// Makes the controller, with the section kept from the last run, the way to make Activity's feed, and the way to
-    /// make System's at a range. In demo mode the window's subtitle says the data is sample data, not this Mac's (copy
-    /// guide §5).
+    /// Makes the controller, with the section kept from the last live run, the way to make Activity's feed, and the way
+    /// to make System's at a range. In demo mode the window's subtitle says the data is sample data, not this Mac's
+    /// (copy guide §5).
     init(
         isDemo: Bool,
         handle: MainWindowHandle,
@@ -48,11 +50,19 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     ) {
         self.defaults = defaults
         self.handle = handle
-        let state = MainWindowState(section: MainSection.restored(defaults.string(forKey: Self.sectionKey)))
+        self.isDemo = isDemo
+        // Demo mode neither reads nor writes the section kept (views.md §7.1): it opens on System, and a live run never
+        // opens on what a demo run left.
+        let kept = isDemo ? nil : defaults.string(forKey: Self.sectionKey)
+        let state = MainWindowState(section: MainSection.restored(kept))
         self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
-        system = SystemSectionController(state: state, makeFeed: makeSystemFeed)
-        activity = ActivitySectionController(state: state, makeFeed: makeActivityFeed)
+        let system = SystemSectionController(state: state, makeFeed: makeSystemFeed)
+        self.system = system
+        let activity = ActivitySectionController(state: state, makeFeed: makeActivityFeed)
+        self.activity = activity
+        // Activity follows what System's controller hears of the window, the app and the displays.
+        system.onPresenceChange = { [weak activity] in activity?.presenceChanged($0) }
         super.init()
     }
 
@@ -70,15 +80,16 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
         window.makeKeyAndOrderFront(nil)
         system.windowShown(window)
-        activity.windowShown()
     }
 
     // MARK: NSWindowDelegate
 
-    /// Keeps the section, stops System's feed, lets the window and its content go, and puts Sight back in the menu
-    /// bar only.
+    /// Keeps the section, in live mode only, stops the sections' feeds, lets the window and its content go, and puts
+    /// Sight back in the menu bar only.
     func windowWillClose(_: Notification) {
-        defaults.set(state.section.rawValue, forKey: Self.sectionKey)
+        if !isDemo {
+            defaults.set(state.section.rawValue, forKey: Self.sectionKey)
+        }
         system.windowClosing()
         activity.windowClosing()
         let closing = window
@@ -95,7 +106,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Minimized to the Dock: System's page cannot be seen, so its claim is released.
+    /// Minimized to the Dock: System's page cannot be seen, so its claim is released, and Activity does not tick.
     func windowDidMiniaturize(_: Notification) {
         system.windowMinimized(true)
     }
@@ -105,8 +116,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         system.windowMinimized(false)
     }
 
-    /// The displays went to sleep or woke, or the session was switched out or back: System's page follows, so nothing
-    /// is built while nothing can be seen.
+    /// The displays went to sleep or woke, or the session was switched out or back: System's page and Activity follow,
+    /// so nothing is built or worded while nothing can be seen.
     func visibilityChanged(_ visibility: MeterVisibility) {
         system.visibilityChanged(visibility)
     }
