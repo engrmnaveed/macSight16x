@@ -32,8 +32,7 @@ enum ConnectionForm: Equatable {
     /// 4. **Talked**, with no amount: a count Sight lacks is never worded as none.
     ///
     /// Which words say it, those that tell who opened the connections or neutral ones, is the wording's to choose by
-    /// the
-    /// burst's direction (`ConnectionWording.isNeutral`).
+    /// the burst's direction (`ConnectionWording.isNeutral`).
     enum Flowing: Equatable {
         case new
         case talking
