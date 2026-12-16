@@ -6,7 +6,8 @@ import SightNet
 /// each `length` seconds long, carrying `sent` and `received` bytes between them. With `staysOpen`, the
 /// last one is still open at 10:02. `policy` is what the policy did with each of them, and with
 /// `isFirstContact` the run's first connection is the first time Sight saw its actor, or any actor on the
-/// Mac, contact the host's service.
+/// Mac, contact the host's service. With `isSampled`, the timeline reads the run as the sampling provider sees
+/// it, which counts no bytes, so such a run carries none (`DemoActivity`).
 struct TrafficRow {
     let process: SampleProcess
     let service: SampleService
@@ -22,11 +23,18 @@ struct TrafficRow {
     var staysOpen = false
     var policy = SamplePolicy.passed
     var isFirstContact = false
+    var isSampled = false
 }
 
 extension SampleDay {
     /// Every sample connection, by actor. The amounts add up to the copy guide's "Actors today" table; the
     /// amounts per service for Claude Code are those of the agent session frame (B8).
+    ///
+    /// The times are set so that the day's 1× timeline gives the guide's rows in the guide's order (M2-11, the lead's
+    /// ruling D3): no other connection of Claude Code's to GitHub falls near its 09:31 upload, so the upload has a line
+    /// of its own, and nothing falls in the time Sight was not running, 03:25 to 07:41 (`DemoHistory.absence`), which
+    /// the timeline reads as a gap in the connection stream. `DemoTrafficTotalsTests` holds every total to what it was
+    /// before the times moved.
     static var traffic: [TrafficRow] {
         claudeCodeTraffic + cursorTraffic + codexTraffic + openClawTraffic + appTraffic + macOSTraffic
     }
@@ -74,17 +82,19 @@ extension SampleDay {
             first: at(9, 12, 5), last: at(10, 1), count: 118, sent: 940_000, received: 6_200_000, length: 20,
             staysOpen: true
         ),
+        // Its work with GitHub, every 4, 7 and 12 minutes: none of it within two minutes of the 09:31 upload, so the
+        // upload is a line of its own.
         TrafficRow(
             process: .claudeCode, service: .github, host: "github.com", remote: Remote.githubWeb,
-            first: at(9, 13), last: at(9, 55), count: 12, sent: 20000, received: 4_000_000
+            first: at(9, 13), last: at(9, 57), count: 12, sent: 20000, received: 4_000_000
         ),
         TrafficRow(
             process: .claudeCode, service: .github, host: "api.github.com", remote: Remote.githubAPI,
-            first: at(9, 14), last: at(9, 50), count: 7, sent: 15000, received: 940_000
+            first: at(9, 14), last: at(9, 56), count: 7, sent: 15000, received: 940_000
         ),
         TrafficRow(
             process: .claudeCode, service: .github, host: "objects.githubusercontent.com",
-            remote: Remote.githubObjects, first: at(9, 20), last: at(9, 45), count: 3, sent: 5000,
+            remote: Remote.githubObjects, first: at(9, 22), last: at(9, 46), count: 3, sent: 5000,
             received: 9_000_000
         ),
         // "09:31 Claude Code sent 2.1 MB to GitHub."
