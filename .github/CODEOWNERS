@@ -22,8 +22,10 @@
 /Scripts/fixtures/notify-only/                  @engrmnaveed
 /Config/S6Signing.local.xcconfig.example        @engrmnaveed
 
-# The script that runs every check, the spikes' guards and their proofs among them
+# The script that runs every check, the spikes' guards and their proofs among them, and the script it runs before
+# them, which builds and tests packages side by side
 /Scripts/check                  @engrmnaveed
+/Scripts/check-packages         @engrmnaveed
 
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
