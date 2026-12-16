@@ -15,10 +15,12 @@ struct ActivitySourceTests {
         .deletingLastPathComponent() // SightUI
         .appending(path: "Sources/SightUI/Activity")
 
-    /// Spellings that search text, or read it as a key or as Markdown.
+    /// Spellings that search text, or read it as a key or as Markdown, among them `contains` over a reading's text
+    /// (the 4× table's cells, views.md §13.9).
     static let refused = [
         "range(of:", "ranges(of:", "firstRange(", "firstMatch(", "wholeMatch(", "prefixMatch(", "Regex",
-        "NSRegularExpression", "LocalizedStringKey", "markdown", "Markdown(",
+        "NSRegularExpression", "LocalizedStringKey", "markdown", "Markdown(", ".text.contains(", ".spoken.contains(",
+        ".order.contains(", "characters.contains(", "text.firstIndex(", "spoken.firstIndex(", "order.firstIndex(",
     ]
 
     /// Every Swift source of the folder, by name.
@@ -29,8 +31,12 @@ struct ActivitySourceTests {
 
     @Test func `the folder is read`() throws {
         let names = try Self.sources().map(\.name)
-        #expect(names.contains("ActivityLine.swift"))
-        #expect(names.contains("ActivityRow.swift"))
+        for name in [
+            "ActivityLine.swift", "ActivityRow.swift", "ActivityCellText.swift", "ActivityTableRow.swift",
+            "ActivityTableView.swift", "ActivitySort.swift", "ActivityTablePreviews.swift",
+        ] {
+            #expect(names.contains(name), "\(name)")
+        }
     }
 
     @Test func `no source searches a sentence or reads it as a key or Markdown`() throws {
