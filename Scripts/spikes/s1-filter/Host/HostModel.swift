@@ -25,11 +25,16 @@ final class HostModel {
     /// The data mode and scope chosen in the window (piece E1): the lab port first (ruling D4).
     var chosenMode = DataMode.outbound256KiB
     var chosenScope = DataScope.labPort
-    /// Whether a request for the loopback rules is waiting for its reply. The window's controls are disabled until it
-    /// comes, so that the host never has two requests in flight. What the filter's settings are is the last
-    /// snapshot's `settings`, never the host's own last request.
+    /// Whether a loopback request waits for its reply; the buttons are disabled until it comes or the host gives up
+    /// (`HostWaits.replySeconds`). The filter's settings are the last snapshot's, never the host's own last request.
     private(set) var loopbackRequestPending = false
+    /// A plain message for the loopback line when the host gave up on a request, until the next one.
+    private(set) var loopbackNotice: String?
+    /// Whether the second snapshot (piece E2), ten seconds after the first, is still to come. Reset counters waits.
+    private(set) var secondSnapshotPending = false
 
+    @ObservationIgnored private var loopbackWait = ReplyWait()
+    @ObservationIgnored private var secondSnapshotWait = ReplyWait()
     @ObservationIgnored private var requestDelegates: [ExtensionRequestDelegate] = []
     @ObservationIgnored private var clients = ClientSlot<FilterClient>()
     @ObservationIgnored private var observer: (any NSObjectProtocol)?
@@ -221,28 +226,22 @@ final class HostModel {
         clients.clear(owner: owner)?.close()
     }
 
+    /// Asks for a snapshot, and, once it is received, for a second one `HostWaits.secondSnapshotSeconds` later.
     func takeSnapshot() {
         connectedClient()?.snapshot { [weak self] data in
-            guard let self else {
+            guard let self, let snapshot = keep(data, failure: .snapshotFailed) else {
                 return
-            }
-            guard let data, data.count <= ControlProtocol.snapshotLimit,
-                  let snapshot = try? JSONDecoder().decode(FilterSnapshot.self, from: data),
-                  snapshot.format == ReportFormat.version
-            else {
-                record(.snapshotFailed)
-                return
-            }
-            snapshots.append(snapshot)
-            if snapshots.count > Self.snapshotLimit {
-                snapshots.removeFirst(snapshots.count - Self.snapshotLimit)
             }
             record(.snapshotReceived, code: Int64(clamping: snapshot.flows.flows))
             writeReport(announce: false)
+            awaitSecondSnapshot()
         }
     }
 
     func resetCounters() {
+        guard !secondSnapshotPending else {
+            return
+        }
         connectedClient()?.resetCounters { [weak self] done in
             self?.record(done ? .countersReset : .countersResetFailed)
         }
@@ -301,6 +300,56 @@ final class HostModel {
     }
 }
 
+// MARK: The second snapshot (piece E2)
+
+extension HostModel {
+    /// Keeps a snapshot the filter sent, or records `failure` and keeps nothing.
+    private func keep(_ data: Data?, failure: HostEventKind) -> FilterSnapshot? {
+        guard let data, data.count <= ControlProtocol.snapshotLimit,
+              let snapshot = try? JSONDecoder().decode(FilterSnapshot.self, from: data),
+              snapshot.format == ReportFormat.version
+        else {
+            record(failure)
+            return nil
+        }
+        snapshots.append(snapshot)
+        if snapshots.count > Self.snapshotLimit {
+            snapshots.removeFirst(snapshots.count - Self.snapshotLimit)
+        }
+        return snapshot
+    }
+
+    /// Waits `HostWaits.secondSnapshotSeconds`, then asks for the second snapshot, unless a newer snapshot took its
+    /// place; gives it up after `HostWaits.replySeconds` more.
+    private func awaitSecondSnapshot() {
+        let number = secondSnapshotWait.begin()
+        secondSnapshotPending = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(HostWaits.secondSnapshotSeconds))
+            guard let self, secondSnapshotWait.waiting == number else {
+                return
+            }
+            connectedClient()?.snapshot { [weak self] data in
+                guard let self else {
+                    return
+                }
+                let waited = secondSnapshotWait.end(number)
+                secondSnapshotPending = secondSnapshotWait.isWaiting
+                if let snapshot = keep(data, failure: .followUpSnapshotFailed) {
+                    let flows = Int64(clamping: snapshot.flows.flows)
+                    record(.followUpSnapshotReceived, code: flows, detail: waited ? 0 : 1)
+                    writeReport(announce: false)
+                }
+            }
+            try? await Task.sleep(for: .seconds(HostWaits.replySeconds))
+            if secondSnapshotWait.end(number) {
+                secondSnapshotPending = false
+                record(.followUpSnapshotNoReply)
+            }
+        }
+    }
+}
+
 // MARK: The data modes and the loopback rules
 
 extension HostModel {
@@ -322,16 +371,30 @@ extension HostModel {
         }
     }
 
-    /// Asks the filter to apply its settings again, with the loopback rules (`enabled`) or without them (question 11).
-    /// One request at a time: none is sent while another waits for its reply.
+    /// Asks the filter to apply its settings again, with the loopback rules (`enabled`) or without them (question 11),
+    /// one request at a time; a wait ends by the reply or after `HostWaits.replySeconds`, with a plain message.
     func setLoopbackRules(_ enabled: Bool) {
         guard !loopbackRequestPending, let client = connectedClient() else {
             return
         }
+        let number = loopbackWait.begin()
         loopbackRequestPending = true
+        loopbackNotice = nil
+        let code: Int64 = enabled ? 1 : 0
         client.setLoopbackRules(enabled) { [weak self] done in
-            self?.loopbackRequestPending = false
-            self?.record(done ? .loopbackRulesSet : .loopbackRulesFailed, code: enabled ? 1 : 0)
+            if self?.loopbackWait.end(number) == true {
+                self?.loopbackRequestPending = false
+            }
+            self?.record(done ? .loopbackRulesSet : .loopbackRulesFailed, code: code)
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(HostWaits.replySeconds))
+            if let self, loopbackWait.end(number) {
+                loopbackRequestPending = false
+                loopbackNotice = "No answer from the filter in \(HostWaits.replySeconds) seconds. The buttons work "
+                    + "again; take a snapshot to see the filter's settings."
+                record(.loopbackRulesNoReply, code: code)
+            }
         }
     }
 }
