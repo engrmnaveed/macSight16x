@@ -99,6 +99,27 @@ struct DemoActivityDestinationTests {
         }
     }
 
+    /// Decision 27(d) and copy guide §8: a host of the sample day that the demo's knowledge base does not list is under
+    /// a name reserved for examples (RFC 2606), so no real service is implied; and the table of sample hosts covers
+    /// every number the day uses, so `sampleHost` never falls back.
+    @Test func `every unlisted host is under a reserved example name, and every sample host is in the table`() throws {
+        let base = try Activity.make().knowledgeBase
+        let reserved = [".example", ".test", ".invalid", ".localhost", "example.com", "example.net", "example.org"]
+        for host in Set(SampleDay.traffic.compactMap(\.host)) {
+            let name = try #require(HostName(ObservedString(host)))
+            guard case .notRecognized = base.lookUp(name) else { continue }
+            #expect(reserved.contains { host.hasSuffix($0) }, "\(host)")
+        }
+        let numbers = SampleDay.traffic.compactMap { row -> Int? in
+            guard case let .sample(number) = row.service else { return nil }
+            return number
+        }
+        #expect(Set(numbers) == Set(1 ... SampleDay.sampleHosts.count))
+        for number in numbers {
+            #expect(SampleDay.sampleHost(number).host == SampleDay.sampleHosts[number - 1])
+        }
+    }
+
     /// A list that could not be read checks no domain: the file is read, and every match is shared, so no service is
     /// stated as where a connection went (destinations.md §6.5).
     @Test func `with a suffix list that was not read, every recognized host reads as its host`() throws {
