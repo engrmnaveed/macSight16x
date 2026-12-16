@@ -46,10 +46,20 @@ public final class ActivityFeed {
     ///   - context: What the sentences are made with. Its reserved names come from the same registry the source named
     ///     its agents by.
     ///   - now: The source's clock: the demo clock in demo mode.
-    public init(source: ActivitySource?, context: SentenceContext, now: @escaping @Sendable () -> Date) {
-        wording = source.map { ActivityWording(source: $0, context: context) }
+    public convenience init(source: ActivitySource?, context: SentenceContext, now: @escaping @Sendable () -> Date) {
+        self.init(wording: source.map { ActivityWording(source: $0, context: context) }, now: now)
+    }
+
+    /// A feed with no source of connections (live mode before M2-07): the Unavailable state alone. It takes no sentence
+    /// context, so nothing is read, hashed or parsed to make it.
+    public static func unavailable() -> ActivityFeed {
+        ActivityFeed(wording: nil, now: { .now })
+    }
+
+    private init(wording: ActivityWording?, now: @escaping @Sendable () -> Date) {
+        self.wording = wording
         self.now = now
-        page = source == nil ? .unavailable : nil
+        page = wording == nil ? .unavailable : nil
     }
 
     /// Whether Activity can be seen: the window is open and shows it.
