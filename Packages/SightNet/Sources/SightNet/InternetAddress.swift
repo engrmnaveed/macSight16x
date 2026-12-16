@@ -72,7 +72,7 @@ public struct InternetAddress: Sendable, Hashable {
 
     /// Whether this address is of `prefix`'s family and its first `length` bits are `prefix`'s. A length past the
     /// family's width counts as the whole address.
-    func hasPrefix(_ prefix: InternetAddress, length: UInt8) -> Bool {
+    public func hasPrefix(_ prefix: InternetAddress, length: UInt8) -> Bool {
         guard family == prefix.family else { return false }
         // `>>` gives zero when it shifts by a word's width or more, so a length of zero compares nothing.
         switch family {
