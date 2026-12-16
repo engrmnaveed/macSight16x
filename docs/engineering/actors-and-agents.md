@@ -320,7 +320,7 @@ Remote tools that the model provider calls from its side never touch this Mac an
 ## 8. Rules for this code
 
 - Everything read from a process (name, path, arguments, working directory) is untrusted text. Length-limit it, strip control characters before display, never interpolate it into a shell command, a query or a prompt.
-- Never store full argument lists by default: they often contain tokens. Store the executable, a redacted summary for burst detection (`git push`, `npm install`), and a hash.
+- Arguments are never stored, and no summary of them is: "arguments and environment values are still never read" (`../decisions.md` #52 h), and they often contain tokens. The store keeps a process's executable path and short name.
 - Reading another process's arguments works for the same user. Do not require root for attribution.
 - The resolver is deterministic and pure given a process table, a recognizer and a memory. Resolving the same processes in any order gives the same answers and the same memory, but only while nothing is dropped from the memory and no walk is cut at 32 links (`SameInputSameAnswerTests`, and `LineagePropertyTests` on random tables). With a memory of one, resolving a child and then its agent leaves the agent remembered, and the other order leaves the child; once the child exits, only the second order can still say where it was (`OrderLimitsTests`).
 
