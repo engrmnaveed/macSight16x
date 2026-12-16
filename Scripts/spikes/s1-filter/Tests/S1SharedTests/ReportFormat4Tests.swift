@@ -24,14 +24,31 @@ struct ReportFormat4Tests {
         struct Placed: ReportRecord {
             var chromePrograms: ProgramNamesRecord
         }
-        let problems = SchemaWalker.problems(in: Elsewhere(), named: "Elsewhere")
+        struct LookAlike: ReportRecord {
+            var inner: Placed
+        }
+        struct Reports: ReportRecord {
+            var snapshots: [LookAlike]
+        }
+        let problems = SchemaWalker.problems(in: Elsewhere(), named: "FilterSnapshot")
         #expect(problems.count == 1, "\(problems)")
-        #expect(problems.contains { $0.hasPrefix("Elsewhere.name ") })
+        #expect(problems.contains { $0.hasPrefix("FilterSnapshot.name ") })
         // Under a field of the same name but not in the list of named programs, it is still refused.
-        #expect(SchemaWalker.problems(in: Nested(), named: "Nested").count == 1)
-        // In its place, it passes the walk.
+        #expect(SchemaWalker.problems(in: Nested(), named: "FilterSnapshot").count == 1)
+        // In its place, at a snapshot's top level, it passes the walk.
         let record = ProgramNamesRecord(named: [ProgramCount(name: ObservedName(Array("A b".utf8)), nameCut: false)])
-        #expect(SchemaWalker.problems(in: Placed(chromePrograms: record), named: "Placed").isEmpty)
+        let placed = Placed(chromePrograms: record)
+        #expect(SchemaWalker.problems(in: placed, named: "FilterSnapshot").isEmpty)
+        // The same record under any other root, or nested one level deeper, is a look-alike, and is refused.
+        #expect(SchemaWalker.problems(in: placed, named: "Placed").count == 1)
+        let nested = SchemaWalker.problems(in: LookAlike(inner: placed), named: "FilterSnapshot")
+        #expect(nested == ["FilterSnapshot.inner.chromePrograms.named[0].name is observed text outside its one place"])
+        let inReports = SchemaWalker.problems(in: Reports(snapshots: [LookAlike(inner: placed)]), named: "HostReport")
+        #expect(inReports.count == 1, "\(inReports)")
+        #expect(SchemaWalker.isObservedNamePlace("HostReport.snapshots[3].chromePrograms.named[15].name"))
+        #expect(!SchemaWalker.isObservedNamePlace("HostReport.snapshots[3].x.chromePrograms.named[15].name"))
+        #expect(!SchemaWalker.isObservedNamePlace("X.FilterSnapshot.chromePrograms.named[0].name"))
+        #expect(!SchemaWalker.isObservedNamePlace("FilterSnapshot.chromePrograms.named[0].name.more"))
     }
 
     @Test func `the first-bytes, DNS, lab-row and program fields, filled from working states, pass the walk`() {

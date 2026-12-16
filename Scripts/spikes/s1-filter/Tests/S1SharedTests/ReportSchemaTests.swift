@@ -235,9 +235,13 @@ struct ReportSchemaTests {
     }
 
     @Test func `the JSON of a report holds no text but case names, and the program names in their one place`() throws {
-        for data in try [JSONEncoder().encode(Samples.hostReport), JSONEncoder().encode(Samples.snapshot)] {
+        let reports = try [
+            ("HostReport", JSONEncoder().encode(Samples.hostReport)),
+            ("FilterSnapshot", JSONEncoder().encode(Samples.snapshot)),
+        ]
+        for (root, data) in reports {
             let object = try JSONSerialization.jsonObject(with: data)
-            let texts = SchemaWalker.texts(in: object, at: "")
+            let texts = SchemaWalker.texts(in: object, at: root)
             #expect(!texts.isEmpty)
             let observed = texts.filter { SchemaWalker.isObservedNamePlace($0.path) }
             #expect(!observed.isEmpty)
@@ -259,8 +263,9 @@ struct ReportSchemaTests {
 
 /// Walks a value by reflection and lists every field that is not a number, a Boolean, a fixed case or a record of
 /// those. Every optional in the value walked must be set and every array non-empty, so that nothing escapes the walk.
-/// The one text allowed is an `ObservedName` in its one place, a program name of the `chrome` bucket
-/// (`*.chromePrograms.named[n].name`), within its limits; anywhere else it is a problem.
+/// The one text allowed is an `ObservedName` in its one place, a program name of the `chrome` bucket at a snapshot's
+/// top level (`FilterSnapshot.chromePrograms.named[n].name`, or the same in a host report's `snapshots[n]`), within
+/// its limits; anywhere else, a look-alike nested deeper included, it is a problem.
 enum SchemaWalker {
     static func problems(in value: Any, named name: String) -> [String] {
         var found: [String] = []
@@ -268,9 +273,11 @@ enum SchemaWalker {
         return found
     }
 
-    /// Whether a path, as the walk or `texts(in:at:)` writes it, is the one place observed text may stand.
+    /// Whether a path, as the walk or `texts(in:at:)` writes it from a root named `FilterSnapshot` or `HostReport`, is
+    /// the one place observed text may stand.
     static func isObservedNamePlace(_ path: String) -> Bool {
-        path.range(of: #"\.chromePrograms\.named\[\d+\]\.name$"#, options: .regularExpression) != nil
+        let place = #"^(?:FilterSnapshot|HostReport\.snapshots\[\d+\])\.chromePrograms\.named\[\d+\]\.name$"#
+        return path.range(of: place, options: .regularExpression) != nil
     }
 
     /// Whether a text is within the limits of an observed name: at most 32 bytes, each from the fixed set.
