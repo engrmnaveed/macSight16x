@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Make the build values of spike S6's Endpoint Security client: the one Swift file the extension compiles in place of
+Client/Core/BuildValues.swift.
+
+A module, loaded by its path (importlib) by Scripts/spikes/s6-es/build and Scripts/spikes/s6-es/prove-guard, which run
+in Python's isolated mode; it is never run on its own, and imports only the standard library (os, re).
+
+  compile_only(template)                     the template's own bytes, for a build with signing off: no identity, no
+                                             identifier, no stamp, so the client takes nothing to be ours and writes no
+                                             report
+  signed(template, prefix, team, stamp)      the template with its three value lines filled in, for a signed build:
+                                             our identity (the host's identifier, the lab tool's signing identifier and
+                                             the team), the client's own identifier, and the build's stamp
+  product_values(spec_text)                  the product's name and bundle identifier prefix from the repository's
+                                             project.yml, each set exactly once and of its shape
+  differing_lines(one, other)                the numbers of the lines where two files of as many lines differ
+  write(path, data)                          writes a file with mode 0600, through a temporary file beside it and a
+                                             rename, following no link
+
+The template is the pinned Client/Core/BuildValues.swift, read by the caller, which compares its hash with the pin in
+Scripts/check-notify-only first. Every value is checked against its shape before it reaches a line of Swift: the prefix
+lower-case letters, digits, dots and hyphens in at least two parts, the team ten upper-case letters or digits, the stamp
+fourteen digits. None of them can hold a quote, a backslash or a line break, so none can end a string literal or add a
+line. The signed file differs from the template on exactly the three value lines, which the build script compares again
+with the real values before it builds. Scripts/check-notify-only pins this file whole.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import re
+
+# The shapes of the values, each matched whole (fullmatch: `$` would also accept a final line break).
+NAME_SHAPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,39}")
+PREFIX_SHAPE = re.compile(r"[a-z0-9]+(?:\.[a-z0-9-]+)+")
+TEAM_SHAPE = re.compile(r"[A-Z0-9]{10}")
+STAMP_SHAPE = re.compile(r"[0-9]{14}")
+
+# The lab tool's and the client's identifiers, after the prefix, as project.yml names them.
+LAB_SUFFIX = ".s6-lab"
+CLIENT_SUFFIX = ".endpointsecurity"
+
+# The template's three value lines, each of which must stand in it exactly once, and what each becomes in a signed
+# build.
+OWN_IDENTITY = b"    static let ownIdentity: OwnIdentity? = nil\n"
+CLIENT_IDENTIFIER = b"    static let clientIdentifier: [UInt8]? = nil\n"
+BUILD_STAMP = b"    static let buildStamp: UInt64 = 0\n"
+VALUE_LINES = (OWN_IDENTITY, CLIENT_IDENTIFIER, BUILD_STAMP)
+
+
+def _whole(shape, value, what):
+    """The value, if it is text of the shape given, whole; a ValueError that names what it is, never its value."""
+    if not isinstance(value, str) or not shape.fullmatch(value):
+        raise ValueError("the {} is not of its shape".format(what))
+    return value
+
+
+def _template_checked(template):
+    if not isinstance(template, bytes):
+        raise ValueError("the template is not bytes")
+    for line in VALUE_LINES:
+        if template.count(line) != 1:
+            raise ValueError("the template does not hold each of its three value lines exactly once")
+        start = template.index(line)
+        if start != 0 and template[start - 1:start] != b"\n":
+            raise ValueError("a value line of the template does not start a line")
+    return template
+
+
+def compile_only(template):
+    """The bytes of the client's build values for a build with signing off: the template's own."""
+    return _template_checked(template)
+
+
+def signed(template, prefix, team, stamp):
+    """The bytes of the client's build values for a signed build: the template with its three value lines filled in.
+
+    Raises ValueError, naming the value but never showing it, when a value is not of its shape or the template is not
+    the one expected."""
+    prefix = _whole(PREFIX_SHAPE, prefix, "bundle identifier prefix")
+    team = _whole(TEAM_SHAPE, team, "team")
+    stamp = _whole(STAMP_SHAPE, stamp, "build stamp")
+    template = _template_checked(template)
+    lines = {
+        OWN_IDENTITY: "    static let ownIdentity: OwnIdentity? = OwnIdentity(hostBundleID: Array(\"{}\".utf8), "
+        "labSigningID: Array(\"{}\".utf8), team: Array(\"{}\".utf8))\n".format(prefix, prefix + LAB_SUFFIX, team),
+        CLIENT_IDENTIFIER: "    static let clientIdentifier: [UInt8]? = Array(\"{}\".utf8)\n".format(
+            prefix + CLIENT_SUFFIX),
+        BUILD_STAMP: "    static let buildStamp: UInt64 = {}\n".format(stamp),
+    }
+    for old, new in lines.items():
+        template = template.replace(old, new.encode("ascii"))
+    return template
+
+
+def product_values(spec_text):
+    """(name, prefix): SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml, each set
+    exactly once, in quotes or not, and of its shape. Raises ValueError otherwise."""
+    values = []
+    for key, shape, what in (("SIGHT_PRODUCT_NAME", NAME_SHAPE, "product's name"),
+                             ("SIGHT_BUNDLE_ID_PREFIX", PREFIX_SHAPE, "bundle identifier prefix")):
+        found = re.findall(r"^[ \t]+" + key + r":[ \t]*([^\n]*?)[ \t]*$", spec_text, re.MULTILINE)
+        if len(found) != 1:
+            raise ValueError("project.yml sets {} {} times, not once".format(key, len(found)))
+        value = found[0]
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values.append(_whole(shape, value, what))
+    return values[0], values[1]
+
+
+def differing_lines(one, other):
+    """The numbers, from 1, of the lines where two files differ; a ValueError when they have not as many lines."""
+    one_lines, other_lines = one.split(b"\n"), other.split(b"\n")
+    if len(one_lines) != len(other_lines):
+        raise ValueError("the two files have not as many lines")
+    return [number for number, (a, b) in enumerate(zip(one_lines, other_lines), start=1) if a != b]
+
+
+def write(path, data):
+    """Writes `data` to `path` with mode 0600: to a temporary file beside it, made anew and following no link, then
+    renamed over `path` (a rename replaces a link at `path`, never follows it). The folder must exist; the caller
+    refuses a link at it or above it."""
+    temporary = path + ".partial"
+    try:
+        os.unlink(temporary)
+    except FileNotFoundError:
+        pass
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        os.fchmod(descriptor, 0o600)
+        view = memoryview(data)
+        while view:
+            written = os.write(descriptor, view)
+            view = view[written:]
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    os.rename(temporary, path)
