@@ -68,7 +68,7 @@ struct ActivityEventRowTests {
         #expect(drawn.count == Self.timeline.rows.count)
         #expect(zip(times, times.dropFirst()).allSatisfy { $0 >= $1 }, "the timeline's rows come newest first")
         // 10:01, 09:58, then another account's at 09:48:10, the hold at 09:40:07, the read at 09:39:55, and so on
-        // down to the session start at 09:12:20.
+        // down to the session start at 09:12:00.
         let order = drawn.filter { [Self.start, Self.read, Self.other, 16, 15, 14, 13, 12, 11].contains($0) }
         #expect(order == [16, 15, Self.other, 14, Self.read, 13, 12, 11, Self.start])
     }
@@ -182,13 +182,13 @@ struct ActivityEventRowTests {
     /// no amounts, so it says none, rather than a dash or "Sent —".
     @Test func `an event row reads when, who, what and that it is not a connection`() throws {
         let start = try ActivitySpoken.tableRow(Self.row(Self.start), now: Self.now, formatter: Self.formatter)
-        #expect(start.label == "9:12:20\u{202F}AM, Claude Code, Started working in acme-api, Not a connection")
+        #expect(start.label == "9:12:00\u{202F}AM, Claude Code, Started working in acme-api, Not a connection")
         let read = try ActivitySpoken.tableRow(Self.row(Self.read), now: Self.now, formatter: Self.formatter)
         #expect(read.label == "9:39:55\u{202F}AM, Claude Code, Read your AWS credentials file, Not a connection")
         let other = try ActivitySpoken.tableRow(Self.row(Self.other), now: Self.now, formatter: Self.formatter)
         #expect(
-            other.label == "9:48:10\u{202F}AM, sync-helper, Sent data to an address, Another account on this Mac, "
-                + "192.0.2.17, Sent 12 KB, Received 48 KB, Allowed"
+            other.label == "9:48:10\u{202F}AM, sync-helper, Exchanged data with an address, "
+                + "Another account on this Mac, 192.0.2.17, Sent 12 KB, Received 48 KB, Allowed"
         )
     }
 
