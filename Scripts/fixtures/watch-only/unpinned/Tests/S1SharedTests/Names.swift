@@ -48,4 +48,13 @@ func testNames() {
     _ = system("true") // expect: tests
 }
 
+// The names and the spelling that ask for a flow's data, refused in a test as in every file but the filter's one data
+// helper (Filter/DataVerdicts.swift, by its exception).
+func dataVerdicts() {
+    _ = NEFilterDataVerdict(passBytes: 1, peekBytes: 0) // expect: verdict, dynamic, value
+    _ = NEFilterNewFlowVerdict.filterDataVerdict // expect: verdict, value
+    _ = peekInboundBytes + peekOutboundBytes // expect: verdict
+    _ = dataVerdictWithPassBytes // expect: verdict
+}
+
 // The word system in a comment, and the lab's and the host's own names, stay allowed in a test's text: the system.

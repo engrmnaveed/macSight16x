@@ -32,3 +32,12 @@ func fresh<V: NSObject>() -> V { V.init() } // expect: value
 // Initializers that name their type, and the ones that delegate, stay allowed.
 let named = Made.init(value: 1)
 let held = Client.init(owner:)
+
+// The names and the spelling that ask for a flow's data, refused here as in every file but the filter's one data
+// helper (Filter/DataVerdicts.swift, by its exception).
+func dataVerdicts() {
+    _ = NEFilterDataVerdict(passBytes: 1, peekBytes: 0) // expect: verdict, dynamic, value
+    _ = NEFilterNewFlowVerdict.filterDataVerdict // expect: verdict, value
+    _ = peekInboundBytes + peekOutboundBytes // expect: verdict
+    _ = dataVerdictWithPassBytes // expect: verdict
+}
