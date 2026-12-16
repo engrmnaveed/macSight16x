@@ -108,6 +108,26 @@ struct AccessInputsTests {
         )
     }
 
+    /// The pattern counts days ("hasn't in 90 days"): under one it would read "hasn't in 0 seconds" or "hasn't in 5 h".
+    @Test func `a grant unused for less than a day is refused, and a day is not`() throws {
+        for length in [Duration.zero, .milliseconds(1), .seconds(1), .seconds(5 * 3600), .milliseconds(86_399_999)] {
+            #expect(throws: InputRefusal.unusedForLessThanADay) {
+                try PermissionEvent(
+                    subject: Subjects.observed("Loom"),
+                    permission: .camera,
+                    happening: .unused(for: length)
+                )
+            }
+        }
+        for length in [Duration.seconds(86400), .seconds(90 * 86400)] {
+            _ = try PermissionEvent(
+                subject: Subjects.observed("Loom"),
+                permission: .camera,
+                happening: .unused(for: length)
+            )
+        }
+    }
+
     @Test(arguments: [Subject.Kind.agent, .bot, .system, .possibleAgent, .program, .notKnown])
     func `access inherited through something that is not an app is refused`(_ kind: Subject.Kind) throws {
         let through: Subject = switch kind {

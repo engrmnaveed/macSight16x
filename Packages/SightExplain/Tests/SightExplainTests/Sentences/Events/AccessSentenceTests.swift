@@ -187,4 +187,20 @@ struct AccessSentenceTests {
         #expect(try Self.permission(loom, .camera, .used(from: SampleTime.at(9, 2), for: .known(.seconds(12))))
             == "Loom used your camera for 12 seconds.")
     }
+
+    /// §7 counts seconds from one: a use shorter than a second is never "for 0 seconds", and reads as a use whose
+    /// length is not known (a proposal).
+    @Test func `a use shorter than a second has no length, never 0 seconds`() throws {
+        let zoom = try Subjects.observed("Zoom")
+        for length in [Duration.zero, .milliseconds(999)] {
+            let use = PermissionEvent.Happening.used(from: SampleTime.at(9, 2), for: .known(length))
+            #expect(try Self.permission(zoom, .microphone, use) == "Zoom used your microphone.")
+            for depth in [Depth.detail, .inspect] {
+                #expect(try Self.permission(zoom, .microphone, use, depth) == "Used your microphone")
+            }
+        }
+        let second = PermissionEvent.Happening.used(from: SampleTime.at(9, 2), for: .known(.seconds(1)))
+        #expect(try Self.permission(zoom, .microphone, second) == "Zoom used your microphone for 1 second.")
+        #expect(try Self.permission(zoom, .microphone, second, .detail) == "Used your microphone for 1 second")
+    }
 }

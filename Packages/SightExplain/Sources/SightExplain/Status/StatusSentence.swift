@@ -81,8 +81,10 @@ public enum StatusSentence {
         case let .failed(time):
             Lines(
                 sentence: StatusKey.protectionFailed.text(),
-                detail: place == .glance ? StatusKey.stillLive.text()
-                    : joined(stopped(at: time, now: facts.watermark.now, context.formatter), StatusKey.stillLive.text())
+                detail: place == .glance ? StatusKey.stillLive.text() : joined(
+                    stopped(at: min(time, facts.watermark.now), now: facts.watermark.now, context.formatter),
+                    StatusKey.stillLive.text()
+                )
             )
         case .running:
             protected(facts, in: place, context: context)
@@ -181,7 +183,8 @@ public enum StatusSentence {
     }
 
     /// "It stopped at 10:01, 1 min ago." within the hour (C6); "It stopped at 08:01." or "It stopped yesterday at
-    /// 23:58." after it; or `nil` when the formatter cannot show the time.
+    /// 23:58." after it; or `nil` when the formatter cannot show the time. The caller gives a time ahead of now as now
+    /// ("It stopped at 10:02, just now."), so a clock that differs never words a time to come as past.
     private static func stopped(at time: Date, now: Date, _ formatter: SightFormatter) -> String? {
         let clock = formatter.clockTime(time)
         let stamp = formatter.timestamp(time, now: now, context: .middleOfSentence)

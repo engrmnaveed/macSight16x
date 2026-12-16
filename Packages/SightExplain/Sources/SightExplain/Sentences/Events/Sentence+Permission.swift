@@ -5,7 +5,9 @@ import SightCore
 public extension Sentence {
     /// Something about a permission (copy guide §3, from Permission use to Not visible), at a depth.
     ///
-    /// - Permission use: "Zoom used your microphone for 43 min."; with a length not known, "Zoom used your microphone."
+    /// - Permission use: "Zoom used your microphone for 43 min."; with a length not known, "Zoom used your
+    ///   microphone."; with a length under a second, which the formatter would read "0 seconds" (§7 counts seconds
+    ///   from one), the same as with a length not known (a proposal).
     /// - Permission granted: "Raycast was given Accessibility."
     /// - Inherited access: "Claude Code can read all your files through Terminal."; when the app's name holds a
     ///   bracket, which never stands beside "through" (the lead's ruling N4 on M2-10), "… through the app it runs in."
@@ -24,11 +26,11 @@ public extension Sentence {
         let kind = event.permission
         let formatter = context.formatter
         switch event.happening {
-        case let .used(_, .known(length)):
+        case let .used(_, .known(length)) where length >= .seconds(1):
             let words = [PermissionPhrase.use(kind).text(), formatter.duration(length)]
             return Sentence(body: row ? PermissionKey.usedForRow.text(words[0], words[1])
                 : PermissionKey.usedFor.text(actor, words[0], words[1]))
-        case .used(_, .unknown):
+        case .used:
             let used = PermissionPhrase.use(kind).text()
             return Sentence(body: row ? PermissionKey.usedRow.text(used) : PermissionKey.used.text(actor, used))
         case .granted:
