@@ -14,7 +14,9 @@ import Testing
 extension ActivityFeedTests {
     /// The minute tick (binding 5): a minute later, only the lines that read against the time ("is talking to", "was
     /// last seen …") and the bursts that changed are worded again, never a whole run for one open burst in it; the
-    /// lines are still the whole day's.
+    /// lines are still the whole day's. Which lines read against the time is said from their words
+    /// (`readsAgainstTime(_:)`), not from the rule under test: from 10:02 to 10:03 the sample day has three, and
+    /// nothing else in its stream changes but those bursts, so three bursts are worded again.
     @Test func `the minute tick re-words only the lines that read against the time`() async throws {
         let later = Self.scenario.now.addingTimeInterval(60)
         let clock = Clock(Self.scenario.now)
@@ -25,18 +27,25 @@ extension ActivityFeedTests {
         let activity = try Self.activity()
         let before = BurstGrouper.group(activity.inputs(through: Self.scenario.now))
         let after = BurstGrouper.group(activity.inputs(through: later))
-        let timed = after.filter(ActivityWording.readsAgainstTime)
-        let changed = after.filter { burst in !ActivityWording.readsAgainstTime(burst) && !before.contains(burst) }
-        #expect(!timed.isEmpty, "the sample day at 10:02 has lines that read against the time")
+        let timed = try Self.whole(at: later, depth: .glance).filter(Self.readsAgainstTime)
+        #expect(timed.count == 3, "the sample day at 10:03 has three lines that read against the time")
+        #expect(after.count == before.count, "no burst opens or closes from 10:02 to 10:03")
         // The rule P2 had: every burst of a run with one still open was worded again.
         let wholeRuns = ActivityWording.runs(of: after).filter { run in run.contains { !$0.isClosed } }
             .reduce(0) { $0 + $1.count }
         clock.set(later)
         feed.refresh()
         await feed.settle()
-        #expect(feed.burstsWorded - first == timed.count + changed.count)
-        #expect(timed.count + changed.count < wholeRuns, "fewer than whole runs")
+        #expect(feed.burstsWorded - first == timed.count)
+        #expect(timed.count < wholeRuns, "fewer than whole runs")
         #expect(try Self.seen(feed) == Self.whole(at: later, depth: .glance))
+    }
+
+    /// Whether a line reads against the time, said from its words, not from the rule under test: it says someone "is
+    /// talking to" or "was last seen talking to" someone, and is not a first contact ("New:").
+    static func readsAgainstTime(_ line: Seen) -> Bool {
+        line.notice != .new
+            && (line.spoken.contains(" is talking to ") || line.spoken.contains(" was last seen talking to "))
     }
 
     /// With nothing new in the stream, a tick moves only the watermark: no line moves, and only the lines that read

@@ -54,10 +54,15 @@ public struct SystemPresence: Sendable, Equatable {
 
     /// The System page that can be seen now, or `nil` when none can.
     public var page: SystemRoute? {
-        guard windowIsOpen, windowIsOnScreen, !windowIsMinimized, !appIsHidden, section == .system,
-              visibility.canBeSeen
-        else { return nil }
-        return route
+        canBeSeen(.system) ? route : nil
+    }
+
+    /// Whether a section can be seen now: the window open, on screen and not minimized, the app not hidden, the
+    /// section selected, and the displays awake and the session active. System's page follows it, and so does
+    /// Activity's minute tick (views.md §13.8).
+    public func canBeSeen(_ section: MainSection) -> Bool {
+        windowIsOpen && windowIsOnScreen && !windowIsMinimized && !appIsHidden && self.section == section
+            && visibility.canBeSeen
     }
 
     /// The sources System's overview shows (B16): CPU, memory, network, disk activity, disk space and the battery.

@@ -19,6 +19,8 @@ final class SystemSectionController {
     private let state: MainWindowState
     private let makeFeed: @MainActor (SystemRange) -> SystemFeed
     private var presence = SystemPresence()
+    /// Told each time the presence is worked out, so Activity follows the same rule (`ActivitySectionController`).
+    var onPresenceChange: (@MainActor (SystemPresence) -> Void)?
     private var windowObservers: [any NSObjectProtocol] = []
     private var appObservers: [any NSObjectProtocol] = []
 
@@ -89,12 +91,13 @@ final class SystemSectionController {
         feed = nil
     }
 
-    /// Tells the feed the range and the page that can be seen now.
+    /// Tells the feed the range and the page that can be seen now, and Activity what can be seen.
     private func update() {
         presence.section = state.section
         presence.route = state.systemRoute
         feed?.setRange(state.systemRange)
         feed?.setPage(presence.page)
+        onPresenceChange?(presence)
     }
 
     /// Follows the section, the page and the range, for as long as the app runs.
