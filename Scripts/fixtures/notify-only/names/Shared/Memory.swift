@@ -34,9 +34,11 @@ func forged(_ kind: EventKind, _ message: UnsafePointer<es_message_t>, _ value: 
     let other = type(of: kind).init("fork")  // expect: raw=type(of:
     let named = EventKind(rawValue: "fork")  // expect: raw=rawValue:
     let bare: es_event_type_t = .init(7)  // expect: forge=.init(, kind=es_event_type_t
+    // swiftlint:disable:next no_space_in_method_call
     let commented = es_event_type_t/**/(7)  // expect: raw=es_event_type_t/**/(, kind=es_event_type_t
     let wrapped = (es_event_type_t)(7)  // expect: raw=es_event_type_t)(, kind=es_event_type_t
     let meta = es_event_type_t.self  // expect: raw=es_event_type_t.self, kind=es_event_type_t
+    // swiftlint:disable:next line_length
     let cast = unsafeBitCast(value, to: es_event_type_t.self)  // expect: forge=unsafeBitCast, kind=es_event_type_t, raw=es_event_type_t.self
     // swiftlint:disable:next line_length
     withUnsafeMutableBytes(of: &value) { $0.storeBytes(of: 7, as: UInt32.self) }  // expect: forge=withUnsafeMutableBytes
