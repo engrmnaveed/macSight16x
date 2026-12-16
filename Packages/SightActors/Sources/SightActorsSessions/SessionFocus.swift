@@ -14,7 +14,9 @@ import SightCore
 /// It looks at a process again only once the engine has worked out its answer: a process reported at a moment is
 /// looked at once that moment has ended (an event of a later moment, a gap, a marker or a settle), and every process
 /// reported in a run once the run has ended. A change of registry file restates every running process, so after one
-/// every running process is looked at once the engine has resolved everything. Its cost per event stays fixed.
+/// every running process is looked at once the engine has resolved everything; and a process a resync or a second
+/// opening leaves out exits with no event of its own, so once everything is resolved what no longer runs leaves the
+/// focus. Its cost per event stays fixed.
 struct SessionFocus: Sendable {
     /// Each agent process, and the session it is an agent process of.
     private(set) var agentProcesses: [ProcessKey: SessionRoot] = [:]
@@ -67,8 +69,9 @@ struct SessionFocus: Sendable {
             look(at: key, in: engine)
         }
         ready.removeAll(keepingCapacity: true)
-        // A process the table let go of has exited, and an exit is looked at; this keeps the map to what is running.
-        if agentProcesses.count > engine.table.runningCount {
+        // A resync, or a second opening, ends what it leaves out with no event for it: once everything is resolved,
+        // what no longer runs leaves the focus. Its cost is the focus's size.
+        if everythingResolved {
             agentProcesses = agentProcesses.filter { engine.table.isRunning($0.key) }
         }
     }
