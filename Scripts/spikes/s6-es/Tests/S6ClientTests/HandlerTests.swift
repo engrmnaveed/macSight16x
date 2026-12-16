@@ -16,12 +16,12 @@ struct HandlerTests {
         let rig = Rig()
         rig.tick()
         let arena = rig.arena
-        rig.deliver(arena.fork(child: MessageArena.Process(key: ProcessKey(pid: 101, version: 1))))
+        rig.deliver(arena.fork(child: MessageArena.Program(key: ProcessKey(pid: 101, version: 1))))
         rig.deliver(arena.programStart(
-            before: MessageArena.Process(key: ProcessKey(pid: 101, version: 1)),
-            after: MessageArena.Process(key: ProcessKey(pid: 101, version: 2))
+            before: MessageArena.Program(key: ProcessKey(pid: 101, version: 1)),
+            after: MessageArena.Program(key: ProcessKey(pid: 101, version: 2))
         ))
-        rig.deliver(arena.message(.processEnd, process: MessageArena.Process(key: ProcessKey(pid: 101, version: 2))))
+        rig.deliver(arena.message(.processEnd, process: MessageArena.Program(key: ProcessKey(pid: 101, version: 2))))
         rig.deliver(arena.permissionChange(MessageArena.Change()))
         rig.deliver(arena.startupItem(added: true))
         rig.deliver(arena.startupItem(added: false))
@@ -67,7 +67,7 @@ struct HandlerTests {
         let rig = Rig()
         rig.tick()
         for (kindSequence, clientSequence) in [(UInt64(5), UInt64(9)), (8, 12)] {
-            let message = rig.arena.fork(child: MessageArena.Process(key: ProcessKey(pid: 9, version: 1)))
+            let message = rig.arena.fork(child: MessageArena.Program(key: ProcessKey(pid: 9, version: 1)))
             message.pointee.seq_num = kindSequence
             message.pointee.global_seq_num = clientSequence
             rig.deliver(message)
@@ -125,42 +125,42 @@ struct HandlerTests {
     @Test(arguments: [
         (
             "not ours",
-            MessageArena.Process(signingID: ClientSamples.labSigningID, team: "OTHER", flags: ClientSigningFlags.valid)
+            MessageArena.Program(signingID: ClientSamples.labSigningID, team: "OTHER", flags: ClientSigningFlags.valid)
         ),
-        ("ad hoc", MessageArena.Process(
+        ("ad hoc", MessageArena.Program(
             signingID: ClientSamples.labSigningID,
             team: ClientSamples.team,
             flags: ClientSigningFlags.valid | SigningFlags.adHoc
         )),
-        ("not valid", MessageArena.Process(
+        ("not valid", MessageArena.Program(
             signingID: ClientSamples.labSigningID,
             team: ClientSamples.team,
             category: ES_CS_VALIDATION_CATEGORY_DEVELOPMENT
         )),
         // A program signed on the Mac carries any team it is given: the kernel holds it valid, but not as ours.
-        ("signed on the Mac, claiming our team", MessageArena.Process(
+        ("signed on the Mac, claiming our team", MessageArena.Program(
             signingID: ClientSamples.labSigningID,
             team: ClientSamples.team,
             flags: ClientSigningFlags.valid,
             category: ES_CS_VALIDATION_CATEGORY_LOCAL_SIGNING
         )),
-        ("with no validation category", MessageArena.Process(
+        ("with no validation category", MessageArena.Program(
             signingID: ClientSamples.labSigningID,
             team: ClientSamples.team,
             flags: ClientSigningFlags.valid,
             category: ES_CS_VALIDATION_CATEGORY_NONE
         )),
-        ("our other program", MessageArena.Process(
+        ("our other program", MessageArena.Program(
             signingID: ClientSamples.hostBundleID,
             team: ClientSamples.team,
             flags: ClientSigningFlags.valid
         )),
         (
             "Apple's",
-            MessageArena.Process(signingID: "com.apple.Terminal", flags: ClientSigningFlags.valid, platform: true)
+            MessageArena.Program(signingID: "com.apple.Terminal", flags: ClientSigningFlags.valid, platform: true)
         ),
     ])
-    func `no program but our valid lab tool sets the home folder`(_: String, program: MessageArena.Process) throws {
+    func `no program but our valid lab tool sets the home folder`(_: String, program: MessageArena.Program) throws {
         let rig = Rig()
         rig.tick()
         rig.deliver(rig.arena.programStart(after: program, folder: "/Users/tester"))
@@ -208,10 +208,10 @@ struct HandlerTests {
         let end = rig.arena.message(.processEnd)
         end.pointee.process.pointee.signing_id = empty
         rig.deliver(end)
-        let fork = rig.arena.fork(child: MessageArena.Process(key: ProcessKey(pid: 9, version: 1)))
+        let fork = rig.arena.fork(child: MessageArena.Program(key: ProcessKey(pid: 9, version: 1)))
         fork.pointee.event.fork.child.pointee.team_id = empty
         rig.deliver(fork)
-        let start = rig.arena.programStart(after: MessageArena.Process(key: ProcessKey(pid: 9, version: 2)))
+        let start = rig.arena.programStart(after: MessageArena.Program(key: ProcessKey(pid: 9, version: 2)))
         start.pointee.event.exec.target.pointee.signing_id = empty
         rig.deliver(start)
         let open = rig.arena.fileOpen("/Users/Shared/S6-decoys/a")

@@ -59,7 +59,7 @@ struct MessageReaderTests {
         after.startTime = true
         after.parent = ProcessKey(pid: 50, version: 9)
         after.responsible = ProcessKey(pid: 60, version: 9)
-        let before = MessageArena.Process(key: ProcessKey(pid: 700, version: 1))
+        let before = MessageArena.Program(key: ProcessKey(pid: 700, version: 1))
         let read = body(arena.programStart(before: before, after: after), kind: .processStart)
         var expected = ProcessFacts(key: ProcessKey(pid: 700, version: 2), parentNumber: 1, originalParentNumber: 1)
         expected.parent = ProcessKey(pid: 50, version: 9)
@@ -88,7 +88,7 @@ struct MessageReaderTests {
     @Test(arguments: [UInt32(1), 2, 3, 4])
     func `a process's fields are read only from the version that carries them`(version: UInt32) {
         let arena = MessageArena()
-        let process = MessageArena.Process(tty: true, startTime: true)
+        let process = MessageArena.Program(tty: true, startTime: true)
         let message = arena.message(.processEnd, version: version, process: process)
         guard case let .processEnd(facts) = body(message, kind: .processEnd) else {
             Issue.record("not an end")
@@ -102,7 +102,7 @@ struct MessageReaderTests {
 
     @Test func `a fork gives the parent's key and the child's facts`() {
         let arena = MessageArena()
-        let child = MessageArena.Process(key: ProcessKey(pid: 101, version: 1), parentNumber: 100)
+        let child = MessageArena.Program(key: ProcessKey(pid: 101, version: 1), parentNumber: 100)
         let read = body(arena.fork(child: child), kind: .fork)
         guard case let .fork(parent, facts) = read else {
             Issue.record("not a fork")

@@ -11,7 +11,7 @@ struct LockTests {
     @Test func `both handlers and the report run at once and no count is lost`() throws {
         let rig = Rig()
         rig.tick()
-        let fork = Shared(rig.arena.fork(child: MessageArena.Process(key: ProcessKey(pid: 9, version: 1))))
+        let fork = Shared(rig.arena.fork(child: MessageArena.Program(key: ProcessKey(pid: 9, version: 1))))
         let open = Shared(rig.arena.fileOpen("/Users/Shared/S6-decoys/a"))
         let each = 4000
         let system = rig.system

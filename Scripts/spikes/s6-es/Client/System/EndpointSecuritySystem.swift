@@ -76,7 +76,7 @@ struct EndpointSecuritySystem: EndpointSystem {
         return es_mute_path(client.pointer, path, type) == ES_RETURN_SUCCESS
     }
 
-    func deleteClient(_ client: SystemClient) {
-        _ = es_delete_client(client.pointer)
+    func deleteClient(_ client: SystemClient) -> Bool {
+        es_delete_client(client.pointer) == ES_RETURN_SUCCESS
     }
 }

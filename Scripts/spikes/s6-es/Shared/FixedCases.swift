@@ -134,7 +134,8 @@ enum FileAccess: String, ReportEnum {
     }
 }
 
-/// A step of a client's setup that the system can refuse after the client exists. Each refusal is counted.
+/// A step of a client's setup, or its end, that the system can refuse after the client exists. Each refusal is
+/// counted.
 enum SetupStep: String, ReportEnum {
     /// Asking for the client's kinds.
     case subscribe
@@ -144,6 +145,8 @@ enum SetupStep: String, ReportEnum {
     case invertTargetMutes
     /// Adding one watch-list entry as a mute target (file client only).
     case addTargetMute
+    /// Ending the client, when it is refused or when the client stops.
+    case endClient
 
     static let ordered = allCases
 }

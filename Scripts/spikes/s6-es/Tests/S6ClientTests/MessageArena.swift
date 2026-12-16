@@ -53,7 +53,7 @@ final class MessageArena {
         return token
     }
 
-    struct Process {
+    struct Program {
         var key = ProcessKey(pid: 100, version: 1)
         var parentNumber: Int32 = 1
         var originalParentNumber: Int32 = 1
@@ -69,7 +69,7 @@ final class MessageArena {
         var category = ES_CS_VALIDATION_CATEGORY_INVALID
     }
 
-    func process(_ facts: Process) -> UnsafeMutablePointer<es_process_t> {
+    func process(_ facts: Program) -> UnsafeMutablePointer<es_process_t> {
         let process = zeroed(es_process_t.self)
         process.pointee.audit_token = Self.token(facts.key)
         process.pointee.ppid = facts.parentNumber
@@ -96,7 +96,7 @@ final class MessageArena {
     func message(
         _ kind: EventKind,
         version: UInt32 = 10,
-        process: Process = Process(),
+        process: Program = Program(),
         kindSequence: UInt64 = 1,
         clientSequence: UInt64 = 1
     ) -> UnsafeMutablePointer<es_message_t> {
@@ -113,8 +113,8 @@ final class MessageArena {
 
     func programStart(
         version: UInt32 = 10,
-        before: Process = Process(),
-        after: Process,
+        before: Program = Program(),
+        after: Program,
         folder: String = "/",
         truncatedFolder: Bool = false
     ) -> UnsafeMutablePointer<es_message_t> {
@@ -124,13 +124,13 @@ final class MessageArena {
         return message
     }
 
-    func fork(parent: Process = Process(), child: Process) -> UnsafeMutablePointer<es_message_t> {
+    func fork(parent: Program = Program(), child: Program) -> UnsafeMutablePointer<es_message_t> {
         let message = message(.fork, process: parent)
         message.pointee.event.fork.child = process(child)
         return message
     }
 
-    func fileOpen(_ path: String, flags: Int32 = 0x1, opener: Process = Process(), truncated: Bool = false)
+    func fileOpen(_ path: String, flags: Int32 = 0x1, opener: Program = Program(), truncated: Bool = false)
         -> UnsafeMutablePointer<es_message_t>
     {
         let message = message(.fileOpen, process: opener)
@@ -146,8 +146,8 @@ final class MessageArena {
         var change = ES_TCC_EVENT_TYPE_CREATE
         var right = ES_TCC_AUTHORIZATION_RIGHT_ALLOWED
         var reason = ES_TCC_AUTHORIZATION_REASON_USER_CONSENT
-        var instigator: Process? = Process(platform: true)
-        var responsible: Process?
+        var instigator: Program? = Program(platform: true)
+        var responsible: Program?
     }
 
     func permissionChange(_ change: Change) -> UnsafeMutablePointer<es_message_t> {
@@ -171,7 +171,7 @@ final class MessageArena {
         uid: uid_t = 501,
         appURL: String = "",
         program: String = "",
-        app: Process? = nil
+        app: Program? = nil
     ) -> UnsafeMutablePointer<es_message_t> {
         let message = message(added ? .startupItemAdded : .startupItemRemoved)
         let item = zeroed(es_btm_launch_item_t.self)
@@ -213,8 +213,8 @@ enum ClientSamples {
 
     /// Our lab tool, signed by our team with a development signature, as the signed build is, and held valid by the
     /// kernel.
-    static var lab: MessageArena.Process {
-        MessageArena.Process(
+    static var lab: MessageArena.Program {
+        MessageArena.Program(
             key: ProcessKey(pid: 700, version: 2),
             signingID: labSigningID,
             team: team,
