@@ -1,0 +1,1128 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""A tripwire for names and known routes, not a proof: fail when the sources of spike S6's Endpoint Security client
+name anything but listening, or when a Swift file sits where this check does not read it.
+
+Usage:
+  Scripts/check-notify-only            the self-test, then the folder Scripts/spikes/s6-es
+  Scripts/check-notify-only FOLDER...  the self-test, then each folder given, each as a spike of that layout
+
+Spike S6's client is built to listen only: it subscribes to seven notifications, answers nothing, mutes no process,
+reads no file and takes no input. This check is one of four things that stand behind that promise, and it is the
+weakest of them:
+
+  - the code as reviewed: the seam, the reader and the handler are small enough to read in full, and are read that way;
+  - the compile-time guard: Client/Core/SystemEvents.swift stops any build made without the SIGHT_NOTIFY_ONLY
+    condition, and Scripts/spikes/s6-es/prove-guard proves it by type-checking without the condition;
+  - this check;
+  - review by a person or an independent reviewer, which no tool replaces: a full independent review of every change to
+    Client/, Shared/, this check and prove-guard. A passing check is never a reason to skip it.
+
+What this check is. It reads text, so it cannot say what the client does: a route that nobody has thought of, or one
+that runs through code it does not read (a system library, a framework), passes it, and its lists grow whenever a way
+round them is found. It keeps the sources from naming anything but listening, so that CI refuses the known routes and
+the careless mistakes without building anything.
+
+It reads the raw text of every Swift file under the spike's folder, and a refused name is refused wherever it stands
+in a file its rule reads, in a comment or a string too. Backticks are taken out first, so that `open` is read as
+open. Where a file sits says which rules read it (folder names are compared with case folded):
+
+  client    Client/Core/, Client/System/ and Shared/, the code the extension compiles: every rule below
+  tests     Tests/: only the rules marked "everywhere", so that no test can make a client or run a program
+  manifest  Package.swift at the top: the rules marked "everywhere", and its code pinned line by line (manifest)
+
+Rules, by the name each finding carries. An Endpoint Security name is an `es_` or `ES_` word (in any case): a word
+ending in `_t` is a type, one in upper case a constant, any other a function.
+
+  call           everywhere: an Endpoint Security function that is not one of the six the seam makes, or one of the six
+                 outside Client/System/EndpointSecuritySystem.swift
+  seam           in that file, one of the six on a line that is not its pinned line (SEAM_CALLS), or a second time
+  authorization  an authorization event, action or result (an AUTH word), as a constant or a type in the client, as a
+                 function everywhere
+  respond        a response (es_respond_*, ES_RESPOND_*, ES_RESULT_TYPE_*)
+  deadline       a deadline call or constant, or the word deadline at all in the client (the message's field); the one
+                 exception is Dispatch's timer in Client/System/SpikeEntry.swift, on its pinned line
+  cache          the result cache, which only authorization uses
+  mute           process muting, program-path muting and every mute or inversion kind but the target-path ones, which
+                 stand only in the seam file
+  retain         keeping, copying or freeing a message past its handler
+  arguments      a program's arguments, environment or file descriptors (es_exec_arg, es_exec_env, es_exec_fd, and
+                 their counts)
+  reserved       a reserved event type, which the SDK does not document
+  notify         a notification event type that is not one of the seven, or one of the seven outside
+                 Client/Core/SystemEvents.swift, the one mapping file
+  constant       in the client, any other Endpoint Security constant outside the files allowed to name it (CONSTANTS)
+  raw            in the client, a system value made from a number: the label `rawValue:` anywhere but a declaration, an
+                 Endpoint Security type built with an initializer, an extension of one, or `type(of:)`
+  alias          in the client, a type alias, which hides a type's name from every list here
+  pointer        in the client, `pointee` outside Client/Core/MessageReader.swift, `OpaquePointer` outside the seam file
+  forge          in the client, a way to write or reinterpret raw memory (S1's forge list, with the raw mutable
+                 pointers, bit casts and loads), or a bare `.init(`
+  io             in the client, a file, descriptor or pipe call; in Client/System/ReportFileWriter.swift only the five
+                 calls on its pinned lines
+  network        in the client, sockets, name look-ups and network frameworks
+  spawn          starting a program: everywhere the spawning calls, the system's tools by name (eslogger among them) and
+                 the ways a test could run one; in the client also Process
+  signal         in the client, handling or sending a signal
+  hold           in the client, a way to hang or end it: S1's hold list, with await, async, Task and Thread
+  ipc            in the client, XPC, Mach and task ports, process information calls, notification centres
+  input          in the client, arguments, environment, standard input, defaults, the bundle and its signature, user
+                 records, decoding; sysctl only on its pinned line in Client/System/SpikeEntry.swift
+  log            in the client, printing or logging of anything, observed text included
+  loading        everywhere: loading code or finding a function, class or selector by name
+  import         an import that is not plain `import X` of the modules the folder may use; `@testable import` of the
+                 spike's own targets only, and in the client only inside `#if SWIFT_PACKAGE`
+  sendable       in the client, `@unchecked`, `nonisolated(unsafe)` or `@preconcurrency`, except on the one pinned line
+  ascii          in the client, any character that is not printable ASCII, a tab or a line break (look-alike letters,
+                 invisible characters, text direction controls)
+  earlyboot      everywhere: NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up
+  place          a Swift file outside Client/Core, Client/System, Shared and Tests, or one at the top but Package.swift
+  file           a file in Client/, Shared/ or Tests/ that is not a Swift source (exactly `.swift`) or a property list
+                 listed in PROPERTY_LISTS
+  link           a symbolic link anywhere
+  guard          Client/Core/SystemEvents.swift does not start, after its comments, with the guard: `#if
+                 !SIGHT_NOTIFY_ONLY`, `#error(` and `#endif`
+  manifest       Package.swift's code differs from the lines pinned in MANIFEST_LINES (no dependency, no flag, no
+                 plugin, and no test target that reaches Client/System, so that no test binary can make a client)
+  project        the spike has a project.yml: part 3 brings it, and must give this check its rules first
+
+Pinned lines are compared by their exact text, white space at the ends aside. Changing one means reviewing it again, and
+pinning it here again with that review. A rule that hits our own name or a plain word (a method called `write`, a
+comment that says `system (`) asks for another name or another wording, never a looser rule.
+
+The census skips build folders (.build, DerivedData, .swiftpm, *.xcodeproj) only at the top of the spike, and non-Swift
+files at the top (README.md, prove-guard). Anywhere else such a folder is read like any other.
+
+Before anything is scanned, the check tests itself: every fixture folder under Scripts/fixtures/notify-only must give
+exactly the findings it marks ("// expect: rule[, rule]" on a line), every refused name and spelling must have a marked
+fixture line, every rule must refuse something in the self-test, and a clean spike of the real layout, changed once in
+each way listed in STRUCTURE_CASES, must give exactly that change's finding. A way round that is found is added there
+first.
+
+What the check cannot see: behaviour. It does not know which fields of a message are read, whether the handler blocks
+through a call it does not name, whether a bound holds, or what a system library does when called. The code as reviewed,
+the tests, the guard and the review of every change cover those.
+
+Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import re
+import shutil
+import stat
+import sys
+import tempfile
+
+DEFAULT_FOLDERS = ["Scripts/spikes/s6-es"]
+FIXTURES = "Scripts/fixtures/notify-only"
+# Skipped, with *.xcodeproj, only directly under the spike's folder.
+BUILD_FOLDERS = {".build", "DerivedData", ".swiftpm"}
+IGNORED_FILES = {".DS_Store"}
+# The folders whose every file a target compiles, by their names with case folded.
+SOURCE_FOLDERS = {"client", "shared", "tests"}
+# Property lists read as client code. Part 3 lists the client's own here, so that earlyboot reads it.
+PROPERTY_LISTS = set()
+
+MANIFEST = "Package.swift"
+MAPPING = "Client/Core/SystemEvents.swift"
+SEAM = "Client/System/EndpointSecuritySystem.swift"
+WRITER = "Client/System/ReportFileWriter.swift"
+ENTRY = "Client/System/SpikeEntry.swift"
+READER = "Client/Core/MessageReader.swift"
+
+# MARK: Endpoint Security names
+
+# The six functions the seam makes, each once, on its pinned line in SEAM_CALLS.
+SIX = {"es_new_client", "es_subscribe", "es_unmute_all_target_paths", "es_invert_muting", "es_mute_path",
+       "es_delete_client"}
+SEVEN = {"ES_EVENT_TYPE_NOTIFY_EXEC", "ES_EVENT_TYPE_NOTIFY_FORK", "ES_EVENT_TYPE_NOTIFY_EXIT",
+         "ES_EVENT_TYPE_NOTIFY_TCC_MODIFY", "ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD",
+         "ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_REMOVE", "ES_EVENT_TYPE_NOTIFY_OPEN"}
+# The only Endpoint Security constants the client names, each in its one file.
+CONSTANTS = {
+    MAPPING: SEVEN | {"ES_ACTION_TYPE_NOTIFY"},
+    SEAM: {"ES_RETURN_SUCCESS", "ES_MUTE_INVERSION_TYPE_TARGET_PATH", "ES_MUTE_PATH_TYPE_TARGET_PREFIX",
+           "ES_MUTE_PATH_TYPE_TARGET_LITERAL"},
+}
+RETAIN = {"es_retain_message", "es_release_message", "es_copy_message", "es_free_message", "es_message_size"}
+ES_NAME = re.compile(r"(?<![\w$])[eE][sS]_\w+")
+MUTE_WORDS = {"mute", "unmute", "muted", "muting", "inverted", "inversion"}
+
+# The pinned lines, by file and by the rule each is an exception to. Each was reviewed as it stands.
+PINNED = {
+    SEAM: {
+        "seam": (
+            "let answer = es_new_client(&pointer) { _, message in",
+            "return es_subscribe(client.pointer, events, count) == ES_RETURN_SUCCESS",
+            "es_unmute_all_target_paths(client.pointer) == ES_RETURN_SUCCESS",
+            "es_invert_muting(client.pointer, ES_MUTE_INVERSION_TYPE_TARGET_PATH) == ES_RETURN_SUCCESS",
+            "return es_mute_path(client.pointer, path, type) == ES_RETURN_SUCCESS",
+            "_ = es_delete_client(client.pointer)",
+        ),
+        # The system's pointer to a client, which Swift cannot check; the reason stands in the source.
+        "sendable": ("final class SystemClient: @unchecked Sendable {",),
+    },
+    WRITER: {
+        "io": (
+            "if mkdir(folderPath, 0o755) != 0, errno != EEXIST {",
+            "let descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0o644)",
+            "let count = bytes[offset...].withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }",
+            "let closed = close(descriptor) == 0",
+            "guard rename(temporary, Self.text(ReportLocation.report(in: folder))) == 0 else {",
+        ),
+    },
+    ENTRY: {
+        "input": ('guard sysctlbyname("kern.osproductversion", &buffer, &size, nil, 0) == 0 else {',),
+        "deadline": ("timer.schedule(deadline: .now(), repeating: .seconds(30), leeway: .seconds(1))",),
+    },
+}
+SEAM_CALLS = PINNED[SEAM]["seam"]
+
+# The code of Package.swift, line by line (white space at the ends aside), comments and blank lines left out but for
+# the tools version. No dependency, no flag, no plugin, and the system target (Client/System) is a dependency of no
+# test target, so that no test binary links a call into Endpoint Security.
+MANIFEST_LINES = (
+    "// swift-tools-version: 6.2",
+    "import PackageDescription",
+    "let package = Package(",
+    'name: "s6-es",',
+    "platforms: [.macOS(.v26)],",
+    "targets: [",
+    ".target(",
+    'name: "S6Shared",',
+    'path: "Shared",',
+    "swiftSettings: [.treatAllWarnings(as: .error)]",
+    "),",
+    ".target(",
+    'name: "S6Client",',
+    'dependencies: ["S6Shared"],',
+    'path: "Client/Core",',
+    "swiftSettings: [",
+    '.define("SIGHT_NOTIFY_ONLY"),',
+    ".treatAllWarnings(as: .error),",
+    "],",
+    'linkerSettings: [.linkedLibrary("bsm")]',
+    "),",
+    ".target(",
+    'name: "S6ClientSystem",',
+    'dependencies: ["S6Client", "S6Shared"],',
+    'path: "Client/System",',
+    'exclude: ["main.swift"],',
+    "swiftSettings: [",
+    '.define("SIGHT_NOTIFY_ONLY"),',
+    ".treatAllWarnings(as: .error),",
+    "],",
+    'linkerSettings: [.linkedLibrary("EndpointSecurity"), .linkedLibrary("bsm")]',
+    "),",
+    ".testTarget(",
+    'name: "S6SharedTests",',
+    'dependencies: ["S6Shared"],',
+    'path: "Tests/S6SharedTests",',
+    "swiftSettings: [.treatAllWarnings(as: .error)]",
+    "),",
+    ".testTarget(",
+    'name: "S6ClientTests",',
+    'dependencies: ["S6Client", "S6Shared"],',
+    'path: "Tests/S6ClientTests",',
+    "swiftSettings: [.treatAllWarnings(as: .error)]",
+    "),",
+    "],",
+    "swiftLanguageModes: [.v6]",
+    ")",
+)
+
+# The modules each folder may import, plainly; and the spike's own targets, which only `@testable import` reaches.
+IMPORTS = {
+    "shared": {"Foundation"},
+    "client": {"EndpointSecurity", "Darwin", "Synchronization", "Dispatch"},
+    "tests": {"Testing", "Foundation", "Darwin", "Dispatch", "Synchronization", "EndpointSecurity", "Security"},
+    "manifest": {"PackageDescription"},
+}
+TESTABLE = {"S6Shared", "S6Client"}
+
+# MARK: Names
+
+# Words, refused wherever they stand (after a dot too), as (rule, where, [(pattern, an example it matches)]). "all"
+# reads every file; "client" reads Client/ and Shared/ only. Every example must stand in a fixture line the check
+# refuses.
+WORDS = [
+    ("spawn", "all", [
+        ("NSTask", "NSTask"), (r"posix_spawn\w*", "posix_spawnp"), ("vfork", "vfork"),
+        (r"exec(?:l|le|lp|v|ve|vp|vP)", "execve"), ("fexecve", "fexecve"), ("popen", "popen"), ("pclose", "pclose"),
+        (r"NSWorkspace\w*", "NSWorkspace"), (r"LSOpen\w*", "LSOpenCFURLRef"), ("openApplication", "openApplication"),
+        (r"launchApplication\w*", "launchApplication"), ("SMAppService", "SMAppService"), (r"SMJob\w*", "SMJobBless"),
+        ("NSAppleScript", "NSAppleScript"), ("OSAScript", "OSAScript"), (r"NSUser\w*Task", "NSUserUnixTask"),
+        ("executableURL", "executableURL"), ("launchPath", "launchPath"), ("eslogger", "eslogger"),
+        ("launchctl", "launchctl"), ("osascript", "osascript"), ("systemextensionsctl", "systemextensionsctl"),
+    ]),
+    ("spawn", "client", [("Process", "Process"), ("NSProcessInfo", "NSProcessInfo")]),
+    ("loading", "all", [
+        (r"dl(?:open|sym|close|addr|error)\w*", "dlsym"), ("NSClassFromString", "NSClassFromString"),
+        ("NSSelectorFromString", "NSSelectorFromString"), ("NSProtocolFromString", "NSProtocolFromString"),
+        ("Selector", "Selector"), ("NSInvocation", "NSInvocation"), ("NSMethodSignature", "NSMethodSignature"),
+        ("perform", "perform"), (r"performSelector\w*", "performSelector"), ("ObjectiveC", "ObjectiveC"),
+        (r"(?:objc|sel|method|class|imp|object|ivar|protocol|property)_\w+", "class_getMethodImplementation"),
+        (r"CFBundleGet(?:Function|Data)Pointers?For\w*", "CFBundleGetFunctionPointerForName"),
+        (r"CFBundleLoadExecutable\w*", "CFBundleLoadExecutable"), ("_silgen_name", "_silgen_name"),
+        ("_cdecl", "_cdecl"), ("_extern", "_extern"), ("_dynamicReplacement", "_dynamicReplacement"),
+        ("NSExpression", "NSExpression"), ("NSPredicate", "NSPredicate"), (r"valueFor\w*", "valueForKey"),
+        ("forKey", "forKey"), ("forKeyPath", "forKeyPath"), ("setValuesForKeys", "setValuesForKeys"),
+    ]),
+    ("earlyboot", "all", [("NSEndpointSecurityEarlyBoot", "NSEndpointSecurityEarlyBoot")]),
+    ("alias", "client", [("typealias", "typealias")]),
+    ("forge", "client", [
+        ("withMemoryRebound", "withMemoryRebound"), ("assumingMemoryBound", "assumingMemoryBound"),
+        ("bindMemory", "bindMemory"), ("Unmanaged", "Unmanaged"), ("toOpaque", "toOpaque"),
+        ("fromOpaque", "fromOpaque"),
+        ("storeBytes", "storeBytes"), ("memcpy", "memcpy"), ("memmove", "memmove"), ("memset", "memset"),
+        ("bcopy", "bcopy"), ("bzero", "bzero"), ("initializeMemory", "initializeMemory"),
+        ("moveInitializeMemory", "moveInitializeMemory"), ("withUnsafeMutableBytes", "withUnsafeMutableBytes"),
+        ("withUnsafeMutablePointer", "withUnsafeMutablePointer"),
+        ("UnsafeMutableRawPointer", "UnsafeMutableRawPointer"),
+        ("UnsafeMutableRawBufferPointer", "UnsafeMutableRawBufferPointer"), ("copyMemory", "copyMemory"),
+        ("copyBytes", "copyBytes"), ("unsafeBitCast", "unsafeBitCast"), ("unsafeDowncast", "unsafeDowncast"),
+        ("load", "load"), ("loadUnaligned", "loadUnaligned"),
+    ]),
+    ("io", "client", [
+        (r"(?:NS)?File(?:Manager|Handle|Wrapper)", "FileManager"), ("FileDescriptor", "FileDescriptor"),
+        (r"(?:NS)?(?:Input|Output)Stream", "InputStream"), (r"f(?:open|dopen|reopen|read|write|close|gets|puts|scanf)",
+                                                              "fopen"),
+        (r"f(?:seek|tell|flush)", "fseek"), ("fileno", "fileno"), (r"(?:fd)?opendir", "opendir"),
+        ("readdir", "readdir"),
+        ("closedir", "closedir"), ("scandir", "scandir"), ("openat", "openat"), (r"readlink(?:at)?", "readlink"),
+        (r"symlink(?:at)?", "symlink"), (r"unlink(?:at)?", "unlink"), ("rmdir", "rmdir"), ("mkdirat", "mkdirat"),
+        (r"rename(?:at|x_np|atx_np)", "renameat"), (r"[lf]stat(?:at)?", "lstat"), (r"f?statv?fs\w*", "statfs"),
+        (r"f?[gs]etattrlist\w*", "getattrlist"), ("getdirentries", "getdirentries"),
+        (r"f?(?:get|set|list|remove)xattr", "getxattr"), (r"[fl]?ch(?:mod|own)(?:at)?", "chmod"),
+        (r"f?truncate", "ftruncate"), (r"m(?:map|unmap|protect|sync)", "mmap"), (r"p(?:read|write)v?", "pread"),
+        (r"(?:read|write)v", "readv"), ("lseek", "lseek"), ("fsync", "fsync"), ("fcntl", "fcntl"), ("ioctl", "ioctl"),
+        ("dup2", "dup2"), ("mkfifo", "mkfifo"), ("mknod", "mknod"), (r"mk[sd]temps?", "mkstemp"), ("mktemp", "mktemp"),
+        ("tmpfile", "tmpfile"), ("tmpnam", "tmpnam"), (r"f?copyfile", "copyfile"), (r"f?clonefile(?:at)?", "clonefile"),
+        ("exchangedata", "exchangedata"), ("realpath", "realpath"), (r"f?chdir", "chdir"), ("chroot", "chroot"),
+        ("faccessat", "faccessat"), (r"contentsOf\w*", "contentsOfFile"), ("contentsAtPath", "contentsAtPath"),
+        ("atPath", "atPath"), ("toFile", "toFile"), (r"fileURL\w*", "fileURLWithPath"), ("NSData", "NSData"),
+        (r"\w*resourceValues", "resourceValues"), (r"fileExists\w*", "fileExists"), ("FILE", "FILE"),
+    ]),
+    ("network", "client", [
+        (r"send(?:to|msg)", "sendto"), (r"recv(?:from|msg)", "recvfrom"), ("getaddrinfo", "getaddrinfo"),
+        (r"gethostby\w+", "gethostbyname"), ("getnameinfo", "getnameinfo"), (r"(?:NS)?URLSession\w*", "URLSession"),
+        ("NSURLConnection", "NSURLConnection"), (r"(?:NS)?URLRequest", "URLRequest"), (r"NW[A-Z]\w*", "NWConnection"),
+        (r"nw_\w+", "nw_connection_create"), (r"CF(?:Socket|Stream|HTTP|Network)\w*", "CFSocketCreate"),
+        (r"SCNetwork\w*", "SCNetworkReachabilityCreateWithName"), ("NSStream", "NSStream"), ("NSHost", "NSHost"),
+        (r"(?:NS)?NetService\w*", "NetService"), (r"DNSService\w*", "DNSServiceQueryRecord"),
+        (r"WebSocket\w*", "WebSocket"),
+    ]),
+    ("signal", "client", [
+        ("sigaction", "sigaction"), (r"(?:pthread_)?sigprocmask", "sigprocmask"),
+        ("pthread_sigmask", "pthread_sigmask"),
+        ("sigwait", "sigwait"), ("sigsuspend", "sigsuspend"), ("sigset", "sigset"), ("sigvec", "sigvec"),
+        ("sigblock", "sigblock"), ("kill", "kill"), ("killpg", "killpg"), ("pthread_kill", "pthread_kill"),
+        ("makeSignalSource", "makeSignalSource"), ("DispatchSourceSignal", "DispatchSourceSignal"),
+        (r"SIG(?:TERM|KILL|INT|HUP|QUIT|STOP|CONT|TSTP|USR1|USR2|ALRM|CHLD|PIPE|ABRT|SEGV|BUS|TRAP|_IGN|_DFL)",
+         "SIGTERM"),
+    ]),
+    ("hold", "client", [
+        ("fatalError", "fatalError"), ("preconditionFailure", "preconditionFailure"), ("exit", "exit"),
+        ("_exit", "_exit"), ("quick_exit", "quick_exit"), ("atexit", "atexit"), ("abort", "abort"),
+        ("sleep", "sleep"), ("usleep", "usleep"), ("nanosleep", "nanosleep"),
+        ("DispatchSemaphore", "DispatchSemaphore"),
+        ("DispatchGroup", "DispatchGroup"), (r"(?:dispatch_)?(?:semaphore|group)_\w+", "dispatch_semaphore_wait"),
+        ("NSCondition", "NSCondition"), ("NSConditionLock", "NSConditionLock"),
+        (r"pthread_(?:cond|join)\w*", "pthread_cond_wait"), ("await", "await"), ("async", "async"), ("Task", "Task"),
+        ("Thread", "Thread"), ("asyncAndWait", "asyncAndWait"),
+    ]),
+    ("ipc", "client", [
+        (r"xpc_\w+", "xpc_connection_create"), (r"NSXPC\w*", "NSXPCConnection"), (r"XPC\w*", "XPCSession"),
+        (r"mach_\w+", "mach_port_allocate"), (r"bootstrap_\w+", "bootstrap_look_up"), (r"task_\w+", "task_for_pid"),
+        (r"pid_(?:suspend|resume|shutdown_sockets)", "pid_suspend"), (r"proc_\w+", "proc_pidpath"),
+        (r"NS(?:Mach|Message|Socket)?Port", "NSMachPort"), ("NSConnection", "NSConnection"),
+        (r"CF(?:Message|Mach)Port\w*", "CFMessagePortCreateRemote"),
+        (r"(?:NS)?(?:Distributed)?NotificationCenter", "NotificationCenter"),
+        (r"CFNotificationCenter\w*", "CFNotificationCenterGetDarwinNotifyCenter"), (r"notify_\w+", "notify_post"),
+        (r"s(?:hm|em)_open", "shm_open"), ("kqueue", "kqueue"), (r"kevent\w*", "kevent"),
+        (r"make(?:MachReceive|MachSend|Process|FileSystemObject|Read|Write)Source", "makeFileSystemObjectSource"),
+    ]),
+    ("input", "client", [
+        ("CommandLine", "CommandLine"), ("ProcessInfo", "ProcessInfo"), (r"(?:secure_)?getenv", "getenv"),
+        (r"(?:un|put)?setenv|putenv", "setenv"), ("environ", "environ"),
+        (r"_NSGet(?:Environ|Argv|Argc|Progname)", "_NSGetArgv"), ("getprogname", "getprogname"), ("argv", "argv"),
+        ("argc", "argc"), ("stdin", "stdin"), ("STDIN_FILENO", "STDIN_FILENO"), ("readLine", "readLine"),
+        ("scanf", "scanf"), ("getchar", "getchar"), (r"(?:NS)?UserDefaults", "UserDefaults"),
+        (r"CFPreferences\w*", "CFPreferencesCopyAppValue"), (r"(?:NS)?Bundle", "Bundle"),
+        (r"CFBundle\w*", "CFBundleGetMainBundle"),
+        ("infoDictionary", "infoDictionary"), (r"Sec(?:Static)?Code\w*", "SecCodeCopySelf"),
+        (r"SecTask\w*", "SecTaskCreateFromSelf"),
+        (r"csops\w*", "csops"), (r"sysctl\w*", "sysctlbyname"), (r"getpw\w*", "getpwuid"), (r"getlogin\w*", "getlogin"),
+        (r"NS(?:Full)?UserName", "NSUserName"), (r"NSHomeDirectory\w*", "NSHomeDirectory"),
+        (r"homeDirectory\w*", "homeDirectoryForCurrentUser"), (r"(?:JSON|PropertyList)Decoder", "JSONDecoder"),
+        ("PropertyListSerialization", "PropertyListSerialization"), (r"NS(?:Keyed)?Unarchiver", "NSKeyedUnarchiver"),
+        (r"unarchive\w*", "unarchivedObject"), ("NSCoder", "NSCoder"), (r"(?:NS)?Pasteboard", "NSPasteboard"),
+    ]),
+    ("log", "client", [
+        (r"NSLogv?", "NSLog"), (r"os_log\w*", "os_log"), ("Logger", "Logger"), (r"OSLog\w*", "OSLog"),
+        (r"os_signpost\w*", "os_signpost"), ("OSSignposter", "OSSignposter"), (r"v?syslog|openlog", "syslog"),
+        (r"asl_\w+", "asl_log"), (r"v?f?printf", "printf"), ("perror", "perror"), ("putchar", "putchar"),
+        ("debugPrint", "debugPrint"), ("stderr", "stderr"), ("stdout", "stdout"),
+        (r"STD(?:OUT|ERR)_FILENO", "STDERR_FILENO"), ("TextOutputStream", "TextOutputStream"),
+    ]),
+    ("pointer", "client", [("pointee", "pointee"), ("OpaquePointer", "OpaquePointer")]),
+]
+# Where a word of a rule is allowed after all: (rule, word) -> the one file it may stand in.
+WORD_HOMES = {("pointer", "pointee"): READER, ("pointer", "OpaquePointer"): SEAM}
+
+# Plain words that are also C functions: refused as a call (`read(`, `read (`, across a line break, and in a switch's
+# `case read(x):`, which calls it), as the system's (`Darwin.read`), and as a value that is kept (`= read`,
+# `return read`). Never as a member of something else (`x.read`), a declaration of our own (`func read(`, an enum's
+# `case read(Int)`) or a label (`read:`), and not when passed as an argument by its bare name (`f(read)`), which this
+# check cannot tell from a variable of that name: the review reads for it. (rule, where, [(name, example)]).
+CALLS = [
+    ("io", "client", [
+        ("open", "open("), ("read", "read("), ("write", "write("), ("close", "close("), ("rename", "rename("),
+        ("mkdir", "mkdir("), ("stat", "stat("), ("access", "access("), ("link", "link("), ("remove", "remove("),
+        ("creat", "creat("), ("truncate", "truncate("), ("dup", "dup("), ("pipe", "pipe("),
+    ]),
+    ("network", "client", [
+        ("socket", "socket("), ("connect", "connect("), ("bind", "bind("), ("listen", "listen("),
+        ("accept", "accept("), ("send", "send("), ("recv", "recv("), ("shutdown", "shutdown("),
+    ]),
+    ("spawn", "all", [("fork", "fork("), ("system", "system(")]),
+    ("signal", "client", [("signal", "signal("), ("raise", "raise(")]),
+    ("hold", "client", [("wait", "wait(")]),
+    ("log", "client", [("print", "print("), ("dump", "dump("), ("puts", "puts(")]),
+]
+MODULES = r"(?:Darwin|Glibc|Foundation|CoreFoundation|Dispatch|System|SystemPackage|ObjectiveC|os|Swift|POSIX)"
+# What may stand between a function's name and its parenthesis in a call: spaces and block comments. A line break
+# ends the statement in Swift (`read` then `(fd)` on the next line is not a call), so the gap stays on the line.
+GAP = r"(?:[ \t]|/\*[\s\S]*?\*/)*"
+# An enum case that declares associated values of named types (`case fork(parent: Key, child: Facts)`), which is not a
+# call; a switch's `case fork():` or `case fork(x)` is an expression pattern, which calls the function.
+TYPE = r"(?:\w+\s*:\s*)?[A-Z][\w.]*\??"
+DECLARED_CASE = re.compile(r"case\s+\w+\s*\(\s*" + TYPE + r"(?:\s*,\s*" + TYPE + r")*\s*\)\s*(?:,.*)?")
+
+# Spellings that are not names: (rule, where, pattern, example). Every example must stand in a refused fixture line.
+SHAPES = [
+    ("raw", "client", re.compile(r"(?<![\w$])[eE][sS]_\w+_t\s*(?:\(|\.\s*init\b)"), "es_event_type_t(7)"),
+    ("raw", "client", re.compile(r"\bextension\s+[eE][sS]_"), "extension es_event_type_t"),
+    ("raw", "client", re.compile(r"\btype\s*\(\s*of\s*:"), "type(of: kind).init"),
+    ("forge", "client", re.compile(r"(?<![\w$>\])?!])\.init\s*\("), ".init(7)"),
+    ("hold", "client", re.compile(r"\.\s*(?:wait|sync)\s*[({]"), ".sync {"),
+    ("loading", "all", re.compile(r"#selector\b"), "#selector(x)"),
+    ("sendable", "client", re.compile(r"@unchecked\b"), "@unchecked"),
+    ("sendable", "client", re.compile(r"\bnonisolated\s*\(\s*unsafe\s*\)"), "nonisolated(unsafe)"),
+    ("sendable", "client", re.compile(r"@preconcurrency\b"), "@preconcurrency"),
+    ("deadline", "client", re.compile(r"(?i)(?<![a-z0-9$])deadline"), "deadline"),
+]
+RAW_VALUE = re.compile(r"rawValue\s*:")
+# `init(rawValue:`, `init?(rawValue:`, `let rawValue:` and `var rawValue:` declare it; any other use builds a value from
+# its raw number.
+DECLARATION = re.compile(r"(?<![\w.$])(?:init\??\s*\(\s*|(?:let|var)\s+)$")
+IMPORT = re.compile(r"((?:@\w+(?:\([^)]*\))?\s+)*)import\b(.*)$")
+ASCII = re.compile(r"[^\t\n\x20-\x7e]")
+
+MESSAGES = {
+    "call": "names an Endpoint Security function that is not one of the six the seam makes, or one of the six outside "
+    "the seam file; the client asks the system for nothing else",
+    "seam": "names one of the six calls in the seam file on a line that is not its pinned line, or a second time",
+    "authorization": "names an authorization event, action or result; the client listens only and answers nothing",
+    "respond": "names a response to a message; the client answers nothing",
+    "deadline": "names a deadline, or the word deadline outside its one pinned line; the client neither sets nor reads "
+    "one",
+    "cache": "names the result cache, which only authorization uses",
+    "mute": "names process muting, program-path muting or a mute or inversion kind that is not the target-path one "
+    "in the seam file; the client mutes no process",
+    "retain": "keeps, copies or frees a message past its handler",
+    "arguments": "names a program's arguments, environment or file descriptors; the client reads none",
+    "reserved": "names a reserved event type, which the SDK does not document",
+    "notify": "names a notification that is not one of the seven, or one of the seven outside the one mapping file",
+    "constant": "names an Endpoint Security constant outside the one file allowed to name it",
+    "raw": "makes a system value from a number (rawValue:, an initializer, an extension, type(of:)); the client may "
+    "not",
+    "alias": "declares a type alias, which hides a type's name from this check",
+    "pointer": "names pointee outside the message reader, or OpaquePointer outside the seam file",
+    "forge": "writes or reinterprets raw memory, or makes a value with a bare `.init(`; the client may not",
+    "io": "touches a file, a descriptor or a pipe outside the report writer's pinned lines; the client reads no file",
+    "network": "names a socket, a name look-up or a network framework; the client uses no network",
+    "spawn": "starts a program or names a system tool; nothing in the spike may",
+    "signal": "handles or sends a signal; the client does neither",
+    "hold": "can hang or end the client (exit, a crash on purpose, sleeping, waiting, async work); the client may not",
+    "ipc": "names XPC, a Mach or task port, process information or a notification centre; the client takes no input "
+    "and talks to no one",
+    "input": "reads input (arguments, environment, standard input, defaults, the bundle, a signature, a user record, "
+    "decoding, sysctl outside its pinned line); the client takes none",
+    "log": "prints or logs; the client never does",
+    "loading": "loads code or finds a function, class or selector by name; nothing in the spike may",
+    "import": "imports a module the folder may not use, or in a form the check does not allow",
+    "sendable": "opts out of Swift's concurrency checking outside the one pinned line",
+    "ascii": "holds a character that is not printable ASCII, a tab or a line break",
+    "earlyboot": "names NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up",
+    "place": "is a Swift file in a folder the check does not know, so it would be read by no rule for the client",
+    "file": "is in a source folder and is not a Swift source or a property list the check lists; a target compiles "
+    "every file in the folders it names, and only files the check reads are checked",
+    "link": "is a symbolic link, which could lead a build to files the check did not read",
+    "guard": "Client/Core/SystemEvents.swift does not start with the notify-only guard (#if !SIGHT_NOTIFY_ONLY, then "
+    "#error, then #endif)",
+    "manifest": "Package.swift differs from the code pinned in this check",
+    "project": "the spike has a project.yml, and this check does not yet hold what it may set",
+}
+MARK = re.compile(r"//\s*expect:\s*([a-z]+(?:\s*,\s*[a-z]+)*)")
+
+
+def name_pattern(patterns):
+    """A name stands alone: nothing that continues an identifier before or after it."""
+    return re.compile(r"(?<![\w$])(?:" + "|".join(pattern for pattern, _ in patterns) + r")(?!\w)")
+
+
+WORD_PATTERNS = [(rule, where, name_pattern(names)) for rule, where, names in WORDS]
+CALL_PATTERNS = [
+    (
+        rule,
+        where,
+        re.compile(r"(?<![\w$.])(" + "|".join(name for name, _ in names) + r")" + GAP + r"\("),
+        re.compile(r"(?<![\w$])" + MODULES + r"\s*\.\s*(" + "|".join(name for name, _ in names) + r")(?!\w)"),
+        re.compile(r"(?m)(?<![\w$.])(" + "|".join(name for name, _ in names) + r")(?=[ \t]*(?:[),;\]}]|/[/*]|$|as\b))"),
+    )
+    for rule, where, names in CALLS
+]
+
+
+# MARK: What is in a file
+
+def scope_of(path):
+    """Which rules read a Swift file, from its folder with case folded: client, tests, manifest, or None (unknown)."""
+    parts = path.split("/")
+    folded = [part.casefold() for part in parts]
+    if len(parts) == 1:
+        return "manifest" if folded[0] == MANIFEST.casefold() else None
+    if folded[0] == "shared":
+        return "client"
+    if folded[0] == "client":
+        return "client" if len(parts) > 2 and folded[1] in ("core", "system") else None
+    if folded[0] == "tests":
+        return "tests"
+    return None
+
+
+def es_rule(name, scope, path):
+    """The rule an Endpoint Security name breaks where it stands, or None."""
+    lower = name.lower()
+    tokens = set(lower.split("_"))
+    if re.fullmatch(r"ES_[A-Z0-9_]+", name):
+        if scope != "client" or name in CONSTANTS.get(path, ()):
+            return None
+        kind = "constant"
+    elif lower.endswith("_t"):
+        if scope != "client":
+            return None
+        kind = "type"
+    elif name in SIX:
+        return "seam" if path == SEAM else "call"
+    else:
+        kind = "function"
+    if "reserved" in tokens:
+        return "reserved"
+    if kind == "constant" and name.startswith("ES_EVENT_TYPE_NOTIFY_"):
+        return "notify"
+    if "respond" in tokens or lower.startswith("es_result_type"):
+        return "respond"
+    if "auth" in tokens:
+        return "authorization"
+    if "deadline" in tokens:
+        return "deadline"
+    if "cache" in tokens:
+        return "cache"
+    if tokens & MUTE_WORDS:
+        return "mute"
+    if kind == "function":
+        if lower in RETAIN:
+            return "retain"
+        if re.match(r"es_exec_(?:arg|env|fd)", lower):
+            return "arguments"
+        return "call"
+    return "constant" if kind == "constant" else None
+
+
+def applies(where, scope):
+    return where == "all" or where == scope
+
+
+def import_findings(lines, scope, path):
+    """(line, what) for every import a file may not make."""
+    folder = "manifest" if scope == "manifest" else path.split("/", 1)[0].casefold()
+    allowed = IMPORTS.get(folder, set())
+    conditions = []
+    findings = []
+    for number, raw in enumerate(lines, start=1):
+        stripped = raw.strip()
+        if stripped.startswith("#if"):
+            conditions.append(stripped[3:].strip())
+        elif stripped.startswith("#else") and conditions:
+            conditions[-1] = "#else"
+        elif stripped.startswith("#endif") and conditions:
+            conditions.pop()
+        if stripped.startswith("//"):
+            continue
+        for part in stripped.split(";"):
+            match = IMPORT.match(part.strip())
+            if not match:
+                continue
+            attributes = match.group(1).split()
+            module = match.group(2).strip()
+            plain_module = re.fullmatch(r"[A-Za-z_]\w*", module) is not None
+            if not attributes and plain_module and module in allowed:
+                continue
+            if (
+                attributes == ["@testable"]
+                and module in TESTABLE
+                and (scope == "tests" or (conditions and conditions[-1] == "SWIFT_PACKAGE"))
+            ):
+                continue
+            findings.append((number, (" ".join(attributes) + " import " + module).strip()))
+    return findings
+
+
+def scan_text(text, scope, path):
+    """(line, rule, what) for everything refused in the raw text of a file, once per line and rule.
+
+    `scope` is client, tests or manifest (see scope_of); `path` is the file's path in the spike, for the files that are
+    allowed something (CONSTANTS, PINNED, WORD_HOMES).
+    """
+    found = {}
+    plain = text.replace("`", "")
+    lines = plain.split("\n")
+    pins = PINNED.get(path, {})
+
+    def line_at(position):
+        return plain.count("\n", 0, position) + 1
+
+    def add(position, rule, what, waived=True):
+        number = line_at(position)
+        if waived and lines[number - 1].strip() in pins.get(rule, ()):
+            return
+        found.setdefault((number, rule), what)
+
+    seen = set()
+    for match in ES_NAME.finditer(plain):
+        name = match.group(0)
+        rule = es_rule(name, scope, path)
+        if rule == "seam":
+            # Each of the six once in the seam file, on its pinned line.
+            add(match.start(), rule, name, waived=name not in seen)
+            seen.add(name)
+        elif rule:
+            add(match.start(), rule, name)
+    for rule, where, pattern in WORD_PATTERNS:
+        if applies(where, scope):
+            for match in pattern.finditer(plain):
+                if WORD_HOMES.get((rule, match.group(0))) != path:
+                    add(match.start(), rule, match.group(0))
+    for rule, where, call, qualified, value in CALL_PATTERNS:
+        if not applies(where, scope):
+            continue
+        for match in call.finditer(plain):
+            line = lines[line_at(match.start()) - 1]
+            code = re.sub(r"//.*$", "", line).strip()
+            start = len(line) - len(line.lstrip()) + len(re.match(r"case\s+", code).group(0)) if code.startswith(
+                "case ") else -1
+            column = match.start() - (plain.rfind("\n", 0, match.start()) + 1)
+            declared = column == start and DECLARED_CASE.fullmatch(code) is not None
+            if not declared and not re.search(r"\bfunc\s+$", plain[max(0, match.start() - 40):match.start()]):
+                add(match.start(), rule, match.group(1) + "(")
+        for match in qualified.finditer(plain):
+            add(match.start(), rule, match.group(0))
+        for match in value.finditer(plain):
+            if re.search(r"(?:=|\breturn)[ \t]*$", plain[max(0, match.start() - 40):match.start()]):
+                add(match.start(), rule, match.group(1))
+    for rule, where, pattern, _ in SHAPES:
+        if applies(where, scope):
+            for match in pattern.finditer(plain):
+                add(match.start(), rule, match.group(0).strip())
+    if scope == "client":
+        for match in RAW_VALUE.finditer(plain):
+            if not DECLARATION.search(plain[max(0, match.start() - 40):match.start()]):
+                add(match.start(), "raw", "rawValue:")
+        for number, line in enumerate(text.split("\n"), start=1):
+            match = ASCII.search(line)
+            if match:
+                found.setdefault((number, "ascii"), "U+{:04X}".format(ord(match.group(0))))
+    for number, what in import_findings(lines, scope, path):
+        found.setdefault((number, "import"), what)
+    return [(line, rule, what) for (line, rule), what in sorted(found.items())]
+
+
+def has_guard(text):
+    """Whether the first code of a file, after blank lines and line comments, is the notify-only guard."""
+    lines = text.split("\n")
+    index = 0
+    while index < len(lines) and (not lines[index].strip() or lines[index].lstrip().startswith("//")):
+        index += 1
+    code = [line.strip() for line in lines[index:index + 3]]
+    return (
+        len(code) == 3
+        and code[0] == "#if !SIGHT_NOTIFY_ONLY"
+        and re.fullmatch(r'#error\("[^"\n]*"\)', code[1]) is not None
+        and code[2] == "#endif"
+    )
+
+
+def manifest_findings(text):
+    """(line, what) for the first place where Package.swift's code differs from MANIFEST_LINES."""
+    code = [
+        (number, line.strip())
+        for number, line in enumerate(text.split("\n"), start=1)
+        if line.strip() and (not line.strip().startswith("//") or line.strip().startswith("// swift-tools-version"))
+    ]
+    for index, pinned in enumerate(MANIFEST_LINES):
+        if index >= len(code):
+            return [(code[-1][0] if code else 0, "ends before the pinned line {!r}".format(pinned))]
+        if code[index][1] != pinned:
+            return [(code[index][0], "is not the pinned line {!r}".format(pinned))]
+    if len(code) > len(MANIFEST_LINES):
+        return [(code[len(MANIFEST_LINES)][0], "goes on past the pinned code")]
+    return []
+
+
+# MARK: A spike folder
+
+def census(folder):
+    """Every Swift file under the spike: ({relative path: (scope, text)}, [(relative path, rule)])."""
+    texts = {}
+    refused = []
+
+    def walk(directory, relative, depth):
+        for entry in sorted(os.scandir(directory), key=lambda item: item.name):
+            path = os.path.join(relative, entry.name) if relative else entry.name
+            if entry.is_symlink():
+                refused.append((path, "link"))
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                if depth == 0 and (entry.name in BUILD_FOLDERS or entry.name.endswith(".xcodeproj")):
+                    continue
+                walk(entry.path, path, depth + 1)
+                continue
+            if entry.name in IGNORED_FILES:
+                continue
+            swift = entry.name.casefold().endswith(".swift")
+            if depth == 0 and entry.name.casefold() == "project.yml":
+                refused.append((path, "project"))
+                continue
+            if not swift and (depth == 0 or path.split("/", 1)[0].casefold() not in SOURCE_FOLDERS):
+                continue
+            scope = scope_of(path) if swift else "client"
+            if scope is None:
+                refused.append((path, "place"))
+                continue
+            regular = entry.is_file(follow_symlinks=False) and stat.S_ISREG(entry.stat(follow_symlinks=False).st_mode)
+            if not regular or not (entry.name.endswith(".swift") or path in PROPERTY_LISTS):
+                refused.append((path, "file"))
+                continue
+            try:
+                with open(entry.path, "r", encoding="utf-8", errors="replace") as handle:
+                    texts[path] = (scope_of(path) or "client", handle.read())
+            except OSError:
+                refused.append((path, "file"))
+
+    walk(folder, "", 0)
+    return texts, refused
+
+
+def check_folder(folder, layout=True):
+    """Every finding in a spike folder: (path, line, rule, what); line 0 for a whole file or folder.
+
+    `layout` also asks for what the real spike has: the guard in the mapping file, and the pinned Package.swift.
+    """
+    texts, refused = census(folder)
+    found = [(os.path.join(folder, path), 0, rule, "") for path, rule in refused]
+    for path, (scope, text) in sorted(texts.items()):
+        found.extend((os.path.join(folder, path), line, rule, what)
+                     for line, rule, what in scan_text(text, scope, path))
+    if layout:
+        if MAPPING not in texts or not has_guard(texts[MAPPING][1]):
+            found.append((os.path.join(folder, MAPPING), 0, "guard", ""))
+        manifest = texts.get(MANIFEST)
+        if manifest is None:
+            found.append((os.path.join(folder, MANIFEST), 0, "manifest", "there is no Package.swift to check"))
+        else:
+            found.extend((os.path.join(folder, MANIFEST), line, "manifest", what)
+                         for line, what in manifest_findings(manifest[1]))
+    return found
+
+
+# MARK: The self-test
+
+def marks_in(path):
+    """(line, rule) for every `// expect: rule` in a file."""
+    marks = set()
+    with open(path, "r", encoding="utf-8") as handle:
+        for number, line in enumerate(handle.read().splitlines(), start=1):
+            match = MARK.search(line)
+            if match:
+                for rule in re.split(r"\s*,\s*", match.group(1)):
+                    marks.add((number, rule))
+    return marks
+
+
+def expected_in(folder):
+    """What the fixtures in a folder mark as expected: (path, line, rule)."""
+    expected = set()
+    for current, folders, names in os.walk(folder):
+        folders[:] = sorted(folders)
+        for name in sorted(names):
+            if name.endswith(".swift"):
+                path = os.path.join(current, name)
+                expected.update((path, number, rule) for number, rule in marks_in(path))
+    return expected
+
+
+def write(root, relative, text=""):
+    path = os.path.join(root, relative)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def change(root, relative, old, new):
+    path = os.path.join(root, relative)
+    with open(path, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    if text.count(old) != 1:
+        raise ValueError("{} holds {!r} {} times, not once".format(relative, old, text.count(old)))
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text.replace(old, new))
+
+
+def link(root, relative, target):
+    path = os.path.join(root, relative)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.symlink(target, path)
+
+
+def fifo(root, relative):
+    path = os.path.join(root, relative)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.mkfifo(path)
+
+
+def moved(root, old, new):
+    shutil.move(os.path.join(root, old), os.path.join(root, new))
+
+
+def removed(root, relative):
+    os.remove(os.path.join(root, relative))
+
+
+def all_of(*steps):
+    """Several changes, one after the other."""
+    return lambda root: [step(root) for step in steps]
+
+
+def renamed(old, new):
+    """Renames a folder through a third name, so that a change of case alone takes on a file system that folds it."""
+    return all_of(lambda r: moved(r, old, old + ".moving"), lambda r: moved(r, old + ".moving", new))
+
+
+FORGED = "let p = Unmanaged.passUnretained(x)\n"
+GUARD = '#if !SIGHT_NOTIFY_ONLY\n    #error("made up")\n#endif\n'
+GUARD_TAIL = "\nlet mapped = 7\n"
+ONLY_MANIFEST = [(MANIFEST, "manifest")]
+ONLY_GUARD = [(MAPPING, "guard")]
+
+
+def guard_file(text):
+    return lambda r: write(r, MAPPING, "// SPDX-License-Identifier: Apache-2.0\n\n" + text + GUARD_TAIL)
+
+
+def manifest_change(old, new):
+    return lambda r: change(r, MANIFEST, old, new)
+
+
+# Each case changes a copy of the clean spike once, and gives the findings that must result: (path, rule) pairs, a path
+# relative to the spike. A case that must give none is a control: it shows that what the check allows on purpose is
+# allowed.
+STRUCTURE_CASES = [
+    ("control: the clean spike as it is", lambda r: None, []),
+    # Swift files in folders the check does not know.
+    ("a Swift file in a host folder", lambda r: write(r, "Host/App.swift", "let x = 1\n"),
+     [("Host/App.swift", "place")]),
+    ("a Swift file in a lab folder", lambda r: write(r, "Lab/Main.swift", "let x = 1\n"),
+     [("Lab/Main.swift", "place")]),
+    ("a Swift file directly in Client/", lambda r: write(r, "Client/Loose.swift", "let x = 1\n"),
+     [("Client/Loose.swift", "place")]),
+    ("a Swift file in another folder of Client/", lambda r: write(r, "Client/Extra/More.swift", "let x = 1\n"),
+     [("Client/Extra/More.swift", "place")]),
+    ("a second Swift file at the top", lambda r: write(r, "Evil.swift", "let x = 1\n"), [("Evil.swift", "place")]),
+    ("a Swift file at the top with an upper-case extension", lambda r: write(r, "Evil.SWIFT", "let x = 1\n"),
+     [("Evil.SWIFT", "place")]),
+    ("a Swift file in a folder named like a build folder, deeper down",
+     lambda r: write(r, "Docs/.build/Hidden.swift", "let x = 1\n"), [("Docs/.build/Hidden.swift", "place")]),
+    # Folder names are compared with case folded: Shared/ by another case is still the client's.
+    ("the shared folder in lower case holds a forged value",
+     all_of(renamed("Shared", "shared"), lambda r: write(r, "shared/Forged.swift", FORGED)),
+     [("shared/Forged.swift", "forge")]),
+    ("control: the tests' folder in lower case holds a forged value",
+     all_of(renamed("Tests", "tests"), lambda r: write(r, "tests/Forged.swift", FORGED)), []),
+    # Files a target would compile and the check would not read.
+    ("a C file among the client's sources", lambda r: write(r, "Client/Core/Evil.c", "void f(void) {}\n"),
+     [("Client/Core/Evil.c", "file")]),
+    ("an Objective-C file among the client's sources",
+     lambda r: write(r, "Client/System/Evil.m", "@implementation X\n@end\n"), [("Client/System/Evil.m", "file")]),
+    ("a header among the shared sources", lambda r: write(r, "Shared/Bridge.h", "int g(void);\n"),
+     [("Shared/Bridge.h", "file")]),
+    ("an assembly file among the client's sources", lambda r: write(r, "Client/Core/Evil.s", ".text\n"),
+     [("Client/Core/Evil.s", "file")]),
+    ("a Swift file with an upper-case extension among the client's sources",
+     lambda r: write(r, "Client/Core/Upper.SWIFT", "let x = 1\n"), [("Client/Core/Upper.SWIFT", "file")]),
+    ("a file with no extension among the client's sources", lambda r: write(r, "Client/Core/Runner", "#!/bin/sh\n"),
+     [("Client/Core/Runner", "file")]),
+    ("a property list in Client/ (part 3 lists the client's own)",
+     lambda r: write(r, "Client/Info.plist", "<plist/>\n"), [("Client/Info.plist", "file")]),
+    ("a C file among the tests", lambda r: write(r, "Tests/S6ClientTests/Evil.c", "void f(void) {}\n"),
+     [("Tests/S6ClientTests/Evil.c", "file")]),
+    ("a file named like Swift that is a pipe", lambda r: fifo(r, "Client/Core/Pipe.swift"),
+     [("Client/Core/Pipe.swift", "file")]),
+    ("control: a .DS_Store file and a README", all_of(lambda r: write(r, "Client/Core/.DS_Store", "x"),
+                                                      lambda r: write(r, "README.md", "open read exit\n")), []),
+    # Build folders are skipped only at the top.
+    ("control: a .build folder at the top", lambda r: write(r, ".build/Built.swift", FORGED), []),
+    ("control: the generated project at the top", lambda r: write(r, "S6.xcodeproj/Built.swift", FORGED), []),
+    ("a .build folder inside the client's sources", lambda r: write(r, "Client/Core/.build/Hidden.swift", FORGED),
+     [("Client/Core/.build/Hidden.swift", "forge")]),
+    # Links.
+    ("a symbolic link to a Swift file",
+     all_of(lambda r: write(r, "../Elsewhere/Linked.swift", FORGED),
+            lambda r: link(r, "Client/Core/Linked.swift", "../../../Elsewhere/Linked.swift")),
+     [("Client/Core/Linked.swift", "link")]),
+    ("a symbolic link in place of a source folder",
+     all_of(lambda r: moved(r, "Shared", "../Elsewhere"), lambda r: link(r, "Shared", "../Elsewhere")),
+     [("Shared", "link")]),
+    ("a symbolic link at the top", lambda r: link(r, ".build", "../Elsewhere"), [(".build", "link")]),
+    # The guard.
+    ("no mapping file", lambda r: removed(r, MAPPING), ONLY_GUARD),
+    ("a guard of another condition", guard_file(GUARD.replace("!SIGHT_NOTIFY_ONLY", "!SIGHT_ELSEWHERE")), ONLY_GUARD),
+    ("a guard for the condition set", guard_file(GUARD.replace("!SIGHT", "SIGHT")), ONLY_GUARD),
+    ("a guard in a line comment", guard_file("".join("// " + line for line in GUARD.splitlines(True))), ONLY_GUARD),
+    ("a guard in a block comment", guard_file("/*\n" + GUARD + "*/\n"), ONLY_GUARD),
+    ("a guard switched off by an outer condition", guard_file("#if false\n" + GUARD + "#endif\n"), ONLY_GUARD),
+    ("a guard after other code", guard_file("let first = 1\n" + GUARD), ONLY_GUARD),
+    ("a guard that only warns", guard_file(GUARD.replace("#error", "#warning")), ONLY_GUARD),
+    ("a guard with no error", guard_file("#if !SIGHT_NOTIFY_ONLY\n#endif\n"), ONLY_GUARD),
+    ("a guard only in another file",
+     all_of(guard_file(""), lambda r: write(r, "Client/Core/Guard.swift", GUARD)), ONLY_GUARD),
+    ("control: a guard alone, as in the mapping file", guard_file(GUARD), []),
+    # The seam's six calls: each once, on its pinned line, in the seam file only.
+    ("a pinned call changed to invert process muting",
+     lambda r: change(r, SEAM, "ES_MUTE_INVERSION_TYPE_TARGET_PATH)", "ES_MUTE_INVERSION_TYPE_PROCESS)"),
+     [(SEAM, "seam"), (SEAM, "mute")]),
+    ("a pinned subscription with another list",
+     lambda r: change(r, SEAM, "es_subscribe(client.pointer, events, count)",
+                      "es_subscribe(client.pointer, all, count)"),
+     [(SEAM, "seam")]),
+    ("a pinned call made twice",
+     lambda r: change(r, SEAM, "    _ = es_delete_client(client.pointer)\n",
+                      "    _ = es_delete_client(client.pointer)\n    _ = es_delete_client(client.pointer)\n"),
+     [(SEAM, "seam")]),
+    ("one of the six outside the seam file",
+     lambda r: write(r, "Client/Core/Again.swift", "let s = es_subscribe(c, e, 1)\n"),
+     [("Client/Core/Again.swift", "call")]),
+    ("the seam's calls in a file named otherwise", lambda r: moved(r, SEAM, "Client/System/Seam.swift"),
+     [("Client/System/Seam.swift", "call"), ("Client/System/Seam.swift", "constant"),
+      ("Client/System/Seam.swift", "mute"), ("Client/System/Seam.swift", "pointer"),
+      ("Client/System/Seam.swift", "sendable")]),
+    ("the one sendable exception moved to another file",
+     lambda r: write(r, "Client/Core/Box.swift", "final class SystemClient: @unchecked Sendable {\n}\n"),
+     [("Client/Core/Box.swift", "sendable")]),
+    # The writer's pinned file calls.
+    ("the writer opens for reading",
+     lambda r: change(r, WRITER, "O_WRONLY | O_CREAT | O_TRUNC", "O_RDONLY"), [(WRITER, "io")]),
+    ("the writer's open moved to the handler",
+     lambda r: write(r, "Client/Core/Handler.swift",
+                     "let descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, "
+                     "0o644)\n"),
+     [("Client/Core/Handler.swift", "io")]),
+    ("a read added to the writer",
+     lambda r: change(r, WRITER, "let closed = close(descriptor) == 0\n",
+                      "let closed = close(descriptor) == 0\nlet n = read(descriptor, &buffer, 1)\n"),
+     [(WRITER, "io")]),
+    # The entry's pinned lines.
+    ("the entry reads another kernel value",
+     lambda r: change(r, ENTRY, '"kern.osproductversion"', '"kern.procargs2"'), [(ENTRY, "input")]),
+    ("the entry's timer moved", lambda r: change(r, ENTRY, ".seconds(30)", ".seconds(1)"), [(ENTRY, "deadline")]),
+    # Look-alike and invisible characters.
+    ("a Cyrillic letter in a refused name", lambda r: write(r, "Client/Core/Look.swift", "let p = Pr\u043ecess()\n"),
+     [("Client/Core/Look.swift", "ascii")]),
+    ("a zero-width space inside a refused name",
+     lambda r: write(r, "Shared/Hidden.swift", "let x = Unman\u200baged.passUnretained(y)\n"),
+     [("Shared/Hidden.swift", "ascii")]),
+    ("a text direction control", lambda r: write(r, "Shared/Bidi.swift", "// \u202e x\n"),
+     [("Shared/Bidi.swift", "ascii")]),
+    ("control: other characters in the tests",
+     lambda r: write(r, "Tests/S6SharedTests/Text.swift", 'let s = "caf\u00e9 \u202e"\n'), []),
+    # Package.swift.
+    ("no Package.swift", lambda r: removed(r, MANIFEST), ONLY_MANIFEST),
+    ("a test target that reaches the system target",
+     manifest_change('dependencies: ["S6Client", "S6Shared"],\n            path: "Tests/',
+                     'dependencies: ["S6Client", "S6ClientSystem", "S6Shared"],\n            path: "Tests/'),
+     ONLY_MANIFEST),
+    ("an unsafe flag",
+     manifest_change('.define("SIGHT_NOTIFY_ONLY"),\n                .treatAllWarnings(as: .error),\n            ],\n'
+                     '            linkerSettings: [.linkedLibrary("bsm")]',
+                     '.define("SIGHT_NOTIFY_ONLY"),\n                .unsafeFlags(["-Xfrontend", "-x"]),\n'
+                     '                .treatAllWarnings(as: .error),\n            ],\n'
+                     '            linkerSettings: [.linkedLibrary("bsm")]'), ONLY_MANIFEST),
+    ("a dependency",
+     manifest_change('name: "s6-es",\n', 'name: "s6-es",\n    dependencies: [.package(path: "../x")],\n'),
+     ONLY_MANIFEST),
+    ("main.swift compiled by the package", manifest_change('exclude: ["main.swift"],\n', ""), ONLY_MANIFEST),
+    ("another tools version", manifest_change("// swift-tools-version: 6.2", "// swift-tools-version: 6.3"),
+     ONLY_MANIFEST),
+    ("a line after the pinned code", lambda r: change(r, MANIFEST, "\n)\n", "\n)\nlet more = 1\n"), ONLY_MANIFEST),
+    ("control: Package.swift with its comments changed",
+     lambda r: change(r, MANIFEST, "// Made up.", "// Made up, and said again."), []),
+    # Part 3's project.
+    ("a project.yml", lambda r: write(r, "project.yml", "name: S6\n"), [("project.yml", "project")]),
+]
+
+
+def differences(expected, found):
+    """(missed, unexpected): what was expected and not found, and what was found and not expected."""
+    return sorted(set(expected) - set(found)), sorted(set(found) - set(expected))
+
+
+def uncovered(lines_by_rule):
+    """Every refused name or spelling that no marked fixture line holds, as a line to print."""
+    missing = []
+    for rule, _, patterns in WORDS:
+        for pattern, example in patterns:
+            word = re.compile(r"(?<![\w$])" + re.escape(example) + r"(?!\w)")
+            if not re.fullmatch(pattern, example):
+                missing.append("{}: the example {!r} does not match its own name {!r}".format(rule, example, pattern))
+            elif not any(word.search(line) for line in lines_by_rule.get(rule, [])):
+                missing.append("{}: no fixture line holds the refused name {!r}".format(rule, example))
+    for rule, _, names in CALLS:
+        for name, example in names:
+            if not any(example in line.replace("`", "") for line in lines_by_rule.get(rule, [])):
+                missing.append("{}: no fixture line holds the refused call {!r}".format(rule, example))
+    for rule, _, pattern, example in SHAPES:
+        if not pattern.search(example) or not any(example in line for line in lines_by_rule.get(rule, [])):
+            missing.append("{}: no fixture line holds the refused spelling {!r}".format(rule, example))
+    for name in sorted(SIX):
+        if not any(name in line for line in lines_by_rule.get("call", [])):
+            missing.append("call: no fixture line holds {!r} outside the seam file".format(name))
+    return missing
+
+
+def check_folders(root, folders):
+    """(status, lines) for the folders given, each as a spike: 0 nothing found, 1 findings, 2 a folder missing."""
+    findings = []
+    for folder in folders:
+        path = folder if os.path.isabs(folder) else os.path.join(root, folder)
+        if not os.path.isdir(path):
+            return 2, ["{}: no such folder".format(folder)]
+        try:
+            findings.extend(check_folder(path))
+        except OSError:
+            return 2, ["{}: could not be read".format(folder)]
+    lines = []
+    for path, line, rule, what in findings:
+        place = os.path.relpath(path, root) + ("" if line == 0 else ":{}".format(line))
+        lines.append("{}: {}: {}{}".format(place, rule, MESSAGES[rule], " [{}]".format(what) if what else ""))
+    if findings:
+        return 1, lines
+    return 0, ["Notify-only: {} checked, nothing but listening.".format(", ".join(folders))]
+
+
+def self_test(root):
+    """Problems with the check itself, as lines to print."""
+    base = os.path.join(root, FIXTURES)
+    if differences({1, 2}, {2, 3}) != ([1], [3]) or differences({1}, {1}) != ([], []):
+        return ["the self-test's own comparison does not tell what is missing from what is not expected"]
+    if not uncovered({}):
+        return ["the self-test's own coverage does not tell a refused name that has no fixture line"]
+
+    def relative(path):
+        return os.path.relpath(path, root)
+
+    try:
+        folders = sorted(name for name in os.listdir(base) if os.path.isdir(os.path.join(base, name)))
+    except OSError:
+        return ["{}: the fixtures are missing".format(FIXTURES)]
+    if not {"clean", "names"} <= set(folders):
+        return ["{}: the folders `clean` and `names` are missing".format(FIXTURES)]
+    problems = []
+    marked = set()
+    for name in folders:
+        folder = os.path.join(base, name)
+        found = {(path, line, rule) for path, line, rule, _ in check_folder(folder, layout=name == "clean")}
+        expected = expected_in(folder)
+        marked.update(expected)
+        missed, unmarked = differences(expected, found)
+        for path, line, rule in missed:
+            problems.append("{}:{}: the check missed a {} finding".format(relative(path), line, rule))
+        for path, line, rule in unmarked:
+            problems.append("{}:{}: the check reported a {} finding that is not marked".format(
+                relative(path), line, rule))
+
+    # Every refused name, call and spelling has a marked fixture line.
+    lines_by_rule = {}
+    for path, line, rule in marked:
+        with open(path, "r", encoding="utf-8") as handle:
+            lines_by_rule.setdefault(rule, []).append(handle.read().splitlines()[line - 1])
+    problems.extend("{}: {}".format(FIXTURES, line) for line in uncovered(lines_by_rule))
+    refused_somewhere = {rule for _, _, rule in marked} | {rule for _, _, expected in STRUCTURE_CASES
+                                                          for _, rule in expected}
+    for rule in MESSAGES:
+        if rule not in refused_somewhere:
+            problems.append("{}: nothing in the self-test refuses with the rule {}".format(FIXTURES, rule))
+
+    # One change at a time to a copy of the clean spike.
+    clean = os.path.join(base, "clean")
+    ran = 0
+    for name, apply, expected in STRUCTURE_CASES:
+        ran += 1
+        with tempfile.TemporaryDirectory() as folder:
+            copy = os.path.join(folder, "spike")
+            shutil.copytree(clean, copy, symlinks=True)
+            try:
+                apply(copy)
+            except (OSError, ValueError) as error:
+                problems.append("structure case {!r} could not be set up: {}".format(name, error))
+                continue
+            found = {(os.path.relpath(path, copy), rule) for path, _, rule, _ in check_folder(copy)}
+        missed, unexpected = differences(expected, found)
+        for path, rule in missed:
+            problems.append("structure case {!r}: the check missed a {} finding at {}".format(name, rule, path))
+        for path, rule in unexpected:
+            problems.append("structure case {!r}: the check reported a {} finding at {} that was not expected".format(
+                name, rule, path))
+    if ran != len(STRUCTURE_CASES) or ran == 0:
+        problems.append("the self-test ran {} of {} structure cases".format(ran, len(STRUCTURE_CASES)))
+
+    # The status the check ends with: nothing found, findings, and a folder that is not there.
+    for name, given, wanted in (
+        ("a clean spike", [clean], 0),
+        ("a spike with findings", [os.path.join(base, "names")], 1),
+        ("a folder that is not there", [os.path.join(base, "missing")], 2),
+    ):
+        status, _ = check_folders(root, given)
+        if status != wanted:
+            problems.append("{}: the check ends with status {}, not {}".format(name, status, wanted))
+    return problems
+
+
+def main(arguments):
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+    problems = self_test(root)
+    if problems:
+        for problem in problems:
+            print(problem)
+        print("The self-test failed: fix the check or its fixtures before trusting it.")
+        return 2
+    status, lines = check_folders(root, arguments or DEFAULT_FOLDERS)
+    for line in lines:
+        print(line)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
