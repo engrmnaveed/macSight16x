@@ -31,7 +31,18 @@ public struct ActivityTableView: View {
     }
 
     public var body: some View {
-        let entries = timeline.tableEntries(filter, sort: sort)
+        // The card's width decides whether Sent and Received are shown (`ActivityLayout.showsAmounts`), and so the
+        // order
+        // in force; the card sits in the content's insets.
+        GeometryReader { proxy in
+            let insets = ActivityLayout.belowChips
+            table(showsAmounts: ActivityLayout.showsAmounts(width: proxy.size.width - insets.leading - insets.trailing))
+        }
+    }
+
+    @ViewBuilder
+    private func table(showsAmounts: Bool) -> some View {
+        let entries = timeline.tableEntries(filter, sort: sort.inForce(showsAmounts: showsAmounts))
         let isComplete = ActivityState.of(
             .timeline(timeline), depth: .detail, filter: filter, calendar: formatter.calendar
         ).isComplete
@@ -39,17 +50,17 @@ public struct ActivityTableView: View {
             ScrollView(.vertical) {
                 content(LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Section {
-                        rows(entries)
+                        rows(entries, showsAmounts: showsAmounts)
                     } header: {
-                        ActivityTableHeader(sort: $sort)
+                        ActivityTableHeader(sort: $sort, showsAmounts: showsAmounts)
                     }
                 }, isComplete: isComplete)
             }
             .scrollBounceBehavior(.basedOnSize)
         } else {
             content(VStack(alignment: .leading, spacing: 0) {
-                ActivityTableHeader(sort: $sort)
-                rows(entries)
+                ActivityTableHeader(sort: $sort, showsAmounts: showsAmounts)
+                rows(entries, showsAmounts: showsAmounts)
             }, isComplete: isComplete)
         }
     }
@@ -74,13 +85,13 @@ public struct ActivityTableView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    private func rows(_ entries: [ActivityTableEntry]) -> some View {
+    private func rows(_ entries: [ActivityTableEntry], showsAmounts: Bool) -> some View {
         ForEach(Array(entries.enumerated()), id: \.element.id) { place, entry in
             HairlineDivider()
                 .frameProbe("row.\(place).line")
             switch entry {
             case let .row(row):
-                ActivityTableRowView(row: row, now: timeline.now, place: place)
+                ActivityTableRowView(row: row, now: timeline.now, place: place, showsAmounts: showsAmounts)
             case let .gap(gap):
                 ActivityTableGapRow(gap: gap, now: timeline.now, place: place)
             }
@@ -90,13 +101,15 @@ public struct ActivityTableView: View {
 
 /// The table's columns in B4's places (`.r4`): each subview in its column, at the column's width
 /// (`ActivityLayout.tableColumns`), `space-3` apart and `space-3` in from each side, centred in a row at least
-/// `minHeight` high. The header and every row lay out with it, so the columns line up.
+/// `minHeight` high. The header and every row lay out with it, with the amounts or without them, so the columns line
+/// up.
 struct ActivityTableColumns: Layout {
     let minHeight: CGFloat
+    let showsAmounts: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let width = proposal.width ?? WindowLayout.detailSize(window: WindowLayout.firstSize).width
-        let columns = ActivityLayout.tableColumns(width: width)
+        let columns = ActivityLayout.tableColumns(width: width, showsAmounts: showsAmounts)
         let height = zip(subviews, columns).map { subview, column in
             subview.sizeThatFits(ProposedViewSize(width: column, height: nil)).height
         }.max() ?? 0
@@ -104,7 +117,7 @@ struct ActivityTableColumns: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        let columns = ActivityLayout.tableColumns(width: bounds.width)
+        let columns = ActivityLayout.tableColumns(width: bounds.width, showsAmounts: showsAmounts)
         var leading = bounds.minX + SightSpacing.space3
         for (subview, column) in zip(subviews, columns) {
             subview.place(
@@ -120,12 +133,15 @@ struct ActivityTableColumns: Layout {
 /// The table's header (B4: `.tr.th`): `size-row-compact` high on `surface-2`, the titles in `caption` and `ink-3`, Sent
 /// and Received at the trailing edge of their columns. Every title but What happened is a button that sorts by its
 /// column, the column sorted by showing a chevron for its way (`.g.chev`), down for the newest, largest, strictest or
-/// last first. It is opaque, so rows scroll under it where it sticks.
+/// last first. Every title is a header for VoiceOver. While Sent and Received are not shown, their titles are not
+/// either, and the order drawn is the one in force (`ActivitySort.inForce`). It is opaque, so rows scroll under it
+/// where it sticks.
 struct ActivityTableHeader: View {
     @Binding var sort: ActivitySort
+    let showsAmounts: Bool
 
     var body: some View {
-        ActivityTableColumns(minHeight: SightSize.sizeRowCompact) {
+        ActivityTableColumns(minHeight: SightSize.sizeRowCompact, showsAmounts: showsAmounts) {
             title(ActivityText.columnTime, .time)
             title(ActivityText.columnActor, .actor)
             Text(verbatim: ActivityText.columnWhat)
@@ -136,8 +152,10 @@ struct ActivityTableHeader: View {
                 .accessibilityAddTraits(.isHeader)
                 .frameProbe("header.what")
             title(ActivityText.columnDestination, .destination)
-            title(ActivityText.columnSent, .sent, alignment: .trailing)
-            title(ActivityText.columnReceived, .received, alignment: .trailing)
+            if showsAmounts {
+                title(ActivityText.columnSent, .sent, alignment: .trailing)
+                title(ActivityText.columnReceived, .received, alignment: .trailing)
+            }
             title(ActivityText.columnVerdict, .verdict)
         }
         .background(SightColor.surface2)
@@ -145,16 +163,17 @@ struct ActivityTableHeader: View {
     }
 
     private func title(_ title: String, _ column: ActivitySort.Column, alignment: Alignment = .leading) -> some View {
-        let isSorted = sort.column == column
+        let shown = sort.inForce(showsAmounts: showsAmounts)
+        let isSorted = shown.column == column
         return Button {
-            sort = sort.choosing(column)
+            sort = Self.choosing(column, from: sort, showsAmounts: showsAmounts)
         } label: {
             HStack(spacing: SightSpacing.space1) {
                 Text(verbatim: title)
                     .sightType(.caption)
                     .lineLimit(1)
                 if isSorted {
-                    Image(systemName: ActivityTableHeader.symbol(isAscending: sort.isAscending))
+                    Image(systemName: ActivityTableHeader.symbol(isAscending: shown.isAscending))
                         .font(.system(size: ActivityLayout.sortGlyph, weight: .semibold))
                         .accessibilityHidden(true)
                         .frameProbe("header.\(column).sorted")
@@ -165,8 +184,20 @@ struct ActivityTableHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .spoken(ActivitySpoken.header(title, isSorted: isSorted, isAscending: sort.isAscending))
+        .spoken(ActivitySpoken.header(title, isSorted: isSorted, isAscending: shown.isAscending))
+        .accessibilityAddTraits(.isHeader)
         .frameProbe("header.\(column)")
+    }
+
+    /// The order after a column's title is chosen: from the order drawn, the other way on the same column, or the new
+    /// column its own way. Choosing again reverses what the person sees, even while the order drawn stands in for one
+    /// by a column not shown.
+    nonisolated static func choosing(
+        _ column: ActivitySort.Column,
+        from sort: ActivitySort,
+        showsAmounts: Bool
+    ) -> ActivitySort {
+        sort.inForce(showsAmounts: showsAmounts).choosing(column)
     }
 
     /// The chevron for the way the column runs: up from the least, down from the most (B4's Time, newest first).
@@ -179,19 +210,31 @@ struct ActivityTableHeader: View {
 /// in their columns. Time in `data-small` and `ink-2`, with the day beneath in `caption` and `ink-3` when it is not the
 /// timeline's day; the actor's mark and its name; the phrase; the destination's title over its host in `data-small`
 /// and `ink-3`; each amount at the trailing edge, a size in `data` and `ink`, words in `caption` (`ink-3` for what is
-/// not known); the verdict's chip. Words are `body` in `ink`, each name in its style, one line each, cut at the end.
+/// not known); the verdict's chip. Words are `body` in `ink`, each name in its style, one line each, cut at the end;
+/// the host beneath the destination is cut at its head, so its end, which says whose it is, stays. Every cell that can
+/// be cut carries its whole plain reading as its help tag (`ActivitySpoken.help`). While Sent and Received are not
+/// shown (`ActivityLayout.showsAmounts`), the row draws the other five cells.
 ///
-/// One element for VoiceOver: its cells in column order (`ActivitySpoken.tableRow`).
+/// One element for VoiceOver: its cells in column order, both amounts among them (`ActivitySpoken.tableRow`).
 struct ActivityTableRowView: View {
     let row: ActivityTableRow
     let now: Date
     /// The row's place in the table, for the frame checks' names.
     let place: Int
+    var showsAmounts = true
 
     @Environment(\.sightFormatter) private var formatter
 
+    /// Where a cell's words are cut when they do not fit: the host beneath the destination at its head, every other
+    /// cell
+    /// at its end.
+    nonisolated static func truncation(_ style: ActivityCellText.Style) -> Text.TruncationMode {
+        style == .dataSmall ? .head : .tail
+    }
+
     var body: some View {
-        ActivityTableColumns(minHeight: SightSize.sizeRow) {
+        let help = ActivitySpoken.help(row)
+        ActivityTableColumns(minHeight: SightSize.sizeRow, showsAmounts: showsAmounts) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: row.shownTime(formatter: formatter))
                     .sightType(.dataSmall)
@@ -209,22 +252,29 @@ struct ActivityTableRowView: View {
                 ActivityActorMark(actor: row.actor)
                     .frameProbe("row.\(place).mark")
                 cell(row.who, probe: "who")
+                    .helpTag(help.who)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             cell(row.what, probe: "what")
+                .helpTag(help.what)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 cell(row.destination, probe: "destination")
+                    .helpTag(help.destination)
                 if let detail = row.destinationDetail {
                     cell(detail, style: .dataSmall, ink: SightColor.ink3, probe: "host")
+                        .helpTag(help.host)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ActivityAmountCell(amount: row.sent)
-                .frameProbe("row.\(place).sent")
-            ActivityAmountCell(amount: row.received)
-                .frameProbe("row.\(place).received")
+            if showsAmounts {
+                ActivityAmountCell(amount: row.sent)
+                    .frameProbe("row.\(place).sent")
+                ActivityAmountCell(amount: row.received)
+                    .frameProbe("row.\(place).received")
+            }
             ActivityVerdictChip(verdict: row.verdict, text: row.verdictText)
+                .helpTag(help.verdict)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frameProbe("row.\(place).verdict")
         }
@@ -243,137 +293,7 @@ struct ActivityTableRowView: View {
             .sightType(ActivityStyle.cell(style))
             .foregroundStyle(ink)
             .lineLimit(1)
-            .truncationMode(.tail)
+            .truncationMode(Self.truncation(style))
             .frameProbe("row.\(place).\(probe)")
-    }
-}
-
-/// A Sent or Received cell at the trailing edge of its column: a size in `data` and `ink` with tabular figures (B4:
-/// `.num`); "At least 1.2 MB" in `caption` and `ink`, and what is not known in `caption` and `ink-3`, since those are
-/// words, which take the text style.
-struct ActivityAmountCell: View {
-    let amount: ActivityAmount
-
-    var body: some View {
-        Text(verbatim: amount.text)
-            .sightType(amount.kind == .exact ? .data : .caption)
-            .monospacedDigit()
-            .foregroundStyle(ActivityAmountCell.ink(amount.kind))
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    /// The color of an amount's words: `ink` for an amount, `ink-3` for one not known.
-    static func ink(_ kind: ActivityAmount.Kind) -> Color {
-        switch kind {
-        case .exact, .atLeast: SightColor.ink
-        case .notKnownYet, .notKnown: SightColor.ink3
-        }
-    }
-}
-
-/// The verdict (B4: `.chip`): a chip `ActivityLayout.chipHeight` high with `radius-sm` corners and `space-2` at each
-/// side, its glyph and word in `caption`, in the verdict's tone (`ActivityVerdictTone`); with Increase Contrast it
-/// gains a `line` outline (`.sight.ic .chip`). "Not a connection" is no chip: its word alone in `caption` and
-/// `ink-3`. The glyph is hidden from VoiceOver: the word says the verdict, so it is never told by color or shape
-/// alone.
-struct ActivityVerdictChip: View {
-    let verdict: ActivityTableRow.Verdict
-    let text: String
-
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.sightIncreasedContrast) private var contrastOverride
-
-    var body: some View {
-        if verdict == .notAConnection {
-            Text(verbatim: text)
-                .sightType(.caption)
-                .foregroundStyle(SightColor.ink3)
-                .lineLimit(1)
-        } else {
-            let tone = ActivityVerdictTone(verdict)
-            let shape = RoundedRectangle(cornerRadius: SightRadius.radiusSm, style: .continuous)
-            HStack(spacing: SightSpacing.space1) {
-                if let symbol = tone.symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: ActivityLayout.chipGlyph, weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-                Text(verbatim: text)
-                    .sightType(.caption)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .foregroundStyle(tone.ink)
-            .padding(.horizontal, SightSpacing.space2)
-            .frame(height: ActivityLayout.chipHeight)
-            .background(tone.fill, in: shape)
-            .overlay {
-                if contrastOverride ?? (contrast == .increased) {
-                    shape.strokeBorder(SightColor.line, lineWidth: HairlineDivider.width)
-                }
-            }
-        }
-    }
-}
-
-/// A verdict chip's colors and glyph (B4: `.chip`, `.chip.notice`, `.chip.danger`; design system §4): the passes and
-/// "Seen only" neutral, `surface-2` and `ink-2`, a check for a pass and no glyph for "Seen only"; a note in `notice`, a
-/// hold in `warn` and a stop in `danger`, each on its soft color, with the glyphs the timeline's leads use.
-struct ActivityVerdictTone: Equatable {
-    let fill: Color
-    let ink: Color
-    let symbol: String?
-
-    init(_ verdict: ActivityTableRow.Verdict) {
-        switch verdict {
-        case .inScope, .allowed:
-            (fill, ink, symbol) = (SightColor.surface2, SightColor.ink2, "checkmark")
-        case .notDecided, .notAConnection:
-            (fill, ink, symbol) = (SightColor.surface2, SightColor.ink2, nil)
-        case .new, .noted:
-            (fill, ink, symbol) = (SightColor.noticeSoft, SightColor.notice, ActivityLead.symbol(.new))
-        case .held, .heldAnswerNotKnown:
-            (fill, ink, symbol) = (SightColor.warnSoft, SightColor.warn, ActivityLead.symbol(.held))
-        case .stopped, .stoppedByYou:
-            (fill, ink, symbol) = (SightColor.dangerSoft, SightColor.danger, ActivityLead.symbol(.stopped))
-        }
-    }
-}
-
-/// A gap's row across the table (views.md §13.8, §13.9): the time it ended in the Time column, then the neutral mark
-/// with an ellipsis and its sentence in `body` and `ink-2` across the other columns, at least `size-row` high. One
-/// element for VoiceOver: the sentence, then the time.
-struct ActivityTableGapRow: View {
-    let gap: ActivityGapLine
-    let now: Date
-    let place: Int
-
-    @Environment(\.sightFormatter) private var formatter
-
-    var body: some View {
-        HStack(spacing: SightSpacing.space3) {
-            Text(verbatim: formatter.clockTime(gap.time))
-                .sightType(.dataSmall)
-                .foregroundStyle(SightColor.ink2)
-                .lineLimit(1)
-                .frame(width: ActivityLayout.timeColumn, alignment: .leading)
-                .frameProbe("row.\(place).time")
-            HStack(spacing: ActivityLayout.actorGap) {
-                ActivityActorMark(actor: .other, symbol: ActivityActorMark.Symbol.gap)
-                Text(verbatim: gap.text)
-                    .sightType(ActivityStyle.sentence)
-                    .foregroundStyle(SightColor.ink2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frameProbe("row.\(place).sentence")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, SightSpacing.space3)
-        .frame(maxWidth: .infinity, minHeight: SightSize.sizeRow)
-        .frameProbe("row.\(place)")
-        .accessibilityElement(children: .ignore)
-        .spoken(ActivitySpoken.tableGap(gap, formatter: formatter))
     }
 }

@@ -108,9 +108,9 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
         self.verdictText = verdictText
     }
 
-    /// The time as the Time column shows it, through the formatter: the clock time ("10:01 AM").
+    /// The time as the Time column shows it, through the formatter: the clock time with its seconds ("10:01:12 AM").
     public func shownTime(formatter: SightFormatter) -> String {
-        formatter.clockTime(time)
+        formatter.clockTimeWithSeconds(time)
     }
 
     /// The day the row falls on, beneath its time, when it is not the day of `now` ("Yesterday", "Nov 29"), so that

@@ -80,6 +80,14 @@ struct MainSectionTests {
         }
     }
 
+    /// A section that offers one depth shows no dial (the lead's ruling on M2-11's review; the review's U12).
+    @Test func `a section with one depth shows no dial`() {
+        #expect(!MainSection.showsDepthDial(offering: [.glance]))
+        #expect(!MainSection.showsDepthDial(offering: [.detail]))
+        #expect(MainSection.showsDepthDial(offering: [.glance, .detail]))
+        #expect(MainSection.showsDepthDial(offering: Depth.allCases))
+    }
+
     /// The dial's 16× segment in Activity is disabled with its reason, never a segment that ignores a click; its 1×
     /// and 4× are the dial's own. In System every segment is enabled.
     @Test func `the dial dims the depth Activity does not offer`() {
@@ -87,7 +95,7 @@ struct MainSectionTests {
         let activity = SegmentSpoken.segments(
             Depth.allCases, selection: .detail, name: \.name,
             help: { DepthDial.help($0, offered: section.depths, notOffered: section.depthNotOffered) },
-            isEnabled: { section.depths.contains($0) }
+            isEnabled: { DepthDial.isEnabled($0, offered: section.depths) }
         )
         #expect(activity.map(\.isEnabled) == [true, true, false])
         #expect(activity.map(\.element.hint) == [Depth.glance.help, Depth.detail.help, ActivityText.depthNotYet])

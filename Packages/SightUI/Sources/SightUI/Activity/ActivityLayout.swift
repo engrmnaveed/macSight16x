@@ -60,14 +60,16 @@ enum ActivityLayout {
 
     // MARK: The 4× table (B4; views.md §13.9)
 
-    /// The Time column (B4: `.r4`'s first track, 68 px).
-    static let timeColumn: CGFloat = 68
+    /// The Time column: 76, where B4's `.r4` has 68 for "10:01:12" in a 24-hour clock. The widest clock time with
+    /// seconds the formatter gives in US English, "10:00:00 PM", is 75 in `data-small` (`ActivityTableGeometryTests`).
+    static let timeColumn: CGFloat = 76
 
     /// The Actor column (B4: `.r4`, 124 px).
     static let actorColumn: CGFloat = 124
 
-    /// The least the What happened column keeps before the Destination column gives up room (B4: `minmax(0, 1fr)`, so
-    /// the frame keeps none; a proposal, so a narrow window still shows the start of the phrase).
+    /// The least the What happened column keeps (B4: `minmax(0, 1fr)`, so the frame keeps none; a proposal). Below
+    /// it, Destination gives up room down to `destinationMinimum`, and then Sent and Received leave the table
+    /// (`showsAmounts`), so it holds at every window from the smallest (`ActivityTableGeometryTests`).
     static let whatMinimum: CGFloat = 120
 
     /// The Destination column (B4: `.r4`, 200 px), at its widest.
@@ -98,22 +100,37 @@ enum ActivityLayout {
     /// The sort glyph beside a header's title (B4: `.g.chev.z10`, 10 px).
     static let sortGlyph: CGFloat = 10
 
-    /// The table's column widths, in B4's order (Time, Actor, What happened, Destination, Sent, Received, Verdict), for
-    /// a row of `width` with its padding and the gaps between columns: every column at its own width, and What
-    /// happened the room left; when that is less than `whatMinimum`, the Destination column gives up room down to
-    /// `destinationMinimum` first.
-    static func tableColumns(width: CGFloat) -> [CGFloat] {
-        let fixed = timeColumn + actorColumn + 2 * amountColumn + verdictColumn
-        let room = max(0, width - 2 * SightSpacing.space3 - 6 * SightSpacing.space3 - fixed)
+    /// Whether a row of `width` shows Sent and Received: only when, with them and with Destination at its floor, What
+    /// happened keeps at least `whatMinimum`. In a window too narrow for all seven columns the amounts leave the table,
+    /// and when, who, what happened, where and the verdict stay (the lead's ruling F2 on M2-11's table; a proposal).
+    /// The amounts stay in each row's VoiceOver reading.
+    static func showsAmounts(width: CGFloat) -> Bool {
+        room(width, showsAmounts: true) - destinationMinimum >= whatMinimum
+    }
+
+    /// The table's column widths, in B4's order (Time, Actor, What happened, Destination, then Sent and Received when
+    /// they are shown, then Verdict), for a row of `width` with its padding and the gaps between columns: every column
+    /// at its own width, and What happened the room left; when that is less than `whatMinimum`, Destination gives up
+    /// room down to `destinationMinimum` first.
+    static func tableColumns(width: CGFloat, showsAmounts: Bool) -> [CGFloat] {
+        let room = room(width, showsAmounts: showsAmounts)
         let destination = min(destinationColumn, max(destinationMinimum, room - whatMinimum))
-        return [
-            timeColumn,
-            actorColumn,
-            max(0, room - destination),
-            destination,
-            amountColumn,
-            amountColumn,
-            verdictColumn,
-        ]
+        let what = max(0, room - destination)
+        let amounts = showsAmounts ? [amountColumn, amountColumn] : []
+        return [timeColumn, actorColumn, what, destination] + amounts + [verdictColumn]
+    }
+
+    /// The table's column widths for a row of `width`, with the amounts shown or not as `showsAmounts(width:)` says.
+    static func tableColumns(width: CGFloat) -> [CGFloat] {
+        tableColumns(width: width, showsAmounts: showsAmounts(width: width))
+    }
+
+    /// The room What happened and Destination share in a row of `width`: what the padding, the gaps and the other
+    /// columns leave.
+    private static func room(_ width: CGFloat, showsAmounts: Bool) -> CGFloat {
+        let columns = showsAmounts ? 7 : 5
+        let fixed = timeColumn + actorColumn + verdictColumn + (showsAmounts ? 2 * amountColumn : 0)
+        let gaps = CGFloat(columns - 1) * SightSpacing.space3
+        return max(0, width - 2 * SightSpacing.space3 - gaps - fixed)
     }
 }

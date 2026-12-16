@@ -22,7 +22,7 @@ enum ActivitySpoken {
         SpokenElement(label: group.heading(now: now, formatter: formatter), value: group.count(formatter: formatter))
     }
 
-    /// A row of the 4× table, as one element: its cells in column order, from the plain readings ("10:01 AM,
+    /// A row of the 4× table, as one element: its cells in column order, from the plain readings ("10:01:12 AM,
     /// Claude Code, Talking to Anthropic, Anthropic, api.anthropic.com, Sent Not known yet, Received Not known yet,
     /// In scope"), the day after the time when it is not the timeline's day. The mark is not read: the Actor cell
     /// names the actor.
@@ -38,9 +38,26 @@ enum ActivitySpoken {
         return SpokenElement(label: VitalsText.listing(cells))
     }
 
-    /// A gap's row across the 4× table, as one element: its sentence, then the clock time it ended, as drawn.
-    static func tableGap(_ gap: ActivityGapLine, formatter: SightFormatter) -> SpokenElement {
-        SpokenElement(label: gap.text, value: formatter.clockTime(gap.time))
+    /// A gap's row across the 4× table, as one element: its sentence, then the clock time it ended and, on another
+    /// day, its day, as drawn.
+    static func tableGap(_ gap: ActivityGapLine, now: Date, formatter: SightFormatter) -> SpokenElement {
+        let day = gap.shownDay(now: now, formatter: formatter)
+        return SpokenElement(
+            label: gap.text,
+            value: VitalsText.listing([formatter.clockTime(gap.time)] + (day.map { [$0] } ?? []))
+        )
+    }
+
+    /// The help tags of a 4× row's cells that can be cut: each cell's whole plain reading, never the styled one, the
+    /// same words VoiceOver gets.
+    static func help(_ row: ActivityTableRow) -> ActivityTableHelp {
+        ActivityTableHelp(
+            who: row.who.spoken,
+            what: row.what.spoken,
+            destination: row.destination.spoken,
+            host: row.destinationDetail?.spoken,
+            verdict: row.verdictText
+        )
     }
 
     /// A column's title in the 4× table, a button: its title, and how the table is sorted by it, if it is.
@@ -59,4 +76,13 @@ enum ActivitySpoken {
         guard filter.isEnabled(counts) else { return ActivityText.chipNothing }
         return ActivityText.events(formatter.count(count), isOne: count == 1)
     }
+}
+
+/// The help tags of a 4× row's cells that can be cut (`ActivitySpoken.help`).
+struct ActivityTableHelp: Equatable {
+    let who: String
+    let what: String
+    let destination: String
+    let host: String?
+    let verdict: String
 }

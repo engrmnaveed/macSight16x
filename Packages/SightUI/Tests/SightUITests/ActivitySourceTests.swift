@@ -33,7 +33,7 @@ struct ActivitySourceTests {
         let names = try Self.sources().map(\.name)
         for name in [
             "ActivityLine.swift", "ActivityRow.swift", "ActivityCellText.swift", "ActivityTableRow.swift",
-            "ActivityTableView.swift", "ActivitySort.swift", "ActivityTablePreviews.swift",
+            "ActivityTableView.swift", "ActivityTableCells.swift", "ActivitySort.swift", "ActivityTablePreviews.swift",
         ] {
             #expect(names.contains(name), "\(name)")
         }

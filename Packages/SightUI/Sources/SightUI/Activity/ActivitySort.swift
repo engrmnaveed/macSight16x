@@ -43,6 +43,14 @@ public struct ActivitySort: Sendable, Hashable {
     /// The newest first, the table's order until a header is chosen.
     public static let newestFirst = ActivitySort(column: .time, isAscending: false)
 
+    /// The order the table is drawn in while it shows or hides Sent and Received (`ActivityLayout.showsAmounts`): this
+    /// one, but the newest first while it is by a column that is not shown. The choice itself is kept, so it returns
+    /// with the columns.
+    public func inForce(showsAmounts: Bool) -> ActivitySort {
+        guard !showsAmounts, column == .sent || column == .received else { return self }
+        return .newestFirst
+    }
+
     /// The order after a column's header is chosen: the other way on the same column, or the new column its own way.
     public func choosing(_ column: Column) -> ActivitySort {
         column == self.column
