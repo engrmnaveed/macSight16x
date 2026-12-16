@@ -6,27 +6,36 @@ import SightCore
 import SightNet
 import Testing
 
-/// A name span as a test reads it: its slot, the text it covers and whether the name was observed.
+/// A name span as a test reads it: its slot, the text it covers and where the name came from.
 struct Span: Equatable, CustomStringConvertible {
     let slot: NameSpan.Slot
     let text: String
-    let observed: Bool
+    let origin: NameSpan.Origin
 
     init(_ slot: NameSpan.Slot, _ text: String, observed: Bool = true) {
+        self.init(slot, text, origin: observed ? .observed : .dataFile)
+    }
+
+    init(_ slot: NameSpan.Slot, _ text: String, origin: NameSpan.Origin) {
         self.slot = slot
         self.text = text
-        self.observed = observed
+        self.origin = origin
     }
 
     var description: String {
-        "\(slot) \(text.debugDescription)\(observed ? "" : " (data file)")"
+        let origin = switch origin {
+        case .observed: ""
+        case .dataFile: " (data file)"
+        case .system: " (the system)"
+        }
+        return "\(slot) \(text.debugDescription)\(origin)"
     }
 }
 
 extension SentenceReading {
     /// Each name span, as a test reads it.
     var spans: [Span] {
-        names.map { Span($0.slot, String(text[$0.range]), observed: $0.isObserved) }
+        names.map { Span($0.slot, String(text[$0.range]), origin: $0.origin) }
     }
 }
 

@@ -24,8 +24,11 @@ import Testing
 ///   separators are those the character rules handle: punctuation of G4's class with white space after it, a
 ///   quotation mark of N3's class with white space on at least one side, or, for a tool only, a bracket.
 /// - **The spans** (ruling G1), in both readings and for every name: every character of the name's text in the line
-///   stands inside a name span, every span that holds one covers exactly the name's shown text, and the spans are in
-///   order, apart, and on character boundaries.
+///   stands inside a name span, every span that holds one covers exactly the name's shown text and is of the observed
+///   origin, no span is of the system's origin, and the spans are in order, apart, and on character boundaries.
+/// - **The system's own name** (M2-11, `NameRulePropertyTests+System.swift`): wherever a sentence names the system it
+///   has one span of the system's origin over "macOS", the plain and the styled reading are the same text, and a
+///   program that calls itself "macOS" reads otherwise in both readings, its span observed.
 ///
 /// The name's text is found where it stands by rendering the line again with the name's ASCII letters in the other
 /// case, which changes no decision: the characters that differ are the name's, and a template word that happens to read
@@ -102,6 +105,8 @@ struct NameRulePropertyTests {
         ("X\u{5F4}Y talked to evil.example and A\u{5F4}B", .tool),
         // Quotation marks alone: nothing is left once they are passed over (ruling G6).
         ("\u{201C}\u{201D}", .actor), ("\" \"", .tool),
+        // A program that calls itself by the system's name: marked, and its span observed, never the system's (M2-11).
+        ("macOS", .actor), ("macOS", .agent), ("macOS", .tool), ("macOS", .owner),
     ]
 
     /// Names that only the plain reading keeps apart: a phrase joined by white space alone (ruling G2).
@@ -225,6 +230,14 @@ struct NameRulePropertyTests {
             let range = start ..< start + text[span.range].count
             if offsets.contains(where: range.contains), String(text[span.range]) != shown {
                 return "a span that does not cover exactly the name (\(span.slot))"
+            }
+            // The names here are observed, and the lines name no system: a span that holds the name says it was
+            // observed, and no span says it is the system's own word (M2-11).
+            if offsets.contains(where: range.contains), span.origin != .observed {
+                return "a span over the name of origin \(span.origin) (\(span.slot))"
+            }
+            if span.origin == .system {
+                return "a span of the system's origin in a line that does not name the system"
             }
             covered.append(range)
         }
