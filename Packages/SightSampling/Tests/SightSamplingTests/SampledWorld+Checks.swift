@@ -46,6 +46,28 @@ extension SampledWorld {
         cases.formUnion(plain.cases)
     }
 
+    /// Each open, sighted connection the reader holds has as its last sighting the later of its `lastSeen` and the
+    /// latest look, at or after its first sighting, and the plain rules saw it at that moment.
+    mutating func checkLastSightings() {
+        let place = "seed \(seed), look \(looks)"
+        for (record, sighting) in reader.lastSightings {
+            if sighting < record.firstSeen {
+                mismatches.append("\(place): a last sighting before the first")
+            }
+            let seen = plain.open.values.contains { plain in
+                plain.process == record.process && plain.transport == record.transport && plain.local == record.local
+                    && plain.remote == record.remote && plain.firstSeen == record.firstSeen
+                    && plain.sighted == true && plain.lastSeen == sighting
+            }
+            if !seen {
+                mismatches.append("\(place): a last sighting the plain rules did not see")
+            }
+            if sighting > record.lastSeen {
+                cases.insert("a sighted connection last seen at the latest look")
+            }
+        }
+    }
+
     static func sameEvents<Event: Equatable>(_ actual: [Event], _ expected: [Event]) -> Bool {
         guard actual.count == expected.count else { return false }
         var left = expected

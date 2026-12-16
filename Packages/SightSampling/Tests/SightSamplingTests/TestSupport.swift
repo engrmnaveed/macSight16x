@@ -220,6 +220,32 @@ extension ConnectionEvent {
     }
 }
 
+/// A reader of a connection stream as the contract tells one to read it: events applied in stream order, the latest
+/// look moved by `lookedAt` (or by the caller after each look of a pass, which sends none), and an open, sighted
+/// connection's last sighting the later of its `lastSeen` and that look.
+struct SightingReader {
+    var open: [ConnectionID: ObservedConnection] = [:]
+    var latestLook: Date?
+
+    mutating func apply(_ events: [ConnectionEvent]) {
+        for event in events {
+            switch event {
+            case let .appeared(connection), let .updated(connection): open[connection.id] = connection
+            case let .ended(connection): open[connection.id] = nil
+            case let .lookedAt(moment): latestLook = moment
+            case .gap, .resynchronized: break
+            }
+        }
+    }
+
+    /// Each open, sighted connection, with its last sighting as the reader works it out.
+    var lastSightings: [(record: ObservedConnection, sighting: Date)] {
+        open.values.filter { $0.sighted == true }.map { record in
+            (record, latestLook.map { max(record.lastSeen, $0) } ?? record.lastSeen)
+        }
+    }
+}
+
 extension ObservedConnection {
     var remoteTail: String {
         if case let .known(remote) = remote {

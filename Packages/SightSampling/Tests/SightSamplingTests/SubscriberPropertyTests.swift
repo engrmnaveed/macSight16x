@@ -38,6 +38,8 @@ struct SubscriberWorld {
     var nextHandle: UInt64 = 1
     var problems: [String] = []
     var cases: Set<String> = []
+    /// When the provider ended each connection, from the looks' own events.
+    var ends: [ConnectionID: Date] = [:]
 
     init(seed: UInt64, looks: Int = 50) {
         self.seed = seed
@@ -105,7 +107,10 @@ struct SubscriberWorld {
                 Fixture.connected(handle, local: UInt16(1024 + handle % 60000), to: Fixture.remote(UInt8(handle % 250)))
             })
         }
-        driver.look(at: Double(look) * 5, facts, sockets: sockets)
+        let completion = driver.look(at: Double(look) * 5, facts, sockets: sockets)
+        for case let .ended(record) in completion?.outcome.connectionEvents ?? [] {
+            ends[record.id] = record.end?.time
+        }
         for index in readers.indices {
             read(index, at: look)
         }
@@ -160,9 +165,26 @@ struct SubscriberWorld {
         }
     }
 
+    /// A reader's latest look, from its own stream, is never a look that had already ended a connection it still
+    /// holds; the latest look in the capabilities, which a lagging reader must not use, often is.
+    mutating func checkLatestLook(_ reader: Reader, at look: Int) {
+        guard reader.connections.resyncing == nil else { return }
+        let capabilities = driver.core.connectionCapabilities.latestLook
+        for id in reader.connections.held {
+            guard let end = ends[id] else { continue }
+            if let told = reader.connections.latestLook, told >= end {
+                problems.append("seed \(seed), look \(look): a reader credited a look to a connection it had ended")
+            }
+            if case let .known(polled) = capabilities, polled >= end {
+                cases.insert("a lagging reader would credit a polled look to a connection it ended")
+            }
+        }
+    }
+
     /// A subscriber that has taken everything holds exactly what the provider holds open, and its streams keep the
     /// contract.
     mutating func check(_ reader: Reader, at look: Int) {
+        checkLatestLook(reader, at: look)
         if let violation = reader.connections.audit.violations.first {
             problems.append("seed \(seed), look \(look): connection event \(violation.index): \(violation.rule)")
         }
@@ -222,6 +244,7 @@ struct SubscriberPropertyTests {
         let needed = [
             "a subscriber fell behind", "fell behind again during a resync", "a connection no longer sighted",
             "a run restated a connection not sighted",
+            "a lagging reader would credit a polled look to a connection it ended",
         ]
         for name in needed {
             #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")
