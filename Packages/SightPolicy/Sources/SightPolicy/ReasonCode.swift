@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Why a connection got its verdict. The sentences for each code come later (M3-06).
+/// Why a connection got its verdict. Its sentence is `Sentence.reason(_:context:)` in `SightExplain` (M3-06).
 ///
 /// The numbers are stored and sent to the filter, so they are stable: a code keeps its number for good, and a number
 /// is never given to another code, even after its code is retired. Zero is never a code, so bytes left at zero never
