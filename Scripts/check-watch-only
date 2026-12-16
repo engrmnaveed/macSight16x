@@ -47,9 +47,10 @@ What this check is. It has two parts, and they are not alike.
 
      A pin is updated only in a change that had the full independent review docs/decisions.md #79 asks for. Four
      things can be changed together in one change: the file, its SHA-256 here, for one of the four files with an
-     exception (EXCEPTIONS) the clean fixture's copy of it, and LISTS_SHA256 when a list changes with them. Nothing but
-     that review stops them: the self-test cannot tell them from a reviewed update. An entry added to EXCEPTIONS, or any
-     other edit to this check, is the same case. .github/CODEOWNERS names who must read them.
+     exception (EXCEPTIONS, NAME_EXCEPTIONS) the clean fixture's copy of it, and LISTS_SHA256 when a list changes with
+     them. Nothing but that review stops them: the self-test cannot tell them from a reviewed update. An entry added to
+     EXCEPTIONS or NAME_EXCEPTIONS, or any other edit to this check, is the same case. .github/CODEOWNERS names who must
+     read them.
 
   2. Tripwires. The rules below read the raw text of every Swift file in Filter/, Shared/, Host/, Lab/ and Tests/, and
      of Package.swift and the filter's Info.plist, and do not try to tell code from comments or text: a refused name is
@@ -58,7 +59,8 @@ What this check is. It has two parts, and they are not alike.
      a route is absent. A route nobody has thought of, one the patterns do not follow (they read text, not Swift), or
      one that runs through code the check does not read (a library, a framework) passes them. In Filter/ and Shared/ the
      pins hold what the tripwires miss; in Host/, Lab/ and Tests/ the tripwires are all the check has. A pinned file may
-     break a rule only by an exception (EXCEPTIONS), which its pin holds to the reviewed text.
+     break a rule only by an exception, of the rule (EXCEPTIONS) or of single names (NAME_EXCEPTIONS), which its pin
+     holds to the reviewed text.
 
      Four rules read only the files that are not pinned, Host/, Lab/ and Tests/: shadow, value, import, and tests in
      Tests/. shadow reads declarations in the text with comments and strings blanked out (code_of, the reader of spike
@@ -79,14 +81,14 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             or Objective-C spells it: drop, pause, delay, needRules, remediate and every name that starts with it,
             resumeFlow, update (Swift's name for updateFlow:usingVerdict:forDirection:), the packet provider and its
             handler, filterPackets, the encrypted-DNS setting, the other Network Extension providers, and the names
-            that ask for a flow's data, which only the one data helper may name (Filter/DataVerdicts.swift, by its
-            exception)
+            that ask for a flow's data, five of which only the one data helper may name (Filter/DataVerdicts.swift,
+            by its exception of those names: NAME_EXCEPTIONS)
   dynamic   the names of some ways to reach one of those without naming it: a selector, class or key from a string
             (NSExpression and some key-value coding names among them), perform, the Objective-C runtime, loading code,
             unarchiving, unsafe casts and loads; the label `rawValue` followed by spaces and a colon anywhere but in a
             declaration (a comment between the label and its colon is not seen); an initializer of a Network Extension
-            type used as a value (`NEFilterAction.init`), a verdict class built with its own initializer (but the
-            one data helper's, by its exception), and a type alias
+            type used as a value (`NEFilterAction.init`), a verdict class built with its own initializer (but
+            `NEFilterDataVerdict(` in the one data helper, by its exception of that spelling), and a type alias
   hold      in Filter/ and Shared/: some ways to hang or end the filter: exit, abort, fatalError, kill, sleeping, a
             semaphore or a condition
   forge     in Filter/ and Shared/: some ways to write a value's bytes, rebind memory or turn a reference into a raw
@@ -155,11 +157,14 @@ generated S1Filter.xcodeproj) is skipped at the top only, and anywhere else such
 .DS_Store files are skipped. Every regular file of Filter/ and Shared/ is read as bytes for its pin, hidden files and
 files in deeper folders included. README.md, prove-guard and test-build are neither pinned nor read.
 
-Exceptions (EXCEPTIONS) let a pinned file break a rule it must break to do its work: the flow key, the audit token and
-the sandbox probe write into memory the spike owns (writes), and the one data helper, Filter/DataVerdicts.swift, names
-the verdicts about a flow's data and builds the one that passes a chunk with its initializer (verdict and dynamic,
-whole, for that file alone). An exception holds only for a pinned file, so only a reviewed change can use it, and the
-self-test takes each away and expects a finding. Within the file, its pin, not the tripwire, holds what it says.
+Exceptions let a pinned file break a rule it must break to do its work. Of a whole rule (EXCEPTIONS): the flow key, the
+audit token and the sandbox probe write into memory the spike owns (writes). Of single names (NAME_EXCEPTIONS): the one
+data helper, Filter/DataVerdicts.swift, may name passBytes, peekBytes, filterDataVerdict, peekInboundBytes and
+peekOutboundBytes (verdict) and spell `NEFilterDataVerdict(` (dynamic); every other name of those two rules, a
+stopping verdict among them, is refused in it as anywhere. An exception holds only for a pinned file, so only a
+reviewed change can use it, and the self-test takes each rule and each name away and expects a finding of it; and, with
+the helper's pin updated to match its edited bytes, writes every other name of the two rules into it, one at a time,
+and expects that name's rule to refuse it (helper_problems), and each name the exception lists not to.
 
 Before anything is scanned, the check tests itself (self_test): Python must run in isolated mode, with neither the
 check's folder nor the folder it is run from on the module search path (isolation_problems); the comparison of the
@@ -171,7 +176,8 @@ each family, must be refused when a file of each of Host/, Lab/ and Tests/ decla
 declares it (shadowed_problems); the configuration files in config/ must give exactly the lines they mark; every pin
 must be of a file the check pins, with a SHA-256 and what the file may do, and the clean fixture's copies of the files
 with an exception must be the pinned ones, each exception needed; a pin must be of a file's bytes, not of its text as
-read (pins_hold_bytes); the control rule must read a folder of any layout; and a clean spike laid out as in the
+read (pins_hold_bytes); a name exception must reach no name it does not list (helper_problems); the control rule must
+read a folder of any layout; and a clean spike laid out as in the
 repository (the clean fixture three folders down, clean-config/ as its Config/), its own files pinned as they are,
 changed once in each way listed in STRUCTURE_CASES, must give exactly that change's findings, every file it adds,
 removes or changes among the pinned ones refused by its pin as well.
@@ -278,7 +284,7 @@ DATA_VERDICTS = "Filter/DataVerdicts.swift"
 # Every file the filter's target compiles, of any kind, the spike's Package.swift, project.yml and build script, and
 # the repository's files that project.yml names (CONFIG_PINS), pinned whole: the SHA-256 of its bytes, and what it may
 # do. A pin is changed only in a change that had the full independent review docs/decisions.md #79 asks for, together
-# with the file and, for a file with an exception (EXCEPTIONS), the clean fixture's copy of it. Never a pin of a file's
+# with the file and, for a file with an exception (EXCEPTED), the clean fixture's copy of it. Never a pin of a file's
 # text as read: its bytes.
 AUDITED = {
     CONFIG_PINS[0]: (
@@ -317,9 +323,9 @@ AUDITED = {
     ),
     DATA_VERDICTS: (
         "265ebdad4f72a5eca220c87ef7e5f02af73c3b2c46aa4883ede16204e1db5c5c",
-        "the one helper that builds a verdict about a flow's data (ruling K3; its exceptions: verdict, dynamic): a "
-        "new flow's data verdict from a plan, a chunk passed whole (every byte shown, given as a count, never the "
-        "bytes) with a fixed peek of at most 1 MiB, and the rest of a flow allowed; nothing else",
+        "the one helper that builds a verdict about a flow's data (ruling K3; its exception: five names and one "
+        "spelling): a new flow's data verdict from a plan, a chunk passed whole (every byte shown, given as a count, "
+        "never the bytes) with a fixed peek of at most 1 MiB, and the rest of a flow allowed; nothing else",
     ),
     "Filter/ControlListener.swift": (
         "7102bbc7e38f53b0dc98c6a61ede7c7b6213a2012e9af939cffcc5f4b36b3f77",
@@ -479,8 +485,8 @@ AUDITED = {
 
 # The rules a pinned file may break to do its work. An exception holds only for a file that is pinned whole, so that
 # only a reviewed change can use it, and each must be needed (the self-test takes it away from the clean fixture's copy
-# and expects a finding). The three of Shared/ write bytes into a number or a C structure that the spike owns, never
-# into a type of the Network Extension; the one of Filter/ is the one helper that builds a verdict about a flow's data.
+# and expects a finding). Each writes bytes into a number or a C structure that the spike owns, never into a type of
+# the Network Extension.
 EXCEPTIONS = {
     # The flow key: the 16 bytes of a flow's identifier, copied into two numbers.
     FLOW_FACTS: {"writes"},
@@ -488,11 +494,18 @@ EXCEPTIONS = {
     PROCESS_READING: {"writes"},
     # The sandbox probe: what it wrote, read back into its own buffer.
     SANDBOX_PROBE: {"writes"},
-    # The one data helper (ruling K3): it names the data verdicts (passBytes, peekBytes, filterDataVerdict and the
-    # peek of each direction: rule verdict) and builds the one that passes a chunk with its initializer
-    # (`NEFilterDataVerdict(`: rule dynamic). The exception is of the two rules, whole, for this file alone: its pin is
-    # what holds the text to the reviewed one, and every other file is refused these names.
-    DATA_VERDICTS: {"verdict", "dynamic"},
+}
+# The names and spellings a pinned file may use that a rule refuses, each by itself: the rule still refuses every other
+# name and spelling of its list in that file. The same holds as for EXCEPTIONS: only for a file that is pinned whole,
+# and each name needed (the self-test takes each away from the clean fixture's copy and expects a finding of it).
+NAME_EXCEPTIONS = {
+    # The one data helper (ruling K3): it names the data verdicts it builds (rule verdict), and builds the one that
+    # passes a chunk with its initializer (rule dynamic, the spelling `NEFilterDataVerdict(` with no space before its
+    # parenthesis). Every other name of the two rules, a stopping verdict among them, is refused in it as anywhere.
+    DATA_VERDICTS: {
+        "verdict": {"passBytes", "peekBytes", "filterDataVerdict", "peekInboundBytes", "peekOutboundBytes"},
+        "dynamic": {"NEFilterDataVerdict("},
+    },
 }
 
 # MARK: Names
@@ -867,7 +880,7 @@ SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
 
 # The SHA-256 of the rules' lists and of the layout (lists_digest): changed only in a change that an independent review
 # has read, so that a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "fe47e08a4f90ed689bad60fbeb61cb3e0f3259cab4be673bacad4a6d57692771"
+LISTS_SHA256 = "d024640f06069eba063c50bd7665b5ae483df29cfd9b66757db01da63ee1bbff"
 
 MESSAGES = {
     "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data; the filter "
@@ -930,9 +943,10 @@ def scan_text(text, path=None):
     """
     found = {}
     excepted = EXCEPTIONS.get(path, set()) if path is not None else set()
+    excepted_names = NAME_EXCEPTIONS.get(path, {}) if path is not None else {}
 
     def add(position, rule, what):
-        if rule not in excepted:
+        if rule not in excepted and what not in excepted_names.get(rule, ()):
             found.setdefault((text.count("\n", 0, position) + 1, rule), what)
 
     for rule, pattern in PATTERNS:
@@ -1636,8 +1650,8 @@ ALLOWED = "Shared/Allowed.swift"
 HOST = "Host/Host.swift"
 LAB = "Lab/Lab.swift"
 TEST = "Tests/S1SharedTests/Allowed.swift"
-# The four files with an exception, as the clean fixture holds them: copies of the pinned files.
-EXCEPTED = sorted(EXCEPTIONS)
+# The four files with an exception, of rules or of names, as the clean fixture holds them: copies of the pinned files.
+EXCEPTED = sorted(set(EXCEPTIONS) | set(NAME_EXCEPTIONS))
 # The tries of the check of the old guard, as structure cases: the code each added, written into a file outside the
 # pinned ones of a temporary copy, read and refused. Nothing here is compiled or run.
 E1_TOKEN = ("import Foundation\n\nstruct audit_token_t {\n    var action = NEFilterAction.allow\n}\n\n"
@@ -2061,10 +2075,17 @@ STRUCTURE_CASES = [
                      "let m: Verdict = .init()\n"), []),
     ("control: forged names in Package.swift: only its pin refuses it", lambda r: write(r, MANIFEST, FORGED),
      [(MANIFEST, "manifest")]),
-    # The one data helper (ruling K3): the only file that may name a verdict about a flow's data, by its exception,
-    # which holds for its path alone, and its pin, which holds its text.
-    ("a stopping verdict added to the data helper: only its pin refuses it", appended(DATA_VERDICTS, REFUSED_LINE),
-     [(DATA_VERDICTS, "audited")]),
+    # The one data helper (ruling K3): the only file that may name a verdict about a flow's data, by its exception of
+    # five names and one spelling, which holds for its path alone, and its pin, which holds its text. Every other name
+    # of the two rules is refused in it by its rule (and helper_problems shows it with the pin updated to match).
+    ("a stopping verdict added to the data helper: refused by its rule, as by its pin",
+     appended(DATA_VERDICTS, REFUSED_LINE), [(DATA_VERDICTS, "verdict"), (DATA_VERDICTS, "audited")]),
+    ("a selector made from a string in the data helper: refused by its rule, as by its pin",
+     appended(DATA_VERDICTS, 'let hidden = NSSelectorFromString("x")\n'),
+     [(DATA_VERDICTS, "dynamic"), (DATA_VERDICTS, "audited")]),
+    ("the data verdict's initializer spelled with a space in the data helper: refused by its rule, as by its pin",
+     appended(DATA_VERDICTS, "let more = NEFilterDataVerdict (passBytes: 1, peekBytes: 0)\n"),
+     [(DATA_VERDICTS, "dynamic"), (DATA_VERDICTS, "audited")]),
     ("the data helper renamed: its data verdicts are refused",
      lambda r: moved(r, DATA_VERDICTS, "Filter/Verdicts.swift"),
      [("Filter/Verdicts.swift", "verdict"), ("Filter/Verdicts.swift", "dynamic")]),
@@ -2104,12 +2125,12 @@ STRUCTURE_CASES = [
      all_of(renamed("Filter", "filter"), lambda r: write(r, "filter/Wait.swift", HELD_LINE)),
      [("filter/Wait.swift", "hold"), ("filter/Info.plist", "file"), ("Filter/FilterDataProvider.swift", "provider")]
      + [("filter/" + os.path.basename(path), rule) for path in EXCEPTED if path.startswith("Filter/")
-        for rule in EXCEPTIONS[path]]),
+        for rule in EXCEPTIONS.get(path, set()) | set(NAME_EXCEPTIONS.get(path, {}))]),
     ("a sleep in the shared sources, their folder renamed in upper case",
      all_of(renamed("Shared", "SHARED"), lambda r: write(r, "SHARED/Wait.swift", HELD_LINE)),
-     [("SHARED/Wait.swift", "hold"), (".", "guard")] + [("SHARED/" + os.path.basename(path), rule)
-                                                         for path in EXCEPTED if path.startswith("Shared/")
-                                                         for rule in EXCEPTIONS[path]]),
+     [("SHARED/Wait.swift", "hold"), (".", "guard")]
+     + [("SHARED/" + os.path.basename(path), rule) for path in EXCEPTED if path.startswith("Shared/")
+        for rule in EXCEPTIONS.get(path, set()) | set(NAME_EXCEPTIONS.get(path, {}))]),
     ("control: a sleep, a semaphore and an exit in the lab's sources", lambda r: write(r, "Lab/Main.swift", HELD_LAB),
      []),
     ("control: a sleep, a semaphore and an exit in a folder inside the lab's sources",
@@ -2234,8 +2255,9 @@ def lists_digest():
         return value
 
     lists = (VERDICT, DYNAMIC, HOLD, FORGE, WRITES, sorted(NAMES), sorted(FILTER_NAMES), SHAPES, FILTER_SHAPES,
-             RAW_VALUE, DECLARATION, CONTROL, EXCEPTIONS, PINNED_FOLDERS, TRIPWIRE_FOLDERS, PINNED_TOP, TOP_FILES,
-             BUILD_PRODUCTS, IGNORED_FILES, REFUSED_FILES, BELOW_THE_TOP, REFUSED_FOLDERS, PROVIDER, PROPERTY_LISTS,
+             RAW_VALUE, DECLARATION, CONTROL, EXCEPTIONS, NAME_EXCEPTIONS, PINNED_FOLDERS, TRIPWIRE_FOLDERS, PINNED_TOP,
+             TOP_FILES, BUILD_PRODUCTS, IGNORED_FILES, REFUSED_FILES, BELOW_THE_TOP, REFUSED_FOLDERS, PROVIDER,
+             PROPERTY_LISTS,
              SIGNING_FILE, SIGNING_KEYS, SIGNING_INCLUDE, SETTING, CONFIG_PINS, SYSTEM_NAMES, SHADOW_FAMILY, DECLARING,
              ACCESS, OWN_TYPE, OPERAND_KEYWORDS, VALUE_NAMES, VALUE_SHAPES, IMPORTS, TESTABLE, TEST_NAMES, TEST_SHAPES)
     return hashlib.sha256(repr(plain(lists)).encode("utf-8")).hexdigest()
@@ -2382,15 +2404,16 @@ def pin_problems(clean):
         if name not in AUDITED:
             problems.append("{}: not pinned".format(name))
     texts, pinned, _, _ = census(clean)
-    for path, rules in sorted(EXCEPTIONS.items()):
+    for path in EXCEPTED:
         if path not in AUDITED:
             problems.append("{}: an exception for a file that is not pinned".format(path))
-            continue
-        if path not in pinned or path not in texts:
+        elif path not in pinned or path not in texts:
             problems.append("{}: the clean fixture has no copy of the file with an exception".format(path))
-            continue
-        if hashlib.sha256(pinned[path]).hexdigest() != AUDITED[path][0]:
+        elif hashlib.sha256(pinned[path]).hexdigest() != AUDITED[path][0]:
             problems.append("{}: the clean fixture's copy is not the pinned file".format(path))
+    for path, rules in sorted(EXCEPTIONS.items()):
+        if path not in texts:
+            continue
         for rule in sorted(rules):
             EXCEPTIONS[path] = rules - {rule}
             try:
@@ -2399,6 +2422,18 @@ def pin_problems(clean):
                 EXCEPTIONS[path] = rules
             if rule not in hits:
                 problems.append("{}: the exception for the rule {} is not needed".format(path, rule))
+    for path, by_rule in sorted(NAME_EXCEPTIONS.items()):
+        if path not in texts:
+            continue
+        for rule, names in sorted(by_rule.items()):
+            for name in sorted(names):
+                by_rule[rule] = names - {name}
+                try:
+                    hits = {(found_rule, what) for _, found_rule, what in scan_text(texts[path][0], path)}
+                finally:
+                    by_rule[rule] = names
+                if (rule, name) not in hits:
+                    problems.append("{}: the exception for {!r} of the rule {} is not needed".format(path, name, rule))
     return problems
 
 
@@ -2425,6 +2460,38 @@ def pins_hold_bytes(base):
     return ["{} gives no {} finding when a byte that is not UTF-8 takes the place of the replacement character's own "
             "bytes: a pin is compared with the text as read, not with the bytes".format(relative, pin_rule(relative))
             for relative in changed if (relative, pin_rule(relative)) not in found]
+
+
+def helper_problems(base):
+    """Problems, as lines, if a name exception (NAME_EXCEPTIONS) reaches past the names it lists. In a copy of the clean
+    spike, each refused name and spelling of the rules a file's exception names (every example of the rule's lists) is
+    written into that file in a comment, the copy is pinned as it then is, so that no pin can refuse anything, and the
+    file must be refused by the rule; each name the exception lists, written the same way, must not be refused."""
+    problems = []
+    examples = [(rule, example) for rule, names in NAMES.items() for _, example in names]
+    examples += [(rule, example) for rule, _, example in SHAPES]
+    with tempfile.TemporaryDirectory() as folder:
+        copy = laid_out(base, folder)
+        for path, by_rule in sorted(NAME_EXCEPTIONS.items()):
+            with open(os.path.join(copy, path), "rb") as handle:
+                original = handle.read()
+            tries = [(rule, example, False) for rule, example in examples
+                     if rule in by_rule and example not in by_rule[rule]]
+            tries += [(rule, name, True) for rule, names in sorted(by_rule.items()) for name in sorted(names)]
+            for rule, text, excepted in tries:
+                with open(os.path.join(copy, path), "wb") as handle:
+                    handle.write(original + ("// " + text + "\n").encode("utf-8"))
+                found = {(os.path.relpath(place, copy), found_rule)
+                         for place, _, found_rule, _ in check_folder(copy, audited=pins_of(copy))}
+                if excepted and found:
+                    problems.append("{}: {!r}, which its exception lists, written in it with its pin updated to "
+                                    "match: the check gave {}".format(path, text, sorted(found)))
+                elif not excepted and found != {(path, rule)}:
+                    problems.append("{}: {!r} written in it with its pin updated to match: the check gave {}, not the "
+                                    "rule {} alone".format(path, text, sorted(found) or "nothing", rule))
+            with open(os.path.join(copy, path), "wb") as handle:
+                handle.write(original)
+    return problems
 
 
 def unlaid_problems():
@@ -2591,6 +2658,7 @@ def clean_problems(root, base, clean, clean_pins):
     # The pins themselves, the exceptions, and that a pin is of bytes.
     problems.extend("{}: {}".format(FIXTURES, line) for line in pin_problems(clean))
     problems.extend(pins_hold_bytes(base))
+    problems.extend(helper_problems(base))
     problems.extend(unlaid_problems())
     problems.extend(placement_problems())
 

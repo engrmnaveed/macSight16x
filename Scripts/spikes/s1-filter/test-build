@@ -325,6 +325,9 @@ for folder in edits:
     for rule in ("audited", "manifest", "project", "build", "signing", "verdict", "dynamic", "shadow", "value",
                  "import", "tests", "place"):
         print("{}: {}: a stand-in finding".format(os.path.relpath(folder, root), rule))
+    # A tripwire's finding at a line of the data helper, as the real check gives one for a stopping verdict there.
+    print("{}:1: verdict: a stand-in finding".format(os.path.relpath(os.path.join(folder, "Filter",
+                                                                                   "DataVerdicts.swift"), root)))
 if edits:
     sys.exit(1)
 print("watch-only: " + ("a finding" if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else "nothing found"))
