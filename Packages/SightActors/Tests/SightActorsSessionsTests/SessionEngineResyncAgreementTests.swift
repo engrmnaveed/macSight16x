@@ -7,8 +7,13 @@ import SightCore
 import Testing
 
 /// A stream whose subscriber fell behind, and the same world without falling behind, over the seeded streams: after
-/// each resync's marker the two engines agree (actors-and-agents §4, "Gaps and a resync"). What the world did while the
-/// subscriber was behind is one moment, so the resync can show all of it.
+/// each resync's marker the engine given the first agrees with the engine given the second (actors-and-agents §4, "A
+/// resync"). What the world did while the subscriber was behind is one moment, the resync's, so the resync can show
+/// all of it.
+///
+/// Both sides are this engine: it is held to itself on a second stream, not to an independent statement of the rules
+/// (the property test's reference model is that), so a mistake both runs share passes. Every lost moment is the gap's
+/// end, so a window whose start is wrong passes too: the table tests hold those (`SessionEngineResyncTests`).
 ///
 /// They agree on every session, its life, members, project, host and nesting, and on every answer. Where the resync
 /// cannot tell, the engine that fell behind says less, never more: no start where the other saw one, a chain that may
@@ -19,7 +24,8 @@ struct SessionEngineResyncAgreementTests {
         var differences: [String] = []
         var compared = 0
         for history in SessionEnginePropertyTests.histories {
-            // With room for every process: resolving everything again at a marker uses the memory in another order.
+            // With room for every process, so that none is dropped: the two engines need not use the memory in the same
+            // order, so a full memory could drop different ones.
             var limits = history.limits
             limits.memoryCapacity = nil
             var given = Engine.fixture(limits: limits, opened: false)

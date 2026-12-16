@@ -102,7 +102,9 @@ struct SessionEngineFilePlaceTests {
         }
         #expect(differences.isEmpty, "\(differences.prefix(5))")
         // About one stream in five has a change inside a moment, before another event of it (65 changes in the 300
-        // default streams: a change before the subscriber falls behind is at its moment's end).
+        // default streams). The floor was a quarter before the streams fell behind: a change that comes before the
+        // subscriber falls behind is at its moment's end, since the gap ends that moment, and no change comes right
+        // after a resync's marker, so fewer changes are left inside a moment to move.
         #expect(moved >= SessionEnginePropertyTests.histories.count / 6, "\(moved) changes inside a moment")
     }
 }
