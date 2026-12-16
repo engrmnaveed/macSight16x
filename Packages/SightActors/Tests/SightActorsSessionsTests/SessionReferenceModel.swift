@@ -97,50 +97,10 @@ struct SessionReferenceModel {
         case let .appeared(reported), let .changed(reported), let .exited(reported):
             process = reported
         case let .gap(gap):
-            // A gap ends the moment before the table takes it, as a settle does.
-            settle()
-            released += table.apply(event)
-            if gap.reason.startsResync {
-                inResync = true
-            }
-            // It counts against every session going on.
-            latestGap = gap
-            for (root, expected) in sessions where !expected.life.isEnded {
-                sessions[root]?.gaps.count(gap)
-            }
+            take(gap)
             return
         case .resynchronized:
-            // The marker resolves what the run held: the opening's records, or the world as a resync gives it, what it
-            // shows started or changed against what the subscriber held, ended or left out included. The moment it
-            // ends at is not over: an event of that moment may still come.
-            let wasResync = inResync
-            let heldBefore = Dictionary(uniqueKeysWithValues: table.processes.filter { $0.exit == nil }.map {
-                ($0.key, $0)
-            })
-            released += table.apply(event)
-            inOpening = false
-            inResync = false
-            moment = table.latest
-            isOver = false
-            if wasResync, let time = table.latest {
-                // News of the resync's moment: what it shows started, or other than the subscriber held it.
-                for record in table.processes {
-                    let news = if let held = heldBefore[record.key] {
-                        held.exit != record.exit || held.executablePath != record.executablePath
-                            || held.signing != record.signing || held.workingDirectory != record.workingDirectory
-                            || held.name != record.name || held.ownerUserID != record.ownerUserID
-                            || held.responsible != record.responsible
-                    } else {
-                        record.exit == nil
-                    }
-                    if news {
-                        reported[record.key] = reported[record.key] ?? Report(
-                            live: false, restated: true, time: time, since: heldBefore[record.key]?.lastSeen
-                        )
-                    }
-                }
-            }
-            endMoment()
+            finishRun()
             return
         }
         let time = event == .exited(process) ? process.exit?.time ?? process.lastSeen : process.lastSeen
@@ -275,25 +235,9 @@ struct SessionReferenceModel {
         answers[key] = answer
         doubts[key] = answer.session == nil && memory.mayHaveLostSessions
         if let named = answer.session, sessions[named] == nil,
-           table.isRunning(named.process) || (named.process == key && report.started),
-           let rootRecord = table.process(named.process)
+           table.isRunning(named.process) || (named.process == key && report.started)
         {
-            let own = named.process == key
-            var expected = Expected(
-                firstSeen: rootRecord.lastSeen,
-                firstSeenIsStart: startsAreExact && own && report.live && (report.started || report.replaced),
-                host: HostApp.find(above: named.process, in: table),
-                chain: answer.enclosing ?? .notKnown,
-                replaced: own && before != named ? before : nil
-            )
-            expected.project.observe(rootRecord.workingDirectory, rule: ProjectFixture.rule)
-            // First seen by the end of the latest gap: it may have begun unseen inside it, and its root may have run
-            // other agents in its place there.
-            if let gap = latestGap, rootRecord.lastSeen <= gap.to {
-                expected.gaps.count(gap)
-                expected.chain.isComplete = false
-            }
-            sessions[named] = expected
+            sessions[named] = found(named, by: key, answer: answer, report: report, left: before)
         }
         // A session whose root no longer runs and that does not go on has ended, whether or not it was ever kept.
         if let named = answer.session, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true {
