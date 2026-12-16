@@ -120,12 +120,12 @@ struct FileOpenGrid: Sendable, Equatable {
         (target.position * accesses + access.position) * openers + opener.position
     }
 
-    mutating func add(target: WatchTarget, access: FileAccess, opener: ProcessBucket) {
-        counts[Self.cell(target, access, opener)] &+= 1
+    mutating func add(target: WatchTarget, access accessed: FileAccess, opener: ProcessBucket) {
+        counts[Self.cell(target, accessed, opener)] &+= 1
     }
 
-    func opens(target: WatchTarget, access: FileAccess, opener: ProcessBucket) -> UInt64 {
-        counts[Self.cell(target, access, opener)]
+    func opens(target: WatchTarget, access accessed: FileAccess, opener: ProcessBucket) -> UInt64 {
+        counts[Self.cell(target, accessed, opener)]
     }
 
     /// The cells that are not zero. Allocates; never called in the handler.

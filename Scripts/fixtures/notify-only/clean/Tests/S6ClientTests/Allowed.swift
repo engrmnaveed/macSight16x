@@ -3,7 +3,7 @@
 // swiftformat:disable all
 
 // What the tests may do and the client may not, for Scripts/check-notify-only: build messages in memory, name the
-// SDK's constants (authorization ones too, to show they are not read), wait, print and name their own Process.
+// SDK's constants (authorization ones too, to show they are not read), wait, print and name their own types.
 // Nothing in this file is marked, and the check must find nothing in it. This file is never built: no target or
 // package includes Scripts/fixtures.
 
@@ -18,11 +18,11 @@ import Testing
 typealias Arena = UnsafeMutablePointer<es_message_t>
 
 struct MessageArena {
-    struct Process {
+    struct Program {
         var number: Int32 = 1
     }
 
-    func message(_ arena: Arena, process: Process = Process()) -> Arena {
+    func message(_ arena: Arena, process: Program = Program()) -> Arena {
         arena.pointee.version = 4
         arena.pointee.event_type = ES_EVENT_TYPE_AUTH_EXEC
         arena.pointee.action_type = es_action_type_t(rawValue: 0)

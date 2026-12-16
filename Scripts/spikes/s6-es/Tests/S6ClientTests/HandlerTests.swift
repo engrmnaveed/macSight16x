@@ -208,9 +208,9 @@ struct HandlerTests {
         let end = rig.arena.message(.processEnd)
         end.pointee.process.pointee.signing_id = empty
         rig.deliver(end)
-        let fork = rig.arena.fork(child: MessageArena.Program(key: ProcessKey(pid: 9, version: 1)))
-        fork.pointee.event.fork.child.pointee.team_id = empty
-        rig.deliver(fork)
+        let forked = rig.arena.fork(child: MessageArena.Program(key: ProcessKey(pid: 9, version: 1)))
+        forked.pointee.event.fork.child.pointee.team_id = empty
+        rig.deliver(forked)
         let start = rig.arena.programStart(after: MessageArena.Program(key: ProcessKey(pid: 9, version: 2)))
         start.pointee.event.exec.target.pointee.signing_id = empty
         rig.deliver(start)

@@ -23,11 +23,11 @@ func save(_ bytes: [UInt8], folderPath: [CChar], dir: Int32, partial: [CChar], b
     }
     let descriptor = openat(dir, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o644)
     let count = bytes[offset...].withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
-    let back = read(descriptor, &buffer, 16)  // expect: io
+    let back = read(descriptor, &buffer, 16)  // expect: io=read(
     let synced = written && fsync(descriptor) == 0
     let closed = close(descriptor) == 0
-    _ = unlink(partial)  // expect: io
-    let again = open(partial, O_RDONLY)  // expect: io
+    _ = unlink(partial)  // expect: io=unlink
+    let again = open(partial, O_RDONLY)  // expect: io=open(
     guard renameat(dir, partial, dir, Self.text(Array(ReportFile.name.utf8))) == 0 else {
         return false
     }
