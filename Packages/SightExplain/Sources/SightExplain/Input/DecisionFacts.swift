@@ -13,12 +13,12 @@ import SightPolicy
 ///
 /// The parts must agree with each other, and `init` refuses any that do not (`DecisionRefusal`), so that no sentence
 /// reads as false beside them:
-/// - a reason goes only with the verdicts policy-engine §2 allows it (`ReasonCode.possibleVerdicts`), and "Paused by
-///   you" only with an actor that is paused one by one, an agent or a bot;
+/// - a reason goes only with the verdicts policy-engine §2 allows it (`ReasonCode.possibleVerdicts`);
 /// - the floor of a scope's setting needs the setting, and the setting and the verdict go together (`OnNew`);
 /// - the enclosing agent goes with the reason that names it, and is an agent or a bot, the only actors with sessions;
 /// - the answer to a hold goes with a hold, and with a provider that can hold;
-/// - a signal appears once, and one that says who made the connection says who the actor is.
+/// - a signal appears once, one that says who made the connection says who the actor is, and where the history was cut
+///   to fit, none says its history is whole or its destination new (the history is stated once, by the facts).
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent. Printing it
 /// gives a placeholder, since it holds an actor's name.
@@ -74,7 +74,7 @@ public struct DecisionFacts: Sendable, Equatable {
         canEnforce: Observed<Bool>
     ) throws(DecisionRefusal) {
         if let reason {
-            try Self.checkReason(reason, verdict: verdict, actor: actor, onNew: onNew)
+            try Self.checkReason(reason, verdict: verdict, onNew: onNew)
         }
         if let outer {
             guard reason == .outerSession else { throw .outerWithoutOuterSessionReason }
@@ -84,7 +84,7 @@ public struct DecisionFacts: Sendable, Equatable {
             guard verdict == .hold else { throw .holdForAnotherVerdict }
             guard canEnforce != .known(false) else { throw .holdWithoutEnforcement }
         }
-        try Self.checkSignals(signals, actor: actor)
+        try Self.checkSignals(signals, actor: actor, history: history)
         self.verdict = verdict
         self.reason = reason
         self.outer = outer
@@ -96,18 +96,15 @@ public struct DecisionFacts: Sendable, Equatable {
         self.canEnforce = canEnforce
     }
 
-    /// A reason goes with the verdicts policy-engine §2 allows it; a pause with an actor that is paused one by one; the
-    /// floor of a setting with the setting, and a verdict it can raise to.
+    /// A reason goes with the verdicts policy-engine §2 allows it; the floor of a setting with the setting, and a
+    /// verdict it can raise to. A pause goes with any actor: `Policy.Paused.actors` holds an `ActorRef`, an app or the
+    /// system as much as an agent.
     private static func checkReason(
         _ reason: ReasonCode,
         verdict: Verdict,
-        actor: Subject.Kind,
         onNew: OnNew?
     ) throws(DecisionRefusal) {
         guard reason.possibleVerdicts.contains(verdict) else { throw .reasonCannotHaveVerdict }
-        if reason == .pausedActor {
-            guard actor == .agent || actor == .bot else { throw .pausedActorNotAgentOrBot }
-        }
         if reason == .onNewFloor {
             guard let onNew else { throw .onNewFloorWithoutSetting }
             guard floor(of: onNew).contains(verdict) else { throw .settingDisagreesWithVerdict }
@@ -125,13 +122,35 @@ public struct DecisionFacts: Sendable, Equatable {
         }
     }
 
-    /// A signal appears once, and "an agent made it" says who the actor is.
-    private static func checkSignals(_ signals: [DecisionSignal], actor: Subject.Kind) throws(DecisionRefusal) {
+    /// A signal appears once, "an agent made it" says who the actor is, and, where the history was cut to fit, no
+    /// signal says its history is whole or its destination new: the history is stated by the facts and by the signals,
+    /// and the two cannot disagree.
+    private static func checkSignals(
+        _ signals: [DecisionSignal],
+        actor: Subject.Kind,
+        history: History
+    ) throws(DecisionRefusal) {
         guard Set(signals.map(\.kind)).count == signals.count else { throw .signalGivenTwice }
         for signal in signals {
-            guard case let .autonomousActor(autonomy) = signal.fact else { continue }
-            let kind: Subject.Kind = autonomy == .agent ? .agent : .bot
-            guard actor == kind else { throw .signalDisagreesWithActor }
+            if case let .autonomousActor(autonomy) = signal.fact {
+                let kind: Subject.Kind = autonomy == .agent ? .agent : .bot
+                guard actor == kind else { throw .signalDisagreesWithActor }
+            }
+            guard history == .whole || !signal.fact.claimsWholeHistory else { throw .signalClaimsWholeHistory }
+        }
+    }
+}
+
+extension DecisionSignal.Fact {
+    /// Whether the signal says the history it rests on is whole, or that its destination is new, which only a whole
+    /// history can say.
+    var claimsWholeHistory: Bool {
+        switch self {
+        case let .newForActor(historyComplete), let .newForMac(historyComplete): historyComplete
+        case let .upload(_, _, destination, _): destination == .new
+        case .autonomousActor, .movesDataOut, .bareAddress, .notRecognized, .sensitiveRead, .unusualPort,
+             .manyLocalDevices, .away, .lowersScore:
+            false
         }
     }
 }
