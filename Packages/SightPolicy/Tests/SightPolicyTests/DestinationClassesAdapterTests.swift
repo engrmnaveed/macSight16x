@@ -60,10 +60,16 @@ struct DestinationClassesAdapterTests {
             #expect(service.ports.isEmpty)
         }
         #expect(table.classes.count == DestinationCategory.allCases.count)
-        #expect(table.classes.allSatisfy { if case .name = $0.pattern { true } else { false } })
+        #expect(table.classes.allSatisfy {
+            if case .name = $0.pattern {
+                true
+            } else {
+                false
+            }
+        })
     }
 
-    @Test func `no category is set to move data out`() throws {
+    @Test func `no category is set to move data out`() {
         for category in DestinationCategory.allCases {
             #expect(!DestinationClasses.scoring(of: category).contains(.movesDataOut), "\(category)")
         }
@@ -72,14 +78,14 @@ struct DestinationClassesAdapterTests {
     // MARK: Identity
 
     @Test func `the identity is the file's sequence and the first 8 bytes of its digest`() throws {
-        let kb = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting, sequence: 9)
-        let classes = try DestinationClasses(knowledgeBase: kb, digest: KnowledgeBaseFixture.digest)
+        let knowledge = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting, sequence: 9)
+        let classes = try DestinationClasses(knowledgeBase: knowledge, digest: KnowledgeBaseFixture.digest)
         #expect(classes.identity.sequence == 9)
         #expect(classes.identity.digestPrefix == Array(1 ... 8))
         let table = try PolicyCompiler(
             registry: TableFixture.registry,
             registryIdentity: TableFixture.registryIdentity,
-            knowledgeBase: kb,
+            knowledgeBase: knowledge,
             knowledgeBaseDigest: KnowledgeBaseFixture.digest
         ).compile(CompileCase.policy())
         #expect(table.header.knowledgeBase == classes.identity)
@@ -87,9 +93,9 @@ struct DestinationClassesAdapterTests {
 
     @Test func `a knowledge base that lists nothing has identity none and no service`() throws {
         for suffixes in [TableFixture.suffixes, Self.notRead] {
-            let kb = DestinationKnowledgeBase.listingNothing(suffixes: suffixes)
+            let knowledge = DestinationKnowledgeBase.listingNothing(suffixes: suffixes)
             for digest in [[UInt8](), [1, 2, 3], KnowledgeBaseFixture.digest] {
-                let classes = try DestinationClasses(knowledgeBase: kb, digest: digest)
+                let classes = try DestinationClasses(knowledgeBase: knowledge, digest: digest)
                 #expect(classes.identity == .none)
                 #expect(classes.services.isEmpty)
             }
@@ -97,29 +103,29 @@ struct DestinationClassesAdapterTests {
     }
 
     @Test func `a file with no services still has the identity of the file`() throws {
-        let kb = try KnowledgeBaseFixture.read([], sequence: 3)
-        let classes = try DestinationClasses(knowledgeBase: kb, digest: KnowledgeBaseFixture.digest)
+        let knowledge = try KnowledgeBaseFixture.read([], sequence: 3)
+        let classes = try DestinationClasses(knowledgeBase: knowledge, digest: KnowledgeBaseFixture.digest)
         #expect(classes.services.isEmpty)
         #expect(classes.identity.sequence == 3)
     }
 
     @Test func `a digest of fewer than 8 bytes is refused for a file`() throws {
-        let kb = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting)
+        let knowledge = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting)
         for count in [0, 1, 7] {
             #expect(throws: CompileRefusal.knowledgeBaseDigestTooShort) {
-                try DestinationClasses(knowledgeBase: kb, digest: [UInt8](repeating: 1, count: count))
+                try DestinationClasses(knowledgeBase: knowledge, digest: [UInt8](repeating: 1, count: count))
             }
         }
         #expect(throws: Never.self) {
-            try DestinationClasses(knowledgeBase: kb, digest: [UInt8](repeating: 1, count: 8))
+            try DestinationClasses(knowledgeBase: knowledge, digest: [UInt8](repeating: 1, count: 8))
         }
     }
 
     // MARK: Every service, and its domains
 
     @Test func `every service of the file is a service of the classes, with its own and shared domains`() throws {
-        let kb = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting)
-        let classes = try DestinationClasses(knowledgeBase: kb, digest: KnowledgeBaseFixture.digest)
+        let knowledge = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting)
+        let classes = try DestinationClasses(knowledgeBase: knowledge, digest: KnowledgeBaseFixture.digest)
         #expect(classes.services.map(\.key.rawValue).sorted() == KnowledgeBaseFixture.nesting.map(\.key).sorted())
         for listed in KnowledgeBaseFixture.nesting {
             let service = try #require(classes.services.first { $0.key.rawValue == listed.key })
@@ -136,9 +142,9 @@ struct DestinationClassesAdapterTests {
         _: String,
         suffixes: PublicSuffixList
     ) throws {
-        let kb = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting, suffixes: suffixes)
-        #expect(kb.suffixCheck != .checked)
-        let classes = try DestinationClasses(knowledgeBase: kb, digest: KnowledgeBaseFixture.digest)
+        let knowledge = try KnowledgeBaseFixture.read(KnowledgeBaseFixture.nesting, suffixes: suffixes)
+        #expect(knowledge.suffixCheck != .checked)
+        let classes = try DestinationClasses(knowledgeBase: knowledge, digest: KnowledgeBaseFixture.digest)
         #expect(classes.services.count == KnowledgeBaseFixture.nesting.count)
         for listed in KnowledgeBaseFixture.nesting {
             let service = try #require(classes.services.first { $0.key.rawValue == listed.key })
@@ -188,28 +194,51 @@ struct DestinationClassesAdapterTests {
 
     @Test(arguments: ["Bad_Key", "UPPER", "", String(repeating: "a", count: 65), "caf\u{E9}"])
     func `a service key the policy refuses is a refusal, never a service left out`(_ key: String) {
+        // Good services on both sides of the bad one: it is not skipped, and the others are not made without it.
+        let list = [
+            DestinationClasses.Listed(key: "first", category: .analytics, own: ["a.example"], shared: []),
+            DestinationClasses.Listed(key: key, category: .analytics, own: ["b.example"], shared: []),
+            DestinationClasses.Listed(key: "last", category: .analytics, own: ["c.example"], shared: []),
+        ]
         #expect(throws: CompileRefusal.knowledgeBaseKeyNotAllowed) {
-            try DestinationClasses.service(key: key, category: .analytics, own: ["a.example"], shared: [])
+            try DestinationClasses(identity: .none, listed: list)
         }
     }
 
     @Test(arguments: ["Upper.example", "a_b.example", "single", "a.example.", "xn--é.example", "-a.example", ""])
     func `a domain the policy refuses, own or shared, is a refusal, never a domain left out`(_ domain: String) {
-        #expect(throws: CompileRefusal.knowledgeBaseDomainNotAllowed) {
-            try DestinationClasses.service(key: "k", category: .analytics, own: ["a.example", domain], shared: [])
+        let good = DestinationClasses.Listed(key: "good", category: .analytics, own: ["a.example"], shared: [])
+        for bad in [
+            DestinationClasses.Listed(key: "bad", category: .analytics, own: ["b.example", domain], shared: []),
+            DestinationClasses.Listed(key: "bad", category: .analytics, own: ["b.example"], shared: [domain]),
+        ] {
+            #expect(throws: CompileRefusal.knowledgeBaseDomainNotAllowed) {
+                try DestinationClasses(identity: .none, listed: [good, bad, good.renamed("other", own: ["c.example"])])
+            }
         }
-        #expect(throws: CompileRefusal.knowledgeBaseDomainNotAllowed) {
-            try DestinationClasses.service(key: "k", category: .analytics, own: ["a.example"], shared: [domain])
+    }
+
+    @Test func `listed services that the policy accepts are all made`() throws {
+        let listed = (0 ..< 5).map {
+            DestinationClasses.Listed(
+                key: "k\($0)",
+                category: .analytics,
+                own: ["o\($0).example"],
+                shared: ["s\($0).example"]
+            )
         }
+        let classes = try DestinationClasses(identity: .none, listed: listed)
+        #expect(classes.services.count == 5)
+        #expect(classes.services.allSatisfy { $0.domains.count == 1 && $0.sharedDomains.count == 1 })
     }
 
     @Test func `the knowledge base's key rule and the policy's are one rule over the whole of its range`() throws {
         // Every key shape the reader accepts is one the policy accepts: 1 and 64 bytes, digits, hyphens at the edges.
         let keys = ["a", "0", "-", "a-b", String(repeating: "z", count: 64), String(repeating: "9", count: 64)]
-        let kb = try KnowledgeBaseFixture.read(keys.enumerated().map { place, key in
+        let knowledge = try KnowledgeBaseFixture.read(keys.enumerated().map { place, key in
             KnowledgeService(key, .analytics, domains: ["d\(place).example"])
         })
-        let classes = try DestinationClasses(knowledgeBase: kb, digest: KnowledgeBaseFixture.digest)
+        let classes = try DestinationClasses(knowledgeBase: knowledge, digest: KnowledgeBaseFixture.digest)
         #expect(classes.services.map(\.key.rawValue).sorted() == keys.sorted())
     }
 
@@ -219,11 +248,17 @@ struct DestinationClassesAdapterTests {
         let table = try KnowledgeBaseFixture.compiler(KnowledgeBaseFixture.nesting).compile(CompileCase.policy())
         #expect(table.services.count == 4)
         let classes = TableClassLookup.classes(of: table)
-        let expected: Set<String> = [
+        let expected: Set = [
             "cloud.example", "models.cloud.example", "pages-host.example", "pages.cloud.example", "www.fastly.net",
             "fastly.net",
         ]
         #expect(Set(classes.map(\.found.domain)) == expected)
         #expect(Set(classes.filter(\.found.isShared).map(\.found.domain)) == ["pages.cloud.example", "fastly.net"])
+    }
+}
+
+private extension DestinationClasses.Listed {
+    func renamed(_ key: String, own: [String]) -> DestinationClasses.Listed {
+        DestinationClasses.Listed(key: key, category: category, own: own, shared: shared)
     }
 }
