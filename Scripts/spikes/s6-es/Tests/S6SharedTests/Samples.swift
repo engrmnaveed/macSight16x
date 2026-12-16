@@ -90,7 +90,23 @@ enum Samples {
         report.minutesOverwritten = 1
         report.minuteClockBackwards = 1
         report.cost = ClientCostRecord(userCPUNs: 1, systemCPUNs: 2, residentBytes: 3, peakResidentBytes: 4)
+        report.run = run
         return report
+    }
+
+    /// The client's run record with every field set.
+    static var run: RunRecord {
+        RunRecord(
+            homeFolder: .known,
+            homeCandidatesRefused: 1,
+            homeTargetsAdded: 2,
+            notNotify: 3,
+            notOnList: 4,
+            otherClientsKind: 5,
+            spansWithoutBytes: 6,
+            reportLockHeld: histogram,
+            reportWrites: ReportWriteOutcome.ordered.map { WriteOutcomeCount(outcome: $0, count: 1) }
+        )
     }
 
     static var histogram: HistogramRecord {

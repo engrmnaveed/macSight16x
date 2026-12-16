@@ -84,8 +84,9 @@ enum WatchList {
         entries.firstIndex(of: target)
     }
 
-    /// The entry an opened path is of. A home entry is matched only when a validated home folder is given.
-    static func target(of path: Span<CChar>, home: HomeFolder?) -> WatchTarget {
+    /// The entry an opened path is of. A home entry is matched only when a validated home folder is given. `paths` is
+    /// the watch list's own, except in tests.
+    static func target(of path: Span<CChar>, home: HomeFolder?, paths: [WatchPath] = WatchList.paths) -> WatchTarget {
         if path.count > ObservedBytes.longest {
             return .tooLong
         }
@@ -142,8 +143,8 @@ enum WatchList {
     }
 
     /// The file client's mute targets. The home entries are made only with a validated home folder, and only for the
-    /// entries that have paths.
-    static func muteTargets(home: HomeFolder?) -> [MuteTarget] {
+    /// entries that have paths. `paths` is the watch list's own, except in tests.
+    static func muteTargets(home: HomeFolder?, paths: [WatchPath] = WatchList.paths) -> [MuteTarget] {
         paths.compactMap { entry in
             switch entry.base {
             case .fixed:

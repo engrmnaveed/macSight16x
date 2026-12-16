@@ -22,6 +22,17 @@ extension ReportEnum {
     }
 }
 
+/// Every fixed enumeration a report holds, in one list. The client touches each one's `ordered` at start, before it
+/// subscribes, so that no list is first made in a handler. ReportSchemaTests holds this list to its own.
+enum ReportEnumerations {
+    static let all: [any ReportEnum.Type] = [
+        ClientRole.self, EventKind.self, PermissionKind.self, ServiceForm.self, SubjectBucket.self, IdentityType.self,
+        PermissionChangeType.self, AuthorizationRight.self, AuthorizationReason.self, ProcessBucket.self,
+        StartupItemType.self, OwnerBucket.self, FileAccess.self, WatchTarget.self, NewClientOutcome.self,
+        SetupStep.self, LabTree.self, HomeFolderState.self, ReportWriteOutcome.self,
+    ]
+}
+
 /// The version of the report format. A reader refuses a report of another version.
 enum ReportFormat {
     static let version: UInt64 = 1
@@ -86,4 +97,6 @@ struct S6Report: ReportRecord {
     /// Times a minute earlier than the newest row was handed in. Counted in the newest row.
     var minuteClockBackwards: UInt64 = 0
     var cost = ClientCostRecord()
+    /// The client's own running (`RunRecord`). `SpikeState.report` leaves it empty; the client fills it.
+    var run = RunRecord()
 }

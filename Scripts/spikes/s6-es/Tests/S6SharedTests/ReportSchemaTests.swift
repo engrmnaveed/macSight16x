@@ -15,7 +15,7 @@ struct ReportSchemaTests {
         ClientRole.self, EventKind.self, PermissionKind.self, ServiceForm.self, SubjectBucket.self, IdentityType.self,
         PermissionChangeType.self, AuthorizationRight.self, AuthorizationReason.self, ProcessBucket.self,
         StartupItemType.self, OwnerBucket.self, FileAccess.self, WatchTarget.self, NewClientOutcome.self,
-        SetupStep.self, LabTree.self,
+        SetupStep.self, LabTree.self, HomeFolderState.self, ReportWriteOutcome.self,
     ]
 
     static var caseNames: Set<String> {
@@ -37,6 +37,7 @@ struct ReportSchemaTests {
         // Fields a short run leaves empty are filled from the full sample, so that the walk sees inside them too.
         report.permissionChanges = Samples.permissionChanges
         report.startupItems = Samples.startupItems
+        report.run = Samples.run
         report.clients = report.clients.map { record in
             var record = record
             record.firstMessage = record.firstMessage ?? ClockRecord()
@@ -138,6 +139,12 @@ struct ReportSchemaTests {
         #expect(!texts.isEmpty)
         let unknown = Set(texts).subtracting(Self.caseNames)
         #expect(unknown.isEmpty, "\(unknown.sorted())")
+    }
+
+    @Test func `the client warms up exactly the enumerations a report holds`() {
+        let warmed = ReportEnumerations.all.map { String(describing: $0) }
+        #expect(warmed.sorted() == Self.enumerations.map { String(describing: $0) }.sorted())
+        #expect(Set(warmed).count == warmed.count)
     }
 
     @Test func `every enumeration's ordered list is its list of cases`() {
