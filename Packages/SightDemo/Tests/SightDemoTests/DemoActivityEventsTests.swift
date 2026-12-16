@@ -26,6 +26,21 @@ struct DemoActivityEventsTests {
         #expect(activity.sensitiveReads(through: Day.now) == reads)
     }
 
+    /// The reads the attribution gives are those from the day's start through the end asked, which the activity makes
+    /// the scenario's "now", as its session starts are: none before the read's time, one from it (the fix round's F8).
+    /// A scenario places its tables relative to its "now" (10:02 on its day), so the bound is tested on the
+    /// attribution itself.
+    @Test func `the reads are those through the end asked, and the activity asks for the day through now`() throws {
+        let attribution = try DemoAttribution(scenario: Day.scenario, registry: Bundled.registry)
+        let start = Day.scenario.dayStart
+        #expect(try attribution.sensitiveReads(from: start, through: Day.at(9, 39, 54)).isEmpty)
+        #expect(try attribution.sensitiveReads(from: start, through: Day.at(9, 39, 55)).count == 1)
+        #expect(try attribution.sensitiveReads(from: start, through: Day.now).count == 1)
+        let activity = try Activity.make()
+        #expect(activity.sensitiveReads(through: Day.at(9, 39, 54)).isEmpty)
+        #expect(activity.sensitiveReads(through: Day.now).count == 1)
+    }
+
     /// The same actor and session its connections and its session start name, so a row reads as Claude Code's.
     @Test func `the read names the subject its connections and its session start name`() throws {
         let activity = try Activity.make()
@@ -95,6 +110,62 @@ struct DemoActivityEventsTests {
         #expect(Set(ended.map(\.id)).count == 1, "one connection, reported open and then ended")
         // It is the same later: nothing after the day's end.
         #expect(Activity.otherAccountRecords(activity.inputs(through: Day.now.addingTimeInterval(3600))) == ended)
+    }
+
+    /// While it is open it has carried nothing yet, as the scenario's open connections report what they carried so far:
+    /// the final counts belong to the record that ended it, and an open record never carries them (the fix round's F8).
+    @Test func `its open record carries nothing, and its ended record what it carried`() throws {
+        let activity = try Activity.make()
+        let fixture = try #require(SampleDay.otherAccountConnections.first)
+        for moment in [Day.at(9, 48, 10), Day.at(9, 48, 11), Day.at(9, 48, 12)] {
+            let records = Activity.otherAccountRecords(activity.inputs(through: moment))
+            let open = try #require(records.first, "\(moment)")
+            #expect(records.count == 1 && open.end == nil, "open at \(moment)")
+            #expect(open.bytes == .known(ByteCounts(sent: 0, received: 0)), "an open record carries none: \(moment)")
+        }
+        let ended = try #require(Activity.otherAccountRecords(activity.inputs(through: Day.at(9, 48, 13))).last)
+        #expect(ended.end?.time == Day.at(9, 48, 13))
+        #expect(ended.bytes == .known(ByteCounts(sent: fixture.sent, received: fixture.received)))
+    }
+
+    /// The same now gives the same other-account records and reads (the fix round's F8: the checks of
+    /// `DemoActivityTests` read the scenario's own records, which narrowing `records` to the person's own left out).
+    @Test func `the same now gives the same other-account records and reads`() throws {
+        let first = try Activity.make()
+        let again = try Activity.make(scenario: DemoScenario(now: Day.now))
+        let others = Activity.otherAccountRecords(first.inputs(through: Day.now))
+        #expect(!others.isEmpty)
+        #expect(others == Activity.otherAccountRecords(again.inputs(through: Day.now)))
+        #expect(!first.sensitiveReads(through: Day.now).isEmpty)
+        #expect(first.sensitiveReads(through: Day.now) == again.sensitiveReads(through: Day.now))
+    }
+
+    /// A later now moves every time of them by the same amount, and nothing else about them.
+    @Test func `a later now moves the other-account records and the reads by the same amount`() throws {
+        let first = try Activity.make()
+        let shift: TimeInterval = 86400 * 7 + 1234
+        let shifted = Day.now.addingTimeInterval(shift)
+        let later = try Activity.make(scenario: DemoScenario(now: shifted))
+        let moved = Activity.otherAccountRecords(later.inputs(through: shifted))
+        let original = Activity.otherAccountRecords(first.inputs(through: Day.now))
+        #expect(moved.count == original.count && !moved.isEmpty)
+        for (moved, original) in zip(moved, original) {
+            #expect(moved.firstSeen.timeIntervalSince(original.firstSeen) == shift)
+            #expect(moved.lastSeen.timeIntervalSince(original.lastSeen) == shift)
+            #expect((moved.end == nil) == (original.end == nil))
+            if let end = moved.end, let before = original.end {
+                #expect(end.time.timeIntervalSince(before.time) == shift, "its end moves too")
+            }
+            #expect(moved.subject == original.subject && moved.destination == original.destination)
+            #expect(moved.remote == original.remote && moved.bytes == original.bytes)
+        }
+        let movedReads = later.sensitiveReads(through: shifted)
+        let originalReads = first.sensitiveReads(through: Day.now)
+        #expect(movedReads.count == originalReads.count && !movedReads.isEmpty)
+        for (moved, original) in zip(movedReads, originalReads) {
+            #expect(moved.time.timeIntervalSince(original.time) == shift)
+            #expect(moved.subject == original.subject && moved.thing == original.thing)
+        }
     }
 
     /// Decision 62: its address and no site name, no claim, and nothing that names a service or a category.

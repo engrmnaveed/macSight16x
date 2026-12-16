@@ -75,6 +75,16 @@ struct DemoActivityOrderTests {
             let end = connection.end?.time ?? Day.now
             #expect(end <= absence.from || connection.firstSeen >= absence.to, "a connection falls in the absence")
         }
+        // Another account's connection is no more in the absence than any other: the fix round's F8 (it was among the
+        // scenario's before the day's fixture took it out of the scenario's tables).
+        let others = Activity.otherAccountRecords(inputs)
+        #expect(!others.isEmpty)
+        for record in others {
+            #expect(
+                Activity.moment(record) <= absence.from || record.firstSeen >= absence.to,
+                "another account's connection falls in the absence"
+            )
+        }
         for change in Day.scenario.connectionChanges {
             #expect(change.time <= absence.from || change.time >= absence.to, "a change falls in the absence")
         }
