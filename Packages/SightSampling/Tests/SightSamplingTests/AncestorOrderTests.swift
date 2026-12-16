@@ -102,10 +102,12 @@ struct AncestorOrderTests {
             records.append(Self.record(key, parent: parent))
             parent = key
         }
-        let clock = ContinuousClock()
-        let started = clock.now
-        let order = Self.ordered(records.reversed().map { .appeared($0) }, records: records)
-        #expect(clock.now - started < .seconds(5))
+        var order: [String] = []
+        // Processor time, not the wall clock: a busy machine makes the work wait, and waiting is not its cost (M0-23).
+        let took = processorTime {
+            order = Self.ordered(records.reversed().map { .appeared($0) }, records: records)
+        }
+        #expect(took < .seconds(5))
         #expect(order.first == "appeared 100")
         #expect(order.last == "appeared 20099")
     }
