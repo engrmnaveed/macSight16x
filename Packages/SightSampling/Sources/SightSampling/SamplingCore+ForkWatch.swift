@@ -99,7 +99,7 @@ public extension SamplingCore {
             personUserID: state.configuration.personUserID,
             socketLimit: socketLimit
         )
-        isWatchRoundUnderWay = plan != nil
+        watchRoundBegan = plan?.elapsed
         return plan
     }
 
@@ -111,7 +111,7 @@ public extension SamplingCore {
         read: WatchRoundRead,
         signatures: [ProcessKey: SignatureReading]
     ) -> WatchRoundCompletion {
-        isWatchRoundUnderWay = false
+        watchRoundBegan = nil
         // A round holds in the table what the last look or round held, which covers every exit a subscriber has still
         // to be given, so it never reads the subscribers' buffers for them (§16.9).
         let outcome = state.watchRound(

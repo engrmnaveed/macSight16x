@@ -70,6 +70,28 @@ public struct LookScheduler: Sendable, Equatable {
         isLooking
     }
 
+    /// When the look under way began, from the start, or `nil` when none is under way.
+    public var lookBegan: Duration? {
+        isLooking ? lastBegan : nil
+    }
+
+    /// From when the provider is overdue, from the start: past this time, the look under way has not ended, or the
+    /// next look has not begun, within what the schedule allows. A look that begins after it is late by
+    /// `GapRules.lateness`, so the look after the delay sends a gap over the span. `nil` while the provider is turned
+    /// off, and before its first look has begun.
+    ///
+    /// It is the later of the next look's slot and its tolerance, and the slot's interval and its tolerance after the
+    /// look before it began (or the provider was turned on again): the two times the lateness rule needs a look's
+    /// begin to pass. A look under way past it has run longer than its interval allows, as one whose reads are stuck
+    /// in a system call does; with none under way, the next has not begun in time, as when the provider's timer did not
+    /// fire or a look waits for something else to end.
+    public func overdueAfter() -> Duration? {
+        guard !isSwitchedOff, lastSlot != nil, let lastBegan else { return nil }
+        let slot = dueSlot
+        let tolerance = GapRules.wakeTolerance(for: slot.interval)
+        return max(slot.time + tolerance, lastBegan + slot.interval + tolerance)
+    }
+
     /// The two seams' attention combined: watched when either is, with the focus of both.
     public var requestedAttention: Attention {
         connectionAttention.combined(with: processAttention)

@@ -29,6 +29,8 @@ import SightNet
 ///   on a timer of its own, never the look's. A look waits for a round under way to end before it begins, and no round
 ///   begins while a look is under way or waits: notices received during a look are taken when it ends. After a look
 ///   that failed, none begins until a look completes, so that look's gap covers the failure.
+/// - **Its status** (`status`): whether a look or a round is under way and since when, whether it is overdue, and its
+///   counts, answered while reads are under way, so a provider stuck in a read shows as stuck, never as quiet.
 ///
 /// It looks only once turned on (`switchOn()`), and stops when turned off (`switchOff()`): the look after it is turned
 /// on again sends a gap, `switchedOff`, over the time it was off.
@@ -106,6 +108,16 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
         self.clock = clock
         self.forkWatch = forkWatch
         self.roundQueue = roundQueue ?? queue
+    }
+
+    /// What the provider is doing now and what it has counted, for the service that shows it: whether a look or a round
+    /// is under way and since when, whether it is overdue, and the counts beside the unreadable processes.
+    ///
+    /// A reader never waits on a look for it: a look's and a round's reads run on their queues, off this actor, and the
+    /// actor itself makes no call that can block (the signing queue and the fork watch hold their locks only to copy
+    /// values), so it answers while reads are under way, at most after the pass in hand.
+    public var status: SamplingStatus {
+        core.status(at: elapsed(), isOn: isOn, looksCompleted: looksCompleted)
     }
 
     /// What the fork watch has done, in counts only.
