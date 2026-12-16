@@ -75,10 +75,11 @@ The proofs, in order:
      are this script's own fixed texts, made to copies of a spike the check has already passed.
   6. Nothing unchecked runs. A copy of this script is run in a copy of the repository the check refuses, with a
      stand-in for XcodeGen first on the path that writes a marker and fails: for a spec given a preGenCommand and a
-     postGenCommand, and for a test-lab that is a shell script, the copy must end with the check's refusal, and
-     neither XcodeGen (so no command of the spec), nor the spec's command, nor the shell script may have run (their
-     markers are not written). As a control, a copy of the spike as it stands passes its check and reaches the
-     stand-in. And proof 0 alone refuses that shell script by its first line, and does not run it.
+     postGenCommand, and for a test-lab that is a shell script. Two assertions carry each case: the copy ends with
+     status 1, the check's refusal and its own words for stopping there; and the stand-in's marker is not written, so
+     XcodeGen never ran, and with it no command of the spec. As a control, a copy of the spike as it stands passes its
+     check and reaches the stand-in, which writes its marker. And proof 0 alone refuses that shell script by its first
+     line, and does not run it: the script's own marker, which it writes when it runs, stays unwritten.
 
 Nothing is built, linked, signed or run but XcodeGen, which writes a project into a temporary folder, copies of the
 check, of this script and of the spike's scripts once the check has passed them (proof 0, and proof 6's copies, which
@@ -628,6 +629,10 @@ def planted_changes_nothing(scratch, source=None, read_runner=True):
                "shapes of it judged).".format("".join(", " + name for name in others), len(RUNNER_CASES))]
 
 
+# prove-guard's own words when the check refuses the spike as it stands, which proof 6 looks for in a copy's output.
+STOPPED_AT_THE_CHECK = "prove-guard stops here"
+
+
 def as_is_first(check):
     """(status, lines) for the first step: the check of the spike as it stands, on the repository itself. Any finding
     stops prove-guard here, before it generates a project from a spec or runs a script that the check has not passed."""
@@ -636,7 +641,7 @@ def as_is_first(check):
         return 0, ["The spike as it stands passes Scripts/check-notify-only, so its project may be generated and its "
                    "scripts run."]
     return (status if status in (1, 2) else 1), found + [
-        "prove-guard stops here: it generates no project and runs no script that the check has not passed."]
+        STOPPED_AT_THE_CHECK + ": it generates no project and runs no script that the check has not passed."]
 
 
 def marker_absent(path, what):
@@ -645,12 +650,16 @@ def marker_absent(path, what):
 
 
 def nothing_unchecked_runs(scratch):
-    """(status, lines) for proof 6: copies of prove-guard, run in copies of the repository that the check refuses, run
-    nothing they have not checked. Each copy runs with a stand-in for XcodeGen first on the path, which writes a marker
-    and fails, so that a copy that went past its check could neither generate a project (nor so run a command of its
-    spec) nor reach this proof again. As a control, a copy of the spike as it stands passes its check and reaches the
-    stand-in. Then proof 0's own first-line refusal is shown alone: a shell script named test-lab is refused, not
-    run."""
+    """(status, lines) for proof 6: copies of prove-guard, run in copies of the repository that the check refuses, stop
+    at the check and run nothing after it. Each copy runs with a stand-in for XcodeGen first on the path, which writes
+    a marker and fails, so that a copy that went past its check could neither generate a project nor reach this proof
+    again. Two assertions carry each refused case: the copy ends with status 1, the check's refusal and prove-guard's
+    own words for stopping at it; and the stand-in's marker is not written, so XcodeGen was never run, and with it no
+    command of the spec. (A marker for the spec's command could never be written, since the stand-in runs none, and one
+    for the shell script would stay unwritten from proof 0's first-line refusal alone; neither is asserted.) As a
+    control, a copy of the spike as it stands passes its check and reaches the stand-in, so that the marker is shown to
+    be written when it should be. Then proof 0's own first-line refusal is shown alone: a shell script named test-lab is
+    refused and not run, which its marker, written only if the script ran, would show."""
     lines = []
     bin_folder = os.path.join(scratch, "stand-in", "bin")
     os.makedirs(bin_folder)
@@ -662,16 +671,13 @@ def nothing_unchecked_runs(scratch):
         handle.write("#!/bin/sh\n: > '{}'\nexit 1\n".format(stand_in_marker))
     os.chmod(stand_in, 0o755)
     environment = dict(os.environ, PATH=bin_folder + os.pathsep + os.environ.get("PATH", ""))
-    spec_marker = os.path.join(markers, "spec-command-ran")
     script_marker = os.path.join(markers, "test-lab-ran")
     cases = [
         ("control: the spike as it stands passes its check, and reaches XcodeGen", {}, {}, None, True),
         ("a spec with a postGenCommand and a preGenCommand",
-         {"project.yml": ("options:\n", "options:\n  preGenCommand: \"touch '{0}'\"\n"
-                                        "  postGenCommand: \"touch '{0}'\"\n".format(spec_marker))},
+         {"project.yml": ("options:\n", "options:\n  preGenCommand: /usr/bin/true\n  postGenCommand: /usr/bin/true\n")},
          {}, ": project:", False),
-        ("a test-lab that is a shell script", {}, {"test-lab": "#!/bin/sh\n: > '{}'\n".format(script_marker)},
-         ": interpreter:", False),
+        ("a test-lab that is a shell script", {}, {"test-lab": "#!/bin/sh\nexit 0\n"}, ": interpreter:", False),
     ]
     for index, (what, changes, files, refusal, reaches) in enumerate(cases):
         if os.path.lexists(stand_in_marker):
@@ -700,12 +706,11 @@ def nothing_unchecked_runs(scratch):
                 problems.append("NOT a control: {} (the stand-in for XcodeGen was not reached, so its marker proves "
                                 "nothing).".format(what))
         else:
-            if result.returncode != 1 or refusal not in output:
-                problems.append("NOT refused first: {} (status {}, and the check's refusal is {}).".format(
-                    what, result.returncode, "there" if refusal in output else "not there"))
+            stopped = refusal in output and STOPPED_AT_THE_CHECK in output
+            if result.returncode != 1 or not stopped:
+                problems.append("NOT refused first: {} (status {}, and the check's refusal and the stop are {})."
+                                .format(what, result.returncode, "there" if stopped else "not there"))
             problems.extend(marker_absent(stand_in_marker, "XcodeGen, for: " + what))
-            problems.extend(marker_absent(spec_marker, "the spec's command, for: " + what))
-            problems.extend(marker_absent(script_marker, "the shell script test-lab, for: " + what))
         shutil.rmtree(root, ignore_errors=True)
         lines.extend(problems or ["Held: {} ({}).".format(
             what, "the stand-in was reached" if reaches else "refused by the check first; nothing ran")])
