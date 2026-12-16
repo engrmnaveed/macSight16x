@@ -364,9 +364,9 @@ struct DataFileReaderTests {
             ),
         ]
         for (name, (bytes, expected)) in inputs {
-            let clock = ContinuousClock()
             var refusal: DataFileRefusal?
-            let took = clock.measure {
+            // Processor time, not the wall clock: on a busy machine a read waits, and waiting is not its cost (M0-23).
+            let took = processorTime {
                 refusal = readDataFile(bytes, limits).refusal
             }
             #expect(refusal == expected, "\(name)")
