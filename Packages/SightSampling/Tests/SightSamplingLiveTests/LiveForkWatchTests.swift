@@ -39,6 +39,18 @@ struct LiveForkWatchTests {
         }
     }
 
+    /// A shell that runs `script` (fixed text) once it says it is ready, and its key, or `nil` if it did not start.
+    /// `/bin/sh` may replace its program once as it starts: the script runs after that, so a watch begun once it is
+    /// ready sees only what the script does, however long the start took on a busy machine.
+    static func readyShell(_ script: String) async throws -> (ChildProcess, ProcessKey)? {
+        let shell = try ChildProcess("/bin/sh", ["-c", "echo ready; " + script], keepingOutput: true)
+        guard await shell.waitForLine("ready"), let key = key(shell.pid) else {
+            shell.stop()
+            return nil
+        }
+        return (shell, key)
+    }
+
     /// Takes notices until `done` holds of all taken, for up to `limit`.
     static func notices(
         from watch: LiveForkWatch,
@@ -61,14 +73,11 @@ struct LiveForkWatchTests {
     }
 
     @Test func `a watched shell's fork, exec and exit come as notices, with a wake when none waited`() async throws {
-        let shell = try ChildProcess("/bin/sh", ["-c", "read x; /bin/sleep 0; exec /bin/sleep 0.1"])
-        defer { shell.stop() }
-        // The shell may replace its program once as it starts: watch it once that is done.
-        try await Task.sleep(for: .milliseconds(100))
-        guard let key = Self.key(shell.pid) else {
-            Issue.record("The shell could not be read")
+        guard let (shell, key) = try await Self.readyShell("read x; /bin/sleep 0; exec /bin/sleep 0.1") else {
+            Issue.record("The shell did not start")
             return
         }
+        defer { shell.stop() }
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
         let wakes = Wakes()
         watch.setWake { wakes.wake() }
@@ -89,35 +98,34 @@ struct LiveForkWatchTests {
 
     @Test func `a process that forks again and again while its notices wait gives one event until they are taken`(
     ) async throws {
-        let shell = try ChildProcess("/bin/sh", [
-            "-c",
-            "read x; i=0; while [ $i -lt 40 ]; do /usr/bin/true; "
-                + "i=$((i+1)); done; read y",
-        ])
-        defer { shell.stop() }
-        try await Task.sleep(for: .milliseconds(100))
-        guard let key = Self.key(shell.pid) else {
-            Issue.record("The shell could not be read")
+        // The shell says when it has forked once, and when it has forked forty times more: the test counts events
+        // between those points, never against how long the forks take.
+        guard let (shell, key) = try await Self.readyShell(
+            "read x; /usr/bin/true; echo forked; read y; i=0; while [ $i -lt 40 ]; do /usr/bin/true; "
+                + "i=$((i+1)); done; echo done; read z"
+        ) else {
+            Issue.record("The shell did not start")
             return
         }
+        defer { shell.stop() }
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
         guard watch.watch(key).failure == nil else {
             Issue.record("The shell could not be watched")
             return
         }
         shell.send("go")
-        // Forty children, one after another, with nobody taking the notices.
-        for _ in 0 ..< 300 where (try? LiveProcessCalls().childIDs(of: shell.pid).get().isEmpty) == false
-            || watch.eventsHandled == 0
-        {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await expectQuietly(shell.waitForLine("forked"), "the shell forked once")
+        await expectQuietly(eventually { watch.eventsHandled >= 1 }, "the fork gave an event")
+        // Forty children, one after another, all after the first event, with nobody taking the notices.
+        shell.send("more")
+        await expectQuietly(shell.waitForLine("done"), "the shell forked forty times more")
+        // Time for a source that was not suspended to hand the watch the forks' events.
         try await Task.sleep(for: .milliseconds(200))
         expectQuietly(watch.eventsHandled == 1, "one event until the notices are taken")
         let first = watch.takeNotices().notices
         expectQuietly(first.contains(.forked(key)), "the event said the shell forked")
-        // Taken, the source gives what it merged meanwhile as one more event.
-        let merged = await Self.notices(from: watch, for: .seconds(1)) { !$0.isEmpty }
+        // Taken, the source gives what it merged meanwhile as one more event; the shell forks no more.
+        let merged = await Self.notices(from: watch) { !$0.isEmpty }
         expectQuietly(merged.contains(.forked(key)), "the forks meanwhile came merged")
         expectQuietly(watch.eventsHandled == 2, "the forks meanwhile came as one event")
         watch.stopWatching(key)
@@ -158,13 +166,11 @@ struct LiveForkWatchTests {
     }
 
     @Test func `a process no longer watched gives no notices`() async throws {
-        let shell = try ChildProcess("/bin/sh", ["-c", "read x; /bin/sleep 0; read y"])
-        defer { shell.stop() }
-        try await Task.sleep(for: .milliseconds(100))
-        guard let key = Self.key(shell.pid) else {
-            Issue.record("The shell could not be read")
+        guard let (shell, key) = try await Self.readyShell("read x; /bin/sleep 0; read y") else {
+            Issue.record("The shell did not start")
             return
         }
+        defer { shell.stop() }
         let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
         guard watch.watch(key).failure == nil else {
             Issue.record("The shell could not be watched")
