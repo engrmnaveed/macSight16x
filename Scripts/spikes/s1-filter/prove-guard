@@ -36,8 +36,13 @@ own, in isolated mode, once for every copy; its own self-test runs too.
 It prints a line for each answer, and, when something fails, the compiler's error lines. Scripts/check runs it, and so
 does the build script, which keeps the output in its log.
 
-Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the compiler or the
-check could not be run, or an edit no longer applies to the spike's text and EDITS must follow it).
+It refuses to start when the spike's folder is reached through a symbolic link from the repository's top: it takes
+the top from the folder's real path, and Scripts/check-watch-only reads the repository's Config/ by the plain path, so
+the two would read different repositories (the check refuses such a link too, rule link).
+
+Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the spike's folder is
+reached through a link, the compiler or the check could not be run, or an edit no longer applies to the spike's text
+and EDITS must follow it).
 
 Uses only the Python 3 standard library, Scripts/check-watch-only (run as a program), and the system's compiler by name
 (swiftc, through xcrun), with the PackageDescription module of the toolchain it belongs to.
@@ -240,6 +245,15 @@ def planted_changes_nothing(scratch):
                "Scripts/check runs it or by its first line, and are imported without -I."]
 
 
+def reached_through_a_link():
+    """Whether the spike's folder is reached through a symbolic link from the repository's top (three folders up from
+    its plain path): then this script, which takes the top from the real path, and Scripts/check-watch-only, which
+    reads the repository's Config/ by the plain path, would not read the same repository."""
+    plain = os.path.normpath(os.path.dirname(os.path.abspath(__file__)))
+    top = os.path.normpath(os.path.join(plain, "..", "..", ".."))
+    return os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) != os.path.relpath(plain, top)
+
+
 def stop(number, _frame):
     """A hang-up or termination signal ends the script as an error would, so that the temporary folder is removed."""
     raise SystemExit(128 + number)
@@ -318,6 +332,10 @@ def prove(scratch):
 def main(arguments):
     if arguments:
         print("usage: Scripts/spikes/s1-filter/prove-guard", file=sys.stderr)
+        return 2
+    if reached_through_a_link():
+        print("The guard could not be proved: the spike's folder is reached through a symbolic link from the "
+              "repository's top, so this script and Scripts/check-watch-only would not read the same repository.")
         return 2
     for number in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(number, stop)
