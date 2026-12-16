@@ -144,6 +144,11 @@ enum FlowRightRows {
             "destination": nil, "destination_unknown": 2,
         ]),
         right("flow", "an exact start", ["first_seen_is_start": 1]),
+        right("flow", "a transport in the room left for later", ["transport": 7]),
+        right("flow", "a host source in the room left for later", FlowCheckCases.merged(
+            FlowCheckCases.knownHost,
+            FlowRows.columns(["host_source": 7])
+        )),
         right("flow_gap", "a gap of the process stream"),
         right("flow_gap", "a reason not known yet, inside the room left", ["reason": 15]),
         right("flow_gap", "a subscriber that fell behind", ["stream": 0, "reason": 4]),
@@ -159,6 +164,7 @@ enum FlowRightRows {
             "unreadable": nil, "unreadable_unknown": 2, "unreadable_max": 3,
         ]),
         right("flow_coverage", "switched off", ["state": 2]),
+        right("flow_coverage", "a state in the room left for later", ["state": 7]),
         right("flow_minute", "one connection"),
         right("flow_minute", "no session", ["session": nil]),
         right("flow_minute", "counts known", FlowCheckCases.countedBytes),
@@ -170,6 +176,7 @@ enum FlowRightRows {
         right("flow_hour", "this Mac", ["class": 1, "service_key": nil, "session": nil]),
         right("flow_hour", "not kept", ["class": 3, "service_key": nil]),
         right("flow_hour", "not known", ["class": 4, "service_key": nil]),
+        right("flow_hour", "a class in the room left for later", ["class": 15, "service_key": nil]),
         right("flow_hour", "a key of 64 bytes", ["service_key": String(repeating: "a1-", count: 21) + "z"]),
         right("flow_progress", "rolled through the last revision"),
         right("flow_progress", "nothing rolled", ["rolled_through_rev": nil]),

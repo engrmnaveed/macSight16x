@@ -51,13 +51,12 @@ enum FlowCheckCases {
         check("flow_run", "cov_existence_code", "a coverage with no code", ["cov_existence": 4]),
         check("flow_run", "cov_process_code", "a coverage with no code", ["cov_process": -1]),
         check("flow_run", "cov_remote_code", "a coverage with no code", ["cov_remote": 4]),
-        check("flow_run", "cov_host_code", "a coverage that is not a whole number", ["cov_host": 1.5]),
+        check("flow_run", "cov_host_code", "a coverage with no code", ["cov_host": 4]),
         check("flow_run", "cov_bytes_code", "a coverage with no code", ["cov_bytes": 4]),
         check("flow_run", "cov_start_end_code", "a coverage with no code", ["cov_start_end": 4]),
         check("flow_run", "cov_direction_code", "a coverage with no code", ["cov_direction": 4]),
         check("flow_run", "name_sources_bits", "a name source with no bit", ["name_sources": 8]),
         check("flow_run", "name_sources_bits", "a negative mask", ["name_sources": -1]),
-        check("flow_run", "name_sources_bits", "a mask that is not a whole number", ["name_sources": 1.5]),
         check("flow_run", "can_enforce_flag", "a flag of 2", ["can_enforce": 2]),
         check("flow_run", "read_through_after_start", "read through before the start", ["read_through": start - 1]),
         check("flow_run", "latest_look_after_start", "a look before the start", ["latest_look": start - 1]),
@@ -66,10 +65,8 @@ enum FlowCheckCases {
 
     static let actor: [CheckCase] = [
         check("actor", "uuid_shape", "an identifier of 15 bytes", ["uuid": Data(repeating: 0xAB, count: 15)]),
-        check("actor", "uuid_shape", "an identifier as text", ["uuid": "0123456789abcdef"]),
         check("actor", "kind_code", "a kind with no code", ["kind": 7]),
         check("actor", "key_kind_code", "a key kind with no code", ["key_kind": 5]),
-        check("actor", "key_is_blob", "a key as text", ["key": "/Applications/Other.app"]),
         check("actor", "key_truncated_flag", "a flag of 2", ["key_truncated": 2]),
         check("actor", "name_truncated_flag", "a flag of 2", ["name_truncated": 2]),
         check("actor", "key_fits_kind", "a registry key marked as cut", [
@@ -140,7 +137,6 @@ enum FlowCheckCases {
         check("session", "project_uuid_shape", "a project of 15 bytes", [
             "project_uuid": Data(repeating: 7, count: 15),
         ]),
-        check("session", "project_uuid_shape", "a project as text", ["project_uuid": "0123456789abcdef"]),
         check("session", "project_one_state", "a project and no project", ["project_none": 1]),
         check("session", "project_one_state", "a project and a reason", ["project_unknown": 2]),
         check("session", "project_one_state", "no project and a reason", [
@@ -244,7 +240,6 @@ enum FlowCheckCases {
     ]
 
     static let destination: [CheckCase] = [
-        check("destination", "key_is_blob", "a key as text", ["key": "\u{01}abcd"]),
         check("destination", "key_shape", "an address of three bytes", ["key": Data([1, 198, 51, 100])]),
         check("destination", "key_shape", "an address of eight bytes", [
             "key": Data([1] + Array(repeating: 9, count: 8)),

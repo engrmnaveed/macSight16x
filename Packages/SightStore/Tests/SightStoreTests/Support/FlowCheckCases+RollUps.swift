@@ -65,12 +65,10 @@ extension FlowCheckCases {
     static var rollUps: [CheckCase] {
         [
             check("flow_minute", "minute_whole", "a minute off its start", ["minute": FlowRows.minute + 61]),
-            check("flow_minute", "minute_whole", "a minute that is not a whole number", [
-                "minute": Double(FlowRows.minute + 60) + 0.5,
-            ]),
             check("flow_hour", "hour_whole", "an hour off its start", ["hour": FlowRows.hour + 3601]),
             check("flow_hour", "hour_whole", "a whole minute that is not a whole hour", ["hour": FlowRows.hour + 60]),
-            check("flow_hour", "class_code", "a class with no code", ["class": 5, "service_key": nil]),
+            check("flow_hour", "class_code", "a class past the room left", ["class": 16, "service_key": nil]),
+            check("flow_hour", "class_code", "a negative class", ["class": -1, "service_key": nil]),
             check("flow_hour", "service_key_shape", "a capital letter", ["service_key": "Example-code-host"]),
             check("flow_hour", "service_key_shape", "an empty key", ["service_key": ""]),
             check("flow_hour", "service_key_shape", "a key of 65 bytes", [
@@ -84,6 +82,7 @@ extension FlowCheckCases {
             check("flow_hour", "service_key_for_service", "this Mac with a key", ["class": 1]),
             check("flow_hour", "service_key_for_service", "a destination not kept, with a key", ["class": 3]),
             check("flow_hour", "service_key_for_service", "a destination not known, with a key", ["class": 4]),
+            check("flow_hour", "service_key_for_service", "a reserved class, with a key", ["class": 15]),
         ] + sharedChecks("flow_minute") + sharedChecks("flow_hour")
     }
 

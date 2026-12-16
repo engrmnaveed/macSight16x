@@ -135,8 +135,8 @@ struct FlowsSchemaTextTests {
     }
 
     /// What the schema uses that not every SQLite has, and the version that brought it: partial indexes 3.8.0,
-    /// `WITHOUT ROWID` 3.8.2, indexes on expressions 3.9.0. The store's statements use UPSERT, 3.24.0. `STRICT` tables
-    /// (3.37.0) are not used: the metrics tables do not use them, and every CHECK here holds without them.
+    /// `WITHOUT ROWID` 3.8.2, indexes on expressions 3.9.0, `STRICT` tables 3.37.0, the newest. The store's statements
+    /// use UPSERT, 3.24.0. The macOS 26 SDK's SQLite is 3.51.0.
     @Test func `the system SQLite has every feature the schema uses`() async throws {
         let fixture = try await FlowsDatabase.make(withGraph: false)
         let (version, tables, indexes) = try await fixture.pool.read { connection in
@@ -153,9 +153,9 @@ struct FlowsSchemaTextTests {
         func names(_ entries: [(name: String, sql: String)], where test: (String) -> Bool) -> [String] {
             entries.filter { test($0.sql) }.map(\.name).sorted()
         }
-        let withoutRowID = names(tables) { $0.hasSuffix("WITHOUT ROWID") }
+        let withoutRowID = names(tables) { $0.contains("WITHOUT ROWID") }
         #expect(withoutRowID.filter { !$0.hasPrefix("metric_") } == ["contact", "flow_coverage", "flow_gap"])
-        #expect(names(tables) { $0.hasSuffix("STRICT") } == [])
+        #expect(names(tables) { $0.contains(") STRICT") } == FlowRows.tables.sorted())
         #expect(names(indexes) { $0.contains(" WHERE ") } == [
             "flow_minute_destination", "flow_open_connection", "flow_process", "flow_session_first_seen",
         ])
@@ -163,6 +163,6 @@ struct FlowsSchemaTextTests {
 
         let parts = version.split(separator: ".").compactMap { Int($0) }
         #expect(parts.count == 3, "SQLite \(version)")
-        #expect(parts.lexicographicallyPrecedes([3, 24, 0]) == false, "SQLite \(version) is older than 3.24.0")
+        #expect(parts.lexicographicallyPrecedes([3, 37, 0]) == false, "SQLite \(version) is older than 3.37.0")
     }
 }
