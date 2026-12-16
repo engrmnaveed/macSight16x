@@ -5,21 +5,43 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// An estimate of what drawing a dropdown in Glance costs, for NFR-1 (docs/engineering/views.md §6.4): the CPU and
-/// memory dropdowns rendered whole into an image at 2× many times over, each time from a model one second later, with
-/// the CPU time of the process counted. Each is drawn twice over: from the samples, whose lines hold a reading every
-/// five seconds, and with lines of a reading every second, as the sampler's hour gives them in the app. A render into
-/// an image lays out and draws everything again, where the app's window updates only what changed, so this is an upper
-/// estimate of one update a second. It runs only when asked for, with the debug build (the sample data is debug only):
+/// An estimate of what drawing a dropdown in Glance costs, for NFR-1 (docs/engineering/views.md §6.4, §6.10). It runs
+/// only when asked for:
 ///
 ///     SIGHT_MEASURE=dropdown swift test --package-path Packages/SightUI --filter DropdownRenderCostTests
 ///
-/// `SIGHT_MEASURE_RENDERS` sets how many renders of each are timed (300 by default).
+/// and optimized, with the samples compiled in (they are debug only):
+///
+///     SIGHT_MEASURE=dropdown swift test -c release -Xswiftc -enable-testing -Xswiftc -DDEBUG \
+///         --package-path Packages/SightUI --filter DropdownRenderCostTests
+///
+/// Two measures, each with the CPU time of the process counted:
+///
+/// - **Whole renders.** The CPU and memory dropdowns rendered whole into a new image at 2× many times over, each from a
+///   model one second later: from the samples, whose lines hold a reading every five seconds, and with lines of a
+///   reading every second, as the sampler's hour gives them in the app. Everything is laid out and drawn each time.
+/// - **Updates.** The live models (`LiveDropdown`: every value moving each second, a pass every two seconds) given one
+///   a second to one renderer, which keeps its views as a window does, so only the parts whose inputs changed are
+///   built again; and, to set against it, the same model given again and again, which builds nothing and still draws
+///   the whole image. Each update here draws the whole image, where a window draws only what changed: the update's
+///   cost less the redrawing's is what building the changed parts costs. The builds of each part are counted.
+///
+/// `SIGHT_MEASURE_RENDERS` sets how many renders or updates of each are timed (300 by default).
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "dropdown"))
 @MainActor
 struct DropdownRenderCostTests {
     static var renders: Int {
         ProcessInfo.processInfo.environment["SIGHT_MEASURE_RENDERS"].flatMap(Int.init) ?? 300
+    }
+
+    /// How the code under test was compiled: assertions are checked in a debug build only.
+    static var build: String {
+        var checked = false
+        assert({
+            checked = true
+            return true
+        }())
+        return checked ? "debug build" : "optimized build"
     }
 
     /// A chart line with a reading every second, from the sample line's reading every five seconds.
@@ -76,17 +98,51 @@ struct DropdownRenderCostTests {
         )
     }
 
-    static func render(_ dropdown: MetricDropdown) -> CGImage? {
-        let view = DropdownPreviewFrame(scheme: .dark) {
+    static func frame(_ dropdown: MetricDropdown, builds: DropdownBuilds? = nil) -> some View {
+        DropdownPreviewFrame(scheme: .dark) {
             MetricDropdownView(dropdown, onBack: {})
         }
-        let renderer = ImageRenderer(content: view)
+        .environment(\.dropdownBuilds, builds)
+    }
+
+    static func render(_ dropdown: MetricDropdown) -> CGImage? {
+        let renderer = ImageRenderer(content: frame(dropdown))
         renderer.scale = 2
         return renderer.cgImage
     }
 
+    /// What some work cost each time, in milliseconds.
+    struct Timing {
+        /// CPU time of the process.
+        let cpu: Double
+        /// Time on the clock.
+        let wall: Double
+        /// The longest single run, on the clock.
+        let longest: Double
+    }
+
+    /// CPU and wall time of some work, and its longest single run.
+    static func timed(_ count: Int, _ work: (Int) -> Void) throws -> Timing {
+        let before = try GlanceRenderCostTests.cpuSeconds()
+        let clock = ContinuousClock()
+        let start = clock.now
+        var longest = Duration.zero
+        for index in 0 ..< count {
+            let began = clock.now
+            work(index)
+            longest = max(longest, began.duration(to: clock.now))
+        }
+        let wall = start.duration(to: clock.now) / .seconds(1)
+        let cpu = try GlanceRenderCostTests.cpuSeconds() - before
+        return Timing(
+            cpu: cpu / Double(count) * 1000,
+            wall: wall / Double(count) * 1000,
+            longest: longest / .milliseconds(1)
+        )
+    }
+
     @Test(arguments: [false, true])
-    func `drawing a dropdown once, measured`(dense: Bool) throws {
+    func `drawing a dropdown whole, measured`(dense: Bool) throws {
         let kinds: [(String, (Int) -> MetricDropdown)] = [
             ("CPU", { .cpu(Self.cpu(after: $0, dense: dense)) }),
             ("memory", { .memory(Self.memory(after: $0, dense: dense)) }),
@@ -97,26 +153,77 @@ struct DropdownRenderCostTests {
             for index in 0 ..< 10 {
                 _ = Self.render(model(index))
             }
-            let before = try GlanceRenderCostTests.cpuSeconds()
-            let clock = ContinuousClock()
-            let start = clock.now
-            var longest = Duration.zero
-            for model in models {
-                let began = clock.now
-                #expect(Self.render(model) != nil)
-                longest = max(longest, began.duration(to: clock.now))
-            }
-            let wall = start.duration(to: clock.now) / .seconds(1)
-            let cpu = try GlanceRenderCostTests.cpuSeconds() - before
+            let time = try Self.timed(models.count) { #expect(Self.render(models[$0]) != nil) }
             print(String(
-                format: "%@ dropdown render, debug build, 2×, lines read every %@, %d renders: CPU %.3f ms each,"
+                format: "%@ dropdown drawn whole, %@, 2×, lines read every %@, %d renders: CPU %.3f ms each,"
                     + " wall %.3f ms each, longest %.3f ms",
-                name,
-                dense ? "second" : "five seconds",
-                models.count,
-                cpu / Double(models.count) * 1000,
-                wall / Double(models.count) * 1000,
-                longest / .milliseconds(1)
+                name, Self.build, dense ? "second" : "five seconds", models.count, time.cpu, time.wall, time.longest
+            ))
+        }
+    }
+
+    @Test func `a dropdown updated once a second, measured`() throws {
+        let kinds: [(String, (Int) -> MetricDropdown)] = [
+            ("CPU", { .cpu(LiveDropdown.cpu(at: $0)) }),
+            ("memory", { .memory(LiveDropdown.memory(at: $0)) }),
+        ]
+        for (name, model) in kinds {
+            // Ten seconds to settle, then the timed ones; the models are made before the clock starts.
+            let models = (0 ..< Self.renders + 10).map(model)
+            let builds = DropdownBuilds()
+            let renderer = ImageRenderer(content: Self.frame(models[0], builds: builds))
+            renderer.scale = 2
+            for index in 0 ..< 10 {
+                renderer.content = Self.frame(models[index], builds: builds)
+                _ = renderer.cgImage
+            }
+            let before = builds.counts
+            let updates = try Self.timed(Self.renders) { index in
+                renderer.content = Self.frame(models[index + 10], builds: builds)
+                #expect(renderer.cgImage != nil)
+            }
+            let built = DropdownBuilds.Part.allCases.compactMap { part -> String? in
+                let count = builds[part] - before[part, default: 0]
+                return count == 0 ? nil : String(
+                    format: "%@ %.2f",
+                    part.rawValue,
+                    Double(count) / Double(Self.renders)
+                )
+            }
+            print(String(
+                format: "%@ dropdown updated with live models, %@, 2×, %d updates: CPU %.3f ms each, wall %.3f ms"
+                    + " each, longest %.3f ms",
+                name, Self.build, Self.renders, updates.cpu, updates.wall, updates.longest
+            ))
+            print("\(name) dropdown, parts built per second: " + built.joined(separator: ", "))
+        }
+    }
+
+    /// The samples' dropdowns with lines read every second, given to one renderer a tenth of a second apart, cycling
+    /// through two seconds, while the samples' single readings, a second old, still stand: no reading changes, only
+    /// "now". Every part was built again for each before this piece; now none is. It costs more than an update with
+    /// live models, for a reason not found (views.md §6.10), so it is not taken as the cost of drawing alone.
+    @Test func `a dropdown given a new moment and nothing else, measured`() throws {
+        let kinds: [(String, (Int) -> MetricDropdown)] = [
+            ("CPU", { .cpu(Self.cpu(after: $0, dense: true)) }),
+            ("memory", { .memory(Self.memory(after: $0, dense: true)) }),
+        ]
+        for (name, model) in kinds {
+            let models = (0 ..< 20).map(model)
+            let renderer = ImageRenderer(content: Self.frame(models[0]))
+            renderer.scale = 2
+            for index in 1 ..< 10 {
+                renderer.content = Self.frame(models[index])
+                _ = renderer.cgImage
+            }
+            let time = try Self.timed(Self.renders) { index in
+                renderer.content = Self.frame(models[(index + 10) % models.count])
+                #expect(renderer.cgImage != nil)
+            }
+            print(String(
+                format: "%@ dropdown given a new moment only, %@, 2×, lines read every second, %d updates: CPU %.3f"
+                    + " ms each, wall %.3f ms each, longest %.3f ms",
+                name, Self.build, Self.renders, time.cpu, time.wall, time.longest
             ))
         }
     }
