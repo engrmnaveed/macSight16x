@@ -32,15 +32,44 @@ struct Walk {
     /// stands for everything above it, and what lies below it is decided from there.
     var anchor: Int?
 
+    /// The earliest start among the processes the walk read and every parent it named, the one it stopped at
+    /// included: its top, since start times rise down a walk, or a parent gone from the table above it.
+    var earliest: Int64
+
+    /// The latest start among the processes the walk read: those the recognizer was applied to.
+    var latest: Int64
+
     /// How many parent links it followed.
     var links: Int {
         count - 1
+    }
+
+    /// What the walk shows of everything above the process it started from, for the doubt a change of registry file
+    /// brings: `earliest` when it reached `launchd` or a process the memory remembers, whose entry carries its own
+    /// doubt (a parent gone from the table, or the anchor of a walk cut short); `nil` when it stopped anywhere else,
+    /// since what lies above was not compared.
+    var reach: Int64? {
+        switch end {
+        case .launchd, .remembered, .depthLimitAnchored:
+            earliest
+        case .parentUnknown, .parentGone, .parentNotOlder, .depthLimit, .notInTable:
+            nil
+        }
     }
 
     init(first key: ProcessKey) {
         keys = InlineArray(repeating: key)
         matches = InlineArray(repeating: nil)
         exited = InlineArray(repeating: false)
+        earliest = key.startMicroseconds
+        latest = key.startMicroseconds
+    }
+
+    /// What two walks together show above an answer that rests on both: the earlier of the two, or nothing if either
+    /// shows nothing.
+    static func reach(_ first: Int64?, _ second: Int64?) -> Int64? {
+        guard let first, let second else { return nil }
+        return min(first, second)
     }
 
     /// The parent a walk may follow up from a process, or why the walk stops there.

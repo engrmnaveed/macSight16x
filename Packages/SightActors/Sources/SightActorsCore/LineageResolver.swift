@@ -31,14 +31,28 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
         in table: some ProcessTable,
         memory: inout AttributionMemory
     ) -> Attribution {
+        resolveNotingLoss(key, in: table, memory: &memory).answer
+    }
+
+    /// Who is behind a process, as `resolve` says, and whether an answer of no session may have lost one: the memory
+    /// may have dropped a session the process was in, or a registry file used before may have missed one above it,
+    /// and the walks the answer rests on do not show otherwise. Never set for an answer that names a session, whose
+    /// chain says it instead. The answer has no place for this, so it travels beside it.
+    package func resolveNotingLoss(
+        _ key: ProcessKey,
+        in table: some ProcessTable,
+        memory: inout AttributionMemory
+    ) -> (answer: Attribution, mayHaveLostSession: Bool) {
         guard let record = table.record(key) else {
-            return Self.notInTable(key, memory: &memory)
+            let answer = Self.notInTable(key, memory: &memory)
+            return (answer, answer.session == nil && memory.mayHaveLostSessions(above: nil))
         }
         let responsibility = Responsibility(of: record)
 
         let walk = walk(from: record, linkLimit: Self.depthLimit, in: table, memory: &memory)
+        memory.noteRead(walk)
         if let found = settle(walk, memory: &memory) {
-            return Attribution(
+            let answer = Attribution(
                 process: key,
                 actor: .session(found.root),
                 enclosing: found.chain,
@@ -46,21 +60,27 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
                 walkEnd: walk.end,
                 responsibility: responsibility
             )
+            return (answer, false)
         }
 
+        var reach = walk.reach
         let responsible = responsibleProcess(of: record, after: walk, in: table)
         if let responsible {
             let hop = self.walk(from: responsible.record, linkLimit: responsible.linkLimit, in: table, memory: &memory)
+            memory.noteRead(hop)
+            // The answer rests on both walks: this process found no session above it, and the hop found one.
+            reach = Walk.reach(walk.reach, hop.reach)
             if var found = settle(hop, memory: &memory) {
                 // Not remembered for this process: what the system holds responsible is not a parent link.
                 let link = found.link == .remembered
                     ? AttributionLink.remembered
                     : .responsibleProcess(responsible.key)
-                if memory.mayHaveLostSessions {
-                    // Nothing is remembered for this process, so it may have been in a session the memory dropped.
+                if memory.mayHaveLostSessions(above: reach) {
+                    // Nothing is remembered for this process, so it may have been in a session the memory dropped, or
+                    // one a registry file used before missed.
                     found.chain.isComplete = false
                 }
-                return Attribution(
+                let answer = Attribution(
                     process: key,
                     actor: .session(found.root),
                     enclosing: found.chain,
@@ -68,10 +88,12 @@ public struct LineageResolver<Recognizer: SessionRootRecognizer>: Sendable {
                     walkEnd: hop.end,
                     responsibility: responsibility
                 )
+                return (answer, false)
             }
         }
 
-        return fallback(for: record, walk: walk, responsible: responsible, in: table)
+        let answer = fallback(for: record, walk: walk, responsible: responsible, in: table)
+        return (answer, memory.mayHaveLostSessions(above: reach))
     }
 }
 
@@ -141,6 +163,8 @@ extension LineageResolver {
             walk.matches[walk.count] = acceptedMatch(for: current)
             walk.exited[walk.count] = current.exit != nil
             walk.count += 1
+            walk.earliest = min(walk.earliest, current.key.startMicroseconds)
+            walk.latest = max(walk.latest, current.key.startMicroseconds)
 
             let parent: ProcessKey
             switch Walk.parentLink(of: current, in: table) {
@@ -150,6 +174,8 @@ extension LineageResolver {
             case let .parent(key):
                 parent = key
             }
+            // Every parent named counts, the one the walk stops at included: it lies above the walk's top.
+            walk.earliest = min(walk.earliest, parent.startMicroseconds)
             guard walk.links < linkLimit else {
                 // Cut short. A session remembered for any process on the walk anchors what lies below it.
                 walk.anchor = walk.highestRemembered(in: memory)
@@ -179,6 +205,7 @@ extension LineageResolver {
     /// stick.
     func settle(_ walk: Walk, memory: inout AttributionMemory) -> FoundSession? {
         let writes = walk.end != .depthLimit
+        let reach = walk.reach
         var above = walk.seed
             .map { FoundSession(root: $0, link: .remembered, chain: memory.chain(of: $0) ?? .notKnown) }
         var index = walk.anchor ?? walk.count - 1
@@ -189,10 +216,11 @@ extension LineageResolver {
                 Place(key: key, match: walk.matches[index], kept: kept, hasExited: walk.exited[index]),
                 above: above,
                 walkEnd: walk.end,
+                reach: reach,
                 memory: memory
             )
             if writes, let here {
-                memory.remember(here.root, chain: here.chain, for: key)
+                memory.remember(here.root, chain: here.chain, for: key, above: reach)
             }
             above = here
             index -= 1
@@ -209,9 +237,11 @@ extension LineageResolver {
     /// keeps what was remembered for it, or joins its parent's session. So only a process's own `exec` into
     /// another agent moves it into a new session, and that session still carries the one it left, even when the
     /// process was that session's root. A root that comes back to an agent it ran before is that session again,
-    /// with the chain it had. Once the memory may have lost sessions, a chain built afresh lists what is left and
-    /// says it may be incomplete; and a process that joins its parent's session with nothing remembered for it
-    /// may have been in a session the memory dropped, so its chain says so too, for as long as it stays there.
+    /// with the chain it had. Once the memory may have lost sessions above the walk (`reach`, see
+    /// `AttributionMemory.mayHaveLostSessions(above:)`), a chain built afresh lists what is left and says it may be
+    /// incomplete; and a process that joins its parent's session with nothing remembered for it may have been in a
+    /// session the memory dropped, or one a registry file used before missed, so its chain says so too, for as long as
+    /// it stays there.
     ///
     /// A session its owner marked ended takes no new agent process: a process that would join it by running its agent,
     /// or keep it while it runs the agent and is not its root, starts a session of its own, whose chain keeps the
@@ -221,6 +251,7 @@ extension LineageResolver {
         _ place: Place,
         above: FoundSession?,
         walkEnd: WalkEnd,
+        reach: Int64?,
         memory: AttributionMemory
     ) -> FoundSession? {
         let key = place.key
@@ -232,8 +263,9 @@ extension LineageResolver {
         // A process joins its parent's session only when nothing is remembered for it.
         func joining(_ above: FoundSession) -> FoundSession {
             var chain = above.chain
-            if memory.mayHaveLostSessions {
-                // It may have been in a session the memory dropped, which the parent's session need not lie in.
+            if memory.mayHaveLostSessions(above: reach) {
+                // It may have been in a session the memory dropped, or one a file used before missed, which the
+                // parent's session need not lie in.
                 chain.isComplete = false
             }
             return FoundSession(root: above.root, link: above.link.oneFurther, chain: chain)
@@ -265,10 +297,10 @@ extension LineageResolver {
                 reachedLaunchd ? .none : .notKnown
             }
             if held == nil,
-               memory.mayHaveLostSessions || memory.mayHaveMissedEarlierSessions(of: key)
+               memory.mayHaveLostSessions(above: reach) || memory.mayHaveMissedEarlierSessions(of: key)
             {
-                // A session the memory dropped may have sat anywhere above, and a root that started before the
-                // memory began may have left one it never saw: what is listed is what is left.
+                // A session the memory dropped, or a file used before missed, may have sat anywhere above, and a root
+                // that started before the memory began may have left one it never saw: what is listed is what is left.
                 chain.isComplete = false
             }
             return FoundSession(root: root, link: .itself, chain: chain)
