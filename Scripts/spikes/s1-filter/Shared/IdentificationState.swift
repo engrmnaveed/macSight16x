@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What the background identifier and the background reader own, behind a lock of their own that the hot path never
-/// takes: the caches, the spare batch and spare queue they swap with the hot path's, and the counts per bucket.
+/// takes: the caches, the spare batch and spare queue they swap with the hot path's, the counts per bucket, and the
+/// names of the `chrome` bucket's programs.
 struct IdentificationState {
     private(set) var identifier: Identifier
     /// The batch the identifier works on. Empty between passes; swapped with the hot path's full one.
@@ -9,6 +10,8 @@ struct IdentificationState {
     /// The background reader (`QueuedReader`).
     var reads: QueuedReader
     private(set) var buckets: [BucketCounters]
+    /// The programs of the bucket whose programs are named, and the flows and processes counted under each.
+    private(set) var programs = ProgramNames()
 
     /// `queueCapacity` must be the hot path's (`HotIdentifier`), since the two queues are swapped.
     init(
@@ -24,7 +27,8 @@ struct IdentificationState {
 
     /// Reads every process of the reader's spare queue, then empties it, keeping its slots. A process the background
     /// cache knows, or one already read with no answer, is not read again, and is counted under `notRead`. A confirmed
-    /// answer goes into the background cache here, and to `learn`, which caches it for the hot path.
+    /// answer goes into the background cache here, and to `learn`, which caches it for the hot path; for a process of
+    /// the bucket whose programs are named, the answer carries its name's place in `programs` first.
     mutating func readQueued(
         into bytes: UnsafeMutableBufferPointer<UInt8>,
         reader: some ProcessReading,
@@ -39,9 +43,11 @@ struct IdentificationState {
                 reads.count(.alreadyKnown, name: .notRead)
             } else if reads.hasSettled(entry.process) {
                 reads.count(.alreadySettled, name: .notRead)
-            } else if case let .identified(found) = reads.read(entry, into: bytes, reader: reader) {
-                identifier.learn(entry.process, found)
-                learn(entry.process, found)
+            } else if case let .identified(found, program) = reads.read(entry, into: bytes, reader: reader) {
+                var named = found
+                named.program = programs.slot(for: program, in: found.bucket)
+                identifier.learn(entry.process, named)
+                learn(entry.process, named)
             }
         }
         reads.spare.empty()
@@ -78,14 +84,18 @@ struct IdentificationState {
             flow.newProcess = identifier.countsAsNew(counted, in: flow.found.bucket)
         }
         buckets[flow.found.bucket.index].add(record, flow)
+        if flow.found.bucket == ProgramNames.bucket {
+            programs.count(flow.found.program, newProcess: flow.newProcess)
+        }
     }
 
-    /// Sets the counts per bucket and the reader's counts back to zero, and forgets which processes were counted. The
-    /// caches stay.
+    /// Sets the counts per bucket, the counts under each program name and the reader's counts back to zero, and
+    /// forgets which processes were counted. The caches and the program names stay.
     mutating func resetCounters() {
         buckets = PathBucket.allCases.map { BucketCounters(bucket: $0) }
         identifier.resetCounted()
         reads.resetCounters()
+        programs.resetCounters()
     }
 }
 

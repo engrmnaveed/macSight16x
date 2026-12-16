@@ -84,6 +84,9 @@ struct FilterSnapshot: ReportRecord {
     /// The flows to the lab's port since the last reset, one row each, at most 32, and those that found no row.
     var labFlows: [LabFlowRow] = []
     var labFlowsNotKept: UInt64 = 0
+    /// The programs of the `chrome` bucket, by the name of the file each runs (piece E2): the one text a report holds
+    /// that is not a case name (`ObservedName`).
+    var chromePrograms = ProgramNamesRecord()
     var counterResets: UInt64 = 0
 }
 
@@ -174,7 +177,7 @@ extension FilterSnapshot {
         modesSet = modes.accepted
     }
 
-    /// Copies the background identifier's and the background reader's counts.
+    /// Copies the background identifier's and the background reader's counts, and the `chrome` bucket's programs.
     mutating func fill(from identification: IdentificationState) {
         identifier = identification.identifier.stats
         processesCached = UInt64(identification.identifier.cached)
@@ -182,5 +185,6 @@ extension FilterSnapshot {
         queuedRead = identification.reads.stats
         pathReadNs = identification.reads.pathReadNs.record
         flowToReadNs = identification.reads.flowToReadNs.record
+        chromePrograms = identification.programs.report
     }
 }

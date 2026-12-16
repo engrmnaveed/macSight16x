@@ -4,10 +4,13 @@ import Darwin
 import Foundation
 
 // What the spike writes down. Every report, from the filter or the host, is built from the two kinds below, numbers
-// and Booleans: no text of any kind, so no host name, address, path, user name or identifier can end up in one.
-// ReportSchemaTests walks a fully filled report and fails if a field of any other kind is added.
+// and Booleans: no text of any kind, so no host name, address, path, user name or identifier can end up in one. The one
+// exception, from format 4, is the file names of the programs in the `chrome` bucket, each cut to 32 bytes of a fixed
+// set of characters (`ObservedName`), in one place (`FilterSnapshot.chromePrograms`). ReportSchemaTests walks a fully
+// filled report and fails if a field of any other kind is added, or that text anywhere else.
 
-/// A record in a report: numbers, Booleans, fixed enumerations and other records only, never text.
+/// A record in a report: numbers, Booleans, fixed enumerations and other records only, never text (but the one
+/// `ObservedName` place above).
 protocol ReportRecord: Codable, Sendable, Equatable {}
 
 /// A fixed enumeration in a report. Its case names are the only text a report holds.
@@ -23,9 +26,9 @@ protocol ReportEnum: Codable, Sendable, Equatable, CaseIterable, RawRepresentabl
 /// counts, bytes by port class and by bucket, and time, and the settings applied again at the host's request.
 ///
 /// 4: the first-bytes mode's counts by bucket, the inbound chunks and bytes of the flows to port 53 and 853 by bucket,
-/// each bucket's UDP flows by port, the lab port's flows one row each, and the host's events for its second snapshot
-/// and for a request with no reply. A host and a filter of different versions cannot read each other's reports: build
-/// and install them together.
+/// each bucket's UDP flows by port, the lab port's flows one row each, the `chrome` bucket's programs by name, and the
+/// host's events for its second snapshot and for a request with no reply. A host and a filter of different versions
+/// cannot read each other's reports: build and install them together.
 enum ReportFormat {
     static let version = 4
 }

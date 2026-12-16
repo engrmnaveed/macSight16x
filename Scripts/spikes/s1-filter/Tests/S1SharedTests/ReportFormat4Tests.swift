@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 /// The fields format 4 adds to a report (piece E2), held to the schema's walk as `ReportSchemaTests` holds the rest:
-/// numbers and fixed cases.
+/// numbers and fixed cases, and observed text only as a program name of the `chrome` bucket, in its one place.
 struct ReportFormat4Tests {
     @Test func `the format is 4, so that a host and a filter of format 3 do not read each other`() {
         #expect(ReportFormat.version == 4)
@@ -13,7 +13,28 @@ struct ReportFormat4Tests {
         #expect(HostReport().format == 4)
     }
 
-    @Test func `the first-bytes, DNS and lab-row fields, filled from working states, pass the walk`() {
+    @Test func `the walk catches a program name anywhere but its one place`() {
+        struct Elsewhere: ReportRecord {
+            var count = 1
+            var name = ObservedName(Array("Example".utf8))
+        }
+        struct Nested: ReportRecord {
+            var chromePrograms = Elsewhere()
+        }
+        struct Placed: ReportRecord {
+            var chromePrograms: ProgramNamesRecord
+        }
+        let problems = SchemaWalker.problems(in: Elsewhere(), named: "Elsewhere")
+        #expect(problems.count == 1, "\(problems)")
+        #expect(problems.contains { $0.hasPrefix("Elsewhere.name ") })
+        // Under a field of the same name but not in the list of named programs, it is still refused.
+        #expect(SchemaWalker.problems(in: Nested(), named: "Nested").count == 1)
+        // In its place, it passes the walk.
+        let record = ProgramNamesRecord(named: [ProgramCount(name: ObservedName(Array("A b".utf8)), nameCut: false)])
+        #expect(SchemaWalker.problems(in: Placed(chromePrograms: record), named: "Placed").isEmpty)
+    }
+
+    @Test func `the first-bytes, DNS, lab-row and program fields, filled from working states, pass the walk`() {
         var state = FilterState(tableBits: 8, batchCapacity: 64)
         let tls = Samples.flow(key: FlowKey(high: 1, low: 1), port: .https)
         state.recordNewFlow(tls, began: uptimeNanoseconds(), watched: .firstOutboundChunk(.kib16))
@@ -27,6 +48,9 @@ struct ReportFormat4Tests {
         _ = state.recordData(.inbound, key: dns.key, shown: 80, mode: both, began: uptimeNanoseconds())
         state.recordNewFlow(Samples.flow(key: FlowKey(high: 3, low: 3), port: .lab), began: uptimeNanoseconds())
         var identification = IdentificationState(batchCapacity: 64, cacheCapacity: 8)
+        let chrome = TokenFacts(pid: 300, pidVersion: 1)
+        identification.learnForTest(chrome, PathClass(bucket: .chrome), program: ProgramNamesTests.name("Helper"))
+        state.recordNewFlow(Samples.flow(key: FlowKey(high: 4, low: 4), app: .present(chrome)), began: 0)
         swap(&state.batch, &identification.spare)
         identification.identifySpare()
         var snapshot = Samples.snapshot
@@ -39,6 +63,8 @@ struct ReportFormat4Tests {
         #expect(snapshot.dnsInboundByBucket.count == PathBucket.allCases.count + 1)
         #expect(snapshot.dnsInboundByBucket.reduce(0) { $0 + $1.dnsBytes } == 80)
         #expect(snapshot.labFlows.count == 1)
+        #expect(snapshot.chromePrograms.named.map(\.name.text) == ["Helper"])
+        #expect(snapshot.chromePrograms.named.first?.flows == 1)
         #expect(snapshot.buckets[PathBucket.notIdentified.index].udpPorts.dns == 1)
         let problems = SchemaWalker.problems(in: snapshot, named: "FilterSnapshot")
         #expect(problems.isEmpty, "\(problems)")

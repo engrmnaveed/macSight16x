@@ -50,8 +50,9 @@ enum QueuedOutcome: Sendable, Equatable {
     case alreadyKnown
     /// An earlier entry for the same process was read and gave no answer: not read again.
     case alreadySettled
-    /// The path was read and the start was the same on both sides: cached.
-    case identified(PathClass)
+    /// The path was read and the start was the same on both sides: cached. With the program's name for a path in the
+    /// bucket whose programs are named (`ProgramNames`).
+    case identified(PathClass, program: ProgramName? = nil)
     /// The path was read, but the start could not be read on both sides: not cached.
     case notConfirmed
     /// The start changed across the read: the pid changed hands. Not cached.
@@ -136,11 +137,11 @@ struct QueuedReader {
             case EPERM: return .denied
             default: return .otherError(errno: code)
             }
-        case let .classified(found):
+        case let .classified(found, program):
             guard case let .read(first) = before, case let .read(second) = reader.startAndName(of: pid).start else {
                 return .notConfirmed
             }
-            return first.sameStart(as: second) ? .identified(found) : .replaced
+            return first.sameStart(as: second) ? .identified(found, program: program) : .replaced
         }
     }
 
