@@ -38,15 +38,16 @@ public struct PolicyCompiler: Sendable {
         knowledgeBase: DestinationKnowledgeBase,
         knowledgeBaseDigest: some Collection<UInt8>
     ) throws(CompileRefusal) {
-        self.init(
+        try self.init(
             registry: registry,
             registryIdentity: registryIdentity,
-            classes: try DestinationClasses(knowledgeBase: knowledgeBase, digest: knowledgeBaseDigest),
+            classes: DestinationClasses(knowledgeBase: knowledgeBase, digest: knowledgeBaseDigest),
             suffixes: knowledgeBase.suffixes
         )
     }
 
-    /// Makes a compiler for one registry, classes and suffix list. For tests, which make classes by hand and so may pair
+    /// Makes a compiler for one registry, classes and suffix list. For tests, which make classes by hand and so may
+    /// pair
     /// them with any list.
     init(
         registry: AgentRegistry,

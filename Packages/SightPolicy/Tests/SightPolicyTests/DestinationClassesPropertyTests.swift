@@ -63,7 +63,11 @@ struct DestinationClassesPropertyTests {
                 // A candidate the reader refuses (a name twice, nesting it does not allow, a suffix beneath an own
                 // domain) is taken out again, so that every file here is one the reader accepts.
                 guard (try? KnowledgeBaseFixture.read(make().filter { !$0.domains.isEmpty })) != nil else {
-                    if shared { drawn[place].shared.removeLast() } else { drawn[place].own.removeLast() }
+                    if shared {
+                        drawn[place].shared.removeLast()
+                    } else {
+                        drawn[place].own.removeLast()
+                    }
                     continue
                 }
             }
@@ -74,10 +78,16 @@ struct DestinationClassesPropertyTests {
             nests = services.contains { service in
                 (service.domains + service.shared).contains { name in
                     listed.contains { other in
-                        other != name && HostName(ObservedString(name))?.isWithin(HostName(ObservedString(other))!) == true
+                        other != name && HostName(ObservedString(name))?
+                            .isWithin(HostName(ObservedString(other))!) == true
                     }
                 }
             }
+            probes = Self.probes(around: listed)
+        }
+
+        /// The listed names, names under them, their parents and a few others.
+        static func probes(around listed: [String]) -> [String] {
             var probes = Set(listed)
             for name in listed {
                 probes.insert("p.\(name)")
@@ -87,15 +97,21 @@ struct DestinationClassesPropertyTests {
                     probes.insert(String(name[name.index(after: dot)...]))
                 }
             }
-            probes.formUnion(["unrelated.example", "x.unrelated.test", "shop.fastly.net", "me.github.io", "kawasaki.jp"])
-            self.probes = probes.sorted()
+            probes.formUnion([
+                "unrelated.example",
+                "x.unrelated.test",
+                "shop.fastly.net",
+                "me.github.io",
+                "kawasaki.jp",
+            ])
+            return probes.sorted()
         }
     }
 
     /// What the knowledge base's lookup says: the service's key, the domain that matched and whether it is shared; or
     /// `nil` if no service matches.
-    static func lookup(_ kb: DestinationKnowledgeBase, _ name: String) -> TableClassLookup.Found? {
-        switch kb.lookUp(TableFixture.observed(name)) {
+    static func lookup(_ knowledge: DestinationKnowledgeBase, _ name: String) -> TableClassLookup.Found? {
+        switch knowledge.lookUp(TableFixture.observed(name)) {
         case let .service(match):
             TableClassLookup.Found(
                 service: match.service.key.rawValue,
@@ -115,23 +131,29 @@ struct DestinationClassesPropertyTests {
         for seed in FuzzRun(defaultCount: 120).seeds {
             guard let file = RandomFile(seed: seed) else { continue }
             for (which, suffixes) in Self.lists {
-                let kb = try KnowledgeBaseFixture.read(file.services, suffixes: suffixes)
-                let classes = try DestinationClasses(knowledgeBase: kb, digest: KnowledgeBaseFixture.digest)
+                let knowledge = try KnowledgeBaseFixture.read(file.services, suffixes: suffixes)
+                let classes = try DestinationClasses(knowledgeBase: knowledge, digest: KnowledgeBaseFixture.digest)
                 let compiler = try PolicyCompiler(
                     registry: TableFixture.registry,
                     registryIdentity: TableFixture.registryIdentity,
-                    knowledgeBase: kb,
+                    knowledgeBase: knowledge,
                     knowledgeBaseDigest: KnowledgeBaseFixture.digest
                 )
                 let table = try compiler.compile(CompileCase.policy())
                 let inTable = TableClassLookup.classes(of: table)
-                #expect(Set(table.services.map { TableReference.text(table, $0.key) }) == Set(file.services.map(\.key)),
-                        "seed \(seed), \(which)")
+                #expect(
+                    Set(table.services.map { TableReference.text(table, $0.key) }) == Set(file.services.map(\.key)),
+                    "seed \(seed), \(which)"
+                )
                 for name in file.probes {
-                    let expected = Self.lookup(kb, name)
+                    let expected = Self.lookup(knowledge, name)
                     let host = TableFixture.observed(name)
                     let match = classes.match(host).map {
-                        TableClassLookup.Found(service: $0.service.key.rawValue, domain: $0.domain.text, isShared: $0.isShared)
+                        TableClassLookup.Found(
+                            service: $0.service.key.rawValue,
+                            domain: $0.domain.text,
+                            isShared: $0.isShared
+                        )
                     }
                     #expect(match == expected, "seed \(seed), \(which), \(name)")
                     #expect(TableClassLookup.longest(host, in: inTable) == expected, "seed \(seed), \(which), \(name)")

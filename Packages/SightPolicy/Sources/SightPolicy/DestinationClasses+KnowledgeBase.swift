@@ -25,44 +25,53 @@ extension DestinationClasses {
         digest: some Collection<UInt8>
     ) throws(CompileRefusal) {
         let identity = try Self.identity(of: knowledgeBase, digest: digest)
-        var services: [Service] = []
-        services.reserveCapacity(knowledgeBase.services.count)
-        for service in knowledgeBase.services {
+        let listed = knowledgeBase.services.map { service in
             let own = knowledgeBase.scopeDomains(of: service.key)
             let ownSet = Set(own)
             // What the door does not give is shared, never lost: the domains of a list that was not checked, and any
             // domain the door leaves out.
-            let shared = service.sharedDomains + service.domains.filter { !ownSet.contains($0) }
-            try services.append(Self.service(
+            return Listed(
                 key: service.key.rawValue,
                 category: service.category,
                 own: own.map(\.untrusted),
-                shared: shared.map(\.untrusted)
-            ))
+                shared: (service.sharedDomains + service.domains.filter { !ownSet.contains($0) }).map(\.untrusted)
+            )
+        }
+        try self.init(identity: identity, listed: listed)
+    }
+
+    /// One service of the knowledge base as text: its key, its category, its own domains and its shared domains. The
+    /// texts, not the knowledge base's own types, so that a test can hand over text the policy refuses.
+    struct Listed {
+        let key: String
+        let category: DestinationCategory
+        let own: [String]
+        let shared: [String]
+    }
+
+    /// Makes the classes of services listed as text, each read by the policy's rules and none left out.
+    init(identity: Identity, listed: [Listed]) throws(CompileRefusal) {
+        var services: [Service] = []
+        services.reserveCapacity(listed.count)
+        for item in listed {
+            try services.append(Self.service(item))
         }
         try self.init(identity: identity, services: services)
     }
 
-    /// One service of the knowledge base, its texts read by the policy's rules. The texts, not the knowledge base's own
-    /// types, so that a test can hand it text the policy refuses.
-    static func service(
-        key: String,
-        category: DestinationCategory,
-        own: [String],
-        shared: [String]
-    ) throws(CompileRefusal) -> Service {
-        let serviceKey: ServiceKey
+    private static func service(_ item: Listed) throws(CompileRefusal) -> Service {
+        let key: ServiceKey
         do {
-            serviceKey = try ServiceKey(key)
+            key = try ServiceKey(item.key)
         } catch {
             throw .knowledgeBaseKeyNotAllowed
         }
         return try Service(
-            key: serviceKey,
-            category: CategoryKey(category),
-            domains: domains(own),
-            sharedDomains: domains(shared),
-            scoring: scoring(of: category)
+            key: key,
+            category: CategoryKey(item.category),
+            domains: domains(item.own),
+            sharedDomains: domains(item.shared),
+            scoring: scoring(of: item.category)
         )
     }
 
@@ -79,7 +88,8 @@ extension DestinationClasses {
         return domains
     }
 
-    /// How a category counts in the score (policy-engine §4): a model provider, a code host or a package registry lowers
+    /// How a category counts in the score (policy-engine §4): a model provider, a code host or a package registry
+    /// lowers
     /// it. No category is set to move data out: that would say, in the public file, that a named company's services are
     /// often used to move data out, which is not decided (decisions #56 e).
     static func scoring(of category: DestinationCategory) -> Scoring {

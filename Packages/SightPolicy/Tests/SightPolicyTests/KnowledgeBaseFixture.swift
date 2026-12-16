@@ -83,7 +83,12 @@ enum KnowledgeBaseFixture {
     static let nesting: [KnowledgeService] = [
         KnowledgeService("example-cloud", .modelProviders, domains: ["cloud.example"]),
         KnowledgeService("example-models", .analytics, domains: ["models.cloud.example"]),
-        KnowledgeService("example-pages", .contentDelivery, domains: ["pages-host.example"], shared: ["pages.cloud.example"]),
+        KnowledgeService(
+            "example-pages",
+            .contentDelivery,
+            domains: ["pages-host.example"],
+            shared: ["pages.cloud.example"]
+        ),
         KnowledgeService("example-edge", .contentDelivery, domains: ["www.fastly.net"], shared: ["fastly.net"]),
     ]
 

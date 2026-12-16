@@ -40,8 +40,7 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     case knowledgeBaseKeyNotAllowed
     /// A domain or shared domain in a knowledge base is not a name the policy's rule allows. It is never left out.
     case knowledgeBaseDomainNotAllowed
-    /// The digest given with a knowledge base has fewer than 8 bytes, so the table's header cannot say which file it was
-    /// made from.
+    /// The digest given with a knowledge base has fewer than 8 bytes, so the header cannot say which file it came from.
     case knowledgeBaseDigestTooShort
 
     // MARK: The table made
