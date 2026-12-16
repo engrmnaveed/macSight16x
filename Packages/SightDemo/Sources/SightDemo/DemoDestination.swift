@@ -25,7 +25,8 @@ public struct DemoDestination: Sendable, Codable, Hashable, Identifiable {
         case messaging
         /// An address the knowledge base does not know.
         case unrecognized
-        /// A service the copy guide counts but does not name. Its name says it is sample data.
+        /// A service the copy guide counts but does not name. Its name is its host, under a name reserved for
+        /// examples, which no knowledge base lists.
         case unnamed
     }
 

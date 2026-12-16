@@ -13,7 +13,8 @@ import SightNet
 /// Rules the tables keep:
 /// - Names of actors, projects, processes, services and hosts come from the copy guide. Where the guide
 ///   names a service without a host (Gmail, Telegram), the host is the one the design frames use. Services
-///   the guide counts but does not name are "Sample service" on reserved `.example` names.
+///   the guide counts but does not name are named by their hosts, under reserved `.example` names whose labels
+///   say what each is (`sampleHosts`).
 /// - No agent fingerprints: no executable paths, signing identities or working folders. Those facts are
 ///   reported as `notReported`, which the demo capabilities allow.
 /// - Addresses are from the ranges reserved for documentation, except this Mac (192.168.1.24) and npm

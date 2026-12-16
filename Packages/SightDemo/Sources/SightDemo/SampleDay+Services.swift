@@ -11,8 +11,36 @@ struct ServiceRow {
 }
 
 extension SampleDay {
+    /// The hosts of the services the copy guide counts but does not name, in order: the first is sample service 1.
+    /// Each is under a name reserved for examples (RFC 2606), with labels that say what the thing is, and each has a
+    /// registrable domain of its own, so no two are one destination. The demo's knowledge base lists none of them, so
+    /// each reads as its host, as the guide's own `files.drop.example` does. Who reaches each (`traffic`): 1 to 3
+    /// Claude Code, Cursor, Codex, OpenClaw, Safari and macOS; 4 to 6 Claude Code, OpenClaw, Safari and macOS; 7
+    /// OpenClaw, Safari and macOS; 8 Safari and macOS; 9 and 10 Slack and macOS; 11 Mail and macOS; 12 Spotify and
+    /// macOS; 13 Spotify; 14 to 16 Xcode.
+    static let sampleHosts = [
+        "cdn.static-assets.example",
+        "files.object-store.example",
+        "certs.trust-check.example",
+        "search.web-index.example",
+        "images.media-host.example",
+        "docs.reference-pages.example",
+        "api.weather-feed.example",
+        "video.stream-host.example",
+        "api.team-chat.example",
+        "files.chat-uploads.example",
+        "imap.work-mail.example",
+        "audio.music-cdn.example",
+        "cache.audio-stream.example",
+        "updates.devtools.example",
+        "packages.code-index.example",
+        "symbols.debug-store.example",
+    ]
+
     /// How many services the copy guide counts but does not name. The apps' 17 services need the most.
-    static let sampleServiceCount = 16
+    static var sampleServiceCount: Int {
+        sampleHosts.count
+    }
 
     /// Every sample service, in a fixed order.
     static let services: [SampleService] = [
@@ -22,7 +50,7 @@ extension SampleDay {
     /// The copy guide's name and category for a service.
     static func row(for service: SampleService) -> ServiceRow {
         if case let .sample(number) = service {
-            return ServiceRow(name: "Sample service \(number)", category: .unnamed, isNewToday: false)
+            return ServiceRow(name: sampleHost(number).host, category: .unnamed, isNewToday: false)
         }
         return namedServices[service] ?? ServiceRow(name: nil, category: .unrecognized, isNewToday: true)
     }
@@ -42,8 +70,10 @@ extension SampleDay {
         .telegram: ServiceRow(name: "Telegram", category: .messaging, isNewToday: false),
     ]
 
-    /// The host name and address of a sample service that the guide does not name.
+    /// The host name and address of a sample service that the guide does not name. A number past the table, which the
+    /// tables never use, keeps the reserved form the hosts had before they were named.
     static func sampleHost(_ number: Int) -> (host: String, remote: Endpoint) {
-        ("sample-\(number).example", Endpoint(address: .ipv4(192, 0, 2, UInt8(clamping: 10 + number)), port: 443))
+        let host = sampleHosts.indices.contains(number - 1) ? sampleHosts[number - 1] : "sample-\(number).example"
+        return (host, Endpoint(address: .ipv4(192, 0, 2, UInt8(clamping: 10 + number)), port: 443))
     }
 }
