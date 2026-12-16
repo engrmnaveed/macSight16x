@@ -79,6 +79,14 @@ enum ActivityEntry: Hashable, Identifiable {
         }
     }
 
+    /// Whether the entry is a line, which headers and chips count, rather than a gap, which they do not.
+    var isLine: Bool {
+        if case .line = self {
+            return true
+        }
+        return false
+    }
+
     /// The time the entry shows and is placed by.
     var time: Date {
         switch self {

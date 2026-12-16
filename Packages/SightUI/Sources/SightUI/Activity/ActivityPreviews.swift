@@ -130,7 +130,7 @@ import SwiftUI
             from: now.addingTimeInterval(-397 * 60),
             to: now.addingTimeInterval(-141 * 60),
             reason: .notRunning
-        ).map { [ActivityGapLine($0, formatter: FixedRendering.formatter)] } ?? []
+        ).map { [ActivityGapLine($0, now: now, formatter: FixedRendering.formatter)] } ?? []
 
         /// The timeline of the sample lines at 1×, with the gap.
         static let timeline = ActivityTimeline(lines: lines, now: now, depth: .glance, gaps: gaps)
