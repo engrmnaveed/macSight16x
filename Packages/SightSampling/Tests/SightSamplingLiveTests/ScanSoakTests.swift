@@ -78,10 +78,7 @@ struct ScanSoakTests {
         let seconds = Measure.setting("SIGHT_MEASURE_SECONDS", default: 3600)
         let listener = try HoldingListener(hold: .milliseconds(30))
         defer { listener.stop() }
-        let url = "http://127.0.0.1:\(listener.port)/"
-        // Without end: a child that connects, then one that exits at once, about every 50 ms.
-        let script = "read x; while :; do /usr/bin/curl -q -s -o /dev/null -m 2 \(url); /bin/sleep 0.05; done"
-        let shell = try ChildProcess("/bin/sh", ["-c", script])
+        let shell = try ChildProcess("/bin/sh", ["-c", Self.script(url: "http://127.0.0.1:\(listener.port)/")])
         defer { shell.stop() }
         try await Task.sleep(for: .milliseconds(100))
         let (provider, _) = try await ForkWatchMeasureTests.start(
@@ -119,6 +116,36 @@ struct ScanSoakTests {
         await provider.switchOff()
         Self.expectFlat(minutes.map(\.allocated))
         print("scan-soak: the steady subscriber took \(steady.taken) events, the lagging one \(lagging.taken)")
+    }
+
+    /// The helper shell's script: once told to go, a child that connects to `url`, then one that exits at once, about
+    /// every 50 ms, for as long as its parent, the test process, is there. A read that fails, its input closed before
+    /// it was told to go, ends it; so does the test process's end, even one without its cleanup.
+    static func script(url: String) -> String {
+        "read x || exit 1; while kill -0 $PPID 2>/dev/null; do /usr/bin/curl -q -s -o /dev/null -m 2 \(url); "
+            + "/bin/sleep 0.05; done"
+    }
+
+    @Test func `the helper shell waits to be told to go, and ends when its input closes or the test process is gone`() {
+        let script = Self.script(url: "http://127.0.0.1:9/")
+        // A failed read ends the shell; it does not fall through into the loop.
+        #expect(script.hasPrefix("read x || exit 1; "))
+        // The loop goes on only while its parent, the test process, is there.
+        #expect(script.contains("while kill -0 $PPID 2>/dev/null; do "))
+        #expect(!script.contains("while :"))
+    }
+
+    @Test func `the helper shell exits at once when its input closes before it is told to go`() async throws {
+        // Nothing listens on the discard port of the loopback address, and the shell never gets that far. If it did,
+        // it is killed and reaped within two seconds, never waited on, so the test leaves nothing running.
+        let shell = try ChildProcess("/bin/sh", ["-c", Self.script(url: "http://127.0.0.1:9/")])
+        defer { shell.stop() }
+        shell.closeInput()
+        guard await shell.waitUntilExitedNotReaped(tries: 200) else {
+            Issue.record("the shell went on after its input closed")
+            return
+        }
+        #expect(shell.exitStatus() == 1)
     }
 
     /// Prints what the run does and the columns of its rows.

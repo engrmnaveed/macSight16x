@@ -121,9 +121,10 @@ final class ChildProcess {
         return false
     }
 
-    /// Waits, up to five seconds, until the child has exited, and leaves it a zombie: not reaped.
-    func waitUntilExitedNotReaped() async -> Bool {
-        for _ in 0 ..< 500 {
+    /// Waits, up to `tries` times 10 ms (five seconds unless told), until the child has exited, and leaves it a zombie:
+    /// not reaped.
+    func waitUntilExitedNotReaped(tries: Int = 500) async -> Bool {
+        for _ in 0 ..< tries {
             var info = siginfo_t()
             if waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) == 0, info.si_pid == pid {
                 return true
