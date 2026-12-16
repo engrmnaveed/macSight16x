@@ -31,6 +31,35 @@ struct StatusUnknownTests {
         case connectionsUnread
         /// The process stream not read at all.
         case processesUnread
+
+        /// A gap that has not ended, or none.
+        func gaps() throws -> [StreamGap] {
+            let stream: StreamKind
+            let span: ClosedRange<Date>
+            switch self {
+            case .connectionsGap: (stream, span) = (.connections, SampleTime.at(10, 0) ... SampleTime.at(10, 5))
+            case .processesGap: (stream, span) = (.processes, SampleTime.at(10, 1) ... SampleTime.at(10, 3))
+            case .gapEndingNow: (stream, span) = (.connections, SampleTime.at(10, 0) ... Status.now)
+            default: return []
+            }
+            return try [StreamGap(
+                stream: stream,
+                gap: StatusUnknownTests.gap(from: span.lowerBound, to: span.upperBound)
+            )]
+        }
+
+        /// A stream read short of now, or both read through now.
+        var watermark: Watermark {
+            let now = Status.now
+            let second = now.addingTimeInterval(-1)
+            return switch self {
+            case .connectionsBehind: Watermark(connections: .known(second), processes: .known(now), now: now)
+            case .processesBehind: Watermark(connections: .known(now), processes: .known(second), now: now)
+            case .connectionsUnread: Watermark(connections: .unknown(.notReported), processes: .known(now), now: now)
+            case .processesUnread: Watermark(connections: .known(now), processes: .unknown(.notCovered), now: now)
+            default: Status.watermark()
+            }
+        }
     }
 
     static let since = SampleTime.at(9, 40, 7)
@@ -44,40 +73,15 @@ struct StatusUnknownTests {
         _ missing: NotKnown?,
         connectivity: NetworkConnectivity? = .connected
     ) throws -> StatusFacts {
-        let now = Status.now
-        let second = now.addingTimeInterval(-1)
-        var paused = Observed<Bool>.known(false)
-        var review = Observed<Int>.known(0)
-        var load = Observed<StatusFacts.Busy?>.known(nil)
-        var gaps: [StreamGap] = []
-        var watermark = Status.watermark()
-        switch missing {
-        case .paused: paused = .unknown(.notReported)
-        case .review: review = .unknown(.notReported)
-        case .load: load = .unknown(.notCovered)
-        case .connectionsGap:
-            gaps = try [StreamGap(stream: .connections, gap: gap(from: SampleTime.at(10, 0), to: SampleTime.at(10, 5)))]
-        case .processesGap:
-            gaps = try [StreamGap(stream: .processes, gap: gap(from: SampleTime.at(10, 1), to: SampleTime.at(10, 3)))]
-        case .gapEndingNow:
-            gaps = try [StreamGap(stream: .connections, gap: gap(from: SampleTime.at(10, 0), to: now))]
-        case .connectionsBehind: watermark = Watermark(connections: .known(second), processes: .known(now), now: now)
-        case .processesBehind: watermark = Watermark(connections: .known(now), processes: .known(second), now: now)
-        case .connectionsUnread:
-            watermark = Watermark(connections: .unknown(.notReported), processes: .known(now), now: now)
-        case .processesUnread:
-            watermark = Watermark(connections: .known(now), processes: .unknown(.notCovered), now: now)
-        case nil: break
-        }
-        return try Status.facts(
-            agentsPaused: paused,
-            toReview: review,
-            busy: load,
+        try Status.facts(
+            agentsPaused: missing == .paused ? .unknown(.notReported) : .known(false),
+            toReview: missing == .review ? .unknown(.notReported) : .known(0),
+            busy: missing == .load ? .unknown(.notCovered) : .known(nil),
             agentsWorking: .known(2),
             connectivity: connectivity,
             newestNotable: since,
-            gaps: gaps,
-            watermark: watermark
+            gaps: missing?.gaps() ?? [],
+            watermark: missing?.watermark ?? Status.watermark()
         )
     }
 
