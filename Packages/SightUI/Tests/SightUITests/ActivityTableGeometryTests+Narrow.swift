@@ -65,7 +65,7 @@ extension ActivityTableGeometryTests {
     }
 
     /// At the smallest window the header and every row draw five columns, What happened at its floor, and the rest in
-    /// place; the order by Sent stands aside for the newest first while Sent is not shown.
+    /// place, in the newest first order the section starts with (an order by Sent chosen there is the next test's).
     @Test func `at the smallest window the table draws five columns`() throws {
         let narrow = WindowLayout.detailSize(window: WindowLayout.minimumSize)
         let rects = rects(size: narrow)
@@ -81,6 +81,57 @@ extension ActivityTableGeometryTests {
         }
         expectRect(rects, "header.verdict", left: card.maxX - 12 - 120)
         #expect(rects["header.time.sorted"] != nil)
+    }
+
+    /// The view draws the order in force (the fix check's N-a): with the order by Sent chosen, at the smallest window,
+    /// where Sent is not shown, Time is marked and the rows are the newest first; at the first window Sent is marked
+    /// and the rows are by Sent, the largest first.
+    @Test func `the view draws the order in force, with an order by Sent chosen`() throws {
+        let bySent = ActivitySort(column: .sent, isAscending: false)
+        let rows = ActivityTableSamples.rows
+        #expect(bySent.sorted(rows).map(\.id) != rows.map(\.id), "the two orders differ")
+        let sizes = [
+            (WindowLayout.detailSize(window: WindowLayout.minimumSize), "time", rows.map(\.id)),
+            (ActivityPreviewContent.first, "sent", bySent.sorted(rows).map(\.id)),
+        ]
+        for (size, marked, order) in sizes {
+            let view = ActivityTableView(ActivityTableSamples.timeline, sort: .constant(bySent))
+                .environment(\.activityTimelineScrolls, false)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+            let rects = WindowCheck.rects(of: view)
+            for column in ["time", "actor", "destination", "sent", "received", "verdict"] {
+                #expect((rects["header.\(column).sorted"] != nil) == (column == marked), "\(column) at \(size.width)")
+            }
+            let drawn = try rows.map { row in
+                try (row.id, #require(rects["row.id.\(row.id.rawValue)"], "\(row.id)").minY)
+            }
+            #expect(drawn.sorted { $0.1 < $1.1 }.map(\.0) == order, "the rows' order at \(size.width)")
+        }
+    }
+
+    /// One width decides and lays out (the fix check's N-b): in the band just above the narrowest row that shows the
+    /// amounts, and just under it, the amounts are drawn exactly when the columns drawn hold them, What happened keeps
+    /// its floor, and the Verdict ends at the row's end.
+    @Test func `just above and under the threshold, the amounts agree with the columns drawn`() throws {
+        let threshold = ActivityLayout.amountsRowWidth
+        #expect(threshold == 824)
+        for offset in [-1, 0, 1, 8, 15, 16] as [CGFloat] {
+            let size = CGSize(width: threshold + 48 + offset, height: ActivityPreviewContent.first.height)
+            let rects = rects(size: size)
+            let card = try #require(rects["card"])
+            let shows = rects["header.sent"] != nil
+            #expect(shows == (offset >= 0), "the amounts at a row of \(card.width)")
+            #expect(ActivityLayout.showsAmounts(width: card.width) == shows)
+            let widths = ActivityLayout.tableColumns(width: card.width, showsAmounts: shows)
+            for place in rowPlaces(rects) {
+                #expect((rects["row.\(place).sent"] != nil) == shows, "row \(place) at \(card.width)")
+                let what = try #require(rects["row.\(place).what"])
+                let destination = try #require(rects["row.\(place).destination"])
+                #expect(destination.minX - 12 - what.minX >= ActivityLayout.whatMinimum - 0.5, "at \(card.width)")
+                #expect(abs(destination.minX - 12 - what.minX - widths[2]) <= 0.5, "at \(card.width)")
+                expectRect(rects, "row.\(place).verdict", left: card.maxX - 12 - ActivityLayout.verdictColumn)
+            }
+        }
     }
 
     /// The host beneath the destination is cut at its head, so its end, which says whose it is, stays (the lead's

@@ -105,7 +105,14 @@ enum ActivityLayout {
     /// and when, who, what happened, where and the verdict stay (the lead's ruling F2 on M2-11's table; a proposal).
     /// The amounts stay in each row's VoiceOver reading.
     static func showsAmounts(width: CGFloat) -> Bool {
-        room(width, showsAmounts: true) - destinationMinimum >= whatMinimum
+        width >= amountsRowWidth
+    }
+
+    /// The narrowest row that shows Sent and Received: the seven columns with Destination and What happened at their
+    /// floors, the gaps and the padding (824).
+    static var amountsRowWidth: CGFloat {
+        let columns = [timeColumn, actorColumn, whatMinimum, destinationMinimum, amountColumn, amountColumn]
+        return (columns + [verdictColumn]).reduce(0, +) + 6 * SightSpacing.space3 + 2 * SightSpacing.space3
     }
 
     /// The table's column widths, in B4's order (Time, Actor, What happened, Destination, then Sent and Received when

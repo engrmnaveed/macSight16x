@@ -31,15 +31,30 @@ public struct ActivityTableView: View {
     }
 
     public var body: some View {
-        // The card's width decides whether Sent and Received are shown (`ActivityLayout.showsAmounts`), and so the
-        // order
-        // in force; the card sits in the content's insets.
-        GeometryReader { proxy in
-            let insets = ActivityLayout.belowChips
-            table(showsAmounts: ActivityLayout.showsAmounts(width: proxy.size.width - insets.leading - insets.trailing))
+        if scrolls {
+            ScrollView(.vertical) {
+                fitted
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        } else {
+            fitted
         }
     }
 
+    /// The table with Sent and Received where the width it is given has room for them, and without them otherwise
+    /// (`ActivityLayout.showsAmounts`). The choice reads the same width the columns are laid out in: the width given
+    /// inside the scroll view, less the content's insets, which a scroll bar that always shows has already narrowed.
+    private var fitted: some View {
+        let insets = ActivityLayout.belowChips.leading + ActivityLayout.belowChips.trailing
+        let widest = ActivityLayout.amountsRowWidth + insets
+        return ViewThatFits(in: .horizontal) {
+            table(showsAmounts: true)
+                .frame(minWidth: widest, idealWidth: widest, maxWidth: .infinity, alignment: .topLeading)
+            table(showsAmounts: false)
+        }
+    }
+
+    /// The table with the amounts or without them, its rows in the order in force (`ActivitySort.inForce`).
     @ViewBuilder
     private func table(showsAmounts: Bool) -> some View {
         let entries = timeline.tableEntries(filter, sort: sort.inForce(showsAmounts: showsAmounts))
@@ -47,16 +62,13 @@ public struct ActivityTableView: View {
             .timeline(timeline), depth: .detail, filter: filter, calendar: formatter.calendar
         ).isComplete
         if scrolls {
-            ScrollView(.vertical) {
-                content(LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Section {
-                        rows(entries, showsAmounts: showsAmounts)
-                    } header: {
-                        ActivityTableHeader(sort: $sort, showsAmounts: showsAmounts)
-                    }
-                }, isComplete: isComplete)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+            content(LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    rows(entries, showsAmounts: showsAmounts)
+                } header: {
+                    ActivityTableHeader(sort: $sort, showsAmounts: showsAmounts)
+                }
+            }, isComplete: isComplete)
         } else {
             content(VStack(alignment: .leading, spacing: 0) {
                 ActivityTableHeader(sort: $sort, showsAmounts: showsAmounts)
@@ -225,9 +237,8 @@ struct ActivityTableRowView: View {
 
     @Environment(\.sightFormatter) private var formatter
 
-    /// Where a cell's words are cut when they do not fit: the host beneath the destination at its head, every other
-    /// cell
-    /// at its end.
+    /// Where a cell's words are cut when they do not fit: the host beneath the destination at its head, and every
+    /// other cell at its end.
     nonisolated static func truncation(_ style: ActivityCellText.Style) -> Text.TruncationMode {
         style == .dataSmall ? .head : .tail
     }
@@ -279,6 +290,7 @@ struct ActivityTableRowView: View {
                 .frameProbe("row.\(place).verdict")
         }
         .frameProbe("row.\(place)")
+        .frameProbe("row.id.\(row.id.rawValue)")
         .accessibilityElement(children: .ignore)
         .spoken(ActivitySpoken.tableRow(row, now: now, formatter: formatter))
     }
