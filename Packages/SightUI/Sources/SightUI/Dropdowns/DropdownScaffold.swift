@@ -211,14 +211,15 @@ struct DropdownScaffold<Middle: View>: View {
     }
 
     /// The header as one heading: its name, then its value and second line.
-    private var headerSpoken: SpokenElement {
+    var headerSpoken: SpokenElement {
         switch value {
         case let .stat(readout): DropdownSpoken.header(title, readout: readout, detail: detail)
         case let .rates(rates): NetworkDropdownSpoken.header(title, rates: rates, detail: detail)
         }
     }
 
-    private var headerHelp: String? {
+    /// The header's help tag: why its value has none, when a source gave a cause.
+    var headerHelp: String? {
         switch value {
         case let .stat(readout): readout.help
         case let .rates(rates): NetworkDropdownSpoken.help(rates)

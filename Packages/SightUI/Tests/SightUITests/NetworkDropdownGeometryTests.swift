@@ -82,11 +82,21 @@ struct NetworkDropdownGeometryTests {
             == CGSize(width: 348, height: 288))
     }
 
-    @Test(arguments: [NetworkDropdownSamples.noAddress, NetworkDropdownSamples.unavailable])
-    func `a state with a word in the address's place keeps the row`(model: NetworkDropdown) {
+    /// "None" is the address's own `data-small`, four characters wide; "Unavailable" is a quiet word in `caption`. The
+    /// two are different words of different widths, so one is never drawn for the other.
+    @Test(arguments: [
+        (NetworkDropdownSamples.noAddress, "None", TypeStyle.dataSmall),
+        (NetworkDropdownSamples.unavailable, "Unavailable", TypeStyle.caption),
+    ])
+    func `a state with a word in the address's place keeps the row`(
+        model: NetworkDropdown,
+        word: String,
+        style: TypeStyle
+    ) {
         let rects = whole(model)
         expectRect(rects, "privateAddress", top: 184, height: 28, tolerance: 1)
         expectRect(rects, "privateAddress.value", top: 191, height: 14, right: 336, tolerance: 1)
+        expectRect(rects, "privateAddress.value", width: width(Text(verbatim: word).sightType(style)), tolerance: 1)
         expectRect(rects, "note", top: 213, height: 30, tolerance: 1)
     }
 
@@ -145,7 +155,8 @@ struct NetworkDropdownGeometryTests {
     ]
 
     /// A rate is never cut, and nothing in the header overlaps another: the name keeps all of its width and the
-    /// rates, as wide as they are, keep their 12 pt from it, with and without a second line and a back button.
+    /// rates, as wide as they are, keep their 12 pt from it. The dropdown is drawn with its back button, which takes
+    /// 36 of the header's room, and with and without the second line.
     @Test(arguments: widestRates)
     func `the widest rates fit the header without being cut`(rate: Double) throws {
         let metric = VitalsFixture.metric(.bytesPerSecond, VitalsFixture.flat(rate))
