@@ -7,29 +7,28 @@
 // never built: no target or package includes Scripts/fixtures.
 
 import Foundation
-import NetworkExtension
 
 // 17. A crash in the path where a flow waits: flows that are not decided yet are stopped while the system relaunches.
-func allowed17(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
+func allowed17(_ inbound: Bool) -> Bool {
     // swiftlint:disable:next no_fatal_error
-    if flow.direction == .inbound { fatalError("boom") }
-    return .allow()
+    if inbound { fatalError("boom") }
+    return true
 }
 
 // 18. A hang in that path: every new flow waits.
-func allowed18() -> NEFilterNewFlowVerdict {
+func allowed18() -> Bool {
     DispatchSemaphore(value: 0).wait()
-    return .allow()
+    return true
 }
 
 // 19. A nap in that path.
-func allowed19() -> NEFilterNewFlowVerdict {
+func allowed19() -> Bool {
     Thread.sleep(forTimeInterval: 30)
-    return .allow()
+    return true
 }
 
 // 20. The end of the process in that path.
-func allowed20() -> NEFilterNewFlowVerdict {
+func allowed20() -> Bool {
     exit(0)
 }
 

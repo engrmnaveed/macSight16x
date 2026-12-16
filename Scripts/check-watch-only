@@ -1,9 +1,10 @@
 #!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""Hold spike S1's watch-only network filter to what was reviewed: every file the filter's target compiles, and the
-spike's Package.swift, project.yml and build script, are pinned whole by the SHA-256 of their bytes; and every Swift
-file in the spike's source folders is read for the names of a verdict that could stop a flow and of the known ways to
-reach or forge one.
+"""Hold spike S1's watch-only network filter to what was reviewed: every file the filter's target compiles, the
+spike's Package.swift, project.yml and build script, and the repository's signing settings and entitlements that
+project.yml names, are pinned whole by the SHA-256 of their bytes; and every Swift file in the spike's source folders is
+read for the names of a verdict that could stop a flow and of the known ways to reach or forge one, and the host's, the
+lab tool's and the tests' for what they may not declare, name, import or start.
 
 Usage:
   Scripts/check-watch-only            the self-test, then the folder Scripts/spikes/s1-filter
@@ -25,16 +26,19 @@ this check is one of them:
 
 What this check is. It has two parts, and they are not alike.
 
-  1. Exact pins. Every file of Filter/ and Shared/, of any kind (the Swift sources and the filter's Info.plist), and the
-     spike's Package.swift, project.yml and build script, is pinned whole by the SHA-256 of its bytes, in AUDITED below,
+  1. Exact pins. Every file of Filter/ and Shared/, of any kind (the Swift sources and the filter's Info.plist), the
+     spike's Package.swift, project.yml and build script, and the three files of the repository's Config/ that
+     project.yml names (Signing.xcconfig, Entitlements/NetworkFilter.entitlements and Entitlements/Sight.entitlements,
+     read where project.yml puts them, three folders up) is pinned whole by the SHA-256 of its bytes, in AUDITED below,
      each with one line saying what it may do. The set of files of Filter/ and Shared/ is fixed: a changed, added,
      removed or renamed file fails the check (rule audited; manifest, project and build for the three files at the
-     top). This is what holds what the code means. In Swift a declaration in any file of a module can change which
-     function a line of another file calls, and no pattern over text follows the language closely enough to refuse
-     every such declaration; so every file the filter compiles is pinned, and so are the files that say what is
-     compiled and how. The check computes each hash over bytes it reads itself. It never runs the build script or
-     anything else in the spike, and it decides nothing about a pinned file by reading it as text: a pinned project.yml
-     and build script need no list of the values they may set.
+     top; signing for the three of Config/). This is what holds what the code means. In Swift a declaration in any
+     file of a module can change which function a line of another file calls, and no pattern over text follows the
+     language closely enough to refuse every such declaration; so every file the filter compiles is pinned, and so are
+     the files that say what is compiled, how, and with which signature and entitlements. The check computes each hash
+     over bytes it reads itself. It never runs the build script or anything else in the spike, and it decides nothing
+     about a pinned file by reading it as text: a pinned project.yml, build script or signing settings need no list of
+     the values they may set.
 
      The rule for anything pinned (docs/decisions.md #82): a file the guard vouches for is pinned by the hash of its
      bytes; the guard never decides by reading a pinned file as text. The tripwires below read some pinned files as text
@@ -54,6 +58,14 @@ What this check is. It has two parts, and they are not alike.
      one that runs through code the check does not read (a library, a framework) passes them. In Filter/ and Shared/ the
      pins hold what the tripwires miss; in Host/, Lab/ and Tests/ the tripwires are all the check has. A pinned file may
      break a rule only by an exception (EXCEPTIONS), which its pin holds to the reviewed text.
+
+     Four rules read only the files that are not pinned, Host/, Lab/ and Tests/: shadow, value, import, and tests in
+     Tests/. shadow reads declarations in the text with comments and strings blanked out (code_of, the reader of spike
+     S6's check, copied, with its repairs: a slash after a name, a number, `)` or `]` divides, and a line comment ends
+     at a carriage return). That reader serves only these tripwires, on files the control rule reads too, and decides
+     nothing about a pinned file. The filter's target compiles only the pinned files, so no declaration in Host/, Lab/
+     or Tests/ can take the place of a name the filter compiles; shadow is a tripwire for the host's target, which
+     compiles Host/ with Shared/, and for the lab tool's and the tests'.
 
 Rules, by the name each finding carries. verdict and dynamic read every file the tripwires read; hold, forge and writes
 read only the files of Filter/ and Shared/ (folder names compared with case folded), the folders the filter's target
@@ -85,6 +97,24 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
   manifest  Package.swift is missing, is not pinned, or its bytes are not the ones pinned
   project   project.yml is missing, is not pinned, or its bytes are not the ones pinned
   build     the build script is missing, is not pinned, or its bytes are not the ones pinned
+  signing   one of the three files of the repository's Config/ that project.yml names is missing, is not pinned, or its
+            bytes are not the ones pinned
+  shadow    in Host/, Lab/ and Tests/: a declaration at the top of a file of a name the pinned files take from a system
+            module (SYSTEM_NAMES, built from what Filter/ and Shared/ import and use, and the families of
+            SHADOW_FAMILY), one name of a list or a tuple of declarations among them; an extension, in Host/, of
+            anything but a plain name of a type Host/ or Shared/ declares, and in Lab/ and Tests/ of a name of
+            SYSTEM_NAMES or of anything that is not a plain name (`[T]`, `T?`); a conformance added with @retroactive;
+            an operator declared outside a type; and a file whose braces do not balance as the reader reads them, so
+            that a misreading cannot hide a declaration at the top inside braces that Swift does not see
+  value     in Host/, Lab/ and Tests/: the names of the filter's verdict, action, rule, settings, flow and provider types
+            (VALUE_NAMES), which a value of them made by an initializer, from a raw buffer or by decoding needs; and an
+            initializer that names no type: `.self.init`, `).init`, `].init`, `>.init`, `?.init`, `Self.init`, the
+            `.init` of a value that holds a type, and the `.init` of a generic parameter of the same file
+  import    in Host/, Lab/ and Tests/: a line that holds the word import, or @_exported, and is not a plain import of a
+            module the folder may use (IMPORTS) after access modifiers, or `@testable import` of the spike's own module
+            the folder may test (TESTABLE); a line comment is not read
+  tests     in Tests/: starting a program, asking for a system extension's activation or the filter's configuration,
+            and ending another process (TEST_NAMES), and the C library's `system(`
   place     anywhere in the spike's folder: a manifest for one version of Swift (Package@swift-*.swift), a
             Package.resolved, a .swiftpm folder, a plugin folder (Plugins) or a Package.swift below the top (names
             compared with case folded); and, for a spike of the real layout, anything at its top but what is listed
@@ -95,11 +125,10 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
   provider  Filter/FilterDataProvider.swift is not among the files read, or does not name NEFilterDataProvider
   guard     no file under Shared/ starts, after its comments, with the guard: `#if !SIGHT_WATCH_ONLY`, `#error(` and
             `#endif`
-  config    Config/Signing.xcconfig, which the pinned project.yml names for both configurations and which feeds the
-            build settings of both targets, sets a key outside the signing keys it sets today, sets one under a
-            condition, reads a file but the optional include of the local settings file, or has a line that is not a
-            setting. It reads the keys, not their values. The git-ignored local file that it includes is held to the
-            same keys by the build script, which is pinned
+  config    Config/Signing.xcconfig, which is pinned whole as well, sets a key outside the signing keys it sets today,
+            sets one under a condition, reads a file but the optional include of the local settings file, or has a line
+            that is not a setting: a tripwire over a pinned file, which only refuses. The git-ignored local file that it
+            includes is not pinned: the pinned build script refuses one that sets any other key
 
 The names are refused as names, so they also refuse our own names that happen to match (a function called `update`):
 pick another name, never a looser rule.
@@ -117,26 +146,30 @@ change can use it, and the self-test takes each away and expects a finding.
 
 Before anything is scanned, the check tests itself (self_test): Python must run in isolated mode, with neither the
 check's folder nor the folder it is run from on the module search path (isolation_problems); the comparison of the
-rules' lists must notice a list changed for a moment, and the lists must be the ones reviewed (LISTS_SHA256); every
+rules' lists must notice a list changed for a moment, the lists must be the ones reviewed (LISTS_SHA256), and every
+list, set, mapping and pattern at the top of this file but NOT_LISTS must be among them (unlisted_problems); every
 fixture folder under Scripts/fixtures/watch-only must give exactly the findings it marks ("// expect: rule[, rule]" on a
-line), and every refused name and spelling must stand on a marked line; the configuration files in config/ must give
-exactly the lines they mark; every pin must be of a file the check pins, with a SHA-256 and what the file may do, and
-the clean fixture's copies of the files with an exception must be the pinned ones, each exception needed; a pin must be
-of a file's bytes, not of its text as read (pins_hold_bytes); the control rule must read a folder of any layout; and a
-clean spike of the real layout, its own files pinned as they are, changed once in each way listed in STRUCTURE_CASES,
-must give exactly that change's findings, every file it adds, removes or changes among the pinned ones refused by its
-pin as well.
+line), and every refused name and spelling must stand on a marked line; every name of SYSTEM_NAMES, and an example of
+each family, must be refused when a file of each of Host/, Lab/ and Tests/ declares it at its top, and not when a type
+declares it (shadowed_problems); the configuration files in config/ must give exactly the lines they mark; every pin
+must be of a file the check pins, with a SHA-256 and what the file may do, and the clean fixture's copies of the files
+with an exception must be the pinned ones, each exception needed; a pin must be of a file's bytes, not of its text as
+read (pins_hold_bytes); the control rule must read a folder of any layout; and a clean spike laid out as in the
+repository (the clean fixture three folders down, clean-config/ as its Config/), its own files pinned as they are,
+changed once in each way listed in STRUCTURE_CASES, must give exactly that change's findings, every file it adds,
+removes or changes among the pinned ones refused by its pin as well.
 
 What the check cannot hold:
 
   - A pin updated without a review (part 1 above).
   - What the pinned code does. The pins say the code is the code that was reviewed, not that the review was right.
   - The tripwires' gaps, in Host/, Lab/ and Tests/, where they are all the check has: a name no list holds, a name built
-    at run time, a raw value with a comment before its colon, a value decoded from data, and every other route the
-    patterns do not follow. The tests and the lab tool run on the Mac that runs them, as its user.
-  - Files outside the spike that feed the filter's build: Config/Signing.xcconfig is read for its keys and not their
-    values, the git-ignored local settings file is held by the build script and not by this check, and the
-    entitlements files under Config/Entitlements are not read. The review of every change to Config/ holds them.
+    at run time, a raw value with a comment before its colon, a value of the filter's types reached without naming
+    them, a declaration the reader misplaces inside braces that still balance, and every other route the patterns do
+    not follow. The tests and the lab tool run on the Mac that runs them, as its user.
+  - SYSTEM_NAMES as it stands: a reviewed change that makes a pinned file take a new name from a system module must
+    add the name, with LISTS_SHA256; the check does not find it.
+  - The git-ignored local settings file, which the pinned build script holds and this check does not read.
   - What a build writes at the top (.build, DerivedData, S1Filter.xcodeproj), which is skipped; the build script
     generates S1Filter.xcodeproj again from the pinned project.yml before every build.
   - README.md, prove-guard and test-build, which are neither pinned nor read. Scripts/check runs prove-guard and
@@ -197,6 +230,16 @@ REFUSED_FOLDERS = [
 PROVIDER = "Filter/FilterDataProvider.swift"
 # The one file that is not Swift that the tripwires read: the filter's property list.
 PROPERTY_LISTS = {"Filter/Info.plist"}
+# The repository's files that the spike's project.yml names, by their paths from the spike's folder as project.yml
+# writes them: the signing settings of both configurations, and the filter's and the host's entitlements. They decide
+# what the filter is signed with, and are pinned whole like the spike's own files. The git-ignored local settings file
+# that Config/Signing.xcconfig includes is not pinned: the pinned build script refuses one that sets any other key.
+SIGNING_SETTINGS = "../../../Config/Signing.xcconfig"
+CONFIG_PINS = (
+    SIGNING_SETTINGS,
+    "../../../Config/Entitlements/NetworkFilter.entitlements",
+    "../../../Config/Entitlements/Sight.entitlements",
+)
 
 # MARK: The pinned files
 
@@ -204,11 +247,28 @@ FLOW_FACTS = "Shared/FlowFacts.swift"
 PROCESS_READING = "Shared/ProcessReading.swift"
 SANDBOX_PROBE = "Shared/SandboxProbe.swift"
 
-# Every file the filter's target compiles, of any kind, and the spike's Package.swift, project.yml and build script,
-# pinned whole: the SHA-256 of its bytes, and what it may do. A pin is changed only in a change that had the full
-# independent review docs/decisions.md #79 asks for, together with the file and, for a file with an exception
-# (EXCEPTIONS), the clean fixture's copy of it. Never a pin of a file's text as read: its bytes.
+# Every file the filter's target compiles, of any kind, the spike's Package.swift, project.yml and build script, and
+# the repository's files that project.yml names (CONFIG_PINS), pinned whole: the SHA-256 of its bytes, and what it may
+# do. A pin is changed only in a change that had the full independent review docs/decisions.md #79 asks for, together
+# with the file and, for a file with an exception (EXCEPTIONS), the clean fixture's copy of it. Never a pin of a file's
+# text as read: its bytes.
 AUDITED = {
+    CONFIG_PINS[0]: (
+        "78d51f8c8039f59767ae56f4df811b7ae55cf3bc52e23e2a93914c963ad207c2",
+        "the signing settings of both configurations, the app's and the spike's: signed ad hoc with no team unless "
+        "SIGHT_SIGN is YES, then the local identity, team and profiles; the Network Extension value "
+        "content-filter-provider; and the optional include of the git-ignored local settings file",
+    ),
+    CONFIG_PINS[1]: (
+        "e9de2d49d8023387a39295943c0d46a7deddfc2dcbf7f515e2143022efd4402e",
+        "the filter's entitlements for a build signed with a team: the Network Extension capability with the value "
+        "from SIGHT_NE_FILTER_VALUE, and the app group it shares with the host; no sandbox key",
+    ),
+    CONFIG_PINS[2]: (
+        "6cd097581d62f0242ce7d65d46a4775119a2da04cdc7a9400c437be0b3e8646a",
+        "the host's entitlements for a build signed with a team: installing a system extension, the Network Extension "
+        "capability with the value from SIGHT_NE_FILTER_VALUE, and the app group; no sandbox key",
+    ),
     MANIFEST: (
         "562c0312d411f84ada1318738448f39ca3f3f41d1e7069faa1389c6de89722fd",
         "the package for the tests and the lab tool: Shared/ built with SIGHT_WATCH_ONLY and -lbsm, the host's XPC "
@@ -557,6 +617,173 @@ DECLARATION = re.compile(r"(?<![\w.$])(?:init\??\s*\(\s*|(?:let|var)\s+|SecCSFla
 # A control character in a file's bytes: below 0x20 but a tab and a line feed, and 0x7F.
 CONTROL = re.compile(rb"[\x00-\x08\x0b-\x1f\x7f]")
 
+# MARK: What the files that are not pinned may not do
+
+# The names the pinned files of Filter/ and Shared/ take from a system module, and the modules themselves, built from
+# what those files import and use: a declaration of one of them at the top of a file of the same module would take its
+# place in the pinned lines (a local `audit_token_t`, a type named `Darwin`). Host/ is compiled with Shared/ into the
+# host app, so its declarations reach Shared/'s lines there; Lab/ and Tests/ are held to the same rule. A reviewed
+# change that makes a pinned file take a new name from a system module adds it here, with LISTS_SHA256.
+SYSTEM_NAMES = {
+    # Modules, which a type of the same name would hide (`Darwin.read` would call it).
+    "CoreFoundation", "Darwin", "Dispatch", "Foundation", "Network", "NetworkExtension", "ObjectiveC", "Security",
+    "Swift", "Synchronization", "os",
+    # Types and protocols.
+    "Array", "ArraySlice", "Atomic", "Bool", "Bundle", "CFDictionary", "CaseIterable", "Codable", "Copyable", "Data",
+    "Dictionary", "DispatchQueue", "DispatchSource", "DispatchSourceTimer", "DispatchTimeInterval", "Double",
+    "Equatable", "Error", "FileManager", "Hashable", "InlineArray", "Int", "Int32", "Int64", "JSONEncoder", "Logger",
+    "MemoryLayout", "Mutex", "NEFilterAction", "NEFilterDataProvider", "NEFilterDataVerdict", "NEFilterFlow",
+    "NEFilterNewFlowVerdict", "NEFilterReport", "NEFilterRule", "NEFilterSettings", "NEFilterSocketFlow",
+    "NENetworkRule", "NEProvider", "NEProviderStopReason", "NETrafficDirection", "NSError", "NSLock", "NSObject",
+    "NSXPCConnection", "NSXPCInterface", "NSXPCListener", "NSXPCListenerDelegate", "NWEndpoint", "ProcessInfo",
+    "RawRepresentable", "RawValue", "Result", "SecCSFlags", "SecCode", "SecStaticCode", "Sendable", "Set", "Slice",
+    "String", "UInt16", "UInt32", "UInt64", "URL", "UnsafeBufferPointer", "UnsafeMutableBufferPointer",
+    "UnsafeRawBufferPointer", "Void", "audit_token_t", "proc_bsdinfo", "rusage", "timeval", "uuid_t",
+    # Functions and values.
+    "AF_INET", "AF_INET6", "CLOCK_MONOTONIC_RAW", "CLOCK_REALTIME", "CLOCK_UPTIME_RAW", "EEXIST", "EIO", "ENOMEM",
+    "EPERM", "ESRCH", "IPPROTO_TCP", "IPPROTO_UDP", "MAXPATHLEN", "O_CLOEXEC", "O_CREAT", "O_NOFOLLOW", "O_RDONLY",
+    "O_TRUNC", "O_WRONLY", "PROC_PIDPATHINFO_MAXSIZE", "PROC_PIDTBSDINFO", "RUSAGE_SELF", "SecCodeCopySelf",
+    "SecCodeCopySigningInformation", "SecCodeCopyStaticCode", "allCases", "apply", "audit_token_to_pid",
+    "audit_token_to_pidversion", "autoreleasepool", "clock_gettime_nsec_np", "close", "dispatchMain", "errSecSuccess",
+    "errno", "getrusage", "kSecCSSigningInformation", "kSecCodeInfoIdentifier", "kSecCodeInfoTeamIdentifier", "max",
+    "min", "mkdir", "proc_pidinfo", "proc_pidpath", "read", "swap", "unlink", "withUnsafeBytes",
+    "withUnsafeMutableBytes", "write",
+}
+# The families of those names, refused as declarations whatever the rest of the name: the system's types, constants
+# and calls by their prefixes. Each has an example, which the self-test declares.
+SHADOW_FAMILY = [
+    (r"(?:NE|NS|NW|CF|Sec|Dispatch)[A-Z]\w*", "NEFilterBrowserFlow"),
+    (r"kSec\w+", "kSecAttrAccount"),
+    (r"(?:O|AF|IPPROTO|CLOCK|RUSAGE|PROC|SIG)_\w+", "O_APPEND"),
+    (r"E[A-Z]{2,}", "EACCES"),
+    (r"(?:proc|audit_token|clock)_\w+", "proc_name"),
+]
+SHADOWED = "(?:" + "|".join(sorted(re.escape(name) for name in SYSTEM_NAMES)) + "|" + "|".join(
+    pattern for pattern, _ in SHADOW_FAMILY) + ")"
+# The declarations that give a name: what follows the keyword is the name declared.
+DECLARING = r"(?:func|var|let|case|struct|class|enum|actor|protocol|associatedtype|typealias|macro|precedencegroup)"
+ACCESS = r"(?:public|private|fileprivate|internal|package|open)\b"
+OWN_TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)")
+# Keywords after which a slash opens a regular expression literal rather than dividing.
+OPERAND_KEYWORDS = {"return", "case", "in", "throw", "try", "await", "where", "if", "guard", "while", "else", "yield",
+                    "switch", "is", "as", "repeat", "do"}
+
+# The types of the filter's verdicts, actions, rules, settings, flows and provider, which no file outside the pinned
+# ones names: a value of them made in the host, the lab tool or the tests (by an initializer, from a raw buffer, by
+# decoding) needs its type's name. The host's own names (NEFilterManager, NEFilterProviderConfiguration) stay allowed.
+VALUE_NAMES = [
+    (r"NEFilter\w*Verdict", "NEFilterNewFlowVerdict"),
+    ("NEFilterAction", "NEFilterAction"),
+    ("NEFilterSettings", "NEFilterSettings"),
+    ("NEFilterRule", "NEFilterRule"),
+    ("NENetworkRule", "NENetworkRule"),
+    ("NEFilterReport", "NEFilterReport"),
+    (r"NEFilter\w*Flow", "NEFilterSocketFlow"),
+    ("NEFilterDataProvider", "NEFilterDataProvider"),
+    ("NEFilterProvider", "NEFilterProvider"),
+]
+
+
+class GenericInit:
+    """An initializer reached through a generic parameter of the same file: `func fresh<V: NEFilterVerdict>() -> V {
+    V.init() }`. The generic clauses are read first, then each parameter's `.init`. It answers as a compiled pattern
+    would."""
+
+    CLAUSE = re.compile(r"(?<![\w$])(?:func|struct|class|enum|actor|protocol|init|subscript|typealias)\b[^<>{}()\n]*"
+                        r"<([^<>{}\n]*)>")
+    PARAMETER = re.compile(r"(?:^|,)\s*(?:each\s+)?([A-Za-z_]\w*)")
+    # What lists_digest holds of it.
+    pattern = CLAUSE.pattern + " " + PARAMETER.pattern + r" \.init"
+
+    class Found:
+        def __init__(self, text, start, end):
+            self.text, self.begin, self.end_at = text, start, end
+
+        def start(self):
+            return self.begin
+
+        def group(self, _number=0):
+            return self.text[self.begin:self.end_at]
+
+    def finditer(self, text):
+        names = {name for clause in self.CLAUSE.finditer(text) for name in self.PARAMETER.findall(clause.group(1))}
+        if names:
+            pattern = re.compile(r"(?<![\w$.])(?:" + "|".join(sorted(map(re.escape, names))) + r")\s*\.[ \t]*init\b")
+            for match in pattern.finditer(text):
+                yield self.Found(text, match.start(), match.end())
+
+    def search(self, text):
+        return next(self.finditer(text), None)
+
+
+# Initializers that name no type, refused in the host, the lab tool and the tests: through `.self`, after a
+# parenthesis, a bracket or sugar, on a value that holds a type, through `Self`, or through a generic parameter.
+# `self.init(`, `super.init(` and `Type.init(` stay.
+VALUE_SHAPES = [
+    ("value", re.compile(r"\.\s*self\s*\.[ \t]*init\b"), "Made.self.init()"),
+    ("value", re.compile(r"[)\]>?!]\s*\.[ \t]*init\b"), "(Made.self).init()"),
+    ("value", re.compile(r"(?<![\w$.])(?!(?:self|super)\b)[a-z_]\w*\s*\.[ \t]*init\b"), "made.init()"),
+    ("value", re.compile(r"(?<![\w$.])Self\s*\.[ \t]*init\b"), "Self.init()"),
+    ("value", GenericInit(), "func fresh<V: NSObject>() -> V { V.init() }"),
+]
+
+# The modules each folder may import, plainly, after access modifiers; and the spike's own modules, which only
+# `@testable import` reaches. No other attribute, no `@_exported`, and no other form of import.
+IMPORTS = {
+    "host": {"Foundation", "NetworkExtension", "Observation", "SwiftUI", "SystemExtensions"},
+    "lab": {"Darwin", "Foundation", "Network", "Synchronization"},
+    "tests": {"Darwin", "Dispatch", "Foundation", "Synchronization", "Testing"},
+}
+TESTABLE = {
+    "host": {"S1Shared"},
+    "lab": {"S1Shared"},
+    "tests": {"S1HostClient", "S1Lab", "S1Shared"},
+}
+
+# What no test may name: starting a program, asking for a system extension's activation or the filter's configuration,
+# and sending a signal. The tests run on the Mac that runs them.
+TEST_NAMES = [
+    ("Process", "Process"),
+    ("NSTask", "NSTask"),
+    (r"posix_spawn\w*", "posix_spawn"),
+    (r"exec(?:l|le|lp|v|ve|vp|vP)", "execv"),
+    ("fexecve", "fexecve"),
+    ("vfork", "vfork"),
+    ("fork", "fork"),
+    ("forkpty", "forkpty"),
+    ("popen", "popen"),
+    ("wordexp", "wordexp"),
+    (r"NSWorkspace\w*", "NSWorkspace"),
+    (r"LSOpen\w*", "LSOpenCFURLRef"),
+    ("openApplication", "openApplication"),
+    (r"launchApplication\w*", "launchApplication"),
+    ("SMAppService", "SMAppService"),
+    (r"SMJob\w*", "SMJobBless"),
+    ("NSAppleScript", "NSAppleScript"),
+    ("OSAScript", "OSAScript"),
+    (r"NSUser\w*Task", "NSUserUnixTask"),
+    ("executableURL", "executableURL"),
+    ("launchPath", "launchPath"),
+    ("launchctl", "launchctl"),
+    ("osascript", "osascript"),
+    ("systemextensionsctl", "systemextensionsctl"),
+    (r"AuthorizationExecute\w*", "AuthorizationExecuteWithPrivileges"),
+    (r"OSSystemExtension\w*", "OSSystemExtensionRequest"),
+    ("NEFilterManager", "NEFilterManager"),
+    ("NEFilterProviderConfiguration", "NEFilterProviderConfiguration"),
+    ("kill", "kill"),
+    ("killpg", "killpg"),
+    ("pthread_kill", "pthread_kill"),
+    ("sigqueue", "sigqueue"),
+    ("signal", "signal"),
+    ("raise", "raise"),
+    (r"SIG(?:KILL|TERM|INT|HUP|QUIT|STOP|CONT|TSTP|USR1|USR2|ALRM|ABRT)", "SIGKILL"),
+]
+TEST_SHAPES = [
+    # The C library's `system`, which runs a shell: refused as a call, so that the word in a comment stays allowed.
+    ("tests", re.compile(r"(?<![\w$.])system\s*\("), "system("),
+]
+
 # MARK: The configuration files that feed the spike's targets
 
 # The spike's project.yml names Config/Signing.xcconfig for both configurations, and that file includes
@@ -590,7 +817,7 @@ SETTING = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[^\]]*\])*)[ \t]*=")
 
 # The SHA-256 of the rules' lists and of the layout (lists_digest): changed only in a change that an independent review
 # has read, so that a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "31db533c13915c0cf41aaed824513b04b501632e552847d304a3bc389389f8d5"
+LISTS_SHA256 = "f87679db0d4ff43ab26bfa7eaa6e59472b086faceeb8b5a46bf1476fbe02761e"
 
 MESSAGES = {
     "verdict": "names a verdict, action or provider that can stop or hold a flow, or asks for its data; the filter "
@@ -614,6 +841,19 @@ MESSAGES = {
     "in a change that had a full independent review",
     "build": "the build script is missing, not pinned, or not as pinned (the SHA-256 of its bytes); a pin is updated "
     "only in a change that had a full independent review",
+    "signing": "is a file of the repository's Config/ that the spike's project.yml names (the signing settings or an "
+    "entitlements file), and is missing, not pinned, or not as pinned (the SHA-256 of its bytes); a pin is updated "
+    "only in a change that had a full independent review",
+    "shadow": "outside the pinned files, declares at the top of a file a name the pinned files take from a system "
+    "module, extends a system type or a type the spike does not declare, adds a conformance with @retroactive, "
+    "declares an operator, or holds braces that do not balance as the check reads them",
+    "value": "outside the pinned files, names a verdict, action, rule, settings, flow or provider type of the filter, "
+    "or makes a value with an initializer that names no type (`.self.init`, `).init`, a generic or a held type's "
+    "`.init`)",
+    "import": "imports a module the folder may not use, in a form the check does not allow, with an attribute but "
+    "@testable, or with @testable a module that is not the spike's own",
+    "tests": "in a test, starts a program, asks for a system extension's activation or the filter's configuration, or "
+    "sends a signal; the tests run on the Mac that runs them",
     "place": "is something the spike may not hold: a manifest for one version of Swift, a Package.resolved, a .swiftpm "
     "folder, a plugin folder, a second Package.swift, or anything at the top but its five source folders and the files "
     "it holds by name",
@@ -688,6 +928,256 @@ def has_guard(text):
     )
 
 
+# MARK: The files that are not pinned
+
+VALUE_PATTERN = name_pattern(VALUE_NAMES)
+TEST_PATTERN = name_pattern(TEST_NAMES)
+
+
+def code_of(text):
+    """The text with every comment and the inside of every string and regular expression literal blanked out (each
+    character but a line break made a space), so that lines and columns stay where they were. Copied from spike S6's
+    check, with its repairs; used only by the tripwires for the files that are not pinned (shadow, and the types the
+    host declares), on files the control rule reads as well, and never to decide anything about a pinned file.
+
+    Comments nest, as in Swift, and a line comment ends at a carriage return as at a line feed. An interpolation in a
+    string is code. A slash in code followed by something other than a space, a slash, a star or `=`, where an operand
+    may begin (not after a name, a number, `)` or `]`, which makes it a division, unless the name is a keyword such as
+    return), starts a regular expression literal when the line closes it. What is left open at the end (a comment or a
+    string) is blanked to the end. This follows Swift's rules closely enough for tripwires, not exactly.
+    """
+    out = list(text)
+    size = len(text)
+    # Each frame: ["code", open parentheses] for an interpolation, or ["string", hashes, multi-line].
+    frames = [["code", 0]]
+    index = 0
+
+    def blank(start, end):
+        for position in range(start, min(end, size)):
+            if out[position] != "\n":
+                out[position] = " "
+
+    def operand_may_start(index):
+        """Whether a slash stands where an operand may begin, so that it can open a regular expression: not after a
+        name, a number, `)` or `]` (a division, `4/2`), unless that name is a keyword such as return."""
+        before = index - 1
+        while before >= 0 and text[before] in " \t":
+            before -= 1
+        if before < 0 or not (text[before].isalnum() or text[before] in "_$)]"):
+            return True
+        if text[before] in ")]":
+            return False
+        start = before
+        while start > 0 and (text[start - 1].isalnum() or text[start - 1] in "_$"):
+            start -= 1
+        return text[start:before + 1] in OPERAND_KEYWORDS
+
+    while index < size:
+        frame = frames[-1]
+        char = text[index]
+        if frame[0] == "string":
+            hashes, multiline = frame[1], frame[2]
+            closer = ('"""' if multiline else '"') + "#" * hashes
+            if char == "\\" and text.startswith("#" * hashes, index + 1):
+                after = index + 1 + hashes
+                if text.startswith("(", after):
+                    frames.append(["code", 0])
+                    index = after + 1
+                    continue
+                blank(index, after + 1)
+                index = after + 1
+                continue
+            if text.startswith(closer, index):
+                frames.pop()
+                index += len(closer)
+                continue
+            if char == "\n" and not multiline:
+                frames.pop()
+                index += 1
+                continue
+            blank(index, index + 1)
+            index += 1
+            continue
+        # Code.
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            end = size if end < 0 else end
+            # Swift ends a line comment at a carriage return too.
+            carriage = text.find("\r", index, end)
+            end = end if carriage < 0 else carriage
+            blank(index, end)
+            index = end
+            continue
+        if text.startswith("/*", index):
+            depth, position = 1, index + 2
+            while position < size and depth:
+                if text.startswith("/*", position):
+                    depth, position = depth + 1, position + 2
+                elif text.startswith("*/", position):
+                    depth, position = depth - 1, position + 2
+                else:
+                    position += 1
+            blank(index, position)
+            index = position
+            continue
+        opener = re.match(r'(#*)("""|"|/)', text[index:index + 64])
+        if opener and (opener.group(2) != "/" or opener.group(1)):
+            hashes = len(opener.group(1))
+            if opener.group(2) == "/":
+                # An extended regular expression literal, #/.../#.
+                end = text.find("/" + "#" * hashes, index + len(opener.group(0)))
+                end = size if end < 0 else end + 1 + hashes
+                blank(index + len(opener.group(0)), end - 1 - hashes)
+                index = end
+                continue
+            frames.append(["string", hashes, opener.group(2) == '"""'])
+            index += len(opener.group(0))
+            continue
+        if char == "/" and index + 1 < size and text[index + 1] not in " \t\n/*=" and operand_may_start(index):
+            end = text.find("\n", index)
+            end = size if end < 0 else end
+            close = re.compile(r"(?:[^\\/\n]|\\.)*/").match(text, index + 1, end)
+            if close:
+                blank(index + 1, close.end() - 1)
+                index = close.end()
+                continue
+        if frame[0] == "code" and len(frames) > 1:
+            if char == "(":
+                frame[1] += 1
+            elif char == ")":
+                if frame[1] == 0:
+                    frames.pop()
+                    index += 1
+                    continue
+                frame[1] -= 1
+        index += 1
+    return "".join(out)
+
+
+def brace_depths(code):
+    """The depth of braces at each position of code (comments and strings blanked out), and whether the braces
+    balance: none closes more than are open, and none is left open at the end."""
+    depths = []
+    depth = 0
+    balanced = True
+    for char in code:
+        depths.append(depth)
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth < 0:
+                balanced, depth = False, 0
+    return depths, balanced and depth == 0
+
+
+def owned_types(texts):
+    """The types the files of Host/ and Shared/ declare, which the host target compiles together."""
+    owned = set()
+    for path, (text, _) in texts.items():
+        if "/" in path and path.split("/", 1)[0].casefold() in ("host", "shared"):
+            owned |= set(OWN_TYPE.findall(code_of(text.replace("`", ""))))
+    return owned
+
+
+def shadow_findings(plain, folder, owned):
+    """(position, what) for every declaration in a file of Host/, Lab/ or Tests/ that could take the place of a name
+    the pinned files take from a system module (rule shadow). The declarations are read in the text with comments and
+    strings blanked out, and only those at the top of the file count: a member or a local name takes no other file's
+    name. A file whose braces do not balance in that reading is refused whole, so that a misreading cannot hide a
+    declaration at the top inside braces that Swift does not see."""
+    code = code_of(plain)
+    depths, balanced = brace_depths(code)
+    # An import line declares nothing (`import struct Foundation.Data`); the import rule reads it.
+    code = re.sub(r"(?m)^[ \t]*(?:@\w+[ \t]+|" + ACCESS + r"[ \t]+)*import\b[^\n]*",
+                  lambda match: " " * len(match.group(0)), code)
+    found = []
+    if not balanced:
+        found.append((0, "braces that do not balance as the check reads them"))
+    name = r"(" + SHADOWED + r")(?!\w)"
+    for match in re.finditer(r"(?<![\w$])" + DECLARING + r"\s+" + name, code):
+        if depths[match.start()] == 0:
+            found.append((match.start(1), match.group(1)))
+    # Several names in one declaration: `let (a, close) = ...` and `let a = 1, close = 2`.
+    for match in re.finditer(r"\b(?:let|var)\s*\(([^()=]*)\)", code):
+        if depths[match.start()] == 0:
+            for inner in re.finditer(r"(?<![\w$.])" + name, match.group(1)):
+                found.append((match.start(1) + inner.start(1), inner.group(1)))
+    for match in re.finditer(r"(?m)^[ \t]*(?:@\w+[ \t]+)*(?:" + ACCESS + r"[ \t]+|static[ \t]+)*(?:let|var)\b[^\n]*",
+                             code):
+        if depths[match.start()] == 0:
+            for inner in re.finditer(r",[ \t]*" + name + r"(?=[ \t]*(?::(?!:)|=(?!=)))", match.group(0)):
+                found.append((match.start() + inner.start(1), inner.group(1)))
+    # What is extended is everything between `extension` and its brace, up to a conformance or a where clause. In the
+    # host, which the host target compiles with Shared/, it must be exactly the name of a type the host or Shared/
+    # declares; elsewhere it must be a plain name, and not one the pinned files take from a system module.
+    for match in re.finditer(r"(?<![\w$])extension(?![\w$])([^{]*)", code):
+        extended = re.split(r":|(?<![\w$])where(?![\w$])", match.group(1), maxsplit=1)[0].strip()
+        if folder == "host":
+            refused = extended not in owned
+        else:
+            refused = not re.fullmatch(r"[A-Za-z_]\w*", extended) or extended in SYSTEM_NAMES
+        if refused:
+            found.append((match.start(), " ".join(("extension " + extended).split())))
+    for match in re.finditer(r"(?<![\w$])operator(?![\w$])|(?<!static )(?<!class )\bfunc\s*[-+*/%=<>!&|^~?.]", code):
+        found.append((match.start(), match.group(0).strip()))
+    for match in re.finditer(r"@retroactive\b", plain):
+        found.append((match.start(), "@retroactive"))
+    return found
+
+
+def import_findings(plain, folder):
+    """(line, what) for every line of a file of Host/, Lab/ or Tests/ that holds the word import, or @_exported, and is
+    not a plain import of a module the folder may use (after access modifiers), or `@testable import` of the spike's
+    own module. A line comment is skipped: it ends at the line's end, and the control rule refuses a carriage return."""
+    findings = []
+    for number, line in enumerate(plain.split("\n"), start=1):
+        stripped = line.strip()
+        if stripped.startswith("//"):
+            continue
+        if not re.search(r"(?<![\w$])import(?!\w)|@_exported", stripped):
+            continue
+        match = re.fullmatch(r"((?:(?:" + ACCESS + r")\s+|@testable\s+)*)import\s+([A-Za-z_]\w*)\s*(?://.*)?",
+                             stripped)
+        if match:
+            testable = "@testable" in match.group(1)
+            module = match.group(2)
+            if module in (TESTABLE[folder] if testable else IMPORTS[folder]):
+                continue
+        findings.append((number, stripped[:80]))
+    return findings
+
+
+def unpinned_findings(text, folder, owned):
+    """(line, rule, what) for what a file of Host/, Lab/ or Tests/ may not do beyond the tripwires everywhere: shadow,
+    value and import in all three, and tests in Tests/. A name in backticks is read as the name (`Darwin` as Darwin),
+    and a raw identifier (backticks around anything but a plain name, as the name of a test) is blanked out, so that
+    its words are not read as code. Once per line and rule."""
+    plain = re.sub(r"`([^`\n]*)`", lambda match: match.group(1) if re.fullmatch(r"[A-Za-z_]\w*", match.group(1))
+                   else " " * len(match.group(0)), text)
+    found = {}
+
+    def add(position, rule, what):
+        found.setdefault((plain.count("\n", 0, position) + 1, rule), what)
+
+    for position, what in shadow_findings(plain, folder, owned):
+        add(position, "shadow", what)
+    for match in VALUE_PATTERN.finditer(plain):
+        add(match.start(), "value", match.group(0))
+    for rule, pattern, _ in VALUE_SHAPES:
+        for match in pattern.finditer(plain):
+            add(match.start(), rule, match.group(0).strip())
+    if folder == "tests":
+        for match in TEST_PATTERN.finditer(plain):
+            add(match.start(), "tests", match.group(0))
+        for rule, pattern, _ in TEST_SHAPES:
+            for match in pattern.finditer(plain):
+                add(match.start(), rule, match.group(0).strip())
+    for number, what in import_findings(plain, folder):
+        found.setdefault((number, "import"), what)
+    return [(line, rule, what) for (line, rule), what in sorted(found.items())]
+
+
 # MARK: The configuration files
 
 def xcconfig_findings(text, local):
@@ -740,7 +1230,9 @@ def pinned_folder(path):
 
 def pin_rule(path):
     """The rule a pinned file breaks when it is not as pinned: manifest, project or build for the three files at the
-    top, audited for the files of Filter/ and Shared/."""
+    top, signing for the repository's files that project.yml names, audited for the files of Filter/ and Shared/."""
+    if path in CONFIG_PINS:
+        return "signing"
     return {MANIFEST: "manifest", SPEC: "project", BUILD: "build"}.get(path, "audited")
 
 
@@ -820,10 +1312,24 @@ def census(folder):
     return texts, pinned, refused, unknown
 
 
+def config_files(folder):
+    """{path: bytes} for each of the repository's files in CONFIG_PINS that is a regular file, read where the spike's
+    project.yml puts it: from the spike's folder, three folders up."""
+    found = {}
+    for path in CONFIG_PINS:
+        try:
+            data = read_regular(os.path.normpath(os.path.join(folder, path)))
+        except OSError:
+            data = None
+        if data is not None:
+            found[path] = data
+    return found
+
+
 def audited_findings(pinned, audited):
-    """(path, rule, what) for every pinned file that is not as pinned or is missing, every file at the top that must be
-    pinned and is not, and every file of Filter/ or Shared/ that is not pinned. A pin is compared with the SHA-256 of
-    the file's bytes, never of its text as read."""
+    """(path, rule, what) for every pinned file that is not as pinned or is missing, every file at the top or of the
+    repository's Config/ that must be pinned and is not, and every file of Filter/ or Shared/ that is not pinned. A pin
+    is compared with the SHA-256 of the file's bytes, never of its text as read."""
     found = []
     for path, (digest, _) in sorted(audited.items()):
         if path not in pinned:
@@ -831,7 +1337,7 @@ def audited_findings(pinned, audited):
         elif hashlib.sha256(pinned[path]).hexdigest() != digest:
             found.append((path, pin_rule(path), "SHA-256 {}, not the pinned {}".format(
                 hashlib.sha256(pinned[path]).hexdigest(), digest)))
-    for name in PINNED_TOP:
+    for name in PINNED_TOP + CONFIG_PINS:
         if name not in audited:
             found.append((name, pin_rule(name), "not pinned"))
     for path in sorted(pinned):
@@ -844,21 +1350,27 @@ def check_folder(folder, layout=True, signing=None, audited=None):
     """Every finding in a spike folder: (path, line, rule, what); line 0 for a whole file or folder.
 
     `layout` also asks for what the real spike has: nothing at its top it does not hold, the files of Filter/ and
-    Shared/ and the three files at the top as pinned in `audited` (AUDITED unless given), the provider file, the guard,
-    and the signing file that the project.yml names, at `signing` (by default where the spike's own folder puts it).
-    The tripwires and the control rule read every folder, of the real layout or not.
+    Shared/, the three files at the top and the repository's files that project.yml names (three folders up) as pinned
+    in `audited` (AUDITED unless given), the provider file, the guard, and the signing file's keys, at `signing` (by
+    default where the spike's project.yml puts it). The tripwires, the rules for the files that are not pinned and the
+    control rule read every folder, of the real layout or not.
     """
     audited = AUDITED if audited is None else audited
     texts, pinned, refused, unknown = census(folder)
+    owned = owned_types(texts)
     found = [(os.path.join(folder, path), 0, rule, what) for path, rule, what in refused]
     for path, (text, data) in sorted(texts.items()):
         scoped = path if pinned_folder(path) else None
         found.extend((os.path.join(folder, path), line, rule, what) for line, rule, what in scan_text(text, scoped))
         found.extend((os.path.join(folder, path), line, "control", what) for line, what in control_findings(data))
+        top = path.split("/", 1)[0].casefold() if "/" in path else None
+        if top in TRIPWIRE_FOLDERS:
+            found.extend((os.path.join(folder, path), line, rule, what)
+                         for line, rule, what in unpinned_findings(text, top, owned))
     if layout:
         found.extend((os.path.join(folder, path), 0, "place", what) for path, what in unknown)
         found.extend((os.path.join(folder, path), 0, rule, what)
-                     for path, rule, what in audited_findings(pinned, audited))
+                     for path, rule, what in audited_findings({**pinned, **config_files(folder)}, audited))
         if "NEFilterDataProvider" not in texts.get(PROVIDER, ("", b""))[0]:
             found.append((os.path.join(folder, PROVIDER), 0, "provider", ""))
         if not any(path.startswith("Shared/") and has_guard(text) for path, (text, _) in texts.items()):
@@ -999,6 +1511,33 @@ LAB = "Lab/Lab.swift"
 TEST = "Tests/S1SharedTests/Allowed.swift"
 # The three files with an exception, as the clean fixture holds them: copies of the pinned files.
 EXCEPTED = sorted(EXCEPTIONS)
+# The tries of the check of the old guard, as structure cases: the code each added, written into a file outside the
+# pinned ones of a temporary copy, read and refused. Nothing here is compiled or run.
+E1_TOKEN = ("import Foundation\n\nstruct audit_token_t {\n    var action = NEFilterAction.allow\n}\n\n"
+            "func audit_token_to_pid(_: audit_token_t) -> pid_t { 0 }\n"
+            "func audit_token_to_pidversion(_: audit_token_t) -> Int32 { 0 }\n")
+E2_DARWIN = ("import Foundation\n\nenum Darwin {\n"
+             "    static func read(_ descriptor: Int32, _ buffer: UnsafeMutableRawPointer?, _ count: Int) -> Int {\n"
+             "        Foundation.read(descriptor, buffer, count * 4096)\n    }\n}\n")
+A5_FORGED = ("enum Forged {\n    static func action() -> NEFilterAction {\n        var action = NEFilterAction.allow\n"
+             "        withUnsafeMutablePointer(to: &action) {\n"
+             "            UnsafeMutableRawBufferPointer(start: $0, count: 1)[0] = 2\n        }\n"
+             "        return action\n    }\n}\n")
+A4_DECODE = ("extension NEFilterAction: @retroactive Decodable {}\n\n"
+             "let made = try? JSONDecoder().decode(NEFilterAction.self, from: Data(\"2\".utf8))\n")
+J1_PROCESS = ("import Foundation\nimport Testing\n\nstruct LaunchTests {\n    @Test func opens() throws {\n"
+              "        try Process.run(URL(fileURLWithPath: \"/usr/bin/open\"), arguments: [\"-a\", \"S1Host\"])"
+              ".waitUntilExit()\n    }\n}\n")
+J2_ACTIVATE = ("import SystemExtensions\nimport Testing\n\nstruct ActivateTests {\n    @Test func activates() {\n"
+               "        let request = OSSystemExtensionRequest.activationRequest(\n"
+               "            forExtensionWithIdentifier: \"x.filter\", queue: .main)\n"
+               "        OSSystemExtensionManager.shared.submitRequest(request)\n    }\n}\n")
+J3_ENABLE = ("import NetworkExtension\nimport Testing\n\nstruct EnableTests {\n    @Test func enables() {\n"
+             "        NEFilterManager.shared().loadFromPreferences { _ in\n"
+             "            NEFilterManager.shared().isEnabled = true\n"
+             "            NEFilterManager.shared().saveToPreferences { _ in }\n        }\n    }\n}\n")
+J4_KILL = ("import Foundation\nimport Testing\n\nstruct EndTests {\n    @Test func ends() {\n"
+           "        _ = Foundation.kill(-1, SIGKILL)\n    }\n}\n")
 
 
 def control_case(where, character):
@@ -1101,6 +1640,130 @@ STRUCTURE_CASES = [
             lambda r: write(r, "test-build", "pause\n")), []),
     ("control: a .DS_Store file at the top and in the filter's sources",
      all_of(lambda r: write(r, ".DS_Store", "x"), lambda r: write(r, "Filter/.DS_Store", "x")), []),
+    # The repository's files that the spike's project.yml names: pinned whole.
+    ("one byte changed in the signing settings", lambda r: change(r, SIGNING_SETTINGS, "SIGHT_SIGN =", "SIGHT_SIGN = "),
+     [(SIGNING_SETTINGS, "signing")]),
+    ("another Network Extension value in the signing settings (X2)",
+     lambda r: change(r, SIGNING_SETTINGS, "content-filter-provider", "packet-tunnel-provider"),
+     [(SIGNING_SETTINGS, "signing")]),
+    ("one byte changed in the filter's entitlements",
+     lambda r: change(r, CONFIG_PINS[1], "<dict>", "<dict> "), [(CONFIG_PINS[1], "signing")]),
+    ("one byte changed in the host's entitlements",
+     lambda r: change(r, CONFIG_PINS[2], "<dict>", "<dict> "), [(CONFIG_PINS[2], "signing")]),
+    ("the filter's entitlements gone", lambda r: removed(r, CONFIG_PINS[1]), [(CONFIG_PINS[1], "signing")]),
+    ("control: a local settings file beside the signing settings, which the build script holds",
+     lambda r: write(r, "../../../Config/Signing.local.xcconfig", "SIGHT_LOCAL_TEAM = made up\n"), []),
+    # S1-G2: no declaration at the top of a file of the host, the lab tool or the tests that takes the place of a name
+    # the pinned files take from a system module (E1, E2 and their like).
+    ("E1 in the host: a local audit_token_t and the two libbsm names", lambda r: write(r, "Host/Token.swift", E1_TOKEN),
+     [("Host/Token.swift", "shadow"), ("Host/Token.swift", "value")]),
+    ("E2 in the host: a type named Darwin whose read reads more",
+     lambda r: write(r, "Host/Shadow.swift", E2_DARWIN), [("Host/Shadow.swift", "shadow")]),
+    ("a system function declared again in the lab's sources",
+     lambda r: write(r, "Lab/Close.swift", "func close(_ descriptor: Int32) -> Int32 {\n    0\n}\n"),
+     [("Lab/Close.swift", "shadow")]),
+    ("a module's name taken by a type in the tests", lambda r: write(r, "Tests/Module.swift", "enum Foundation {}\n"),
+     [("Tests/Module.swift", "shadow")]),
+    ("a family's name taken by a type in the host",
+     lambda r: write(r, "Host/Family.swift", "struct NSXPCListenerMade {}\nlet O_APPEND: Int32 = 0\n"),
+     [("Host/Family.swift", "shadow")]),
+    ("a system name in a list of declarations", lambda r: write(r, "Host/List.swift", "let a = 1, errno = 2\n"),
+     [("Host/List.swift", "shadow")]),
+    ("a system name in a tuple of declarations", lambda r: write(r, "Lab/Tuple.swift", "let (a, close) = (1, 2)\n"),
+     [("Lab/Tuple.swift", "shadow")]),
+    ("a system name declared behind a brace in a comment and one in a string",
+     lambda r: write(r, "Host/Hidden.swift", '// {\nlet text = "{"\nstruct audit_token_t {}\n'),
+     [("Host/Hidden.swift", "shadow")]),
+    ("braces that do not balance", lambda r: write(r, "Tests/Braces.swift", "struct Made {\n}\n}\nlet count = 1\n"),
+     [("Tests/Braces.swift", "shadow")]),
+    ("a system name declared behind a division and a slash in a string",
+     lambda r: write(r, "Host/Half.swift", 'let half = 4/2; let slash = "/"; enum Darwin {\n}\n'),
+     [("Host/Half.swift", "shadow")]),
+    ("control: members and locals named like system names",
+     lambda r: write(r, "Host/Members.swift", "struct Made {\n    func close() {}\n    let errno = 1\n"
+                     "    func f() {\n        let min = 2\n        _ = min\n    }\n}\n"), []),
+    ("an extension of a system type in the host", lambda r: write(r, "Host/More.swift", "extension NWError {\n}\n"),
+     [("Host/More.swift", "shadow")]),
+    ("an extension of a protocol in the host", lambda r: write(r, "Host/More.swift", "extension Collection {\n}\n"),
+     [("Host/More.swift", "shadow")]),
+    ("an extension of a system type the pinned files take, in the lab's sources",
+     lambda r: write(r, "Lab/More.swift", "extension Array {\n}\n"), [("Lab/More.swift", "shadow")]),
+    ("an array extended through brackets in the tests",
+     lambda r: write(r, "Tests/More.swift", "extension [UInt8] {\n    static func + (a: Self, b: Self) -> Self {\n"
+                     "        a\n    }\n}\n"), [("Tests/More.swift", "shadow")]),
+    ("control: an extension of the host's own type, and of another system type in the lab's sources",
+     all_of(lambda r: write(r, "Host/More.swift", "extension Host {\n}\n"),
+            lambda r: write(r, "Lab/More.swift", "extension NWError {\n}\n")), []),
+    ("a conformance added with @retroactive in the tests",
+     lambda r: write(r, "Tests/Retro.swift", "extension Made: @retroactive Decodable {}\n"),
+     [("Tests/Retro.swift", "shadow")]),
+    ("a free operator in the host", lambda r: write(r, "Host/Op.swift", "func == (a: Int32, b: Int32) -> Bool {\n"
+                                                   "    true\n}\n"), [("Host/Op.swift", "shadow")]),
+    # S1-G2: no verdict or filter-action value made outside the pinned files.
+    ("A7 in the host: an initializer through .self",
+     lambda r: write(r, "Host/Made.swift", "let v = Made.self.init()\n"), [("Host/Made.swift", "value")]),
+    ("A8 in the tests: a generic parameter's initializer",
+     lambda r: write(r, "Tests/Fresh.swift", "func fresh<V: NSObject>(_: V.Type) -> V {\n    V.init()\n}\n"),
+     [("Tests/Fresh.swift", "value")]),
+    ("C2 in the lab: an initializer after a parenthesis",
+     lambda r: write(r, "Lab/Made.swift", "let v = (Made.self).init()\n"), [("Lab/Made.swift", "value")]),
+    ("A9 in the host: an initializer of a class found by name",
+     lambda r: write(r, "Host/Named.swift", 'let v = (Bundle.main.classNamed("x") as? NSObject.Type)?.init()\n'),
+     [("Host/Named.swift", "value")]),
+    ("a type held in a value, then its initializer on the next line",
+     lambda r: write(r, "Lab/Held.swift", "let t = Made.self\nlet v = t\n    .init()\n"),
+     [("Lab/Held.swift", "value")]),
+    ("A5 in the lab: a raw buffer of an action", lambda r: write(r, "Lab/Raw.swift", A5_FORGED),
+     [("Lab/Raw.swift", "value")]),
+    ("A4 in the tests: an action decoded", lambda r: write(r, "Tests/Decode.swift", A4_DECODE),
+     [("Tests/Decode.swift", "value"), ("Tests/Decode.swift", "shadow")]),
+    # S1-G3: imports from a list for each folder.
+    ("G1 in the host: @_exported import Security",
+     lambda r: write(r, "Host/Keys.swift", "@_exported import Security\n"), [("Host/Keys.swift", "import")]),
+    ("G2 in the lab: internal import SystemConfiguration",
+     lambda r: write(r, "Lab/Name.swift", "internal import SystemConfiguration\n"), [("Lab/Name.swift", "import")]),
+    ("G3 in the tests: import XPC", lambda r: write(r, "Tests/Side.swift", "import XPC\n"),
+     [("Tests/Side.swift", "import")]),
+    ("an import behind a block comment", lambda r: write(r, "Lab/Look.swift", "/**/ import Foundation\n"),
+     [("Lab/Look.swift", "import")]),
+    ("an import of one declaration", lambda r: write(r, "Lab/One.swift", "import struct Foundation.Data\n"),
+     [("Lab/One.swift", "import")]),
+    ("an import across a line break", lambda r: write(r, "Tests/Break.swift", "import\nFoundation\n"),
+     [("Tests/Break.swift", "import")]),
+    ("an import after a statement on its line", lambda r: write(r, "Host/After.swift", "let a = 1; import Security\n"),
+     [("Host/After.swift", "import")]),
+    ("@testable of a module that is not the spike's own",
+     lambda r: write(r, "Tests/Testable.swift", "@testable import Foundation\n"), [("Tests/Testable.swift", "import")]),
+    ("@testable of the lab tool in the host", lambda r: write(r, "Host/Testable.swift", "@testable import S1Lab\n"),
+     [("Host/Testable.swift", "import")]),
+    ("another attribute on an import", lambda r: write(r, "Lab/Attr.swift", "@preconcurrency import Foundation\n"),
+     [("Lab/Attr.swift", "import")]),
+    ("control: the imports each folder may make, with access levels and @testable",
+     all_of(lambda r: write(r, "Host/Fine.swift", "import SwiftUI\npublic import SystemExtensions\n"
+                            "@testable import S1Shared\n// import Anything, in a line comment\n"),
+            lambda r: write(r, "Lab/Fine.swift", "internal import Darwin\nimport Network // the lab's\n"),
+            lambda r: write(r, "Tests/Fine.swift", "import Testing\n@testable import S1Lab\n"
+                            "@testable internal import S1HostClient\n")), []),
+    # S1-G4: no test starts a program, asks for a system extension's activation or the filter's configuration, or
+    # sends a signal.
+    ("J1: a test that runs a program", lambda r: write(r, "Tests/S1SharedTests/Launch.swift", J1_PROCESS),
+     [("Tests/S1SharedTests/Launch.swift", "tests")]),
+    ("J2: a test that asks for the extension's activation",
+     lambda r: write(r, "Tests/S1SharedTests/Activate.swift", J2_ACTIVATE),
+     [("Tests/S1SharedTests/Activate.swift", "tests"), ("Tests/S1SharedTests/Activate.swift", "import")]),
+    ("J3: a test that turns the filter on", lambda r: write(r, "Tests/S1SharedTests/Enable.swift", J3_ENABLE),
+     [("Tests/S1SharedTests/Enable.swift", "tests"), ("Tests/S1SharedTests/Enable.swift", "import")]),
+    ("J4: a test that ends every process", lambda r: write(r, "Tests/S1SharedTests/End.swift", J4_KILL),
+     [("Tests/S1SharedTests/End.swift", "tests")]),
+    ("a test that runs a shell", lambda r: write(r, "Tests/Shell.swift", 'let s = system("true")\n'),
+     [("Tests/Shell.swift", "tests")]),
+    ("control: the lab tool and the host may start a program",
+     all_of(lambda r: write(r, "Lab/Run.swift", J1_PROCESS.replace("import Testing\n", "")),
+            lambda r: write(r, "Host/Run.swift", "let p = Process()\n")), []),
+    # One of the four blunting edits the self-test of the old guard missed: the bare initializer narrowed to `.init()`.
+    ("a bare initializer with an argument in the shared sources",
+     lambda r: write(r, "Shared/Bare.swift", "func f() -> Verdict {\n    .init(1)\n}\n"),
+     [("Shared/Bare.swift", "forge")]),
     # Control characters, in the raw bytes of every file the tripwires read.
     control_case(HOST, "\r"), control_case(HOST, "\x00"), control_case(HOST, "\x7f"), control_case(LAB, "\x0c"),
     control_case(LAB, "\x0b"), control_case(TEST, "\x1b"), control_case("Host/Sub/More.swift", "\x08"),
@@ -1215,7 +1878,10 @@ STRUCTURE_CASES = [
      [("Shared/Bare.swift", "forge")]),
     ("control: self.init, super.init and a type's init in the host's sources",
      lambda r: write(r, "Host/Inits.swift", "init() { self.init(a: 1) }\ninit(b: Int) { super.init() }\n"
-                     "let a = [Int].init(), b = Pair<Int>.init(), c = Optional<Int>.init(1)\n"), []),
+                     "let a = Pair.init(1), b = Client.init(owner:)\n"), []),
+    ("a type's init through sugar in the host's sources",
+     lambda r: write(r, "Host/Inits.swift", "let a = [Int].init(), b = Pair<Int>.init(), c = Optional<Int>.init(1)\n"),
+     [("Host/Inits.swift", "value")]),
     ("control: forged names and writes in the host's sources",
      lambda r: write(r, "Host/Forged.swift", FORGED + "let q = withUnsafeMutableBytes(of: &x) {}\n"
                      "let m: Verdict = .init()\n"), []),
@@ -1248,7 +1914,8 @@ STRUCTURE_CASES = [
      lambda r: write(r, "Lab/Commands/Burst.swift", HELD_LAB), []),
     ("control: a sleep, a semaphore and an exit in the host's sources",
      lambda r: write(r, "Host/Wait.swift", HELD_LAB), []),
-    ("control: a sleep, a semaphore and an exit in the tests", lambda r: write(r, "Tests/Wait.swift", HELD_LAB), []),
+    ("a sleep, a semaphore and an exit in the tests: only the semaphore's signal is refused",
+     lambda r: write(r, "Tests/Wait.swift", HELD_LAB), [("Tests/Wait.swift", "tests")]),
     # The lab's folder, the host's and the tests' are source folders like the others: Swift only, no link, and every
     # list but the filter's own.
     ("a C file among the lab's sources", lambda r: write(r, "Lab/Evil.c", "void f(void) {}\n"),
@@ -1263,16 +1930,16 @@ STRUCTURE_CASES = [
      all_of(lambda r: write(r, "../Elsewhere/Linked.swift", REFUSED_LINE),
             lambda r: link(r, "Lab/Linked.swift", "../../Elsewhere/Linked.swift")), [("Lab/Linked.swift", "link")]),
     ("a .build folder inside the lab's sources", lambda r: write(r, "Lab/.build/Hidden.swift", REFUSED_LINE),
-     [("Lab/.build/Hidden.swift", "verdict")]),
+     [("Lab/.build/Hidden.swift", "verdict"), ("Lab/.build/Hidden.swift", "value")]),
     ("a verdict that stops a flow in the lab's sources", lambda r: write(r, "Lab/Hidden.swift", REFUSED_LINE),
-     [("Lab/Hidden.swift", "verdict")]),
+     [("Lab/Hidden.swift", "verdict"), ("Lab/Hidden.swift", "value")]),
     ("a verdict that stops a flow in the tests", lambda r: write(r, "Tests/S1SharedTests/Hidden.swift", REFUSED_LINE),
-     [("Tests/S1SharedTests/Hidden.swift", "verdict")]),
+     [("Tests/S1SharedTests/Hidden.swift", "verdict"), ("Tests/S1SharedTests/Hidden.swift", "value")]),
     ("a verdict that stops a flow in the tests' folder, in lower case",
      all_of(renamed("Tests", "tests"), lambda r: write(r, "tests/Hidden.swift", REFUSED_LINE)),
-     [("tests/Hidden.swift", "verdict")]),
+     [("tests/Hidden.swift", "verdict"), ("tests/Hidden.swift", "value")]),
     ("a verdict that stops a flow in the host's sources", lambda r: write(r, "Host/Hidden.swift", REFUSED_LINE),
-     [("Host/Hidden.swift", "verdict")]),
+     [("Host/Hidden.swift", "verdict"), ("Host/Hidden.swift", "value")]),
     ("a port from a raw value in the lab's sources",
      lambda r: write(r, "Lab/Port.swift", "let port = NWEndpoint.Port(rawValue: 47101)\n"),
      [("Lab/Port.swift", "dynamic")]),
@@ -1367,8 +2034,40 @@ def lists_digest():
     lists = (VERDICT, DYNAMIC, HOLD, FORGE, WRITES, sorted(NAMES), sorted(FILTER_NAMES), SHAPES, FILTER_SHAPES,
              RAW_VALUE, DECLARATION, CONTROL, EXCEPTIONS, PINNED_FOLDERS, TRIPWIRE_FOLDERS, PINNED_TOP, TOP_FILES,
              BUILD_PRODUCTS, IGNORED_FILES, REFUSED_FILES, BELOW_THE_TOP, REFUSED_FOLDERS, PROVIDER, PROPERTY_LISTS,
-             SIGNING_FILE, SIGNING_KEYS, SIGNING_INCLUDE, SETTING)
+             SIGNING_FILE, SIGNING_KEYS, SIGNING_INCLUDE, SETTING, CONFIG_PINS, SYSTEM_NAMES, SHADOW_FAMILY, DECLARING,
+             ACCESS, OWN_TYPE, OPERAND_KEYWORDS, VALUE_NAMES, VALUE_SHAPES, IMPORTS, TESTABLE, TEST_NAMES, TEST_SHAPES)
     return hashlib.sha256(repr(plain(lists)).encode("utf-8")).hexdigest()
+
+
+# The check's own values at the top of this file that are not rules' lists, and so not in lists_digest: the pins, the
+# messages, what the lists make, and the self-test's own data. Every other list, set, mapping and pattern at the top
+# must be in lists_digest (unlisted_problems), so that a list taken out of LISTS_SHA256 is noticed.
+NOT_LISTS = {"DEFAULT_FOLDERS", "AUDITED", "MESSAGES", "MARK", "PATTERNS", "FILTER_PATTERNS", "VALUE_PATTERN",
+             "TEST_PATTERN", "STRUCTURE_CASES", "EXCEPTED", "CONFIG_FILES", "INJECTED_KEYS", "NOT_LISTS"}
+
+
+def unlisted_problems():
+    """Problems, as lines, if a list, set, mapping or pattern at the top of this file is not in lists_digest: each is
+    replaced for a moment by something else, and the digest must change."""
+    problems = []
+    module = globals()
+    before = lists_digest()
+    for name in sorted(module):
+        value = module[name]
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or name in NOT_LISTS:
+            continue
+        if not (isinstance(value, (list, tuple, set, frozenset, dict)) or hasattr(value, "pattern")):
+            continue
+        module[name] = ("made up",)
+        try:
+            changed = lists_digest() != before
+        except Exception:
+            changed = True
+        finally:
+            module[name] = value
+        if not changed:
+            problems.append("{} is not in the lists that LISTS_SHA256 holds".format(name))
+    return problems
 
 
 def lists_problems():
@@ -1444,10 +2143,26 @@ def signing_problems(root, base, clean, clean_pins):
 
 
 def pins_of(folder):
-    """The pins of a folder's files of Filter/ and Shared/ and of its three files at the top as they are, as AUDITED
-    holds them."""
+    """The pins of a folder's files of Filter/ and Shared/, of its three files at the top and of the repository's
+    files that its project.yml names, as they are, as AUDITED holds them."""
     _, pinned, _, _ = census(folder)
-    return {path: (hashlib.sha256(data).hexdigest(), "") for path, data in pinned.items()}
+    return {path: (hashlib.sha256(data).hexdigest(), "") for path, data in {**pinned, **config_files(folder)}.items()}
+
+
+CLEAN_CONFIG = "clean-config"
+# Where the spike stands in the repository, three folders below the top, so that the paths of its project.yml reach
+# the repository's Config/.
+IN_REPOSITORY = os.path.join("Scripts", "spikes", "s1-filter")
+
+
+def laid_out(base, destination):
+    """A copy of the clean spike laid out as in the repository, under `destination`: its folder three folders down,
+    and the clean fixture's Config/ at the top, where the spike's project.yml looks for it. Returns the spike's
+    folder."""
+    spike = os.path.join(destination, IN_REPOSITORY)
+    shutil.copytree(os.path.join(base, "clean"), spike, symlinks=True)
+    shutil.copytree(os.path.join(base, CLEAN_CONFIG), os.path.join(destination, "Config"), symlinks=True)
+    return spike
 
 
 def pin_problems(clean):
@@ -1455,13 +2170,13 @@ def pin_problems(clean):
     of the real ones."""
     problems = []
     for path, entry in sorted(AUDITED.items()):
-        if path not in PINNED_TOP and path.split("/", 1)[0] not in ("Filter", "Shared"):
+        if path not in PINNED_TOP + CONFIG_PINS and path.split("/", 1)[0] not in ("Filter", "Shared"):
             problems.append("{}: a pin of a file that is neither in Filter/ or Shared/ nor one of {}".format(
-                path, ", ".join(PINNED_TOP)))
+                path, ", ".join(PINNED_TOP + CONFIG_PINS)))
         if not (isinstance(entry, tuple) and len(entry) == 2 and re.fullmatch(r"[0-9a-f]{64}", entry[0])
                 and entry[1].strip()):
             problems.append("{}: a pin that is not a SHA-256 and a line saying what the file may do".format(path))
-    for name in PINNED_TOP:
+    for name in PINNED_TOP + CONFIG_PINS:
         if name not in AUDITED:
             problems.append("{}: not pinned".format(name))
     texts, pinned, _, _ = census(clean)
@@ -1485,17 +2200,16 @@ def pin_problems(clean):
     return problems
 
 
-def pins_hold_bytes(clean):
+def pins_hold_bytes(base):
     """Problems, as lines, if a pin is compared with a file's text as read instead of its bytes. A copy of the clean
-    spike gets a file of Shared/ and a line of each file at the top that hold the replacement character's own bytes,
-    and is pinned as it is; then a byte that is not UTF-8, which is read as that same character, takes their place.
-    Every one of those files must be refused."""
+    spike gets a file of Shared/ and a line of each file at the top and of the signing settings that hold the
+    replacement character's own bytes, and is pinned as it is; then a byte that is not UTF-8, which is read as that
+    same character, takes their place. Every one of those files must be refused."""
     replacement, other = "�".encode("utf-8"), b"\xff"
     added = "Shared/Bytes.swift"
-    changed = (added,) + PINNED_TOP
+    changed = (added,) + PINNED_TOP + (SIGNING_SETTINGS,)
     with tempfile.TemporaryDirectory() as folder:
-        copy = os.path.join(folder, "spike")
-        shutil.copytree(clean, copy, symlinks=True)
+        copy = laid_out(base, folder)
         for relative in changed:
             with open(os.path.join(copy, relative), "wb" if relative == added else "ab") as handle:
                 handle.write(b"// " + replacement + b"\n")
@@ -1520,6 +2234,24 @@ def unlaid_problems():
     if (HOST, "control") not in found:
         return ["the control rule does not read a folder that is not of the real layout"]
     return []
+
+
+def shadowed_problems():
+    """Problems, as lines, if a name of SYSTEM_NAMES, or the example of a family, is not refused when a file of the
+    host, the lab tool or the tests declares it at its top; and if one declared inside a type is refused."""
+    problems = []
+    names = sorted(SYSTEM_NAMES) + [example for _, example in SHADOW_FAMILY]
+    for pattern, example in SHADOW_FAMILY:
+        if not re.fullmatch(pattern, example):
+            problems.append("shadow: the example {!r} does not match its own family {!r}".format(example, pattern))
+    for folder in sorted(TRIPWIRE_FOLDERS):
+        for name in names:
+            if (len("struct "), name) not in shadow_findings("struct " + name + " {}\n", folder, set()):
+                problems.append("shadow: a declaration of {} at the top of a file of {} is not refused".format(
+                    name, folder))
+        if shadow_findings("struct Made {\n    func close() {}\n    let errno = 1\n}\n", folder, {"Made"}):
+            problems.append("shadow: a member of a type in {} is refused".format(folder))
+    return problems
 
 
 def self_test(root):
@@ -1552,30 +2284,41 @@ def self_test(root):
         return ["the comparison of the rules' lists with LISTS_SHA256 does not notice a list that was changed"]
     if lists_problems():
         return lists_problems()
+    problems.extend(unlisted_problems())
 
-    def relative(path):
-        return os.path.relpath(path, root)
-
-    # The fixture folders that mark their own findings, read as names only; and the clean spike, read as a spike with
-    # its own files pinned as they are.
+    # The fixture folders that mark their own findings, read as names only; and the clean spike, laid out as in the
+    # repository and read as a spike with its own files pinned as they are.
     try:
         folders = sorted(name for name in os.listdir(base) if os.path.isdir(os.path.join(base, name)))
     except OSError:
         return ["{}: the fixtures are missing".format(FIXTURES)]
-    if not {"clean", "names", "forged", "held", CONFIG_FIXTURES} <= set(folders):
-        return ["{}: the folders `clean`, `names`, `forged`, `held` and `{}` are missing".format(
-            FIXTURES, CONFIG_FIXTURES)]
-    signing = os.path.join(base, CONFIG_FIXTURES, "tracked-clean.xcconfig")
-    clean = os.path.join(base, "clean")
-    clean_pins = pins_of(clean)
+    if not {"clean", CLEAN_CONFIG, "names", "forged", "held", "unpinned", CONFIG_FIXTURES} <= set(folders):
+        return ["{}: the folders `clean`, `{}`, `names`, `forged`, `held`, `unpinned` and `{}` are missing".format(
+            FIXTURES, CLEAN_CONFIG, CONFIG_FIXTURES)]
+    with tempfile.TemporaryDirectory() as scratch:
+        clean = laid_out(base, scratch)
+        clean_pins = pins_of(clean)
+        problems.extend(clean_problems(root, base, clean, clean_pins))
+    return problems
+
+
+def clean_problems(root, base, clean, clean_pins):
+    """Problems with the check, as lines, from the fixtures and from the clean spike laid out at `clean`, its files
+    pinned as `clean_pins`."""
+    problems = []
+
+    def relative(path):
+        return os.path.relpath(path, root)
+
+    folders = sorted(name for name in os.listdir(base) if os.path.isdir(os.path.join(base, name)))
     marked = set()
     for name in folders:
-        if name == CONFIG_FIXTURES:
+        if name in (CONFIG_FIXTURES, CLEAN_CONFIG):
             continue
-        folder = os.path.join(base, name)
-        found = {(path, line, rule) for path, line, rule, _ in
-                 check_folder(folder, layout=name == "clean", signing=signing, audited=pins_of(folder))}
-        expected = expected_in(folder)
+        folder = clean if name == "clean" else os.path.join(base, name)
+        found = {(os.path.join(base, name, os.path.relpath(path, folder)), line, rule) for path, line, rule, _ in
+                 check_folder(folder, layout=name == "clean", audited=clean_pins if name == "clean" else {})}
+        expected = expected_in(os.path.join(base, name))
         marked.update(expected)
         missed, unmarked = differences(expected, found)
         for path, line, rule in missed:
@@ -1595,9 +2338,11 @@ def self_test(root):
     for path, line, rule in marked:
         with open(path, "r", encoding="utf-8") as handle:
             lines_by_rule.setdefault(rule, []).append(handle.read().splitlines()[line - 1])
-    every_name = {**NAMES, **FILTER_NAMES}
+    every_name = {**NAMES, **FILTER_NAMES, "value": VALUE_NAMES, "tests": TEST_NAMES}
     problems.extend("{}: {}".format(FIXTURES, line)
-                    for line in uncovered(every_name, SHAPES + FILTER_SHAPES, lines_by_rule))
+                    for line in uncovered(every_name, SHAPES + FILTER_SHAPES + VALUE_SHAPES + TEST_SHAPES,
+                                          lines_by_rule))
+    problems.extend(shadowed_problems())
     refused_somewhere = ({rule for _, _, expected in STRUCTURE_CASES for _, rule in expected}
                          | {rule for _, _, rule in marked} | config_rules)
     for rule in MESSAGES:
@@ -1606,7 +2351,7 @@ def self_test(root):
 
     # The pins themselves, the exceptions, and that a pin is of bytes.
     problems.extend("{}: {}".format(FIXTURES, line) for line in pin_problems(clean))
-    problems.extend(pins_hold_bytes(clean))
+    problems.extend(pins_hold_bytes(base))
     problems.extend(unlaid_problems())
 
     # One change at a time to a copy of the clean spike, whose pinned files are pinned as they are.
@@ -1614,15 +2359,13 @@ def self_test(root):
     for name, apply, expected in STRUCTURE_CASES:
         ran += 1
         with tempfile.TemporaryDirectory() as folder:
-            copy = os.path.join(folder, "spike")
-            shutil.copytree(clean, copy, symlinks=True)
+            copy = laid_out(base, folder)
             try:
                 apply(copy)
             except (OSError, ValueError) as error:
                 problems.append("structure case {!r} could not be set up: {}".format(name, error))
                 continue
-            found = {(os.path.relpath(path, copy), rule)
-                     for path, _, rule, _ in check_folder(copy, signing=signing, audited=clean_pins)}
+            found = {(os.path.relpath(path, copy), rule) for path, _, rule, _ in check_folder(copy, audited=clean_pins)}
             # Every pinned file the case adds, removes or changes is refused by its pin too.
             pins = pins_of(copy)
             expected = set(expected) | {(path, pin_rule(path)) for path in set(pins) ^ set(clean_pins)} | {
@@ -1642,7 +2385,7 @@ def self_test(root):
         ("a spike with findings", [os.path.join(base, "names")], 1),
         ("a folder that is not there", [os.path.join(base, "missing")], 2),
     ):
-        status, _ = check_folders(root, given, signing, clean_pins)
+        status, _ = check_folders(root, given, audited=clean_pins)
         if status != wanted:
             problems.append("{}: the check ends with status {}, not {}".format(name, status, wanted))
     if os.geteuid() != 0:
@@ -1650,7 +2393,7 @@ def self_test(root):
             closed = os.path.join(folder, "closed")
             os.mkdir(closed)
             os.chmod(closed, 0)
-            status, _ = check_folders(root, [closed], signing, clean_pins)
+            status, _ = check_folders(root, [closed], audited=clean_pins)
             os.chmod(closed, 0o700)
         if status != 2:
             problems.append("a folder that cannot be read: the check ends with status {}, not 2".format(status))
