@@ -11,7 +11,9 @@ import SightCore
 /// This value can: a reader takes it at any time, and the provider answers it while a look's reads are under way, since
 /// they run off its actor. A reader shows the provider as stuck when `overdueSince` is set (`lookUnderWaySince` and
 /// `roundUnderWaySince` say where), as not observing when `latestLookFailed` is, and only otherwise a silent stream as
-/// quiet.
+/// quiet. Overdue is the lateness rule's own time (`LookScheduler.overdueAfter()`): past it the look under way has not
+/// ended, or the next has not begun, within its interval and tolerance, so the look that follows sends a gap over the
+/// span; until then the stream is silent because the provider is stuck or behind, never because nothing happened.
 public struct SamplingStatus: Sendable, Equatable {
     /// The stream moment this status describes: the provider's clock when it was taken, as its events are stamped.
     public var moment: Date
@@ -22,38 +24,31 @@ public struct SamplingStatus: Sendable, Equatable {
     /// The interval of its looks now: five seconds in the background, one while either seam is watched.
     public var interval: Duration
 
-    /// When the look under way began, the moment that will stamp its events, or `nil` when no look is under way.
+    /// When the look under way began, the moment that will stamp its events; `nil` when no look is under way.
     public var lookUnderWaySince: Date?
 
-    /// When the round of the fork watch under way began, or `nil` when none is: a look that comes due waits for it.
+    /// When the fork watch's round under way began, a look that comes due waiting for it; `nil` when none is.
     public var roundUnderWaySince: Date?
 
-    /// From when the provider is overdue, or `nil` while it keeps its schedule: past this moment the look under way has
-    /// not ended, or the next has not begun, within its interval and tolerance, and the look that follows will send a
-    /// gap over the span. Until then the stream is silent because the provider is stuck or behind, never because
-    /// nothing happened.
+    /// From when the provider is overdue, so stuck or behind and never quiet; `nil` while it keeps its schedule.
     public var overdueSince: Date?
 
     /// The moment of the latest look that completed, or `nil` before the first.
     public var latestCompletedLook: Date?
 
-    /// Whether the latest look did not complete, its process list unread: the span since the last completed look is
-    /// lost, and the next look that completes sends the gap over it.
+    /// Whether the latest look failed to read the process list: the span since the last completed look is lost.
     public var latestLookFailed: Bool
 
     /// How many looks have completed since the provider started.
     public var looksCompleted: Int
 
-    /// The person's processes the latest completed look could not use (refused, owner unread, or out of scope while
-    /// holding reported connections); `notReported` before the first. The interface says "Could not be read" with it.
+    /// The person's processes the latest completed look could not use ("Could not be read"); `notReported` before it.
     public var unreadableProcesses: Observed<UInt32>
 
-    /// Listed processes whose key the latest completed look could not read, so it could not report them;
-    /// `notReported` before the first.
+    /// Listed processes whose key the latest completed look could not read, so unreported; `notReported` before it.
     public var unidentifiedProcesses: Observed<UInt32>
 
-    /// Socket records the latest completed look read that did not check out and were passed over, the rest of their
-    /// processes read as usual; `notReported` before the first.
+    /// Socket records the latest completed look passed over, as not checking out; `notReported` before the first look.
     public var socketsPassedOver: Observed<UInt32>
 
     /// Exited processes the provider's table let go at its limit, before their time, since the provider started.
@@ -68,8 +63,7 @@ public struct SamplingStatus: Sendable, Equatable {
     /// How many children the fork watch polls now.
     public var childrenPolled: Int
 
-    /// Since when notices have waited with the fork watch for want of budget, or `nil` while none do: while set, the
-    /// watch is saturated, and a child that starts and ends meanwhile is in no count.
+    /// Since when notices have waited with the fork watch for want of budget, so it is saturated; `nil` while none do.
     public var noticesHeldBackSince: Date?
 }
 
