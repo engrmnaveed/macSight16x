@@ -4,7 +4,8 @@ import SightCore
 import SightNet
 @testable import SightPolicy
 
-/// The largest knowledge base files the reader accepts, in the shapes that cost the decision table's pool the most (M3-22
+/// The largest knowledge base files the reader accepts, in the shapes that cost the decision table's pool the most
+/// (M3-22
 /// part a). Every name is made of a label of its own and filler labels, so it is valid, never nested under another, and
 /// of exactly the length asked for.
 struct KnowledgeBaseLimitFile {
@@ -75,8 +76,10 @@ struct KnowledgeBaseLimitFile {
         return services + categories + domains * (length + 2) + longer
     }
 
-    /// The largest file of a shape the reader accepts: the longest names for which the file is within 1 MiB and its cost
-    /// within the limit, and then as many names one byte longer as still fit. `over` lets the cost go that many bytes past
+    /// The largest file of a shape the reader accepts: the longest names for which the file is within 1 MiB and its
+    /// cost
+    /// within the limit, and then as many names one byte longer as still fit. `over` lets the cost go that many bytes
+    /// past
     /// the limit: with 1, a file one byte past it if the pool is what binds.
     init(_ shape: Shape, over: Int = 0) {
         let domains = shape.services * (shape.own + shape.shared)
@@ -89,7 +92,11 @@ struct KnowledgeBaseLimitFile {
         var high = HostName.maximumBytes
         while low < high {
             let middle = (low + high + 1) / 2
-            if fits(middle) { low = middle } else { high = middle - 1 }
+            if fits(middle) {
+                low = middle
+            } else {
+                high = middle - 1
+            }
         }
         let base = KnowledgeBaseFixture.file(Self.services(shape, length: low, longer: 0)).count
         let poolRoom = DestinationLimits.tablePoolBytes - Self.cost(shape, length: low, longer: 0) + over
