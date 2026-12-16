@@ -32,10 +32,10 @@ public struct SamplingCore: Sendable {
     /// The most socket records one look reads.
     public let socketLimit: Int
 
-    /// The most events held for one subscriber: the open-record limit and the gap and marker that bracket a resync,
-    /// `ProviderStream.bufferLimit` for a real stream.
+    /// The most events held for one subscriber: the open-record limit, the gap and marker that bracket a resync, and
+    /// the latest look a connection resync restates; `ProviderStream.bufferLimit` for a real stream.
     public var bufferLimit: Int {
-        state.configuration.openRecordLimit + 2
+        state.configuration.openRecordLimit + 3
     }
 
     /// What the latest completed look did, in counts.
@@ -213,9 +213,11 @@ public extension SamplingCore {
         )
         var requests: [SigningRequest] = []
         if outcome.isCompleted {
-            // In the same call that moved the latest look: the provider answers `capabilities()` before this call or
-            // after it, never between, so it never reports this look's moment before its events are in every buffer.
-            deliver(outcome)
+            // Each subscriber is given the look's events, then `lookedAt`, in the call that moved the latest look: the
+            // provider answers `capabilities()` before or after it, never between.
+            var told = outcome
+            told.connectionEvents.append(.lookedAt(moment))
+            deliver(told)
             requests = Self.signingRequests(found, focus: plan.start.attention.focus)
             lastEmittedElapsed = plan.start.elapsed
             lastCompletedLookElapsed = plan.start.elapsed
@@ -357,7 +359,8 @@ public extension SamplingCore {
         let event = buffer.next(
             moment: state.resyncMoment(orStart: time.base),
             openNow: { state.connectionsOpenNow() },
-            order: { $0 }
+            order: { $0 },
+            closingRun: { state.latestLookRestated() }
         )
         connectionBuffers[id] = buffer
         return event

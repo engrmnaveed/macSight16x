@@ -184,7 +184,8 @@ struct SamplingLimitTests {
         #expect(run.violations.isEmpty)
     }
 
-    @Test func `at the stream's own limit, 8,190 processes are reported and the rest wait`() {
+    @Test func `at the sampler's own limit, 8,189 processes are reported and the rest wait`() {
+        // One below the stream's limit: one place of each buffer is kept for the latest look a resync restates.
         var run = Run()
         let keys = Self.keys(ProviderStream.openRecordLimit + 10, from: 1000)
         let outcome = run.look(0, LookFindings(
@@ -192,8 +193,8 @@ struct SamplingLimitTests {
             signing: [:],
             sockets: [:]
         ))
-        #expect(outcome.processEvents.count == 8190)
-        #expect(outcome.counts?.processesOverLimit == 10)
+        #expect(outcome.processEvents.count == 8189)
+        #expect(outcome.counts?.processesOverLimit == 11)
         #expect(run.violations.isEmpty)
     }
 }
