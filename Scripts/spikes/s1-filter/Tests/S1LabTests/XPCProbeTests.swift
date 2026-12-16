@@ -87,7 +87,7 @@ struct XPCProbeTests {
     }
 
     @Test func `a service name is letters, digits, dots, dashes and underscores, and not too long`() {
-        #expect(XPCProbe.isServiceName("ABCDE12345.com.example.made-up_name.filter"))
+        #expect(XPCProbe.isServiceName("EXAMPLETM1.com.example.made-up_name.filter"))
         for name in ["", "a b", "a/b", "a\u{0}b", "é", String(repeating: "a", count: 129)] {
             #expect(!XPCProbe.isServiceName(name), "\(name.utf8.count)")
         }
