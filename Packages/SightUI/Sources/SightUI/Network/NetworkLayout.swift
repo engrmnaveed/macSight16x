@@ -14,8 +14,11 @@ enum NetworkLayout {
     /// The Used by column (`.nr`: 76 px), which holds three marks.
     static let usedByColumn: CGFloat = 76
 
-    /// The Data today column (`.nr`: 84 px).
-    static let dataColumn: CGFloat = 84
+    /// The Data today column: 100, where `.nr` has 84, which only the frame's "13 MB" had to fit. An amount is never
+    /// cut, so the column holds the widest form there is: "At least 999 bytes" is 96 in `caption` (the copy guide's
+    /// §7 counts bytes under 1 KB), then "At least 888 MB" 84 (`NetworkFitTests`, every unit). The room comes from
+    /// the Service column.
+    static let dataColumn: CGFloat = 100
 
     /// The First seen column: 112, where `.nr` has 104, which only the frame's 24-hour "New today, 09:26" had to fit.
     /// "New today, 9:26 AM" is 104.5 in `caption`, and the widest in US English, "New today, 12:59 PM", 111
@@ -93,7 +96,7 @@ enum NetworkLayout {
     // MARK: Narrow windows
 
     /// The widest the columns need with every column drawn and the Service column at its floor: the narrowest row that
-    /// shows First seen (824).
+    /// shows First seen (840).
     static var firstSeenRowWidth: CGFloat {
         let columns = [categoryColumn, usedByColumn, dataColumn, firstSeenColumn, statusColumn, disclosureColumn]
         return rowLeading + rowTrailing + columns.reduce(0, +) + serviceMinimum + CGFloat(columns.count) * columnGap
@@ -134,27 +137,32 @@ enum NetworkStyle {
     static func title(_ content: NetworkRow.Content) -> (type: TypeStyle, lineHeight: CGFloat) {
         switch content {
         case .words: (.body, TypeStyle.body.lineHeight)
-        case .hostOrAddress: (.data, NetworkLayout.placeTitleLineHeight)
+        case .host, .address: (.data, NetworkLayout.placeTitleLineHeight)
         }
     }
 
-    /// The type of the second line: `caption` for words (B9: `t-caption`), `data-small` for an address.
+    /// The type of the second line: `caption` for words (B9: `t-caption`), `data-small` for a host or an address.
     static func detail(_ content: NetworkRow.Content) -> TypeStyle {
         content == .words ? .caption : .dataSmall
     }
 
-    /// How many lines a place's title may take: one for a host or an address, which is cut at its head, and two for
-    /// words, which wrap rather than lose what they say. "Another account on this Mac" is about 174 pt in `body`, more
-    /// than the Service column holds at the smallest window (164), and a cut would hide whose connection it is; the
-    /// row grows by a line there (a proposal, views.md §15.2).
-    static func titleLines(_ content: NetworkRow.Content) -> Int {
-        content == .words ? 2 : 1
+    /// How many lines a title or a second line of a place may take, and so when it is cut (the fix round's F2 to F4):
+    /// words wrap to two and are then cut at their end; a host wraps to four and is then cut at its head; an address
+    /// has no limit and is never cut. "Another account on this Mac" is about 174 pt in `body`, more than the Service
+    /// column holds at the smallest window (148), and a cut would hide whose connection it is; the row grows by the
+    /// lines it needs (a proposal, views.md §15.3). A service's line is one line, and its owner gives way first.
+    static func lines(_ content: NetworkRow.Content) -> Int? {
+        switch content {
+        case .words: 2
+        case .host: 4
+        case .address: nil
+        }
     }
 
-    /// Where a line is cut when it does not fit: a host or an address at its head, so its end, which says whose it
-    /// is, stays; words at their end.
+    /// Where a line is cut when it is cut: a host at its head, so its end, which says whose it is, stays; words at
+    /// their end. An address is never cut.
     static func truncation(_ content: NetworkRow.Content) -> Text.TruncationMode {
-        content == .words ? .tail : .head
+        content == .host ? .head : .tail
     }
 }
 

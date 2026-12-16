@@ -37,11 +37,12 @@ enum NetworkOwnerRun: AttributedStringKey {
 /// The Service column (B9: `p.trunc`, or the Unrecognized rows' two lines).
 ///
 /// A service's row (`form == .service`) is one line: the name in `body` and `ink`, then a space and what goes with it
-/// in `caption` and `ink-3`, cut at its end so that the name stays and the owner goes first. A place's row is two
-/// lines: the title over what it is, the title a host or an address in `data` (cut at its head) or words in `body`, the
-/// second line `caption` and `ink-2` (words) or `data-small` and `ink-2` (an address). The words come from the row's
-/// values and are drawn as they are, never read as a key or as Markdown. Each line that can be cut carries its whole
-/// plain reading as its help tag.
+/// in `caption` and `ink-3`, cut at its end so that the name stays and the owner goes first. A place's row is a title
+/// over a second line: the title a host in `data`, an address in `data` or words in `body`, the second line `caption`
+/// and `ink-2` (words) or `data-small` and `ink-2` (a host or an address). Each takes the lines its content allows
+/// (`NetworkStyle.lines`) and the row grows to hold them: words two, then cut at their end; a host four, then cut at
+/// its head; an address as many as it needs, never cut. The words come from the row's values and are drawn as they are,
+/// never read as a key or as Markdown. Each line that can be cut carries its whole plain reading as its help tag.
 struct NetworkServiceCell: View {
     let row: NetworkRow
     let help: NetworkHelp
@@ -63,7 +64,7 @@ struct NetworkServiceCell: View {
                 Text(row.title.text)
                     .sightType(title.type, lineHeight: title.lineHeight)
                     .foregroundStyle(SightColor.ink)
-                    .lineLimit(NetworkStyle.titleLines(row.titleContent))
+                    .lineLimit(NetworkStyle.lines(row.titleContent))
                     .fixedSize(horizontal: false, vertical: true)
                     .truncationMode(NetworkStyle.truncation(row.titleContent))
                     .helpTag(help.title)
@@ -72,7 +73,8 @@ struct NetworkServiceCell: View {
                     Text(detail.text)
                         .sightType(NetworkStyle.detail(row.detailContent))
                         .foregroundStyle(SightColor.ink2)
-                        .lineLimit(1)
+                        .lineLimit(NetworkStyle.lines(row.detailContent))
+                        .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(NetworkStyle.truncation(row.detailContent))
                         .helpTag(help.detail)
                         .frameProbe("row.\(place).detail")

@@ -88,7 +88,7 @@ import Foundation
             Sample(
                 id: id, group: unrecognized, title: host,
                 detail: "An address Sight doesn't recognize. Owner not known.", users: users, data: data,
-                form: .place, titleContent: .hostOrAddress, status: .allowed, statusText: "Allowed"
+                form: .place, titleContent: .host, status: .allowed, statusText: "Allowed"
             ).row
         }
 
@@ -141,7 +141,7 @@ import Foundation
                 id: "files-drop", group: unrecognized, title: "files.drop.example",
                 detail: "An address Sight doesn't recognize. Owner not known.",
                 users: users([claudeCode], "Claude Code"), data: nothingSent, form: .place,
-                titleContent: .hostOrAddress, firstSeen: newToday("9:40"), status: .stoppedByYou,
+                titleContent: .host, firstSeen: newToday("9:40"), status: .stoppedByYou,
                 statusText: "Stopped by you"
             ).row,
             place("team-chat", "api.team-chat.example", users: users([.system], "macOS"), data: size("120 KB")),
@@ -159,15 +159,15 @@ import Foundation
         /// Another account's connection: the title, then its address alone, with no program named and no account.
         static let anotherAccountRow = Sample(
             id: "another-account", group: unrecognized, title: "Another account on this Mac",
-            detail: "198.51.100.77:8443", users: users([.other], "Not known"), data: notKnown, form: .place,
-            detailContent: .hostOrAddress, firstSeen: "Not known", status: .seenOnly, statusText: "Seen only"
+            detail: "198.51.100.77:8443", users: users([], "Not known"), data: notKnown, form: .place,
+            detailContent: .address, firstSeen: "Not known", status: .seenOnly, statusText: "Seen only"
         ).row
 
         /// A row held and waiting, which the sample day does not have at 10:02, for the checks of each status.
         static let heldRow = Sample(
             id: "held", group: unrecognized, title: "upload.example-host.example",
             detail: "An address Sight doesn't recognize. Owner not known.", users: users([claudeCode], "Claude Code"),
-            data: size("1.2 MB"), form: .place, titleContent: .hostOrAddress, firstSeen: newToday("10:01"),
+            data: size("1.2 MB"), form: .place, titleContent: .host, firstSeen: newToday("10:01"),
             status: .held, statusText: "Held"
         ).row
 
