@@ -17,7 +17,8 @@ import SightCore
 /// under way's news; but once the owner settled that moment, the moment is over, so the change belongs to the next one:
 /// the model puts the change off whole, and at the next moment's first event, once the moment before is over (what the
 /// table let go of forgotten), it notes every running process as news of that moment. The engine notes them at once and
-/// stamps them again later; the two must agree.
+/// stamps them again later; the two must agree. When the doubt a change brings ends, the model states on its own, with
+/// a second memory never told of a change (`ChangeDoubt`).
 ///
 /// A resync is the world as it stands at the resync's moment: the table holds it whole until the marker, and then what
 /// it shows started, changed or ended, against what the subscriber held, is resolved again as news of that moment, each
@@ -49,6 +50,8 @@ struct SessionReferenceModel {
 
     var table: ProcessTableState
     var memory: AttributionMemory
+    /// Its own statement of when a change's doubt ends, with a memory never told of a change.
+    var doubt: ChangeDoubt
     var resolver: LineageResolver<AgentMatcher>
     let startsAreExact: Bool
     var answers: [ProcessKey: Attribution] = [:]
@@ -93,6 +96,7 @@ struct SessionReferenceModel {
             capacity: limits.memoryCapacity ?? ProviderStream.openRecordLimit + table.exitedLimit,
             began: EngineWorld.began
         )
+        doubt = ChangeDoubt(shadow: memory)
         resolver = LineageResolver(recognizer: EngineRegistry.matcher())
         self.startsAreExact = startsAreExact
     }
@@ -168,6 +172,7 @@ struct SessionReferenceModel {
     mutating func replaceRecognizer(_ recognizer: AgentMatcher) {
         if recognizer.identity != resolver.recognizer.identity {
             memory.noteRegistryChange()
+            noteChange()
             for root in sessions.keys {
                 sessions[root]?.chain.isComplete = false
             }
@@ -222,6 +227,8 @@ struct SessionReferenceModel {
     mutating func forgetLetGo() {
         for key in released {
             memory.forget(key)
+            doubt.shadow.forget(key)
+            doubt.floors[key] = nil
             answers[key] = nil
             doubts[key] = nil
             holding[key] = nil
@@ -232,17 +239,18 @@ struct SessionReferenceModel {
     mutating func resolve(_ key: ProcessKey) {
         guard let record = table.process(key), let report = reported[key] else { return }
         let before = answers[key]?.session
-        var answer = resolver.resolve(key, in: table, memory: &memory)
+        var resolved = resolveBoth(key)
         // A process of an agent never stays in a session of it that is over and not marked: the mark comes first, and
         // the process is decided again.
-        if let named = answer.session, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true,
+        if let named = resolved.answer.session, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true,
            !memory.hasEnded(named), runsAgent(record, named)
         {
-            memory.markEnded(named)
-            answer = resolver.resolve(key, in: table, memory: &memory)
+            markEnded(named)
+            resolved = resolveBoth(key)
         }
+        let answer = resolved.answer
         answers[key] = answer
-        doubts[key] = answer.session == nil && memory.mayHaveLostSessions
+        doubts[key] = check(resolved, key: key)
         if let named = answer.session, sessions[named] == nil,
            table.isRunning(named.process) || (named.process == key && report.started)
         {
@@ -250,7 +258,7 @@ struct SessionReferenceModel {
         }
         // A session whose root no longer runs and that does not go on has ended, whether or not it was ever kept.
         if let named = answer.session, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true {
-            memory.markEnded(named)
+            markEnded(named)
         }
         if let named = answer.session, var expected = sessions[named] {
             if answer.enclosing != expected.chain {
@@ -333,7 +341,7 @@ extension SessionReferenceModel {
                 let now = table.latest ?? expected.firstSeen
                 expected.end = holderExits[root] ?? AgentSession.End(lastSeen: now, foundGone: now, isExact: false)
                 // No new agent process joins it from now on.
-                memory.markEnded(root)
+                markEnded(root)
             }
         }
         sessions[root] = expected
