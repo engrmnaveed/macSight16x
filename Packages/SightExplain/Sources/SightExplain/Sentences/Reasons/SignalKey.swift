@@ -13,7 +13,7 @@ enum SignalKey: WordsKey {
     case agentMadeIt
     /// "A bot made it". Proposal.
     case botMadeIt
-    /// "New for this agent" (policy-engine §4). The argument is the actor's noun (`NounKey`).
+    /// "New for this agent" (policy-engine §4). The argument is the actor (`NounKey.words(for:)`).
     case newForActor
     /// "Not in the history Sight keeps for this agent", where the history was cut to fit. Proposal.
     case notInActorHistory
@@ -27,11 +27,24 @@ enum SignalKey: WordsKey {
     case bareAddress
     /// "Sight doesn't recognize it" (policy-engine §4).
     case notRecognized
-    /// "Upload: 1.2 MB, more than this agent usually sends to a new service" (copy guide §8; policy-engine §4).
+    /// "Upload: 1.2 MB, more than this agent usually sends to a new service" (copy guide §8; policy-engine §4): the
+    /// usual is known and the history is whole.
     case uploadMoreThanUsual
-    /// "Upload: 12 MB, a large amount to send to a new service", for an upload over the size limit that may be no more
-    /// than the actor usually sends. Proposal: policy-engine §4's sentence says "more than usual" for both conditions.
+    /// "Upload: 1.2 MB, more than this agent usually sends to a service Sight hasn't seen it use", where the history
+    /// was cut to fit. Proposal.
+    case uploadMoreThanUsualUnseen
+    /// "Upload: 12 MB, a large amount to send to a new service", for an upload over the size limit with no comparison
+    /// said. Proposal: policy-engine §4's sentence says "more than usual" for both of its conditions.
     case uploadLarge
+    /// "Upload: 12 MB, a large amount to send to a service Sight hasn't seen it use". Proposal.
+    case uploadLargeUnseen
+    /// "Upload: 12 MB, a large amount to send", where nothing is said of the destination. Proposal.
+    case uploadLargeAnywhere
+    /// "Upload: 1.2 MB to a new service", for an upload under the size limit and not compared with a usual that is
+    /// known. Proposal.
+    case uploadToNew
+    /// "Upload: 1.2 MB to a service Sight hasn't seen it use". Proposal.
+    case uploadToUnseen
     /// "12 seconds earlier it read your AWS credentials file" (copy guide §8; policy-engine §4).
     case readEarlier
     /// "A moment earlier it read your AWS credentials file", for a read less than a second before. Proposal: a length
@@ -61,13 +74,13 @@ enum SignalKey: WordsKey {
             LocalizedStringResource("A bot made it", comment: "A signal, in a list of why a connection was held.")
         case .newForActor:
             LocalizedStringResource(
-                "New for this \(first)",
-                comment: "A signal. The argument is the kind of actor: agent, bot, app, system or program."
+                "New for \(first)",
+                comment: "A signal. The argument is the actor: 'this agent', 'this bot', 'this app', 'macOS'."
             )
         case .notInActorHistory:
             LocalizedStringResource(
-                "Not in the history Sight keeps for this \(first)",
-                comment: "A signal, where Sight's history is not whole. The argument is the kind of actor."
+                "Not in the history Sight keeps for \(first)",
+                comment: "A signal, where Sight's history is not whole. The argument is the actor, as above."
             )
         case .newForMac:
             LocalizedStringResource(
@@ -96,13 +109,38 @@ enum SignalKey: WordsKey {
             )
         case .uploadMoreThanUsual:
             LocalizedStringResource(
-                "Upload: \(first), more than this \(second) usually sends to a new service",
-                comment: "A signal. Arguments: a size such as 1.2 MB, and the kind of actor: agent, bot, app or system."
+                "Upload: \(first), more than \(second) usually sends to a new service",
+                comment: "A signal. Arguments: a size such as 1.2 MB, and the actor: 'this agent', 'this bot', 'macOS'."
+            )
+        case .uploadMoreThanUsualUnseen:
+            LocalizedStringResource(
+                "Upload: \(first), more than \(second) usually sends to a service Sight hasn't seen it use",
+                comment: "A signal, where Sight's history is not whole. Arguments: a size, and the actor."
             )
         case .uploadLarge:
             LocalizedStringResource(
                 "Upload: \(first), a large amount to send to a new service",
                 comment: "A signal for an upload over the size limit. The argument is a size such as 12 MB."
+            )
+        case .uploadLargeUnseen:
+            LocalizedStringResource(
+                "Upload: \(first), a large amount to send to a service Sight hasn't seen it use",
+                comment: "A signal for an upload over the size limit, where Sight's history is not whole."
+            )
+        case .uploadLargeAnywhere:
+            LocalizedStringResource(
+                "Upload: \(first), a large amount to send",
+                comment: "A signal for an upload over the size limit, said of no destination in particular."
+            )
+        case .uploadToNew:
+            LocalizedStringResource(
+                "Upload: \(first) to a new service",
+                comment: "A signal for an upload that is compared with nothing. The argument is a size."
+            )
+        case .uploadToUnseen:
+            LocalizedStringResource(
+                "Upload: \(first) to a service Sight hasn't seen it use",
+                comment: "A signal for an upload that is compared with nothing, where Sight's history is not whole."
             )
         case .readEarlier:
             LocalizedStringResource(

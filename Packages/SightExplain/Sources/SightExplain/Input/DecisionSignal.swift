@@ -104,12 +104,24 @@ public struct DecisionSignal: Sendable, Equatable {
         case packageRegistry
     }
 
-    /// Which part of "larger than five times the actor's usual, or over 10 MB" was met.
-    public enum UploadBasis: Sendable, Hashable, CaseIterable {
-        /// More than five times the actor's usual, so more than it usually sends.
-        case moreThanUsual
-        /// Over the size limit and no more: it may be less than the actor usually sends.
-        case largeAlone
+    /// Whether an upload was compared with what the actor usually sends, and found more than five times it.
+    public enum UploadComparison: Sendable, Hashable, CaseIterable {
+        /// The usual is known, and the upload is more than five times it: it is more than the actor usually sends.
+        case moreThanKnownUsual
+        /// No comparison is said: the usual is not known (policy-engine §8.2: an actor with none "counts as usually
+        /// uploading nothing", which any upload exceeds), or only the size limit was met.
+        case notCompared
+    }
+
+    /// What is said of how new the destination of an upload is, which rests on the history Sight keeps.
+    public enum DestinationNewness: Sendable, Hashable, CaseIterable {
+        /// It is new, by a history that was kept whole: "a new service".
+        case new
+        /// It is not in the history Sight keeps, which was cut to fit (policy-engine §8.2, header bit 2): "a service
+        /// Sight hasn't seen it use", never "new".
+        case notInKeptHistory
+        /// The evaluator did not say it is new, so nothing is said of the destination.
+        case notSaid
     }
 
     /// What was noticed, with the values its sentence says.
@@ -128,8 +140,10 @@ public struct DecisionSignal: Sendable, Equatable {
         case bareAddress
         /// Sight does not recognize the destination.
         case notRecognized
-        /// An upload of this many bytes, for the reason `basis` says.
-        case largeUpload(bytes: UInt64, basis: UploadBasis)
+        /// An upload of this many bytes, with what it was compared with (`UploadComparison`), whether it is over the
+        /// size limit, which applies to any destination (policy-engine §4: "or over 10 MB"; §8.2 calls it "its 10 MB
+        /// part"), and what is said of how new its destination is (`DestinationNewness`).
+        case upload(UInt64, UploadComparison, DestinationNewness, overSizeLimit: Bool = false)
         /// The session read this kind of thing this long before the connection.
         case sensitiveRead(SensitiveThing, before: Duration)
         /// The port is not a standard one.
@@ -150,7 +164,7 @@ public struct DecisionSignal: Sendable, Equatable {
             case .movesDataOut: .movesDataOut
             case .bareAddress: .bareAddress
             case .notRecognized: .notRecognized
-            case .largeUpload: .largeUpload
+            case .upload: .largeUpload
             case .sensitiveRead: .sensitiveRead
             case .unusualPort: .unusualPort
             case .manyLocalDevices: .manyLocalDevices
@@ -195,13 +209,19 @@ public struct DecisionSignal: Sendable, Equatable {
         self.points = points
     }
 
-    /// Refuses a value no sentence can say: an amount past the formatter, a time below zero, a port of zero, no device.
+    /// The time before a connection that a sensitive read counts as a signal: "in the last two minutes" (policy-engine
+    /// §4).
+    public static let readWindow = Duration.seconds(120)
+
+    /// Refuses a value no sentence can say: an upload of nothing or past the formatter, one that meets no limit; a time
+    /// below zero or before the window; a port of zero; no device.
     private static func checkValues(of fact: Fact) throws(DecisionRefusal) {
         switch fact {
-        case let .largeUpload(bytes, _):
-            guard bytes <= UInt64(Int64.max) else { throw .amountTooLargeToShow }
+        case let .upload(bytes, comparison, destination, overSizeLimit):
+            try checkUpload(bytes, comparison, destination, overSizeLimit: overSizeLimit)
         case let .sensitiveRead(_, before):
             guard before >= .zero else { throw .durationNegative }
+            guard before <= readWindow else { throw .readBeforeTheWindow }
         case let .unusualPort(port):
             guard port != 0 else { throw .portNotValid }
         case let .manyLocalDevices(count):
@@ -210,6 +230,20 @@ public struct DecisionSignal: Sendable, Equatable {
              .lowersScore:
             break
         }
+    }
+
+    /// An upload is some bytes the formatter can write. Compared with the usual, it went to a destination said to be
+    /// new (§4: "to a new destination"); under the size limit and not compared, it must still have gone to one.
+    private static func checkUpload(
+        _ bytes: UInt64,
+        _ comparison: UploadComparison,
+        _ destination: DestinationNewness,
+        overSizeLimit: Bool
+    ) throws(DecisionRefusal) {
+        guard bytes > 0 else { throw .uploadIsEmpty }
+        guard bytes <= UInt64(Int64.max) else { throw .amountTooLargeToShow }
+        guard destination != .notSaid || comparison == .notCompared else { throw .uploadNeedsNewDestination }
+        guard destination != .notSaid || overSizeLimit else { throw .uploadMeetsNoLimit }
     }
 }
 

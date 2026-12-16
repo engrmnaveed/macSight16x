@@ -37,9 +37,11 @@ struct DecisionDetailUnknownTests {
         let answer = try outcome.map { try HoldAnswer(outcome: $0, endedAt: endedAt, heldFor: heldFor) }
         return try DecisionFacts(
             verdict: verdict,
-            reason: .scored,
+            reason: .rule,
             outer: nil,
             actor: .agent,
+            onNew: nil,
+            history: .whole,
             signals: [],
             hold: answer,
             canEnforce: canEnforce
@@ -151,6 +153,8 @@ struct DecisionDetailUnknownTests {
             reason: nil,
             outer: nil,
             actor: .notKnown,
+            onNew: nil,
+            history: .whole,
             signals: [],
             hold: nil,
             canEnforce: .unknown(.notReported)

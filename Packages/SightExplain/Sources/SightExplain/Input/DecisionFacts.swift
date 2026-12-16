@@ -5,18 +5,34 @@ import SightPolicy
 
 /// What the policy decided about one connection and why: the input of the 16× detail (`DecisionDetail`).
 ///
-/// Its facts are the evaluator's: the verdict, the reason code, the signals; and the hold's answer and the provider's
-/// `canEnforce`, joined by the adapter that makes it. Optional means there is none: no reason given, no hold, no
-/// enclosing agent. A fact that may not be known is `Observed`, never a default: whether the filter could hold or stop
-/// connections (`canEnforce`) is, for a record made where it was not kept.
+/// Its facts are the evaluator's: the verdict, the reason code, the scope's setting for something new, the signals; and
+/// the hold's answer and the provider's `canEnforce`, joined by the adapter that makes it. Optional means there is
+/// none: no reason given, no hold, no enclosing agent, no setting. A fact that may not be known is `Observed`, never a
+/// default: whether the filter could hold or stop connections (`canEnforce`) is, for a record made where it was not
+/// kept.
 ///
-/// The parts must agree with each other, and `init` refuses any that do not (`DecisionRefusal`): the answer to a hold
-/// goes with a hold, and with a provider that can hold; the enclosing agent goes with the reason that names it, and is
-/// an agent or a bot, the only actors with sessions.
+/// The parts must agree with each other, and `init` refuses any that do not (`DecisionRefusal`), so that no sentence
+/// reads as false beside them:
+/// - a reason goes only with the verdicts policy-engine §2 allows it (`ReasonCode.possibleVerdicts`), and "Paused by
+///   you" only with an actor that is paused one by one, an agent or a bot;
+/// - the floor of a scope's setting needs the setting, and the setting and the verdict go together (`OnNew`);
+/// - the enclosing agent goes with the reason that names it, and is an agent or a bot, the only actors with sessions;
+/// - the answer to a hold goes with a hold, and with a provider that can hold;
+/// - a signal appears once, and one that says who made the connection says who the actor is.
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent. Printing it
 /// gives a placeholder, since it holds an actor's name.
 public struct DecisionFacts: Sendable, Equatable {
+    /// How whole the history is that "new" rests on: what the actor and this Mac have reached, as the decision table
+    /// holds it. A sentence says a destination is new only where the history is whole, and says what Sight has seen
+    /// where it is not.
+    public enum History: Sendable, Hashable, CaseIterable {
+        /// Nothing was left out of the table to make it fit (policy-engine §8.2, header bit 2 clear).
+        case whole
+        /// Known destinations were left out to fit (header bit 2 set), so one that looks new may have been reached.
+        case cutToFit
+    }
+
     /// What the policy did with the connection (policy-engine §1).
     public let verdict: Verdict
 
@@ -28,6 +44,13 @@ public struct DecisionFacts: Sendable, Equatable {
 
     /// What the connection's actor is, for the words that name the kind ("this agent").
     public let actor: Subject.Kind
+
+    /// The scope's setting for something new, which the floor of `ReasonCode.onNewFloor` is made from (read for no
+    /// other reason), or `nil` where there is none to give.
+    public let onNew: OnNew?
+
+    /// How whole the history is that "new" rests on.
+    public let history: History
 
     /// What was noticed, in any order: the detail puts them in order.
     public let signals: [DecisionSignal]
@@ -44,25 +67,72 @@ public struct DecisionFacts: Sendable, Equatable {
         reason: ReasonCode?,
         outer: Subject?,
         actor: Subject.Kind,
+        onNew: OnNew?,
+        history: History,
         signals: [DecisionSignal],
         hold: HoldAnswer?,
         canEnforce: Observed<Bool>
     ) throws(DecisionRefusal) {
-        if hold != nil {
-            guard verdict == .hold else { throw .holdForAnotherVerdict }
-            guard canEnforce != .known(false) else { throw .holdWithoutEnforcement }
+        if let reason {
+            try Self.checkReason(reason, verdict: verdict, actor: actor, onNew: onNew)
         }
         if let outer {
             guard reason == .outerSession else { throw .outerWithoutOuterSessionReason }
             guard outer.kind == .agent || outer.kind == .bot else { throw .outerNotAnAgentOrBot }
         }
+        if hold != nil {
+            guard verdict == .hold else { throw .holdForAnotherVerdict }
+            guard canEnforce != .known(false) else { throw .holdWithoutEnforcement }
+        }
+        try Self.checkSignals(signals, actor: actor)
         self.verdict = verdict
         self.reason = reason
         self.outer = outer
         self.actor = actor
+        self.onNew = onNew
+        self.history = history
         self.signals = signals
         self.hold = hold
         self.canEnforce = canEnforce
+    }
+
+    /// A reason goes with the verdicts policy-engine §2 allows it; a pause with an actor that is paused one by one; the
+    /// floor of a setting with the setting, and a verdict it can raise to.
+    private static func checkReason(
+        _ reason: ReasonCode,
+        verdict: Verdict,
+        actor: Subject.Kind,
+        onNew: OnNew?
+    ) throws(DecisionRefusal) {
+        guard reason.possibleVerdicts.contains(verdict) else { throw .reasonCannotHaveVerdict }
+        if reason == .pausedActor {
+            guard actor == .agent || actor == .bot else { throw .pausedActorNotAgentOrBot }
+        }
+        if reason == .onNewFloor {
+            guard let onNew else { throw .onNewFloorWithoutSetting }
+            guard floor(of: onNew).contains(verdict) else { throw .settingDisagreesWithVerdict }
+        }
+    }
+
+    /// The verdicts a floor of a setting can be: `OnNew.note` is "Note it when it is new", `hold` and `stop` are
+    /// "Hold it" and "Stop it", and `scored` is "at least Note", so the score's own Hold can stand beside it.
+    static func floor(of setting: OnNew) -> Set<Verdict> {
+        switch setting {
+        case .note: [.note]
+        case .scored: [.note, .hold]
+        case .hold: [.hold]
+        case .stop: [.stop]
+        }
+    }
+
+    /// A signal appears once, and "an agent made it" says who the actor is.
+    private static func checkSignals(_ signals: [DecisionSignal], actor: Subject.Kind) throws(DecisionRefusal) {
+        guard Set(signals.map(\.kind)).count == signals.count else { throw .signalGivenTwice }
+        for signal in signals {
+            guard case let .autonomousActor(autonomy) = signal.fact else { continue }
+            let kind: Subject.Kind = autonomy == .agent ? .agent : .bot
+            guard actor == kind else { throw .signalDisagreesWithActor }
+        }
     }
 }
 

@@ -54,7 +54,7 @@ struct CopyGuideDecisionTests {
         try [
             DecisionSignal(.newForMac(historyComplete: true), points: 1),
             DecisionSignal(.sensitiveRead(.awsCredentials, before: .seconds(12)), points: 4),
-            DecisionSignal(.largeUpload(bytes: 1_200_000, basis: .moreThanUsual), points: 3),
+            DecisionSignal(.upload(1_200_000, .moreThanKnownUsual, .new), points: 3),
         ]
     }
 
@@ -65,6 +65,8 @@ struct CopyGuideDecisionTests {
                 reason: .scored,
                 outer: nil,
                 actor: .agent,
+                onNew: nil,
+                history: .whole,
                 signals: holdSignals(),
                 hold: HoldAnswer(
                     outcome: .keptStoppedByYou,
@@ -131,6 +133,8 @@ struct CopyGuideDecisionTests {
                 reason: .scored,
                 outer: nil,
                 actor: .agent,
+                onNew: nil,
+                history: .whole,
                 signals: [],
                 hold: HoldAnswer(
                     outcome: outcome,
@@ -195,7 +199,7 @@ struct CopyGuideDecisionTests {
             depth: .glance,
             context: Self.context
         ))
-        let reason = Sentence.reason(.lockdown, verdict: .stop, outer: nil, context: Self.context)
+        let reason = try ReasonSentenceTests.sentence(.lockdown)
         #expect(first.lead == "Stopped:")
         let example = try Self.example("Stopped")
         #expect(first.text == example)

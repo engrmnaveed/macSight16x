@@ -77,9 +77,7 @@ public struct DecisionDetail: Sendable, Hashable {
         let line = Self.verdictLine(facts, formatter: context.formatter)
         verdict = line.verdict
         note = line.note
-        reason = facts.reason.map { reason in
-            Sentence.reason(reason, verdict: facts.verdict, outer: facts.outer, context: context)
-        }
+        reason = Sentence.reason(facts, context: context)
         let ordered = Self.ordered(facts.signals)
         signals = ordered.map { signal in
             SignalLine(

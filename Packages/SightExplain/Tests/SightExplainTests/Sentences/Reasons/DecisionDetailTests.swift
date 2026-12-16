@@ -29,7 +29,7 @@ struct DecisionDetailTests {
     @Test func `signals come strongest first, then the context, then what lowers the score`() throws {
         let away = try Self.signal(.away, 1)
         let strong = try Self.signal(.sensitiveRead(.sshKey, before: .seconds(30)), 4)
-        let upload = try Self.signal(.largeUpload(bytes: 3_000_000, basis: .moreThanUsual), 3)
+        let upload = try Self.signal(.upload(3_000_000, .moreThanKnownUsual, .new), 3)
         let address = try Self.signal(.bareAddress, 2)
         let agent = try Self.signal(.autonomousActor(.agent), 2)
         let registry = try Self.signal(.lowersScore(.packageRegistry), -2)
@@ -97,12 +97,12 @@ struct DecisionDetailTests {
     }
 
     @Test func `context and what lowers the score are never the strongest line`() throws {
-        let only = try Self.detail(DecisionFactsTests.facts(signals: [
+        let only = try Self.detail(DecisionFactsTests.facts(actor: .bot, signals: [
             Self.signal(.autonomousActor(.bot), 2), Self.signal(.lowersScore(.modelProvider), -2),
         ]))
         #expect(only.strongestWhy == nil)
         #expect(only.signals.count == 2)
-        let withOne = try Self.detail(DecisionFactsTests.facts(signals: [
+        let withOne = try Self.detail(DecisionFactsTests.facts(actor: .bot, signals: [
             Self.signal(.autonomousActor(.bot), 2), Self.signal(.away, 1),
         ]))
         #expect(withOne.strongestWhy?.text == "You were away.")
@@ -130,7 +130,7 @@ struct DecisionDetailTests {
         canEnforce: Observed<Bool> = .known(true)
     ) throws -> DecisionFacts {
         let hold = try outcome.map { try DecisionFactsTests.answer($0, endedAt: endedAt, heldFor: heldFor) }
-        return try DecisionFactsTests.facts(verdict: verdict, reason: .scored, hold: hold, canEnforce: canEnforce)
+        return try DecisionFactsTests.facts(verdict: verdict, reason: .rule, hold: hold, canEnforce: canEnforce)
     }
 
     /// A verdict's line as plain text.
@@ -259,10 +259,10 @@ struct DecisionDetailTests {
         let outer = try Subjects.registered("Claude Code")
         let facts = try DecisionFactsTests.facts(verdict: .stop, reason: .outerSession, outer: outer)
         let detail = Self.detail(facts)
-        #expect(detail.reason?.text == "Claude Code started it, and its scope is stricter.")
+        #expect(detail.reason?.text == "It was started in Claude Code's session, which has stricter limits.")
         #expect(detail.reason?.reading(.styled).names.count == 1)
-        let hold = try DecisionFactsTests.facts(verdict: .hold, reason: .onNewFloor)
-        #expect(Self.detail(hold).reason?.text == "It's new, and its scope says to hold what's new.")
+        let hold = try DecisionFactsTests.facts(verdict: .hold, reason: .onNewFloor, onNew: .hold)
+        #expect(Self.detail(hold).reason?.text == "It's outside its scope, which says to hold anything outside it.")
     }
 
     @Test func `a decision with no reason given shows none`() throws {
@@ -272,8 +272,10 @@ struct DecisionDetailTests {
 
     @Test(arguments: ReasonCode.allCases)
     func `every reason code has its sentence in the detail`(_ code: ReasonCode) throws {
-        let detail = try Self.detail(DecisionFactsTests.facts(verdict: .stop, reason: code))
-        #expect(detail.reason?.text == Sentence.reason(code, verdict: .stop, outer: nil, context: Self.context).text)
+        let facts = try ReasonSentenceTests.facts(code)
+        let detail = Self.detail(facts)
+        #expect(detail.reason?.text == Sentence.reason(facts, context: Self.context)?.text)
+        #expect(detail.reason?.text == ReasonSentenceTests.expected(code))
     }
 
     // MARK: Who the signals are about
@@ -281,7 +283,7 @@ struct DecisionDetailTests {
     @Test func `the actor's kind is the noun of the signals that name it`() throws {
         let facts = try DecisionFactsTests.facts(actor: .bot, signals: [
             Self.signal(.newForActor(historyComplete: true), 2),
-            Self.signal(.largeUpload(bytes: 2_100_000, basis: .moreThanUsual), 3),
+            Self.signal(.upload(2_100_000, .moreThanKnownUsual, .new), 3),
         ])
         #expect(Self.lines(Self.detail(facts)) == [
             "Upload: 2.1 MB, more than this bot usually sends to a new service", "New for this bot",
