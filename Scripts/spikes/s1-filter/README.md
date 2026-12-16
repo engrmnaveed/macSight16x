@@ -382,7 +382,7 @@ The loopback rules are always on in this build (`settings` reads `loopbackRules`
 
 A folder kept outside the repository, for example `~/S1-results/session-1/`:
 
-- the host's report files (`s1-report-*.json`). They hold numbers and fixed names only, by construction;
+- the host's report files (`s1-report-*.json`). By construction they hold numbers and fixed names, and, from format 4, one kind of observed text: the file names of the `chrome` bucket's programs (`chromePrograms.named[].name` in each snapshot: at most 16 names, each at most 32 bytes from a fixed set of characters). Any program placed in Chrome's folder can carry any such name, so read `chromePrograms` in every file before you hand it back or it enters the repository;
 - `notes.txt`: the prompts' wording, the clicks, the places in System Settings, the times, the yes and no of each rung, anything odd;
 - the probe's yes and no lines from session 0, the `inspect-profile` lines (AG-2), what the developer portal said when you enabled App Groups with no group (AG-1), and the lines the signed build printed (B3): its yes and no lines, never its log;
 - the macOS version and build number;
