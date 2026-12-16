@@ -60,6 +60,7 @@ let package = Package(
                 "SightSamplingLive",
                 "SightSampling",
                 .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightNet", package: "SightNet"),
                 .product(name: "SightActorsCore", package: "SightActors"),
             ],
             swiftSettings: strictSettings

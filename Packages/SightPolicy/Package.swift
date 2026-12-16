@@ -32,7 +32,12 @@ let package = Package(
         ),
         .testTarget(
             name: "SightPolicyTests",
-            dependencies: ["SightPolicy"],
+            dependencies: [
+                "SightPolicy",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightNet", package: "SightNet"),
+                .product(name: "SightActorsCore", package: "SightActors"),
+            ],
             swiftSettings: strictSettings
         ),
     ],
