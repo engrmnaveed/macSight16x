@@ -61,6 +61,8 @@ struct DiskDropdownSpokenTests {
             == SpokenElement(label: "Card", value: "412 gigabytes free of 994 gigabytes"))
         #expect(spoken(Fixture.volume(nil, instance: "2", isInternal: false))
             == SpokenElement(label: "No readable name", value: "external, 412 gigabytes free of 994 gigabytes"))
+        // A name of nothing but characters that cannot be shown reads the same words as one the system did not give.
+        #expect(spoken(Fixture.volume("\u{200B}\u{0007}", instance: "3")).label == "No readable name")
     }
 
     /// Where the space is not known the state is read in the line's place, and where a figure cannot be right the

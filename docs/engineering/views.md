@@ -380,6 +380,52 @@ What feeds A7a and A7b in Glance, built to the plan of M1-12's second part (P1) 
 
 **For P2.** `GlanceFeed.route`, `model`, `dropdown`, `show(_:)`, `back()` and `DropdownKind(tile:)`; `MetricDropdown.systemEntry` for "Open System". The panel's content must follow `route` and the two models together: in a turn where the route changes, the model of the route left is already `nil`.
 
+### 6.8 The disk dropdown (M1-12, second part, A7d)
+
+`DiskDropdownView` (`SightUI`, `Dropdowns/DiskDropdown*.swift`) is built from `DiskDropdown`, a value that holds the drives' read and write rates, the volumes, the top users and "now". **Nothing opens it yet**: it is not a `MetricDropdown` case, no feed builds the model, and Glance does not call it. That is the work of the plan's last pull request (P3: the feed, and opening A7c, A7d and A7e). On a laptop it cannot be reached from Glance until A2, since the fourth tile shows the battery (lead's ruling 11).
+
+**What it shows**, top to bottom, drawn whole at 348 pt (A7d, with the back button and no footer, as A7a and A7b are drawn):
+
+- **The header.** "Disk", the startup volume's free space in `stat` ("412 GB"), and "free of 994 GB" under it, with no volume name: the name already heads the volume list, and no observed text goes into a composed line (lead's ruling 10). Free space is `disk.space.available`, the figure Finder shows (decision #40 f). While that figure is a state, the value's place shows it (a block before the first read, "Unavailable", "No reading") and the second line keeps the size. A size that is not known, or is zero or less, leaves the second line out: never "free of 0 bytes". Before the volumes are read the value is a block, and where they cannot be read, or the startup volume is not among them, "Unavailable": another volume's figures are never borrowed for the header.
+- **The chart.** The last hour of reads (solid, `viz-1`) and writes (dashed, `viz-2`) through `VitalChart`, on the rule of §2 for a rate: a round top with room above the peak ("60" for the sample's peak of 52 MB/s), the unit in the title ("Last hour · MB/s"). These are the rates of every counted drive together: the system counts at the drive, so no figure here belongs to a volume (`vitals/disk.md` §4).
+- **The volumes.** The startup volume first, then the others by the name shown, as `DiskDropdown.ordered(_:)` puts them (below). Each is one row: the name in `body-strong` through `ObservedText` (a name with nothing readable left reads "No readable name"), "external" in `caption`, `ink-3`, when the volume is known not to be inside the Mac, the line "412 GB free of 994 GB" in `caption`, `ink-2`, and under it a 10 pt bar of the share used. The bar is worked out from the same free figure the line shows, as whole bytes, so the two cannot disagree; the line rounds, the bar does not. A line between two volumes. The list is the middle's: past 640 pt the middle scrolls between the header and the footer, as in A7a and A7b.
+- **Read and Write.** A row of the breakdown with the chart's legend keys and the two rates now in `data`, written as exact rates ("18 MB/s", "6.0 MB/s"), never as a tile's compact form.
+- **Top users.** `TopUsersSection` with a list of disk and the detail P0 added ("by app · reading and writing now"). A row has no bar and there is no "Not in this list" (§6.5; lead's ruling 9).
+- **The footer** ("Open System") only when the dropdown is given `onOpenSystem`.
+
+**What it leaves out, and why.**
+
+- **The health row ("Health", "Good").** No source gives it: S.M.A.R.T. waits on a decision (`vitals/disk.md` §7), and "Good" without one would overclaim (decision #40 d; lead's ruling 5). Nothing stands in its place, so the rates are the last row of the breakdown.
+- **The range switch ("1 h", "24 h", "7 d").** The chart shows the last hour (decision #40 b), as A7a and A7b do (§6.2); a range switch is an open ticket.
+- **The volume's name in the second line** ("Macintosh HD · free of 994 GB"): ruling 10, above.
+- **A bar on a top-users row**: ruling 9, above.
+- **"by actor".** The frame's heading says "by actor" and names agents ("Claude Code", "Cursor") and a "macOS" group; until agents (M2) the list is by app, so the sample has Xcode, two lone processes and Cursor as an app, and the heading says "by app".
+- **A percentage for a bar's VoiceOver label.** The frame's bar says "Macintosh HD is 59 percent full". A volume is one VoiceOver element that reads what is drawn: its name, "external" and its line. A percentage no one sees is not read, and the bar is hidden from VoiceOver as every bar in the dropdowns is.
+
+**The rules the model keeps** (`DiskDropdownModelTests`, `DiskDropdownHeaderTests`; decoding goes through the initializer, so it keeps them too):
+
+- **Order.** The volume that says it is the startup volume first; a volume that does not say is not taken for it. The rest by the name shown, without regard to case and with numbers by their value ("Disk 2" before "Disk 10"); a name with nothing readable is ordered as "No readable name". Two volumes with one name are ordered by their instance (the file-system UUID, or where it is mounted), so the same volumes in any order are the same model.
+- **Space that cannot be right.** Free space above the volume's size is shown as "—" ("— free of 994 GB", read "no valid reading free of 994 gigabytes") and has no bar; the same for free space below zero or not a number, and for a size of zero or less ("412 GB free of —"). The header's value is "—" for the first of these.
+- **Space that is not known.** A volume whose free space or size is not known has no line and no bar; its state stands in the line's place (a block, "Unavailable" or "No reading"), never a zero, and never a full or an empty bar. A bar that is not drawn leaves no band: the row is 34 pt where a row with a bar is 48.
+- **External** is a volume known not to be internal; unknown is not external.
+- **The top users** are a list of disk. A list of another measure is taken as not covered, so no figure is ever shown under the wrong heading.
+- **Observed text.** A volume's name and instance are shown only as plain text (`ObservedText`, `Text(verbatim:)`) and never printed: a volume prints `<volume>`, and dumping a model shows neither a name nor an instance (`DiskDropdownHeaderTests`).
+- **The feed's side.** The model does not check a metric's unit; the feed gives `disk.space.available` as bytes and the two rates as bytes per second. It also decides which volumes to pass: a volume that is not local has no space read (`vitals/disk.md` §3) and would show its state.
+
+**Sizes.** A7d with Xcode's row open is 588 pt, 504 pt with every row closed, and 45 pt more with the footer; twenty volumes make it past 640 pt, where the middle scrolls. `DiskDropdownGeometryTests` check each region against the frame's numbers, `DiskDropdownFillTests` the colors, the bar's fill at the pixel where its share ends and the absence of a bar on a row of top users, and `DiskDropdownReferenceTests` guard `dropdown-disk` and `dropdown-disk-states`, light and dark, drawn through `ReferenceImages.check(_:image:scheme:)` with this view's own render. The other dropdowns' references are unchanged. A7d has only a dark frame; its light image follows the tokens.
+
+**Words proposed for the copy guide** (never edited by the builder): "Read" and "Write" (the legend's keys and the row of rates); "free of" in "412 GB free of 994 GB" (a volume's line) and "free of 994 GB" (the header's second line); "external" (beside a volume that is not inside the Mac); "Volumes" (spoken only, for the list when there is no volume to show). The detail "by app · reading and writing now" is P0's (§6.5). Number forms follow §7 and add none: "2.0 TB", "6.0 MB/s", "412 GB". Spoken forms: "412 gigabytes free of 994 gigabytes", "external, 1.2 terabytes free of 2.0 terabytes", "18 megabytes per second".
+
+**Verify** with a person at a Mac (for M1-17), live and with `--demo`, once Glance opens the dropdown:
+
+- That the startup volume's free space is what Finder shows as "Available" for the startup disk (the Get Info window), and that the bar's used share matches the total less that figure.
+- With an external drive attached: that it appears after the startup volume with "external", with its own free space and bar; that unplugging it removes the row; that a very long volume name is cut with its end shown as an ellipsis before the line, never over it.
+- With two volumes of one APFS container: that both rows show the container's size, as `disk.space.total` reports (`vitals/disk.md` §2), and whether that reads right to a person.
+- With a network share and an exFAT or FAT drive: that the row says "Unavailable" or "No reading" and has no bar, if the source reports no free space for them.
+- With about fifteen disk images mounted: that the middle scrolls between the fixed header and footer, and that the order does not change from one second to the next.
+- With VoiceOver: that the header is one heading ("Disk", the free space, "free of 994 gigabytes"), each volume one element, "Read" and "Write" each one element, and the chart reads both lines with their highest points.
+- That the 10 pt bars show on the dropdown's surface with Increase Contrast and in light and dark, and that the read and write rates follow a large copy (a file written to the disk) within a few seconds.
+
 ## 7. The main window (M1-13, first part: the shell)
 
 The window every section lives in (screen-spec B; B16, B17, X2), built by the first of M1-13's pull requests. The System screens themselves (B16, B17) come after it; until then System's area is empty. Where a choice follows one of the lead's rulings on the ticket's plan, the text says so.
