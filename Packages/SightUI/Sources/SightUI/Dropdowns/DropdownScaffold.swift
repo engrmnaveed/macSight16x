@@ -121,12 +121,19 @@ struct DropdownScaffold<Middle: View>: View {
             header
                 .frameProbe("header")
             HairlineDivider()
-            ViewThatFits(in: .vertical) {
+            if let middleLimit {
+                ViewThatFits(in: .vertical) {
+                    middle
+                    ScrollView { middle }
+                }
+                .frame(maxHeight: middleLimit)
+                .frameProbe("middle")
+            } else {
+                // With no limit there is nothing to scroll: the middle is drawn as it is, with no second copy for a
+                // scroll view to measure.
                 middle
-                ScrollView { middle }
+                    .frameProbe("middle")
             }
-            .frame(maxHeight: middleLimit)
-            .frameProbe("middle")
             if let onOpenSystem {
                 HairlineDivider()
                 HStack(spacing: 0) {
@@ -152,7 +159,9 @@ struct DropdownScaffold<Middle: View>: View {
     }
 
     /// The back button when there is one; the name in `heading` over the second line in `caption`, `ink-2`; the
-    /// value in `stat` on the right (A7: `header`).
+    /// value in `stat` on the right (A7: `header`). The name, the second line and the value are built again only when
+    /// what they show or read changes (`DropdownHeaderContent`); a value's trend, which no dropdown shows, is not part
+    /// of that.
     private var header: some View {
         HStack(spacing: SightSpacing.space3) {
             if let onBack {
@@ -165,33 +174,63 @@ struct DropdownScaffold<Middle: View>: View {
                 .spoken(DropdownSpoken.back)
                 .frameProbe("header.back")
             }
-            HStack(spacing: SightSpacing.space3) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: title)
-                        .sightType(.heading)
-                        .foregroundStyle(SightColor.ink)
-                        .frameProbe("header.title")
-                    if let detail {
-                        Text(verbatim: detail.shown)
-                            .sightType(.caption)
-                            .foregroundStyle(SightColor.ink2)
-                            .frameProbe("header.detail")
-                    }
-                }
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                headerValue
-                    .fixedSize()
-                    .frameProbe("header.value")
-            }
-            .accessibilityElement(children: .ignore)
-            .spoken(headerSpoken)
-            .accessibilityAddTraits(.isHeader)
-            .helpTag(headerHelp)
+            DropdownHeaderContent(title: title, detail: detail, value: value.withoutTrend)
+                .equatable()
         }
         .padding(.leading, onBack == nil ? SightSpacing.space3 : SightSpacing.space2)
         .padding(.trailing, SightSpacing.space3)
         .frame(height: GlanceLayout.headerHeight)
+    }
+
+    /// The header as one heading: its name, then its value and second line.
+    var headerSpoken: SpokenElement {
+        DropdownHeaderContent(title: title, detail: detail, value: value).spoken
+    }
+
+    /// The header's help tag: why its value has none, when a source gave a cause.
+    var headerHelp: String? {
+        DropdownHeaderContent(title: title, detail: detail, value: value).help
+    }
+}
+
+/// A dropdown's header but its back button: the name in `heading` over the second line in `caption`, `ink-2`, and the
+/// value on the right, one heading for VoiceOver. Built again only when one of them changes (`View.equatable()`).
+struct DropdownHeaderContent: View, Equatable {
+    let title: String
+    let detail: DropdownDetail?
+    let value: DropdownHeaderValue
+
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.detail == rhs.detail && lhs.value == rhs.value
+    }
+
+    var body: some View {
+        builds?.count(.header)
+        return HStack(spacing: SightSpacing.space3) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: title)
+                    .sightType(.heading)
+                    .foregroundStyle(SightColor.ink)
+                    .frameProbe("header.title")
+                if let detail {
+                    Text(verbatim: detail.shown)
+                        .sightType(.caption)
+                        .foregroundStyle(SightColor.ink2)
+                        .frameProbe("header.detail")
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            headerValue
+                .fixedSize()
+                .frameProbe("header.value")
+        }
+        .accessibilityElement(children: .ignore)
+        .spoken(spoken)
+        .accessibilityAddTraits(.isHeader)
+        .helpTag(help)
     }
 
     /// The value at the header's right: one in `stat`, or the pair of rates one over the other, each as wide as it is.
@@ -211,7 +250,7 @@ struct DropdownScaffold<Middle: View>: View {
     }
 
     /// The header as one heading: its name, then its value and second line.
-    var headerSpoken: SpokenElement {
+    var spoken: SpokenElement {
         switch value {
         case let .stat(readout): DropdownSpoken.header(title, readout: readout, detail: detail)
         case let .rates(rates): NetworkDropdownSpoken.header(title, rates: rates, detail: detail)
@@ -219,10 +258,21 @@ struct DropdownScaffold<Middle: View>: View {
     }
 
     /// The header's help tag: why its value has none, when a source gave a cause.
-    var headerHelp: String? {
+    var help: String? {
         switch value {
         case let .stat(readout): readout.help
         case let .rates(rates): NetworkDropdownSpoken.help(rates)
+        }
+    }
+}
+
+extension DropdownHeaderValue {
+    /// The value without the trends of its readouts, which a header neither draws nor reads.
+    var withoutTrend: DropdownHeaderValue {
+        switch self {
+        case let .stat(readout): .stat(readout.withoutTrend)
+        case let .rates(rates):
+            .rates(DropdownRates(received: rates.received.withoutTrend, sent: rates.sent.withoutTrend))
         }
     }
 }

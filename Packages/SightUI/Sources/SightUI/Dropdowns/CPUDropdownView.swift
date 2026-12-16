@@ -5,6 +5,10 @@ import SwiftUI
 
 /// The CPU dropdown (A7a): usage now; user and system time over the span; each core in the kernel's order; user and
 /// system now; the load averages and uptime; the top users by share of the whole Mac's CPU.
+///
+/// Glance gives it a new model each second. Each part is made from what it shows alone, and is built again only when
+/// that changes (docs/engineering/views.md §6.10): the header when its words do, the chart when a pixel column does,
+/// each row when its values do, and the top users when a new per-process pass comes.
 public struct CPUDropdownView: View {
     private let model: CPUDropdown
     private let onBack: (@MainActor () -> Void)?
@@ -12,6 +16,7 @@ public struct CPUDropdownView: View {
     @State private var open: Set<ProcessList.RowID>
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
 
     /// Makes the dropdown.
     ///
@@ -33,11 +38,12 @@ public struct CPUDropdownView: View {
     }
 
     public var body: some View {
-        let usage = readout(model.usage)
-        DropdownScaffold(
+        builds?.count(.dropdown)
+        let (user, system) = (readout(model.user), readout(model.system))
+        return DropdownScaffold(
             title: VitalsText.cpu,
             detail: model.detail(formatter),
-            readout: usage,
+            readout: readout(model.usage),
             onBack: onBack,
             onOpenSystem: onOpenSystem
         ) {
@@ -54,11 +60,18 @@ public struct CPUDropdownView: View {
                 .frameProbe("chart")
                 HairlineDivider()
                 VStack(spacing: 0) {
-                    CoreBars(cores: model.cores, now: model.now)
+                    CoreBars(values: model.cores.map { $0.currentValue(at: model.now) })
+                        .equatable()
                         .frameProbe("cores")
-                    userAndSystem
-                        .frameProbe("userAndSystem")
-                    loadAndUptime
+                    UserAndSystemRow(
+                        user: user,
+                        system: system,
+                        shares: [model.user, model.system].compactMap { $0.currentValue(at: model.now) }
+                    )
+                    .equatable()
+                    .frameProbe("userAndSystem")
+                    LoadAndUptimeRow(loads: model.loadAverages.prefix(3).map(readout), uptime: uptimeReadout)
+                        .equatable()
                         .frameProbe("loadAndUptime")
                 }
                 .background(SightColor.surface1)
@@ -67,18 +80,55 @@ public struct CPUDropdownView: View {
                 TopUsersSection(
                     list: model.topUsers,
                     detail: DropdownText.byAppShareOfCPU,
-                    whole: model.usage.currentValue(at: model.now),
+                    whole: model.topUsersWhole,
                     open: $open
                 )
+                .equatable()
                 .frameProbe("topUsers")
             }
         }
     }
 
-    /// User and system now, with the bar that splits CPU time between them (A7a).
-    private var userAndSystem: some View {
-        let (user, system) = (readout(model.user), readout(model.system))
-        let shares = [model.user, model.system].compactMap { $0.currentValue(at: model.now) }
+    /// The time from the boot time to now, through the formatter ("6 days"), or what stands in its place.
+    private var uptimeReadout: VitalReadout {
+        switch model.bootTime {
+        case let .known(boot):
+            let seconds = model.now.timeIntervalSince(boot)
+            guard seconds.isFinite, seconds >= 0, seconds < Self.longestUptime else {
+                return VitalReadout(shown: .invalid, spoken: VitalsText.invalidSpoken)
+            }
+            let text = formatter.duration(.seconds(seconds))
+            return VitalReadout(shown: .text(text), spoken: text)
+        case .unknown(.notReported):
+            return VitalReadout(shown: .placeholderBlock, spoken: VitalsText.notReadYetSpoken)
+        case .unknown(.notCovered):
+            return VitalReadout(shown: .word(VitalsText.unavailableShown), spoken: VitalsText.unavailableSpoken(nil))
+        }
+    }
+
+    /// Longer than any Mac has run: an uptime past it cannot be right (a thousand years).
+    private static let longestUptime: TimeInterval = 1000 * 365 * 86400
+
+    private func readout(_ metric: VitalMetric) -> VitalReadout {
+        .dropdownValue(metric, at: model.now, formatter: formatter)
+    }
+}
+
+/// User and system now, with the bar that splits CPU time between them (A7a), from their readouts and their shares.
+struct UserAndSystemRow: View, Equatable {
+    let user: VitalReadout
+    let system: VitalReadout
+    /// User's and system's shares now, both or neither: the bar is drawn only with both.
+    let shares: [Double]
+
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.user == rhs.user && lhs.system == rhs.system && lhs.shares == rhs.shares
+    }
+
+    var body: some View {
+        builds?.count(.userAndSystem)
         return HStack(spacing: SightSpacing.space3) {
             labeled(DropdownText.user, user)
             if shares.count == 2 {
@@ -99,10 +149,31 @@ public struct CPUDropdownView: View {
         .spoken(DropdownSpoken.userAndSystem(user: user, system: system))
     }
 
-    /// The load averages over 1, 5 and 15 minutes, and the uptime.
-    private var loadAndUptime: some View {
-        let loads = model.loadAverages.prefix(3).map(readout)
-        let uptime = uptimeReadout
+    /// A label in `caption`, `ink-2`, and its value in `data-small` (A7a: "User 17%").
+    private func labeled(_ label: String, _ readout: VitalReadout) -> some View {
+        HStack(spacing: SightSpacing.space1) {
+            Text(verbatim: label)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink2)
+            ReadoutText(readout: readout)
+        }
+        .fixedSize()
+    }
+}
+
+/// The load averages over 1, 5 and 15 minutes, and the uptime (A7a).
+struct LoadAndUptimeRow: View, Equatable {
+    let loads: [VitalReadout]
+    let uptime: VitalReadout
+
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.loads == rhs.loads && lhs.uptime == rhs.uptime
+    }
+
+    var body: some View {
+        builds?.count(.loadAndUptime)
         return HStack(spacing: SightSpacing.space3) {
             // The label is read with the values, as one element, so it is not read on its own as well.
             Text(verbatim: DropdownText.loadAverage)
@@ -138,54 +209,24 @@ public struct CPUDropdownView: View {
         .frame(minHeight: SightSize.sizeRowCompact)
         .topHairline()
     }
-
-    /// The time from the boot time to now, through the formatter ("6 days"), or what stands in its place.
-    private var uptimeReadout: VitalReadout {
-        switch model.bootTime {
-        case let .known(boot):
-            let seconds = model.now.timeIntervalSince(boot)
-            guard seconds.isFinite, seconds >= 0, seconds < Self.longestUptime else {
-                return VitalReadout(shown: .invalid, spoken: VitalsText.invalidSpoken)
-            }
-            let text = formatter.duration(.seconds(seconds))
-            return VitalReadout(shown: .text(text), spoken: text)
-        case .unknown(.notReported):
-            return VitalReadout(shown: .placeholderBlock, spoken: VitalsText.notReadYetSpoken)
-        case .unknown(.notCovered):
-            return VitalReadout(shown: .word(VitalsText.unavailableShown), spoken: VitalsText.unavailableSpoken(nil))
-        }
-    }
-
-    /// Longer than any Mac has run: an uptime past it cannot be right (a thousand years).
-    private static let longestUptime: TimeInterval = 1000 * 365 * 86400
-
-    /// A label in `caption`, `ink-2`, and its value in `data-small` (A7a: "User 17%").
-    private func labeled(_ label: String, _ readout: VitalReadout) -> some View {
-        HStack(spacing: SightSpacing.space1) {
-            Text(verbatim: label)
-                .sightType(.caption)
-                .foregroundStyle(SightColor.ink2)
-            ReadoutText(readout: readout)
-        }
-        .fixedSize()
-    }
-
-    private func readout(_ metric: VitalMetric) -> VitalReadout {
-        VitalReadout(metric: metric, window: model.window, scale: .fraction, formatter: formatter)
-    }
 }
 
 /// One bar for each core, in the kernel's order, under the label "Cores" (A7a). A core with a value has its bar
 /// and its piece of baseline in `line`; a core with none has neither, so it never reads as zero.
-struct CoreBars: View {
-    let cores: [VitalMetric]
-    let now: Date
+struct CoreBars: View, Equatable {
+    /// Each core's share in use now, or `nil` for a core with no value now.
+    let values: [Double?]
 
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.dropdownBuilds) private var builds
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.values == rhs.values
+    }
 
     var body: some View {
-        let values = cores.map { $0.currentValue(at: now) }
-        VStack(alignment: .leading, spacing: SightSpacing.space1) {
+        builds?.count(.cores)
+        return VStack(alignment: .leading, spacing: SightSpacing.space1) {
             Text(verbatim: DropdownText.cores)
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink2)

@@ -69,6 +69,7 @@ public struct DiskDropdownView: View {
                     whole: nil,
                     open: $open
                 )
+                .equatable()
                 .frameProbe("topUsers")
             }
         }

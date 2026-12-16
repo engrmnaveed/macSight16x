@@ -29,6 +29,9 @@ public struct MemoryDropdown: Sendable, Codable, Hashable {
     public let installed: Observed<Int64>
     /// The top users by memory footprint, or why there are none.
     public let topUsers: Observed<ProcessList>
+    /// When the per-process pass the top users come from was taken, or `nil` when it is not known. A row's bar is
+    /// its figure's share of the memory in use at that moment, or at `now` without one.
+    public let topUsersTime: Date?
     /// The moment the dropdown shows.
     public let now: Date
     /// How much history the chart shows.
@@ -46,6 +49,7 @@ public struct MemoryDropdown: Sendable, Codable, Hashable {
         pressure: MemoryPressureState,
         installed: Observed<Int64>,
         topUsers: Observed<ProcessList>,
+        topUsersTime: Date? = nil,
         now: Date,
         span: DropdownSpan = .lastHour
     ) {
@@ -59,6 +63,7 @@ public struct MemoryDropdown: Sendable, Codable, Hashable {
         self.pressure = pressure
         self.installed = installed
         self.topUsers = topUsers
+        self.topUsersTime = topUsersTime
         self.now = now
         self.span = span
     }
@@ -66,6 +71,12 @@ public struct MemoryDropdown: Sendable, Codable, Hashable {
     /// The chart's window: the span that ends now.
     public var window: DateInterval {
         span.window(endingAt: now)
+    }
+
+    /// The memory in use that a top user's bar is a share of: at the moment of the pass the list comes from, so the
+    /// bars change with the list and not every second; at now when that moment is not known.
+    var topUsersWhole: Double? {
+        used.currentValue(at: topUsersTime ?? now)
     }
 
     /// The header's second line: "15 GB used of 24 GB", read "15 gigabytes used of 24 gigabytes"; `nil` while

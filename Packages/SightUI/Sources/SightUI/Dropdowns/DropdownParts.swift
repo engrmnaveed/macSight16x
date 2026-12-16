@@ -37,6 +37,37 @@ extension VitalReadout {
         case .word, .invalid, .placeholderBlock: false
         }
     }
+
+    /// The readout without its trend: what is drawn, what is read and the help tag, which is all a dropdown shows. Two
+    /// readouts that draw and read the same are then equal, whatever the trend.
+    var withoutTrend: VitalReadout {
+        VitalReadout(shown: shown, spoken: spoken, help: help)
+    }
+
+    /// What a dropdown shows and reads for a metric at a moment: what `init(metric:window:scale:formatter:)` gives
+    /// there, without the trend, which no dropdown draws or reads (`withoutTrend`).
+    ///
+    /// What a metric shows at a moment depends only on its point current then, its gaps and its interval
+    /// (`VitalMetric.state(at:)`), so the readout is made from those alone: a chart's line of the hour is not gone
+    /// through every second for a trend nobody reads.
+    static func dropdownValue(_ metric: VitalMetric, at now: Date, formatter: SightFormatter) -> VitalReadout {
+        let series = metric.series
+        let current = VitalMetric(
+            unit: metric.unit,
+            availability: metric.availability,
+            series: VitalSeries(
+                readInterval: series.readInterval,
+                points: series.current(at: now).map { [$0] } ?? [],
+                gaps: series.gaps
+            )
+        )
+        return VitalReadout(
+            metric: current,
+            window: DateInterval(start: now, duration: 0),
+            scale: .fraction,
+            formatter: formatter
+        ).withoutTrend
+    }
 }
 
 /// How one part of a bar is filled. Parts differ by pattern as well as color (screen-spec A7).

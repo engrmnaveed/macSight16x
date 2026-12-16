@@ -82,7 +82,7 @@ enum DropdownSpoken {
             (DropdownText.app, model.app), (DropdownText.wired, model.wired),
             (DropdownText.compressed, model.compressed),
         ].map { label, metric in
-            let now = VitalReadout(metric: metric, window: model.window, scale: .fraction, formatter: formatter)
+            let now = VitalReadout.dropdownValue(metric, at: model.now, formatter: formatter)
             return VitalsText.listing([label, now.spoken])
         }
         return SpokenElement(
