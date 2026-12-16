@@ -55,6 +55,12 @@
 // provider holds a clock of its own, `let v = validity` inside the validity check's own type, or any function once it
 // has been handed on under another name and is called by that name.
 //
+// The flow pipeline's model, SightFlows, is pure (architecture §3; `FlowsCheck`): its sources import no module but
+// Foundation, SightCore, SightNet, SightActorsCore and SightActorsSessions, and use none of what the sampling
+// provider's pure target may not use (`SamplingCheck.pureReads`). The rule is proved on its own fixture
+// (Scripts/fixtures/flows-imports-violations.swift), line for line, and fails if the target's folder is missing or
+// empty, or if the sources hold a folder that is not the target. What spelling cannot catch is as above.
+//
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
 // Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
@@ -68,7 +74,7 @@ import Foundation
 enum ImportRules {
     /// The packages that hold models, as the "May import" column of architecture §3 uses the term.
     static let modelModules: Set<String> = [
-        "SightActorsCore", "SightActorsSessions", "SightNet", "SightPolicy", "SightVitals",
+        "SightActorsCore", "SightActorsSessions", "SightFlows", "SightNet", "SightPolicy", "SightVitals",
     ]
 
     /// The Sight modules each module may import. Keep in step with architecture §3.
@@ -79,6 +85,9 @@ enum ImportRules {
         "SightActorsSessions": ["SightCore", "SightActorsCore"],
         "SightNet": ["SightCore"],
         "SightPolicy": ["SightCore", "SightNet", "SightActorsCore"],
+        // The flow pipeline's model (M2-07): pure, and held to that by `FlowsCheck` below. The store implements its
+        // sink and the sentences read its records, so it is a model module.
+        "SightFlows": ["SightCore", "SightNet", "SightActorsCore", "SightActorsSessions"],
         "SightVitals": ["SightCore"],
         "SightStore": modelModules.union(["SightCore"]),
         // Test only: the process the store's crash test kills (Packages/SightStore/Tests/SightStoreCrashWriter).
@@ -1450,7 +1459,7 @@ extension SamplingCheck {
 extension SamplingCheck {
     /// A violation when the folder the rule names does not exist or holds no Swift file: a rule that scans nothing
     /// proves nothing.
-    static func missingFolder(_ folder: String, root: URL) -> Violation? {
+    static func missingFolder(_ folder: String, root: URL, rule: String = "SightSampling") -> Violation? {
         var isFolder: ObjCBool = false
         let url = root.appending(path: folder)
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue,
@@ -1458,7 +1467,7 @@ extension SamplingCheck {
         else {
             return Violation(
                 location: folder,
-                message: "the SightSampling rule names a folder that does not exist or holds no Swift file"
+                message: "the \(rule) rule names a folder that does not exist or holds no Swift file"
             )
         }
         return nil
@@ -1474,7 +1483,8 @@ extension SamplingCheck {
     static func otherFolders(
         in sources: String,
         root: URL,
-        targets: [String] = [pureFolder, liveFolder]
+        targets: [String] = [pureFolder, liveFolder],
+        message: String = "SightSampling's sources hold a folder that is neither of its two targets; give it a rule"
     ) -> [Violation] {
         let url = root.appending(path: sources)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
@@ -1484,10 +1494,7 @@ extension SamplingCheck {
             guard FileManager.default.fileExists(atPath: url.appending(path: name).path, isDirectory: &isFolder),
                   isFolder.boolValue, !targets.contains(path)
             else { return nil }
-            return Violation(
-                location: path,
-                message: "SightSampling's sources hold a folder that is neither of its two targets; give it a rule"
-            )
+            return Violation(location: path, message: message)
         }
     }
 
@@ -1589,8 +1596,106 @@ extension SamplingCheck {
     }
 }
 
+/// The flow pipeline's model, SightFlows, is pure (architecture §3, M2-07): its one target imports Foundation and the
+/// four Sight modules its rule allows, and uses nothing the sampling provider's pure target may not use
+/// (`SamplingCheck.pureReads`: no clock, no file, no system call, no chance). The pipeline that reads streams reads
+/// time only through a clock it is given. The rule is the sampling check's, read on the same cleaned code, proved on a
+/// fixture of its own that it must refuse line for line, and it fails if the target's folder is missing or empty, or
+/// if the sources hold a folder that is not the target.
+enum FlowsCheck {
+    static let sources = "Packages/SightFlows/Sources"
+    static let folder = sources + "/SightFlows"
+    static let imports: Set<String> = ["Foundation", "SightCore", "SightNet", "SightActorsCore", "SightActorsSessions"]
+    static let fixture = SamplingCheck.Fixture(
+        path: "Scripts/fixtures/flows-imports-violations.swift",
+        kind: .pure,
+        needed: [
+            "GRDB", "SwiftUI", "AppKit", "SightStore", "SightSampling", "SightExplain", "SightPolicy", "Darwin",
+            "Date()", "ContinuousClock", "UUID()", "Data(contentsOf:", "FileManager", "ProcessInfo", "DispatchQueue",
+            ".random(", "fopen", "time(",
+        ]
+    )
+
+    static func run(root: URL) -> [Violation] {
+        guard let pure = SamplingCheck.compiled(SamplingCheck.pureReads) else {
+            return [Violation(
+                location: "Scripts/check-imports.swift",
+                message: "a SightFlows pattern does not compile"
+            )]
+        }
+        var violations = selfTest(root: root, pure: pure)
+        let missing = [SamplingCheck.missingFolder(folder, root: root, rule: "SightFlows")].compactMap(\.self)
+            + SamplingCheck.otherFolders(
+                in: sources,
+                root: root,
+                targets: [folder],
+                message: "SightFlows's sources hold a folder that is not its one target; give it a rule"
+            )
+        guard missing.isEmpty else { return violations + missing }
+        for file in ImportCheck.swiftFiles(in: root.appending(path: sources)) {
+            let path = ImportCheck.relativePath(of: file, root: root)
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                violations.append(Violation(location: path, message: "could not read the file"))
+                continue
+            }
+            violations += refused(in: text, pure: pure).map { line in
+                Violation(location: "\(path):\(line.number)", message: message(line))
+            }
+        }
+        return violations
+    }
+
+    static func message(_ line: SamplingCheck.RefusedLine) -> String {
+        if let module = line.module {
+            return "SightFlows may not import \(module): it is pure model code (architecture §3)"
+        }
+        return "SightFlows may not use \(line.what) (\(line.written)): it reads no clock, file or system call "
+            + "(architecture §3)"
+    }
+
+    /// Everything the rule refuses in a file's text.
+    static func refused(
+        in text: String,
+        pure: [(what: String, pattern: NSRegularExpression)]
+    ) -> [SamplingCheck.RefusedLine] {
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        let imports = SamplingCheck.refusedImports(in: code, allowed: imports).map { line in
+            SamplingCheck.RefusedLine(number: line.number, module: line.module, what: "", written: line.module)
+        }
+        return imports + SamplingCheck.refusedReads(in: code, pure)
+    }
+
+    /// Checks that the rule refuses exactly the fixture's marked lines, and among them the uses it names.
+    static func selfTest(root: URL, pure: [(what: String, pattern: NSRegularExpression)]) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture.path), encoding: .utf8) else {
+            return [Violation(location: fixture.path, message: "could not read the fixture")]
+        }
+        let marked = Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+            line.contains(SamplingCheck.mark) ? offset + 1 : nil
+        })
+        let found = refused(in: text, pure: pure)
+        let lines = Set(found.map(\.number))
+        var problems = marked.subtracting(lines).sorted().map { line in
+            Violation(location: "\(fixture.path):\(line)", message: "the SightFlows rule missed this refused line")
+        }
+        problems += lines.subtracting(marked).sorted().map { line in
+            Violation(location: "\(fixture.path):\(line)", message: "the SightFlows rule refused a line with no mark")
+        }
+        let shown = Set(found.map(\.written))
+        for example in fixture.needed where !shown.contains(example) {
+            problems.append(Violation(location: fixture.path, message: "the fixture has no refused use of \(example)"))
+        }
+        if problems.isEmpty {
+            print("Refused all \(marked.count) deliberate lines in \(fixture.path).")
+        }
+        return problems
+    }
+}
+
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-let violations = (ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)).sorted()
+let violations = (
+    ImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root) + FlowsCheck.run(root: root)
+).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
 }
@@ -1599,6 +1704,6 @@ if violations.isEmpty {
     print("Import rules hold.")
 } else {
     print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md "
-        + "§3, §15.1, §16.9.")
+        + "§3, §15.1, §16.9 (SightFlows: §3).")
     exit(1)
 }

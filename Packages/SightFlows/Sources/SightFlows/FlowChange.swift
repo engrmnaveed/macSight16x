@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightNet
+
+/// One change the pipeline hands the store, in the order the pipeline met them.
+public enum FlowChange: Sendable, Hashable {
+    /// A connection's first record: a new row.
+    case opened(FlowOpening)
+    /// A later record of a connection already opened, its final one included: the facts that may change are replaced.
+    /// What a record says at first sight (its first sighting, process, transport and direction) and its attribution and
+    /// first contact stay as first written.
+    case updated(FlowFacts)
+    /// An open connection the store ends inside a gap: one a resync neither restated nor ended, or one a run left open.
+    case endedInsideGap(FlowEndInsideGap)
+    /// The one revision of a provisional attribution, while the connection is open.
+    case revised(FlowRevision)
+}
+
+extension FlowChange: RedactedPrinting {
+    /// A fixed placeholder. Nothing observed is printed.
+    public static let placeholder = "<flow change>"
+}
+
+/// An open connection ended inside a gap: its end is the gap's end, not exact, and its final counts are not known.
+public struct FlowEndInsideGap: Sendable, Hashable {
+    /// The connection.
+    public let connection: ConnectionID
+
+    /// The gap it ended inside.
+    public let gap: ObservationGap
+
+    /// Why its counts are not known: `notCovered` where its run's coverage of bytes is unavailable, else
+    /// `notReported`. A last count is never kept as final.
+    public let bytes: UnknownCode
+
+    /// The last sighting to write, for a connection the provider's looks still saw: the latest look at or before the
+    /// gap's start. `nil` keeps the stored one.
+    public let lastSeen: Date?
+
+    /// Makes the change, or refuses a last sighting after the gap's start, or one that is not a number.
+    public init(
+        connection: ConnectionID,
+        gap: ObservationGap,
+        bytes: UnknownCode,
+        lastSeen: Date?
+    ) throws(FlowValueRefusal) {
+        try FlowTime.check(gap.from, gap.to)
+        if let lastSeen {
+            try FlowTime.check(lastSeen)
+        }
+        try Self.check(gap: gap, lastSeen: lastSeen)
+        self.connection = connection
+        self.gap = gap
+        self.bytes = bytes
+        self.lastSeen = lastSeen
+    }
+
+    /// The end the store writes: the gap's end, not exact, inside the gap.
+    public var end: FlowEnd {
+        // The gap's end passed `FlowTime.check` when this was made, and an end inside a gap that is not exact is never
+        // refused, so it needs no check here.
+        FlowEnd(insideGapAt: gap.to)
+    }
+
+    private static func check(gap: ObservationGap, lastSeen: Date?) throws(FlowValueRefusal) {
+        guard (lastSeen ?? gap.from) <= gap.from else { throw .lastSeenAfterGapStart }
+    }
+}
+
+extension FlowEnd {
+    /// An end inside a gap at a time already checked: never exact.
+    init(insideGapAt time: Date) {
+        self.time = time
+        isExact = false
+        isInsideGap = true
+    }
+}
+
+/// The one revision of a provisional attribution: the final answer, marked revised.
+public struct FlowRevision: Sendable, Hashable {
+    /// The connection.
+    public let connection: ConnectionID
+
+    /// The final answer.
+    public let attribution: FlowAttribution
+
+    /// Makes a revision, or refuses an answer not marked revised, or still provisional.
+    public init(connection: ConnectionID, attribution: FlowAttribution) throws(FlowValueRefusal) {
+        try Self.check(attribution.joinFlags)
+        self.connection = connection
+        self.attribution = attribution
+    }
+
+    private static func check(_ flags: JoinFlags) throws(FlowValueRefusal) {
+        guard flags.contains(.revised), !flags.contains(.provisional) else { throw .revisionNotMarked }
+    }
+}
+
+extension FlowRevision: RedactedPrinting {
+    /// A fixed placeholder. Nothing observed is printed.
+    public static let placeholder = "<revision>"
+}

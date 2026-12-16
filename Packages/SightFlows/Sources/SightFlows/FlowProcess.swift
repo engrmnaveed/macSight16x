@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+
+/// Whose account a process runs as, as the store keeps it: never the account's number (`../decisions.md` #62 a).
+public enum FlowAccount: Sendable, Hashable, CaseIterable, FlowCoded {
+    /// The person's own account.
+    case person
+    /// Another account on this Mac.
+    case another
+
+    /// 0 the person's, 1 another account's.
+    public var code: Int64 {
+        switch self {
+        case .person: 0
+        case .another: 1
+        }
+    }
+}
+
+/// A process a stored connection names, as the store keeps it: only what a reader needs to say who made the
+/// connection. Never its arguments, its environment, its working directory or its account's number (security-privacy
+/// §4). Paths, names and signing identifiers are observed text.
+public struct FlowProcess: Sendable, Hashable {
+    /// The process.
+    public let key: ProcessKey
+
+    /// Its program's path.
+    public let path: FlowFact<ObservedString>
+
+    /// Its short name.
+    public let name: FlowFact<ObservedString>
+
+    /// Who signed its program.
+    public let signing: FlowFact<SigningIdentity>
+
+    /// The process that started it, as first reported.
+    public let parent: FlowFact<ProcessKey>
+
+    /// Whose account it runs as.
+    public let account: FlowFact<FlowAccount>
+
+    /// Makes a process's stored facts.
+    public init(
+        key: ProcessKey,
+        path: FlowFact<ObservedString>,
+        name: FlowFact<ObservedString>,
+        signing: FlowFact<SigningIdentity>,
+        parent: FlowFact<ProcessKey>,
+        account: FlowFact<FlowAccount>
+    ) {
+        self.key = key
+        self.path = path
+        self.name = name
+        self.signing = signing
+        self.parent = parent
+        self.account = account
+    }
+
+    /// The stored facts of a provider's record: the account told from `personUserID`, the person's own account, and
+    /// the working directory, the responsible process and the account's number left out.
+    public init(_ record: ObservedProcess, personUserID: UInt32) {
+        self.init(
+            key: record.key,
+            path: FlowFact(record.executablePath),
+            name: FlowFact(record.name),
+            signing: FlowFact(record.signing),
+            parent: FlowFact(record.parent),
+            account: FlowFact(record.ownerUserID.map { $0 == personUserID ? FlowAccount.person : .another })
+        )
+    }
+}
+
+extension FlowProcess: RedactedPrinting {
+    /// A fixed placeholder. The path, name and signing identifiers are never printed.
+    public static let placeholder = "<process>"
+}
