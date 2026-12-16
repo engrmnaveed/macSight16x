@@ -89,9 +89,8 @@ extension DestinationClasses {
     }
 
     /// How a category counts in the score (policy-engine §4): a model provider, a code host or a package registry
-    /// lowers
-    /// it. No category is set to move data out: that would say, in the public file, that a named company's services are
-    /// often used to move data out, which is not decided (decisions #56 e).
+    /// lowers it. No category is set to move data out: that would say, in the public file, that a named company's
+    /// services are often used to move data out, which is not decided (decisions #56 e).
     static func scoring(of category: DestinationCategory) -> Scoring {
         switch category {
         case .modelProviders, .codeHosting, .packageRegistries: .lowersScore
