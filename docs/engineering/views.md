@@ -1488,3 +1488,13 @@ In `--demo` at 4×, a row of the table can be selected, and its detail strip sho
 - Hovering the cut Host shows it whole.
 
 **The seam for P7b-2.** `ActivityDetail` holds a connection's strip; a row for an event that is not a connection needs its own row shape (B4 draws "—" in Destination and the amounts, and "Not a connection") and decides which of the strip's fields it has: `ActivityStripField.fields` leaves out a field with no value, so a session start's strip can carry Who and the sentence alone once its row exists. `ActivitySource.sessionStarts` already gives the day's starts, which the session-start rows read; the strip's Port needs the remote port in the burst and a port format (§13.7). Another account's fixture row comes with its row in the sample day.
+
+## 14. Agents (M2-12)
+
+### 14.0 The route
+
+- **The route** (`AgentsRoute`, `SightUI/Window`): `.list` (B6) or `.session(SessionID)` (B7, and B8 at 4×); nothing else. It holds a session's identifier and never a project, a program or a host name, so it is safe to compare, hash and log. `MainWindowState.agentsRoute` holds it; `showAgentSession(_:)` opens a session's page and selects Agents. Nothing is offered while Agents is not built (`isBuilt` stays false in this piece): the state refuses the section, so `showAgentSession(_:)` does nothing.
+- **Back.** `goBack()`, Command-[ and Escape (`goBackOnEscape()`, which says it handled the key only on a session's page) return to the list; on the list, and in any other section, they change nothing. The title stays "Agents", the frame's heading. The back button reads the frame's "Back to all agents" (the lead's ruling Q21; a proposal beside the pattern's "Back to Agents"): `backPage` is "all agents", the words after "Back to", so the toolbar's button needs no change.
+- **Kept, and not kept.** Nothing of the route is kept between runs and none of it is written to the user's defaults: the app keeps only the section's name, and Agents is restored from it only once built. A session's page does not outlive its visit: the route returns to the list when Agents is left (by a section chosen, an entry point or the CPU detail), when the sidebar's Agents row is chosen again (the one row that acts when already shown; System's is left as it is) and when the window opens again (`prepareForOpening()`). So a session that is gone after a relaunch, or while the window was closed, can never be named by a route that was kept. "Open 16x Sight" leaves a session's page where it is.
+- **Depth** is the section's, shared by the list and a session's page.
+- **Words** (`WindowText`, a proposal for the owner's batch): "all agents", after "Back to".
