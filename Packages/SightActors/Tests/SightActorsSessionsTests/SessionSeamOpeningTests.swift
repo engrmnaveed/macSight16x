@@ -68,6 +68,37 @@ struct SessionSeamOpeningTests {
         #expect(driver.violations(2).isEmpty)
     }
 
+    @Test func `an end the seam could not report after a second opening gets a gap from the last moment observed`() {
+        var limits = SessionEngineLimits()
+        limits.endedSessionLimit = 0
+        var driver = SeamDriver(limits: limits)
+        driver.subscribe(1)
+        driver.world.start(700, .agent)
+        let stays = driver.world.start(710, .agent)
+        driver.run()
+        _ = driver.read(1)
+        let told = driver.world.time
+        driver.seam.beginOpening(after: .sourceFailed)
+        driver.world.tick(10)
+        if var record = driver.world.records[stays] {
+            record.lastSeen = driver.world.time
+            driver.send(.appeared(record))
+        }
+        driver.send(.resynchronized)
+        driver.world.tick()
+        driver.world.start(720, .shell)
+        driver.run(settling: false)
+        let events = driver.read(1)
+        #expect(SeamDriver.shape(events) == ["not observing", "gap subscriberFellBehind", "opened 710", "marker"])
+        if case let .gap(gap) = events.dropFirst().first {
+            #expect(gap.from == told)
+            #expect(gap.to > told)
+        }
+        #expect(driver.seam.snapshot().counts.endsNotReported == 1)
+        #expect(driver.seam.snapshot().notObservedSince == nil)
+        #expect(driver.violations(1).isEmpty)
+    }
+
     @Test func `a reader that fell behind before observing stopped is told after its resync`() {
         var driver = SeamDriver()
         driver.subscribe(1, limit: 3)

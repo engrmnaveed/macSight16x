@@ -23,7 +23,7 @@ struct SessionReaderBufferTests {
         _ driver: inout SeamDriver,
         _ root: ProcessKey,
         steps: Int,
-        check: (SeamDriver) -> Void = { _ in }
+        check: (inout SeamDriver) -> Void = { _ in }
     ) {
         for _ in 0 ..< steps {
             driver.world.tick(0.5)
@@ -37,7 +37,7 @@ struct SessionReaderBufferTests {
             }
             driver.run()
             _ = driver.read(2)
-            check(driver)
+            check(&driver)
         }
     }
 
@@ -95,6 +95,43 @@ struct SessionReaderBufferTests {
         }
         #expect(driver.violations(1).isEmpty)
         #expect(driver.audits[1]?.goingOn == driver.audits[2]?.goingOn)
+    }
+
+    @Test func `a reader that falls behind before it was given any moment loses a gap from its start`() throws {
+        var driver = SeamDriver()
+        driver.subscribe(1, limit: 3)
+        driver.subscribe(2)
+        let from = driver.world.time
+        driver.world.tick(30)
+        let gap = try #require(ObservationGap(from: from, to: driver.world.time, reason: .sourceFailed))
+        driver.send(.gap(gap))
+        let root = Self.start(&driver)
+        Self.busy(&driver, root, steps: 5)
+        #expect(driver.seam.buffer(of: 1)?.isBehind == true)
+        let events = driver.read(1)
+        if case let .gap(lost) = events.first {
+            #expect(lost.from == gap.from)
+        } else {
+            Issue.record("A reader that fell behind is first given a gap.")
+        }
+        #expect(driver.violations(1).isEmpty)
+    }
+
+    @Test func `a reader always one event behind stays within its limit and twice its storage`() {
+        var driver = SeamDriver()
+        driver.subscribe(1, limit: 8)
+        driver.subscribe(2)
+        let root = Self.start(&driver)
+        var most = 0
+        Self.busy(&driver, root, steps: 400) { driver in
+            // It takes all but the latest event each time.
+            while (driver.seam.buffer(of: 1)?.pendingCount ?? 0) > 1 {
+                _ = driver.seam.next(for: 1)
+            }
+            most = max(most, driver.seam.buffer(of: 1)?.storedCount ?? 0)
+        }
+        #expect(driver.seam.buffer(of: 1)?.timesFellBehind == 0)
+        #expect(most <= 2 * 8)
     }
 
     @Test func `a reader that keeps up holds no storage between steps`() {
