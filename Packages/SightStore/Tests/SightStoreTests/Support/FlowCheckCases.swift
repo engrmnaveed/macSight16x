@@ -82,6 +82,9 @@ enum FlowCheckCases {
         check("actor", "key_fits_kind", "not known for reason 4", [
             "kind": 6, "key_kind": 4, "key": Data([4]), "name": nil,
         ]),
+        check("actor", "key_fits_kind", "not known for reason 3, which a key never holds", [
+            "kind": 6, "key_kind": 4, "key": Data([3]), "name": nil,
+        ]),
         check("actor", "key_fits_kind", "not known with two bytes", [
             "kind": 6, "key_kind": 4, "key": Data([1, 2]), "name": nil,
         ]),
@@ -103,6 +106,9 @@ enum FlowCheckCases {
         ]),
         check("actor", "no_name_for_system_or_not_known", "macOS with a stored name", [
             "kind": 3, "key_kind": 3, "key": Data(), "name": "macOS",
+        ]),
+        check("actor", "no_name_for_system_or_not_known", "an actor not known, with a stored name", [
+            "kind": 6, "key_kind": 4, "key": Data([1]), "name": "Other",
         ]),
         check("actor", "name_truncated_with_name", "no name, marked as cut", ["name": nil, "name_truncated": 1]),
         check("actor", "last_seen_after_first", "last seen before first seen", ["last_seen": start - 1]),
@@ -129,6 +135,8 @@ enum FlowCheckCases {
             "end_last_seen": start + 50, "end_found_gone": start + 55, "end_exact": 2,
         ]),
         check("session", "not_own_outer", "its own outer session", ["outer": 10]),
+        check("session", "id_positive", "an id of 0", ["id": 0]),
+        check("session", "id_positive", "an id of -1, which a roll-up's key reads as no session", ["id": -1]),
         check("session", "project_uuid_shape", "a project of 15 bytes", [
             "project_uuid": Data(repeating: 7, count: 15),
         ]),
@@ -151,6 +159,8 @@ enum FlowCheckCases {
         ]),
         check("session", "host_one_state", "a name cleared with no reason", ["host_name": nil]),
         check("session", "end_whole", "a last sighting alone", ["end_last_seen": start + 50]),
+        check("session", "end_whole", "found gone alone", ["end_found_gone": start + 55]),
+        check("session", "end_whole", "an end with no time found gone", ["end_last_seen": start + 50, "end_exact": 0]),
         check("session", "end_whole", "an end with no exactness", [
             "end_last_seen": start + 50, "end_found_gone": start + 55,
         ]),
@@ -209,6 +219,12 @@ enum FlowCheckCases {
         check("process", "signing_whole", "a team with no signature", signing([
             "signing_unknown": 1, "team_id": "EXAMPLETEAM",
         ])),
+        check("process", "signing_whole", "a platform flag with no signature", signing([
+            "signing_unknown": 1, "platform": 0,
+        ])),
+        check("process", "signing_whole", "an ad hoc flag with no signature", signing([
+            "signing_unknown": 1, "ad_hoc": 0,
+        ])),
         check("process", "signing_id_truncated_with_id", "no identifier, marked as cut", signing([
             "signing_unknown": 1, "signing_id_truncated": 1,
         ])),
@@ -220,6 +236,7 @@ enum FlowCheckCases {
         ]),
         check("process", "parent_known_or_reason", "a parent and a reason", ["parent_unknown": 2]),
         check("process", "parent_whole", "a parent's pid with no start", ["parent_start": nil]),
+        check("process", "parent_whole", "a parent's start with no pid", ["parent_pid": nil, "parent_unknown": 2]),
         check("process", "account_known_or_reason", "a zero in place of an unknown", ["account_unknown": 2]),
         check("process", "account_known_or_reason", "neither an account nor a reason", ["account": nil]),
         check("process", "exit_whole", "an exit with no exactness", ["exit_time": start + 90]),
@@ -239,6 +256,11 @@ enum FlowCheckCases {
         check("destination", "key_shape", "kind 5", ["key": Data([5, 198, 51, 100, 9])]),
         check("destination", "key_shape", "kind 0", ["key": Data([0, 198, 51, 100, 9])]),
         check("destination", "key_shape", "an empty key", ["key": Data()]),
+        check("destination", "address_not_ipv4_mapped", "an IPv4-mapped address", [
+            "key": Data([1] + Array(repeating: 0, count: 10) + [0xFF, 0xFF, 198, 51, 100, 9]),
+        ]),
+        check("destination", "id_positive", "an id of 0", ["id": 0]),
+        check("destination", "id_positive", "an id of -1, which a roll-up's key reads as no destination", ["id": -1]),
         check("destination", "last_seen_after_first", "last seen before first seen", ["last_seen": start - 1]),
         check("contact", "last_seen_after_first", "last seen before first seen", ["last_seen": start - 1]),
     ]

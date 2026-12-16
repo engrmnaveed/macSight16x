@@ -50,9 +50,14 @@ extension FlowCheckCases {
                 countedBytes,
                 FlowRows.columns(["bytes_received": nil])
             )),
-            check(table, "bytes_counted", "connections counted twice or not at all", merged(
+            check(table, "bytes_whole", "bytes received with no bytes sent", ["bytes_received": 200]),
+            check(table, "bytes_counted", "fewer connections counted than there were", merged(
                 threeConnections,
                 FlowRows.columns(["bytes_unknown": 2])
+            )),
+            check(table, "bytes_counted", "more connections counted than there were", merged(
+                threeConnections,
+                FlowRows.columns(["bytes_unknown": 4])
             )),
         ]
     }

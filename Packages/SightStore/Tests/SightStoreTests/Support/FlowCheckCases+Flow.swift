@@ -13,11 +13,19 @@ extension FlowCheckCases {
     /// A connection with a host name.
     static let knownHost = FlowRows.columns(["host": "api.example.com", "host_source": 0, "host_unknown": nil])
 
-    /// A browser's connection: its far end not kept, so no host, no first contact, and the destination not kept.
+    /// A browser's connection: neither end kept, no host, first contact not kept, and the destination not kept.
     static let farEndNotKept = FlowRows.columns([
+        "local_address": nil, "local_port": nil, "local_unknown": 3,
         "remote_address": nil, "remote_port": nil, "remote_unknown": 3, "host_unknown": 3, "destination": 2,
         "new_for_actor": nil, "new_for_actor_unknown": 3, "new_for_mac": nil, "new_for_mac_unknown": 3,
     ])
+
+    /// A connection whose first contact was not worked out, for the reason given, on both answers.
+    static func firstContactUnknown(_ reason: Int) -> Columns {
+        FlowRows.columns([
+            "new_for_actor": nil, "new_for_actor_unknown": reason, "new_for_mac": nil, "new_for_mac_unknown": reason,
+        ])
+    }
 
     static func merged(_ parts: Columns...) -> Columns {
         parts.reduce(into: [:]) { $0.merge($1) { $1 } }
@@ -93,6 +101,9 @@ extension FlowCheckCases {
         check("flow", "root_running_with_session", "a root with no session", ["session": nil, "chain_complete": nil]),
         check("flow", "root_running_with_session", "a session with nothing said of its root", ["root_running": nil]),
         check("flow", "root_running_with_session", "a root's state and a reason", ["root_running_unknown": 2]),
+        check("flow", "root_running_with_session", "a root's reason with no session", [
+            "session": nil, "chain_complete": nil, "root_running": nil, "root_running_unknown": 2,
+        ]),
         check("flow", "tool_unknown_when_not_known", "a tool not known with no reason", ["tool": 2]),
         check("flow", "tool_unknown_when_not_known", "the subject itself with a reason", ["tool_unknown": 1]),
         check("flow", "tool_named_has_process", "a tool named by no process", [
@@ -105,6 +116,7 @@ extension FlowCheckCases {
             "local_address": Data([0, 0, 0, 0]), "local_port": 0, "local_unknown": 2,
         ]),
         check("flow", "local_whole", "an address with no port", ["local_port": nil]),
+        check("flow", "local_whole", "a port with no address", ["local_address": nil, "local_unknown": 2]),
         check("flow", "remote_known_or_reason", "neither a far end nor a reason", [
             "remote_address": nil, "remote_port": nil,
         ]),
@@ -112,6 +124,7 @@ extension FlowCheckCases {
             "remote_address": Data([0, 0, 0, 0]), "remote_port": 0, "remote_unknown": 2,
         ]),
         check("flow", "remote_whole", "an address with no port", ["remote_port": nil]),
+        check("flow", "remote_whole", "a port with no address", ["remote_address": nil, "remote_unknown": 2]),
         check("flow", "direction_known_or_reason", "neither a direction nor a reason", ["direction": nil]),
         check("flow", "direction_known_or_reason", "a direction and a reason", ["direction_unknown": 2]),
         check("flow", "host_known_or_reason", "neither a host nor a reason", ["host_unknown": nil]),
@@ -120,12 +133,14 @@ extension FlowCheckCases {
             FlowRows.columns(["host_unknown": 1])
         )),
         check("flow", "host_whole", "a host with no source", ["host": "api.example.com", "host_unknown": nil]),
+        check("flow", "host_whole", "a source with no host", ["host_source": 0]),
         check("flow", "host_truncated_with_host", "no host, marked as cut", ["host_truncated": 1]),
         check("flow", "destination_known_or_reason", "neither a destination nor a reason", ["destination": nil]),
         check("flow", "destination_known_or_reason", "a destination and a reason", ["destination_unknown": 1]),
         check("flow", "bytes_known_or_reason", "a zero in place of an unknown", ["bytes_sent": 0, "bytes_received": 0]),
         check("flow", "bytes_known_or_reason", "neither counts nor a reason", ["bytes_unknown": nil]),
         check("flow", "bytes_whole", "bytes sent with no bytes received", ["bytes_sent": 100, "bytes_unknown": nil]),
+        check("flow", "bytes_whole", "bytes received with no bytes sent", ["bytes_received": 200]),
         check("flow", "last_seen_after_first", "last seen before first seen", ["last_seen": start + 4]),
         check("flow", "end_after_last_seen", "an end before the last sighting", [
             "end_time": start + 109, "end_exact": 0, "end_in_gap": 0,
@@ -133,6 +148,7 @@ extension FlowCheckCases {
         check("flow", "end_whole", "an end with no exactness", ["end_time": start + 115, "end_in_gap": 0]),
         check("flow", "end_whole", "an end with no word on a gap", ["end_time": start + 115, "end_exact": 0]),
         check("flow", "end_whole", "exactness with no end", ["end_exact": 0]),
+        check("flow", "end_whole", "a word on a gap with no end", ["end_in_gap": 0]),
         check("flow", "end_in_gap_inexact_without_bytes", "an exact end inside a gap", merged(
             ended,
             FlowRows.columns(["end_exact": 1, "end_in_gap": 1])
@@ -141,6 +157,10 @@ extension FlowCheckCases {
             ended,
             knownBytes,
             FlowRows.columns(["end_in_gap": 1])
+        )),
+        check("flow", "end_in_gap_bytes_reason", "an end inside a gap, its counts not kept", merged(
+            ended,
+            FlowRows.columns(["end_in_gap": 1, "bytes_unknown": 3])
         )),
         check("flow", "new_for_actor_known_or_reason", "neither an answer nor a reason", ["new_for_actor": nil]),
         check("flow", "new_for_actor_known_or_reason", "an answer and a reason", ["new_for_actor_unknown": 2]),
@@ -159,17 +179,37 @@ extension FlowCheckCases {
             knownHost
         )),
         check("flow", "far_end_not_kept_whole", "a far end kept, its host not kept", ["host_unknown": 3]),
-        check("flow", "far_end_not_kept_has_destination", "a far end not kept, its destination not known", merged(
+        check("flow", "far_end_not_kept_whole", "a far end not kept, its local end kept", merged(
             farEndNotKept,
-            FlowRows.columns(["destination": nil, "destination_unknown": 2])
+            FlowRows.columns(["local_address": Data([192, 0, 2, 10]), "local_port": 50000, "local_unknown": nil])
         )),
-        check("flow", "far_end_not_kept_has_no_first_contact", "new for the actor", merged(
+        check("flow", "far_end_not_kept_whole", "a far end kept, its local end not kept", [
+            "local_address": nil, "local_port": nil, "local_unknown": 3,
+        ]),
+        check("flow", "far_end_not_kept_whole", "a far end not kept, first contact not reported", merged(
+            farEndNotKept,
+            firstContactUnknown(2)
+        )),
+        check("flow", "far_end_not_kept_whole", "a far end not kept, first contact not covered", merged(
+            farEndNotKept,
+            firstContactUnknown(1)
+        )),
+        check("flow", "far_end_not_kept_whole", "a far end not kept, new for the actor", merged(
             farEndNotKept,
             FlowRows.columns(["new_for_actor": 1, "new_for_actor_unknown": nil])
         )),
-        check("flow", "far_end_not_kept_has_no_first_contact", "not new for the Mac", merged(
+        check("flow", "far_end_not_kept_whole", "a far end not kept, not new for the Mac", merged(
             farEndNotKept,
             FlowRows.columns(["new_for_mac": 0, "new_for_mac_unknown": nil])
+        )),
+        check("flow", "far_end_not_kept_whole", "a far end not kept, this Mac's first contact not reported", merged(
+            farEndNotKept,
+            FlowRows.columns(["new_for_mac_unknown": 2])
+        )),
+        check("flow", "far_end_not_kept_whole", "a far end kept, first contact not kept", firstContactUnknown(3)),
+        check("flow", "far_end_not_kept_has_destination", "a far end not kept, its destination not known", merged(
+            farEndNotKept,
+            FlowRows.columns(["destination": nil, "destination_unknown": 2])
         )),
     ]
 

@@ -61,6 +61,47 @@ struct FlowsSchemaCheckTests {
         }
     }
 
+    /// What a browser's scrub writes over a connection that was stored kept: one UPDATE, the one an update may make to
+    /// these columns (store.md §15.4).
+    static let scrub = FlowRows.columns([
+        "local_address": nil, "local_port": nil, "local_unknown": 3,
+        "remote_address": nil, "remote_port": nil, "remote_unknown": 3,
+        "host": nil, "host_truncated": 0, "host_source": nil, "host_unknown": 3,
+        "new_for_actor": nil, "new_for_actor_unknown": 3, "new_for_mac": nil, "new_for_mac_unknown": 3,
+        "destination": 2, "destination_unknown": nil,
+    ])
+
+    static func update(flow id: Int, _ columns: Columns, in connection: Database) throws {
+        let assignments = columns.keys.sorted().map { "\($0) = :\($0)" }.joined(separator: ", ")
+        let arguments = StatementArguments(columns.mapValues { $0 as (any DatabaseValueConvertible)? })
+        try connection.execute(sql: "UPDATE flow SET \(assignments) WHERE id = \(id)", arguments: arguments)
+    }
+
+    @Test func `a browser's scrub passes every CHECK, and one that does less is refused`() async throws {
+        let fixture = try await FlowsDatabase.make()
+        try await fixture.pool.write { connection in
+            let whole = FlowsDatabase.refusal {
+                try FlowRows.tryAlone(in: connection) { try Self.update(flow: 1, Self.scrub, in: connection) }
+            }
+            #expect(whole == nil, "\(whole?.message ?? "")")
+
+            let partial: [(String, Columns)] = [
+                ("the local end left", Self.scrub.filter { !$0.key.hasPrefix("local_") }),
+                ("the host left", Self.scrub.filter { !$0.key.hasPrefix("host") }),
+                ("first contact left", Self.scrub.filter { !$0.key.hasPrefix("new_for_") }),
+                ("this Mac's first contact not reported", Self.scrub.merging(["new_for_mac_unknown": 2.databaseValue]) {
+                    $1
+                }),
+            ]
+            for (label, columns) in partial {
+                let refusal = FlowsDatabase.refusal {
+                    try FlowRows.tryAlone(in: connection) { try Self.update(flow: 1, columns, in: connection) }
+                }
+                #expect(refusal?.message == "CHECK constraint failed: far_end_not_kept_whole", "\(label)")
+            }
+        }
+    }
+
     @Test func `every column that must be stated refuses NULL`() async throws {
         let fixture = try await FlowsDatabase.make()
         try await fixture.pool.write { connection in
