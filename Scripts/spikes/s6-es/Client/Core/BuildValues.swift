@@ -21,8 +21,9 @@ enum BuildValues {
 }
 
 /// Where the report is written: a folder named for the client in `/Library/Application Support/`, and in it the
-/// report and its temporary sibling (`ReportFile`). Made from fixed text and the build's identifier, never from
-/// anything observed. Whether the client may write there is to be confirmed on the test Mac (**Verify**).
+/// report and its temporary sibling (`ReportFile`), which the writer reaches through the open folder. Made from fixed
+/// text and the build's identifier, never from anything observed. Whether the client may write there is to be confirmed
+/// on the test Mac (**Verify**).
 enum ReportLocation {
     static let parent = Array("/Library/Application Support/".utf8)
 
@@ -37,13 +38,5 @@ enum ReportLocation {
             return nil
         }
         return parent + identifier
-    }
-
-    static func report(in folder: [UInt8]) -> [UInt8] {
-        folder + [0x2F] + Array(ReportFile.name.utf8)
-    }
-
-    static func temporary(in folder: [UInt8]) -> [UInt8] {
-        folder + [0x2F] + Array(ReportFile.temporaryName.utf8)
     }
 }

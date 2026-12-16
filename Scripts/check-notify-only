@@ -58,8 +58,8 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   pointer        in the client, `pointee` outside Client/Core/MessageReader.swift, `OpaquePointer` outside the seam file
   forge          in the client, a way to write or reinterpret raw memory (S1's forge list, with the raw mutable
                  pointers, bit casts and loads), or a bare `.init(`
-  io             in the client, a file, descriptor or pipe call; in Client/System/ReportFileWriter.swift only the five
-                 calls on its pinned lines
+  io             in the client, a file, descriptor or pipe call; in Client/Core/ReportFileWriter.swift only the calls
+                 on its pinned lines
   network        in the client, sockets, name look-ups and network frameworks
   spawn          starting a program: everywhere the spawning calls, the system's tools by name (eslogger among them) and
                  the ways a test could run one; in the client also Process
@@ -128,7 +128,7 @@ PROPERTY_LISTS = set()
 MANIFEST = "Package.swift"
 MAPPING = "Client/Core/SystemEvents.swift"
 SEAM = "Client/System/EndpointSecuritySystem.swift"
-WRITER = "Client/System/ReportFileWriter.swift"
+WRITER = "Client/Core/ReportFileWriter.swift"
 ENTRY = "Client/System/SpikeEntry.swift"
 READER = "Client/Core/MessageReader.swift"
 
@@ -167,10 +167,17 @@ PINNED = {
     WRITER: {
         "io": (
             "if mkdir(folderPath, 0o755) != 0, errno != EEXIST {",
-            "let descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0o644)",
-            "let count = bytes[offset...].withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }",
+            "let directory = open(folderPath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)",
+            "_ = close(directory)",
+            "var status = stat()",
+            "guard fstat(dir, &status) == 0, Self.isPrivateFolder(status, owner: owner) else {",
+            "if unlinkat(dir, partial, 0) != 0, errno != ENOENT {",
+            "let descriptor = openat(dir, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, "
+            "0o644)",
+            "let synced = written && fsync(descriptor) == 0",
             "let closed = close(descriptor) == 0",
-            "guard rename(temporary, Self.text(ReportLocation.report(in: folder))) == 0 else {",
+            "guard renameat(dir, partial, dir, Self.text(Array(ReportFile.name.utf8))) == 0 else {",
+            "let count = bytes[offset...].withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }",
         ),
     },
     ENTRY: {
@@ -935,11 +942,11 @@ STRUCTURE_CASES = [
      [("Client/Core/Box.swift", "sendable")]),
     # The writer's pinned file calls.
     ("the writer opens for reading",
-     lambda r: change(r, WRITER, "O_WRONLY | O_CREAT | O_TRUNC", "O_RDONLY"), [(WRITER, "io")]),
+     lambda r: change(r, WRITER, "O_WRONLY | O_CREAT | O_EXCL", "O_RDONLY"), [(WRITER, "io")]),
     ("the writer's open moved to the handler",
      lambda r: write(r, "Client/Core/Handler.swift",
-                     "let descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, "
-                     "0o644)\n"),
+                     "let descriptor = openat(dir, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK | "
+                     "O_CLOEXEC, 0o644)\n"),
      [("Client/Core/Handler.swift", "io")]),
     ("a read added to the writer",
      lambda r: change(r, WRITER, "let closed = close(descriptor) == 0\n",

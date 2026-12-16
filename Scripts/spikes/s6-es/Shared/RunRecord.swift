@@ -17,8 +17,17 @@ enum ReportWriteOutcome: String, ReportEnum {
     case encodingFailed, tooLarge
     /// The report's folder did not exist and could not be made.
     case folderNotMade
-    /// The temporary file could not be made, written in full, or renamed over the report.
-    case notOpened, notWritten, notRenamed
+    /// The folder could not be opened as a folder without following a link: a link stands somewhere in its path, it
+    /// is not a folder, or the system refused.
+    case folderNotOpened
+    /// The folder is not a folder, belongs to another user than the client's, or a group or others may write in it; or
+    /// its status could not be read.
+    case folderRefused
+    /// A temporary file left from an earlier write could not be removed.
+    case staleNotRemoved
+    /// The temporary file could not be made anew (something was already there), written in full and closed, synced
+    /// to disk, or renamed over the report.
+    case notOpened, notWritten, notSynced, notRenamed
 
     static let ordered = allCases
 }
