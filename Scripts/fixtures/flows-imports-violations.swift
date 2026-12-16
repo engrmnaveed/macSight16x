@@ -38,6 +38,25 @@ let roll = Int.random(in: 0 ... 9) // expect: refused
 let stream = fopen("/opt/example/data", "r") // expect: refused
 let seconds = time(nil) // expect: refused
 
+// What the flows rule refuses beyond the sampling provider's pure list: the clock, chance and files by the names
+// Swift and Foundation give them.
+let instant: Date = .now // expect: refused
+let continuous: ContinuousClock.Instant = .continuous.now // expect: refused
+let suspending = SuspendingClock.Instant.suspending // expect: refused
+let waited: Void = try await Task.sleep(for: .seconds(1)) // expect: refused
+let picked = [1, 2, 3].randomElement() // expect: refused
+var order = [1, 2, 3]
+let shuffledOnce: Void = order.shuffle() // expect: refused
+let reordered = order.shuffled() // expect: refused
+let bundled = Bundle.main // expect: refused
+let wrapper = try? FileWrapper(url: URL(filePath: "/opt/example/data")) // expect: refused
+let arguments = CommandLine.arguments // expect: refused
+let here = URL.currentDirectory() // expect: refused
+let home = URL.homeDirectory // expect: refused
+let scratch = URL.temporaryDirectory // expect: refused
+let reachable = try? URL(filePath: "/opt/example/data").checkResourceIsReachable() // expect: refused
+let shown = moment.formatted() // expect: refused
+
 // What the flow model may use: values given to it, and Foundation's plain types.
 let moment = Date(timeIntervalSince1970: 0)
 let later = moment.addingTimeInterval(5)
