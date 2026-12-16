@@ -6,11 +6,13 @@ import SwiftUI
 /// The Activity section's content (B3, F2; views.md §13.5, §13.8), in the F2 state `ActivityState` chooses: the
 /// Unavailable banner while Sight has no source of connections; otherwise the Offline banner while the Mac has no
 /// network path, the chips, and under them skeleton rows until the feed's first page, "Nothing yet." for an empty
-/// timeline, or the timeline. At 4× and 16×, which later pieces build (P7, P9), it is the empty content area.
+/// timeline at 1× or the table at 4× (B4). At 16×, which a later piece builds (P9) and Activity does not offer yet, it
+/// is the empty content area.
 ///
 /// While it is given `onRefresh`, which the app passes only while Activity can be seen, it asks the feed for a newer
 /// page once a minute, so the times and the lines that read against the time ("is talking to", "was last seen")
-/// move on. The chip chosen is the section's own while it is on screen.
+/// move on. The chip chosen and the table's order are the section's own while it is on screen, and go back to All and
+/// the newest first when it is left.
 public struct ActivitySectionView: View {
     private let page: ActivityPage?
     private let onRefresh: (@MainActor () -> Void)?
@@ -18,6 +20,7 @@ public struct ActivitySectionView: View {
     @Environment(\.sightDepth) private var depth
     @Environment(\.sightFormatter) private var formatter
     @State private var filter = ActivityFilter.all
+    @State private var sort = ActivitySort.newestFirst
 
     /// How often the section asks for a newer page while it is shown: once a minute, as System does.
     static let refreshInterval = Duration.seconds(60)
@@ -36,7 +39,7 @@ public struct ActivitySectionView: View {
             SectionPlaceholder()
         case .unavailable:
             ActivityUnavailableView()
-        case .loading, .empty, .lines:
+        case .loading, .empty, .lines, .table:
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: SightSpacing.space3) {
                     if state.isOffline {
@@ -51,6 +54,10 @@ public struct ActivitySectionView: View {
                     ActivitySkeleton()
                 case .empty:
                     ActivityEmptyView()
+                case .table:
+                    if case let .timeline(timeline) = page {
+                        ActivityTableView(timeline, filter: filter, sort: $sort)
+                    }
                 default:
                     if case let .timeline(timeline) = page {
                         ActivityTimelineView(timeline, filter: filter)

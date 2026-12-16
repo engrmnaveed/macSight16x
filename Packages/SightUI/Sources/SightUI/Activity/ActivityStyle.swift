@@ -13,6 +13,25 @@ enum ActivityStyle {
     /// A name: body-strong, the body's size and line height at weight 600 (the lead's ruling D5 on M2-11). A proposal,
     /// for the owner to see on screen: no frame draws a name's style.
     static let name = TypeStyle.bodyStrong
+
+    /// The type of a 4× cell's words (B4): `body`, or `data-small` for the destination's host beneath its title.
+    static func cell(_ style: ActivityCellText.Style) -> TypeStyle {
+        switch style {
+        case .body: .body
+        case .dataSmall: .dataSmall
+        }
+    }
+
+    /// The font of a name in a 4× cell: the cell's type at the name's weight (ruling D5: every name at body-strong's
+    /// weight). In a `body` cell it is `name` itself; under the destination's title it is `data-small` at that weight,
+    /// so a host keeps the frame's monospaced type and is set apart from "and 2 more" beside it. No token pairs
+    /// `data-small` with weight 600, so that font is the one name style that is not a token's own (views.md §13.9).
+    static func nameFont(_ style: ActivityCellText.Style) -> Font {
+        switch style {
+        case .body: name.font
+        case .dataSmall: TypeStyle.dataSmall.font.weight(name.weight.fontWeight)
+        }
+    }
 }
 
 /// How a line's lead word says what makes it worth a look (B3: `.t-strong.c-notice`, `.c-warn`, `.c-danger`, each

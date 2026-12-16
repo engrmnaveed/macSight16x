@@ -124,6 +124,7 @@ struct ActivityFeedTests {
         try BurstGrouper.group(activity().inputs(through: moment)).count
     }
 
+    /// At 4× the timeline is the table's rows, one for each burst (`ActivityTableFeedTests`), and has no lines.
     @Test func `the lines are the whole day's, in the same order, at each depth`() async throws {
         let feed = try Self.feed()
         feed.setShown(true)
@@ -131,9 +132,13 @@ struct ActivityFeedTests {
             feed.setDepth(depth)
             await feed.settle()
             let seen = try Self.seen(feed)
-            #expect(try seen == (Self.whole(at: Self.scenario.now, depth: depth)), "\(depth)")
-            #expect(seen.count > 100)
             guard case let .timeline(timeline) = feed.page else { return }
+            if depth == .detail {
+                #expect(seen.isEmpty && timeline.rows.count > 100)
+            } else {
+                #expect(try seen == (Self.whole(at: Self.scenario.now, depth: depth)), "\(depth)")
+                #expect(seen.count > 100 && timeline.rows.isEmpty)
+            }
             #expect(timeline.depth == depth)
             #expect(timeline.now == Self.scenario.now)
         }

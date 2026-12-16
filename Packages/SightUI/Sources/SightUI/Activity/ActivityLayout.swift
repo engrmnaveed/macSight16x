@@ -57,4 +57,56 @@ enum ActivityLayout {
 
     /// The badge's glyph: 0.32 of the tile (`.app>.bdg>.g`), 6.4.
     static let badgeGlyph: CGFloat = tile * 0.32
+
+    // MARK: The 4× table (B4; views.md §13.9)
+
+    /// The Time column (B4: `.r4`'s first track, 68 px).
+    static let timeColumn: CGFloat = 68
+
+    /// The Actor column (B4: `.r4`, 124 px).
+    static let actorColumn: CGFloat = 124
+
+    /// The least the What happened column keeps before the Destination column gives up room (B4: `minmax(0, 1fr)`, so
+    /// the frame keeps none; a proposal, so a narrow window still shows the start of the phrase).
+    static let whatMinimum: CGFloat = 120
+
+    /// The Destination column (B4: `.r4`, 200 px), at its widest.
+    static let destinationColumn: CGFloat = 200
+
+    /// The least the Destination column narrows to in a narrow window (not in B4, which is drawn at one width).
+    static let destinationMinimum: CGFloat = 120
+
+    /// The Sent and Received columns: 84, where B4 has 60 and 68, which only its figures ("2.1 MB") had to fit. The
+    /// cells' words are wider at `caption`: "Not known yet" 75.5, "At least 999 KB" 81.5
+    /// (`ActivityTableGeometryTests`).
+    static let amountColumn: CGFloat = 84
+
+    /// The Verdict column: 120, where B4 has 92, which only "In scope" (75.5 as a chip) and "Stopped" had to fit.
+    /// "Stopped by you" is 115 (`ActivityTableGeometryTests`); "Held, answer not known" is wider and is cut at its end,
+    /// whole in the row's VoiceOver reading.
+    static let verdictColumn: CGFloat = 120
+
+    /// Between the actor's mark and its name (B4: `.who`, `gap: 6px`).
+    static let actorGap: CGFloat = 6
+
+    /// The verdict chip's height (`.chip`, 20 px).
+    static let chipHeight: CGFloat = 20
+
+    /// The verdict chip's glyph (`.chip>.g`, 10 px).
+    static let chipGlyph: CGFloat = 10
+
+    /// The sort glyph beside a header's title (B4: `.g.chev.z10`, 10 px).
+    static let sortGlyph: CGFloat = 10
+
+    /// The table's column widths, in B4's order (Time, Actor, What happened, Destination, Sent, Received, Verdict), for
+    /// a row of `width` with its padding and the gaps between columns: every column at its own width, and What
+    /// happened the room left; when that is less than `whatMinimum`, the Destination column gives up room down to
+    /// `destinationMinimum` first.
+    static func tableColumns(width: CGFloat) -> [CGFloat] {
+        let fixed = timeColumn + actorColumn + 2 * amountColumn + verdictColumn
+        let room = max(0, width - 2 * SightSpacing.space3 - 6 * SightSpacing.space3 - fixed)
+        let destination = min(destinationColumn, max(destinationMinimum, room - whatMinimum))
+        return [timeColumn, actorColumn, max(0, room - destination), destination, amountColumn, amountColumn,
+                verdictColumn]
+    }
 }

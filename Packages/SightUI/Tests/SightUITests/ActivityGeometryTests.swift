@@ -149,7 +149,7 @@ struct ActivityGeometryTests {
 
     /// Before the first page, and with lines worded at another depth, six skeleton rows at a line's height under the
     /// chips; with nothing yet, the Empty sentences under them; with a short list of today's, the closing sentence 12
-    /// under the card; at 4× and 16× (later pieces), nothing.
+    /// under the card; at 4× the table (`ActivityTableGeometryTests`); at 16×, which Activity does not offer, nothing.
     @Test func `each state draws its parts`() throws {
         let detail = ActivityTimeline(lines: ActivitySamples.lines, now: ActivitySamples.now, depth: .detail)
         for page in [nil, ActivityPage.timeline(detail)] {
@@ -171,9 +171,14 @@ struct ActivityGeometryTests {
         let card = try #require(short["card"])
         expectRect(short, "complete", left: 24, top: card.maxY + 12)
         #expect(rects()["complete"] == nil)
-        for depth in [Depth.detail, .inspect] {
-            let rects = rects(ActivityPreviewContent.content(.timeline(ActivitySamples.timeline), depth: depth))
-            #expect(rects["card"] == nil && rects["chips"] == nil && rects["banner"] == nil, "\(depth)")
-        }
+        let inspect = rects(ActivityPreviewContent.content(.timeline(ActivitySamples.timeline), depth: .inspect))
+        #expect(inspect["card"] == nil && inspect["chips"] == nil && inspect["banner"] == nil, "16×")
+        // At 4× the 1× lines are all there is until the rows come: the skeleton, never 1× lines in a 4× section.
+        let lines = rects(ActivityPreviewContent.content(.timeline(ActivitySamples.timeline), depth: .detail))
+        #expect(lines["skeleton.0"] != nil && lines["row.0"] == nil && lines["header"] == nil, "4×")
+        let table = rects(ActivityPreviewContent.content(.timeline(ActivityTableSamples.timeline), depth: .detail))
+        #expect(table["header"] != nil && table["chips"] != nil && table["row.0.who"] != nil, "4×")
+        let wrong = rects(ActivityPreviewContent.content(.timeline(ActivityTableSamples.timeline), depth: .glance))
+        #expect(wrong["skeleton.0"] != nil && wrong["header"] == nil, "rows are never drawn at 1×")
     }
 }

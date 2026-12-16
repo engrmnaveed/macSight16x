@@ -139,6 +139,96 @@ enum ActivityText {
         comment: "Under a short activity timeline: the list is complete (F2, Very little)."
     )
 
+    // MARK: The 4× table (B4)
+
+    /// The table's name for VoiceOver: B4's name for its card (`aria-label`). Proposed.
+    static let table = String(
+        localized: "Activity table",
+        bundle: .module,
+        comment: "VoiceOver name of the activity table at 4×, the rows of what happened (B4)."
+    )
+
+    /// The Time column's title (B4).
+    static let columnTime = String(
+        localized: "Time",
+        bundle: .module,
+        comment: "Column title in the activity table: when it happened (B4)."
+    )
+
+    /// The Actor column's title (B4).
+    static let columnActor = String(
+        localized: "Actor",
+        bundle: .module,
+        comment: "Column title in the activity table: who did it, an app, agent, bot or macOS (B4)."
+    )
+
+    /// The What happened column's title (B4).
+    static let columnWhat = String(
+        localized: "What happened",
+        bundle: .module,
+        comment: "Column title in the activity table: what the actor did (B4)."
+    )
+
+    /// The Destination column's title (B4).
+    static let columnDestination = String(
+        localized: "Destination",
+        bundle: .module,
+        comment: "Column title in the activity table: the service or host it talked to (B4)."
+    )
+
+    /// The Sent column's title (B4; copy guide §2: "Sent / Received" at 4×).
+    static let columnSent = String(
+        localized: "Sent",
+        bundle: .module,
+        comment: "Column title in the activity table: how much was sent (B4)."
+    )
+
+    /// The Received column's title (B4).
+    static let columnReceived = String(
+        localized: "Received",
+        bundle: .module,
+        comment: "Column title in the activity table: how much was received (B4)."
+    )
+
+    /// The Verdict column's title (B4).
+    static let columnVerdict = String(
+        localized: "Verdict",
+        bundle: .module,
+        comment: "Column title in the activity table: what Sight's policy did with it (B4)."
+    )
+
+    /// What VoiceOver says of the column the table is sorted by, from the least to the most. Proposed.
+    static let sortedAscending = String(
+        localized: "Sorted ascending",
+        bundle: .module,
+        comment: "VoiceOver value of the activity table's column title it is sorted by, oldest or smallest first."
+    )
+
+    /// What VoiceOver says of the column the table is sorted by, from the most to the least. Proposed.
+    static let sortedDescending = String(
+        localized: "Sorted descending",
+        bundle: .module,
+        comment: "VoiceOver value of the activity table's column title it is sorted by, newest or largest first."
+    )
+
+    /// An amount as VoiceOver reads it in a row, after its column's title: "Sent 2.1 MB", "Received Not known".
+    /// Proposed, after the CPU detail's rows ("CPU 9%").
+    static func amount(_ title: String, _ amount: String) -> String {
+        String(
+            localized: "\(title) \(amount)",
+            bundle: .module,
+            comment: "VoiceOver reading of an amount in an activity table row: the column's title, then the amount."
+        )
+    }
+
+    /// The depth dial's 16× segment in Activity, which does not offer it yet: its help tag, read by VoiceOver as its
+    /// hint. Proposed.
+    static let depthNotYet = String(
+        localized: "Not available in Activity yet",
+        bundle: .module,
+        comment: "Help tag of the depth dial's 16× segment, disabled in Activity, which does not offer 16× yet."
+    )
+
     // MARK: Gaps
 
     /// The line for a stretch in which Sight could not see connections, with its two clock times. Proposed: "Sight
