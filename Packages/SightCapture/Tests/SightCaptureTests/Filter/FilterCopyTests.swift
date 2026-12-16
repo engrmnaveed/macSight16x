@@ -143,6 +143,18 @@ struct FilterCopyTests {
         #expect(throws: FilterCopyRefusal.cut) { try Filter.copiedText(.host, long) }
     }
 
+    /// A cut name keeps fewer than 4,096 scalars when its characters take more than one byte; it is refused all the
+    /// same, with every key.
+    @Test(arguments: FilterCopyKey.allCases)
+    func `a cut name of many-byte characters is refused with every key`(key: FilterCopyKey) {
+        for character in ["\u{E9}", "\u{4E2D}", "🙂", "e\u{301}"] {
+            let long = ObservedString(String(repeating: character, count: 3000))
+            #expect(long.isTruncated)
+            #expect(long.untrusted.unicodeScalars.count < 4096)
+            #expect(throws: FilterCopyRefusal.cut) { try Filter.copiedText(key, long) }
+        }
+    }
+
     @Test func `a value over the per-value limit is refused, never cut`() throws {
         let over = scalars(String(repeating: "a", count: 4097))
         #expect(throws: FilterCopyRefusal.tooLong) { try FilterCopy.text(.actor, over, isCut: false) }

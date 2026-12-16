@@ -58,6 +58,8 @@ struct FilterErrorTests {
         Row("\"a\"b", .textAfterQuote, at: 3, 1),
         Row("actor:\"a\"b", .textAfterQuote, at: 9, 1),
         Row("\"a\":", .textAfterQuote, at: 3, 1),
+        Row("\"a\"\"b\"", .textAfterQuote, at: 3, 1),
+        Row("actor:\"say \"\"hi\"\"\"", .textAfterQuote, at: 12, 1),
         // Characters that cannot be seen, raw: refused inside quotes and out, with the character.
         Row("\"a\u{200B}\"", .hiddenCharacter("\u{200B}"), at: 2, 1),
         Row("a\u{202E}b", .hiddenCharacter("\u{202E}"), at: 1, 1),
