@@ -28,9 +28,9 @@ another's.
 --failures FILE: one line per failed package, for Scripts/check's list of failed checks ("tests: NAME (full log:
 PATH)", or "tests: NAME has warnings (full log: PATH)"). Written even when nothing failed.
 
-Stopping. SIGTERM or SIGINT (Control-C) stops every package under way, with all it started: each runs in a session of
-its own. So does the end of the process that started this script, seen within two seconds, so that a Scripts/check
-that is killed leaves nothing running. What has not ended ten seconds later is killed.
+Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with all it
+started: each runs in a session of its own. So does the end of the process that started this script, seen within two
+seconds, so that a Scripts/check that is killed leaves nothing running. What has not ended ten seconds later is killed.
 
 Exit status: 0 when every package built and passed its tests with no warnings, 1 when any did not, 2 for a usage error,
 128 plus the signal's number when stopped.
@@ -57,7 +57,7 @@ LOCAL_DEPENDENCY = re.compile(r"\.package\(\s*path:\s*\"([^\"]+)\"")
 
 
 class Stopped(Exception):
-    """SIGTERM or SIGINT arrived."""
+    """SIGTERM, SIGHUP or SIGINT arrived, or the process that started this script ended."""
 
     def __init__(self, signum):
         super().__init__(signum)
@@ -295,6 +295,7 @@ def main(arguments):
             raise Stopped(signal.SIGHUP)
 
     signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGALRM, watch_parent)
     signal.setitimer(signal.ITIMER_REAL, 2, 2)
@@ -318,6 +319,7 @@ def main(arguments):
     except Stopped as stopped:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         for package in running.values():
             try:
