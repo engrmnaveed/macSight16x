@@ -333,7 +333,7 @@ AUDITED = {
         "reader's timer, the pass once a second, snapshots), and what the start learned",
     ),
     "Filter/FilterDataProvider.swift": (
-        "fb85fbd670c076c01d8c8655a413cf538269dc1514733ac5d8973a4a0508d728",
+        "5a57bba5fdce910ee89036ab27c66653df6b3d9a7194c3b8750f37fed31f2a31",
         "the provider: applies the rules at start and again at the host's request, lets every new flow go with a "
         "report at its close (allowed, or in a data mode watched through the one helper), and has the data callbacks "
         "count each chunk by its length and answer through the helper alone",
@@ -371,11 +371,11 @@ AUDITED = {
         "the filter's counts, each a fixed field that wraps rather than traps",
     ),
     "Shared/FilterSnapshot.swift": (
-        "6a604088c3d6697617ef970b8b4248991037f92ca451e592b408cab55267a95e",
+        "42184486db52f04fe7d5c43af6abe46dd3d77fdfccae99524c019d91d3828362",
         "the report the filter hands the host: numbers and fixed cases copied from its state",
     ),
     "Shared/FilterState.swift": (
-        "b1be68b2f7591db06c219ea065066399917861082cc5059dbe0fb096e2907fb2",
+        "ce91c4624debf7dacc8dada04b7db14c63b45c0593a75e96a8bf5ec92665dd31",
         "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, and "
         "the data callbacks' counts by length, port class and bucket",
     ),
@@ -414,7 +414,7 @@ AUDITED = {
         "a fixed histogram of durations, by powers of two",
     ),
     "Shared/ModeState.swift": (
-        "681c8ad693ded4b4e4eebc59a92cb74464a539e538f0c8b72b86f3c99e49bdea",
+        "125957f7c5efd08cfdb500a1aa9b069004576b6608b1a3dafaca1cdbd2be1322",
         "the data modes and their scope, set by fixed names, each in force for ten minutes on the continuous clock "
         "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each",
     ),

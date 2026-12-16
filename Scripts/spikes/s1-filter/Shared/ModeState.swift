@@ -49,7 +49,8 @@ enum DataMode: String, ReportEnum {
 
 /// Which new flows a mode applies to (ruling D4: the lab port first, then all flows).
 enum DataScope: String, ReportEnum {
-    /// Only flows to the lab tool's port (`LabFixed.port`, `PortClass.lab`): the lab's own traffic.
+    /// Only flows whose remote port is the lab tool's (`LabFixed.port`, 47101, `PortClass.lab`), whatever made them:
+    /// on the lab's loopback runs, the lab client's side, never the lab server's, whose remote port is the client's.
     case labPort
     /// Every new flow.
     case allFlows
