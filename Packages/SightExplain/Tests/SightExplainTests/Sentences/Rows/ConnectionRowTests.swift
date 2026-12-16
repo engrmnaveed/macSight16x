@@ -326,6 +326,16 @@ struct ConnectionRowTests {
             == "Claude Code · acme-api")
         #expect(DetailFields(burst, session: other, context: Words.context).who.reading(.styled).text == "Claude Code")
         #expect(DetailFields(burst, session: nil, context: Words.context).who.reading(.styled).text == "Claude Code")
+        // The same actor in another session: that session's project is not this line's.
+        let again = try Subject(
+            id: burst.subject.id,
+            session: SessionID(),
+            kind: burst.subject.kind,
+            name: burst.subject.name,
+            basis: burst.subject.basis
+        )
+        let later = try SessionStart(subject: again, project: .known(ObservedString("infra-scripts")), start: own.start)
+        #expect(DetailFields(burst, session: later, context: Words.context).who.reading(.styled).text == "Claude Code")
         let unknown = try SessionStart(subject: own.subject, project: .unknown(.notCovered), start: own.start)
         #expect(DetailFields(burst, session: unknown, context: Words.context).who.reading(.styled).text
             == "Claude Code")
