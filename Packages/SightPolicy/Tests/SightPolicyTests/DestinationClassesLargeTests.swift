@@ -1,54 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightCore
 import SightNet
 @testable import SightPolicy
 import Testing
 
-/// The largest knowledge base files the reader accepts, and what they cost the table (M3-22 part a: a
-/// pause is always carried, so a legal file must never make a compile refuse).
+/// The largest knowledge base files the reader accepts, and what they cost the table (M3-22 part a): a pause is always
+/// carried, so a file the reader accepts must never make a compile refuse, and the reader's limit on what a file costs
+/// the string pool leaves room for the stated large policy and for what each actor has already reached.
 @Suite("Destination classes: the largest files")
 struct DestinationClassesLargeTests {
-    static func domain(_ service: Int, _ place: Int, length: Int) -> String {
-        // Three labels of 63 bytes, 63 bytes, and a last label that makes the name `length` bytes (at most 253).
-        let tail = String(repeating: "b", count: 63) + "." + String(repeating: "c", count: 63) + "."
-        let unique = "d\(service)x\(place)"
-        let first = unique + String(repeating: "a", count: 63 - unique.utf8.count)
-        let last = max(1, length - first.utf8.count - tail.utf8.count - 1)
-        return first + "." + tail + String(repeating: "e", count: last)
-    }
-
-    /// The file with the most pool bytes the reader's limits allow: services of 32 own and 8 shared domains of 253
-    /// bytes
-    /// each, as many as 1 MiB holds, the last one cut to fit.
-    static func mostPool() -> [UInt8] {
-        let categories = DestinationCategory.allCases
-        func service(_ number: Int, own: Int, shared: Int) -> KnowledgeService {
-            KnowledgeService(
-                "service-\(number)",
-                categories[number % categories.count],
-                domains: (0 ..< own).map { domain(number, $0, length: 253) },
-                shared: (0 ..< shared).map { domain(number, 100 + $0, length: 253) }
-            )
-        }
-        var services: [KnowledgeService] = []
-        while true {
-            let next = service(services.count, own: DestinationLimits.domains, shared: DestinationLimits.sharedDomains)
-            guard KnowledgeBaseFixture.file(services + [next]).count <= DestinationLimits.fileBytes else { break }
-            services.append(next)
-        }
-        // The last service takes the own domains that still fit.
-        var own = 1
-        while own < DestinationLimits.domains,
-              KnowledgeBaseFixture.file(services + [service(services.count, own: own + 1, shared: 0)]).count
-              <= DestinationLimits.fileBytes
-        {
-            own += 1
-        }
-        services.append(service(services.count, own: own, shared: 0))
-        return KnowledgeBaseFixture.file(services)
-    }
+    /// What the pool must keep free for history beside the knowledge base and the stated large policy: 128 KiB.
+    static let historyRoom = 128 * 1024
 
     /// The full file in the plan's sense: 2,048 services of 8 domains each, the most the file may list, on names of the
     /// length a real service has.
@@ -63,25 +28,73 @@ struct DestinationClassesLargeTests {
         })
     }
 
-    static func compiler(_ bytes: [UInt8]) throws -> PolicyCompiler {
+    static func knowledgeBase(_ bytes: [UInt8]) throws(DestinationRefusal) -> DestinationKnowledgeBase {
+        try DestinationKnowledgeBase(decoding: bytes, suffixes: TableFixture.suffixes)
+    }
+
+    static func compiler(
+        _ bytes: [UInt8],
+        registry: AgentRegistry = TableFixture.registry
+    ) throws -> PolicyCompiler {
         try PolicyCompiler(
-            registry: TableFixture.registry,
+            registry: registry,
             registryIdentity: TableFixture.registryIdentity,
-            knowledgeBase: DestinationKnowledgeBase(decoding: bytes, suffixes: TableFixture.suffixes),
+            knowledgeBase: knowledgeBase(bytes),
             knowledgeBaseDigest: KnowledgeBaseFixture.digest
         )
     }
 
-    @Test func `the file with the most pool bytes is read, and its table fits the pool on its own`() throws {
-        let bytes = Self.mostPool()
-        #expect(bytes.count <= DestinationLimits.fileBytes && bytes.count > DestinationLimits.fileBytes - 4096)
-        let knowledge = try DestinationKnowledgeBase(decoding: bytes, suffixes: TableFixture.suffixes)
-        #expect(knowledge.services.count > 100)
-        let table = try Self.compiler(bytes).compile(CompileCase.policy())
-        #expect(table.services.count == knowledge.services.count)
+    @Test(arguments: KnowledgeBaseLimitFile.worst.map(\.name))
+    func `the largest file of a worst shape is read, and costs the pool what the reader counts`(_ name: String) throws {
+        let shape = try #require(KnowledgeBaseLimitFile.worst.first { $0.name == name })
+        let file = KnowledgeBaseLimitFile(shape)
+        #expect(file.bytes.count <= DestinationLimits.fileBytes)
+        let knowledge = try Self.knowledgeBase(file.bytes)
+        #expect(knowledge.tablePoolBytes == file.poolBytes)
+        #expect(knowledge.tablePoolBytes <= DestinationLimits.tablePoolBytes)
+        // It is the largest: the pool or the file is full to within the longest name that could still be added.
+        let poolFull = DestinationLimits.tablePoolBytes - file.poolBytes < shape.services * (shape.own + shape.shared)
+        let fileFull = DestinationLimits.fileBytes - file.bytes.count < shape.services * (shape.own + shape.shared)
+        #expect(poolFull || fileFull || file.nameBytes == HostName.maximumBytes, "\(name)")
+        // What it adds to the pool is what the reader counted: nothing else is in the table.
+        let table = try Self.compiler(file.bytes, registry: TableFixture.emptyRegistry).compile(CompileCase.policy())
+        #expect(table.count(.strings) == knowledge.tablePoolBytes)
+    }
+
+    @Test(arguments: KnowledgeBaseLimitFile.worst.map(\.name))
+    func `with the stated large policy a worst file compiles, carries every pause and leaves 128 KiB of the pool`(
+        _ name: String
+    ) throws {
+        let shape = try #require(KnowledgeBaseLimitFile.worst.first { $0.name == name })
+        let file = KnowledgeBaseLimitFile(shape)
+        let compiler = try Self.compiler(file.bytes)
+        let large = TableCostTests.Large()
+        // The policy and the knowledge base alone: what history takes is what the pool has left.
+        let without = try compiler.compile(large.policy)
+        #expect(without.count(.strings) + Self.historyRoom <= TableSection.strings.maximumCount, "\(name)")
+        #expect(without.paused.count == 4)
+        // And with the sessions and history of the stated large policy, nothing is refused and every pause is there.
+        let table = try compiler.compile(large.policy, sessions: large.sessions, history: large.history)
+        #expect(table.paused.count == large.policy.paused.actors.count)
         #expect(table.count(.strings) <= TableSection.strings.maximumCount)
-        #expect(table.count(.classes) == knowledge.services
-            .reduce(0) { $0 + $1.domains.count + $1.sharedDomains.count })
+        #expect(table.encodedByteCount <= TableLimits.totalBytes)
+        print(
+            "M3-22 worst shape: \(name); names of \(file.nameBytes) bytes; file \(file.bytes.count) bytes;",
+            "knowledge base \(file.poolBytes) bytes of pool; with the large policy \(without.count(.strings)) bytes;",
+            "left for history \(TableSection.strings.maximumCount - without.count(.strings)) bytes"
+        )
+    }
+
+    @Test func `a file one byte over the limit is refused by the reader and never reaches the compiler`() throws {
+        let atLimit = KnowledgeBaseLimitFile(KnowledgeBaseLimitFile.mostShortest)
+        #expect(atLimit.poolBytes == DestinationLimits.tablePoolBytes)
+        _ = try Self.knowledgeBase(atLimit.bytes)
+        let over = KnowledgeBaseLimitFile(KnowledgeBaseLimitFile.mostShortest, over: 1)
+        #expect(over.poolBytes == DestinationLimits.tablePoolBytes + 1)
+        #expect(over.bytes.count <= DestinationLimits.fileBytes)
+        #expect(throws: DestinationRefusal.tooCostlyForTable) { try Self.knowledgeBase(over.bytes) }
+        // There is no knowledge base to give the compiler or the adapter, so no table is made from the file.
+        #expect(throws: DestinationRefusal.tooCostlyForTable) { try Self.compiler(over.bytes) }
     }
 
     @Test func `the full file of 2,048 services with the stated large policy compiles, every pause carried`() throws {
@@ -97,27 +110,18 @@ struct DestinationClassesLargeTests {
         #expect(table.paused.count == 4)
     }
 
-    /// A pause is always carried (policy-engine §8.2), so the largest file the reader accepts, with the stated large
-    /// policy, must compile. It does not: that file's names fill 98 per cent of the 1 MiB pool on their own, and the
-    /// policy's strings do not fit beside them, so the compile is refused for the pool, and with it the pauses. This
-    /// test holds that as a known issue until the choice is made (a limit in the reader on the names' bytes, or leaving
-    /// classes out with a header flag, which is a new version). When it is fixed the issue stops, and this test fails
-    /// until the marker is taken off.
-    @Test func `the largest file with the stated large policy compiles, every pause carried`() throws {
-        let compiler = try Self.compiler(Self.mostPool())
-        let large = TableCostTests.Large()
-        withKnownIssue("The largest legal file overflows the 1 MiB pool beside the stated large policy") {
-            let table = try compiler.compile(large.policy, sessions: large.sessions, history: large.history)
-            #expect(table.paused.count == 4)
-        }
-    }
-
-    @Test func `the refusal for the largest file with the stated large policy is the pool`() throws {
-        let compiler = try Self.compiler(Self.mostPool())
-        let large = TableCostTests.Large()
-        #expect(throws: CompileRefusal.tooManyRecords(.strings)) {
-            try compiler.compile(large.policy, sessions: large.sessions, history: large.history)
-        }
+    @Test func `the largest file of 2,048 services of 8 domains is read, and its cost is stated`() throws {
+        let file = KnowledgeBaseLimitFile(KnowledgeBaseLimitFile.regular)
+        let knowledge = try Self.knowledgeBase(file.bytes)
+        #expect(knowledge.services.count == DestinationLimits.services)
+        #expect(knowledge.tablePoolBytes <= DestinationLimits.tablePoolBytes)
+        print(
+            "M3-22 regular file: 2,048 services of 8 domains; the longest names \(file.nameBytes) bytes;",
+            "file \(file.bytes.count) bytes; pool \(file.poolBytes) bytes"
+        )
+        // The fixture's own full file, with names of 24 to 26 bytes, is well inside.
+        let usual = try Self.knowledgeBase(Self.fullFile())
+        #expect(usual.tablePoolBytes < DestinationLimits.tablePoolBytes - 128 * 1024)
     }
 }
 
