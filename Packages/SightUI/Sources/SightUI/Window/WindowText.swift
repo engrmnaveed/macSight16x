@@ -100,7 +100,7 @@ enum WindowText {
         String(
             localized: "Not available in \(title) yet",
             bundle: .module,
-            comment: "Help tag of a depth dial segment that is disabled in a section that does not offer that depth yet. The argument is the section's name."
+            comment: "Help tag of a disabled depth dial segment. The argument is the name of the section."
         )
     }
 
