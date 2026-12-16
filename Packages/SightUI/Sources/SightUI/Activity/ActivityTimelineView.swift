@@ -11,8 +11,9 @@ extension EnvironmentValues {
 
 /// The activity timeline at 1× (B3): the entries a chip keeps, newest first, in groups under headers that stick to
 /// the top while the rows scroll (ruling D9), all in one card, a hairline in `line` above every row and every header
-/// but the first. Under a short list of today's lines, "That's everything so far today." (F2, Very little). It
-/// takes prebuilt lines and words nothing; it reads no clock: each time is shown against the timeline's own moment.
+/// but the first. Under a short list of today's lines, shown whole under All with no gap, "That's everything so far
+/// today." (F2, Very little). It takes prebuilt lines and words nothing; it reads no clock: each time is shown against
+/// the timeline's own moment.
 ///
 /// The card is one container for VoiceOver, named "Activity feed"; each header is a heading that reads its count, and
 /// each line one element. Nothing animates.

@@ -67,6 +67,46 @@ extension ActivityFeedTests {
         #expect(!presence.canBeSeen(.activity))
     }
 
+    /// A first contact reads the same at any later moment, open or not, so the tick never words it again (M6). With
+    /// nothing new in the stream and the watermark five seconds on, the sample day as it is words its three lines
+    /// that read against the time again; with every connection made a first contact, it words nothing again.
+    @Test func `a first contact is never worded again for the time`() async throws {
+        let activity = try Self.activity()
+        let changes = activity.inputs(through: Self.scenario.now).filter {
+            if case .watermark = $0 {
+                false
+            } else {
+                true
+            }
+        }
+        let first = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
+        let firsts = try changes.map { input -> BurstGrouper.Input in
+            guard case let .connection(record) = input else { return input }
+            return try .connection(ConnectionActivity(
+                id: record.id, subject: record.subject, tool: record.tool, destination: record.destination,
+                direction: record.direction, bytes: record.bytes, firstSeen: record.firstSeen,
+                firstSeenIsStart: record.firstSeenIsStart, lastSeen: record.lastSeen, end: record.end,
+                firstContact: first, verdict: record.verdict, reason: record.reason, hold: record.hold,
+                coverage: record.coverage, interval: record.interval
+            ))
+        }
+        for (inputs, expected) in [(changes, 3), (firsts, 0)] {
+            let clock = Clock(Self.scenario.now)
+            let feed = ActivityFeed(
+                source: ActivitySource { inputs + [.watermark(DemoActivity.watermark(at: $0))] },
+                context: Self.context,
+                now: { clock.now }
+            )
+            feed.setShown(true)
+            await feed.settle()
+            let worded = feed.burstsWorded
+            clock.set(Self.scenario.now.addingTimeInterval(5))
+            feed.refresh()
+            await feed.settle()
+            #expect(feed.burstsWorded - worded == expected, "\(expected == 0 ? "first contacts" : "the day")")
+        }
+    }
+
     /// The Offline banner stays through the tick's re-wording (M10).
     @Test func `offline is kept while lines are worded again`() async throws {
         let activity = try Self.activity()
