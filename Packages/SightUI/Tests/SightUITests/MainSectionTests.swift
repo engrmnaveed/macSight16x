@@ -70,6 +70,15 @@ struct MainSectionTests {
         }
     }
 
+    /// The toolbar shows the depth dial only where the section offers more than one depth: not in Activity while it
+    /// offers 1× alone (the lead's ruling on M2-11's review), in every other section.
+    @Test func `the depth dial is shown in every section but Activity`() {
+        #expect(!MainSection.activity.showsDepthDial)
+        for section in MainSection.allCases where section != .activity {
+            #expect(section.showsDepthDial, "\(section)")
+        }
+    }
+
     /// Each section has a symbol; the symbols are SF Symbols, checked to draw in `WindowFillTests`.
     @Test func `each section has its own symbol`() {
         let symbols = MainSection.allCases.map(\.symbol)

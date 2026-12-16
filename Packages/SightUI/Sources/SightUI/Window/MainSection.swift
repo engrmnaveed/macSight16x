@@ -90,6 +90,13 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         }
     }
 
+    /// Whether the toolbar shows the depth dial: only where the section offers more than one depth. A control with one
+    /// choice is not a control, and a segment that ignores a click is worse than none (the lead's ruling on M2-11's
+    /// review), so Activity shows no dial while it offers 1× alone.
+    public var showsDepthDial: Bool {
+        depths.count > 1
+    }
+
     /// Whether the toolbar shows System's range control (B16, B17). M2's sections bring their own "Today" menu.
     public var hasSystemRange: Bool {
         self == .system
