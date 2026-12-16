@@ -32,8 +32,8 @@ public extension Burst {
         /// Connections nothing decided on: no filter ran (`ConnectionActivity.verdict` is `nil`).
         public let notDecided: Int
 
-        /// Makes the counts.
-        public init(passedInScope: Int, passedOtherwise: Int, noted: Int, held: Int, stopped: Int, notDecided: Int) {
+        /// Makes the counts. Only the grouper does: a burst has no public initializer either.
+        init(passedInScope: Int, passedOtherwise: Int, noted: Int, held: Int, stopped: Int, notDecided: Int) {
             self.passedInScope = passedInScope
             self.passedOtherwise = passedOtherwise
             self.noted = noted
