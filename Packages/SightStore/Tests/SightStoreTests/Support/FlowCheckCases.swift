@@ -156,6 +156,7 @@ enum FlowCheckCases {
         check("session", "host_one_state", "a name cleared with no reason", ["host_name": nil]),
         check("session", "end_whole", "a last sighting alone", ["end_last_seen": start + 50]),
         check("session", "end_whole", "found gone alone", ["end_found_gone": start + 55]),
+        check("session", "end_whole", "exactness with no end", ["end_exact": 1]),
         check("session", "end_whole", "an end with no time found gone", ["end_last_seen": start + 50, "end_exact": 0]),
         check("session", "end_whole", "an end with no exactness", [
             "end_last_seen": start + 50, "end_found_gone": start + 55,
