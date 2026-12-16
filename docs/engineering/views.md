@@ -1064,6 +1064,81 @@ Every sentence the guide and the frames do not fix is a proposal, marked on its 
 - **"All quiet." only when it is known** (hard rule 12). Whether agents are paused, how many things wait in review and the load can each be not known (`Observed`), as the agents count can. With any of them not known, a gap of either stream that has not ended (one that ends at now or later), or a stream not read through now, the status never says "All quiet.": with no state above calm known, it reads "Sight can't tell right now if all is quiet." (`StatusKey.cannotTellIfQuiet`, a proposal), with the agents line or the offline line under it and never "Nothing new since …". A state that is known is still said ("3 things to review when you have a minute." while whether agents are paused is not known). The agents count is not among these facts: "All quiet." says nothing about it. So the view must pass as now a moment both streams have been read through whenever they are current; a now taken from the clock a little after the reads would never let "All quiet." or "Nothing new since …" be said (M2-11). A failure time ahead of now, from a clock that differs, reads as now ("It stopped at 10:02, just now."), never as a time past. Offline replaces the agents line wherever the second line would hold it, or nothing, while protection runs. Glance's second line is the short form ("2 agents working.", A3; none under the held sentence, A4) and the window's the full one ("2 agents are working. Nothing new since 09:40.", B1; "Claude Code is held. 2 agents are working.", B2; "It stopped at 10:01, 1 min ago. Vitals are still live.", C6). "Nothing new since …" is said only when both streams were read through now and no gap of either lies since; the time is the formatter's clock time, with its day when it is not today. "One thing needs you now." keeps "One" (ruling C3). `GlanceStatusText` and its tests are unchanged; the status uses its words for "Vitals are live." and "This Mac is offline.".
 - **Tests.** `SensitiveReadSentenceTests`, `AccessSentenceTests` and `SessionSummarySentenceTests` hold each guide example character for character, then the forms with unknowns and at each depth; `EventNameRuleTests` the name rules in these sentences; `StatusSentenceTests` §4's table, the window forms and the counts and times; `StatusPrecedenceTests` the ranks, the ten seconds, the busy threshold, the unknowns and quiet across a gap; `StatusUnknownTests` that "All quiet." is never said on what is not known, one case for each thing it rests on, and is still said when all of it is known. Each rule was broken once and a named test failed (the pull request lists them).
 
+### 12.9 Reasons in words (M3-06)
+
+A sentence for every reason code of the evaluator and every signal of policy-engine §4, and the detail of a decision (B10's Decision section, C1's "Why it was held"). No view exists yet (M3-10, M3-08, M2-11's 16× table); this is what one will be handed.
+
+- **What it takes and gives.**
+  - `Sentence.reason(_:verdict:outer:context:)` is a reason code's whole sentence, for the second sentence of a held or stopped line and for the detail. `outer` is the enclosing agent, read only for the code that names it.
+  - `Sentence.signal(_:actor:context:)` is a signal's short line, as C1 and B10 list it: no final stop.
+  - `DecisionDetail(_:context:)` makes the detail from a `DecisionFacts` (the verdict, the reason code or `nil`, the signals, the answer to the hold as a `HoldAnswer`, the actor's kind, and `canEnforce` as `Observed<Bool>`). It has `verdict` (a `VerdictLine`: `word`, `how` and `text`), `reason`, `signals` (a `SignalLine` each: `sentence`, `role`, `strength` and `strengthWord`), `note`, `strongestWhy` and `strongest(_:)`.
+  - The inputs refuse parts that contradict each other (`DecisionRefusal`): points that do not fit a signal's role, an upload past what the formatter writes, a negative time, a port of zero, no device, the answer to a hold with a verdict that is not Hold or with a provider that cannot hold, and an enclosing agent given with another reason.
+- **The import rule.** `SightExplain` may import `SightPolicy` (architecture §3: the model packages), and does, so a reason's sentence is made from `ReasonCode` itself and the test reads `ReasonCode.allCases`: a code added later fails to compile in the test's own switch, and fails the test if it has no words. Signals are not in `SightPolicy` yet: the signals and the evaluator are M3-02, not merged. `DecisionSignal` is therefore `SightExplain`'s own input, one `Kind` for each row of §4's table (`DecisionSignal.Kind.allCases`, read the same way), and M3-02's adapter must map the evaluator's signals to it with one exhaustive switch, so that a signal added later fails the build there. The signal carries its points inside (a point's value is never shown: decision #6 b), and the detail gives Strong, Medium or Light from them (4 or more, 2 or 3, 1: decision #50 f).
+- **Every reason code and its sentence.** Only Lockdown's is the copy guide's. The others are proposals (the list below), after policy-engine §2, §3 and §3.1.
+
+  | Code | Sentence | Source |
+  |---|---|---|
+  | `pausedActor` | Paused by you. | policy-engine §2, step 1 ("paused by you") |
+  | `pausedAllAgents` | You paused all agents. | proposal |
+  | `rule` | A rule you set decided this. | proposal |
+  | `grant` | You allowed it for a limited time. | proposal |
+  | `watch` | Watch is on, so Sight only watched it. | proposal, after §5's Watch line |
+  | `inScope` | It's within its scope. | proposal, the other side of the guide's "It's outside its scope." |
+  | `inScopeNew` | Its scope covers anywhere, and this is new for it. | proposal |
+  | `alwaysAsk` | It's on the Always ask list in its scope. | proposal, B15's list names |
+  | `never` | It's on the Never list in its scope. | proposal, B15's list names |
+  | `lockdown` | It's outside its scope. | copy guide §3, Stopped (`AnswerKey.outsideScope`) |
+  | `scored` | What Sight noticed about it decided this. | proposal |
+  | `onNewFloor` | It's new, and its scope says to hold what's new. ("note", "stop"; with a pass, "has a setting for what's new") | proposal |
+  | `noScope` | It has no scope. | proposal |
+  | `outerSession` | Claude Code started it, and its scope is stricter. ("The agent that started it has a stricter scope." with none named) | proposal |
+
+- **Every signal and its sentence.** The three of the sample hold are the guide's (§8, C1); the others are policy-engine §4's.
+
+  | Signal | Sentence | Source |
+  |---|---|---|
+  | Made by an agent or a bot (context) | An agent made it / A bot made it | proposal: §4 says "(context, not shown alone)" |
+  | New for this actor | New for this agent | policy-engine §4; "bot", "app", "system" and "program" by the actor's kind |
+  | New for this Mac | New: no app on this Mac has contacted it before | copy guide §8, C1 |
+  | Moves data out | This kind of service is often used to move data out | policy-engine §4 |
+  | A bare address | It has no name, only an address | policy-engine §4 |
+  | Not recognized | Sight doesn't recognize it | policy-engine §4 |
+  | A large upload | Upload: 1.2 MB, more than this agent usually sends to a new service | copy guide §8, C1 |
+  | A large upload, over the size limit only | Upload: 12 MB, a large amount to send to a new service | proposal |
+  | A sensitive read | 12 seconds earlier it read your AWS credentials file | copy guide §8, C1 |
+  | A read under a second before | A moment earlier it read your AWS credentials file | proposal |
+  | An unusual port | Unusual port (8787) | policy-engine §4; the digits, never grouped |
+  | Many devices | It contacted 14 devices on your network ("1 device") | policy-engine §4 |
+  | Away | You were away | policy-engine §4 |
+  | A category that lowers the score | It's a package registry, which makes it look less unusual (model provider, code hosting service) | proposal: §4 says "(reduces score)" |
+  | New for the actor or the Mac, from history cut to fit | Not in the history Sight keeps for this agent / this Mac | proposal |
+
+- **The detail.**
+  - **Order.** Signals that add come first, strongest first, each with its strength as a word (`strengthWord`: "Strong", "Medium", "Light"); within one strength the one with more points, then the order the evaluator gave. Then the context ("An agent made it") and what lowers the score, which are no reasons and carry no strength.
+  - **Where the prompt takes its lines.** C1's "up to three signals, strongest first" is `strongest(3)`, which never holds the context or a lowering signal. A4's one line is `strongestWhy`: the strongest signal with a final stop ("12 seconds earlier it read your AWS credentials file."), `nil` when none adds.
+  - **The verdict's line.** The word is the row's ("Allowed", "Noted", "Held", "Stopped": `RowKey`), and `how` follows it as B10 has it: "Stopped" and "by you at 09:40:31, after Sight held it for 24 seconds". A hold's ends: "waiting for you" (read with a comma: "Held, waiting for you"), "by you", "with no answer", "once, by you", "for that session, by you", "because you added it to its scope", each with the time and the length when they are known. A time or a length that is not known, or no formatter can write, or under a second, is left out, never written as zero (§12.8).
+  - **A hold that waits** has not ended: no time or length is said of it.
+- **No overclaiming (decision #50, hard rule 12).**
+  - No reason's sentence says what Sight did, held, stopped or protected: the verdict's line says what was done, and says "Would have been held" or "Would have been stopped", with a note, where the filter could not (`canEnforce` false) or is not known to have been able. Only an answered hold, which proves a filter ran, is worded as done whatever else is not known.
+  - The Never reason says where the connection was found. Under a scope that lets new destinations through, a Never entry on a name does not stop a program that avoids the name (policy-engine §3.1), and no sentence says it does: a test reads every reason with every verdict for words of blocking, protecting or promising.
+  - A newness read from history that was cut to fit (policy-engine §8.2, header bit 2) is "Not in the history Sight keeps for this Mac", never "no app has contacted it". Its input is `historyComplete`, which the evaluator knows.
+  - An upload over the size limit and no more than the actor usually sends is not said to be more than it usually sends.
+- **Names.** Only one sentence holds an observed name: the enclosing agent in `outerSession`. It goes through `Subject.agentPhrase` as a session start's agent does, so it is marked, quoted or worded by the rules of §12.2, with a span of the actor slot; `ReasonNameRuleTests` runs the name-rule properties for it with this section's phrases added to the reader's. Every other sentence holds no name and no span: the host, the program and the project a decision is about stand in the connection's own line, which names them, and a view draws that line and the detail together. A thing read is named by its kind (`SensitivePhrase`), never by a file's name.
+- **What a view must do.** Draw `strengthWord` beside each signal that adds, never a number (B10's frame still draws weights; build the words, as screen-spec's B10 says). Draw the verdict's `word` and `how` as B10 does, and `note` under them. Draw a span of the detail as every name span is drawn (§12.3), and give VoiceOver the plain reading.
+- **Where the sources disagree.**
+  - The signal for a destination new to the Mac reads "No app on this Mac has contacted it before" in policy-engine §4 and the guide's "Where" line, and "New: no app on this Mac has contacted it before" in the guide's list of signals (§8) and in C1. The list's line is built; the "Where" line is M3-10's.
+  - B10's frame writes "24 s" for a length of time; the guide counts seconds in full ("12 seconds", §7), and numbers come only from the formatter, so the line reads "after Sight held it for 24 seconds".
+  - Policy-engine §4 has one sentence for an upload "larger than five times this actor's usual, or over 10 MB": "more than this agent usually sends". It would be false for an upload over 10 MB by an agent that usually sends more, so the two cases have their own words, and the evaluator must say which one it met (`DecisionSignal.UploadBasis`).
+  - Policy-engine §4 gives no sentence to the two signals "(context, not shown alone)" and "(reduces score)". Both have one here, and neither is among "strongest first".
+  - B10 draws a "Scope and rule" row ("Coding agent · acme-api · new destination → hold"). It is not built: it needs the scope's preset, its project and the rule, which the evaluator's decision does not carry yet (M3-02, M3-07). The reason's sentence stands for it.
+  - The stopped line's second sentence (`ConnectionWording+Glance.swift`, `stoppedBody`) still says only Lockdown's reason; the other reasons now have words. The change is to call `Sentence.reason` for each code and join its text after the first sentence, and `ConnectionPatternTests`'s "a stop for a reason with no words yet says only that it tried" changes with it. It is in the file another ticket is changing (M2-11), so it is not made here.
+- **Words for policy shown without enforcement** (the ticket's open point, architecture §16.4). The guide has "Not in effect" for a saved scope (F6) and, in F6's state sheet, "Your scopes are saved, and nothing is holding agents to them." For a decision and for the places that show a scope, these are proposed:
+  - A decision no filter carried out: "Would have been held", "Would have been stopped", and the note "Sight could only watch, so nothing was held or stopped.", or "Sight doesn't know whether it could hold or stop connections then." where the provider's `canEnforce` is not known.
+  - A scope, a rule or an entry shown while `canEnforce` is false (B14, B15): the chip "Not in effect" as F6, and under it "Nothing is holding agents to it right now."
+  - The try-it answer of B15 ("Would this be allowed?") while `canEnforce` is false: the answer in the conditional, "It would be held.", then "Nothing is holding agents to scopes right now." Not built: B15 is M3-08.
+- **Words proposed for the copy guide.** Every sentence in the two tables marked as a proposal; the verdict words "Would have been held" and "Would have been stopped"; the leads "waiting for you", "by you", "with no answer", "once, by you", "for that session, by you" and "because you added it to its scope"; the joins "… at 09:40:31, after Sight held it for 24 seconds", "…, after Sight held it for 24 seconds"; the two notes; the nouns "bot", "app", "system" and "program" in "New for this …"; and the words above for a scope shown without enforcement.
+- **Tests.** `DecisionSignalTests` and `DecisionFactsTests` the inputs and their refusals; `SignalSentenceTests` and `ReasonSentenceTests` each a sentence for every kind and every code (a kind or a code with none fails, and a new one fails to compile in the table), every plural and singular, the words that depend on the actor or the verdict, and the banned words; `DecisionDetailTests` the order, the strongest lines and the verdict's line for every way a hold ends; `DecisionDetailUnknownTests` a sweep over every verdict, provider state, answer and state of the two times: held and stopped are said only where something could hold or stop, and no length is ever zero; `CopyGuideDecisionTests` the hold's three signals, their strengths and A4's line read from the guide and from the screen spec, and the held and stopped lines of §3 with the decision's words; `ReasonNameRuleTests` the name rules for the enclosing agent; `WordsKeyTests` the keys. Each rule was broken once and a named test failed.
+
 ## 13. Activity (M2-11)
 
 The activity timeline: B3 at 1×, B4 at 4× and the B5 table at 16×, with the depth keys and the chips. It is built in ten pieces (P1 to P10), each of which adds here what it built, the sizes that are not tokens, where it departs from the frames, the words it proposes and what is still to verify. P1 builds the timeline's inputs and has no view.
