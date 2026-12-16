@@ -42,9 +42,10 @@ final class DemoActivityFeeds {
         return made
     }
 
-    /// The sample day's activity as the timeline's source: its connections, and the sessions that started in it, for
-    /// the project a 4× row's detail strip names. A sample table that is refused, which the demo's tests hold to never
-    /// happen, leaves Activity with no source, and one log line says so.
+    /// The sample day's activity as the timeline's source: its connections, the sessions that started in it, for the
+    /// project a 4× row's detail strip names and for a row of their own, and the reads of a secret thing, each a row
+    /// of the 4× table. A sample table that is refused, which the demo's tests hold to never happen, leaves Activity
+    /// with no source, and one log line says so.
     private static func source(of session: DemoSession, context: ActivityContext) -> ActivitySource? {
         do {
             let activity = try DemoActivity(
@@ -54,7 +55,8 @@ final class DemoActivityFeeds {
             )
             return ActivitySource(
                 inputs: { activity.inputs(through: $0) },
-                sessionStarts: { activity.sessionStarts(through: $0) }
+                sessionStarts: { activity.sessionStarts(through: $0) },
+                sensitiveReads: { activity.sensitiveReads(through: $0) }
             )
         } catch {
             SightLog(.app).error("The sample day's activity was refused: Activity has no source")
