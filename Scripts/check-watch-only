@@ -63,8 +63,11 @@ What this check is. It has two parts, and they are not alike.
      Four rules read only the files that are not pinned, Host/, Lab/ and Tests/: shadow, value, import, and tests in
      Tests/. shadow reads declarations in the text with comments and strings blanked out (code_of, the reader of spike
      S6's check, copied, with its repairs: a slash after a name, a number, `)` or `]` divides, and a line comment ends
-     at a carriage return). That reader serves only these tripwires, on files the control rule reads too, and decides
-     nothing about a pinned file. The filter's target compiles only the pinned files, so no declaration in Host/, Lab/
+     at a carriage return). value, import and tests read the raw text, comments and strings included. The reader also
+     finds the backticks in code, after comments and strings are known, for all four: a name in backticks is read as
+     the name, a raw identifier (a test's name) is blanked, and a backtick in a comment or a string is text and hides
+     nothing. That reader serves only these tripwires, on files the control rule reads too, and decides nothing about a
+     pinned file. The filter's target compiles only the pinned files, so no declaration in Host/, Lab/
      or Tests/ can take the place of a name the filter compiles; shadow is a tripwire for the host's target, which
      compiles Host/ with Shared/, and for the lab tool's and the tests'.
 
@@ -102,7 +105,9 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             bytes are not the ones pinned
   shadow    in Host/, Lab/ and Tests/: a declaration at the top of a file of a name the pinned files take from a system
             module (SYSTEM_NAMES, built from what Filter/ and Shared/ import and use, and the families of
-            SHADOW_FAMILY), one name of a list or a tuple of declarations among them; an extension, in Host/, of
+            SHADOW_FAMILY), a name after the first of a list of declarations (`let a = 1, close = 2`) or in a flat
+            tuple (`let (a, close)`) among them, but not in a nested tuple (`let (a, (b, close))`); an extension, in
+            Host/, of
             anything but a plain name of a type Host/ or Shared/ declares, and in Lab/ and Tests/ of a name of
             SYSTEM_NAMES or of anything that is not a plain name (`[T]`, `T?`); a conformance added with @retroactive;
             an operator declared outside a type; and a file whose braces do not balance as the reader reads them, so
@@ -111,9 +116,9 @@ compiles, so that the host, the tests and the lab tool may wait, end and write i
             types (VALUE_NAMES), which a value of them made by an initializer, from a raw buffer or by decoding needs;
             and an initializer that names no type: `.self.init`, `).init`, `].init`, `>.init`, `?.init`, `Self.init`,
             the `.init` of a value that holds a type, and the `.init` of a generic parameter of the same file
-  import    in Host/, Lab/ and Tests/: a line that holds the word import, or @_exported, and is not a plain import of a
-            module the folder may use (IMPORTS) after access modifiers, or `@testable import` of the spike's own module
-            the folder may test (TESTABLE); a line comment is not read
+  import    in Host/, Lab/ and Tests/: a line that holds the word import, or @_exported (also alone on the line before
+            an import), and is not a plain import of a module the folder may use (IMPORTS) after access modifiers, or
+            `@testable import` of the spike's own module the folder may test (TESTABLE); a line comment is not read
   tests     in Tests/: starting a program, asking for a system extension's activation or the filter's configuration,
             and ending another process (TEST_NAMES), and the C library's `system(`
   place     anywhere in the spike's folder: a manifest for one version of Swift (Package@swift-*.swift), a
@@ -167,12 +172,17 @@ removes or changes among the pinned ones refused by its pin as well.
 What the check cannot hold:
 
   - A pin updated without a review (part 1 above).
+  - An edit to this check or to prove-guard themselves, which only review stops: a digest compared by its prefix, the
+    lists' hash computed when the check starts instead of stated, a marker that grants, a proof loosened or dropped.
   - What the pinned code does. The pins say the code is the code that was reviewed, not that the review was right.
+  - The two values the spike takes from the repository's own project.yml (the product's name and the bundle
+    identifier's prefix), which this check does not pin; the pinned build script checks their shape.
   - The tripwires' gaps, in Host/, Lab/ and Tests/, where they are all the check has: a name no list holds, a name built
     at run time, a raw value with a comment before its colon, a value of the filter's types reached without naming
-    them, a declaration the reader misplaces inside braces that still balance, and every other route the patterns do
-    not follow. The tests and the lab tool run on the Mac that runs them, as its user: a test may load code through
-    CFPlugInCreate, which no list names, and the lab tool may start any program (it runs networkQuality by design).
+    them, `T.init()` on a type held under an upper-case name, a declaration inside the braces of an `#if` block the
+    reader does not parse or in a nested tuple, and every other route the patterns do not follow. The tests and the
+    lab tool run on the Mac that runs them, as its user: a test may load code through CFPlugInCreate, which no list
+    names, and the lab tool may start any program (it runs networkQuality by design).
   - SYSTEM_NAMES as it stands: a reviewed change that makes a pinned file take a new name from a system module must
     add the name, with LISTS_SHA256; the check does not find it.
   - The git-ignored local settings file, which the pinned build script holds and this check does not read.
@@ -1815,6 +1825,8 @@ STRUCTURE_CASES = [
     # S1-G3: imports from a list for each folder.
     ("G1 in the host: @_exported import Security",
      lambda r: write(r, "Host/Keys.swift", "@_exported import Security\n"), [("Host/Keys.swift", "import")]),
+    ("@_exported alone on the line before an allowed import",
+     lambda r: write(r, "Lab/Exported.swift", "@_exported\nimport Foundation\n"), [("Lab/Exported.swift", "import")]),
     ("G2 in the lab: internal import SystemConfiguration",
      lambda r: write(r, "Lab/Name.swift", "internal import SystemConfiguration\n"), [("Lab/Name.swift", "import")]),
     ("G3 in the tests: import XPC", lambda r: write(r, "Tests/Side.swift", "import XPC\n"),
