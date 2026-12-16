@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Reads filter text into tokens, one at a time as the parser asks, so a problem further right is never met before
-/// one further left. It reads each scalar once, plus at most one look past a run of separators, so its work is linear
-/// in the text; it builds no pattern.
+/// Reads filter text into tokens, one at a time as the parser asks, and reports the first fault it meets reading from
+/// the left: a term past the limit at its start, a key's relation or quotes before its value, a star in plain text
+/// before the text's length. It reads each scalar a bounded number of times (once to find where a token ends, once to
+/// read it, and once more at most when it looks past spaces after a key's colon), so its work is linear in the text;
+/// it builds no pattern.
 struct FilterLexer {
     /// The token before, for the checks that look one token back.
     private enum Previous {
@@ -19,6 +21,7 @@ struct FilterLexer {
     private let subject: FilterSubject
     private var index = 0
     private var previous = Previous.none
+    private var terms = 0
 
     init(_ scalars: [Unicode.Scalar], subject: FilterSubject) {
         self.scalars = scalars
@@ -40,6 +43,7 @@ struct FilterLexer {
             previous = .parenthesis
             return FilterToken(kind: scalar == "(" ? .open : .close, range: start ..< index)
         case "\"":
+            try countTerm(start ..< quotedExtent(from: start))
             let value = try quoted(from: start)
             guard !value.isEmpty else { throw FilterError(.emptyValue, start ..< index) }
             previous = .quoted(end: index)
@@ -51,6 +55,12 @@ struct FilterLexer {
             guard !FilterScalars.isReserved(scalar) else { throw reservedError(scalar, at: start) }
             return try word(from: start)
         }
+    }
+
+    /// Counts a term that starts here, refusing the one past `FilterLimits.terms` before anything in it is read.
+    private mutating func countTerm(_ range: Range<Int>) throws(FilterError) {
+        guard terms < FilterLimits.terms else { throw FilterError(.tooManyTerms, range) }
+        terms += 1
     }
 
     /// Refuses a quote straight after a word, and anything but a separator or a parenthesis straight after a quote.
@@ -75,32 +85,52 @@ struct FilterLexer {
         return FilterError(.reserved(scalar), start ..< start + 1)
     }
 
-    /// A bare word: plain text or a keyword, or a key and its value if a colon comes before the word ends.
+    /// A bare word: plain text or a keyword, or a key and its value if a colon comes before the word ends. The word is
+    /// found to its end first, so a key name is judged as one whatever its length.
     private mutating func word(from start: Int) throws(FilterError) -> FilterToken {
         var end = start
-        var size = ValueSize(start: start)
-        while end < scalars.count, FilterScalars.isBare(scalars[end]) {
-            if scalars[end] == ":" {
-                return try keyed(from: start, colon: end)
-            }
-            try size.add(scalars[end], at: end)
+        while end < scalars.count, FilterScalars.isBare(scalars[end]), scalars[end] != ":" {
             end += 1
         }
-        index = end
+        if end < scalars.count, scalars[end] == ":" {
+            try countTerm(start ..< keyedExtent(colon: end))
+            return try keyed(from: start, colon: end)
+        }
         let word = Array(scalars[start ..< end])
+        if FilterKeyword(word: word) == nil {
+            try countTerm(start ..< end)
+            try checkPlainWord(from: start, to: end)
+        }
+        index = end
         previous = .word(key: FilterKey(named: word), start: start, end: end)
         return FilterToken(kind: .word(word), range: start ..< end)
     }
 
-    /// A key, its colon, an optional relation and a value, with nothing between them.
+    /// Refuses a star in plain text, where it would only be a star, or plain text past the value limit, whichever
+    /// comes first.
+    private func checkPlainWord(from start: Int, to end: Int) throws(FilterError) {
+        var bytes = 0
+        for position in start ..< end {
+            guard scalars[position] != "*" else { throw FilterError(.wildcardInPlainText, position ..< position + 1) }
+            bytes += UTF8.width(scalars[position])
+            guard bytes <= FilterLimits.valueBytes else { throw FilterError(.valueTooLong, start ..< position + 1) }
+        }
+    }
+
+    /// A key, its colon, an optional relation and a value, with nothing between them. The key, then the relation,
+    /// then whether the value may be quoted, are each checked before what follows them is read.
     private mutating func keyed(from start: Int, colon: Int) throws(FilterError) -> FilterToken {
         let key = try keyName(from: start, colon: colon)
         var position = colon + 1
         let relation = readRelation(at: &position)
         let relationRange = colon + 1 ..< position
+        guard relation == .equal || key.isOrdered else { throw FilterError(.operatorNotAllowed(key), relationRange) }
         guard position < scalars.count else { throw FilterError(.missingValue(key), start ..< position) }
         let first = scalars[position]
         if first == "\"" {
+            guard FilterValueReader.takesText(key) else {
+                throw FilterError(.quotesNotAllowed(key), position ..< quotedExtent(from: position))
+            }
             let value = try quoted(from: position)
             guard !value.isEmpty else { throw FilterError(.emptyValue, position ..< index) }
             previous = .quoted(end: index)
@@ -112,7 +142,7 @@ struct FilterLexer {
         }
         try checkValueStart(first, key: key, keyStart: start, at: position, relation: relation)
         var end = position
-        var size = ValueSize(start: position)
+        var size = FilterValueSize(start: position)
         while end < scalars.count, FilterScalars.isBare(scalars[end]) {
             try size.add(scalars[end], at: end)
             end += 1
@@ -183,7 +213,7 @@ struct FilterLexer {
     /// Text in quotes starting at `open`, its escapes read, moving `index` past the closing quote.
     private mutating func quoted(from open: Int) throws(FilterError) -> [Unicode.Scalar] {
         var value: [Unicode.Scalar] = []
-        var size = ValueSize(start: open)
+        var size = FilterValueSize(start: open)
         var position = open + 1
         while position < scalars.count {
             if scalars[position] == "\"" {
@@ -202,7 +232,7 @@ struct FilterLexer {
     private func character(at position: Int, open: Int) throws(FilterError) -> (Unicode.Scalar, Int) {
         let scalar = scalars[position]
         if scalar == "\\" {
-            return try escape(at: position, open: open)
+            return try FilterQuotedText.escape(in: scalars, at: position, open: open)
         }
         guard !FilterScalars.isHidden(scalar) else {
             throw FilterError(.hiddenCharacter(scalar), position ..< position + 1)
@@ -210,63 +240,24 @@ struct FilterLexer {
         return (scalar, position + 1)
     }
 
-    /// The escape at `position`, a backslash inside quotes, and where the text after it starts.
-    private func escape(at position: Int, open: Int) throws(FilterError) -> (Unicode.Scalar, Int) {
-        guard position + 1 < scalars.count else { throw FilterError(.unclosedQuote, open ..< open + 1) }
-        switch scalars[position + 1] {
-        case "\"", "\\":
-            return (scalars[position + 1], position + 2)
-        case "u":
-            return try scalarEscape(at: position)
-        default:
-            throw FilterError(.unknownEscape, position ..< position + 2)
-        }
+    /// Where quoted text starting at `open` ends, checking nothing (`FilterQuotedText.extent`).
+    private func quotedExtent(from open: Int) -> Int {
+        FilterQuotedText.extent(in: scalars, from: open)
     }
 
-    /// `\u{` one to six hex digits `}`, naming a Unicode scalar value: not a surrogate, at most U+10FFFF.
-    private func scalarEscape(at backslash: Int) throws(FilterError) -> (Unicode.Scalar, Int) {
-        var position = backslash + 2
-        guard position < scalars.count, scalars[position] == "{" else {
-            throw FilterError(.badScalarEscape, backslash ..< min(position + 1, scalars.count))
-        }
-        position += 1
-        var value: UInt32 = 0
-        var digits = 0
-        while position < scalars.count {
-            let scalar = scalars[position]
-            if scalar == "}" {
-                guard digits > 0, let read = Unicode.Scalar(value) else { break }
-                return (read, position + 1)
-            }
-            guard digits < 6, let digit = FilterScalars.hexValue(scalar) else { break }
-            value = value << 4 | digit
-            digits += 1
+    /// Where a keyed term whose colon is at `colon` ends, checking nothing: its relation, then quoted text or a bare
+    /// run. For the position of a fault met at its start.
+    private func keyedExtent(colon: Int) -> Int {
+        var position = colon + 1
+        while position < scalars.count, "<>=".unicodeScalars.contains(scalars[position]) {
             position += 1
         }
-        throw FilterError(.badScalarEscape, backslash ..< min(position + 1, scalars.count))
-    }
-}
-
-/// The bytes and stars of one value so far, refused as soon as either passes its limit.
-private struct ValueSize {
-    /// Where the value starts, its opening quote when it has one.
-    let start: Int
-    var bytes = 0
-    var stars = 0
-
-    /// Counts one scalar of a bare value, at `position`.
-    mutating func add(_ scalar: Unicode.Scalar, at position: Int) throws(FilterError) {
-        bytes += UTF8.width(scalar)
-        guard bytes <= FilterLimits.valueBytes else { throw FilterError(.valueTooLong, start ..< position + 1) }
-        if scalar == "*" {
-            stars += 1
-            guard stars <= FilterLimits.stars else { throw FilterError(.tooManyStars, position ..< position + 1) }
+        if position < scalars.count, scalars[position] == "\"" {
+            return quotedExtent(from: position)
         }
-    }
-
-    /// Counts one scalar of a quoted value, read from text that ends before `end`. A star in quotes is a star.
-    mutating func addQuoted(_ scalar: Unicode.Scalar, endingBefore end: Int) throws(FilterError) {
-        bytes += UTF8.width(scalar)
-        guard bytes <= FilterLimits.valueBytes else { throw FilterError(.valueTooLong, start ..< end) }
+        while position < scalars.count, FilterScalars.isBare(scalars[position]) {
+            position += 1
+        }
+        return position
     }
 }

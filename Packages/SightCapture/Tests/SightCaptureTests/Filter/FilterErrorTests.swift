@@ -205,6 +205,15 @@ struct FilterErrorTests {
         Row("()", .emptyParentheses, at: 0, 2),
         Row("( )", .emptyParentheses, at: 0, 3),
         Row("a (\t) b", .emptyParentheses, at: 2, 3),
+        // The first fault reading from the left: a relation or quotes a key does not take are met before the value.
+        Row("actor:>\"a\u{200B}b\"", .operatorNotAllowed(.actor), at: 6, 1),
+        Row("actor:>\"abc", .operatorNotAllowed(.actor), at: 6, 1),
+        Row("port:\"1\u{200B}\"", .quotesNotAllowed(.port), at: 5, 4),
+        Row("pid:\"\\q\"", .quotesNotAllowed(.pid), at: 4, 4),
+        Row("port:\"443", .quotesNotAllowed(.port), at: 5, 4),
+        Row("a" + String(repeating: "*", count: 17), .wildcardInPlainText, at: 1, 1),
+        Row("a*" + String(repeating: "b", count: 5000), .wildcardInPlainText, at: 1, 1),
+        Row(String(repeating: "b", count: 4097) + "*", .valueTooLong, at: 0, 4097),
         // Offsets count Unicode scalars: an emoji is one, a decomposed letter two.
         Row("\"🙂🙂\" foo:x", .unknownKey(suggestion: nil), at: 5, 3),
         Row("e\u{301} foo:x", .unknownKey(suggestion: nil), at: 3, 3),

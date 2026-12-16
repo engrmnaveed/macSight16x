@@ -79,6 +79,15 @@ struct FilterLimitTests {
         #expect(error?.length == "port:64".count)
     }
 
+    /// The 65th term is met at its start, before anything wrong inside it.
+    @Test(arguments: ["a*", "\"\u{200B}\"", "foo:x", "port:99999", "\"never closed"])
+    func `the 65th term is refused before what is wrong inside it`(last: String) {
+        let first = String(repeating: "t ", count: 64)
+        let error = parseError(first + last)
+        #expect(error?.reason == .tooManyTerms)
+        #expect(error?.offset == 128)
+    }
+
     @Test func `thirty thousand terms are refused at the 65th`() {
         let input = String(repeating: "a ", count: 30000)
         let error = parseError(input)

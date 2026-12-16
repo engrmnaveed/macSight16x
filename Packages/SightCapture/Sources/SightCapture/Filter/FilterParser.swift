@@ -15,7 +15,6 @@ struct FilterParser {
     private let subject: FilterSubject
     private var lookahead: FilterToken?
     private var hasLookahead = false
-    private var terms = 0
 
     /// Parses filter text: the text limit first, then the tokens from the left, then the written form's length.
     static func parse(_ text: String, for subject: FilterSubject) throws(FilterError) -> Filter {
@@ -139,28 +138,19 @@ struct FilterParser {
                 // `not` is read by `unary`, so this is `and` or `or` with nothing before it.
                 throw FilterError(.nothingBefore(word), token.range)
             }
-            guard terms < FilterLimits.terms else { throw FilterError(.tooManyTerms, token.range) }
-            terms += 1
+            // The lexer has counted the term against the limit where it started.
             try take()
             return try .term(term(token))
         }
     }
 
+    /// The term a token is. The lexer has refused a star in plain text; `primary` reads parentheses itself.
     private func term(_ token: FilterToken) throws(FilterError) -> FilterTerm {
         switch token.kind {
-        case let .word(word):
-            if let star = word.firstIndex(of: "*") {
-                let offset = token.range.lowerBound + star
-                throw FilterError(.wildcardInPlainText, offset ..< offset + 1)
-            }
-            return .text(.folded(word))
-        case let .quoted(text):
-            return .text(.exact(text))
-        case let .keyed(keyed):
-            return try FilterValueReader.term(keyed, subject: subject)
-        case .open, .close:
-            // `primary` reads parentheses itself.
-            throw FilterError(.unmatchedParenthesis, token.range)
+        case let .word(word): .text(.folded(word))
+        case let .quoted(text): .text(.exact(text))
+        case let .keyed(keyed): try FilterValueReader.term(keyed, subject: subject)
+        case .open, .close: throw FilterError(.unmatchedParenthesis, token.range)
         }
     }
 
