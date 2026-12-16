@@ -198,12 +198,14 @@ private struct Run {
         if Set(engine.sessions.keys) != Set(settled.sessions.keys) {
             return "a gap started or dropped a session"
         }
-        for (root, session) in engine.sessions where session.life != settled.sessions[root]?.life
-            || session.end != settled.sessions[root]?.end
-        {
+        let ended = engine.sessions.filter { root, session in
+            session.life != settled.sessions[root]?.life || session.end != settled.sessions[root]?.end
+        }
+        if !ended.isEmpty {
             return "a gap ended a session"
         }
-        for record in engine.table.processes where record.exit != nil && settled.table.process(record.key)?.exit == nil {
+        let exited = engine.table.processes.filter { $0.exit != nil }
+        if exited.contains(where: { settled.table.process($0.key)?.exit == nil }) {
             return "a gap gave a process an exit"
         }
         return nil
@@ -211,10 +213,12 @@ private struct Run {
 
     /// What differs between the engine and the reference, or `nil`.
     mutating func compare() -> String? {
-        if let gapProblem {
-            return gapProblem
-        }
         noteEndedSessions()
+        return gapProblem ?? compareSessions() ?? compareAnswers()
+    }
+
+    /// How the sessions the engine keeps differ from the reference's, or `nil`.
+    mutating func compareSessions() -> String? {
         for (root, session) in engine.sessions {
             guard let expected = reference.sessions[root] else { return "a session the reference does not hold" }
             let kept = SessionReferenceModel.Expected(session)
@@ -240,6 +244,11 @@ private struct Run {
         if endedIdle > limit {
             return "\(endedIdle) ended sessions kept over a limit of \(limit)"
         }
+        return nil
+    }
+
+    /// How the engine's answers and memory differ from the reference's, or `nil`.
+    func compareAnswers() -> String? {
         if engine.tracked.count != reference.answers.count
             || reference.answers.contains(where: { engine.answer(for: $0.key)?.attribution != $0.value })
         {
@@ -303,8 +312,8 @@ private struct Run {
     /// Notes every session known to have ended, and those whose chain, and so whose mark, the memory may have dropped:
     /// it lacked the chain when the session was known to have ended (a session past the one limit, or one whose
     /// processes were dropped before), or it has dropped a process since, which may have let the chain go and a later
-    /// walk hold it again without the mark. A chain let go only because the table let go of every process in the session
-    /// exempts nothing: no walk can reach that session then.
+    /// walk hold it again without the mark. A chain let go only because the table let go of every process in the
+    /// session exempts nothing: no walk can reach that session then.
     mutating func noteEndedSessions() {
         for (root, session) in engine.sessions where session.life.isEnded {
             endedSeen.insert(root)

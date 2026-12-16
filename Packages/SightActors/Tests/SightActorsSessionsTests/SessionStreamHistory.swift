@@ -133,7 +133,11 @@ struct SessionStreamHistory {
 
     /// Keeps the latest moment the subscriber was given.
     mutating func note(_ event: ProcessEvent) {
-        let moment: Date? = if case let .gap(gap) = event { gap.to } else { Self.moment(of: event) }
+        let moment: Date? = if case let .gap(gap) = event {
+            gap.to
+        } else {
+            Self.moment(of: event)
+        }
         if let moment, deliveredLatest.map({ moment > $0 }) ?? true {
             deliveredLatest = moment
         }
@@ -155,100 +159,6 @@ struct SessionStreamHistory {
         if let gap = ObservationGap(from: from, to: world.time, reason: .sourceFailed) {
             world.events.append(.gap(gap))
             cases.insert("a gap")
-        }
-    }
-
-    /// The subscriber falls behind: what the provider sends at the next moment is lost. In its place come a gap from the
-    /// last moment it was given, a resync of every process running at that moment as it stands and of the final record
-    /// of each it held that exited (some left out, as over the limit), and the marker. Sometimes a resync is voided
-    /// part-way by falling behind again before the world moves. The same world without falling behind gets the lost
-    /// moment's events: one moment, so that what it shows is what a resync can tell.
-    mutating func fallBehind() {
-        guard let given = deliveredLatest else { return }
-        let held = Set(running)
-        let heldRecords = world.records.filter { held.contains($0.key) }
-        var from = given
-        world.tick(Double(1 + random.below(30)) / 10)
-        if random.chance(20), let gap = ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind) {
-            // A resync voided part-way: it restates some of the world as it stands, unchanged so far.
-            let partial = resync(held: held, leavingOut: [])
-            events.append(.gap(gap))
-            events += partial.prefix(random.below(partial.count + 1))
-            from = gap.to
-            world.tick(Double(1 + random.below(30)) / 10)
-            cases.insert("a resync voided by falling behind again")
-        }
-        var touched: Set<ProcessKey> = []
-        let lostFrom = world.events.count
-        for _ in 0 ..< 1 + random.below(6) {
-            lostStep(held: held, touched: &touched)
-        }
-        // At least one event, so that the clock of the same world without falling behind reaches the lost moment too.
-        if world.events.count == lostFrom {
-            start()
-        }
-        guard let gap = ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind) else { return }
-        // A final record left out, as over the resync's limit: unless a process running now holds its pid, or it
-        // changed before it exited, which only its final record could tell.
-        let pidsHeld = Set(running.map(\.pid))
-        let leftOut = Set(held.filter { key in
-            guard let before = heldRecords[key], var after = world.records[key], after.exit != nil else { return false }
-            after.exit = nil
-            after.lastSeen = before.lastSeen
-            return after == before && !pidsHeld.contains(key.pid) && random.chance(30)
-        })
-        if !leftOut.isEmpty {
-            cases.insert("a resync left out an exit")
-        }
-        events.append(.gap(gap))
-        events += resync(held: held, leavingOut: leftOut)
-        events.append(.resynchronized)
-        liveIndex[events.count - 1] = world.events.count - 1
-        markers.append(events.count - 1)
-        synced = world.events.count
-        deliveredLatest = world.time
-        mustTick = true
-        cases.insert("a resync")
-    }
-
-    /// One thing the world does at the lost moment: a start that stays running, a change of program or folder, or the
-    /// exit of a process the subscriber held. Nothing both starts and exits there, and a process the subscriber held
-    /// changes once at most, which no resync could tell from no change: one that ran another program and came back to
-    /// its own.
-    mutating func lostStep(held: Set<ProcessKey>, touched: inout Set<ProcessKey>) {
-        let roll = random.below(100)
-        let free = running.filter { !touched.contains($0) }
-        let exitable = free.filter { held.contains($0) }
-        if roll < 35 || free.isEmpty {
-            start()
-            return
-        }
-        let chosen = free[random.below(free.count)]
-        if roll < 60 {
-            exec(chosen)
-        } else if roll < 70 {
-            chdir(chosen)
-        } else if !exitable.isEmpty {
-            let leaving = exitable[random.below(exitable.count)]
-            exit(leaving)
-            touched.insert(leaving)
-            return
-        }
-        if held.contains(chosen) {
-            touched.insert(chosen)
-        }
-    }
-
-    /// The resync of the world as it stands: every process running, and the final record of each the subscriber held
-    /// that has exited since, unless left out; exits and reports together, in ancestor order.
-    func resync(held: Set<ProcessKey>, leavingOut leftOut: Set<ProcessKey>) -> [ProcessEvent] {
-        let keys = world.records.keys.sorted { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }
-        return keys.compactMap { key -> ProcessEvent? in
-            guard let record = world.records[key] else { return nil }
-            if record.exit == nil {
-                return .appeared(record)
-            }
-            return held.contains(key) && !leftOut.contains(key) ? .exited(record) : nil
         }
     }
 
@@ -392,20 +302,9 @@ struct SessionStreamHistory {
         }
         return steps
     }
+}
 
-    /// What the owner does after the event at `index` of `world.events`, the stream without falling behind: what it
-    /// does after the same event given to the subscriber, or after the marker of the resync that stands for it.
-    func liveOwnerSteps() -> [Int: [OwnerStep]] {
-        var steps: [Int: [OwnerStep]] = [:]
-        for (index, live) in liveIndex {
-            let after = ownerSteps(after: index)
-            if !after.isEmpty {
-                steps[live] = after
-            }
-        }
-        return steps
-    }
-
+extension SessionStreamHistory {
     /// The events given to the subscriber, with those of each moment shuffled, each process's own events kept in order.
     /// An event stays on its side of a registry change, which may come inside a moment.
     func permuted(seed: UInt64) -> [ProcessEvent] {

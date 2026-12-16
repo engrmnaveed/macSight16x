@@ -56,8 +56,8 @@ public extension SessionEngine {
     /// Tells the engine that the next events are a new stream's, from its opening on, as when its owner subscribes to
     /// the provider again. The opening is held until its marker and then read as a resync after a gap of `reason`, from
     /// the latest moment the engine had to the latest the opening carries: what it restates is resolved as news of that
-    /// moment, and a process running before that it leaves out exited inside the gap. The new stream comes from the same
-    /// provider, on the same clock; a stream from another one needs a new engine.
+    /// moment, and a process running before that it leaves out exited inside the gap. The new stream comes from the
+    /// same provider, on the same clock; a stream from another one needs a new engine.
     ///
     /// It settles the moment under way first, so call it only when no event of that moment can still come. An opening
     /// that has not reached its marker is taken as far as it went.
