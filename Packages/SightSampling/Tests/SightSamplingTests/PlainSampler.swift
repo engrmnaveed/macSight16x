@@ -32,6 +32,8 @@ struct PlainSampler {
     var mayHold: [SocketIdentity: Set<ProcessKey>] = [:]
     /// How many times a look kept a connection because a process known to hold it could not be read.
     var keptForUnreadHolder = 0
+    /// The hard cases of whether a connection is sighted that the plain rules met.
+    var cases: Set<String> = []
     var last: Date?
     var processCauses: SpanCauses = []
     var connectionCauses: SpanCauses = []

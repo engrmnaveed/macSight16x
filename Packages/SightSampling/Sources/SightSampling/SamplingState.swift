@@ -70,6 +70,21 @@ public struct SamplingState: Sendable, Equatable {
     struct OpenConnection: Sendable, Equatable {
         var record: ObservedConnection
         var sequence: UInt64
+
+        /// The connection as a look or a round that saw its socket at `moment` leaves it: sighted, last seen then.
+        func seen(at moment: Date) -> OpenConnection {
+            var seen = self
+            seen.record.lastSeen = moment
+            seen.record.sighted = true
+            return seen
+        }
+
+        /// The connection as a look that could not tell leaves it: not sighted, its last real sighting kept.
+        func notSighted() -> OpenConnection {
+            var unseen = self
+            unseen.record.sighted = false
+            return unseen
+        }
     }
 
     /// Makes the state of a provider that has not looked yet, keeping its processes in `table`.

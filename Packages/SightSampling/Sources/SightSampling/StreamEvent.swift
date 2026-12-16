@@ -18,8 +18,8 @@ public protocol StreamEvent: Sendable, Equatable {
     /// The record this event reports closed, with its final record: an `ended` or an `exited`.
     var closedRecord: RecordID? { get }
 
-    /// The moment the event reports: a record's last sighting, or the end of a closed one. `nil` for a gap or the
-    /// marker.
+    /// The moment the event reports: a record's last sighting, or the end of a closed one. `nil` for a gap, the
+    /// marker, and an update of a connection no longer sighted, whose last sighting can be earlier than the stream's.
     var reportedMoment: Date? { get }
 
     /// The gap this event reports, if it is one.
@@ -52,6 +52,7 @@ extension ConnectionEvent: StreamEvent {
 
     public var reportedMoment: Date? {
         switch self {
+        case let .updated(connection) where connection.sighted == false: nil
         case let .appeared(connection), let .updated(connection): connection.lastSeen
         case let .ended(connection): connection.end?.time ?? connection.lastSeen
         case .gap, .resynchronized: nil

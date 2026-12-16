@@ -11,7 +11,8 @@ extension SamplingState {
     ///
     /// A round in which every process read whole holds the same connected sockets as when a round last compared it,
     /// with no look since, and none was found gone, compares nothing: most reads of a polled child find nothing new.
-    /// Returns the round's connection events: the ends first, then the connections reported for the first time.
+    /// Returns the round's connection events: the ends and the connections sighted again first, then the connections
+    /// reported for the first time.
     mutating func compareRoundConnections(
         _ processes: ProcessCensus,
         sockets: [ProcessKey: SocketsReading],
@@ -28,7 +29,7 @@ extension SamplingState {
         )
         let room = max(0, configuration.openRecordLimit - open.count)
         var events: [ConnectionEvent] = []
-        var touched = carryRelevant(comparison, census: census, at: moment, ends: &events)
+        var touched = carryRelevant(comparison, census: census, at: moment, changes: &events)
         touched.formUnion(admitInRound(comparison.scope, census: census, room: room, at: moment, into: &events))
         // Who may hold each socket the round touched: whoever it saw holding it, and whoever was known to hold it and
         // was not read. A socket no connection stands for any more has no entry, as after a look.
@@ -88,13 +89,13 @@ extension SamplingState {
     }
 
     /// Carries the connections the round can say something about, by a look's rules: those of a process in its scope,
-    /// and those whose socket a process in its scope holds, or was known to hold. The ends go to `ends`. Returns the
-    /// sockets it touched.
+    /// and those whose socket a process in its scope holds, or was known to hold. The ends, and the connections the
+    /// round saw again after a look could not, go to `changes`. Returns the sockets it touched.
     private mutating func carryRelevant(
         _ comparison: RoundComparison,
         census: SocketCensus,
         at moment: Date,
-        ends: inout [ConnectionEvent]
+        changes: inout [ConnectionEvent]
     ) -> Set<SocketIdentity> {
         let relevant = open.filter { key, _ in
             comparison.scope.contains(key.process) || comparison.seen.contains(key.socket)
@@ -104,10 +105,13 @@ extension SamplingState {
             open[key] = nil
             if let carried = carriedInRound(key, connection, census: census, at: moment) {
                 open[carried.key] = carried.connection
+                if carried.connection.record.sighted != connection.record.sighted {
+                    changes.append(.updated(honest(carried.connection.record)))
+                }
             } else {
                 var final = connection.record
                 final.end = ConnectionEnd(time: moment, isExact: false)
-                ends.append(.ended(honest(final)))
+                changes.append(.ended(honest(final)))
             }
         }
         return Set(relevant.map(\.key.socket))
@@ -158,7 +162,9 @@ extension SamplingState {
     }
 
     /// Where a reported connection stands after a round, by a look's rules: still held and kept, not read and kept as
-    /// it was, handed on to another holder, or `nil` when it ended.
+    /// it was, handed on to another holder, or `nil` when it ended. A round that saw its socket leaves it sighted and
+    /// last seen then. One that could not tell leaves its sighting as it was: a round reads a few processes, so a
+    /// holder it did not read is not one a look could not read.
     private func carriedInRound(
         _ key: ConnectionKey,
         _ connection: OpenConnection,
@@ -167,16 +173,12 @@ extension SamplingState {
     ) -> (key: ConnectionKey, connection: OpenConnection)? {
         switch census.status(of: key.process) {
         case let .read(sockets) where sockets.contains(key.socket):
-            var kept = connection
-            kept.record.lastSeen = moment
-            return (key, kept)
+            return (key, connection.seen(at: moment))
         case .unread:
-            return (key, connection)
+            return (key, census.holder(of: key.socket) == nil ? connection : connection.seen(at: moment))
         case .read, .gone:
             if let holder = census.holder(of: key.socket) {
-                var kept = connection
-                kept.record.lastSeen = moment
-                return (ConnectionKey(process: holder, socket: key.socket), kept)
+                return (ConnectionKey(process: holder, socket: key.socket), connection.seen(at: moment))
             }
             let unread = (socketHolders[key.socket] ?? []).filter { census.isUnread($0) }
             if let holder = unread.min(by: Self.started) {

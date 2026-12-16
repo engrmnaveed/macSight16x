@@ -58,6 +58,7 @@ struct SamplingPropertyTests {
             "a timer fired before the look was due", "attention changed after the slot, before the look",
             "the timer fired late, within the tolerance",
             "on time after a speed-up, longer than its interval after the look before",
+            "a connection no longer sighted", "a connection sighted again", "a connection ended while not sighted",
         ]
         for name in needed {
             #expect(reached[name, default: 0] >= 5, "\(name): \(reached[name, default: 0]) of \(Self.seeds.count)")
