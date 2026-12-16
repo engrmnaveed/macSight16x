@@ -170,18 +170,24 @@ extension SampleDay {
 
     /// 9 services, 640 KB sent, 4.8 MB received.
     private static let openClawTraffic: [TrafficRow] = [
-        // "03:10 OpenClaw talked to Gmail and Telegram."
+        // "03:10 OpenClaw talked to Gmail and Telegram." The sampling provider saw these three connections and counted
+        // no bytes, so the line names no amount and the two services share it (the lead's ruling D4 on M2-11). What
+        // they carried is counted on OpenClaw's later connections to the same services, so the day's totals hold.
         TrafficRow(
             process: .openClaw, service: .gmail, host: "imap.gmail.com", remote: Remote.gmail,
-            first: at(3, 10), last: at(9, 10), count: 4, sent: 200_000, received: 3_000_000, length: 5
+            first: at(3, 10), sent: 0, received: 0, length: 60, isSampled: true
         ),
         TrafficRow(
             process: .openClaw, service: .telegram, host: "api.telegram.org", remote: Remote.telegram,
-            first: at(3, 10, 20), last: at(3, 10, 40), count: 2, sent: 20000, received: 100_000
+            first: at(3, 10, 20), last: at(3, 10, 40), count: 2, sent: 0, received: 0, length: 5, isSampled: true
+        ),
+        TrafficRow(
+            process: .openClaw, service: .gmail, host: "imap.gmail.com", remote: Remote.gmail,
+            first: at(5, 10), last: at(9, 10), count: 3, sent: 200_000, received: 3_000_000, length: 5
         ),
         TrafficRow(
             process: .openClaw, service: .telegram, host: "api.telegram.org", remote: Remote.telegram,
-            first: at(9, 30), sent: 280_000, received: 1_000_000, length: 20, staysOpen: true
+            first: at(9, 30), sent: 300_000, received: 1_100_000, length: 20, staysOpen: true
         ),
     ] + (1 ... 7).map { sample($0, from: .openClaw, at: at(4, 30 * $0), sent: 20000, received: 100_000) }
 

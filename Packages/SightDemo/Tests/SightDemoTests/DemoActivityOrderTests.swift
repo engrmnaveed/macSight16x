@@ -30,7 +30,8 @@ struct DemoActivityOrderTests {
             let expected = changes.filter { $0.time <= moment }
             #expect(records.map(\.id) == expected.compactMap(\.event.record?.id), "at \(moment)")
             #expect(records.map(\.lastSeen) == expected.map { $0.event.record?.lastSeen }, "at \(moment)")
-            #expect(records.map(\.end) == expected.map { $0.event.record?.end }, "at \(moment)")
+            // The time only: a connection the timeline reads as sampled has an end that is not exact.
+            #expect(records.map(\.end?.time) == expected.map { $0.event.record?.end?.time }, "at \(moment)")
 
             let times = records.map(Activity.moment)
             #expect(times == times.sorted(), "at \(moment)")

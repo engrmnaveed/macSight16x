@@ -108,7 +108,9 @@ public struct DemoActivity: Sendable {
         }
         let subject = try attribution.subject(of: actor, at: record.lastSeen)
         let destination = try destinations.destination(of: record)
-        let capabilities = ProviderCapabilities.demo
+        // A connection the sampling provider saw has no counts and sightings for its times (ruling D4 on M2-11).
+        let sampled = origin.isSampled
+        let capabilities = sampled ? ProviderCapabilities.sampling : ProviderCapabilities.demo
         do throws(InputRefusal) {
             return try ConnectionActivity(
                 id: record.id,
@@ -116,11 +118,11 @@ public struct DemoActivity: Sendable {
                 tool: attribution.tool(key, of: actor),
                 destination: destination,
                 direction: record.direction,
-                bytes: record.bytes,
+                bytes: sampled ? .unknown(.notCovered) : record.bytes,
                 firstSeen: record.firstSeen,
-                firstSeenIsStart: record.firstSeenIsStart,
+                firstSeenIsStart: record.firstSeenIsStart && !sampled,
                 lastSeen: record.lastSeen,
-                end: record.end,
+                end: record.end.map { ConnectionEnd(time: $0.time, isExact: $0.isExact && !sampled) },
                 firstContact: ConnectionActivity.FirstContact(
                     forActor: .known(origin.isFirstContact),
                     forMac: .known(origin.isFirstContact)
