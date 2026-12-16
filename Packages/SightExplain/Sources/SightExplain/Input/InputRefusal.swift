@@ -50,4 +50,6 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case emptyCount
     /// A share that is not a number from 0 to 1.
     case shareOutOfRange
+    /// More new services than services in a session's summary, both counted exactly.
+    case moreNewServicesThanServices
 }

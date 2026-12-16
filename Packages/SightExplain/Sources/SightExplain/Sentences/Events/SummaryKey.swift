@@ -13,7 +13,8 @@ enum SummaryKey: WordsKey {
     case servicesWithNew
     /// "talked to 1 service (1 new)". Proposal.
     case serviceWithNew
-    /// "talked to 14 services", with no new one, or none known (§3, without "(0 new)").
+    /// "talked to 14 services", with no new one, or none known. Proposal (plan part 3: §3's part with "(0 new)" left
+    /// out), listed in `docs/engineering/views.md` §12.7.
     case services
     /// "talked to 1 service". Proposal.
     case service

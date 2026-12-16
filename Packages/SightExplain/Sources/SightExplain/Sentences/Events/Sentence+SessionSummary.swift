@@ -9,14 +9,16 @@ public extension Sentence {
     ///
     /// A figure is said only when it is known and its coverage is exact: one that is not known, a lower bound from
     /// sampling, or one worked out from other facts is left out, never shown as zero or as a guess, and the rest are
-    /// still listed ("… talked to 14 services (2 new) and sent 3.4 MB."). "(0 new)" is left out, and so is a count of
-    /// new services above the count of services. Counts and sizes come only from the formatter, and each part's plural
-    /// from `Plural`. The agent is named as the session's (`Subject.agentPhrase`), whether or not its root still runs.
+    /// still listed ("… talked to 14 services (2 new) and sent 3.4 MB."). "(0 new)" is left out; more new services
+    /// than services, both exact, is refused as input (`InputRefusal.moreNewServicesThanServices`). A size above
+    /// `Int64.max` bytes, which the formatter cannot take, is too large to word and is left out as one not known.
+    /// Counts and sizes come only from the formatter, and each part's plural from `Plural`. The agent is named as the
+    /// session's (`Subject.agentPhrase`), whether or not its root still runs.
     static func sessionSummary(_ summary: SessionSummary, depth _: Depth, context: SentenceContext) -> Sentence? {
         let formatter = context.formatter
         var parts: [String] = []
         if let services = summary.services.exact {
-            let new = summary.newServices.exact.flatMap { $0 > 0 && $0 <= services ? $0 : nil }
+            let new = summary.newServices.exact.flatMap { $0 > 0 ? $0 : nil }
             if let new {
                 let key = Plural.key(for: services, one: SummaryKey.serviceWithNew, other: .servicesWithNew)
                 parts.append(key.text(formatter.count(services), formatter.count(new)))
