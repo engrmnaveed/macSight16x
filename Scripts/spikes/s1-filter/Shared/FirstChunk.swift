@@ -2,11 +2,12 @@
 
 import Foundation
 
-// The first-bytes mode (piece E2; rulings Dt2 and L7): what the first outbound chunk of a TCP flow to port 443 says,
-// from three of its bytes. Byte 0 says whether the chunk starts with a TLS handshake record (0x16); bytes 3 and 4, read
-// only then, give the record's length. No other byte is read, nothing is parsed past byte 4, and no byte is kept,
-// logged or sent: only the counts below leave this file. The chunk is read with `Data`'s own bounds-checked indexing,
-// after its length is checked, so no chunk of any length can make the reading trap.
+// The first-bytes mode (piece E2; rulings Dt2 and L7): what the first outbound chunk of a TCP flow to port 443, or to
+// the lab's port, says from three of its bytes. Byte 0 says whether the chunk starts with a TLS handshake record
+// (0x16); bytes 3 and 4, read only then, give the record's length. No other byte is read, nothing is parsed past byte
+// 4, and no byte is kept, logged or sent: only the counts below leave this file, with the sums and largest values of
+// the lengths. The chunk is read with `Data`'s own bounds-checked indexing, after its length is checked, so no chunk of
+// any length can make the reading trap.
 
 /// What a flow's first outbound chunk says, from its length and at most three of its bytes.
 struct FirstChunk: Sendable, Equatable {

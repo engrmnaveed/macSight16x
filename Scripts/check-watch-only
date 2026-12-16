@@ -399,7 +399,7 @@ AUDITED = {
         "call that reads a chunk's bytes, for a flow's first outbound chunk in the first-bytes mode, once",
     ),
     "Shared/FirstChunk.swift": (
-        "0a4d64ee80b12106abdd8341f4b4726a63cbdefca8ad19ca67dbedf7fd3bde14",
+        "1e5a55a33264cc219d723fdbfeebcaab160eea8ee2f719b7b86cfb3c43a09d4b",
         "the first-bytes reading: byte 0 of a chunk and, behind 0x16, bytes 3 and 4, with bounds-checked Data indexing "
         "after the length is checked and no byte past 4; a fixed histogram of lengths, and the counts by bucket",
     ),
@@ -444,10 +444,11 @@ AUDITED = {
         "a fixed histogram of durations, by powers of two",
     ),
     "Shared/ModeState.swift": (
-        "32bc97bd50acfc6d388b7631369e74ac29ffe0b5565a6db29749ef4ae177128f",
+        "cd06616ad24386fc31564159710059acc792a7a186cbdf97b3241bcebbf60801",
         "the data modes and their scope, set by fixed names, each in force for ten minutes on the continuous clock "
         "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each; the "
-        "first-bytes mode takes TCP flows to port 443 alone, and their first outbound chunk alone",
+        "first-bytes mode takes TCP flows to port 443 and to the lab's port alone, and their first outbound chunk "
+        "alone",
     ),
     "Shared/NewFlowCalls.swift": (
         "cdb09e31cbf68008f44788dc497ff3f04e0f5b7407e7a4fee0be66dcdd7d99ea",
