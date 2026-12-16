@@ -142,10 +142,16 @@ import SwiftUI
         /// A size of the content area: the first window's 972 × 708.
         static let first = WindowLayout.detailSize(window: WindowLayout.firstSize)
 
-        /// The section in the content area, the part the app passes to the window, drawn whole.
-        static func content(_ page: ActivityPage?, depth: Depth = .glance, size: CGSize = first) -> some View {
+        /// The section in the content area, the part the app passes to the window, drawn whole, with a row of the table
+        /// selected or none.
+        static func content(
+            _ page: ActivityPage?,
+            depth: Depth = .glance,
+            size: CGSize = first,
+            selection: ActivityLine.Identity? = nil
+        ) -> some View {
             WindowContentArea {
-                ActivitySectionView(page: page)
+                ActivitySectionView(page: page, selection: .constant(selection))
             }
             .environment(\.sightDepth, depth)
             .environment(\.activityTimelineScrolls, false)

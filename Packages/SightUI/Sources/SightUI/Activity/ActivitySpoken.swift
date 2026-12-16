@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SwiftUI
 
 /// What VoiceOver reads for the activity timeline (views.md §13.5, §13.8). The views attach these and compose nothing
 /// themselves, so each is pinned word for word by `ActivitySpokenTests`.
@@ -36,6 +37,18 @@ enum ActivitySpoken {
             row.verdictText,
         ]
         return SpokenElement(label: VitalsText.listing(cells))
+    }
+
+    /// A 4× row's traits: a button, whose action selects the row, or clears it when it is selected, and selected while
+    /// it is, so VoiceOver says so (views.md §13.11).
+    static func rowTraits(isSelected: Bool) -> AccessibilityTraits {
+        isSelected ? [.isButton, .isSelected] : .isButton
+    }
+
+    /// A field of the detail strip, as one element: its title, then its value, the plain reading ("Who", "Claude Code ·
+    /// acme-api").
+    static func stripField(_ field: ActivityStripField) -> SpokenElement {
+        SpokenElement(label: field.title, value: field.spoken)
     }
 
     /// A gap's row across the 4× table, as one element: its sentence, then the clock time it ended and, on another

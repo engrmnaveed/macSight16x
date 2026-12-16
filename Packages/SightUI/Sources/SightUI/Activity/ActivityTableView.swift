@@ -3,64 +3,105 @@
 import SightCore
 import SwiftUI
 
-/// The activity table at 4× (B4; views.md §13.10): the rows a chip keeps in the order chosen, under a header whose
-/// sortable titles are buttons, in one card. The header stays at the top while the rows scroll; the rows are lazy. A
-/// gap is a row across the table with its sentence, drawn and not counted, as at 1×. Under a short list of today's
-/// rows, shown whole under All with no gap, "That's everything so far today." (F2, Very little).
+/// The activity table at 4× (B4; views.md §13.10, §13.11): the rows a chip keeps in the order chosen, under a header
+/// whose sortable titles are buttons, in one card, and under it, while a row is selected, its detail strip. The header
+/// stays at the top while the rows scroll; the rows are lazy. A gap is a row across the table with its sentence, drawn
+/// and not counted, as at 1×; it is never selected. Under a short list of today's rows, shown whole under All with no
+/// gap, "That's everything so far today." (F2, Very little).
+///
+/// **Selecting.** One row at a time, held by its identity in `selection` (`ActivitySelection`): a click selects a row
+/// and a click on the selected row clears it; while the table holds the keyboard's focus, Up and Down move the
+/// selection in the order drawn and scroll it into view, and Escape clears it (the window clears it on Escape too,
+/// whatever holds the focus: `MainWindowState.goBackOnEscape()`). The selection survives a sort, a chip and the minute
+/// tick, and is cleared when its row is no longer shown (`ActivityTimeline.selected(_:filter:)`). The strip stays
+/// under the rows, which scroll above it and take no more room than they need.
 ///
 /// It takes prebuilt rows, words nothing and reads no clock: each time is shown through the formatter against the
-/// timeline's own moment. Each row reserves no place for a selection or a detail strip yet; those come with the next
-/// piece (P7b), which attaches to `ActivityTableRowView`'s identity and to the space under the card.
+/// timeline's own moment.
 ///
-/// The card is one container for VoiceOver, named "Activity table" (B4's `aria-label`); each sortable title is a
-/// button that says how the table is sorted by it; each row is one element that reads its cells in column order, from
-/// the plain readings. Nothing animates.
+/// The card is one container for VoiceOver, named "Activity table" (B4's `aria-label`), and one stop for the keyboard;
+/// each sortable title is a button that says how the table is sorted by it; each row is one element that reads its
+/// cells in column order, from the plain readings, a button that selects it, which says when it is selected. Nothing
+/// animates.
 public struct ActivityTableView: View {
     private let timeline: ActivityTimeline
     private let filter: ActivityFilter
     @Binding private var sort: ActivitySort
+    @Binding private var selection: ActivityLine.Identity?
 
     @Environment(\.activityTimelineScrolls) private var scrolls
     @Environment(\.sightFormatter) private var formatter
+    @FocusState private var isFocused: Bool
+    /// The height the table's content takes, once laid out, which the scrolling region takes no more than.
+    @State private var contentHeight: CGFloat?
 
-    /// Makes the table, showing what a chip keeps in an order the view keeps.
-    public init(_ timeline: ActivityTimeline, filter: ActivityFilter = .all, sort: Binding<ActivitySort>) {
+    /// The scroll target that is the top of the table.
+    static let top = "activity.table.top"
+
+    /// Makes the table, showing what a chip keeps in an order the view keeps, with the row selected in `selection`.
+    public init(
+        _ timeline: ActivityTimeline,
+        filter: ActivityFilter = .all,
+        sort: Binding<ActivitySort>,
+        selection: Binding<ActivityLine.Identity?> = .constant(nil)
+    ) {
         self.timeline = timeline
         self.filter = filter
         _sort = sort
+        _selection = selection
     }
 
     public var body: some View {
-        if scrolls {
-            ScrollView(.vertical) {
-                fitted
+        let selected = timeline.selected(selection, filter: filter)
+        VStack(alignment: .leading, spacing: 0) {
+            if scrolls {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        fitted(isStripShown: selected != nil, proxy: proxy)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: contentHeight ?? .infinity)
+                }
+            } else {
+                fitted(isStripShown: selected != nil, proxy: nil)
             }
-            .scrollBounceBehavior(.basedOnSize)
-        } else {
-            fitted
+            if let selected {
+                ActivityDetailStrip(row: selected)
+                    .padding(ActivityLayout.aroundStrip)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .onChange(of: selected?.id, initial: true) { _, shown in
+            if shown == nil, selection != nil {
+                selection = nil
+            }
         }
     }
 
     /// The table with Sent and Received where the width it is given has room for them, and without them otherwise
     /// (`ActivityLayout.showsAmounts`). The choice reads the same width the columns are laid out in: the width given
     /// inside the scroll view, less the content's insets, which a scroll bar that always shows has already narrowed.
-    private var fitted: some View {
+    private func fitted(isStripShown: Bool, proxy: ScrollViewProxy?) -> some View {
         let insets = ActivityLayout.belowChips.leading + ActivityLayout.belowChips.trailing
         let widest = ActivityLayout.amountsRowWidth + insets
         return ViewThatFits(in: .horizontal) {
-            table(showsAmounts: true)
+            table(showsAmounts: true, isStripShown: isStripShown, proxy: proxy)
                 .frame(minWidth: widest, idealWidth: widest, maxWidth: .infinity, alignment: .topLeading)
-            table(showsAmounts: false)
+            table(showsAmounts: false, isStripShown: isStripShown, proxy: proxy)
         }
+        .id(Self.top)
     }
 
-    /// The table with the amounts or without them, its rows in the order in force (`ActivitySort.inForce`).
+    /// The table with the amounts or without them, its rows in the order in force (`ActivitySort.inForce`), and the
+    /// keys that move the selection in that order.
     @ViewBuilder
-    private func table(showsAmounts: Bool) -> some View {
+    private func table(showsAmounts: Bool, isStripShown: Bool, proxy: ScrollViewProxy?) -> some View {
         let entries = timeline.tableEntries(filter, sort: sort.inForce(showsAmounts: showsAmounts))
         let isComplete = ActivityState.of(
             .timeline(timeline), depth: .detail, filter: filter, calendar: formatter.calendar
         ).isComplete
+        let place = Placement(entries: entries, isComplete: isComplete, isStripShown: isStripShown, proxy: proxy)
         if scrolls {
             content(LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
@@ -68,153 +109,97 @@ public struct ActivityTableView: View {
                 } header: {
                     ActivityTableHeader(sort: $sort, showsAmounts: showsAmounts)
                 }
-            }, isComplete: isComplete)
+            }, place)
         } else {
             content(VStack(alignment: .leading, spacing: 0) {
                 ActivityTableHeader(sort: $sort, showsAmounts: showsAmounts)
                 rows(entries, showsAmounts: showsAmounts)
-            }, isComplete: isComplete)
+            }, place)
         }
     }
 
-    /// The card around the header and rows, and the closing sentence under it, in the content's insets.
-    private func content(_ rows: some View, isComplete: Bool) -> some View {
-        VStack(alignment: .leading, spacing: SightSpacing.space3) {
+    /// What the card around the rows is drawn with: the entries in the order drawn, which the keys follow; whether the
+    /// closing sentence and the strip are shown; and where to scroll, when the table scrolls.
+    private struct Placement {
+        let entries: [ActivityTableEntry]
+        let isComplete: Bool
+        let isStripShown: Bool
+        let proxy: ScrollViewProxy?
+    }
+
+    /// Moves the selection a row in the order drawn and brings it into view; with no row drawn, the key is left alone.
+    private func move(
+        _ step: ActivitySelection.Step,
+        in entries: [ActivityTableEntry],
+        proxy: ScrollViewProxy?
+    ) -> KeyPress.Result {
+        guard let moved = ActivitySelection.moving(step, from: selection, in: ActivitySelection.drawn(entries)) else {
+            return .ignored
+        }
+        selection = moved
+        switch ActivitySelection.revealing(step, moved, in: entries.map(\.id)) {
+        case .top: proxy?.scrollTo(Self.top, anchor: .top)
+        case let .entry(key): proxy?.scrollTo(key)
+        case nil: break
+        }
+        return .handled
+    }
+
+    /// The card around the header and rows, and the closing sentence under it, in the content's insets; with the
+    /// strip shown under them, nothing below, the strip's own space standing between. The card is the table's one stop
+    /// for the keyboard, where Up, Down and Escape act on the selection.
+    private func content(_ rows: some View, _ place: Placement) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous)
+        return VStack(alignment: .leading, spacing: SightSpacing.space3) {
             rows
                 .systemCard()
-                .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous))
+                .clipShape(shape)
+                .contentShape(.focusEffect, shape)
+                .focusable(true, interactions: .edit)
+                .focused($isFocused)
+                .onKeyPress(.upArrow) { move(.previous, in: place.entries, proxy: place.proxy) }
+                .onKeyPress(.downArrow) { move(.next, in: place.entries, proxy: place.proxy) }
+                .onKeyPress(.escape) {
+                    let escape = ActivitySelection.escaping(selection)
+                    selection = escape.selection
+                    return escape.handled ? .handled : .ignored
+                }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(ActivityText.table)
                 .frameProbe("card")
-            if isComplete {
+            if place.isComplete {
                 Text(verbatim: ActivityText.complete)
                     .sightType(.body)
                     .foregroundStyle(SightColor.ink2)
                     .frameProbe("complete")
             }
         }
-        .padding(ActivityLayout.belowChips)
+        .padding(place.isStripShown ? ActivityLayout.aboveStrip : ActivityLayout.belowChips)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func rows(_ entries: [ActivityTableEntry], showsAmounts: Bool) -> some View {
         ForEach(Array(entries.enumerated()), id: \.element.id) { place, entry in
-            HairlineDivider()
-                .frameProbe("row.\(place).line")
-            switch entry {
-            case let .row(row):
-                ActivityTableRowView(row: row, now: timeline.now, place: place, showsAmounts: showsAmounts)
-            case let .gap(gap):
-                ActivityTableGapRow(gap: gap, now: timeline.now, place: place)
-            }
-        }
-    }
-}
-
-/// The table's columns in B4's places (`.r4`): each subview in its column, at the column's width
-/// (`ActivityLayout.tableColumns`), `space-3` apart and `space-3` in from each side, centred in a row at least
-/// `minHeight` high. The header and every row lay out with it, with the amounts or without them, so the columns line
-/// up.
-struct ActivityTableColumns: Layout {
-    let minHeight: CGFloat
-    let showsAmounts: Bool
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        let width = proposal.width ?? WindowLayout.detailSize(window: WindowLayout.firstSize).width
-        let columns = ActivityLayout.tableColumns(width: width, showsAmounts: showsAmounts)
-        let height = zip(subviews, columns).map { subview, column in
-            subview.sizeThatFits(ProposedViewSize(width: column, height: nil)).height
-        }.max() ?? 0
-        return CGSize(width: width, height: max(minHeight, height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        let columns = ActivityLayout.tableColumns(width: bounds.width, showsAmounts: showsAmounts)
-        var leading = bounds.minX + SightSpacing.space3
-        for (subview, column) in zip(subviews, columns) {
-            subview.place(
-                at: CGPoint(x: leading, y: bounds.midY),
-                anchor: .leading,
-                proposal: ProposedViewSize(width: column, height: nil)
-            )
-            leading += column + SightSpacing.space3
-        }
-    }
-}
-
-/// The table's header (B4: `.tr.th`): `size-row-compact` high on `surface-2`, the titles in `caption` and `ink-3`, Sent
-/// and Received at the trailing edge of their columns. Every title but What happened is a button that sorts by its
-/// column, the column sorted by showing a chevron for its way (`.g.chev`), down for the newest, largest, strictest or
-/// last first. Every title is a header for VoiceOver. While Sent and Received are not shown, their titles are not
-/// either, and the order drawn is the one in force (`ActivitySort.inForce`). It is opaque, so rows scroll under it
-/// where it sticks.
-struct ActivityTableHeader: View {
-    @Binding var sort: ActivitySort
-    let showsAmounts: Bool
-
-    var body: some View {
-        ActivityTableColumns(minHeight: SightSize.sizeRowCompact, showsAmounts: showsAmounts) {
-            title(ActivityText.columnTime, .time)
-            title(ActivityText.columnActor, .actor)
-            Text(verbatim: ActivityText.columnWhat)
-                .sightType(.caption)
-                .foregroundStyle(SightColor.ink3)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-                .frameProbe("header.what")
-            title(ActivityText.columnDestination, .destination)
-            if showsAmounts {
-                title(ActivityText.columnSent, .sent, alignment: .trailing)
-                title(ActivityText.columnReceived, .received, alignment: .trailing)
-            }
-            title(ActivityText.columnVerdict, .verdict)
-        }
-        .background(SightColor.surface2)
-        .frameProbe("header")
-    }
-
-    private func title(_ title: String, _ column: ActivitySort.Column, alignment: Alignment = .leading) -> some View {
-        let shown = sort.inForce(showsAmounts: showsAmounts)
-        let isSorted = shown.column == column
-        return Button {
-            sort = Self.choosing(column, from: sort, showsAmounts: showsAmounts)
-        } label: {
-            HStack(spacing: SightSpacing.space1) {
-                Text(verbatim: title)
-                    .sightType(.caption)
-                    .lineLimit(1)
-                if isSorted {
-                    Image(systemName: ActivityTableHeader.symbol(isAscending: shown.isAscending))
-                        .font(.system(size: ActivityLayout.sortGlyph, weight: .semibold))
-                        .accessibilityHidden(true)
-                        .frameProbe("header.\(column).sorted")
+            VStack(alignment: .leading, spacing: 0) {
+                HairlineDivider()
+                    .frameProbe("row.\(place).line")
+                switch entry {
+                case let .row(row):
+                    ActivityTableRowView(
+                        row: row,
+                        now: timeline.now,
+                        place: place,
+                        showsAmounts: showsAmounts,
+                        isSelected: row.id == selection
+                    ) {
+                        selection = ActivitySelection.clicking(row.id, from: selection)
+                        isFocused = true
+                    }
+                case let .gap(gap):
+                    ActivityTableGapRow(gap: gap, now: timeline.now, place: place)
                 }
             }
-            .foregroundStyle(SightColor.ink3)
-            .frame(maxWidth: .infinity, alignment: alignment)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .spoken(ActivitySpoken.header(title, isSorted: isSorted, isAscending: shown.isAscending))
-        .accessibilityAddTraits(.isHeader)
-        .frameProbe("header.\(column)")
-    }
-
-    /// The order after a column's title is chosen: from the order drawn, the other way on the same column, or the new
-    /// column its own way. Choosing again reverses what the person sees, even while the order drawn stands in for one
-    /// by a column not shown.
-    nonisolated static func choosing(
-        _ column: ActivitySort.Column,
-        from sort: ActivitySort,
-        showsAmounts: Bool
-    ) -> ActivitySort {
-        sort.inForce(showsAmounts: showsAmounts).choosing(column)
-    }
-
-    /// The chevron for the way the column runs: up from the least, down from the most (B4's Time, newest first).
-    nonisolated static func symbol(isAscending: Bool) -> String {
-        isAscending ? "chevron.up" : "chevron.down"
     }
 }
 
@@ -227,13 +212,21 @@ struct ActivityTableHeader: View {
 /// be cut carries its whole plain reading as its help tag (`ActivitySpoken.help`). While Sent and Received are not
 /// shown (`ActivityLayout.showsAmounts`), the row draws the other five cells.
 ///
-/// One element for VoiceOver: its cells in column order, both amounts among them (`ActivitySpoken.tableRow`).
+/// Selected (B4: `.tr.sel`), the row is drawn on `accent-soft`, an agent's or a bot's tile on `surface-1` so that it
+/// stays apart from the fill, and the host beneath the destination in `ink-2`; a click selects it, or clears it when it
+/// is selected (`onSelect`).
+///
+/// One element for VoiceOver: its cells in column order, both amounts among them (`ActivitySpoken.tableRow`); a
+/// button that selects the row, which says when it is selected (`ActivitySpoken.rowTraits`).
 struct ActivityTableRowView: View {
     let row: ActivityTableRow
     let now: Date
     /// The row's place in the table, for the frame checks' names.
     let place: Int
     var showsAmounts = true
+    var isSelected = false
+    /// What a click on the row, or VoiceOver's action, does: selects it, or clears it when it is selected.
+    var onSelect: (() -> Void)?
 
     @Environment(\.sightFormatter) private var formatter
 
@@ -260,7 +253,7 @@ struct ActivityTableRowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frameProbe("row.\(place).time")
             HStack(spacing: ActivityLayout.actorGap) {
-                ActivityActorMark(actor: row.actor)
+                ActivityActorMark(actor: row.actor, isOnSelection: isSelected)
                     .frameProbe("row.\(place).mark")
                 cell(row.who, probe: "who")
                     .helpTag(help.who)
@@ -273,7 +266,7 @@ struct ActivityTableRowView: View {
                 cell(row.destination, probe: "destination")
                     .helpTag(help.destination)
                 if let detail = row.destinationDetail {
-                    cell(detail, style: .dataSmall, ink: SightColor.ink3, probe: "host")
+                    cell(detail, style: .dataSmall, ink: isSelected ? SightColor.ink2 : SightColor.ink3, probe: "host")
                         .helpTag(help.host)
                 }
             }
@@ -289,10 +282,15 @@ struct ActivityTableRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frameProbe("row.\(place).verdict")
         }
+        .background(isSelected ? SightColor.accentSoft : .clear)
+        .contentShape(Rectangle())
+        .onTapGesture { onSelect?() }
         .frameProbe("row.\(place)")
         .frameProbe("row.id.\(row.id.rawValue)")
         .accessibilityElement(children: .ignore)
         .spoken(ActivitySpoken.tableRow(row, now: now, formatter: formatter))
+        .accessibilityAddTraits(ActivitySpoken.rowTraits(isSelected: isSelected))
+        .accessibilityAction { onSelect?() }
     }
 
     private func cell(

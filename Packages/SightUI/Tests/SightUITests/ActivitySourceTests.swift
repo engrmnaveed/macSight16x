@@ -34,6 +34,7 @@ struct ActivitySourceTests {
         for name in [
             "ActivityLine.swift", "ActivityRow.swift", "ActivityCellText.swift", "ActivityTableRow.swift",
             "ActivityTableView.swift", "ActivityTableCells.swift", "ActivitySort.swift", "ActivityTablePreviews.swift",
+            "ActivityDetail.swift", "ActivityDetailStrip.swift", "ActivitySelection.swift",
         ] {
             #expect(names.contains(name), "\(name)")
         }
