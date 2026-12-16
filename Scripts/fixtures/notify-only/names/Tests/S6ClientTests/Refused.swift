@@ -22,6 +22,7 @@ import Network  // expect: import
     let tool = Process()
     tool.executableURL = URL(fileURLWithPath: "/usr/bin/eslogger")  // expect: spawn
     let child = fork()  // expect: spawn
+    try Process.run(URL(filePath: "/usr/bin/" + name), arguments: [])  // expect: spawn
     // What a test may do: name the SDK's constants and types, build a message in memory, wait.
     let auth = ES_EVENT_TYPE_AUTH_EXEC
     let action = es_action_type_t(rawValue: 0)

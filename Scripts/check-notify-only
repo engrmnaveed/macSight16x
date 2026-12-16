@@ -409,6 +409,7 @@ SHAPES = [
     ("forge", "client", re.compile(r"(?<![\w$>\])?!])\.init\s*\("), ".init(7)"),
     ("hold", "client", re.compile(r"\.\s*(?:wait|sync)\s*[({]"), ".sync {"),
     ("loading", "all", re.compile(r"#selector\b"), "#selector(x)"),
+    ("spawn", "all", re.compile(r"(?<![\w$])Process\s*\.\s*run\b"), "Process.run"),
     ("sendable", "client", re.compile(r"@unchecked\b"), "@unchecked"),
     ("sendable", "client", re.compile(r"\bnonisolated\s*\(\s*unsafe\s*\)"), "nonisolated(unsafe)"),
     ("sendable", "client", re.compile(r"@preconcurrency\b"), "@preconcurrency"),

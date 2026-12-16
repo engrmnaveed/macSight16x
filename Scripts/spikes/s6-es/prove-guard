@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Prove, without building, signing or running anything, that spike S6's client is held to listening only.
+
+Usage:
+  Scripts/spikes/s6-es/prove-guard
+
+Four proofs, in order:
+
+  1. Without the SIGHT_NOTIFY_ONLY condition the client does not compile: every Swift source of Shared/ and Client/
+     (main.swift included), type-checked together as the one module the extension is, fails with the guard's own
+     message. A guard that was wrapped in another condition, moved to a file that is not compiled, or changed so that
+     it no longer stops anything fails here, whatever its text looks like.
+  2. With the condition, the same sources type-check.
+  3. A copy of the spike as it stands passes Scripts/check-notify-only.
+  4. Each forbidden edit in EDITS, made once to a fresh copy, is refused by the check with the rule it names. The
+     compiler is asked too, and its answer is printed: where it accepts an edit, the check is what stops it.
+
+Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
+product, and no Endpoint Security client is made. Every edit is made to a copy in a temporary folder, which is removed
+when the script ends, also when it is interrupted (Ctrl-C, or a hang-up or termination signal); the spike's own files
+are only read. Scripts/check runs this script.
+
+Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof could not be run (the compiler or the
+check could not be run, or an edit no longer applies to the client's text and EDITS must follow it).
+
+Uses only the Python 3 standard library, Scripts/check-notify-only, and the system's compiler by name (swiftc, through
+xcrun).
+"""
+
+import importlib.machinery
+import importlib.util
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+# Loading the check as a module must leave no bytecode cache beside it.
+sys.dont_write_bytecode = True
+
+SPIKE = os.path.dirname(os.path.realpath(__file__))
+CHECK = os.path.join(SPIKE, "..", "..", "check-notify-only")
+GUARD_MESSAGE = "Spike S6's client only listens"
+ERROR = re.compile(r"(^|: )error: ")
+BASE = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm64-apple-macos26.0"]
+# What a build writes at the top of the spike, which a copy leaves out.
+BUILD_FOLDERS = {".build", "DerivedData", ".swiftpm"}
+
+MAPPING = "Client/Core/SystemEvents.swift"
+HANDLER = "Client/Core/MessageHandler.swift"
+SEAM = "Client/System/EndpointSecuritySystem.swift"
+GUARD = ("#if !SIGHT_NOTIFY_ONLY\n"
+         '    #error("Spike S6\'s client only listens: build it with SIGHT_NOTIFY_ONLY in '
+         'SWIFT_ACTIVE_COMPILATION_CONDITIONS.")\n'
+         "#endif\n")
+HANDLER_START = "        let began = clock.continuousNanoseconds()\n"
+
+# The forbidden edits: (what it is, file, text that stands once in it, what replaces it, the rule that refuses it).
+# The compiler is asked about each edit to the client with the condition set, and about the guard's removal without it.
+EDITS = [
+    ("an authorization event in the mapping", MAPPING,
+     "case .fileOpen: ES_EVENT_TYPE_NOTIFY_OPEN", "case .fileOpen: ES_EVENT_TYPE_AUTH_OPEN", "authorization"),
+    ("a notification off the list in the mapping", MAPPING,
+     "case .fileOpen: ES_EVENT_TYPE_NOTIFY_OPEN", "case .fileOpen: ES_EVENT_TYPE_NOTIFY_WRITE", "notify"),
+    ("a response to a message in the handler", HANDLER, HANDLER_START,
+     HANDLER_START + "        _ = es_respond_auth_result(OpaquePointer(bitPattern: 1)!, message, ES_AUTH_RESULT_ALLOW, "
+     "false)\n", "respond"),
+    ("a process mute in the seam", SEAM, "    func deleteClient(",
+     "    func muteProcess(_ client: SystemClient, _ token: audit_token_t) -> Bool {\n"
+     "        var token = token\n"
+     "        return es_mute_process(client.pointer, &token) == ES_RETURN_SUCCESS\n"
+     "    }\n\n"
+     "    func deleteClient(", "mute"),
+    ("a file read in the handler", HANDLER, HANDLER_START,
+     HANDLER_START + '        let descriptor = open("/etc/hosts", O_RDONLY)\n        _ = descriptor\n', "io"),
+    ("the guard taken out of the mapping file", MAPPING, GUARD, "", "guard"),
+    ("a test that makes a client", "Tests/S6ClientTests/HandlerTests.swift", "\nstruct HandlerTests {\n",
+     "\nfunc makesAClient() {\n    var client: OpaquePointer?\n    _ = es_new_client(&client) { _, _ in }\n}\n"
+     "\nstruct HandlerTests {\n", "call"),
+]
+
+
+def sources(folder):
+    """Every Swift source the extension compiles: Shared/ and Client/, main.swift included, sorted."""
+    found = []
+    for top in ("Shared", "Client"):
+        for current, folders, names in os.walk(os.path.join(folder, top)):
+            folders[:] = sorted(folders)
+            found.extend(os.path.join(current, name) for name in sorted(names) if name.endswith(".swift"))
+    return found
+
+
+def typecheck(folder, defines):
+    """The compiler's exit status and its output, with the conditions given."""
+    command = BASE + [item for define in defines for item in ("-D", define)] + sources(folder)
+    result = subprocess.run(command, capture_output=True)
+    return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+
+def errors(output):
+    return [line for line in output.splitlines() if ERROR.search(line)][:10] or output.splitlines()[-10:]
+
+
+def load_check():
+    loader = importlib.machinery.SourceFileLoader("check_notify_only", CHECK)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def copy_spike(destination):
+    """A copy of the spike's sources: everything but what a build writes at its top."""
+
+    def ignored(directory, names):
+        if os.path.realpath(directory) != SPIKE:
+            return []
+        return [name for name in names if name in BUILD_FOLDERS or name.endswith(".xcodeproj")]
+
+    shutil.copytree(SPIKE, destination, symlinks=True, ignore=ignored)
+    return destination
+
+
+def apply(folder, relative, old, new):
+    path = os.path.join(folder, relative)
+    with open(path, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    if text.count(old) != 1:
+        raise ValueError("{} holds the text the edit replaces {} times, not once".format(relative, text.count(old)))
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text.replace(old, new))
+
+
+def stop(number, _frame):
+    """A hang-up or termination signal ends the script as an error would, so that the temporary folder is removed."""
+    raise SystemExit(128 + number)
+
+
+def prove(check, scratch):
+    """The proofs, as (status, lines)."""
+    lines = []
+    without, without_output = typecheck(SPIKE, [])
+    with_condition, with_output = typecheck(SPIKE, ["SIGHT_NOTIFY_ONLY"])
+    if without == 0 or GUARD_MESSAGE not in without_output:
+        lines.append("The guard does not hold: the client compiles, or fails for another reason, without "
+                     "SIGHT_NOTIFY_ONLY.")
+        lines.extend("  " + line for line in (errors(without_output) if without != 0 else []))
+        return 1, lines
+    if with_condition != 0:
+        lines.append("The guard cannot be proved: the client does not compile with SIGHT_NOTIFY_ONLY.")
+        lines.extend("  " + line for line in errors(with_output))
+        return 1, lines
+    lines.append("The guard holds: the client does not compile without SIGHT_NOTIFY_ONLY, and compiles with it.")
+
+    as_is = copy_spike(os.path.join(scratch, "as-is"))
+    found = check.check_folder(as_is)
+    if found:
+        lines.append("The spike as it stands does not pass Scripts/check-notify-only; run it to see why.")
+        return 1, lines
+    lines.append("The spike as it stands passes Scripts/check-notify-only.")
+
+    status = 0
+    for index, (name, relative, old, new, rule) in enumerate(EDITS):
+        copy = copy_spike(os.path.join(scratch, "edit-{}".format(index)))
+        try:
+            apply(copy, relative, old, new)
+        except (OSError, ValueError) as error:
+            lines.append("The edit '{}' no longer applies: {}. Make EDITS follow the client.".format(name, error))
+            return 2, lines
+        rules = sorted({found_rule for _, _, found_rule, _ in check.check_folder(copy)})
+        if relative.startswith(("Shared/", "Client/")):
+            guard_removed = relative == MAPPING and old == GUARD
+            compiled, _ = typecheck(copy, [] if guard_removed else ["SIGHT_NOTIFY_ONLY"])
+            compiler = "{} {}".format(", without the condition," if guard_removed else "",
+                                      "accepts it" if compiled == 0 else "refuses it")
+        else:
+            compiler = " is not asked: the tests are not compiled into the extension"
+        if rule in rules:
+            lines.append("Refused: {} (the check: {}; the compiler{}).".format(name, ", ".join(rules), compiler))
+        else:
+            lines.append("NOT refused: {} (the check gave {}, not {}; the compiler{}).".format(
+                name, ", ".join(rules) or "nothing", rule, compiler))
+            status = 1
+        shutil.rmtree(copy, ignore_errors=True)
+    return status, lines
+
+
+def main(arguments):
+    if arguments:
+        print("usage: Scripts/spikes/s6-es/prove-guard", file=sys.stderr)
+        return 2
+    for number in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(number, stop)
+    try:
+        check = load_check()
+    except (OSError, SyntaxError, ImportError) as error:
+        print("The guard could not be proved: Scripts/check-notify-only could not be loaded ({}).".format(error))
+        return 2
+    try:
+        with tempfile.TemporaryDirectory(prefix="s6-prove-guard-") as scratch:
+            status, lines = prove(check, scratch)
+    except OSError as error:
+        print("The guard could not be proved: {} (is Xcode the selected toolchain?).".format(error))
+        return 2
+    except KeyboardInterrupt:
+        print("Interrupted: the temporary copies were removed, and the spike's own files were only read.")
+        return 130
+    for line in lines:
+        print(line)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
