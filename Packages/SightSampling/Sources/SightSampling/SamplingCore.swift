@@ -208,6 +208,8 @@ public extension SamplingCore {
         )
         var requests: [SigningRequest] = []
         if outcome.isCompleted {
+            // In the same call that moved the latest look: the provider answers `capabilities()` before this call or
+            // after it, never between, so it never reports this look's moment before its events are in every buffer.
             deliver(outcome)
             requests = Self.signingRequests(found, focus: plan.start.attention.focus)
             lastEmittedElapsed = plan.start.elapsed
