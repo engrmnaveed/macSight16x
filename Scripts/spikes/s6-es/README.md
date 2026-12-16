@@ -10,13 +10,17 @@ What it is, and what it is not:
 - **It is a spike, not the product's client.** The product's Endpoint Security client (`Extensions/EndpointSecurity`, M5) is written fresh. `eslogger` is not used anywhere (`docs/decisions.md` #70).
 - **It does not see everything**, and the report says what it missed: events lost while it ran, events from before it started, and every kind it does not subscribe to.
 
-## What is here now: the shared code and the client (parts 1 and 2a of about six)
+## What is here now: the shared code, the client and its guard (parts 1, 2a and 2b of about six)
 
-Nothing here is built into a program on a development Mac. The shared code and the client's core are tested with no client made, built, signed or loaded:
+Nothing here is built into a program on a development Mac. The shared code and the client's core are tested, and the client's sources are checked and type-checked, with no client made, built, signed or loaded:
 
 ```
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path Scripts/spikes/s6-es
+Scripts/check-notify-only
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/spikes/s6-es/prove-guard
 ```
+
+`Scripts/check` runs all three.
 
 | Path | What it is |
 |---|---|
@@ -35,8 +39,10 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-pa
 | `Client/Core/BuildValues.swift`, `OwnProcess.swift` | The build's values, empty in the repository; the clocks, the client's own use, the macOS version's text |
 | `Client/System/` | The thin shell that calls the system: `EndpointSecuritySystem.swift` (the only file that names an `es_` function), `ReportFileWriter.swift` (the only file that writes a file), `SpikeEntry.swift` and `main.swift` (compiled only by the spike's project) |
 | `Tests/S6SharedTests/`, `Tests/S6ClientTests/` | Their tests. The client's are driven through a fake system and messages built in memory |
+| `prove-guard` | Shows, by type-checking only, that the client does not compile without `SIGHT_NOTIFY_ONLY` and does with it, and that a set of forbidden edits is refused (see "The guard" below) |
+| `Scripts/check-notify-only`, `Scripts/fixtures/notify-only/` | The raw-text check of every Swift file in this folder, and its self-test's fixtures (see "The guard" below) |
 
-Later parts add `Scripts/check-notify-only` (a raw-text check of the client's sources in the manner of `Scripts/check-watch-only`) and `prove-guard` (part 2b), then the host app (`Host/`), the lab tool (`Lab/`), the spike's project, the build script and the runbook (part 3). A full independent review of the client, this shared code, the check and `prove-guard` comes before anything is loaded on the test Mac; the build script and the removal steps are reviewed after part 3.
+Part 3 adds the host app (`Host/`), the lab tool (`Lab/`), the spike's project, the build script and the runbook, and gives `Scripts/check-notify-only` the rules for each (see "The guard"). A full independent review of the client, this shared code, the check and `prove-guard` comes before anything is loaded on the test Mac; the build script and the removal steps are reviewed after part 3.
 
 ## The client
 
@@ -46,7 +52,7 @@ One system extension holds two clients, P (processes, permission changes and sta
 
 - **The seam.** The client asks Endpoint Security for nothing but what `EndpointSystem` can say: a new client, a subscription, clearing and inverting target-path muting, one target-path mute, and ending a client. A subscription is a list of `EventKind`, whose seven cases are notifications; `EventKind.systemEvent` is the one place a kind becomes the system's event type. The seam has no call to answer a message, mute a process, invert process or program-path muting, unmute program paths, keep a message past its handler, or set how long the system waits. The handler is handed the message alone, never the client.
 - **One file calls the system.** `Client/System/EndpointSecuritySystem.swift` makes six calls: `es_new_client`, `es_subscribe`, `es_unmute_all_target_paths`, `es_invert_muting` (the target-path kind only), `es_mute_path` (the two target kinds only) and `es_delete_client`. The package compiles that file but no test links it: no test can make a client.
-- **The guard.** `Client/Core/SystemEvents.swift` stops any build made without the `SIGHT_NOTIFY_ONLY` condition (`#error`). Part 2b's `prove-guard` shows it stopping one.
+- **The compile-time guard.** `Client/Core/SystemEvents.swift` stops any build made without the `SIGHT_NOTIFY_ONLY` condition (`#error`). `prove-guard` shows it stopping one, and `Scripts/check-notify-only` holds it as the file's first code.
 - **The tests.** `SystemConstantsTests` holds each kind to the SDK's notification of its name, and shows that of every event type the SDK declares the reader takes exactly those seven. `ControllerTests` holds each client's calls, in order, to the list above.
 - **The reader** reads only a message whose action is a notification, of a type on the list, for its own client; anything else is counted apart (`run.notNotify`, `run.notOnList`, `run.otherClientsKind`), never read.
 
@@ -171,6 +177,29 @@ The spike's plan does not give these, and the project does not guess identifiers
 13. Build a path from observed text. The single exception is the validated home folder of the test account, used only to make the watch list's mute targets and never opened or recorded.
 14. Run on a development Mac (hard rule 1).
 
-The shared code in this part already keeps to the items that concern it: it imports nothing but Foundation, whose JSON encoder is the one system interface it uses, reads no clock, and none of the names that S1's watch-only check refuses (its dynamic, hold and forge lists) stands in `Shared/`, so the raw-text check of a later part can read it as it is.
+`Scripts/check-notify-only` holds the sources to what it can read of this list (see "The guard"); the review holds the rest.
+
+## The guard
+
+Four things stand behind "listens only", and the check is the weakest of them: the code as reviewed (the seam, the reader and the handler are small enough to read in full), the compile-time guard, `Scripts/check-notify-only`, and a full independent review of every change to `Client/`, `Shared/`, the check and `prove-guard`. A passing check is never a reason to skip the review.
+
+### What the check holds
+
+`Scripts/check-notify-only` reads the raw text of every Swift file under this folder, comments and strings included, and fails with the file, the line and the rule. Where a file sits says which rules read it (folder names compared with case folded): `Client/Core/`, `Client/System/` and `Shared/` get every rule; `Tests/` and `Package.swift` get the rules that keep a test from making a client or running a program. A Swift file anywhere else, a file that is not Swift in `Client/`, `Shared/` or `Tests/`, and a symbolic link anywhere are refused.
+
+- **Endpoint Security, by name.** Of its functions, only the six the seam makes, each once, on its pinned line, in `Client/System/EndpointSecuritySystem.swift` (rules `call`, `seam`). Of its constants, only the seven notifications and the notify action in `Client/Core/SystemEvents.swift`, and the return code and the three target-path kinds in the seam file (`notify`, `constant`). Every authorization, response, deadline, cache, process or program-path mute, message-keeping, argument and reserved name is refused by its own rule wherever it stands, in any case.
+- **No value from a number.** No `rawValue:` outside a declaration, no Endpoint Security type built with an initializer or extended, no `type(of:)`, no type alias, no raw memory written or reinterpreted (`raw`, `alias`, `forge`). `pointee` only in the message reader, `OpaquePointer` only in the seam file (`pointer`).
+- **No other channel.** No file, descriptor or pipe call but the writer's five, each on its pinned line; no network, no program started, no signal handled or sent, no waiting or ending, no XPC, Mach or task port, process information or notification centre, no input (arguments, environment, standard input, defaults, the bundle or a signature, user records, decoding, `sysctl` but the one pinned line), no printing or logging, no code loaded or found by name (`io`, `network`, `spawn`, `signal`, `hold`, `ipc`, `input`, `log`, `loading`).
+- **The rest.** Imports beyond each folder's modules, and `@testable import` outside `#if SWIFT_PACKAGE` (`import`); `@unchecked`, `nonisolated(unsafe)` and `@preconcurrency` except on the one pinned line (`sendable`); any character in the client that is not printable ASCII, which stops look-alike letters and text direction tricks (`ascii`); `NSEndpointSecurityEarlyBoot` (`earlyboot`); the guard as the first code of the mapping file (`guard`); `Package.swift`'s code pinned line by line, so that no dependency, flag or plugin is added and no test target reaches `Client/System/` (`manifest`); and a `project.yml`, which part 3 brings with its rules (`project`).
+
+A rule that hits our own name or a plain word (a method called `write` called bare, a comment that says `system (`) asks for another name or another wording, never a looser rule. Changing a pinned line means reviewing it again and pinning it again in the check, with that review. Before it reads anything, the check tests itself on `Scripts/fixtures/notify-only/`: every fixture must give exactly the findings it marks, every refused name must have a marked line, and a clean spike changed once in each listed way must give exactly that change's finding.
+
+### What it cannot hold
+
+It reads text; it cannot prove behaviour. It does not know which fields of a message the reader reads, whether the handler blocks or grows through a call it does not name, whether a bound holds, what a system library does when called, or what code it does not read does. A C function passed as an argument by its bare name (`f(read)`) cannot be told from a variable of that name. The tests are read only for the rules that keep them from making a client, running a program or loading code, and they may name `Process` (their own message builder has a type of that name), so a test could still start a program by a way the lists do not name. Its lists hold the routes found so far, and grow when a new one is found. The review, the tests and the compile-time guard cover what it cannot.
+
+### `prove-guard`
+
+Without building, signing or running anything, and without making a client: it type-checks every Swift source of `Shared/` and `Client/` (with `main.swift`) as one module, once without `SIGHT_NOTIFY_ONLY` (which must fail with the guard's message) and once with it (which must pass); checks a copy of the spike as it stands; then makes each of a set of forbidden edits to a fresh copy (an authorization event in the mapping, a notification off the list, a response in the handler, a process mute in the seam, a file read in the handler, the guard taken out, a test that makes a client) and shows the check refusing it, with the compiler's answer beside it. The compiler accepts every one of the edits to the client, the guard's removal too with the condition unset: the check is what stops them. Every edit is made in a temporary folder that is removed when the script ends, also when it is interrupted; the spike's own files are only read.
 
 No source from a GPL-licensed project was read or adapted. The code was written from the macOS SDK's headers and manual pages and from Apple's public documentation.
