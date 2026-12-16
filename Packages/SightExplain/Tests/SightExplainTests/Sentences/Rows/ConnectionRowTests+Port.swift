@@ -35,7 +35,7 @@ extension ConnectionRowTests {
 
     /// This Mac's port is in its destination: it is shown where the opening record gave no far end, and the record's
     /// where it gave one.
-    @Test func `this Mac's port is the destination's, and the record's port when both are known`() throws {
+    @Test func `this Mac's port is the destination's only where the record gave none`() throws {
         let agent = try Subjects.registered("Claude Code")
         func port(_ destination: Destination, _ remote: Observed<Endpoint>) -> String? {
             let burst = Bursts.make(subject: agent, destination: destination, remote: remote)
@@ -47,6 +47,11 @@ extension ConnectionRowTests {
         let loopback = { (port: UInt16) in Observed.known(Endpoint(address: .ipv4(127, 0, 0, 1), port: port)) }
         #expect(port(mac(.known(5432)), .unknown(.notReported)) == "5432")
         #expect(port(mac(.known(5432)), loopback(5432)) == "5432")
+        // Two different ports: the far end the opening record saw is the burst's, and this Mac's port from the
+        // destination is only for where it gave none (a code that preferred the destination's would read 5432).
+        #expect(port(mac(.known(5432)), loopback(6543)) == "6543")
+        #expect(port(mac(.known(6543)), loopback(5432)) == "5432")
+        #expect(port(mac(.unknown(.notReported)), loopback(6543)) == "6543")
         #expect(port(mac(.unknown(.notReported)), .unknown(.notReported)) == nil)
         #expect(port(mac(.known(0)), .unknown(.notReported)) == nil)
     }
