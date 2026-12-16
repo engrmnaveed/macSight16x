@@ -10,7 +10,9 @@ import SightVitals
 /// anything could have been missed.
 ///
 /// Every fact is the caller's; the sentence never reads a clock or a sampler itself, so the same facts give the same
-/// sentence. A count that is not known is `Observed`, never 0. It is not `Codable`: it is made again at each moment.
+/// sentence. A fact the caller could not read (the review count from a store it could not read, whether agents are
+/// paused, the load from a sampler with no reading) is `Observed.unknown`, never 0, `false` or "not busy": the status
+/// then never says "All quiet." (`StatusSentence`). It is not `Codable`: it is made again at each moment.
 public struct StatusFacts: Sendable, Equatable {
     /// The state of network protection.
     public enum Protection: Sendable, Equatable {
@@ -85,14 +87,14 @@ public struct StatusFacts: Sendable, Equatable {
     /// The latest connections Sight stopped, or `nil` for none.
     public let latestStop: Stops?
 
-    /// Whether the person paused agents.
-    public let agentsPaused: Bool
+    /// Whether the person paused agents, or why that is not known.
+    public let agentsPaused: Observed<Bool>
 
-    /// How many things wait in review.
-    public let toReview: Int
+    /// How many things wait in review, or why that is not known.
+    public let toReview: Observed<Int>
 
-    /// Who keeps the Mac busy, or `nil` when it is not under high load.
-    public let busy: Busy?
+    /// Who keeps the Mac busy, `nil` when it is not under high load, or why the load is not known.
+    public let busy: Observed<Busy?>
 
     /// How many agents are working (copy guide §8: agents, not bots).
     public let agentsWorking: Observed<Int>
@@ -109,23 +111,24 @@ public struct StatusFacts: Sendable, Equatable {
     /// How far each stream has been read, and the time it is now.
     public let watermark: Watermark
 
-    /// Makes the facts, or refuses a count below zero.
+    /// Makes the facts, or refuses a known count below zero.
     public init(
         protection: Protection,
         holds: Holds?,
         latestStop: Stops?,
-        agentsPaused: Bool,
-        toReview: Int,
-        busy: Busy?,
+        agentsPaused: Observed<Bool>,
+        toReview: Observed<Int>,
+        busy: Observed<Busy?>,
         agentsWorking: Observed<Int>,
         connectivity: NetworkConnectivity?,
         newestNotable: Date?,
         gaps: [StreamGap],
         watermark: Watermark
     ) throws(InputRefusal) {
-        guard toReview >= 0 else { throw .negativeCount }
-        if case let .known(count) = agentsWorking, count < 0 {
-            throw .negativeCount
+        for count in [toReview, agentsWorking] {
+            if case let .known(number) = count, number < 0 {
+                throw .negativeCount
+            }
         }
         self.protection = protection
         self.holds = holds

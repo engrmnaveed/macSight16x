@@ -25,9 +25,9 @@ enum Status {
         protection: StatusFacts.Protection = .running,
         holds: StatusFacts.Holds? = nil,
         latestStop: StatusFacts.Stops? = nil,
-        agentsPaused: Bool = false,
-        toReview: Int = 0,
-        busy: StatusFacts.Busy? = nil,
+        agentsPaused: Observed<Bool> = .known(false),
+        toReview: Observed<Int> = .known(0),
+        busy: Observed<StatusFacts.Busy?> = .known(nil),
         agentsWorking: Observed<Int> = .known(0),
         connectivity: NetworkConnectivity? = .connected,
         newestNotable: Date? = nil,
@@ -82,11 +82,11 @@ struct StatusSentenceTests {
         let cases: [(String, StatusFacts)] = try [
             ("Calm", Status.facts()),
             ("Calm, agents active", Status.facts(agentsWorking: .known(2))),
-            ("Busy", Status.facts(busy: StatusFacts.Busy(actor: claudeCode, shareOfCPUInUse: 0.7))),
-            ("Review waiting", Status.facts(toReview: 3)),
+            ("Busy", Status.facts(busy: .known(StatusFacts.Busy(actor: claudeCode, shareOfCPUInUse: 0.7)))),
+            ("Review waiting", Status.facts(toReview: .known(3))),
             ("Held", Status.facts(holds: StatusFacts.Holds(count: 1, first: claudeCode))),
             ("Stopped", Status.facts(latestStop: StatusFacts.Stops(count: 1, actor: claudeCode, time: Status.now))),
-            ("Paused", Status.facts(agentsPaused: true)),
+            ("Paused", Status.facts(agentsPaused: .known(true))),
             ("First run", Status.facts(protection: .notTurnedOn)),
             ("Protection off", Status.facts(protection: .off)),
         ]
@@ -143,8 +143,9 @@ struct StatusSentenceTests {
             == "2 things need you now.")
         #expect(try Status.lines(Status.facts(holds: StatusFacts.Holds(count: 1450, first: claudeCode)), .glance).0
             == "1,450 things need you now.")
-        #expect(try Status.lines(Status.facts(toReview: 1), .glance).0 == "1 thing to review when you have a minute.")
-        #expect(try Status.lines(Status.facts(toReview: 10238), .glance).0
+        #expect(try Status.lines(Status.facts(toReview: .known(1)), .glance)
+            .0 == "1 thing to review when you have a minute.")
+        #expect(try Status.lines(Status.facts(toReview: .known(10238)), .glance).0
             == "10,238 things to review when you have a minute.")
         #expect(try Status.lines(Status.facts(agentsWorking: .known(1450)), .window).1 == "1,450 agents are working.")
     }

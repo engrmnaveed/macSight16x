@@ -20,15 +20,28 @@ import SightCore
 /// 5. Stopped shows for ten seconds, then becomes review waiting (A1), so it outranks review waiting.
 /// 6. Busy outranks calm: busy is high load, "still nothing to decide"; calm is "nothing needs you" (A1).
 ///
-/// Not cited, and ruling L8's alone: held above stopped, and paused above review waiting and busy, and review waiting
-/// above busy. No frame shows two of these at once.
+/// Not cited, and ruling L8's alone: held above stopped, stopped above paused, paused above review waiting and busy,
+/// and review waiting above busy. No frame shows two of these at once. Stopped above paused means that during a pause,
+/// for ten seconds after Sight stops a connection (a paused agent's among them), the status reads "Stopped 1
+/// connection from …" with the agents line under it, not "Agents are paused."; what it should say then comes with
+/// M3's pause.
+///
+/// Busy names one actor using more than half of the CPU in use (`mostOfTheCPU`). A Mac under high load with no one
+/// actor over half reads as if it were not busy, and so can read "All quiet." while A1's meter shows Busy: the
+/// sentence names who, and no one is.
+///
+/// "All quiet." is said only when it is known (hard rule 12): when whether agents are paused, how many things wait in
+/// review and the load are all known, no gap of either stream is current, and both streams were read through now.
+/// Otherwise, with nothing above it to say, the status reads "Sight can't tell right now if all is quiet." (a
+/// proposal), with the agents line, or the offline line, under it and never "Nothing new since …".
 ///
 /// Offline replaces the agents line (F1: "This Mac is offline." under "All quiet."): wherever the second line would
 /// hold the count of agents working, or nothing, while protection runs. It never takes the place of who is held or of
 /// "Nothing new since".
 ///
-/// What it never says: a count that is not known, or zero agents ("0 agents working"); "Nothing new since …" unless
-/// both streams were read through now and no gap of either lies since (plan part 5); a stop after its ten seconds.
+/// What it never says: a count that is not known, or zero agents ("0 agents working"); "All quiet." on what is not
+/// known; "Nothing new since …" unless both streams were read through now and no gap of either lies since (plan part
+/// 5); a stop after its ten seconds.
 public enum StatusSentence {
     /// Where the status is shown.
     public enum Place: Sendable, Hashable, CaseIterable {
@@ -98,20 +111,39 @@ public enum StatusSentence {
         {
             return Lines(sentence: sentence, detail: agents)
         }
-        if facts.agentsPaused {
+        if case .known(true) = facts.agentsPaused {
             return Lines(sentence: StatusKey.agentsPaused.text(), detail: offline)
         }
-        if facts.toReview > 0 {
-            let key = Plural.key(for: facts.toReview, one: StatusKey.thingToReview, other: .thingsToReview)
-            return Lines(sentence: key.text(formatter.count(facts.toReview)), detail: agents)
+        if case let .known(count) = facts.toReview, count > 0 {
+            let key = Plural.key(for: count, one: StatusKey.thingToReview, other: .thingsToReview)
+            return Lines(sentence: key.text(formatter.count(count)), detail: agents)
         }
-        if let busy = facts.busy, busy.shareOfCPUInUse > mostOfTheCPU {
+        if case let .known(busy?) = facts.busy, busy.shareOfCPUInUse > mostOfTheCPU {
             let actor = busy.actor.actorPhrase(atStart: false, tool: nil, context: context)
             let sentence = Sentence(lead: StatusKey.busyLead.text(), body: StatusKey.usingMostOfTheCPU.text(actor))
             return Lines(sentence: sentence, detail: agents)
         }
+        guard knowsItIsQuiet(facts) else {
+            return Lines(sentence: StatusKey.cannotTellIfQuiet.text(), detail: agents)
+        }
         let quiet = place == .window ? nothingNew(facts, formatter) : nil
         return Lines(sentence: StatusKey.allQuiet.text(), detail: joined(agents, quiet))
+    }
+
+    /// Whether "All quiet." is known: no fact it rests on is unknown, no stream's gap is current (one that ends at
+    /// `now` or later: the stream has observed nothing after it yet), and both streams were read through `now`.
+    ///
+    /// The agents count is not among these facts: "All quiet." says nothing about it, and a count that is not known
+    /// only leaves out the second line. A gap that ended before `now` leaves "All quiet." standing; it is
+    /// "Nothing new since …" that it stops (`nothingNew`).
+    private static func knowsItIsQuiet(_ facts: StatusFacts) -> Bool {
+        let now = facts.watermark.now
+        guard facts.agentsPaused.isKnown, facts.toReview.isKnown, facts.busy.isKnown,
+              !facts.gaps.contains(where: { $0.gap.to >= now }) else { return false }
+        return StreamKind.allCases.allSatisfy { stream in
+            guard case let .known(read) = facts.watermark.observedThrough(stream) else { return false }
+            return read >= now
+        }
     }
 
     /// "2 agents working." in Glance, "2 agents are working." in the window, or `nil` for a count that is not known
