@@ -138,6 +138,19 @@ struct ActivityLineTextTests {
         }
     }
 
+    /// A name stands apart from the sentence it sits in by weight alone (ruling D5): the same family, size and line
+    /// height as the sentence's style, and heavier. Comparing the drawn runs' fonts with `ActivityStyle.name` cannot
+    /// show this, since it would pass with the name in the sentence's own weight.
+    @Test func `a name's style is heavier than the sentence's`() {
+        let name = ActivityStyle.name
+        let sentence = ActivityStyle.sentence
+        #expect(sentence == TypeStyle.body)
+        #expect(name.weight.rawValue > sentence.weight.rawValue)
+        #expect(name.family == sentence.family)
+        #expect(name.size == sentence.size)
+        #expect(name.lineHeight == sentence.lineHeight)
+    }
+
     @Test func `a Markdown text, a link and a format specifier show as they are`() {
         let text = "**x** [a](b) `c` %@"
         let line = ActivityLine(id: .init(1), actor: .other, text: text, names: [], spoken: text, time: .now)
