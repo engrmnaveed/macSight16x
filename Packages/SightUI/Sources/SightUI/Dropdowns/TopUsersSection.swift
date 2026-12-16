@@ -7,12 +7,14 @@ import SwiftUI
 /// processes, then what the list covers and, for CPU, what it does not account for.
 ///
 /// Before the first pass the rows are skeletons at their final size; when per-process figures cannot be read at all,
-/// one row says so. A row's bar is its share of the Mac's figure (`whole`) where there is one (`RowBar`); its figure
-/// is never cut. Which rows are open is held by the dropdown, so it survives the middle starting to scroll.
+/// one row says so. A row's bar is its share of the Mac's figure (`whole`) where there is one (`RowBar`); a list of
+/// disk or power has no whole, so its rows draw no bar and give the room to the name. A figure is never cut. Which rows
+/// are open is held by the dropdown, so it survives the middle starting to scroll.
 struct TopUsersSection: View {
     let list: Observed<ProcessList>
     let detail: String
-    /// The Mac's figure in the list's unit, which a row's bar is a share of: CPU in use, memory in use.
+    /// The Mac's figure in the list's unit, which a row's bar is a share of: CPU in use, memory in use. `nil` for a
+    /// list of disk or power, which has none.
     let whole: Double?
     @Binding var open: Set<ProcessList.RowID>
 
@@ -108,14 +110,16 @@ struct TopUsersSection: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Group {
-                    if let bar {
-                        ShareBar(parts: [ShareBar.Part(share: bar.filled, fill: .neutral)])
-                    } else {
-                        Color.clear.frame(height: DropdownLayout.barHeight)
+                if measure.drawsBar {
+                    Group {
+                        if let bar {
+                            ShareBar(parts: [ShareBar.Part(share: bar.filled, fill: .neutral)])
+                        } else {
+                            Color.clear.frame(height: DropdownLayout.barHeight)
+                        }
                     }
+                    .frame(width: DropdownLayout.rowBarWidth)
                 }
-                .frame(width: DropdownLayout.rowBarWidth)
                 ReadoutText(readout: figure, style: .data)
                     .frame(minWidth: DropdownLayout.figureWidth, alignment: .trailing)
             }
@@ -228,9 +232,11 @@ struct RowBar: Hashable {
     /// The bar of a figure as a share of the Mac's own figure, or `nil` for no bar: no bar is drawn and no share is
     /// read for a figure or a whole that cannot be right in its unit (decision #37 d), or with no whole to compare.
     /// The two come from separate reads, so a figure can be above the whole: its bar is full, and no share above
-    /// 100% is ever read.
-    init?(figure: Double, whole: Double?, unit: VitalUnit) {
-        guard let value = unit.value(of: figure), let whole, let total = unit.value(of: whole) else { return nil }
+    /// 100% is ever read. A measure with no unit (disk, power: `ProcessList.Measure.unit`) has no bar at all.
+    init?(figure: Double, whole: Double?, unit: VitalUnit?) {
+        guard let unit, let value = unit.value(of: figure), let whole, let total = unit.value(of: whole) else {
+            return nil
+        }
         if value > total {
             self.init(filled: 1, spokenShare: nil)
         } else if total > 0 {

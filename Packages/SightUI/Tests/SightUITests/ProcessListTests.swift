@@ -8,6 +8,8 @@ import Testing
 /// The top users' list (A7, decision #33): its limits, its order, what it keeps, and its coding.
 @MainActor
 struct ProcessListTests {
+    private let formatter = FixedRendering.formatter
+
     private func row(
         _ pid: Int32,
         figure: Double,
@@ -108,6 +110,104 @@ struct ProcessListTests {
         object["rows"] = try Array(#require(object["rows"] as? [Any]).reversed())
         let decoded = try JSONDecoder().decode(ProcessList.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(decoded.rows.map(\.id) == expected)
+    }
+
+    // MARK: Disk and power (M1-12, second part)
+
+    /// Largest first for the two measures that have no whole; a figure that cannot be right goes last, in each unit:
+    /// for a rate, below zero or not a number; for a power also one from 999.95 W up, which no process draws.
+    @Test(arguments: [
+        (ProcessList.Measure.disk, [-1.0, .nan, .infinity]),
+        (.power, [-0.5, .nan, .infinity, 999.95, 5000]),
+    ])
+    func `a disk or power list ranks a figure that cannot be right last`(measure: ProcessList.Measure, wrong: [Double]) {
+        let right = [row(1, figure: 2, name: "b"), row(2, figure: 9, name: "c"), row(3, figure: 0, name: "a")]
+        let bad = wrong.enumerated().map { row(Int32(10 + $0.offset), figure: $0.element, name: "A\($0.offset)") }
+        for order in [right + bad, (right + bad).reversed()] {
+            let ranked = list(measure, order).rows
+            #expect(ranked.prefix(3).map { ProcessList.shownName($0.name) } == ["c", "b", "a"])
+            #expect(ranked.count == 5)
+        }
+        // Past five rows the ones that cannot be right are the first dropped.
+        let more = list(measure, bad + right + [row(4, figure: 1, name: "d"), row(5, figure: 3, name: "e")])
+        #expect(more.rows.map { ProcessList.shownName($0.name) } == ["c", "e", "b", "d", "a"])
+    }
+
+    @Test func `disk figures are written as exact rates, never in the compact form`() {
+        let disk = ProcessList.Measure.disk
+        // The compact form, for a tile, would read "0 KB/s" and "<1 KB/s".
+        for (rate, number, unit) in [(0.0, "0", "bytes/s"), (500, "500", "bytes/s"), (6_000_000, "6.0", "MB/s")] {
+            guard case let .quantity(quantity) = disk.readout(.known(rate), formatter: formatter).shown else {
+                Issue.record("\(rate) is a quantity")
+                continue
+            }
+            #expect(quantity.number == number, "\(rate)")
+            #expect(quantity.unit == unit, "\(rate)")
+        }
+        #expect(disk.readout(.known(0), formatter: formatter).spoken == "0 bytes per second")
+        #expect(disk.readout(.known(500), formatter: formatter).spoken == "500 bytes per second")
+        #expect(disk.readout(.known(6_000_000), formatter: formatter).spoken == "6.0 megabytes per second")
+        #expect(disk.readout(.known(-1), formatter: formatter).shown == .invalid)
+        #expect(disk.readout(.known(.nan), formatter: formatter).spoken == "no valid reading")
+    }
+
+    @Test func `power figures are written in watts, and one that cannot be right is a dash`() {
+        let power = ProcessList.Measure.power
+        #expect(power.readout(.known(14.2), formatter: formatter) == VitalReadout(shown: .text("14.2 W"), spoken: "14.2 watts"))
+        #expect(power.readout(.known(0.04), formatter: formatter).shown == .text("<0.1 W"))
+        #expect(power.readout(.known(0), formatter: formatter).shown == .text("0 W"))
+        for wrong in [-0.1, .nan, .infinity, 999.95] {
+            #expect(power.readout(.known(wrong), formatter: formatter).shown == .invalid, "\(wrong)")
+        }
+        #expect(power.readout(.unknown(.notReported), formatter: formatter).shown == .word("No reading"))
+        #expect(power.readout(.unknown(.notCovered), formatter: formatter).shown == .word("Unavailable"))
+    }
+
+    /// There is no whole for a process's disk or power to be a share of, so no bar is drawn and no share is read,
+    /// even when a caller hands over a figure to compare with.
+    @Test func `a disk or power row has no bar`() {
+        #expect(ProcessList.Measure.cpu.unit == .fraction)
+        #expect(ProcessList.Measure.memory.unit == .memoryBytes)
+        #expect(ProcessList.Measure.disk.unit == nil)
+        #expect(ProcessList.Measure.power.unit == nil)
+        #expect(RowBar(figure: 6e6, whole: 24e6, unit: ProcessList.Measure.disk.unit) == nil)
+        #expect(RowBar(figure: 3, whole: 10, unit: ProcessList.Measure.power.unit) == nil)
+        #expect(ProcessList.Measure.allCases.filter(\.drawsBar) == [.cpu, .memory])
+    }
+
+    /// Decision #33 (c): "Not in this list" is CPU only, so a list of disk or power never keeps one.
+    @Test func `a disk or power list has no not in this list`() throws {
+        for measure in [ProcessList.Measure.disk, .power] {
+            let kept = ProcessList(
+                measure: measure, rows: [row(1, figure: 1)], scope: .yourProcesses, notReadable: 0, unranked: 0,
+                notInList: .known(5)
+            )
+            #expect(kept.notInList == nil)
+            var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any])
+            object["notInList"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Observed<Double>.known(5)))
+            let decoded = try JSONDecoder().decode(ProcessList.self, from: JSONSerialization.data(withJSONObject: object))
+            #expect(decoded.measure == measure)
+            #expect(decoded.notInList == nil)
+        }
+    }
+
+    @Test func `decoding a disk or power list keeps the initializer's rules`() throws {
+        for measure in [ProcessList.Measure.disk, .power] {
+            let source = list(measure, [row(1, figure: 1, members: 2)])
+            var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
+            var rows = try #require(object["rows"] as? [[String: Any]])
+            rows = [rows[0], rows[0], rows[0], rows[0], rows[0], rows[0], rows[0]]
+            rows[0]["figure"] = 7
+            rows[0]["members"] = Array(repeating: (rows[0]["members"] as? [Any])?.first as Any, count: 9)
+            object["rows"] = rows
+            object["unranked"] = -3
+            let decoded = try JSONDecoder().decode(ProcessList.self, from: JSONSerialization.data(withJSONObject: object))
+            #expect(decoded.measure == measure)
+            #expect(decoded.rows.count == 5)
+            #expect(decoded.rows[0].members.count == 4)
+            #expect(decoded.rows[0].moreMembers == 5)
+            #expect(decoded.unranked == 0)
+        }
     }
 
     /// Decision #33 (c): only CPU has a figure that no listed process accounts for.
