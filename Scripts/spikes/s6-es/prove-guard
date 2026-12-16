@@ -19,11 +19,13 @@ Five proofs, in order:
   4. Each forbidden edit in EDITS, made once to a fresh copy, gets both verdicts it must: the compiler accepts it, so
      that only the check stands in its way, and the check refuses it with every rule the edit names. An edit to Shared/
      or Client/ is type-checked with the rest of the client, with the condition set (the guard's removal without it); an
-     edit to the tests is type-checked on its own, as the code it adds. An edit the compiler refuses proves nothing,
-     and fails the proof until it is made to compile again. The edits include the worst ways round the check that a
-     review found (A1, A3, A4, C9, P1, B2, C6 and T1 in its report), and those the check of both fix rounds found (S1,
-     S2, S3 and S7): an overload in an extension written with brackets, in the reader or in a new file of Shared/,
-     and a declaration hidden behind a division, each of which changes which function a pinned line calls.
+     edit to the tests is type-checked on its own, as the code it adds; an edit to Package.swift is type-checked as a
+     manifest, against the toolchain's PackageDescription. An edit the compiler refuses proves nothing, and fails the
+     proof until it is made to compile again. The edits include the worst ways round the check that a review found
+     (A1, A3, A4, C9, P1, B2, C6 and T1 in its report), those the check of both fix rounds found (S1, S2, S3 and S7):
+     an overload in an extension written with brackets, in the reader or in a new file of Shared/, and a declaration
+     hidden behind a division, each of which changes which function a pinned line calls; and the last check's two
+     plantings in Package.swift (B1), code after a carriage return in a comment line, which Swift compiles.
 
 Nothing is built, linked or run: the compiler is only asked to type-check (`swiftc -typecheck`), which writes no
 product, and no Endpoint Security client is made. Every edit is made to a copy in a temporary folder, which is removed
@@ -34,7 +36,7 @@ Exit status: 0 when every proof holds, 1 when one does not, 2 when the proof cou
 check could not be run, or an edit no longer applies to the client's text and EDITS must follow it).
 
 Uses only the Python 3 standard library, Scripts/check-notify-only, and the system's compiler by name (swiftc, through
-xcrun).
+xcrun), with the PackageDescription module of the toolchain it belongs to.
 """
 
 import importlib.machinery
@@ -58,6 +60,9 @@ BASE = ["xcrun", "swiftc", "-typecheck", "-swift-version", "6", "-target", "arm6
 # What a build writes at the top of the spike, which a copy leaves out.
 BUILD_FOLDERS = {".build", "DerivedData"}
 
+MANIFEST = "Package.swift"
+# The tools version the pinned Package.swift names, which decides the PackageDescription interfaces it may use.
+TOOLS_VERSION = "6.2"
 MAPPING = "Client/Core/SystemEvents.swift"
 HANDLER = "Client/Core/MessageHandler.swift"
 WRITER = "Client/Core/ReportFileWriter.swift"
@@ -87,6 +92,8 @@ CLIENT_IN_A_TEST = ("import EndpointSecurity\n\nfunc makesAClient() {\n    var c
                     "    _ = es_new_client(&client) { _, _ in }\n}\n")
 PROGRAM_IN_A_TEST = ("import Foundation\n\nfunc runs() throws {\n"
                      '    _ = try Process.self.run(URL(filePath: "/usr/bin/true"), arguments: [])\n}\n')
+# The end of Package.swift, after which the last check planted code behind carriage returns in comment lines (B1).
+MANIFEST_END = "    swiftLanguageModes: [.v6]\n)\n"
 
 # The forbidden edits: (what it is, [(file, text that stands once in it, what replaces it)], {new file: its text},
 # the rule that must refuse it, and for an edit to the tests the code it adds, which is type-checked on its own).
@@ -165,6 +172,17 @@ EDITS = [
        "        count\n    }\n}\n")], {}, ("audited", "shadow"), None),
     ("a test that makes a client", [], {"Tests/S6ClientTests/Made.swift": HEADER + CLIENT_IN_A_TEST}, "call",
      CLIENT_IN_A_TEST),
+    ("B1: a test target made to depend on the system target, after a carriage return in a comment of Package.swift",
+     [(MANIFEST, MANIFEST_END, MANIFEST_END + '// More.\rpackage.targets[4].dependencies.append("S6ClientSystem")\n')],
+     {}, ("manifest", "control"), None),
+    ("B1: Foundation, an unsafe flag, a remote dependency and a test's file in S6Shared's sources, each after a "
+     "carriage return in a comment of Package.swift",
+     [(MANIFEST, MANIFEST_END, MANIFEST_END + "// Foundation.\rimport Foundation\n"
+       '// A flag.\rpackage.targets[1].swiftSettings?.append(.unsafeFlags(["-DEXTRA"]))\n'
+       '// A dependency.\rpackage.dependencies.append(.package(url: "https://example.com/extra.git", from: "1.0.0"))\n'
+       '// Sources.\rpackage.targets[0].path = "."\n'
+       '// Sources.\rpackage.targets[0].sources = ["Shared", "Tests/Extra"]\n')],
+     {"Tests/Extra/Extra.swift": HEADER + "let extra = 1\n"}, ("manifest", "control"), None),
     ("T1: a test that runs a program", [], {"Tests/S6ClientTests/Runs.swift": HEADER + PROGRAM_IN_A_TEST}, "spawn",
      PROGRAM_IN_A_TEST),
 ]
@@ -189,6 +207,18 @@ def compile_only(command):
 def typecheck(folder, defines):
     """The compiler's verdict on the client's sources, with the conditions given."""
     return compile_only(BASE + [item for define in defines for item in ("-D", define)] + sources(folder))
+
+
+def typecheck_manifest(folder):
+    """The compiler's verdict on a copy's Package.swift, type-checked against the PackageDescription module of the
+    toolchain xcrun finds, as the package manager reads a manifest of its tools version. Nothing is built or run."""
+    found = subprocess.run(["xcrun", "--find", "swiftc"], capture_output=True, text=True)
+    if found.returncode != 0:
+        raise OSError("xcrun could not find swiftc")
+    interfaces = os.path.join(os.path.dirname(os.path.dirname(found.stdout.strip())), "lib", "swift", "pm",
+                              "ManifestAPI")
+    return compile_only(BASE + ["-I", interfaces, "-package-description-version", TOOLS_VERSION,
+                                os.path.join(folder, MANIFEST)])
 
 
 def typecheck_alone(folder, text):
@@ -224,11 +254,12 @@ def copy_spike(destination):
 
 def apply(folder, relative, old, new):
     path = os.path.join(folder, relative)
-    with open(path, "r", encoding="utf-8") as handle:
+    # Line ends are kept as they are, so that an edit's carriage return reaches the file.
+    with open(path, "r", encoding="utf-8", newline="") as handle:
         text = handle.read()
     if text.count(old) != 1:
         raise ValueError("{} holds the text the edit replaces {} times, not once".format(relative, text.count(old)))
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", newline="") as handle:
         handle.write(text.replace(old, new))
 
 
@@ -246,13 +277,17 @@ def prove_edit(check, scratch, index, edit):
         for relative, old, new in changes:
             apply(copy, relative, old, new)
         for relative, text in files.items():
-            with open(os.path.join(copy, relative), "x", encoding="utf-8") as handle:
+            os.makedirs(os.path.dirname(os.path.join(copy, relative)), exist_ok=True)
+            with open(os.path.join(copy, relative), "x", encoding="utf-8", newline="") as handle:
                 handle.write(text)
     except (OSError, ValueError) as error:
         return 2, ["The edit '{}' no longer applies: {}. Make EDITS follow the client.".format(name, error)]
     rules = sorted({found_rule for _, _, found_rule, _ in check.check_folder(copy)})
     wanted = (rule,) if isinstance(rule, str) else rule
-    if alone is not None:
+    if changes and all(relative == MANIFEST for relative, _, _ in changes):
+        compiled, output = typecheck_manifest(copy)
+        compiler = "the compiler accepts the manifest"
+    elif alone is not None:
         alone_folder = os.path.join(scratch, "alone-{}".format(index))
         os.makedirs(alone_folder)
         compiled, output = typecheck_alone(alone_folder, alone)
