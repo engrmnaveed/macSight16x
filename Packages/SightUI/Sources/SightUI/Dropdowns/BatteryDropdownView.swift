@@ -94,8 +94,17 @@ public struct BatteryDropdownView: View {
         }
     }
 
-    /// One row: its label in `caption`, `ink-2`, and its value in `data` at the right edge, or a word or a block where
-    /// the value is not there. One element for VoiceOver.
+    /// The style a row's value is drawn in: the time and the capacity are numbers, in `data`; the condition is a word,
+    /// in `bodyStrong`, as memory's pressure word is (A7b).
+    private static func style(of kind: BatteryDropdown.RowKind) -> TypeStyle {
+        switch kind {
+        case .time, .maximumCapacity: .data
+        case .condition: .bodyStrong
+        }
+    }
+
+    /// One row: its label in `caption`, `ink-2`, and its value at the right edge, or a word or a block where the value
+    /// is not there. One element for VoiceOver.
     private func line(_ row: BatteryDropdown.Row) -> some View {
         HStack(spacing: SightSpacing.space3) {
             Text(verbatim: row.label)
@@ -104,7 +113,7 @@ public struct BatteryDropdownView: View {
                 .lineLimit(1)
                 .frameProbe("breakdown.\(row.kind).label")
             Spacer(minLength: 0)
-            ReadoutText(readout: row.readout, style: .data)
+            ReadoutText(readout: row.readout, style: Self.style(of: row.kind))
                 .frameProbe("breakdown.\(row.kind).value")
         }
         .accessibilityElement(children: .ignore)
