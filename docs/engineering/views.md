@@ -1491,6 +1491,8 @@ In `--demo` at 4×, a row of the table can be selected, and its detail strip sho
 
 ## 14. Agents (M2-12)
 
+The Agents list (B6), an agent's session at 1× and 4× (B7, B8), the sheet that asks what a possible agent is (C5) and the list's states (F3). It is built in pieces, each of which adds its own subsection here: what it built, where it departs from the frames, the words it proposes and what is still to verify. §15 is Network's (M2-13).
+
 ### 14.0 The route
 
 - **The route** (`AgentsRoute`, `SightUI/Window`): `.list` (B6) or `.session(SessionID)` (B7, and B8 at 4×); nothing else. It holds a session's identifier and never a project, a program or a host name, so it is safe to compare, hash and log. `MainWindowState.agentsRoute` holds it; `showAgentSession(_:)` opens a session's page and selects Agents. Nothing is offered while Agents is not built (`isBuilt` stays false in this piece): the state refuses the section, so `showAgentSession(_:)` does nothing.
@@ -1498,10 +1500,6 @@ In `--demo` at 4×, a row of the table can be selected, and its detail strip sho
 - **Kept, and not kept.** Nothing of the route is kept between runs and none of it is written to the user's defaults: the app keeps only the section's name, and Agents is restored from it only once built. A session's page does not outlive its visit: the route returns to the list when Agents is left (by a section chosen, an entry point or the CPU detail), when the sidebar's Agents row is chosen again (the one row that acts when already shown; System's is left as it is) and when the window opens again (`prepareForOpening()`). So a session that is gone after a relaunch, or while the window was closed, can never be named by a route that was kept. "Open 16x Sight" leaves a session's page where it is.
 - **Depth** is the section's, shared by the list and a session's page.
 - **Words** (`WindowText`, a proposal for the owner's batch): "all agents", after "Back to".
-
-## 14. Agents (M2-12)
-
-The Agents list (B6), an agent's session at 1× and 4× (B7, B8), the sheet that asks what a possible agent is (C5) and the list's states (F3). It is built in pieces, each of which adds its own subsection here: what it built, where it departs from the frames, the words it proposes and what is still to verify. §15 is Network's (M2-13).
 
 ### 14.1 The list's inputs and words (A2a)
 
