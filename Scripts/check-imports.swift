@@ -12,7 +12,7 @@
 // - every Swift file of every target (sources, tests and executables) imports only its target's own module, modules
 //   its target declares as dependencies in the manifest, directly, and the system modules `DependencyCheck` lists:
 //   Scripts/check-packages builds packages into shared build folders, where an undeclared module another package
-//   built would still be found (`DependencyCheck`; the probe tool and the spikes are not covered);
+//   built would still be found (`DependencyCheck`; in the probe tool's package and every spike's too);
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
 //   SwiftUI in SightUI, nothing anywhere else.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
@@ -172,6 +172,10 @@ struct ManifestTarget {
     let path: String?
     let dependencies: [String]
     let declared: [DeclaredDependency]
+    /// The files and folders the target compiles, relative to its folder, when the manifest names them.
+    var sources: [String]?
+    /// The files and folders in the target's folder that it does not compile.
+    var exclude: [String] = []
 }
 
 /// A dependency as a target declares it: `.product(name:package:)`, a bare name, or `.target(name:)`.
@@ -242,6 +246,7 @@ enum ImportCheck {
                 packages: manifests
             )
         }
+        violations += DependencyCheck.checkOtherPackages(root: root, packages: manifests)
 
         for module in Set(ImportRules.sightImports.keys).subtracting(seenModules).sorted() {
             violations.append(Violation(
@@ -461,7 +466,9 @@ enum ImportCheck {
             type: type,
             path: json["path"] as? String,
             dependencies: declared.map(\.name),
-            declared: declared
+            declared: declared,
+            sources: json["sources"] as? [String],
+            exclude: json["exclude"] as? [String] ?? []
         )
     }
 }
@@ -509,25 +516,82 @@ enum OutsideDependencyCheck {
 /// after another, into each shared build folder, and every module built there can be found by every later compile in
 /// that folder. So a package could import a module its `Package.swift` never names, and still build, only because an
 /// earlier package in the same folder built it; on its own it would fail. The compiler cannot catch that there, so this
-/// rule does: in every package under Packages/, every target (sources, tests and executables) may import only
+/// rule does: in every package under Packages/, in the probe tool's (Scripts/probe) and in every package under
+/// Scripts/spikes/ (found by its Package.swift), every target (sources, tests and executables) may import only
 /// - its own module;
 /// - a module of a target or product it declares as a dependency in its manifest: declared directly, as a dependency's
 ///   own dependencies do not count (a target that imports a module says so in its manifest);
 /// - a system or toolchain module that `systemModules` lists.
 /// An import is read with its attributes and kind (`@testable`, `@preconcurrency`, `import struct M.T`), in the code
-/// with its comments and strings taken out. The probe tool and the spikes are not covered: they live outside Packages/.
+/// with its comments and strings taken out, in the files the target compiles (its `sources` and `exclude`). The rule
+/// fails if it would not read a package outside Packages/ that Scripts/check builds (`builtOutsidePackages`).
 /// First the rule runs on a fixture package that is never built (`fixtureFolder`) and fails unless it refuses exactly
 /// the lines marked there.
 enum DependencyCheck {
     /// Modules of the SDK and the toolchain, which no package here builds. A module not listed here and not declared
     /// is refused, so the first import of another system module adds it here.
     static let systemModules: Set<String> = [
-        "Accessibility", "AppKit", "Charts", "Cocoa", "Combine", "CoreFoundation", "CoreGraphics", "CoreServices",
-        "CryptoKit", "Darwin", "DiskArbitration", "Dispatch", "EndpointSecurity", "Foundation", "IOKit", "ImageIO",
-        "Network", "NetworkExtension", "OSLog", "Observation", "Security", "ServiceManagement", "Swift",
-        "SwiftUI", "Synchronization", "SystemConfiguration", "SystemExtensions", "Testing", "UIKit",
+        "Accessibility", "AppKit", "Charts", "Cocoa", "Combine", "CoreAudio", "CoreFoundation", "CoreGraphics",
+        "CoreServices", "CryptoKit", "Darwin", "DiskArbitration", "Dispatch", "EndpointSecurity", "Foundation", "IOKit",
+        "ImageIO", "Metal", "Network", "NetworkExtension", "OSLog", "Observation", "SQLite3", "Security",
+        "ServiceManagement", "Swift", "SwiftUI", "Synchronization", "SystemConfiguration", "SystemExtensions",
+        "Testing",
+        "UIKit",
         "UniformTypeIdentifiers", "WebKit", "XCTest", "notify", "os",
     ]
+    /// The packages the shared build folders hold besides those under Packages/: Scripts/check builds these two there.
+    static let builtOutsidePackages = ["Scripts/probe", "Scripts/spikes/s1-filter"]
+
+    /// The probe tool's package and every package under Scripts/spikes/, found by their Package.swift.
+    static func otherPackageFolders(root: URL) -> [String] {
+        let spikes = (try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Scripts/spikes").path))
+            ?? []
+        return (["Scripts/probe"] + spikes.map { "Scripts/spikes/\($0)" }).filter { folder in
+            FileManager.default.fileExists(atPath: root.appending(path: "\(folder)/Package.swift").path)
+        }.sorted()
+    }
+
+    /// The rule on the probe tool's package and the spikes' packages. It fails if it would not read a package that
+    /// the shared build folders hold.
+    static func checkOtherPackages(root: URL, packages: [String: PackageManifest]) -> [Violation] {
+        let folders = otherPackageFolders(root: root)
+        var violations = Set(builtOutsidePackages).subtracting(folders).sorted().map { folder in
+            Violation(
+                location: "Scripts/check-imports.swift",
+                message: "the manifest dependency rule does not read \(folder), which Scripts/check builds"
+            )
+        }
+        for folder in folders {
+            let packageURL = root.appending(path: folder)
+            guard let manifest = ImportCheck.dumpPackage(at: packageURL), !manifest.targets.isEmpty else {
+                violations.append(Violation(
+                    location: "\(folder)/Package.swift",
+                    message: "could not read the package manifest, or it has no target"
+                ))
+                continue
+            }
+            violations += check(manifest, packageURL: packageURL, root: root, packages: packages)
+        }
+        return violations
+    }
+
+    /// Whether the target compiles the file: inside what its `sources` name, if it names any, and outside what its
+    /// `exclude` names.
+    static func compiles(_ file: URL, in folder: URL, target: ManifestTarget) -> Bool {
+        let base = folder.standardizedFileURL.path + "/"
+        let path = file.standardizedFileURL.path
+        guard path.hasPrefix(base) else { return false }
+        let relative = String(path.dropFirst(base.count))
+        func within(_ entry: String) -> Bool {
+            let entry = entry.hasSuffix("/") ? String(entry.dropLast()) : entry
+            return relative == entry || relative.hasPrefix(entry + "/")
+        }
+        if let sources = target.sources, !sources.contains(where: within) {
+            return false
+        }
+        return !target.exclude.contains(where: within)
+    }
+
     /// The fixture package: deliberate mistakes, never built (no target or package includes Scripts/fixtures).
     static let fixtureFolder = "Scripts/fixtures/dependency-imports"
     /// Imports the fixture must show refused, and imports it must show passing, by file.
@@ -600,7 +664,7 @@ enum DependencyCheck {
             let allowed = allowedModules(of: target, in: manifest, packages: packages)
             let folder = packageURL.appending(path: target.path ?? "\(target.type == "test" ? "Tests" : "Sources")/"
                 + target.name)
-            for file in ImportCheck.swiftFiles(in: folder) {
+            for file in ImportCheck.swiftFiles(in: folder) where compiles(file, in: folder, target: target) {
                 let path = ImportCheck.relativePath(of: file, root: root)
                 guard let text = try? String(contentsOf: file, encoding: .utf8) else {
                     unread.append(Violation(location: path, message: "could not read the file"))
