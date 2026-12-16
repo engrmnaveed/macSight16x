@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+@testable import SightExplain
+import Testing
+
+/// Every word of the Agents list names where it comes from: the copy guide or a frame (B6, C5, F3), which then holds
+/// it, or a proposal, which `docs/engineering/views.md` §14.1 then lists in quotation marks, as §13.7 lists the 4×
+/// row's (`ConnectionRowNameTests`). A ruling's words are proposals for the owner's batch.
+struct AgentsWordsSourceTests {
+    /// A key of the Agents list's words, with the file that declares it and sample arguments.
+    struct Key: Sendable, CustomTestStringConvertible {
+        let key: any WordsKey
+        let file: String
+
+        var name: String {
+            "\(key)"
+        }
+
+        var testDescription: String {
+            "\(file): \(name)"
+        }
+
+        /// The key's English words with sample arguments, as §14.1 lists a proposal.
+        var words: String {
+            let given = Self.arguments[name] ?? []
+            let padded = given + Array(repeating: "", count: max(0, 4 - given.count))
+            return key.text(padded[0], padded[1], padded[2], padded[3])
+        }
+
+        /// The sample arguments of each key that takes any, by the case's name.
+        static let arguments: [String: [String]] = [
+            // AgentStatusKey
+            "agentsAreIdle": ["2"], "agentsAreRunning": ["2"], "someAreIdle": ["2"], "someAreRunning": ["2"],
+            "botsAreAlwaysOn": ["2"], "agentIsIdle": ["1"], "agentIsRunning": ["1"], "oneIsIdle": ["1"],
+            "oneIsRunning": ["1"], "botIsAlwaysOn": ["1"], "oneClause": ["1 bot is always on"],
+            "twoClauses": ["1 is idle", "1 bot is always on"],
+            "threeClauses": ["1 is idle", "1 is running", "1 bot is always on"], "shownOf": ["6", "9"],
+            "matchedOf": ["28", "46"], "matchedOfOne": ["1", "1"],
+            // AgentRowKey
+            "workingFor": ["50 min"], "workingForAtLeast": ["50 min"], "runningFor": ["50 min"],
+            "runningForAtLeast": ["50 min"], "idleFor": ["22 min"], "idleForAtLeast": ["22 min"],
+            "idleActiveToday": ["22 min", "1 h 35 min"], "idleAtLeastActiveToday": ["22 min", "1 h 35 min"],
+            "alwaysOnFor": ["19 days"], "alwaysOnForAtLeast": ["19 days"], "lastActive": ["03:10"],
+            "projectIn": ["acme-api", "work"], "projectInHomeFolder": ["acme-api"], "servicesNew": ["14", "2"],
+            "serviceNew": ["1", "1"], "services": ["6"], "service": ["1"], "withSent": ["6 services", "1.1 MB"],
+            "sentAlone": ["1.1 MB"], "onlineNow": ["5"], "onlineNowAnd": ["5", "17 services · sent 5.2 MB"],
+            "appsCount": ["12"],
+            // PossibleAgentKey
+            "isItAnAgent": ["aider"], "talksToProvider": ["Anthropic"], "talkedToProvider": ["Anthropic"],
+            "runsTools": ["git, pytest"], "ranTools": ["git, pytest"], "runsTool": ["git"], "ranTool": ["git"],
+            "runsToolsAndMore": ["git, pytest, zsh", "2"], "ranToolsAndMore": ["git, pytest, zsh", "2"],
+            "twoTools": ["git", "pytest"], "threeTools": ["git", "pytest", "zsh"],
+        ]
+
+        static let folder = "Packages/SightExplain/Sources/SightExplain/Sentences/Agents/"
+
+        static let all: [Key] = [
+            AgentStatusKey.allCases.map { Key(key: $0, file: "AgentStatusKey.swift") },
+            AgentRowKey.allCases.map { Key(key: $0, file: "AgentRowKey.swift") },
+            PossibleAgentKey.allCases.map { Key(key: $0, file: "PossibleAgentKey.swift") },
+            AgentsNoticeKey.allCases.map { Key(key: $0, file: "AgentsNoticeKey.swift") },
+        ].flatMap(\.self)
+    }
+
+    /// The doc comment of each case of a key's file, by the case's name.
+    static func comments(of file: String) throws -> [String: String] {
+        let source = try ConnectionRowNameTests.file(Key.folder + file)
+        var comment: [String] = []
+        var cases: [String: String] = [:]
+        for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("///") {
+                comment.append(trimmed)
+            } else if trimmed.hasPrefix("case "), !trimmed.hasSuffix(":") {
+                cases[String(trimmed.dropFirst(5))] = comment.joined(separator: " ")
+                comment = []
+            } else {
+                comment = []
+            }
+        }
+        return cases
+    }
+
+    /// Section 14.1 of views.md, up to the next section.
+    static func section() throws -> String {
+        let views = try ConnectionRowNameTests.file("docs/engineering/views.md")
+        let after = try #require(views.components(separatedBy: "### 14.1 ").dropFirst().first, "no section 14.1")
+        return after.components(separatedBy: "\n## ").first?.components(separatedBy: "\n### ").first ?? after
+    }
+
+    @Test func `each kind of key's file declares every case once, with a comment`() throws {
+        for file in Set(Key.all.map(\.file)) {
+            let cases = try Self.comments(of: file)
+            #expect(cases.count == Key.all.count(where: { $0.file == file }), "\(file)")
+        }
+        // Every key's sample arguments fill every placeholder of its words, and name a key that exists.
+        let names = Set(Key.all.map(\.name))
+        #expect(Set(Key.arguments.keys).isSubset(of: names))
+        for key in Key.all {
+            #expect(!key.words.contains("%@"), "\(key.name)")
+        }
+    }
+
+    @Test(arguments: Key.all)
+    func `every word is the guide's or a frame's, or a proposal listed in views.md 14.1`(_ key: Key) throws {
+        let doc = try #require(try Self.comments(of: key.file)[key.name], "\(key.name) has no comment")
+        let words = key.words
+        if doc.contains("Proposal") {
+            #expect(try Self.section().contains("\u{201C}\(words)\u{201D}"), "not listed as a proposal: \(words)")
+            return
+        }
+        #expect(["copy guide", "§", "B6", "C5", "F3"].contains { doc.contains($0) }, "\(key.name) names no source")
+        let sources = try [
+            ConnectionRowNameTests.file("docs/design/copy-guide.md"),
+            Frames.text("B6-Agents.dc.html"), Frames.text("C5-Classify-agent.dc.html"),
+            Frames.text("F3-Agents-states.dc.html"),
+        ]
+        #expect(sources.contains { ConnectionRowNameTests.hasWhole(words, in: $0) }, "\(key.name): \(words)")
+    }
+}
