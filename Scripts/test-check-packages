@@ -35,6 +35,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --package-path) folder=$2; shift ;;
         --scratch-path) lane=$2; shift ;;
+        -j) jobs=$2; shift ;;
     esac
     shift
 done
@@ -42,7 +43,7 @@ name=$(basename "$folder")
 build=pass test=pass pause=0 noise=0
 . "$folder/behaviour"
 touch "$STUB_RUNNING/$name"
-echo "start $name $phase $(basename "$lane") $(ls "$STUB_RUNNING" | wc -l | tr -d ' ') $$" >>"$STUB_LOG"
+echo "start $name $phase $(basename "$lane") $(ls "$STUB_RUNNING" | wc -l | tr -d ' ') $$ ${jobs:-none}" >>"$STUB_LOG"
 for i in $(seq 1 "$noise"); do echo "$name $phase noise line $i"; done
 sleep "$pause"
 rm -f "$STUB_RUNNING/$name"
@@ -261,6 +262,10 @@ def case_jobs_and_lanes():
         expect("no package takes a build folder another holds, and each is tested where it was built",
                lanes_problems(events) == [], str(lanes_problems(events)))
         expect("the header says how many at a time", "5 packages, 2 at a time" in out, out)
+        share = str(max(1, (os.cpu_count() or 1) // 2))
+        given = sorted({event[6] for event in events if event[0] == "start"})
+        expect("each build and test gets its share of the cores as its jobs", given == [share],
+               "{} instead of {}".format(given, share))
 
 
 def case_jobs_variable():

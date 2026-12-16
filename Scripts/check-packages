@@ -7,8 +7,9 @@ Usage:
 
 For each package folder: `swift build --build-tests`, then `swift test`, both with the package's whole output in
 DIR/test-NAME.log, where NAME is the folder's name. At most N packages are under way at once. N is --jobs, else
-SIGHT_CHECK_JOBS, else the number of cores, and never more than 4: each build already uses every core, and a package
-that waits for its turn costs less than tests that wait for a core.
+SIGHT_CHECK_JOBS, else the number of cores, and never more than 4: a package that waits for its turn costs less than
+tests that wait for a core. Each build and test command gets its share of the cores as its own jobs (-j: the cores
+divided by N, at least 1), so the builds under way together run about one compile job a core, not one a core each.
 
 Build folders. Every package is built into one of N build folders under the scratch folder (lane-1, lane-2...), never
 into one another package is using at that moment. A package finds there whatever an earlier package of the same folder
@@ -134,6 +135,17 @@ def error_lines(lines):
     return kept
 
 
+def swap_in_use():
+    """The swap in use, as the system reports it ("used = 0.00M"), or "unknown". A Mac short of memory for the builds
+    under way swaps, and then everything, tests included, slows down."""
+    try:
+        result = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, timeout=5)
+        found = re.search(r"used = ([0-9.]+M)", result.stdout.decode(errors="replace"))
+    except (OSError, subprocess.SubprocessError):
+        found = None
+    return found.group(1) if found else "unknown"
+
+
 def duration(seconds):
     seconds = int(round(seconds))
     if seconds < 60:
@@ -142,8 +154,9 @@ def duration(seconds):
 
 
 class Package:
-    def __init__(self, folder, log_dir):
+    def __init__(self, folder, log_dir, build_jobs):
         self.folder = folder
+        self.build_jobs = build_jobs
         self.name = os.path.basename(os.path.normpath(folder))
         self.log = os.path.join(log_dir, "test-{}.log".format(self.name))
         self.weight = len(local_dependencies(folder))
@@ -158,7 +171,7 @@ class Package:
         self.failed_step = None
 
     def command(self, phase):
-        common = ["--package-path", self.folder, "--scratch-path", self.lane]
+        common = ["--package-path", self.folder, "--scratch-path", self.lane, "-j", str(self.build_jobs)]
         if phase == "build":
             return ["swift", "build", "--build-tests"] + common
         return ["swift", "test"] + common
@@ -221,7 +234,10 @@ def main(arguments):
     os.makedirs(log_dir, exist_ok=True)
     os.makedirs(scratch_dir, exist_ok=True)
 
-    packages = [Package(folder, log_dir) for folder in folders]
+    # Each package's build gets its share of the cores, so that the builds under way together run about one compile
+    # job a core: more would cost memory and switching, and buy nothing.
+    build_jobs = max(1, (os.cpu_count() or 1) // jobs)
+    packages = [Package(folder, log_dir, build_jobs) for folder in folders]
     for package in packages:
         if os.path.exists(package.log):
             os.remove(package.log)
@@ -236,8 +252,9 @@ def main(arguments):
         memory = " and {} GB of memory".format(round(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**30))
     except (ValueError, OSError):
         memory = ""
-    print("{} packages, {} at a time, built in {} folders under {} (this Mac: {} cores{}).".format(
-        len(packages), jobs, jobs, scratch_dir, os.cpu_count(), memory), flush=True)
+    print("{} packages, {} at a time, each build with {} jobs, in {} folders under {} (this Mac: {} cores{}; swap "
+          "in use: {}).".format(len(packages), jobs, build_jobs, jobs, scratch_dir, os.cpu_count(), memory,
+                                swap_in_use()), flush=True)
 
     def begin(package, phase):
         package.start(phase)
@@ -333,7 +350,8 @@ def main(arguments):
     if options["failures"] is not None:
         with open(options["failures"], "w", encoding="utf-8") as handle:
             handle.write("".join(line + "\n" for line in failures))
-    print("Packages done in {}.".format(duration(time.monotonic() - began)), flush=True)
+    print("Packages done in {} (swap in use: {}).".format(duration(time.monotonic() - began), swap_in_use()),
+          flush=True)
     return 1 if failures else 0
 
 
