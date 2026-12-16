@@ -59,8 +59,10 @@ struct FlowsSchemaCodeTests {
         "flow_coverage.state": [0, 1, 2], "flow_gap.reason": [0, 1, 2, 3, 4],
     ]
 
-    /// Bit masks: every bit a flag has, and no other.
-    static let masks = ["flow_run.name_sources": 7, "flow.join_flags": 31]
+    /// Bit masks: every bit a CHECK accepts, and the bits in use. A run's name sources leave room for the host sources
+    /// reserved in `flow.host_source`; the join flags are exact.
+    static let masks = ["flow_run.name_sources": 255, "flow.join_flags": 31]
+    static let bitsInUse = ["flow_run.name_sources": [1, 2, 4], "flow.join_flags": [1, 2, 4, 8, 16]]
 
     static func tables() async throws -> [String: String] {
         let fixture = try await FlowsDatabase.make(withGraph: false)
@@ -104,6 +106,9 @@ struct FlowsSchemaCodeTests {
             }
         }
         #expect(masks == Self.masks)
+        for (column, bits) in Self.bitsInUse {
+            #expect(bits.allSatisfy { ($0 & (Self.masks[column] ?? 0)) == $0 }, "\(column)")
+        }
 
         let kinds = (tables["destination"] ?? "").matches(of: #/WHEN x'([0-9A-F]{2})'/#).map { String($0.output.1) }
         #expect(kinds == ["01", "02", "03", "04"])

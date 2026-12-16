@@ -29,7 +29,7 @@ extension StoreSQL {
       cov_bytes INTEGER NOT NULL CONSTRAINT cov_bytes_code CHECK (cov_bytes IN (0, 1, 2, 3)),
       cov_start_end INTEGER NOT NULL CONSTRAINT cov_start_end_code CHECK (cov_start_end IN (0, 1, 2, 3)),
       cov_direction INTEGER NOT NULL CONSTRAINT cov_direction_code CHECK (cov_direction IN (0, 1, 2, 3)),
-      name_sources INTEGER NOT NULL CONSTRAINT name_sources_bits CHECK ((name_sources & 7) = name_sources),
+      name_sources INTEGER NOT NULL CONSTRAINT name_sources_bits CHECK ((name_sources & 255) = name_sources),
       can_enforce INTEGER NOT NULL CONSTRAINT can_enforce_flag CHECK (can_enforce IN (0, 1)),
       CONSTRAINT read_through_after_start CHECK (read_through >= started),
       CONSTRAINT latest_look_after_start CHECK (latest_look IS NULL OR latest_look >= started),
