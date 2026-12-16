@@ -20,8 +20,8 @@ import NetworkExtension
 /// While no data mode has been set, the filter asks for no data, so the data callbacks are not called. In a mode they
 /// count and pass every byte they are shown (below). After a mode ends, a flow it watched is still called at the next
 /// chunk of each direction it watched, and the mode in force then answers it: passed with that mode's next peek if
-/// that mode watches that direction of flows to the flow's port (the flow stays watched), and otherwise passed with the
-/// rest of the flow allowed.
+/// that mode watches every chunk of that direction of the flow's port and transport (the flow stays watched), and
+/// otherwise passed with the rest of the flow allowed.
 final class FilterDataProvider: NEFilterDataProvider {
     private let core = FilterCore()
     private var timers: [any DispatchSourceTimer] = []
@@ -105,12 +105,12 @@ final class FilterDataProvider: NEFilterDataProvider {
         case .allow:
             let verdict = NEFilterNewFlowVerdict.allow()
             verdict.shouldReport = true
-            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: false)
+            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: nil)
             return verdict
         case let .watchData(plan):
             let verdict = DataVerdicts.newFlow(watching: plan)
             verdict.shouldReport = true
-            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: true)
+            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: plan)
             return verdict
         }
     }
@@ -143,11 +143,12 @@ final class FilterDataProvider: NEFilterDataProvider {
         }
     }
 
-    // The data callbacks, called only for the flows a data mode watched. Each takes the flow's identifier and the
-    // chunk's length, never a byte of it: under the `state` lock, one lookup in the flow table and counts, with the
-    // answer of the mode in force (`FilterState.recordData`). Every verdict comes from the one helper,
-    // `DataVerdicts`, which is given the chunk's length and never the chunk: every byte shown passed with the next
-    // asked for, or the rest of the flow allowed.
+    // The data callbacks, called only for the flows a data mode watched. Each takes the flow's identifier and hands the
+    // chunk on: under the `state` lock, one lookup in the flow table and counts, with the answer of the mode in force
+    // (`FilterState.recordData`). A chunk is counted by its length; its bytes are read only when it is the first
+    // outbound chunk of a flow the first-bytes mode watched, and then only bytes 0, 3 and 4 (`FirstChunk.of`). Every
+    // verdict comes from the one helper, `DataVerdicts`, which is given the chunk's length and never the chunk: every
+    // byte shown passed with the next asked for, or the rest of the flow allowed.
 
     override func handleInboundData(
         from flow: NEFilterFlow, readBytesStartOffset _: Int, readBytes: Data
@@ -155,7 +156,7 @@ final class FilterDataProvider: NEFilterDataProvider {
         let began = uptimeNanoseconds()
         let key = FlowKey(uuid: flow.identifier.uuid)
         let shown = readBytes.count
-        let step = core.recordData(.inbound, key: key, shown: shown, began: began)
+        let step = core.recordData(.inbound, key: key, chunk: readBytes, began: began)
         return DataVerdicts.chunk(shown, step)
     }
 
@@ -165,19 +166,19 @@ final class FilterDataProvider: NEFilterDataProvider {
         let began = uptimeNanoseconds()
         let key = FlowKey(uuid: flow.identifier.uuid)
         let shown = readBytes.count
-        let step = core.recordData(.outbound, key: key, shown: shown, began: began)
+        let step = core.recordData(.outbound, key: key, chunk: readBytes, began: began)
         return DataVerdicts.chunk(shown, step)
     }
 
     override func handleInboundDataComplete(for flow: NEFilterFlow) -> NEFilterDataVerdict {
         let began = uptimeNanoseconds()
-        _ = core.recordData(.inboundComplete, key: FlowKey(uuid: flow.identifier.uuid), shown: 0, began: began)
+        _ = core.recordData(.inboundComplete, key: FlowKey(uuid: flow.identifier.uuid), chunk: Data(), began: began)
         return DataVerdicts.allowRest()
     }
 
     override func handleOutboundDataComplete(for flow: NEFilterFlow) -> NEFilterDataVerdict {
         let began = uptimeNanoseconds()
-        _ = core.recordData(.outboundComplete, key: FlowKey(uuid: flow.identifier.uuid), shown: 0, began: began)
+        _ = core.recordData(.outboundComplete, key: FlowKey(uuid: flow.identifier.uuid), chunk: Data(), began: began)
         return DataVerdicts.allowRest()
     }
 }

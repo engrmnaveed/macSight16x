@@ -116,6 +116,7 @@ struct ModeStateTests {
             .outbound256KiB: .outbound(.kib256),
             .outbound1MiB: .outbound(.mib1),
             .both256KiB: .both(.kib256),
+            .firstBytes: .firstOutboundChunk(.kib16),
         ]
         #expect(Set(expected.keys) == Set(DataMode.allCases))
         for mode in DataMode.allCases {
@@ -128,6 +129,47 @@ struct ModeStateTests {
         #expect(DataMode.outbound1MiB.plan?.peek(.inbound) == nil)
     }
 
+    /// What each plan asks a new flow's data verdict for, direction by direction: the two numbers
+    /// `DataVerdicts.newFlow` hands the system for each, a peek or none. An exhaustive switch with no default.
+    @Test func `each plan asks for its peek in the directions it watches, and for nothing in the others`() {
+        let plans = PeekSize.allCases.flatMap { [PeekPlan.outbound($0), .both($0), .firstOutboundChunk($0)] }
+        for plan in plans {
+            switch plan {
+            case let .outbound(size):
+                #expect(plan.peek(.inbound) == nil && plan.peek(.outbound) == size, "\(plan)")
+                #expect(!plan.firstChunkOnly, "\(plan)")
+            case let .both(size):
+                #expect(plan.peek(.inbound) == size && plan.peek(.outbound) == size, "\(plan)")
+                #expect(!plan.firstChunkOnly, "\(plan)")
+            case let .firstOutboundChunk(size):
+                #expect(plan.peek(.inbound) == nil && plan.peek(.outbound) == size, "\(plan)")
+                #expect(plan.firstChunkOnly, "\(plan)")
+            }
+        }
+    }
+
+    @Test func `the first-bytes mode takes TCP flows to port 443 alone, and every other mode any flow`() {
+        for mode in DataMode.allCases {
+            for port in PortClass.allCases {
+                for transport in Transport.allCases {
+                    let wanted = mode == .firstBytes ? port == .https && transport == .tcp : true
+                    #expect(mode.admits(port: port, transport: transport) == wanted, "\(mode) \(port) \(transport)")
+                }
+            }
+        }
+        // With the lab-port scope it watches nothing: the lab's port is not 443.
+        let onLab = ModeInForce(mode: .firstBytes, scope: .labPort)
+        for port in PortClass.allCases {
+            for transport in Transport.allCases {
+                #expect(onLab.plan(for: port, transport: transport) == nil, "\(port) \(transport)")
+            }
+        }
+        let onAll = ModeInForce(mode: .firstBytes, scope: .allFlows)
+        #expect(onAll.plan(for: .https, transport: .tcp) == .firstOutboundChunk(.kib16))
+        #expect(onAll.plan(for: .https, transport: .udp) == nil)
+        #expect(onAll.plan(for: .dns, transport: .tcp) == nil)
+    }
+
     @Test func `the peek sizes are fixed, and none is more than 1 MiB`() {
         #expect(PeekSize.allCases.map(\.bytes) == [16384, 262_144, 1_048_576])
         #expect(PeekSize.largestBytes == 1_048_576)
@@ -138,29 +180,42 @@ struct ModeStateTests {
         for mode in DataMode.allCases {
             for scope in DataScope.allCases {
                 for port in PortClass.allCases {
-                    let wanted = scope.admits(port) ? mode.plan : nil
-                    #expect(ModeInForce(mode: mode, scope: scope).plan(for: port) == wanted, "\(mode) \(scope) \(port)")
+                    for transport in Transport.allCases {
+                        let taken = scope.admits(port) && mode.admits(port: port, transport: transport)
+                        let plan = ModeInForce(mode: mode, scope: scope).plan(for: port, transport: transport)
+                        #expect(plan == (taken ? mode.plan : nil), "\(mode) \(scope) \(port) \(transport)")
+                    }
                 }
             }
         }
     }
 
-    @Test func `a chunk is passed and the next asked for only while the mode watches its direction and port`() {
+    @Test func `a chunk is passed and the next asked for only while the mode watches every chunk of its direction`() {
         for mode in DataMode.allCases {
             for scope in DataScope.allCases {
                 let inForce = ModeInForce(mode: mode, scope: scope)
                 for direction in DataDirection.allCases {
                     // A flow the table did not keep is allowed with the rest of its data, whatever the mode.
-                    #expect(inForce.step(direction, port: nil) == .allowRest)
+                    #expect(inForce.step(direction, port: nil, transport: nil) == .allowRest)
+                    #expect(inForce.step(direction, port: .lab, transport: nil) == .allowRest)
+                    #expect(inForce.step(direction, port: nil, transport: .tcp) == .allowRest)
                     for port in PortClass.allCases {
-                        let size = scope.admits(port) ? mode.plan?.peek(direction) : nil
-                        let wanted: DataStep = size.map { .passAll(peek: $0) } ?? .allowRest
-                        #expect(inForce.step(direction, port: port) == wanted, "\(mode) \(scope) \(direction) \(port)")
+                        for transport in Transport.allCases {
+                            let plan = inForce.plan(for: port, transport: transport)
+                            // The first-bytes mode passes no chunk on: a flow's first is counted and its rest allowed
+                            // before the mode is asked (FilterStateTests), and every other chunk is let go.
+                            let size = plan?.firstChunkOnly == false ? plan?.peek(direction) : nil
+                            let wanted: DataStep = size.map { .passAll(peek: $0) } ?? .allowRest
+                            let step = inForce.step(direction, port: port, transport: transport)
+                            #expect(step == wanted, "\(mode) \(scope) \(direction) \(port) \(transport)")
+                        }
                     }
                 }
             }
         }
-        #expect(ModeInForce.off.step(.outbound, port: .lab) == .allowRest)
+        #expect(ModeInForce.off.step(.outbound, port: .lab, transport: .tcp) == .allowRest)
+        let first = ModeInForce(mode: .firstBytes, scope: .allFlows)
+        #expect(first.step(.outbound, port: .https, transport: .tcp) == .allowRest)
     }
 
     @Test func `modes and scopes are set by their fixed names only`() {

@@ -33,29 +33,41 @@ struct WatchVerdictTests {
             for scope in DataScope.allCases {
                 let inForce = ModeInForce(mode: mode, scope: scope)
                 for port in PortClass.allCases {
-                    let verdict = WatchRule.verdict(for: Samples.flow(port: port), in: inForce)
-                    #expect(Self.letsGo(verdict), "\(mode) \(scope) \(port)")
-                    // An exhaustive switch over the modes, with no default: a new mode does not compile until it is
-                    // given the verdict it must map to.
-                    switch mode {
-                    case .off, .allowOutright:
-                        #expect(verdict == .allow, "\(mode) \(scope) \(port)")
-                    case .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB:
-                        #expect(mode.plan != nil, "\(mode)")
-                        if scope.admits(port), let plan = mode.plan {
-                            #expect(verdict == .watchData(plan), "\(mode) \(scope) \(port)")
-                        } else {
-                            #expect(verdict == .allow, "\(mode) \(scope) \(port)")
-                        }
-                    }
-                    for direction in DataDirection.allCases {
-                        let step = inForce.step(direction, port: port)
-                        for count in [0, 1, 16384, 262_144, 1_048_576, 1_048_577] {
-                            #expect(Self.passesEveryByte(step, of: count), "\(mode) \(scope) \(port) \(direction)")
+                    for transport in Transport.allCases {
+                        let flow = Samples.flow(transport: transport, port: port)
+                        let verdict = WatchRule.verdict(for: flow, in: inForce)
+                        let wanted = Self.expected(mode, scope: scope, port: port, transport: transport)
+                        let named = "\(mode) \(scope) \(port) \(transport)"
+                        #expect(Self.letsGo(verdict), "\(named)")
+                        #expect(verdict == wanted, "\(named)")
+                        for direction in DataDirection.allCases {
+                            let step = inForce.step(direction, port: port, transport: transport)
+                            for count in [0, 1, 16384, 262_144, 1_048_576, 1_048_577] {
+                                #expect(Self.passesEveryByte(step, of: count), "\(named) \(direction)")
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// The verdict a mode must map a flow to. An exhaustive switch over the modes, with no default: a new mode does not
+    /// compile until it is given the verdict it must map to.
+    static func expected(_ mode: DataMode, scope: DataScope, port: PortClass, transport: Transport) -> WatchVerdict {
+        switch mode {
+        case .off, .allowOutright:
+            return .allow
+        case .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB:
+            guard scope.admits(port), let plan = mode.plan else {
+                return .allow
+            }
+            return .watchData(plan)
+        case .firstBytes:
+            guard scope.admits(port), port == .https, transport == .tcp else {
+                return .allow
+            }
+            return .watchData(.firstOutboundChunk(.kib16))
         }
     }
 
@@ -76,7 +88,7 @@ struct WatchVerdictTests {
                 scope: RandomFlows.pick(DataScope.allCases, &generator)
             )
             let verdict = WatchRule.verdict(for: flow, in: mode)
-            let expected: WatchVerdict = mode.plan(for: flow.port).map { .watchData($0) } ?? .allow
+            let expected = Self.expected(mode.mode, scope: mode.scope, port: flow.port, transport: flow.transport)
             if !Self.letsGo(verdict) || verdict != expected {
                 others += 1
             }

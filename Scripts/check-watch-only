@@ -334,15 +334,16 @@ AUDITED = {
         "protocol's version only",
     ),
     "Filter/FilterCore.swift": (
-        "d502877b5eebcf3ec0ec8e7b63ee2841d2813e3209da2b6f537ea54c387b69c5",
+        "6ef1d751d3b9c5d2f726b63de5949f92ad3e1b3a90f86a7dee205bfbf7a52df5",
         "the filter's state behind its five locks, the data mode in memory only and ended at a start and a stop, the "
         "work off the hot path (the reader's timer, the pass once a second, snapshots), and what the start learned",
     ),
     "Filter/FilterDataProvider.swift": (
-        "4eaa7c32f57d333cef907acefc7d08bf5ab91e5f402a6392ee6e213b54908684",
+        "46f194b7a245f17212f03164db3a056161aa1b60abe1d73c5f1b941928e902e6",
         "the provider: applies the rules at start and again at the host's request, lets every new flow go with a "
         "report at its close (allowed, or in a data mode watched through the one helper), and has the data callbacks "
-        "count each chunk by its length and answer through the helper alone",
+        "count each chunk by its length and answer through the helper alone; it hands the chunk to the state, which "
+        "reads bytes 0, 3 and 4 of a flow's first outbound chunk in the first-bytes mode and no other byte",
     ),
     "Filter/FilterRules.swift": (
         "903bac63405c42d3d0f42c22a89564ab25bc613c23d48a9155a4b6747d6709ae",
@@ -378,18 +379,28 @@ AUDITED = {
         "version it accepts, and the snapshot's size limit",
     ),
     "Shared/Counters.swift": (
-        "5772f0827d05f938a6b8158d14591f69483bc185697a26a7ec2f493030944a7a",
+        "0f1a7b6ddf9a85e2ff37c885220dbc3fd22948528506eacf16bb1d9c02ac9cad",
         "the filter's counts, each a fixed field that wraps rather than traps",
     ),
+    "Shared/DNSCounts.swift": (
+        "a6f90c3f4ef5b4a4892529dc92a9e7b94324959a1a993586ce0d9307f030fc0f",
+        "the inbound chunks and bytes of the flows to port 53 and 853, by bucket, held inline; no byte of them read",
+    ),
     "Shared/FilterSnapshot.swift": (
-        "83bf9a9fe9ca0acb9a9d89d8352ddb8d54fcfeedd3f7a164c279a17b566cfdaf",
+        "59d7de8685b353ff55778b6e2230615f0b7eb3b389ac1af24f80b194a5286951",
         "the report the filter hands the host: numbers and fixed cases copied from its state, the hot path's through a "
         "copy of fixed fields made under its lock, with no allocation, and turned into arrays after",
     ),
     "Shared/FilterState.swift": (
-        "36bbd3c0f530d720e847f23fe62cfecb1cfa17b91557777824296e30b59d4def",
-        "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, and "
-        "the data callbacks' counts by length, port class and bucket",
+        "203d5f099ae4eefcce8b8c4698114031bab06982caee425a74be4f71a5352838",
+        "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, the "
+        "data callbacks' counts by length, port class and bucket, the first-bytes, DNS and lab-row counts, and the one "
+        "call that reads a chunk's bytes, for a flow's first outbound chunk in the first-bytes mode, once",
+    ),
+    "Shared/FirstChunk.swift": (
+        "0a4d64ee80b12106abdd8341f4b4726a63cbdefca8ad19ca67dbedf7fd3bde14",
+        "the first-bytes reading: byte 0 of a chunk and, behind 0x16, bytes 3 and 4, with bounds-checked Data indexing "
+        "after the length is checked and no byte past 4; a fixed histogram of lengths, and the counts by bucket",
     ),
     "Shared/FlowBatch.swift": (
         "6d0e4a3c6b691c98f6f41bda23fb085c931f702a2ff4f33caf95f7e8f8a57e6e",
@@ -401,20 +412,25 @@ AUDITED = {
         "bytes, copied into two numbers (its exception: writes)",
     ),
     "Shared/FlowTable.swift": (
-        "4bf795ec623b538993ef518a3b40c82b354ea9b43bc5eae20f4c154e267e0573",
-        "the fixed table of open flows, so that a close report and a data callback find their flow",
+        "401ab7b0e1096f81b788bcd98962e1f35b5ad2ffefb5e75334c357080b43d293",
+        "the fixed table of open flows, so that a close report and a data callback find their flow, and the mark of a "
+        "flow whose first outbound chunk is to be counted, taken once",
     ),
     "Shared/FlowTimeIdentifier.swift": (
         "988c567dc917939365ac11b9d5d632e2e23e50c0a1b6fc0f253719f87ff41e6d",
         "the lookup at flow time: a process's class from the fixed cache, or one entry in the fixed queue",
     ),
     "Shared/HostReport.swift": (
-        "bdedfc9b32bc94f0ce42f3b1a5df2dacde884934e59e422a68254b0a34c7de79",
+        "027f024caf312907d462fa7c4236ad67046d9a6020339ba11d1026da21178dfd",
         "the host's report: the runbook's fixed scenarios, its events and error kinds",
     ),
     "Shared/IdentificationState.swift": (
-        "7ec49d1c9307bf1a9def9c311e2ad29a1d7796d3c656389679d9af12b7335f82",
+        "9c2abe9576e599b2b017547ab6a4cc2104250a9fffec68f6905944bfce99365a",
         "what the background identifier and reader own, behind a lock the hot path never takes",
+    ),
+    "Shared/LabRows.swift": (
+        "06659b94e34657c090a4c5ee2fdff88117318ee76c1bdeba24f2a0854acacc09",
+        "the lab port's flows, one row each in a fixed table of 32 held inline, with what their close reports gave",
     ),
     "Shared/Identifier.swift": (
         "619e5803fdc8acb99abc811c8f928d8e32bb588e8f7c809ae104ebbb5a019711",
@@ -426,9 +442,10 @@ AUDITED = {
         "a fixed histogram of durations, by powers of two",
     ),
     "Shared/ModeState.swift": (
-        "dd576282a2b4aced13c6cdc7c2a6cb995a7047340a47122423f3c9531e09706c",
+        "32bc97bd50acfc6d388b7631369e74ac29ffe0b5565a6db29749ef4ae177128f",
         "the data modes and their scope, set by fixed names, each in force for ten minutes on the continuous clock "
-        "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each",
+        "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each; the "
+        "first-bytes mode takes TCP flows to port 443 alone, and their first outbound chunk alone",
     ),
     "Shared/NewFlowCalls.swift": (
         "cdb09e31cbf68008f44788dc497ff3f04e0f5b7407e7a4fee0be66dcdd7d99ea",
@@ -469,7 +486,7 @@ AUDITED = {
         "the background reader, the one place the filter reads a process, off the hot path, into the one path buffer",
     ),
     "Shared/ReportSchema.swift": (
-        "987190b1676cd872d02b369fa2f41651605855ce1809798b7cdaa2be756299fa",
+        "e1aedd184678aba3b2c200509b0ecdd6e1c65a64cd35b4bcb7ceec16e399a61a",
         "what a report is made of: numbers and Booleans, never text",
     ),
     SANDBOX_PROBE: (
@@ -482,7 +499,7 @@ AUDITED = {
         "the class of a process's short name, from fixed text",
     ),
     "Shared/WatchVerdict.swift": (
-        "908a6f650693c5783194d6ff36b0c2f47ae1e5919b86ad448dc4bf9804e7d63f",
+        "120ef4f622753492697c3a679c2de3de2890e741e6cef25f458a37c8be9c9dad",
         "the compile-time guard, the two verdicts there are (allow, and allow with the data watched in a data mode), "
         "and the answer to a chunk of data: every byte shown passed with a fixed peek, or the rest of the flow allowed",
     ),

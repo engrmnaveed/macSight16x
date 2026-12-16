@@ -81,6 +81,17 @@ enum HostEventKind: String, ReportEnum {
     case loopbackRulesSet
     /// The settings asked for were refused, or the filter could not be reached; `code` as for `loopbackRulesSet`.
     case loopbackRulesFailed
+    /// No reply to a request for the loopback rules came within the host's wait, so the host stopped waiting and
+    /// enabled its buttons again; `code` as for `loopbackRulesSet`. A reply that comes later is recorded as usual.
+    case loopbackRulesNoReply
+    /// The host's second snapshot, taken by itself ten seconds after a snapshot asked for in its window (piece E2),
+    /// received and kept in the report after it. `code` is its number of flows, as for `snapshotReceived`; `detail` is
+    /// 1 when it came after the host had stopped waiting for it.
+    case followUpSnapshotReceived
+    /// The second snapshot could not be read, or the filter could not be reached.
+    case followUpSnapshotFailed
+    /// No reply to the second snapshot came within the host's wait; the host stopped waiting.
+    case followUpSnapshotNoReply
 }
 
 /// Which family an error code comes from.

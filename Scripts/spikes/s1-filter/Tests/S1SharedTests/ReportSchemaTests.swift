@@ -44,7 +44,7 @@ struct ReportSchemaTests {
 
     @Test func `a snapshot filled from a working filter state passes the same walk`() {
         var state = FilterState(tableBits: 8, batchCapacity: 64)
-        state.recordNewFlow(Samples.flow(port: .lab), began: uptimeNanoseconds(), watched: true)
+        state.recordNewFlow(Samples.flow(port: .lab), began: uptimeNanoseconds(), watched: .both(.kib256))
         let mode = ModeInForce(mode: .both256KiB, scope: .labPort)
         _ = state.recordData(.inbound, key: Samples.flow().key, shown: 40, mode: mode, began: uptimeNanoseconds())
         var modes = ModeState()
@@ -56,6 +56,7 @@ struct ReportSchemaTests {
         snapshot.fill(from: HotCounts(state))
         snapshot.fill(from: identification)
         snapshot.fill(from: modes, now: 2000)
+        #expect(snapshot.labFlows.count == 1)
         #expect(set)
         #expect(snapshot.dataMode == .both256KiB)
         #expect(snapshot.dataModeMsLeft == (ModeState.lifetimeNs - 1000) / 1_000_000)
@@ -72,7 +73,7 @@ struct ReportSchemaTests {
         // As a control, the report itself holds arrays, and the same test tells it.
         #expect(!_isPOD(FilterSnapshot.self))
         var state = FilterState(tableBits: 8, batchCapacity: 8)
-        state.recordNewFlow(Samples.flow(port: .lab), began: uptimeNanoseconds(), watched: true)
+        state.recordNewFlow(Samples.flow(port: .lab), began: uptimeNanoseconds(), watched: .outbound(.kib16))
         let mode = ModeInForce(mode: .outbound16KiB, scope: .labPort)
         _ = state.recordData(.outbound, key: Samples.flow().key, shown: 12, mode: mode, began: uptimeNanoseconds())
         var snapshot = FilterSnapshot()
