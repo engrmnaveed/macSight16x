@@ -4,7 +4,7 @@ import SightExplain
 import SightUI
 
 extension ActivityTableRow {
-    /// The 4× row of a burst (B4; views.md §13.9), from its line at 4× and its `ConnectionRow`, or `nil` where the
+    /// The 4× row of a burst (B4; views.md §13.10), from its line at 4× and its `ConnectionRow`, or `nil` where the
     /// burst has no row, which is exactly where it has no 1× sentence (a flowing or stopped burst left with no
     /// connection; views.md §13.7). Made where it is worded, off the main actor.
     ///

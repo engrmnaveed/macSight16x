@@ -7,7 +7,7 @@ import SightCore
 import SwiftUI
 import Testing
 
-/// The 4× table's fix round (views.md §13.9): the Time column with seconds, the narrow window's rule, and the host cut
+/// The 4× table's fix round (views.md §13.10): the Time column with seconds, the narrow window's rule, and the host cut
 /// at its head.
 extension ActivityTableGeometryTests {
     /// The widest clock time with seconds fits the Time column, in US English and in a 24-hour clock, and the column

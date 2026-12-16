@@ -6,7 +6,7 @@ import SightCore
 import SwiftUI
 import Testing
 
-/// The 4× table's geometry against B4 (views.md §5.1, §13.9), drawn whole with no height limit, since a region that
+/// The 4× table's geometry against B4 (views.md §5.1, §13.10), drawn whole with no height limit, since a region that
 /// scrolls draws nothing into an image. The numbers are B4's: `.view`'s insets (20 above, 24 at the sides) and its
 /// 12 between the chips and the card; `.tr` (12 in from each side, 12 between columns, a 1 px `line` above every row);
 /// `.tr.th` (28 high, `surface-2`); `.r4` (the columns, rows at least 36 high, ruling D7); `.app.s20` and `.who`'s 6.

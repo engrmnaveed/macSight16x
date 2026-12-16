@@ -19,7 +19,7 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// The moment the lines were read at, which each line's time is shown against ("4 min ago").
     public let now: Date
 
-    /// The depth the lines or rows were worded at: lines at 1×, the table's rows at 4× (views.md §13.9).
+    /// The depth the lines or rows were worded at: lines at 1×, the table's rows at 4× (views.md §13.10).
     public let depth: Depth
 
     /// Whether the Mac had no network path at `now`, as System's notice reads it (F2, Offline).
@@ -79,10 +79,10 @@ public struct ActivityTimeline: Sendable, Hashable {
 }
 
 extension ActivityTimeline {
-    /// What a chip shows at 4× in an order (views.md §13.9): the rows it keeps, sorted, and every gap, as at 1×. Sorted
-    /// by time, a gap stands at its time, after a row of the same time when the newest come first; sorted by any other
-    /// column, where it has no value, the gaps come first, newest first, so a sort never hides that Sight may have
-    /// missed something.
+    /// What a chip shows at 4× in an order (views.md §13.10): the rows it keeps, sorted, and every gap, as at 1×.
+    /// Sorted by time, a gap stands at its time, after a row of the same time when the newest come first; sorted by any
+    /// other column, where it has no value, the gaps come first, newest first, so a sort never hides that Sight may
+    /// have missed something.
     func tableEntries(_ filter: ActivityFilter, sort: ActivitySort) -> [ActivityTableEntry] {
         let shown = filter.inForce(counts)
         let rows = sort.sorted(rows.filter { shown.includes($0.notice) })

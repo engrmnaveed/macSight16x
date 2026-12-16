@@ -2,7 +2,7 @@
 
 import SwiftUI
 
-/// The words of one cell of the 4× table (B4; views.md §13.9) as drawn and as spoken: the styled reading's text, each
+/// The words of one cell of the 4× table (B4; views.md §13.10) as drawn and as spoken: the styled reading's text, each
 /// name in the name's style for the cell's type, and the plain reading's text for VoiceOver.
 ///
 /// As a timeline line's, its text is built once, where the row is made, from the places of the names the reading

@@ -58,7 +58,7 @@ enum ActivityLayout {
     /// The badge's glyph: 0.32 of the tile (`.app>.bdg>.g`), 6.4.
     static let badgeGlyph: CGFloat = tile * 0.32
 
-    // MARK: The 4× table (B4; views.md §13.9)
+    // MARK: The 4× table (B4; views.md §13.10)
 
     /// The Time column: 76, where B4's `.r4` has 68 for "10:01:12" in a 24-hour clock. The widest clock time with
     /// seconds the formatter gives in US English, "10:00:00 PM", is 75 in `data-small` (`ActivityTableGeometryTests`).

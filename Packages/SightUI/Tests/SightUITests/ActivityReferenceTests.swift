@@ -8,7 +8,7 @@ import Testing
 
 /// The Activity section against reference images, in light and dark: B3's lines at 1× in the first window's content
 /// area, with their groups, chips, lead words and the gap's line; F2's Unavailable, Loading and Empty states; and B4's
-/// table at 4× (views.md §13.9), with its header, cells, verdict chips and the gap's row, also with Increase Contrast.
+/// table at 4× (views.md §13.10), with its header, cells, verdict chips and the gap's row, also with Increase Contrast.
 /// This guards against change only: the lead compares each reference with its frame
 /// (B3, F2) when it is recorded. See `ReferenceImages`.
 @MainActor

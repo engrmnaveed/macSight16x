@@ -114,8 +114,8 @@ import SwiftUI
             ).row,
             Sample(
                 id: 10, actor: .other, secondsAgo: 1920, who: "Safari",
-                what: [.words("Received data from "), .name("Sample service 8")],
-                destination: [.name("Sample service 8")], host: [.name("cdn8.sample.example"), .words(" and 2 more")],
+                what: [.words("Received data from "), .name("video.stream-host.example")],
+                destination: [.words("Not recognized")], host: [.name("video.stream-host.example")],
                 sent: size("310 KB", 310_000), received: size("11 MB", 11_000_000),
                 verdict: .allowed, verdictText: "Allowed"
             ).row,

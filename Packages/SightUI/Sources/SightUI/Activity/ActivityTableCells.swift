@@ -96,7 +96,7 @@ struct ActivityVerdictTone: Equatable {
     }
 }
 
-/// A gap's row across the table (views.md §13.8, §13.9): the time it ended in the Time column, with its day beneath on
+/// A gap's row across the table (views.md §13.8, §13.10): the time it ended in the Time column, with its day beneath on
 /// another day as a row has, then the neutral mark with an ellipsis and its sentence in `body` and `ink-2` across the
 /// other columns, at least `size-row` high. One element for VoiceOver: the sentence, then the time and its day.
 struct ActivityTableGapRow: View {

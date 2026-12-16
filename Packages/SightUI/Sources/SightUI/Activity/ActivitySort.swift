@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// How the 4× table is sorted (B4; views.md §13.9): by one column, one way. The newest first by default. It is the
+/// How the 4× table is sorted (B4; views.md §13.10): by one column, one way. The newest first by default. It is the
 /// section's own view state while Activity is on screen, and never reaches the feed.
 ///
 /// Every order compares what the row carries beside its words, never a number read back from them: the time; the

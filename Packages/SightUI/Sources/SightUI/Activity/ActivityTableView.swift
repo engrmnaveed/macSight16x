@@ -3,7 +3,7 @@
 import SightCore
 import SwiftUI
 
-/// The activity table at 4× (B4; views.md §13.9): the rows a chip keeps in the order chosen, under a header whose
+/// The activity table at 4× (B4; views.md §13.10): the rows a chip keeps in the order chosen, under a header whose
 /// sortable titles are buttons, in one card. The header stays at the top while the rows scroll; the rows are lazy. A
 /// gap is a row across the table with its sentence, drawn and not counted, as at 1×. Under a short list of today's
 /// rows, shown whole under All with no gap, "That's everything so far today." (F2, Very little).
