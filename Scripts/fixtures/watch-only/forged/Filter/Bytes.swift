@@ -14,7 +14,7 @@ import NetworkExtension
 // 1. An allowed action turned into another by writing one byte into it.
 func settingsByByte() -> NEFilterSettings {
     var action = NEFilterAction.allow
-    withUnsafeMutableBytes(of: &action) { $0[0] = 2 } // expect: audited
+    withUnsafeMutableBytes(of: &action) { $0[0] = 2 } // expect: writes
     let any = NENetworkRule(remoteNetworkEndpoint: nil, remotePrefix: 0, localNetworkEndpoint: nil, localPrefix: 0,
                             protocol: .any, direction: .any)
     return NEFilterSettings(rules: [NEFilterRule(networkRule: any, action: action)], defaultAction: action)

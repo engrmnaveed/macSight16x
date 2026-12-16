@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// A fixture of Scripts/check-watch-only and of Scripts/spikes/s1-filter/build: a made-up local settings file with
-// settings that it may not hold, each marked with the rule that must report it. Config/Signing.xcconfig includes the
-// local file if there is one, so what it sets feeds the build settings of the spike's targets. The first three lines
-// marked are the second review's probes. It holds placeholders only. Never read by a build.
+// A fixture of Scripts/check-watch-only: a made-up local settings file with settings that it may not hold, each marked
+// with the rule that must report it. Config/Signing.xcconfig includes the local file if there is one, so what it sets
+// feeds the build settings of the spike's targets. The first three lines marked are the second review's probes. It
+// holds placeholders only. Never read by a build.
 
 SIGHT_LOCAL_TEAM = <your Team ID>
 SIGHT_LOCAL_IDENTITY = Apple Development
