@@ -4,9 +4,9 @@ import SightCore
 import SwiftUI
 
 /// The main window's toolbar items in the frames' order (B16, B17): the back button on a detail page and the title at
-/// the leading edge; the section's range control and the depth dial at the trailing edge. Search and Pause are left
-/// out until there is something to search (M2) and something to pause (M3): nothing that does nothing is shown
-/// (decision 43 e).
+/// the leading edge; the section's range control and the depth dial at the trailing edge, the dial only where the
+/// section offers more than one depth (`MainSection.showsDepthDial`). Search and Pause are left out until there is
+/// something to search (M2) and something to pause (M3): nothing that does nothing is shown (decision 43 e).
 ///
 /// Each item is a SwiftUI view that depends on nothing about where it is hosted (`WindowBackButton`, `WindowTitle`,
 /// `SystemRangeControl`, `DepthDial`). Here they are SwiftUI toolbar items, which the window's hosting controller
@@ -36,10 +36,12 @@ struct MainWindowToolbar: ToolbarContent {
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.fixed)
         }
-        ToolbarItem(placement: .automatic) {
-            DepthDial(depth: depth)
+        if state.section.showsDepthDial {
+            ToolbarItem(placement: .automatic) {
+                DepthDial(depth: depth)
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
-        .sharedBackgroundVisibility(.hidden)
     }
 
     /// The current section's depth, set through the state so it stays within the depths the section offers.
