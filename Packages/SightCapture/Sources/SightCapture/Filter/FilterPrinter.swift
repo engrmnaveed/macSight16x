@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SightNet
+
+/// Writes a filter in its one form (filter-language.md §5): keys and words in lower case, `and` by adjacency, `or`
+/// written, parentheses only where `not`, `and` and `or` need them, quoted text quoted with exactly the escapes it
+/// needs, bare text bare, and numbers in their shortest exact form. Parsing what it writes gives the same filter.
+enum FilterPrinter {
+    static func text(_ root: FilterNode?) -> String {
+        var text = ""
+        if let root {
+            write(root, into: &text)
+        }
+        return text
+    }
+
+    /// The filter text of one term.
+    static func text(_ term: FilterTerm) -> String {
+        var text = ""
+        write(term, into: &text)
+        return text
+    }
+
+    private static func write(_ node: FilterNode, into text: inout String) {
+        switch node {
+        case let .term(term):
+            write(term, into: &text)
+        case let .not(inner):
+            text += "not "
+            writeGrouped(inner, when: isAllOrAny(inner), into: &text)
+        case let .all(parts):
+            for (index, part) in parts.enumerated() {
+                if index > 0 {
+                    text += " "
+                }
+                writeGrouped(part, when: isAny(part), into: &text)
+            }
+        case let .any(parts):
+            for (index, part) in parts.enumerated() {
+                if index > 0 {
+                    text += " or "
+                }
+                write(part, into: &text)
+            }
+        }
+    }
+
+    private static func writeGrouped(_ node: FilterNode, when grouped: Bool, into text: inout String) {
+        if grouped {
+            text += "("
+        }
+        write(node, into: &text)
+        if grouped {
+            text += ")"
+        }
+    }
+
+    private static func isAny(_ node: FilterNode) -> Bool {
+        switch node {
+        case .any: true
+        case .term, .not, .all: false
+        }
+    }
+
+    private static func isAllOrAny(_ node: FilterNode) -> Bool {
+        switch node {
+        case .all, .any: true
+        case .term, .not: false
+        }
+    }
+
+    // One flat case for each kind of term.
+    // swiftlint:disable:next cyclomatic_complexity
+    private static func write(_ term: FilterTerm, into text: inout String) {
+        switch term {
+        case let .text(value): write(value, into: &text)
+        case let .actor(value): keyed(.actor, value, into: &text)
+        case let .process(value): keyed(.process, value, into: &text)
+        case let .session(value): keyed(.session, value, into: &text)
+        case let .rule(value): keyed(.rule, value, into: &text)
+        case let .host(host): writeHost(host, into: &text)
+        case let .address(prefix): text += "address:" + prefix.text
+        case let .port(comparison): keyed(.port, comparison.relation, String(comparison.value), into: &text)
+        case let .pid(number): text += "pid:" + String(number)
+        case let .direction(direction): text += direction == .outbound ? "dir:out" : "dir:in"
+        case let .protocol(name): text += "protocol:" + name.rawValue
+        case let .tls(tls): writeTLS(tls, into: &text)
+        case let .verdict(verdict): text += "verdict:" + verdict.rawValue
+        case let .sent(size): keyed(.sent, size.relation, FilterAmount.sizeText(size.value), into: &text)
+        case let .received(size): keyed(.received, size.relation, FilterAmount.sizeText(size.value), into: &text)
+        case let .bytes(size): keyed(.bytes, size.relation, FilterAmount.sizeText(size.value), into: &text)
+        case let .length(size): keyed(.length, size.relation, FilterAmount.sizeText(size.value), into: &text)
+        case let .duration(time): keyed(.duration, time.relation, FilterAmount.durationText(time.value), into: &text)
+        case let .has(key): text += "has:" + key.rawValue
+        }
+    }
+
+    private static func keyed(_ key: FilterKey, _ relation: FilterRelation, _ value: String, into text: inout String) {
+        text += key.rawValue + ":" + relation.rawValue + value
+    }
+
+    private static func keyed(_ key: FilterKey, _ value: FilterText, into text: inout String) {
+        text += key.rawValue + ":"
+        write(value, into: &text)
+    }
+
+    private static func writeHost(_ host: FilterHost, into text: inout String) {
+        text += "host:"
+        switch host {
+        case let .name(name): text += name.untrusted
+        case let .domain(name): text += "*." + name.untrusted
+        case let .quoted(scalars): writeQuoted(scalars, into: &text)
+        }
+    }
+
+    private static func writeTLS(_ tls: FilterTLS, into text: inout String) {
+        switch tls {
+        case .notUsed:
+            text += "tls:none"
+        case let .version(comparison):
+            let minor = comparison.value.rawValue & 0xFF
+            // TLS 1.x is written on the wire as 3, x + 1.
+            text += "tls:" + comparison.relation.rawValue + "1." + String(minor - 1)
+        }
+    }
+
+    /// Exact text in quotes; folded text bare; a pattern bare, with a star between its parts.
+    private static func write(_ value: FilterText, into text: inout String) {
+        switch value {
+        case let .exact(scalars):
+            writeQuoted(scalars, into: &text)
+        case let .folded(scalars):
+            text.unicodeScalars.append(contentsOf: scalars)
+        case let .pattern(parts):
+            for (index, part) in parts.enumerated() {
+                if index > 0 {
+                    text += "*"
+                }
+                text.unicodeScalars.append(contentsOf: part)
+            }
+        }
+    }
+
+    /// Text in quotes: `"` as `\"`, `\` as `\\`, a hidden character as `\u{…}` in upper-case hex with no leading
+    /// zeros, and every other character as itself.
+    static func writeQuoted(_ scalars: [Unicode.Scalar], into text: inout String) {
+        text += "\""
+        for scalar in scalars {
+            switch scalar {
+            case "\"":
+                text += "\\\""
+            case "\\":
+                text += "\\\\"
+            default:
+                if FilterScalars.isHidden(scalar) {
+                    text += "\\u{" + String(scalar.value, radix: 16, uppercase: true) + "}"
+                } else {
+                    text.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        text += "\""
+    }
+}
