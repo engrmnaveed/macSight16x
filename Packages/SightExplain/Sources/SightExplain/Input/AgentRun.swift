@@ -14,8 +14,8 @@ import SightCore
 /// Q23). Times are the caller's, on one clock with the "now" a sentence is given. It holds no `SentenceName`, which is
 /// made when a sentence is built, and it is not `Codable`: it is made again from the session's records.
 ///
-/// `init` refuses a subject that is not an agent or a bot, has no session, or runs as another account, and a time
-/// active below zero (`AgentsInputRefusal`).
+/// `init` refuses a subject that is not an agent or a bot, has no session, or runs as another account, a time active
+/// below zero, and an idle run last active after its quiet began (`AgentsInputRefusal`).
 public struct AgentRun: Sendable, Equatable {
     /// The agent or bot. It has a session, and runs as the person's account.
     public let subject: Subject
@@ -53,8 +53,13 @@ public struct AgentRun: Sendable, Equatable {
         guard subject.kind == .agent || subject.kind == .bot else { throw .notAnAgentOrBot }
         guard subject.session != nil else { throw .subjectHasNoSession }
         guard subject.account == .person else { throw .anotherAccount }
-        if case let .idle(_, .known(active)) = activity, active < .zero {
-            throw .negativeDuration
+        if case let .idle(since, active) = activity {
+            if case let .known(length) = active, length < .zero {
+                throw .negativeDuration
+            }
+            if case let .known(moment) = lastActive, moment > since {
+                throw .lastActiveAfterIdle
+            }
         }
         self.subject = subject
         self.project = project
