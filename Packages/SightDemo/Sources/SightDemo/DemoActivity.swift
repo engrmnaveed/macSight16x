@@ -91,8 +91,8 @@ public struct DemoActivity: Sendable {
         Array(starts.prefix { $0.start <= moment })
     }
 
-    /// The reads of a thing a person keeps secret that had happened by `moment`, in time order: the copy guide's read of
-    /// the credentials file at 09:39:55.
+    /// The reads of a thing a person keeps secret that had happened by `moment`, in time order: the copy guide's read
+    /// of the credentials file at 09:39:55.
     public func sensitiveReads(through moment: Date) -> [SensitiveRead] {
         Array(reads.prefix { $0.time <= moment })
     }

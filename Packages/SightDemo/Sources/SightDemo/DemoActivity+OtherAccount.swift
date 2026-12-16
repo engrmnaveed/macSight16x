@@ -10,7 +10,20 @@ extension DemoActivity {
     /// connection and actor of the scenario, so no identifier is shared (`DemoIdentifier`).
     private static let otherAccountIdentifierBase = 100_000
 
-    /// Another account's program's connection as the stream reports it: open when it starts, then ended (decision 62 a).
+    /// The program of another account a sample connection is made by: a program with no session, named as it calls
+    /// itself, whose account is not the person's.
+    private static func program(_ sample: SampleOtherAccountConnection, _ index: Int) throws(InputRefusal) -> Subject {
+        try Subject(
+            id: ActorID(rawValue: DemoIdentifier.uuid(.actor, otherAccountIdentifierBase + index)),
+            session: nil,
+            kind: .program,
+            name: .observed(ObservedString(sample.program)),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil),
+            account: .another
+        )
+    }
+
+    /// Another account's program's connection as the stream reports it: open when it starts, then ended (#62 a).
     ///
     /// The program is a program of another account (`Subject.Account.another`), with no session and no registry entry,
     /// named as it calls itself, a made-up name. Its connection is recorded with its address alone, no site name and no
@@ -27,14 +40,7 @@ extension DemoActivity {
         let capabilities = ProviderCapabilities.demo
         let id = ConnectionID(rawValue: DemoIdentifier.uuid(.connection, otherAccountIdentifierBase + index))
         do throws(InputRefusal) {
-            let subject = try Subject(
-                id: ActorID(rawValue: DemoIdentifier.uuid(.actor, otherAccountIdentifierBase + index)),
-                session: nil,
-                kind: .program,
-                name: .observed(ObservedString(sample.program)),
-                basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil),
-                account: .another
-            )
+            let subject = try program(sample, index)
             let destination = Destination(
                 naming: .address(sample.remote.address, nameUnknown: .notReported),
                 claim: nil,
@@ -62,12 +68,12 @@ extension DemoActivity {
                     interval: capabilities.interval
                 )
             }
-            return try [
-                Timed(time: start, event: .connection(record(bytes: ByteCounts(sent: 0, received: 0), ended: false))),
-                Timed(
-                    time: end,
-                    event: .connection(record(bytes: ByteCounts(sent: sample.sent, received: sample.received), ended: true))
-                ),
+            let carried = ByteCounts(sent: sample.sent, received: sample.received)
+            let opened = try record(bytes: ByteCounts(sent: 0, received: 0), ended: false)
+            let ended = try record(bytes: carried, ended: true)
+            return [
+                Timed(time: start, event: .connection(opened)),
+                Timed(time: end, event: .connection(ended)),
             ]
         } catch {
             throw .input(error)

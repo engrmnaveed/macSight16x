@@ -25,19 +25,30 @@ struct SightFormatterPortTests {
     /// A far end as one text: the address as it was written from its bytes, then ":" and the port, an IPv6 address in
     /// square brackets before a port (RFC 3986 §3.2.2).
     @Test(arguments: [
-        ("203.0.113.77", false, 443, "203.0.113.77:443"),
-        ("203.0.113.77", false, 1, "203.0.113.77:1"),
-        ("127.0.0.1", false, 5432, "127.0.0.1:5432"),
-        ("2001:db8::7", true, 443, "[2001:db8::7]:443"),
-        ("fe80::1", true, 22, "[fe80::1]:22"),
-        ("::1", true, 65535, "[::1]:65535"),
-        ("64:ff9b::192.0.2.1", true, 443, "[64:ff9b::192.0.2.1]:443"),
-    ] as [(String, Bool, Int, String)])
-    func `an endpoint is its address and its port, an IPv6 address in brackets`(
-        address: String, isIPv6: Bool, port: Int, expected: String
-    ) {
-        #expect(Fixture.usEnglish.endpoint(address: address, isIPv6: isIPv6, port: port) == expected)
-        #expect(Fixture.formatter("de_DE").endpoint(address: address, isIPv6: isIPv6, port: port) == expected)
+        EndpointCase(address: "203.0.113.77", isIPv6: false, port: 443, text: "203.0.113.77:443"),
+        EndpointCase(address: "203.0.113.77", isIPv6: false, port: 1, text: "203.0.113.77:1"),
+        EndpointCase(address: "127.0.0.1", isIPv6: false, port: 5432, text: "127.0.0.1:5432"),
+        EndpointCase(address: "2001:db8::7", isIPv6: true, port: 443, text: "[2001:db8::7]:443"),
+        EndpointCase(address: "fe80::1", isIPv6: true, port: 22, text: "[fe80::1]:22"),
+        EndpointCase(address: "::1", isIPv6: true, port: 65535, text: "[::1]:65535"),
+        EndpointCase(address: "64:ff9b::192.0.2.1", isIPv6: true, port: 443, text: "[64:ff9b::192.0.2.1]:443"),
+    ])
+    func `an endpoint is its address and its port, an IPv6 address in brackets`(sample: EndpointCase) {
+        let (address, isIPv6, port) = (sample.address, sample.isIPv6, sample.port)
+        #expect(Fixture.usEnglish.endpoint(address: address, isIPv6: isIPv6, port: port) == sample.text)
+        #expect(Fixture.formatter("de_DE").endpoint(address: address, isIPv6: isIPv6, port: port) == sample.text)
+    }
+
+    /// An address as its caller wrote it from its bytes, its family, a port, and the text of the endpoint.
+    struct EndpointCase: Sendable, CustomTestStringConvertible {
+        let address: String
+        let isIPv6: Bool
+        let port: Int
+        let text: String
+
+        var testDescription: String {
+            text
+        }
     }
 
     /// A port that cannot be right is left out with its colon, and an IPv6 address is then not bracketed: never ":0".

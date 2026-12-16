@@ -82,10 +82,10 @@ public struct Burst: Sendable, Equatable {
     /// What the policy decided for its connections, by each one's latest record.
     public let decisions: Decisions
 
-    /// The far end, address and port, of the record that opened the burst, unchanged for the burst, as `destination` is
-    /// (the lead's ruling on M2-11's seventh piece). It is what the detail strip's Port field reads. It says the far end
-    /// of the first connection: a later connection of the burst may have reached the same service or host at another
-    /// address or port, which the burst does not say. Not known when that record gave none.
+    /// The far end, address and port, of the record that opened the burst, unchanged for the burst, as `destination`
+    /// is (the lead's ruling on M2-11's seventh piece). It is what the detail strip's Port field reads. It says the far
+    /// end of the first connection: a later connection of the burst may have reached the same service or host at
+    /// another address or port, which the burst does not say. Not known when that record gave none.
     public let remote: Observed<Endpoint>
 
     /// Whether the burst is over: sealed, with every connection in it ended. A closed burst never changes again.
