@@ -61,7 +61,7 @@ struct FilterSnapshot: ReportRecord {
     var newFlowCalls = NewFlowCallStats()
     var usage = UsageRecord()
     var sandbox: [SandboxProbeResult] = []
-    /// Calls of the four data callbacks, all together: zero unless a data mode watched a flow.
+    /// Calls of the four data callbacks, all together: zero while no data mode has been set (`FilterState`).
     var dataCallbacks: UInt64 = 0
     /// The data mode in force when the snapshot was taken, its scope, and the milliseconds it had left; and the modes
     /// the host set since the filter started (piece E1).

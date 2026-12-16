@@ -17,8 +17,9 @@ import NetworkExtension
 /// kernel. The background reader takes the queue from a timer, every `BackgroundWork.readerIntervalMs` milliseconds.
 /// That reader and everything else (the pass once a second, the summary in the unified log, the write probe, the XPC
 /// service) run off the hot path, on `FilterCore.queue`.
-/// With no data mode the filter asks for no data, so the data callbacks are not called; with one, they count and pass
-/// every byte they are shown (below).
+/// While no data mode has been set, the filter asks for no data, so the data callbacks are not called. In a mode they
+/// count and pass every byte they are shown (below). After a mode ends, a flow it watched is still called once in each
+/// direction it watched, at that direction's next chunk, whose answer allows the rest of the flow.
 final class FilterDataProvider: NEFilterDataProvider {
     private let core = FilterCore()
     private var timers: [any DispatchSourceTimer] = []
@@ -174,11 +175,15 @@ final class FilterDataProvider: NEFilterDataProvider {
 /// Applies the filter's settings again at the host's request, with the loopback rules or without them (ruling L-5,
 /// question 11). The filter starts with them, as in part 1, and a filter that starts again has them again.
 ///
-/// Unchecked: it holds the provider weakly, set once when it is made, and only calls the provider's
-/// `apply(_:completionHandler:)`, always from `FilterCore.queue`, so that two requests never apply at once. The SDK
-/// marks the provider not sendable and gives `applySettings:completionHandler:` no rule about the thread it is called
-/// on or about calling it while the filter runs (`NEFilterDataProvider.h`): that it may be is **Verify** (session 2b).
-/// A refusal is recorded (`SettingsOutcome.changeRefused`, with its error code), and the reply says no.
+/// Unchecked: its two stored values (the provider, held weakly, and the core) are set once, when it is made, and only
+/// read after; it calls nothing on the provider but `apply(_:completionHandler:)`, and makes that call on
+/// `FilterCore.queue`. That serial queue orders the calls to `apply`, not the applies themselves:
+/// `applySettings:completionHandler:` completes later, so two requests can be in flight together and complete in
+/// either order, and `startFilter`'s own `apply` is not made on that queue at all. What is recorded (`settings`,
+/// `settingsErrorCode`) is whichever completion arrived last, and each reply says only how its own request went. The
+/// SDK marks the provider not sendable and gives `applySettings:completionHandler:` no rule about the thread it is
+/// called on or about calling it while the filter runs (`NEFilterDataProvider.h`): that it may be is **Verify**
+/// (session 2b). A refusal is recorded (`SettingsOutcome.changeRefused`, with its error code), and the reply says no.
 final class SettingsSwitch: @unchecked Sendable {
     private weak var provider: NEFilterDataProvider?
     private let core: FilterCore
