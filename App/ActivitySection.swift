@@ -72,12 +72,18 @@ final class ActivitySectionController {
     }
 }
 
-/// The Activity section's content (`ActivitySectionView`): F2's state for the feed's page, and, while Activity can be
-/// seen, the minute tick that asks the feed for a newer one.
+/// The Activity section's content (`ActivitySectionView`): F2's state for the feed's page, the row selected in its
+/// table, which the window state holds so that Escape clears it whatever holds the keyboard's focus, and, while
+/// Activity can be seen, the minute tick that asks the feed for a newer page.
 struct ActivitySection: View {
     let feed: ActivityFeed
+    @Bindable var state: MainWindowState
 
     var body: some View {
-        ActivitySectionView(page: feed.page, onRefresh: feed.isShown ? { @MainActor [feed] in feed.refresh() } : nil)
+        ActivitySectionView(
+            page: feed.page,
+            selection: $state.activitySelection,
+            onRefresh: feed.isShown ? { @MainActor [feed] in feed.refresh() } : nil
+        )
     }
 }

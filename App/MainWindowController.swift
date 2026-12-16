@@ -140,7 +140,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let root = MainWindowView(state: state, subtitle: subtitle) { [state] section in
             switch section {
             case .system: SystemSection(feed: feed, state: state)
-            case .activity: ActivitySection(feed: activityFeed)
+            case .activity: ActivitySection(feed: activityFeed, state: state)
             default: SectionPlaceholder()
             }
         }
@@ -157,7 +157,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             defer: true
         )
         window.contentViewController = hosting
-        // Escape goes back from a detail page, whatever in the window holds the keyboard's focus (views.md §11.6).
+        // Escape goes back from a detail page, or closes Activity's detail strip, whatever in the window holds the
+        // keyboard's focus (views.md §11.6, §13.11).
         window.onEscape = { [state] in state.goBackOnEscape() }
         window.contentMinSize = WindowLayout.minimumSize
         window.toolbarStyle = .unified

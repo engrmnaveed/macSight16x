@@ -201,4 +201,14 @@ import SwiftUI
         }
     }
 
+    #Preview("B4, a row selected") {
+        WindowPreviewFrame(scheme: .light) {
+            ActivityPreviewContent.content(
+                .timeline(ActivityTableSamples.timeline),
+                depth: .detail,
+                selection: ActivityTableSamples.selected
+            )
+        }
+    }
+
 #endif

@@ -100,6 +100,63 @@ enum ActivityLayout {
     /// The sort glyph beside a header's title (B4: `.g.chev.z10`, 10 px).
     static let sortGlyph: CGFloat = 10
 
+    // MARK: The detail strip (B4, "Selected event"; views.md §13.11)
+
+    /// Around the card of rows while the strip shows under it: the content's insets at the sides, none above, and none
+    /// below, where the strip's own space stands.
+    static let aboveStrip = EdgeInsets(
+        top: 0,
+        leading: WindowLayout.contentInsets.leading,
+        bottom: 0,
+        trailing: WindowLayout.contentInsets.trailing
+    )
+
+    /// Around the strip: `space-3` above, B4's `.view` gap between the two cards (`gap: 12px`), and the content's
+    /// insets at the sides and below.
+    static let aroundStrip = EdgeInsets(
+        top: SightSpacing.space3,
+        leading: WindowLayout.contentInsets.leading,
+        bottom: WindowLayout.contentInsets.bottom,
+        trailing: WindowLayout.contentInsets.trailing
+    )
+
+    /// Inside the strip (B4: `padding: 12px 12px 12px 16px`): `space-3`, and `space-4` at the leading side.
+    static let stripPadding = EdgeInsets(
+        top: SightSpacing.space3,
+        leading: SightSpacing.space4,
+        bottom: SightSpacing.space3,
+        trailing: SightSpacing.space3
+    )
+
+    /// Between the strip's sentence and its fields (B4: `gap: 10px`).
+    static let stripGap: CGFloat = 10
+
+    /// The fields' columns, of one width each (B4: `repeat(4, minmax(0, 1fr))`), `space-6` apart, their rows `space-2`
+    /// apart (`gap: 8px 24px`).
+    static let stripColumns = 4
+
+    /// "What is this?" beside the Verdict field's title: a circle 16 across (B4: `.q`), its target `size-hit` (28) as
+    /// the frame's `.q::before` (`inset: -6px`) makes it.
+    static let question: CGFloat = 16
+
+    /// The question mark in the circle (B4: `.q`, `font-size: 10px`).
+    static let questionGlyph: CGFloat = 10
+
+    /// Between the Verdict field's title and its "What is this?", and between the verdict's glyph and its word (B4:
+    /// `gap: 6px`).
+    static let fieldGap: CGFloat = 6
+
+    /// The width of the words "What is this?" opens. No frame draws them; a proposal, in line with the Empty state's
+    /// sentence (F2: `max-width: 360px`) less the popover's margins.
+    static let explanationWidth: CGFloat = 280
+
+    /// The width of one of the strip's fields in a strip of `width`, padding left out: the room shared by
+    /// `stripColumns`, `space-6` apart.
+    static func stripColumn(width: CGFloat) -> CGFloat {
+        let columns = CGFloat(stripColumns)
+        return max(0, (width - (columns - 1) * SightSpacing.space6) / columns)
+    }
+
     /// Whether a row of `width` shows Sent and Received: only when, with them and with Destination at its floor, What
     /// happened keeps at least `whatMinimum`. In a window too narrow for all seven columns the amounts leave the table,
     /// and when, who, what happened, where and the verdict stay (the lead's ruling F2 on M2-11's table; a proposal).

@@ -3,8 +3,8 @@
 import Observation
 import SightCore
 
-/// What the main window holds while the app runs: the section shown, one depth per section, System's range and
-/// System's route (docs/engineering/views.md §7).
+/// What the main window holds while the app runs: the section shown, one depth per section, System's range, System's
+/// route and the row selected in Activity's table (docs/engineering/views.md §7, §13.11).
 ///
 /// The app keeps one for the whole run, through closing and opening the window, so depth and range last for the run
 /// and each launch starts at 1× and an hour (PRD §2: every view opens in plain language). The section is kept between
@@ -26,6 +26,11 @@ public final class MainWindowState {
     /// The time every chart in System shows, shared by the overview and the CPU detail.
     public var systemRange: SystemRange = .hour
 
+    /// The row selected in Activity's table at 4× (B4), whose detail strip shows, or `nil` (views.md §13.11). It is
+    /// the window's, so that Escape clears it whatever holds the keyboard's focus (`goBackOnEscape()`); it is cleared
+    /// when Activity is left or leaves 4×, and by the table when its row is no longer shown.
+    public var activitySelection: ActivityLine.Identity?
+
     /// Each section's depth, once it has been changed from 1×.
     private var depths: [MainSection: Depth] = [:]
 
@@ -46,18 +51,22 @@ public final class MainWindowState {
 
     // MARK: Sections
 
-    /// Shows a section. A section that cannot be selected changes nothing; another section opens on its first page.
+    /// Shows a section. A section that cannot be selected changes nothing; another section opens on its first page,
+    /// and Activity's selection is cleared as Activity is left, as its order and its chip go back to their first.
     public func select(_ section: MainSection) {
         guard sections.contains(section), section != self.section else { return }
         self.section = section
+        activitySelection = nil
         if section == .system {
             systemRoute = .overview
         }
     }
 
-    /// Readies the state for the window opening again: System opens on its overview, never inside the CPU detail.
+    /// Readies the state for the window opening again: System opens on its overview, never inside the CPU detail, and
+    /// Activity with no row selected.
     public func prepareForOpening() {
         systemRoute = .overview
+        activitySelection = nil
     }
 
     // MARK: Entry points
@@ -89,9 +98,14 @@ public final class MainWindowState {
         depths[section] ?? .glance
     }
 
-    /// Sets the current section's depth, brought within the depths it offers.
+    /// Sets the current section's depth, brought within the depths it offers. Activity's selection is cleared when
+    /// Activity leaves 4×, the one depth with a table to select in.
     public func setDepth(_ depth: Depth) {
-        depths[section] = depth.clamped(to: section.depths)
+        let depth = depth.clamped(to: section.depths)
+        depths[section] = depth
+        if section == .activity, depth != .detail {
+            activitySelection = nil
+        }
     }
 
     /// Whether the current section has a depth deeper than the one it is at, so the menu's item can be enabled.
@@ -119,6 +133,9 @@ public final class MainWindowState {
     /// Shows the CPU detail (B17), from the CPU panel; Glance's "Open System" goes there through `open(_:)`.
     public func showCPUDetail() {
         guard sections.contains(.system) else { return }
+        if section != .system {
+            activitySelection = nil
+        }
         section = .system
         systemRoute = .cpu
     }
@@ -129,9 +146,15 @@ public final class MainWindowState {
         systemRoute = .overview
     }
 
-    /// Answers Escape for the window: goes back from a detail page and says it did; on a first page it changes
-    /// nothing and says so, so the key is left to whatever else would take it.
+    /// Answers Escape for the window: goes back from a detail page, or in Activity clears the table's selection and so
+    /// closes its detail strip (the lead's ruling D14), and says it did; otherwise it changes nothing and says so, so
+    /// the key is left to whatever else would take it.
     public func goBackOnEscape() -> Bool {
+        if section == .activity {
+            let escape = ActivitySelection.escaping(activitySelection)
+            activitySelection = escape.selection
+            return escape.handled
+        }
         guard section == .system, systemRoute != .overview else { return false }
         goBack()
         return true

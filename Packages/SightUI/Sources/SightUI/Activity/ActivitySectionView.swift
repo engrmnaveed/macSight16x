@@ -12,10 +12,12 @@ import SwiftUI
 /// While it is given `onRefresh`, which the app passes only while Activity can be seen, it asks the feed for a newer
 /// page once a minute, so the times and the lines that read against the time ("is talking to", "was last seen")
 /// move on. The chip chosen and the table's order are the section's own while it is on screen, and go back to All and
-/// the newest first when it is left.
+/// the newest first when it is left. The row selected in the table is the window's (`selection`,
+/// `MainWindowState.activitySelection`), so that Escape clears it whatever holds the keyboard's focus.
 public struct ActivitySectionView: View {
     private let page: ActivityPage?
     private let onRefresh: (@MainActor () -> Void)?
+    @Binding private var selection: ActivityLine.Identity?
 
     @Environment(\.sightDepth) private var depth
     @Environment(\.sightFormatter) private var formatter
@@ -25,10 +27,15 @@ public struct ActivitySectionView: View {
     /// How often the section asks for a newer page while it is shown: once a minute, as System does.
     static let refreshInterval = Duration.seconds(60)
 
-    /// Makes the section's content from the feed's page, or `nil` before its first, and what to call once a minute
-    /// while it is shown.
-    public init(page: ActivityPage?, onRefresh: (@MainActor () -> Void)? = nil) {
+    /// Makes the section's content from the feed's page, or `nil` before its first, the row selected in its table at
+    /// 4×, and what to call once a minute while it is shown.
+    public init(
+        page: ActivityPage?,
+        selection: Binding<ActivityLine.Identity?> = .constant(nil),
+        onRefresh: (@MainActor () -> Void)? = nil
+    ) {
         self.page = page
+        _selection = selection
         self.onRefresh = onRefresh
     }
 
@@ -56,7 +63,7 @@ public struct ActivitySectionView: View {
                     ActivityEmptyView()
                 case .table:
                     if case let .timeline(timeline) = page {
-                        ActivityTableView(timeline, filter: filter, sort: $sort)
+                        ActivityTableView(timeline, filter: filter, sort: $sort, selection: $selection)
                     }
                 default:
                     if case let .timeline(timeline) = page {

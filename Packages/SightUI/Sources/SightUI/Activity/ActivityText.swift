@@ -229,6 +229,69 @@ enum ActivityText {
         comment: "Help tag of the depth dial's 16× segment, disabled in Activity, which does not offer 16× yet."
     )
 
+    // MARK: The detail strip (B4)
+
+    /// The strip's name for VoiceOver: B4's name for its card (`aria-label`).
+    static let strip = String(
+        localized: "Selected event",
+        bundle: .module,
+        comment: "VoiceOver name of the strip under the activity table that details the row selected (B4)."
+    )
+
+    /// The strip's field that says who made the connections, and in which project (B4).
+    static let fieldWho = String(
+        localized: "Who",
+        bundle: .module,
+        comment: "Title of a field in the activity table's detail strip: the actor and its project (B4)."
+    )
+
+    /// The strip's field that names the program that made the connections (B4).
+    static let fieldTool = String(
+        localized: "Tool",
+        bundle: .module,
+        comment: "Title of a field in the activity table's detail strip: the program that made the connections (B4)."
+    )
+
+    /// The strip's field that names where the connections went (B4).
+    static let fieldHost = String(
+        localized: "Host",
+        bundle: .module,
+        comment: "Title of a field in the activity table's detail strip: the host or address reached (B4)."
+    )
+
+    /// The strip's field that says whether the actor reached the destination before (B4).
+    static let fieldFirstSeen = String(
+        localized: "First seen",
+        bundle: .module,
+        comment: "Title of a field in the activity table's detail strip: when the actor first reached it (B4)."
+    )
+
+    /// "What is this?" beside the strip's Verdict, for a first contact: its name, read by VoiceOver and shown as its
+    /// help tag (B4's `aria-label`).
+    static let whatIsNew = String(
+        localized: "What is New?",
+        bundle: .module,
+        comment: "Name of the question-mark button beside the Verdict \"New\" in the activity table's detail strip."
+    )
+
+    /// What "What is New?" opens: the copy guide's explanation of New (§5, "What is this?" examples).
+    static let explainNew = String(
+        localized: "The first time this agent has contacted this service. New isn't bad. It's worth a look.",
+        bundle: .module,
+        comment: "Explanation of the verdict \"New\", opened from the activity table's detail strip (copy guide §5)."
+    )
+
+    /// "What is this?" for a row's verdict, or `nil` where it has none (views.md §13.11; a proposal): only for New, of
+    /// an agent's or a bot's row, the one case whose words the copy guide has and the row makes true. The guide's
+    /// words for Held say Sight paused the connection before any data left and is waiting for a decision, which a row
+    /// that reads Held does not always mean (a hold answered while a connection's latest record still holds it, a
+    /// hold's verdict with no hold, and what is known at hold time is still open: design-outcome §7); for New they
+    /// say "this agent", which an app is not. The other verdicts have no words in the guide yet (the plan's §4).
+    static func explanation(_ verdict: ActivityTableRow.Verdict, actor: ActivityLine.Actor) -> ActivityExplanation? {
+        guard verdict == .new, actor == .agent || actor == .bot else { return nil }
+        return ActivityExplanation(name: whatIsNew, text: explainNew)
+    }
+
     // MARK: Gaps
 
     /// The line for a stretch in which Sight could not see connections, with its two clock times. Proposed: "Sight
