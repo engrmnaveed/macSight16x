@@ -21,6 +21,11 @@ extension NameRulePropertyTests {
         "had a connection with 203.0.113.42", "made 3 connections to GitHub", "Stopped: Codex tried to reach x", "You",
         "Held", "A program left over from Claude Code's session", "received 4.1 MB from GitHub",
         "the tool Codex ran (npx) talked to x", "You also sent 2.1 MB to GitHub",
+        // The patterns that are not a connection's (pull request E).
+        "read your AWS credentials file", "accepts connections from any device on your network",
+        "Zoom used your microphone for 43 min", "Raycast was given Accessibility",
+        "can read all your files through Terminal", "Sight can see that Raycast has Accessibility",
+        "In this session Claude Code talked to 14 services", "started working in acme-api",
     ]
 
     /// Punctuation of G4's class: the six marks and their compatibility forms, other scripts' full stops and commas,

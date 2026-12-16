@@ -31,7 +31,59 @@ extension NameRulePropertyTests {
                 sentences.append(status)
             }
         }
-        return sentences
+        return try sentences + eventSentences(name, slot)
+    }
+
+    /// The sentences that are not a connection's (pull request E), where the slot stands in them: the actor of the
+    /// read, the exposure, each permission pattern, the session start and the summary from their inputs; the agent of a
+    /// read and of an inherited access by a program left over from its session; and the app beside "through" in an
+    /// inherited access.
+    static func eventSentences(_ name: String, _ slot: Slot) throws -> [Sentence] {
+        let context = Words.context
+        switch slot {
+        case .actor:
+            let bot = try Subjects.bot(name)
+            let start = try SessionStart(
+                subject: bot,
+                project: .known(ObservedString("acme-api")),
+                start: SampleTime.now
+            )
+            let summary = try SessionSummary(
+                subject: bot,
+                services: Figure(.known(14), coverage: .exact),
+                newServices: Figure(.known(2), coverage: .exact),
+                sent: Figure(.known(3_400_000), coverage: .exact),
+                received: Figure(.unknown(.notReported), coverage: .exact),
+                commands: Figure(.known(212), coverage: .exact)
+            )
+            return try EventNameRuleTests.sentences(actor: Subjects.observed(name))
+                + [Sentence.sessionStart(start, depth: .glance, context: context)]
+                + [Sentence.sessionSummary(summary, depth: .glance, context: context)].compactMap(\.self)
+        case .agent:
+            let left = try Subjects.agent(name, rootRunning: .known(false))
+            let inherited = try PermissionEvent(
+                subject: left,
+                permission: .fullDiskAccess,
+                happening: .inherited(through: Subjects.observed("Terminal"))
+            )
+            return [
+                Sentence.sensitiveRead(
+                    SensitiveRead(subject: left, thing: .awsCredentials, time: SampleTime.now),
+                    depth: .glance,
+                    context: context
+                ),
+                Sentence.permission(inherited, depth: .glance, context: context),
+            ]
+        case .tool:
+            let inherited = try PermissionEvent(
+                subject: Subjects.registered("Claude Code"),
+                permission: .fullDiskAccess,
+                happening: .inherited(through: Subjects.observed(name))
+            )
+            return Depth.allCases.map { Sentence.permission(inherited, depth: $0, context: context) }
+        case .owner:
+            return []
+        }
     }
 
     static let unknown = Observed<ByteCounts>.unknown(.notReported)

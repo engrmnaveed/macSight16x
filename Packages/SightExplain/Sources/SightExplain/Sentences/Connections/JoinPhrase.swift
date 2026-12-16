@@ -2,15 +2,20 @@
 
 import Foundation
 
-/// The words that join names in a connection's sentence: services named together, and the tool beside an actor
-/// (`WordsKey` says how they are looked up).
+/// The words that join names in a connection's sentence, services named together and the tool beside an actor, and
+/// the parts of a session's summary (`WordsKey` says how they are looked up).
 ///
 /// Words from a frame say so; the rest are proposals, listed for the guide.
 enum JoinPhrase: WordsKey {
-    /// "Gmail and Telegram": two services in one line. Proposal, after the guide's 03:10 row.
+    /// "Gmail and Telegram": two services in one line. Proposal, after the guide's 03:10 row. Also two parts of a
+    /// session's summary ("talked to 14 services (2 new) and sent 3.4 MB").
     case twoNames
-    /// "Gmail, Telegram, and Slack": three, with the series comma of the guide's session summary. Proposal.
+    /// "Gmail, Telegram, and Slack": three, with the series comma of the guide's session summary. Proposal. Also three
+    /// parts of a summary.
     case threeNames
+    /// "talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands": the four parts of a
+    /// session's summary (copy guide §3, Session summary).
+    case fourParts
     /// "Gmail, Telegram, and 3 other services": more than three. Proposal.
     case namesAndOthers
     /// "Claude Code, through curl,": the actor and the one tool behind its connections, at 16× (B10).
@@ -20,12 +25,20 @@ enum JoinPhrase: WordsKey {
     /// Proposal (plan part 5).
     case withTool
 
-    func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
+    func resource(_ first: String, _ second: String, _ third: String, _ fourth: String) -> LocalizedStringResource {
         switch self {
         case .twoNames:
-            LocalizedStringResource("\(first) and \(second)", comment: "Two services in one sentence.")
+            LocalizedStringResource("\(first) and \(second)", comment: "Two services, or two parts, in one sentence.")
         case .threeNames:
-            LocalizedStringResource("\(first), \(second), and \(third)", comment: "Three services in one sentence.")
+            LocalizedStringResource(
+                "\(first), \(second), and \(third)",
+                comment: "Three services, or three parts, in one sentence."
+            )
+        case .fourParts:
+            LocalizedStringResource(
+                "\(first), \(second), \(third), and \(fourth)",
+                comment: "Four parts of a session's summary in one sentence, such as 'sent 3.4 MB'."
+            )
         case .namesAndOthers:
             LocalizedStringResource(
                 "\(first), \(second), and \(third) other services",
@@ -41,6 +54,20 @@ enum JoinPhrase: WordsKey {
                 "\(first) (\(second))",
                 comment: "Who did something, then the program it used in brackets. Args: the actor, the program."
             )
+        }
+    }
+}
+
+extension JoinPhrase {
+    /// Up to four parts in one list, with the series comma: "A", "A and B", "A, B, and C", "A, B, C, and D"; `nil` for
+    /// none or more than four.
+    static func list(_ parts: [String]) -> String? {
+        switch parts.count {
+        case 1: parts[0]
+        case 2: twoNames.text(parts[0], parts[1])
+        case 3: threeNames.text(parts[0], parts[1], parts[2])
+        case 4: fourParts.text(parts[0], parts[1], parts[2], parts[3])
+        default: nil
         }
     }
 }
