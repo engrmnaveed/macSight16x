@@ -53,10 +53,21 @@ public struct AttributionMemory: Sendable {
     /// How many times its owner said the registry changed (`noteRegistryChange()`).
     public private(set) var registryChanges = 0
 
-    /// Whether a session it once held, or should have held, may be gone: it has dropped a process or let go of a chain
-    /// it kept for a root, or the registry changed. A session that rested only on the memory, for a process handed to
-    /// `launchd` or one that replaced its program, is then lost without a trace; and a registry file used before may
-    /// have missed a session the new one would have seen. So nothing it misses can be taken to mean "no session".
+    /// The time the latest change of registry file is compared with, or `nil` if its owner never said the registry
+    /// changed: the latest start, in whole microseconds as process keys keep it, of any process a walk had read with
+    /// the memory by then, or `Int64.min` if none had. A file used before was applied only to processes a walk read,
+    /// so it can have missed a session only above a process that started no later than this.
+    public private(set) var latestStartBeforeChange: Int64?
+
+    /// The latest start of any process a walk has read with the memory, or `Int64.min` before the first.
+    private(set) var latestStartRead = Int64.min
+
+    /// Whether a session it once held, or should have held, may be gone above some process: it has dropped a process
+    /// or let go of a chain it kept for a root, or the registry changed. A session that rested only on the memory, for
+    /// a process handed to `launchd` or one that replaced its program, is then lost without a trace; and a registry
+    /// file used before may have missed a session the new one would have seen. So nothing it misses can be taken to
+    /// mean "no session". After a change of file alone, an answer whose walk shows that everything above it started
+    /// later than `latestStartBeforeChange` is not in that doubt (`mayHaveLostSessions(above:)`).
     public var mayHaveLostSessions: Bool {
         evictions > 0 || rootChainsLetGo > 0 || registryChanges > 0
     }
@@ -185,12 +196,16 @@ public struct AttributionMemory: Sendable {
     }
 
     /// Notes that its owner's recognizer now reads another registry file. It forgets nothing: a process remembered in a
-    /// session keeps it, and a session marked ended stays marked. Every chain it holds says it may be incomplete. From
-    /// now on it may have lost sessions, since the file used before may have missed a session the new one would have
-    /// seen above any process: every chain built afresh, and every join of a process it remembers nothing for, says it
-    /// may be incomplete too.
+    /// session keeps it, and a session marked ended stays marked. Every chain it holds says it may be incomplete, for
+    /// good. From now on it may have lost sessions above a process the file used before was applied to, since that file
+    /// may have missed a session the new one would have seen: a chain built afresh, and a join of a process it
+    /// remembers nothing for, says it may be incomplete too, unless the walk reached `launchd` or a remembered process
+    /// and every process it reached started later than the latest start a walk had read by now
+    /// (`latestStartBeforeChange`).
     public mutating func noteRegistryChange() {
         registryChanges += 1
+        // A running maximum, so a change never lowers the time an earlier one set.
+        latestStartBeforeChange = max(latestStartBeforeChange ?? .min, latestStartRead)
         var index = chainOf.startIndex
         while index != chainOf.endIndex {
             chainOf.values[index].chain.isComplete = false
@@ -209,8 +224,9 @@ public struct AttributionMemory: Sendable {
     ///
     /// `chain` is kept for the session only if the memory holds none for it yet: a session keeps the chain it
     /// was first remembered with. When the process is the session's root, the chain is kept for it as long as
-    /// the process is remembered, wherever it goes.
-    mutating func remember(_ root: SessionRoot, chain: SessionChain, for key: ProcessKey) {
+    /// the process is remembered, wherever it goes. `reach` is what the walk that found the session shows above the
+    /// process (`mayHaveLostSessions(above:)`); `nil`, the default, shows nothing.
+    mutating func remember(_ root: SessionRoot, chain: SessionChain, for key: ProcessKey, above reach: Int64? = nil) {
         if let slot = slotOf[key] {
             if slots[slot].root != root {
                 let left = slots[slot].root
@@ -222,7 +238,7 @@ public struct AttributionMemory: Sendable {
             return
         }
         // Read before any drop this entry causes: only a loss before the process was first remembered counts.
-        let afterLoss = mayHaveLostSessions
+        let afterLoss = mayHaveLostSessions(above: reach)
         let slot: Int
         if slots.count < capacity {
             slot = slots.count
@@ -247,6 +263,28 @@ extension AttributionMemory {
     /// place before the memory saw it.
     func mayHaveMissedEarlierSessions(of process: ProcessKey) -> Bool {
         process.startMicroseconds <= beganMicroseconds
+    }
+
+    /// Whether a process may have been in a session the memory lost, or that a registry file used before missed, given
+    /// what the walk its answer rests on shows above it: `reach` is the earliest start among every process the walk
+    /// reached, the parent it stopped at included, when the walk reached `launchd` or a remembered process, and `nil`
+    /// when it stopped anywhere else and so could not compare what lies above (`Walk.reach`).
+    ///
+    /// A drop or a chain let go may have lost a session anywhere, so it always counts. A change of file counts unless
+    /// the walk shows that everything above started later than the latest start a walk had read before the change.
+    /// Equal is no later, and a walk that shows nothing keeps the doubt.
+    func mayHaveLostSessions(above reach: Int64?) -> Bool {
+        if evictions > 0 || rootChainsLetGo > 0 {
+            return true
+        }
+        guard let changedAfter = latestStartBeforeChange else { return false }
+        guard let reach else { return true }
+        return reach <= changedAfter
+    }
+
+    /// Notes the latest start among the processes a walk read, the ones a registry file was applied to.
+    mutating func noteRead(_ walk: Walk) {
+        latestStartRead = max(latestStartRead, walk.latest)
     }
 
     /// The chain of the session remembered for a process, as that process's answer gives it.
