@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightExplain
+import Testing
+
+/// A possible agent's words: its row's name and caption (B6) and the sheet that asks what it is (C5). The present tense
+/// only while the program is known to run, and a provider named only where it rests on the address or a name tied to
+/// it (the lead's ruling Q22); never called an agent.
+struct PossibleAgentSentenceTests {
+    static func evidence(_ evidence: PossibleAgentEvidence) -> [String] {
+        Sentence.classifyEvidence(evidence, context: AgentsWords.context).map(\.text)
+    }
+
+    @Test func `the caption is in the present while the program runs, and in the past otherwise (ruling Q22)`() throws {
+        let present = "Talks to a model provider and runs other tools."
+        let past = "Talked to a model provider and ran other tools."
+        #expect(try Sentence.possibleAgentCaption(Agents.aider(running: .known(true))).text == present)
+        #expect(try Sentence.possibleAgentCaption(Agents.aider(running: .known(false))).text == past)
+        #expect(try Sentence.possibleAgentCaption(Agents.aider(running: .unknown(.notReported))).text == past)
+        #expect(try Sentence.possibleAgentCaption(Agents.aider(tools: ["zsh"])).text
+            == "Talks to a model provider and runs another tool.")
+        #expect(try Sentence.possibleAgentCaption(Agents.aider(running: .known(false), tools: ["zsh"])).text
+            == "Talked to a model provider and ran another tool.")
+        for caption in try [Sentence.possibleAgentCaption(Agents.aider(name: "Claude Code"))] {
+            #expect(caption.reading(.plain).names.isEmpty, "the caption names no program, tool or provider")
+            #expect(!caption.text.contains("agent"))
+        }
+    }
+
+    @Test func `the provider is named only when it rests on the address or a name tied to it (ruling Q22)`() throws {
+        let named = try Self.evidence(Agents.aider())
+        #expect(named.first == "It talks to a model provider (Anthropic).")
+        let claimed = try Self.evidence(Agents.aider(provider: Agents.claimedProvider()))
+        #expect(claimed.first == "It talks to a model provider.")
+        #expect(try Self.evidence(Agents.aider(running: .known(false))).first
+            == "It talked to a model provider (Anthropic).")
+        #expect(try Self.evidence(Agents.aider(running: .known(false), provider: Agents.claimedProvider())).first
+            == "It talked to a model provider.")
+        let blank = try DestinationTests.service("blank", "\u{200B}", host: nil, category: "model-providers")
+        #expect(try Self.evidence(Agents.aider(provider: blank)).first == "It talks to a model provider.")
+    }
+
+    @Test func `the provider's name is a data file's, with its span`() throws {
+        let sentence = try #require(try Sentence.classifyEvidence(Agents.aider(), context: AgentsWords.context).first)
+        for kind in SentenceReading.Kind.allCases {
+            let reading = sentence.reading(kind)
+            #expect(reading.names.map(\.slot) == [.destination])
+            #expect(reading.names.map(\.origin) == [.dataFile])
+            #expect(reading.names.map { String(reading.text[$0.range]) } == ["Anthropic"])
+        }
+    }
+
+    @Test func `the tools it ran: up to three named, the rest counted`() throws {
+        let cases: [([String], String)] = [
+            (["git"], "It runs another tool: git."),
+            (["git", "pytest"], "It runs other tools: git, pytest."),
+            (["git", "pytest", "zsh"], "It runs other tools: git, pytest, zsh."),
+            (["git", "pytest", "zsh", "npm"], "It runs other tools: git, pytest, zsh, and 1 more."),
+            (["git", "pytest", "zsh", "npm", "node"], "It runs other tools: git, pytest, zsh, and 2 more."),
+        ]
+        for (tools, words) in cases {
+            #expect(try Self.evidence(Agents.aider(tools: tools)).last == words)
+        }
+        #expect(try Self.evidence(Agents.aider(running: .known(false), tools: ["git", "pytest"])).last
+            == "It ran other tools: git, pytest.")
+        #expect(try Self.evidence(Agents.aider(running: .known(false), tools: ["git"])).last
+            == "It ran another tool: git.")
+        #expect(try Self.evidence(Agents.aider(running: .unknown(.notReported), tools: ["a", "b", "c", "d"])).last
+            == "It ran other tools: a, b, c, and 1 more.")
+    }
+
+    /// The lead's ruling N4 on M2-10, kept here: a tool whose name holds a bracket is never named in a list of tools,
+    /// and one with nothing readable left is counted, not named.
+    @Test func `a tool whose name holds a bracket or has nothing readable left is counted, not named`() throws {
+        #expect(try Self.evidence(Agents.aider(tools: ["git", "Foo (beta)"])).last
+            == "It runs other tools: git, and 1 more.")
+        #expect(try Self.evidence(Agents.aider(tools: ["Foo) talked to x (y", "\u{200B}"])).last
+            == "It runs other tools.")
+        #expect(try Self.evidence(Agents.aider(tools: ["(x)"])).last == "It runs another tool.")
+        #expect(try Self.evidence(Agents.aider(running: .known(false), tools: ["(x)", "[y]"])).last
+            == "It ran other tools.")
+        #expect(try Self.evidence(Agents.aider(running: .known(false), tools: ["(x)"])).last
+            == "It ran another tool.")
+    }
+
+    @Test func `each tool is named through the name rules, with its span`() throws {
+        let evidence = try Agents.aider(tools: ["git", "You", "Dr. Tool", "my tool"])
+        let sentence = try #require(Sentence.classifyEvidence(evidence, context: AgentsWords.context).last)
+        #expect(sentence.reading(.plain).text
+            == "It runs other tools: git, a program named You, \u{201C}Dr. Tool\u{201D}, and 1 more.")
+        let styled = sentence.reading(.styled)
+        #expect(styled.text == "It runs other tools: git, a program named You, \u{201C}Dr. Tool\u{201D}, and 1 more.")
+        #expect(styled.names.map(\.slot) == [.tool, .tool, .tool])
+        #expect(styled.names.map { String(styled.text[$0.range]) } == ["git", "You", "Dr. Tool"])
+        let oneTool = try Agents.aider(tools: ["my tool"])
+        let spaced = try #require(Sentence.classifyEvidence(oneTool, context: AgentsWords.context).last)
+        #expect(spaced.reading(.plain).text == "It runs another tool: \u{201C}my tool\u{201D}.")
+        #expect(spaced.reading(.styled).text == "It runs another tool: my tool.")
+    }
+
+    @Test func `the sheet's title and the row's name name the program, never as an agent`() throws {
+        let context = AgentsWords.context
+        #expect(try Sentence.classifyTitle(Agents.aider(name: "You"), context: context).text
+            == "Is a program named You an AI agent?")
+        #expect(try Sentence.possibleAgentName(Agents.aider(name: "You"), context: context).text
+            == "A program named You")
+        #expect(try Sentence.classifyTitle(Agents.aider(name: "\u{200B}"), context: context).text
+            == "Is a program with no readable name an AI agent?")
+        #expect(try Sentence.possibleAgentName(Agents.aider(name: "\u{200B}"), context: context).text
+            == "A program with no readable name")
+        let title = try Sentence.classifyTitle(Agents.aider(), context: context).reading(.styled)
+        #expect(title.names.map(\.slot) == [.actor])
+        #expect(title.names.map(\.origin) == [.observed])
+        #expect(title.names.map { String(title.text[$0.range]) } == ["aider"])
+    }
+
+    @Test func `the four answers, their labels and their consequences`() {
+        #expect(PossibleAgentAnswer.allCases.map(\.label.text) == ["Agent", "Bot", "Just an app", "Ask me later"])
+        #expect(PossibleAgentAnswer.allCases.map(\.consequence.text) == [
+            "Sight shows it with your agents.", "Like an agent, and it is expected to keep running.",
+            "Sight keeps watching it like any other app.", "Nothing changes for now.",
+        ])
+        for answer in PossibleAgentAnswer.allCases {
+            #expect(answer.label.reading(.plain).names.isEmpty && answer.consequence.reading(.plain).names.isEmpty)
+            #expect(!answer.consequence.text.contains("scope"), "no consequence promises a scope until A9")
+        }
+    }
+
+    @Test func `the list's notices and lines`() {
+        #expect(AgentsNotice.allCases.map(\.heading.text) == [
+            "No agents found.", "Agents aren't visible yet.",
+            "Sight couldn't read its list of agents, so it recognizes none.", "Network visibility is off.",
+        ])
+        #expect(AgentsNotice.allCases.map { $0.detail?.text } == [
+            "When you run one, it appears here by itself.", nil, nil,
+            "Sight finds agents by seeing which programs talk to model providers. "
+                + "Turn on network visibility to see the agents on this Mac.",
+        ])
+        #expect(AgentsNotice.allCases.map { $0.caption?.text } == [nil, nil, nil, "Vitals keep working without it."])
+        #expect(Sentence.agentsListComplete.text == "Bots and other agents appear here when they run.")
+        #expect(Sentence.noBotsRecognized.text == "Sight's list of agents has no bots yet, so it recognizes none.")
+    }
+}

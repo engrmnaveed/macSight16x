@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// The words of the Agents list's states (F3; `WordsKey` says how they are looked up). The offline banner is the one
+/// every view shares ("This Mac is offline. Vitals keep running.", `SightUI`'s `SystemText`), and the loading state has
+/// no words.
+///
+/// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §14.1.
+enum AgentsNoticeKey: WordsKey {
+    /// "No agents found." (copy guide §5, F3, Empty).
+    case noAgentsFound
+    /// "When you run one, it appears here by itself." (copy guide §5, F3, Empty).
+    case whenYouRunOne
+    /// "Agents aren't visible yet." Proposal (the lead's ruling Q7 on M2-12): before the app reads sessions.
+    case notVisibleYet
+    /// "Sight couldn't read its list of agents, so it recognizes none." Proposal (Q7): the registry was refused.
+    case registryRefused
+    /// "Network visibility is off." (copy guide §5, F3, Unavailable): kept only for finding possible agents (Q7).
+    case networkVisibilityOff
+    /// "Sight finds agents by seeing which programs talk to model providers. Turn on network visibility to see the
+    /// agents on this Mac." (copy guide §5, F3, Unavailable): kept only for finding possible agents (Q7).
+    case findsAgentsByTheirProviders
+    /// "Vitals keep working without it." (copy guide §5, F3, Unavailable).
+    case vitalsWithoutIt
+    /// "Bots and other agents appear here when they run." (copy guide §5, F3, Very little).
+    case othersAppearWhenTheyRun
+    /// "Sight's list of agents has no bots yet, so it recognizes none." Proposal (the lead's ruling Q23 on M2-12): in
+    /// place of an empty Bots group.
+    case noBotsRecognized
+
+    func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
+        switch self {
+        case .noAgentsFound:
+            LocalizedStringResource("No agents found.", comment: "The Agents list is empty.")
+        case .whenYouRunOne:
+            LocalizedStringResource(
+                "When you run one, it appears here by itself.",
+                comment: "Under 'No agents found.': nothing needs doing for an agent to show."
+            )
+        case .notVisibleYet:
+            LocalizedStringResource(
+                "Agents aren't visible yet.",
+                comment: "The Agents list while Sight reads no sessions yet."
+            )
+        case .registryRefused:
+            LocalizedStringResource(
+                "Sight couldn't read its list of agents, so it recognizes none.",
+                comment: "The Agents list when the list of agents and bots could not be read."
+            )
+        case .networkVisibilityOff:
+            LocalizedStringResource(
+                "Network visibility is off.",
+                comment: "Possible agents can't be found: network visibility is off."
+            )
+        case .findsAgentsByTheirProviders:
+            LocalizedStringResource(
+                """
+                Sight finds agents by seeing which programs talk to model providers. \
+                Turn on network visibility to see the agents on this Mac.
+                """,
+                comment: "Under 'Network visibility is off.' in the Agents list."
+            )
+        case .vitalsWithoutIt:
+            LocalizedStringResource(
+                "Vitals keep working without it.",
+                comment: "Under the Agents list's notice that network visibility is off."
+            )
+        case .othersAppearWhenTheyRun:
+            LocalizedStringResource(
+                "Bots and other agents appear here when they run.",
+                comment: "Under a short Agents list: the list is complete."
+            )
+        case .noBotsRecognized:
+            LocalizedStringResource(
+                "Sight's list of agents has no bots yet, so it recognizes none.",
+                comment: "Where the Agents list's Bots group would be, when the list of agents names no bot."
+            )
+        }
+    }
+}
