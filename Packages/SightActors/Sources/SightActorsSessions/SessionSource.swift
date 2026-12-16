@@ -34,6 +34,11 @@ import SightCore
 /// engine has it: the seam never turns "not known" into a value, and never says a session ended that the engine did
 /// not end.
 ///
+/// **When observing stops.** When the provider's stream ends, every reader is told at once, once, with
+/// `notObserving(since:)`, the last moment observed, and `SessionSnapshot.notObservedSince` says the same. Nothing
+/// else comes until a gap that starts at that moment, sent once observing has resumed, with what changed after it.
+/// Meanwhile a reader shows every session as not known since that moment, never as running now, idle or ended.
+///
 /// **Falling behind.** A reader holds at most `ProviderStream.bufferLimit` events it has not read. When that buffer is
 /// full, everything not yet delivered is discarded, never the oldest alone. When the reader next asks, it is given:
 /// 1. a gap with the reason `subscriberFellBehind`, from the moment of the last event it was given to the moment the
@@ -53,8 +58,9 @@ public protocol SessionSource: Sendable {
     /// A new stream of sessions, under the contract above. It ends only when its reader stops or the source stops.
     func events() -> AsyncStream<SessionEvent>
 
-    /// Every session kept now, an outer session before every session inside it, with the latest moment and the
-    /// counts. A screen works idle out at its own "now" from these.
+    /// Every session kept as of the last moment observed, an outer session before every session inside it, with the
+    /// latest moment, whether observing has stopped, and the counts. A screen works idle out at its own "now" from
+    /// these, and while observing has stopped shows no session as running now, idle or ended.
     func snapshot() async -> SessionSnapshot
 
     /// The resolver's latest answer for a process, or why there is none. Never a guess.

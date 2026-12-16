@@ -26,7 +26,7 @@ struct SessionAttributionTests {
         return false
     }
 
-    @Test func `a shell that runs an agent in its place is not yet resolved until its moment is, never the old answer`() {
+    @Test func `a shell that runs an agent is not yet resolved until its moment is, never its old answer`() {
         var driver = SeamDriver()
         let shell = driver.world.start(700, .shell)
         driver.run()
@@ -71,7 +71,8 @@ struct SessionAttributionTests {
         let new = ProcessKey(pid: 720, startMicroseconds: EngineWorld.boot + 900_000)
         let record = ObservedProcess(
             key: new, source: .demo, parent: .known(EngineWorld.launchd), ownerUserID: .known(501),
-            executablePath: EngineProgram.agent.path, name: .unknown(.notReported), signing: EngineProgram.agent.signing,
+            executablePath: EngineProgram.agent.path, name: .unknown(.notReported),
+            signing: EngineProgram.agent.signing,
             workingDirectory: .unknown(.notReported), responsible: .unknown(.notReported),
             firstSeen: driver.world.time, lastSeen: driver.world.time, exit: nil
         )
