@@ -144,6 +144,58 @@ struct TableDecoderPoolTests {
         #expect(HeapArrays.count(in: many.pool) == 2)
     }
 
+    @Test func `a decoded pool holds one run of exactly its strings' bytes, of its own, and nothing else`() throws {
+        let random = try (0 ..< 20).map { try TableEncoder.encode(RandomInputs(seed: $0).compile()) }
+        for (index, bytes) in ([TableFixture.bytes] + random).enumerated() {
+            let pool = try TableDecoder.decode(bytes).pool
+            // The strings' bytes and nothing more: no kind or length between them, nothing of the input around them.
+            #expect(pool.run.count == pool.byteCount - 2 * pool.count, "table \(index)")
+            #expect(pool.run == Patch(bytes).strings.flatMap(\.bytes), "table \(index)")
+            // Copied once into storage of its own, not a view that keeps the input.
+            let input = bytes.withUnsafeBufferPointer { $0.baseAddress }
+            pool.run.withUnsafeBufferPointer { #expect($0.baseAddress != input, "table \(index)") }
+            // The pool stores the run, the words and its size, and nothing else: no block of any type for a string.
+            let stored = Mirror(reflecting: pool).children
+            #expect(stored.map(\.label) == ["run", "words", "byteCount"], "table \(index)")
+            #expect(stored.map { $0.value is [UInt8] } == [true, false, false], "table \(index)")
+            #expect(stored.map { $0.value is [UInt32] } == [false, true, false], "table \(index)")
+            #expect(stored.map { $0.value is Int } == [false, false, true], "table \(index)")
+        }
+    }
+
+    /// The smallest table's bytes with `count` service keys in the pool that no record refers to.
+    static func unreferencedKeys(_ count: Int) -> Patch {
+        var patch = Patch(TableEncoder.encode(.onlyMacOSPaused()))
+        let pool = (0 ..< count).flatMap { index -> [UInt8] in
+            [TableString.Kind.serviceKey.rawValue, 4] + Array(String(format: "k%03d", index).utf8)
+        }
+        patch.insert(pool, into: .strings, at: patch.section(.strings).offset, added: pool.count)
+        return patch
+    }
+
+    @Test func `nothing is reserved for the pool before its strings are counted against the records`() {
+        // A thousand strings where macOS alone, the one actor, could refer to two at most (policy-engine §8.4, step 4).
+        let patch = Self.unreferencedKeys(1000)
+        #expect(patch.refusal == .notReferenced(.strings))
+        var decoding = TableDecoding(
+            reader: ByteReader(patch.bytes),
+            places: TableSection.allCases.map {
+                TableDecoding.Place(offset: patch.section($0).offset, count: patch.section($0).count)
+            },
+            header: TableFixture.table.header
+        )
+        var refusal: TableRefusal?
+        do {
+            _ = try decoding.table()
+        } catch {
+            refusal = error
+        }
+        #expect(refusal == .notReferenced(.strings))
+        // What the refused call changed before it threw is kept: no room was reserved for a string or an actor.
+        #expect(decoding.pool == TablePool() && decoding.pool.run.capacity == 0)
+        #expect(decoding.actors.capacity == 0)
+    }
+
     /// Known services whose keys fill the pool to `bytes` exactly: keys of 64 bytes, and one shorter key for the
     /// rest. The policy holds no string of its own.
     static func filling(_ bytes: Int) throws -> (Policy, DestinationHistory) {
