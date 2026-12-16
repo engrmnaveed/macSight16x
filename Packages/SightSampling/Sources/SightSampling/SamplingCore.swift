@@ -44,8 +44,13 @@ public struct SamplingCore: Sendable {
     /// What the fork watch watches and polls, and what it has done.
     public internal(set) var forkWatch: ForkWatchState
 
+    /// When the round of the fork watch under way began, from the start, or `nil` when none is under way.
+    public internal(set) var watchRoundBegan: Duration?
+
     /// Whether a round of the fork watch is under way: no look begins until it ends, nor a round during a look.
-    public internal(set) var isWatchRoundUnderWay = false
+    public var isWatchRoundUnderWay: Bool {
+        watchRoundBegan != nil
+    }
 
     /// Whether rounds wait for a look to complete: the latest look did not, its process list having failed. No round
     /// runs until one does, and the notices stay with the watch meanwhile. The look that completes sends the gap over
