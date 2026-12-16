@@ -37,10 +37,24 @@ public enum SessionEndRule {
                 runsTheAgent.insert(member.process)
             }
         }
-        if !running.isDisjoint(with: runsTheAgent) {
+        return life(
+            rootIsRunning: false,
+            membersRunning: running.count,
+            agentMembersRunning: running.intersection(runsTheAgent).count
+        )
+    }
+
+    /// The same rule from the counts a caller keeps of a session's other members: how many run, root left out and each
+    /// once, and how many of those run the agent. The session engine keeps them as members come and go, so that what a
+    /// session's end costs does not grow with its members.
+    static func life(rootIsRunning: Bool, membersRunning: Int, agentMembersRunning: Int) -> SessionLife {
+        if rootIsRunning {
+            return .running(heldOpenBy: .root)
+        }
+        if agentMembersRunning > 0 {
             return .running(heldOpenBy: .otherProcessesOfTheAgent)
         }
-        return .ended(stillRunning: running.count)
+        return .ended(stillRunning: membersRunning)
     }
 
     /// What a member of the session of `session` is, given the session's `life`.
