@@ -42,6 +42,17 @@ extension FilterParserTableTests {
         #expect(try onlyTerm("rule:\u{037E}") != onlyTerm("rule:;"))
     }
 
+    /// Characters that look like syntax but are not are plain text: full-width quotes, a ratio sign for a colon,
+    /// full-width letters for a keyword.
+    @Test func `look-alikes of the syntax parse as plain words`() throws {
+        func word(_ text: String) -> FilterNode {
+            .term(.text(.folded(scalars(text))))
+        }
+        #expect(try parsed("\u{FF02}a\u{FF02}").root == word("\u{FF02}a\u{FF02}"))
+        #expect(try parsed("actor\u{2236}x").root == word("actor\u{2236}x"))
+        #expect(try parsed("a \u{FF4F}\u{FF52} b").root == .all([word("a"), word("\u{FF4F}\u{FF52}"), word("b")]))
+    }
+
     @Test func `each key belongs to the subjects it says`() {
         let packetsOnly: Set<FilterKey> = [.length]
         let connectionsOnly: Set<FilterKey> = [.tls, .verdict, .rule, .sent, .received, .bytes, .duration]
