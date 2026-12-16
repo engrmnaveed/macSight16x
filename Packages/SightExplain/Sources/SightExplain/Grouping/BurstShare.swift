@@ -13,9 +13,10 @@ import SightNet
 /// held or stopped keeps the first contact it had, since "new" is about its subject and its destination, which did not
 /// change, and a later record need not repeat it (the lead's follow-up on merging the grouping). Its sighting is when
 /// it was placed: its first sighting, or the moment of the record that moved it, which is never called a start (the
-/// lead's ruling W2). Its counts are those of its latest record. It is not known to be outbound once any record of the
-/// connection, in this burst or one it moved from, did not say it was (`ConnectionActivity.isKnownOutbound`), so that a
-/// line never says the subject reached out on the word of one record when another said otherwise (ruling R3).
+/// lead's ruling W2). Its counts, and what the policy decided for it, are those of its latest record. It is not known
+/// to be outbound once any record of the connection, in this burst or one it moved from, did not say it was
+/// (`ConnectionActivity.isKnownOutbound`), so that a line never says the subject reached out on the word of one record
+/// when another said otherwise (ruling R3).
 struct BurstShare: Sendable {
     /// A tool told apart by the bytes of its observed name, never by how the name displays.
     enum Tool: Equatable, Sendable {
@@ -37,6 +38,8 @@ struct BurstShare: Sendable {
     var bytes: Observed<ByteCounts>
     /// Whether a record of the connection did not say that a process on this Mac opened it.
     private(set) var notKnownOutbound: Bool
+    /// What the policy decided for the connection, by its latest record.
+    private(set) var decision: Burst.Decision
     /// The facts the connection's records last gave of a hold, which a record with no hold keeps: what the burst's
     /// held line, and the amount the hold's connections tried to send, are made of.
     var hold: HoldFacts?
@@ -72,6 +75,7 @@ struct BurstShare: Sendable {
         firstContact = record.firstContact
         bytes = record.bytes
         notKnownOutbound = !record.isKnownOutbound
+        decision = Burst.Decision(verdict: record.verdict, reason: record.reason)
     }
 
     /// The share with the counts of a later record of the same connection. A record with no hold keeps the facts the
@@ -79,6 +83,7 @@ struct BurstShare: Sendable {
     mutating func update(_ record: ConnectionActivity) {
         bytes = record.bytes
         notKnownOutbound = notKnownOutbound || !record.isKnownOutbound
+        decision = Burst.Decision(verdict: record.verdict, reason: record.reason)
         if let hold = record.hold {
             self.hold = hold
         }

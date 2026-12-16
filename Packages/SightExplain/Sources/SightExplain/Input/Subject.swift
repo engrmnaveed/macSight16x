@@ -34,8 +34,19 @@ public struct Subject: Sendable, Equatable {
     /// What the attribution rests on.
     public let basis: Basis
 
+    /// Whose account the actor's program runs as: the person's, or another account on this Mac (`../decisions.md`
+    /// #62 a).
+    public let account: Account
+
     /// Makes a subject, or refuses parts that contradict each other.
-    public init(id: ActorID, session: SessionID?, kind: Kind, name: Name, basis: Basis) throws(InputRefusal) {
+    public init(
+        id: ActorID,
+        session: SessionID?,
+        kind: Kind,
+        name: Name,
+        basis: Basis,
+        account: Account = .person
+    ) throws(InputRefusal) {
         guard name.fits(kind) else { throw .nameDoesNotFitKind }
         guard name.isRegistered == (basis.rule != nil) else { throw .ruleDoesNotMatchName }
         guard session == nil || kind == .agent || kind == .bot else { throw .sessionNotForKind }
@@ -45,6 +56,18 @@ public struct Subject: Sendable, Equatable {
         self.kind = kind
         self.name = name
         self.basis = basis
+        self.account = account
+    }
+}
+
+public extension Subject {
+    /// Whose account a subject's program runs as.
+    enum Account: Sendable, Hashable {
+        /// The person's own account, or one Sight cannot tell from it.
+        case person
+        /// Another account on this Mac. Its connections are recorded with their address and no site name, shown as
+        /// another account's wherever they appear, and never alerted on or stopped for that (`../decisions.md` #62 a).
+        case another
     }
 }
 
@@ -58,6 +81,7 @@ extension Subject {
             session: session,
             kind: kind,
             name: name,
+            account: account,
             fitting: Basis(
                 strength: strength,
                 rule: basis.rule,
@@ -67,12 +91,13 @@ extension Subject {
     }
 
     /// A subject made from the parts of one `init` accepted.
-    private init(id: ActorID, session: SessionID?, kind: Kind, name: Name, fitting basis: Basis) {
+    private init(id: ActorID, session: SessionID?, kind: Kind, name: Name, account: Account, fitting basis: Basis) {
         self.id = id
         self.session = session
         self.kind = kind
         self.name = name
         self.basis = basis
+        self.account = account
     }
 }
 

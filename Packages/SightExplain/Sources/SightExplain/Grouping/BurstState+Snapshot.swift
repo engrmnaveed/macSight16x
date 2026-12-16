@@ -28,7 +28,8 @@ extension BurstState {
                 notKnown: toolNotKnown
             ),
             hosts: Burst.Hosts(named: hosts.names, leftOut: hosts.leftOut, notNamed: notNamed),
-            seal: seal
+            seal: seal,
+            decisions: decisions.value
         )
     }
 

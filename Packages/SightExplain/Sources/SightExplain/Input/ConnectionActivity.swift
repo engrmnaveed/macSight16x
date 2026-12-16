@@ -16,7 +16,8 @@ import SightPolicy
 ///
 /// The parts must agree with each other, and `init` refuses any that do not (`InputRefusal`): a connection is not last
 /// seen before it is first seen; a direction or a byte count is known exactly where the provider's coverage of it
-/// says it can be (`Coverage.allows(_:)`); a reason has a verdict; a first contact for the Mac is one for the actor.
+/// says it can be (`Coverage.allows(_:)`); a reason has a verdict; a first contact for the Mac is one for the actor;
+/// another account's connection names no site, only its address (`../decisions.md` #62 a).
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent.
 public struct ConnectionActivity: Sendable, Equatable {
@@ -95,6 +96,7 @@ public struct ConnectionActivity: Sendable, Equatable {
             throw .factDisagreesWithCoverage
         }
         guard reason == nil || verdict != nil else { throw .reasonWithoutVerdict }
+        guard subject.account == .person || destination.namesNoSite else { throw .siteNamedForAnotherAccount }
         self.id = id
         self.subject = subject
         self.tool = tool
@@ -117,4 +119,16 @@ public struct ConnectionActivity: Sendable, Equatable {
 extension ConnectionActivity: PlaceholderPrinting {
     /// A fixed placeholder. The names and the address are never printed.
     public static let placeholder = "<connection>"
+}
+
+extension Destination {
+    /// Whether the destination is an address alone, of this Mac or not, with no name a program gave for it: how another
+    /// account's connection is recorded (`../decisions.md` #62 a).
+    var namesNoSite: Bool {
+        guard claim == nil else { return false }
+        switch naming {
+        case .address, .thisMac: return true
+        case .service, .host: return false
+        }
+    }
 }

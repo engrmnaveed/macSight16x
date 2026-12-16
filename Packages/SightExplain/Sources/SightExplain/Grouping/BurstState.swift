@@ -32,6 +32,7 @@ struct BurstState: Sendable {
     var subjectItself = 0
     var toolNotKnown = 0
     var notKnownOutbound = 0
+    var decisions = BurstTally.Decisions()
     var hosts: NameTally<HostName, HostName>
     var notNamed = 0
     var earliest: SightingMark
@@ -153,6 +154,7 @@ struct BurstState: Sendable {
         if share.notKnownOutbound {
             notKnownOutbound += step
         }
+        decisions.count(share.decision, step)
         countTool(share.tool, step)
         if let host = share.host {
             if step > 0 {
