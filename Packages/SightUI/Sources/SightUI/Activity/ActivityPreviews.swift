@@ -90,7 +90,7 @@ import SwiftUI
             line(5, .other, minutesAgo: 32, [
                 .name("Safari"),
                 .words(" received 11 MB from "),
-                .name("Sample service 8"),
+                .name("video.stream-host.example"),
                 .words("."),
             ]),
             line(4, .agent, minutesAgo: 36, [
@@ -112,7 +112,7 @@ import SwiftUI
             line(2, .system, minutesAgo: 77, [
                 .name("macOS"),
                 .words(" received 2.8 MB from "),
-                .name("Sample service 12"),
+                .name("api.team-chat.example"),
                 .words("."),
             ]),
             line(1, .bot, minutesAgo: 412, [

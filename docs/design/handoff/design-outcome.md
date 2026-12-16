@@ -242,4 +242,4 @@ Added after the record above, which is left as written.
 - B9 gives Codex a new address that was stopped, while §8 says Codex reached no new service.
 - B6 says 12 apps, while §8 names five.
 - B9 lists Postgres under "Your own services", while §8 says "This Mac only".
-- §8 counts 14 services for Claude Code and names eight (B8 says "8 of 14"). Demo mode fills in the other six as "Sample service" on reserved names.
+- §8 counts 14 services for Claude Code and names eight (B8 says "8 of 14"). Demo mode fills in the other six as hosts under reserved `.example` names (`cdn.static-assets.example` and five more, `../../engineering/views.md` §13.9).
