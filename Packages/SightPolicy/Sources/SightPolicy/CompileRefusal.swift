@@ -35,6 +35,14 @@ public enum CompileRefusal: Error, Sendable, Hashable, PubliclyLoggable {
     /// A shared domain is a public suffix under the ICANN section of the list (`co.uk`). Only a suffix of the private
     /// section (`github.io`) or a registrable name may be shared.
     case sharedDomainIsPublicSuffix
+    /// A service's key in a knowledge base is not a key the policy's rule allows. A service is never left out for it: a
+    /// Never on that service would then match nothing.
+    case knowledgeBaseKeyNotAllowed
+    /// A domain or shared domain in a knowledge base is not a name the policy's rule allows. It is never left out.
+    case knowledgeBaseDomainNotAllowed
+    /// The digest given with a knowledge base has fewer than 8 bytes, so the table's header cannot say which file it was
+    /// made from.
+    case knowledgeBaseDigestTooShort
 
     // MARK: The table made
 

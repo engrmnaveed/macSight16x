@@ -26,8 +26,29 @@ public struct PolicyCompiler: Sendable {
     /// The public suffix list: to refuse a domain that is a public suffix, and to find a name's registrable domain.
     public let suffixes: PublicSuffixList
 
-    /// Makes a compiler for one registry, knowledge base and suffix list.
+    /// Makes a compiler for one registry and one knowledge base that was read, with the digest of the file it was read
+    /// from. The public suffix list is the one the knowledge base was read against, so that the table's classes and the
+    /// header's "suffix list not known" bit come from one list, never two that could disagree (M3-22).
+    ///
+    /// Refuses a knowledge base the policy's rules cannot hold whole, never leaving a service or a domain out
+    /// (`DestinationClasses.init(knowledgeBase:digest:)`).
     public init(
+        registry: AgentRegistry,
+        registryIdentity: DataIdentity,
+        knowledgeBase: DestinationKnowledgeBase,
+        knowledgeBaseDigest: some Collection<UInt8>
+    ) throws(CompileRefusal) {
+        self.init(
+            registry: registry,
+            registryIdentity: registryIdentity,
+            classes: try DestinationClasses(knowledgeBase: knowledgeBase, digest: knowledgeBaseDigest),
+            suffixes: knowledgeBase.suffixes
+        )
+    }
+
+    /// Makes a compiler for one registry, classes and suffix list. For tests, which make classes by hand and so may pair
+    /// them with any list.
+    init(
         registry: AgentRegistry,
         registryIdentity: DataIdentity,
         classes: DestinationClasses,
