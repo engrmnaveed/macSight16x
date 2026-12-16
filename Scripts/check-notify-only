@@ -236,8 +236,9 @@ app run a program (an Apple event to Terminal), write a launch agent, or use the
 not pinned: their rules are tripwires, and the lead's read holds the rest; prove-guard shows that no file of theirs is
 among the client's sources. What a pinned project.yml, configuration file or generator means is held by its review; a
 file and its pin changed together pass. GENERATED trusts XcodeGen and plutil: another XcodeGen is refused, never
-passed. The git-ignored local signing files, which the configuration files include, are not read: the build script
-holds them. The check trusts the Python
+passed. The git-ignored local signing files, which the configuration files include with `#include?`, are not read,
+and XcodeGen does not follow that include, so GENERATED holds nothing about them: what they may set is the build
+script's to check. The check trusts the Python
 it runs on and its standard library: it runs in isolated mode (`python3 -I`, in its first line and in Scripts/check),
 so that no file beside it or in the folder it is run from is imported. Isolated mode does not cover the `python3` the
 path finds, the system's site-packages (their .pth files and sitecustomize) or the standard library itself: a changed
@@ -343,9 +344,11 @@ PLIST_KEY = re.compile(r"(?i)nsendpointsecurity\w*")
 # pinned whole by the SHA-256 of its bytes. The check runs no tool: prove-guard and the build script generate the
 # project, and refuse it unless generated_findings finds nothing, which also refuses any file not listed here (an
 # xcuserdata scheme). A change to project.yml, to the two values, or to the list of the files of Client/, Shared/,
-# Host/ or Lab/ changes these pins. XcodeGen also reads Config/S6.xcconfig and the files it includes, and writes the
-# team and the signing style it finds there into the project: prove-guard generates it with the repository's signing
-# settings beside it, and the build script with the local signing files too, which may set neither.
+# Host/ or Lab/ changes these pins. XcodeGen also reads Config/S6.xcconfig and the file it includes plainly, the
+# repository's signing settings, and writes the team and the signing style it finds there into the project, so
+# prove-guard generates it with those settings beside it. XcodeGen 2.49.0 does not follow `#include?`, the way both
+# git-ignored local signing files are included: the project is the same bytes with or without them (prove-guard shows
+# it with made-up ones), so these pins hold nothing about them. What they may set is the build script's to check.
 XCODEGEN_VERSION = "2.49.0"
 GENERATED = {
     "project.pbxproj": "fa8fc893817730bba7209fc9a7052c2e54bc79b67fa5fb2f9951a2217dbf1018",
