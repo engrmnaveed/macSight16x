@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+
+/// The words of each signal (`DecisionSignal`), one key for each form (`WordsKey` says how they are looked up): a short
+/// line in a list, as C1 and B10 have them, with no final stop.
+///
+/// Words from the copy guide or policy-engine §4 say so; the rest are proposals, listed in
+/// `docs/engineering/views.md` §12.9. No key holds a name: a signal is about a connection whose host, program and
+/// project stand in the connection's own line.
+enum SignalKey: WordsKey {
+    /// "An agent made it". Proposal: policy-engine §4 gives the signal no sentence ("context, not shown alone").
+    case agentMadeIt
+    /// "A bot made it". Proposal.
+    case botMadeIt
+    /// "New for this agent" (policy-engine §4). The argument is the actor's noun (`NounKey`).
+    case newForActor
+    /// "Not in the history Sight keeps for this agent", where the history was cut to fit. Proposal.
+    case notInActorHistory
+    /// "New: no app on this Mac has contacted it before" (copy guide §8; policy-engine §4 has it with no "New:").
+    case newForMac
+    /// "Not in the history Sight keeps for this Mac", where the history was cut to fit. Proposal.
+    case notInMacHistory
+    /// "This kind of service is often used to move data out" (policy-engine §4).
+    case movesDataOut
+    /// "It has no name, only an address" (policy-engine §4).
+    case bareAddress
+    /// "Sight doesn't recognize it" (policy-engine §4).
+    case notRecognized
+    /// "Upload: 1.2 MB, more than this agent usually sends to a new service" (copy guide §8; policy-engine §4).
+    case uploadMoreThanUsual
+    /// "Upload: 12 MB, a large amount to send to a new service", for an upload over the size limit that may be no more
+    /// than the actor usually sends. Proposal: policy-engine §4's sentence says "more than usual" for both conditions.
+    case uploadLarge
+    /// "12 seconds earlier it read your AWS credentials file" (copy guide §8; policy-engine §4).
+    case readEarlier
+    /// "A moment earlier it read your AWS credentials file", for a read less than a second before. Proposal: a length
+    /// of time is never "0 seconds" (copy guide §7).
+    case readJustBefore
+    /// "Unusual port (8787)" (policy-engine §4).
+    case unusualPort
+    /// "It contacted 1 device on your network". Proposal: the singular of policy-engine §4's sentence.
+    case oneDevice
+    /// "It contacted 14 devices on your network" (policy-engine §4).
+    case manyDevices
+    /// "You were away" (policy-engine §4).
+    case away
+    /// "It's a model provider, which makes it look less unusual". Proposal: policy-engine §4 gives "(reduces score)".
+    case lowersModelProvider
+    /// "It's a code hosting service, which makes it look less unusual". Proposal.
+    case lowersCodeHosting
+    /// "It's a package registry, which makes it look less unusual". Proposal.
+    case lowersPackageRegistry
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
+        switch self {
+        case .agentMadeIt:
+            LocalizedStringResource("An agent made it", comment: "A signal, in a list of why a connection was held.")
+        case .botMadeIt:
+            LocalizedStringResource("A bot made it", comment: "A signal, in a list of why a connection was held.")
+        case .newForActor:
+            LocalizedStringResource(
+                "New for this \(first)",
+                comment: "A signal. The argument is the kind of actor: agent, bot, app, system or program."
+            )
+        case .notInActorHistory:
+            LocalizedStringResource(
+                "Not in the history Sight keeps for this \(first)",
+                comment: "A signal, where Sight's history is not whole. The argument is the kind of actor."
+            )
+        case .newForMac:
+            LocalizedStringResource(
+                "New: no app on this Mac has contacted it before",
+                comment: "A signal, in a list of why a connection was held."
+            )
+        case .notInMacHistory:
+            LocalizedStringResource(
+                "Not in the history Sight keeps for this Mac",
+                comment: "A signal, where Sight's history is not whole."
+            )
+        case .movesDataOut:
+            LocalizedStringResource(
+                "This kind of service is often used to move data out",
+                comment: "A signal, in a list of why a connection was held."
+            )
+        case .bareAddress:
+            LocalizedStringResource(
+                "It has no name, only an address",
+                comment: "A signal, in a list of why a connection was held."
+            )
+        case .notRecognized:
+            LocalizedStringResource(
+                "Sight doesn't recognize it",
+                comment: "A signal, in a list of why a connection was held."
+            )
+        case .uploadMoreThanUsual:
+            LocalizedStringResource(
+                "Upload: \(first), more than this \(second) usually sends to a new service",
+                comment: "A signal. Arguments: a size such as 1.2 MB, and the kind of actor: agent, bot, app or system."
+            )
+        case .uploadLarge:
+            LocalizedStringResource(
+                "Upload: \(first), a large amount to send to a new service",
+                comment: "A signal for an upload over the size limit. The argument is a size such as 12 MB."
+            )
+        case .readEarlier:
+            LocalizedStringResource(
+                "\(first) earlier it read \(second)",
+                comment: "A signal. Arguments: a length of time such as 12 seconds, and what was read."
+            )
+        case .readJustBefore:
+            LocalizedStringResource(
+                "A moment earlier it read \(first)",
+                comment: "A signal for a read less than a second before. The argument is what was read."
+            )
+        case .unusualPort:
+            LocalizedStringResource(
+                "Unusual port (\(first))",
+                comment: "A signal. The argument is a port number, written as digits."
+            )
+        case .oneDevice:
+            LocalizedStringResource(
+                "It contacted \(first) device on your network",
+                comment: "A signal, for exactly one device. The argument is the count."
+            )
+        case .manyDevices:
+            LocalizedStringResource(
+                "It contacted \(first) devices on your network",
+                comment: "A signal. The argument is a count of devices."
+            )
+        case .away:
+            LocalizedStringResource("You were away", comment: "A signal, in a list of why a connection was held.")
+        case .lowersModelProvider:
+            LocalizedStringResource(
+                "It's a model provider, which makes it look less unusual",
+                comment: "A signal that lowers what Sight makes of a connection."
+            )
+        case .lowersCodeHosting:
+            LocalizedStringResource(
+                "It's a code hosting service, which makes it look less unusual",
+                comment: "A signal that lowers what Sight makes of a connection."
+            )
+        case .lowersPackageRegistry:
+            LocalizedStringResource(
+                "It's a package registry, which makes it look less unusual",
+                comment: "A signal that lowers what Sight makes of a connection."
+            )
+        }
+    }
+}
