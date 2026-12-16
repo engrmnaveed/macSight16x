@@ -54,6 +54,11 @@ enum NetworkLayout {
     /// The header (`.nr.h`: 28 px).
     static let headerHeight = SightSize.sizeRowCompact
 
+    /// What a row keeps above and below cells that make it grow past its height: `space-1`. The frame's rows have none,
+    /// since its cells never outgrow them; here a title in words can take two lines at the smallest window, and it
+    /// would touch the card's edge. A row at its own height is not changed by it.
+    static let rowPadding = SightSpacing.space1
+
     /// Between the category's symbol and its name (`.cat`: `gap: 8px`).
     static let categoryGap = SightSpacing.space2
 

@@ -4,8 +4,9 @@ import SwiftUI
 
 /// The ledger's columns in B9's places (`.nr`): each subview in its column, at the column's width
 /// (`NetworkLayout.columns`), `space-3` apart, with the row's own padding at each side (16 before, 8 after), centred in
-/// a row at least `minHeight` high. The header and every row lay out with it, so the columns line up. There may be
-/// fewer subviews than columns: the chevron's column, which 1× leaves empty, has none.
+/// a row at least `minHeight` high; a row whose cells need more keeps `NetworkLayout.rowPadding` above and below them.
+/// The header and every row lay out with it, so the columns line up. There may be fewer subviews than columns: the
+/// chevron's column, which 1× leaves empty, has none.
 struct NetworkColumns: Layout {
     let minHeight: CGFloat
     let showsFirstSeen: Bool
@@ -16,7 +17,7 @@ struct NetworkColumns: Layout {
         let height = zip(subviews, columns).map { subview, column in
             subview.sizeThatFits(ProposedViewSize(width: column, height: nil)).height
         }.max() ?? 0
-        return CGSize(width: width, height: max(minHeight, height))
+        return CGSize(width: width, height: max(minHeight, height + 2 * NetworkLayout.rowPadding))
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
