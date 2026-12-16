@@ -114,13 +114,24 @@ struct ProcessListTests {
 
     // MARK: Disk and power (M1-12, second part)
 
+    private func jsonObject(_ list: ProcessList) throws -> [String: Any] {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(list)) as? [String: Any])
+    }
+
+    private func decode(_ object: [String: Any]) throws -> ProcessList {
+        try JSONDecoder().decode(ProcessList.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
     /// Largest first for the two measures that have no whole; a figure that cannot be right goes last, in each unit:
     /// for a rate, below zero or not a number; for a power also one from 999.95 W up, which no process draws.
     @Test(arguments: [
         (ProcessList.Measure.disk, [-1.0, .nan, .infinity]),
         (.power, [-0.5, .nan, .infinity, 999.95, 5000]),
     ])
-    func `a disk or power list ranks a figure that cannot be right last`(measure: ProcessList.Measure, wrong: [Double]) {
+    func `a disk or power list ranks a figure that cannot be right last`(
+        measure: ProcessList.Measure,
+        wrong: [Double]
+    ) {
         let right = [row(1, figure: 2, name: "b"), row(2, figure: 9, name: "c"), row(3, figure: 0, name: "a")]
         let bad = wrong.enumerated().map { row(Int32(10 + $0.offset), figure: $0.element, name: "A\($0.offset)") }
         for order in [right + bad, (right + bad).reversed()] {
@@ -153,7 +164,8 @@ struct ProcessListTests {
 
     @Test func `power figures are written in watts, and one that cannot be right is a dash`() {
         let power = ProcessList.Measure.power
-        #expect(power.readout(.known(14.2), formatter: formatter) == VitalReadout(shown: .text("14.2 W"), spoken: "14.2 watts"))
+        let readout = power.readout(.known(14.2), formatter: formatter)
+        #expect(readout == VitalReadout(shown: .text("14.2 W"), spoken: "14.2 watts"))
         #expect(power.readout(.known(0.04), formatter: formatter).shown == .text("<0.1 W"))
         #expect(power.readout(.known(0), formatter: formatter).shown == .text("0 W"))
         for wrong in [-0.1, .nan, .infinity, 999.95] {
@@ -183,9 +195,10 @@ struct ProcessListTests {
                 notInList: .known(5)
             )
             #expect(kept.notInList == nil)
-            var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any])
-            object["notInList"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Observed<Double>.known(5)))
-            let decoded = try JSONDecoder().decode(ProcessList.self, from: JSONSerialization.data(withJSONObject: object))
+            var object = try jsonObject(kept)
+            let figure = try JSONEncoder().encode(Observed<Double>.known(5))
+            object["notInList"] = try JSONSerialization.jsonObject(with: figure)
+            let decoded = try decode(object)
             #expect(decoded.measure == measure)
             #expect(decoded.notInList == nil)
         }
@@ -194,14 +207,14 @@ struct ProcessListTests {
     @Test func `decoding a disk or power list keeps the initializer's rules`() throws {
         for measure in [ProcessList.Measure.disk, .power] {
             let source = list(measure, [row(1, figure: 1, members: 2)])
-            var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
+            var object = try jsonObject(source)
             var rows = try #require(object["rows"] as? [[String: Any]])
-            rows = [rows[0], rows[0], rows[0], rows[0], rows[0], rows[0], rows[0]]
+            rows = Array(repeating: rows[0], count: 7)
             rows[0]["figure"] = 7
             rows[0]["members"] = Array(repeating: (rows[0]["members"] as? [Any])?.first as Any, count: 9)
             object["rows"] = rows
             object["unranked"] = -3
-            let decoded = try JSONDecoder().decode(ProcessList.self, from: JSONSerialization.data(withJSONObject: object))
+            let decoded = try decode(object)
             #expect(decoded.measure == measure)
             #expect(decoded.rows.count == 5)
             #expect(decoded.rows[0].members.count == 4)
