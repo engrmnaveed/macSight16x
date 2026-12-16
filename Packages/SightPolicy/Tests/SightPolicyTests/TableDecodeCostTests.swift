@@ -27,14 +27,24 @@ private enum DecodeMeasure {
 ///         swift test -c release -Xswiftc -enable-testing --package-path Packages/SightPolicy \
 ///         --filter TableDecodeCostTests
 ///
-/// and the second again with `largest.table`. The first compiles both tables, times their decoding and measures the
-/// heap a decoded table holds; the second reads one table's bytes and decodes it once, measured by the process's
-/// peak footprint above where it was just before. The results are printed; the figures in
-/// docs/engineering/policy-engine.md §8.5 come from these tests.
+/// and the second again with `largest.table`. The first compiles both tables, times their decoding, measures the
+/// heap a decoded table holds, and reads the pool a million times; the second reads one table's bytes and decodes it
+/// once, measured by the process's peak footprint above where it was just before. The results are printed, and the
+/// tests fail past the figures docs/engineering/policy-engine.md §8.5 states (`budget`), which come from these tests.
+/// Malloc's statistics cover the whole process, so these figures are asserted only here, when asked for.
 @Suite(.serialized)
 struct TableDecodeCostTests {
     static let costliestName = "costliest.table"
     static let largestName = "largest.table"
+
+    /// The figures policy-engine §8.5 states for each table, in bytes: the most its decoding may take above the
+    /// footprint before it, the bytes held, and the most heap a decoded table may hold, in at most 1,000 blocks
+    /// whatever its number of strings.
+    static func budget(_ name: String) -> (peak: Int, held: Int) {
+        name == largestName ? (16_000_000, 8_000_000) : (12_000_000, 6_000_000)
+    }
+
+    static let blocksHeld = 1000
 
     /// The bytes and the blocks of the heap in use now, in every zone.
     static func heapInUse() -> (bytes: Int, blocks: Int) {
@@ -179,7 +189,31 @@ struct TableDecodeCostTests {
             ))
             print("  heap held by the decoded table: \(held.bytes - before.bytes) bytes", terminator: "")
             print(" in \(held.blocks - before.blocks) blocks")
+            #expect(held.bytes - before.bytes <= Self.budget(name).held, "\(name)")
+            #expect(held.blocks - before.blocks <= Self.blocksHeld, "\(name)")
         }
+    }
+
+    @Test(.enabled(if: DecodeMeasure.mode == "policy"))
+    func `a million reads of the pool allocate nothing`() throws {
+        let pool = try TableDecoder.decode(TableEncoder.encode(Self.costliest())).pool
+        // Every string read is kept, so a read that copied its bytes would leave a block in use for each.
+        var kept: [ArraySlice<UInt8>] = []
+        kept.reserveCapacity(1_000_000)
+        var sum = 0
+        let before = Self.heapInUse()
+        let took = try Self.milliseconds {
+            for read in 0 ..< 1_000_000 {
+                let place = read % pool.count
+                sum &+= Int(pool.kind(place).rawValue) &+ pool.length(place)
+                kept.append(pool.bytes(place))
+            }
+        }
+        let after = Self.heapInUse()
+        print(String(format: "A million reads of kind, length and bytes: %.1f ms", took), terminator: "")
+        print("; blocks in use after, above before: \(after.blocks - before.blocks) (\(sum) read)")
+        #expect(kept.count == 1_000_000)
+        #expect(after.blocks - before.blocks < 64)
     }
 
     /// Run alone, in its own process, on a table the run above kept: reads its bytes, then decodes them once,
@@ -201,5 +235,10 @@ struct TableDecodeCostTests {
         print("  peak footprint: \(peak), above the footprint before decoding: \(peak - start.current)")
         print("  heap held by the decoded table: \(held.bytes - heap.bytes) bytes", terminator: "")
         print(" in \(held.blocks - heap.blocks) blocks")
+        // The figure is meaningful only if decoding set the process's peak, not anything before it.
+        #expect(peak > start.peak, "\(name)")
+        #expect(peak - start.current <= Self.budget(name).peak, "\(name)")
+        #expect(held.bytes - heap.bytes <= Self.budget(name).held, "\(name)")
+        #expect(held.blocks - heap.blocks <= Self.blocksHeld, "\(name)")
     }
 }
