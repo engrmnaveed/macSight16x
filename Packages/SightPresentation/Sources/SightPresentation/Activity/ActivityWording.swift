@@ -177,24 +177,24 @@ actor ActivityWording {
         return WordedRun(bursts: part, watermark: watermark, sessions: sessions, lines: [], rows: rows)
     }
 
-    /// The sessions' starts by the session each names, the latest start of one session kept.
-    static func sessions(_ starts: [SessionStart]) -> [SessionKey: SessionStart] {
-        var sessions: [SessionKey: SessionStart] = [:]
+    /// The sessions' starts by the session each names, each session's in the order they began.
+    static func sessions(_ starts: [SessionStart]) -> [SessionKey: [SessionStart]] {
+        var sessions: [SessionKey: [SessionStart]] = [:]
         for start in starts {
             guard let session = start.subject.session else { continue }
-            let key = SessionKey(actor: start.subject.id, session: session)
-            if let kept = sessions[key], kept.start > start.start {
-                continue
-            }
-            sessions[key] = start
+            sessions[SessionKey(actor: start.subject.id, session: session), default: []].append(start)
         }
-        return sessions
+        return sessions.mapValues { $0.sorted { $0.start < $1.start } }
     }
 
-    /// The start of a burst's own session: one that names the burst's actor and its session, or `nil` when the source
-    /// gave none (a session that began before the day, or a subject with no session). `DetailFields` reads no other.
-    static func session(of burst: Burst, in sessions: [SessionKey: SessionStart]) -> SessionStart? {
-        burst.subject.session.flatMap { sessions[SessionKey(actor: burst.subject.id, session: $0)] }
+    /// The start of a burst's own session in force at the burst: of the starts that name the burst's actor and its
+    /// session, the latest that began at or before the burst's first sighting, never one that began after it (the
+    /// lead's ruling F3); `nil` when the source gave none (a session that began before the day, or a subject with no
+    /// session). `DetailFields` reads no other.
+    static func session(of burst: Burst, in sessions: [SessionKey: [SessionStart]]) -> SessionStart? {
+        guard let session = burst.subject.session else { return nil }
+        let first = burst.firstSighting.time
+        return sessions[SessionKey(actor: burst.subject.id, session: session)]?.last { $0.start <= first }
     }
 
     /// Whether a burst's line reads against the time: flowing, with a connection still open, and not a first contact,
