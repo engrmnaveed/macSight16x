@@ -68,11 +68,13 @@ enum FilterScalars {
         rightToLeftRanges.contains { $0.contains(scalar.value) } && !isCombiningMark(scalar)
     }
 
-    /// Whether a scalar sets a direction around it: a letter, or a right-to-left scalar. Spaces, punctuation, quotes,
-    /// digits, symbols and marks take their direction from the scalars around them.
+    /// Whether a scalar sets a direction around it: a letter that is not a modifier letter, or a right-to-left scalar.
+    /// Spaces, punctuation, quotes, digits, symbols and marks take their direction from the scalars around them, and
+    /// so do some modifier letters (U+02B9, U+02C6 and others are neutral in Unicode's data), so every modifier letter
+    /// is passed over: at worst that writes an `and` the text did not need.
     static func setsDirection(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
-        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .otherLetter: true
         default: isRightToLeft(scalar)
         }
     }

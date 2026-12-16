@@ -172,6 +172,17 @@ struct FilterParserTableTests {
         ("\u{5D0} and \u{5D1}", "\u{5D0} and \u{5D1}"),
         ("\u{5D0} or \u{5D1}", "\u{5D0} or \u{5D1}"),
         ("\"123\" \"456\"", "\"123\" \"456\""),
+        // A modifier letter sets no direction, since some are neutral: the letter beyond it decides.
+        ("\"\u{5D0}\u{2B9}\" \"\u{2B9}\u{5D1}\"", "\"\u{5D0}\u{2B9}\" and \"\u{2B9}\u{5D1}\""),
+        ("\"\u{5D0}\u{2C6}\" b", "\"\u{5D0}\u{2C6}\" and b"),
+        ("a\u{2B9} \u{2B9}b", "a\u{2B9} \u{2B9}b"),
+        // The first letter of each right-to-left range, and the letters just outside two of them.
+        ("\u{FB1D} b", "\u{FB1D} and b"),
+        ("\u{FE70} b", "\u{FE70} and b"),
+        ("\u{10800} b", "\u{10800} and b"),
+        ("a \u{1E800}", "a and \u{1E800}"),
+        ("\u{587} b", "\u{587} b"),
+        ("\u{FB13} b", "\u{FB13} b"),
         // After a number, plain text that is a unit is joined by the word, so it does not read as the number's unit.
         ("sent:999 and b", "sent:999 and b"),
         ("not bytes:<5 and MB", "not bytes:<5 and MB"),
