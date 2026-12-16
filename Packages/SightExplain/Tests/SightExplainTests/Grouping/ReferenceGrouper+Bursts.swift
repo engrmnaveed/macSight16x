@@ -5,6 +5,7 @@ import SightActorsCore
 import SightCore
 @testable import SightExplain
 import SightNet
+import SightPolicy
 
 /// Each fact of a burst, worked out again from the records of the connections in it.
 extension ReferenceGrouper {
@@ -48,7 +49,25 @@ extension ReferenceGrouper {
             notKnownOutbound: item.members.count { notOutbound.contains($0) },
             tools: tools(item),
             hosts: hosts(item),
-            seal: item.seal
+            seal: item.seal,
+            decisions: decisions(item)
+        )
+    }
+
+    /// What the policy decided for each connection in the burst, by its latest record.
+    func decisions(_ item: Item) -> Burst.Decisions {
+        let records = item.members.compactMap { latestRecords[$0] }
+        func count(_ verdicts: Set<Verdict?>, inScope: Bool? = nil) -> Int {
+            records.count { record in
+                verdicts.contains(record.verdict) && inScope.map { $0 == (record.reason == .inScope) } != false
+            }
+        }
+        return Burst.Decisions(
+            passedInScope: count([.pass], inScope: true),
+            passedOtherwise: count([.pass], inScope: false),
+            noted: count([.note]),
+            heldOrStopped: count([.hold, .stop]),
+            notDecided: count([nil])
         )
     }
 

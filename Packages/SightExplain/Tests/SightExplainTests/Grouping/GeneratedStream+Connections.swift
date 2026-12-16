@@ -135,6 +135,11 @@ extension GeneratedStream.Maker {
             connection.reason = .scored
         } else {
             connection.verdict = [nil, .pass, .note].randomElement(using: &random).flatMap(\.self)
+            // Half the passes are by a scope, chosen without drawing from the generator, so that the streams the seeds
+            // gave before the burst counted decisions stay the same.
+            if connection.verdict == .pass, connection.id.rawValue.uuid.0.isMultiple(of: 2) {
+                connection.reason = .inScope
+            }
         }
         let ends = chance(35, &random)
         if !ends {

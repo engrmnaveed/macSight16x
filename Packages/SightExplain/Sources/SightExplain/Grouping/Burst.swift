@@ -80,6 +80,9 @@ public struct Burst: Sendable, Equatable {
     /// Why and when the burst stopped taking connections, or `nil` while it still takes them.
     public let seal: Seal?
 
+    /// What the policy decided for its connections, by each one's latest record.
+    public let decisions: Decisions
+
     /// Whether the burst is over: sealed, with every connection in it ended. A closed burst never changes again.
     public var isClosed: Bool {
         seal != nil && openConnections == 0

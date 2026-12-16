@@ -66,8 +66,12 @@ enum Bursts {
         tools: [String] = [],
         subjectItself: Int? = nil,
         notKnown: Int = 0,
+        toolsLeftOut: Int = 0,
+        hosts: [HostName] = [],
+        hostsLeftOut: Int = 0,
         seal: Burst.Seal? = nil,
-        unsealed: Bool = false
+        unsealed: Bool = false,
+        decisions: Burst.Decisions? = nil
     ) -> Burst {
         Burst(
             id: BurstID(serial: id),
@@ -86,12 +90,23 @@ enum Bursts {
             notKnownOutbound: notOutbound,
             tools: Burst.Tools(
                 named: tools.map(ObservedString.init),
-                namedLeftOut: 0,
+                namedLeftOut: toolsLeftOut,
                 subjectItself: subjectItself ?? (tools.isEmpty ? connections : 0),
                 notKnown: notKnown
             ),
-            hosts: Burst.Hosts(named: [], leftOut: 0, notNamed: connections),
-            seal: unsealed ? nil : seal ?? Burst.Seal(reason: .quiet, time: first.addingTimeInterval(65))
+            hosts: Burst.Hosts(
+                named: hosts,
+                leftOut: hostsLeftOut,
+                notNamed: max(0, connections - hosts.count - hostsLeftOut)
+            ),
+            seal: unsealed ? nil : seal ?? Burst.Seal(reason: .quiet, time: first.addingTimeInterval(65)),
+            decisions: decisions ?? Burst.Decisions(
+                passedInScope: connections,
+                passedOtherwise: 0,
+                noted: 0,
+                heldOrStopped: 0,
+                notDecided: 0
+            )
         )
     }
 

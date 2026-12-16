@@ -36,6 +36,9 @@ public enum InputRefusal: Error, Sendable, Hashable, CaseIterable {
     case factDisagreesWithCoverage
     /// A verdict's reason was given without the verdict.
     case reasonWithoutVerdict
+    /// A connection of another account's program names a site: a service, a host or a name the program gave. Such a
+    /// connection is recorded with its address alone (`../decisions.md` #62 a).
+    case siteNamedForAnotherAccount
     /// A first contact for the Mac that is not one for the actor: what no program on the Mac has reached, the actor
     /// has not reached either.
     case macContactWithoutActorContact
