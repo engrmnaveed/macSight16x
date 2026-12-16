@@ -88,9 +88,17 @@ extension SessionStreamHistory {
     }
 
     /// The resync of the world as it stands: every process running, and the final record of each the subscriber held
-    /// that has exited since, unless left out; exits and reports together, in ancestor order.
+    /// that has exited since, unless left out; exits and reports together, in ancestor order. That is the order the
+    /// world started them in, which is the order of their start times unless a start read as no later than the one
+    /// before it.
     func resync(held: Set<ProcessKey>, leavingOut leftOut: Set<ProcessKey>) -> [ProcessEvent] {
-        let keys = world.records.keys.sorted { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }
+        var startedAt: [ProcessKey: Int] = [:]
+        for (index, event) in world.events.enumerated() {
+            if case let .appeared(record) = event, startedAt[record.key] == nil {
+                startedAt[record.key] = index
+            }
+        }
+        let keys = world.records.keys.sorted { (startedAt[$0] ?? .max, $0.pid) < (startedAt[$1] ?? .max, $1.pid) }
         return keys.compactMap { key -> ProcessEvent? in
             guard let record = world.records[key] else { return nil }
             if record.exit == nil {

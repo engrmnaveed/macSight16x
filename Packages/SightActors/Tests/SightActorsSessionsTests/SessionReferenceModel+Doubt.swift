@@ -145,6 +145,9 @@ extension SessionReferenceModel {
         }
         let readBefore = floor(of: key) <= changedAfter
         let shownLater = shown.end != .elsewhere && shown.earliest > changedAfter
+        if shown.end == .launchd, shown.earliest == changedAfter {
+            doubt.met.insert("after a change, a walk met the change's very microsecond")
+        }
         var same = answer.enclosing
         same?.isComplete = plain.enclosing?.isComplete ?? false
         if answer.actor != plain.actor || same != plain.enclosing || answer.link != plain.link
@@ -159,14 +162,21 @@ extension SessionReferenceModel {
             }
             return answer.session == nil && inDoubt
         }
-        let plainComplete = plain.enclosing?.isComplete ?? false
+        check(chain, plain: plain.enclosing, readBefore: readBefore, endsLater: shown.end == .launchd && shownLater)
+        return false
+    }
+
+    /// Holds a chain after a change to the rule: `readBefore` when its lineage ever held a process that started no
+    /// later than the change, `endsLater` when its walk reached launchd and met only later starts.
+    private mutating func check(_ chain: SessionChain, plain: SessionChain?, readBefore: Bool, endsLater: Bool) {
+        let plainComplete = plain?.isComplete ?? false
         if chain.isComplete, !plainComplete {
             fail("a change made a chain complete")
         }
         if chain.isComplete, readBefore {
             fail("a chain reads complete though its lineage held a process that started no later than the change")
         }
-        if shown.end == .launchd, shownLater, !readBefore, chain != plain.enclosing {
+        if endsLater, !readBefore, chain != plain {
             fail("a chain whose walk reached launchd and met only later starts reads otherwise than with no change")
         }
         if chain.isComplete {
@@ -174,7 +184,6 @@ extension SessionReferenceModel {
         } else if plainComplete {
             doubt.met.insert("after a change, a chain keeps the change's doubt alone")
         }
-        return false
     }
 
     private mutating func fail(_ problem: String) {
