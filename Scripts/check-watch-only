@@ -334,12 +334,12 @@ AUDITED = {
         "protocol's version only",
     ),
     "Filter/FilterCore.swift": (
-        "977f8ad4dfd00eb18520c6a622484ec3383796fbf7bd012751b7fdcdf3d43e78",
-        "the filter's state behind its five locks, the data mode in memory only and ended at a stop, the work off the "
-        "hot path (the reader's timer, the pass once a second, snapshots), and what the start learned",
+        "d502877b5eebcf3ec0ec8e7b63ee2841d2813e3209da2b6f537ea54c387b69c5",
+        "the filter's state behind its five locks, the data mode in memory only and ended at a start and a stop, the "
+        "work off the hot path (the reader's timer, the pass once a second, snapshots), and what the start learned",
     ),
     "Filter/FilterDataProvider.swift": (
-        "57236d03b1c56ca5465c3b28936457c6037bda68de1fe840eda8cde284c16b5a",
+        "4eaa7c32f57d333cef907acefc7d08bf5ab91e5f402a6392ee6e213b54908684",
         "the provider: applies the rules at start and again at the host's request, lets every new flow go with a "
         "report at its close (allowed, or in a data mode watched through the one helper), and has the data callbacks "
         "count each chunk by its length and answer through the helper alone",
@@ -382,12 +382,12 @@ AUDITED = {
         "the filter's counts, each a fixed field that wraps rather than traps",
     ),
     "Shared/FilterSnapshot.swift": (
-        "0e21d4cd3ae5f4c7a033e7da5ebe7b3b5ca43cb68c7ad1b545f4a3d7df7a1bd1",
+        "83bf9a9fe9ca0acb9a9d89d8352ddb8d54fcfeedd3f7a164c279a17b566cfdaf",
         "the report the filter hands the host: numbers and fixed cases copied from its state, the hot path's through a "
         "copy of fixed fields made under its lock, with no allocation, and turned into arrays after",
     ),
     "Shared/FilterState.swift": (
-        "73d270dbd0a6d815d9b24bd13895b398640375c3f02320d01159b722febd4169",
+        "36bbd3c0f530d720e847f23fe62cfecb1cfa17b91557777824296e30b59d4def",
         "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, and "
         "the data callbacks' counts by length, port class and bucket",
     ),
@@ -426,7 +426,7 @@ AUDITED = {
         "a fixed histogram of durations, by powers of two",
     ),
     "Shared/ModeState.swift": (
-        "27216c616e0b1c647b0d398115d16c3c1a409771a9b5eb9ea8cc2ca6649c6106",
+        "dd576282a2b4aced13c6cdc7c2a6cb995a7047340a47122423f3c9531e09706c",
         "the data modes and their scope, set by fixed names, each in force for ten minutes on the continuous clock "
         "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each",
     ),

@@ -63,8 +63,8 @@ struct FilterState: Sendable {
     private(set) var tableFull: UInt64 = 0
     private(set) var tableRemoved: UInt64 = 0
     /// Calls of the four data callbacks, all together. They are called only for the flows a data mode watched, so this
-    /// stays zero while no data mode has been set. After a mode ends, a flow it watched is still called once in each
-    /// direction it watched, at that direction's next chunk.
+    /// stays zero while no data mode has been set. After a mode ends, a flow it watched is still called at the next
+    /// chunk of each direction it watched: the mode in force then answers that chunk (`ModeInForce.step`).
     private(set) var dataCallbacks: UInt64 = 0
     /// The data callbacks' counts (`recordData`), the bytes they were shown by the flow's bucket at flow time, and
     /// their time.
