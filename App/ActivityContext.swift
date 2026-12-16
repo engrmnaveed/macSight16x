@@ -8,8 +8,9 @@ import SightCore
 import SightExplain
 import SightNet
 
-/// What the activity timeline's sentences are made with, read once at launch from the app's own resources
-/// (docs/engineering/views.md §13.5): the agent registry, checked against the digest compiled into the app through
+/// What the activity timeline's sentences are made with, read from the app's own resources the first time demo mode's
+/// Activity needs it, and never in live mode, which has no source of connections yet (`DemoActivityFeeds`;
+/// docs/engineering/views.md §13.5): the agent registry, checked against the digest compiled into the app through
 /// `DataFileChooser`, and the public suffix list, which `SightNet` checks against its own compiled digest. Either that
 /// is missing or refused is left out, as a sentence allows: with no registry, the fixed reserved names alone; with no
 /// suffix list, every host read as its host.

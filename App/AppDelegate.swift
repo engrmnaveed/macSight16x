@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
-import SightCore
 import SightDemo
 import SightPresentation
 
@@ -95,32 +94,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         feed.start()
     }
 
-    /// How the main window makes its Activity feed: in demo mode from the sample day, named with the registry its
-    /// sentences reserve names from (`ActivityContext`, read once here); live mode has no source of connections yet
-    /// (M2-07), so Activity says so.
+    /// How the main window makes its Activity feed. Live mode has no source of connections yet (M2-07), so Activity
+    /// says so, and nothing reads, hashes or parses the bundled registry and suffix list for it. Demo mode feeds it
+    /// from the sample day (`DemoActivityFeeds`), which reads them the first time a window is made.
     private static func activityFeeds(demo: DemoSession?) -> @MainActor () -> ActivityFeed {
-        let context = ActivityContext.bundled()
-        let source = demo.flatMap { activitySource(of: $0, context: context) }
-        let demoClock = demo?.clock
-        let now: @Sendable () -> Date = { demoClock?.now ?? Date.now }
-        return { ActivityFeed(source: source, context: context.sentences, now: now) }
-    }
-
-    /// The sample day's activity as the timeline's source, named with the registry the sentences' reserved names come
-    /// from. A sample table that is refused, which the demo's tests hold to never happen, leaves Activity with no
-    /// source, and one log line says so.
-    private static func activitySource(of session: DemoSession, context: ActivityContext) -> ActivitySource? {
-        do {
-            let activity = try DemoActivity(
-                scenario: session.scenario,
-                suffixes: context.sentences.suffixes,
-                registry: context.registry
-            )
-            return ActivitySource { activity.inputs(through: $0) }
-        } catch {
-            SightLog(.app).error("The sample day's activity was refused: Activity has no source")
-            return nil
+        guard let demo else {
+            return { ActivityFeed.unavailable() }
         }
+        let feeds = DemoActivityFeeds(session: demo)
+        return { feeds.makeFeed() }
     }
 
     /// The app opened again while it runs (from Finder, Spotlight or its Dock icon): the main window shows, and nothing
