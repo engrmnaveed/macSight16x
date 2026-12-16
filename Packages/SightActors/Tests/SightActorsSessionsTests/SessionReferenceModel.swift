@@ -19,7 +19,10 @@ import SightCore
 /// table let go of forgotten), it notes every running process as news of that moment. The engine notes them at once and
 /// stamps them again later; the two must agree.
 ///
-/// It takes only the streams the generator makes: the opening, then events, and gaps that start no resync.
+/// A resync is the world as it stands at the resync's moment: the table holds it whole until the marker, and then every
+/// process running and every process answered that the table still holds is resolved again, as news of that moment.
+///
+/// It takes only the streams the generator makes: the opening, then events, gaps that start no resync, and resyncs.
 struct SessionReferenceModel {
     struct Expected: Equatable {
         var firstSeen: Date
@@ -61,7 +64,9 @@ struct SessionReferenceModel {
 
     var reported: [ProcessKey: Report] = [:]
     var released: [ProcessKey] = []
+    /// Inside the opening or a resync, until its marker.
     var inOpening = true
+    var inResync = false
     /// The moment of the latest process event, or of the opening's marker.
     var moment: Date?
     /// Whether the owner settled the moment under way, and no event of it came since: the moment is over.
@@ -84,27 +89,53 @@ struct SessionReferenceModel {
         switch event {
         case let .appeared(reported), let .changed(reported), let .exited(reported):
             process = reported
-        case .gap:
+        case let .gap(gap):
             // A gap ends the moment before the table takes it, as a settle does.
             settle()
             released += table.apply(event)
+            if gap.reason.startsResync {
+                inResync = true
+            }
             return
         case .resynchronized:
-            // The opening's marker resolves what the run held. The moment it ends at is not over: an event of that
-            // moment may still come.
+            // The marker resolves what the run held: the opening's records, or the world as a resync gives it, every
+            // process running and every one answered that the table still holds. The moment it ends at is not over:
+            // an event of that moment may still come.
+            let wasResync = inResync
+            let heldBefore = Dictionary(uniqueKeysWithValues: table.processes.filter { $0.exit == nil }.map {
+                ($0.key, $0)
+            })
             released += table.apply(event)
             inOpening = false
+            inResync = false
             moment = table.latest
+            isOver = false
+            if wasResync, let time = table.latest {
+                // News of the resync's moment: what it shows started, or other than the subscriber held it.
+                for record in table.processes {
+                    let news = if let held = heldBefore[record.key] {
+                        held.exit != record.exit || held.executablePath != record.executablePath
+                            || held.signing != record.signing || held.workingDirectory != record.workingDirectory
+                            || held.name != record.name || held.ownerUserID != record.ownerUserID
+                            || held.responsible != record.responsible
+                    } else {
+                        record.exit == nil
+                    }
+                    if news {
+                        reported[record.key] = reported[record.key] ?? Report(live: false, restated: true, time: time)
+                    }
+                }
+            }
             endMoment()
             return
         }
         let time = event == .exited(process) ? process.exit?.time ?? process.lastSeen : process.lastSeen
-        if !inOpening {
+        if !inOpening, !inResync {
             enter(time)
         }
         let before = table.process(process.key)
         released += table.apply(event)
-        guard before?.exit == nil, let after = table.process(process.key) else { return }
+        guard !inResync, before?.exit == nil, let after = table.process(process.key) else { return }
         if after.exit != nil, before == nil, reported[process.key] == nil {
             return
         }
@@ -176,7 +207,7 @@ struct SessionReferenceModel {
     /// Ends the moment under way, as the owner's `settle()` does between moments, and a change put off with it, as of
     /// now.
     mutating func settle() {
-        guard !inOpening else { return }
+        guard !inOpening, !inResync else { return }
         if changePutOff {
             changePutOff = false
             noteRunning(at: table.latest ?? EngineWorld.base)
@@ -345,5 +376,21 @@ extension SessionReferenceModel.Expected {
         end = session.end
         membersRunning = session.counts.membersRunning
         agentMembersRunning = session.counts.agentMembersRunning
+    }
+
+    /// The names of the fields in which two differ.
+    static func difference(_ kept: Self, _ expected: Self) -> String {
+        let fields: [(String, Bool)] = [
+            ("firstSeen", kept.firstSeen == expected.firstSeen),
+            ("firstSeenIsStart", kept.firstSeenIsStart == expected.firstSeenIsStart),
+            ("host", kept.host == expected.host), ("project", kept.project == expected.project),
+            ("chain", kept.chain == expected.chain), ("replaced", kept.replaced == expected.replaced),
+            ("rootNowIn", kept.rootNowIn == expected.rootNowIn),
+            ("activity", kept.latestActivity == expected.latestActivity), ("joined", kept.joined == expected.joined),
+            ("life", kept.life == expected.life), ("end", kept.end == expected.end),
+            ("running", kept.membersRunning == expected.membersRunning),
+            ("agentRunning", kept.agentMembersRunning == expected.agentMembersRunning),
+        ]
+        return fields.filter { !$0.1 }.map(\.0).joined(separator: ", ")
     }
 }

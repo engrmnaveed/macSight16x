@@ -21,8 +21,15 @@ public extension SessionEngine {
                 run = .resync
             }
         case .resynchronized:
+            // What the subscriber held running before the resync: each was reported again, ended, or left out.
+            var held: [ProcessKey: ObservedProcess] = [:]
+            if run == .resync {
+                for record in table.processes where record.exit == nil {
+                    held[record.key] = record
+                }
+            }
             released += table.apply(event)
-            finishRun()
+            finishRun(held: held)
         }
     }
 
@@ -167,18 +174,30 @@ extension SessionEngine {
         self.moment = moment
     }
 
-    /// Ends a run at its marker. After a resync, every process the engine held and every one running is resolved
-    /// again, since what the run restated may differ from what was known. The marker does not close the moment it
+    /// Ends a run at its marker. After a resync, what changed while the subscriber was behind is resolved as news of
+    /// one moment, the resync's, as a look would give it: each process the resync shows started, changed (in a fact
+    /// other than its last sighting) or ended, against what the subscriber `held` running before it. A process it shows
+    /// as it was keeps its answer, and so does one whose exit was known before. The marker does not close the moment it
     /// ends at: the stream may carry an event of that very moment after it, so it is not counted as settled through.
-    mutating func finishRun() {
+    mutating func finishRun(held: [ProcessKey: ObservedProcess] = [:]) {
         guard let finished = run else { return }
         run = nil
         moment = table.latest
         if finished == .resync {
-            let running = table.processes.filter { $0.exit == nil }.map(\.key)
-            restate(running + tracked.keys.filter { table.process($0) != nil })
+            let changed = table.processes.compactMap { record -> ProcessKey? in
+                guard let before = held[record.key] else { return record.exit == nil ? record.key : nil }
+                return Self.changedSince(before, record) ? record.key : nil
+            }
+            restate(changed)
         }
         resolveMoment()
+    }
+
+    /// Whether a record says something other than its last sighting that an earlier one of the process did not.
+    static func changedSince(_ before: ObservedProcess, _ after: ObservedProcess) -> Bool {
+        var seen = before
+        seen.lastSeen = after.lastSeen
+        return seen != after
     }
 
     /// Notes processes whose answers are to be worked out again. One with no news yet is restated, not live news.
