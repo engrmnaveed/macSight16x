@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SightNet
+@testable import SightPolicy
+import Testing
+
+/// The ticket's property (M3-22 part a): over random knowledge base files, read with the bundled list and with a list
+/// that was not read, a name's longest class in the compiled table is the answer of the knowledge base's own lookup.
+@Suite("Compiled classes against the knowledge base's lookup")
+struct DestinationClassesPropertyTests {
+    /// A random file made only of what the reader accepts, with the names a test asks about.
+    struct RandomFile {
+        let services: [KnowledgeService]
+        let probes: [String]
+        /// Whether a domain of one service lies under a domain of another, or an own one under its own shared one.
+        let nests: Bool
+
+        /// Bases a service may own, and bases that have a public suffix beneath them and so may only be shared (the
+        /// bundled list's `fastly.net`, `github.io` and the base of `*.kawasaki.jp`).
+        static let ownBases = ["a.example", "b.example", "c.test", "d.example"]
+        static let sharedOnlyBases = ["fastly.net", "github.io", "kawasaki.jp"]
+        static let prefixes = ["x", "y", "www"]
+
+        static func candidates() -> [String] {
+            var names: [String] = []
+            for base in ownBases + sharedOnlyBases {
+                names.append(base)
+                for first in prefixes {
+                    names.append("\(first).\(base)")
+                    for second in prefixes where second != first {
+                        names.append("\(second).\(first).\(base)")
+                    }
+                }
+            }
+            names += ["city.kawasaki.jp", "www.city.kawasaki.jp"]
+            return names
+        }
+
+        init?(seed: UInt64) {
+            var random = TableRandom(seed: seed)
+            let count = 1 + random.below(5)
+            let categories = DestinationCategory.allCases
+            var drawn: [(own: [String], shared: [String])] = Array(repeating: ([], []), count: count)
+            func make() -> [KnowledgeService] {
+                (0 ..< count).map {
+                    KnowledgeService(
+                        "service-\($0)",
+                        categories[$0 % categories.count],
+                        domains: drawn[$0].own,
+                        shared: drawn[$0].shared
+                    )
+                }
+            }
+            for name in random.shuffled(Self.candidates()).prefix(6 + random.below(18)) {
+                let place = random.below(count)
+                let shared = random.chance(3)
+                if shared {
+                    drawn[place].shared.append(name)
+                } else {
+                    drawn[place].own.append(name)
+                }
+                // A candidate the reader refuses (a name twice, nesting it does not allow, a suffix beneath an own
+                // domain) is taken out again, so that every file here is one the reader accepts.
+                guard (try? KnowledgeBaseFixture.read(make().filter { !$0.domains.isEmpty })) != nil else {
+                    if shared { drawn[place].shared.removeLast() } else { drawn[place].own.removeLast() }
+                    continue
+                }
+            }
+            // A service needs an own domain here (a service with only shared ones is tested separately).
+            services = make().filter { !$0.domains.isEmpty }
+            guard !services.isEmpty else { return nil }
+            let listed = services.flatMap { $0.domains + $0.shared }
+            nests = services.contains { service in
+                (service.domains + service.shared).contains { name in
+                    listed.contains { other in
+                        other != name && HostName(ObservedString(name))?.isWithin(HostName(ObservedString(other))!) == true
+                    }
+                }
+            }
+            var probes = Set(listed)
+            for name in listed {
+                probes.insert("p.\(name)")
+                probes.insert("p.q.\(name)")
+                probes.insert("other-\(name)")
+                if let dot = name.firstIndex(of: ".") {
+                    probes.insert(String(name[name.index(after: dot)...]))
+                }
+            }
+            probes.formUnion(["unrelated.example", "x.unrelated.test", "shop.fastly.net", "me.github.io", "kawasaki.jp"])
+            self.probes = probes.sorted()
+        }
+    }
+
+    /// What the knowledge base's lookup says: the service's key, the domain that matched and whether it is shared; or
+    /// `nil` if no service matches.
+    static func lookup(_ kb: DestinationKnowledgeBase, _ name: String) -> TableClassLookup.Found? {
+        switch kb.lookUp(TableFixture.observed(name)) {
+        case let .service(match):
+            TableClassLookup.Found(
+                service: match.service.key.rawValue,
+                domain: match.matchedDomain.untrusted,
+                isShared: match.isShared
+            )
+        case .thisMacOnly, .notRecognized, .bareAddress, .notAHostName: nil
+        }
+    }
+
+    static let lists: [(String, PublicSuffixList)] = [
+        ("bundled list", TableFixture.suffixes), ("list not read", .notRead),
+    ]
+
+    @Test func `a name's longest class in the table is the answer of the knowledge base's lookup`() throws {
+        var tally = Tally()
+        for seed in FuzzRun(defaultCount: 120).seeds {
+            guard let file = RandomFile(seed: seed) else { continue }
+            for (which, suffixes) in Self.lists {
+                let kb = try KnowledgeBaseFixture.read(file.services, suffixes: suffixes)
+                let classes = try DestinationClasses(knowledgeBase: kb, digest: KnowledgeBaseFixture.digest)
+                let compiler = try PolicyCompiler(
+                    registry: TableFixture.registry,
+                    registryIdentity: TableFixture.registryIdentity,
+                    knowledgeBase: kb,
+                    knowledgeBaseDigest: KnowledgeBaseFixture.digest
+                )
+                let table = try compiler.compile(CompileCase.policy())
+                let inTable = TableClassLookup.classes(of: table)
+                #expect(Set(table.services.map { TableReference.text(table, $0.key) }) == Set(file.services.map(\.key)),
+                        "seed \(seed), \(which)")
+                for name in file.probes {
+                    let expected = Self.lookup(kb, name)
+                    let host = TableFixture.observed(name)
+                    let match = classes.match(host).map {
+                        TableClassLookup.Found(service: $0.service.key.rawValue, domain: $0.domain.text, isShared: $0.isShared)
+                    }
+                    #expect(match == expected, "seed \(seed), \(which), \(name)")
+                    #expect(TableClassLookup.longest(host, in: inTable) == expected, "seed \(seed), \(which), \(name)")
+                    tally.add(expected, list: which)
+                }
+                tally.nests += file.nests ? 1 : 0
+            }
+        }
+        // The files reach the interesting cases: a name nobody has, an own match, a shared match, and nesting.
+        #expect(tally.unmatched > 0 && tally.own > 0 && tally.shared > 0 && tally.nests > 0, "\(tally)")
+        #expect(tally.ownWithListNotRead == 0, "a list not read never gives an own match")
+    }
+
+    struct Tally {
+        var unmatched = 0
+        var own = 0
+        var shared = 0
+        var nests = 0
+        var ownWithListNotRead = 0
+
+        mutating func add(_ found: TableClassLookup.Found?, list: String) {
+            guard let found else {
+                unmatched += 1
+                return
+            }
+            if found.isShared {
+                shared += 1
+            } else {
+                own += 1
+                ownWithListNotRead += list == "list not read" ? 1 : 0
+            }
+        }
+    }
+}
