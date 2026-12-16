@@ -10,9 +10,9 @@ What it is, and what it is not:
 - **It is a spike, not the product's client.** The product's Endpoint Security client (`Extensions/EndpointSecurity`, M5) is written fresh. `eslogger` is not used anywhere (`docs/decisions.md` #70).
 - **It does not see everything**, and the report says what it missed: events lost while it ran, events from before it started, and every kind it does not subscribe to.
 
-## What is here now: the shared code (part 1 of about six)
+## What is here now: the shared code and the client (parts 1 and 2a of about six)
 
-This part holds no Endpoint Security call. It is the code the client will compile in, written to the client's standard from the start: our code only, no I/O, no logging, nothing that grows without a bound, and no clock read (every time is handed in). It is tested with no client built:
+Nothing here is built into a program on a development Mac. The shared code and the client's core are tested with no client made, built, signed or loaded:
 
 ```
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path Scripts/spikes/s6-es
@@ -20,16 +20,81 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-pa
 
 | Path | What it is |
 |---|---|
-| `Package.swift` | A package of its own, so that `swift test` reaches the shared code with nothing built, signed or loaded. No dependency; no system module but Foundation, for the report's JSON |
+| `Package.swift` | A package of its own, so that `swift test` reaches the code with nothing built, signed or loaded. No dependency. Three targets: `S6Shared`, `S6Client` (Client/Core) and `S6ClientSystem` (Client/System, compiled and linked into no test) |
 | `Shared/AllowedEvents.swift` | The one list of allowed events: seven kinds, and the client that subscribes to each |
-| `Shared/ReportSchema.swift`, `Records.swift`, `Lab.swift`, `MinuteRing.swift` | The report: what is recorded, and its records |
+| `Shared/ReportSchema.swift`, `Records.swift`, `RunRecord.swift`, `Lab.swift`, `MinuteRing.swift` | The report: what is recorded, and its records |
 | `Shared/ObservedBytes.swift`, `PermissionClassifier.swift`, `ProcessClassifier.swift`, `WatchList.swift`, `FixedCases.swift` | The fixed classifiers, and the system's small enumerations as fixed cases |
 | `Shared/ProcessTable.swift`, `Lineage.swift` | The live-process table and the matching of forks, program starts and ends |
 | `Shared/SequenceGaps.swift` | Lost events, from the message sequence numbers |
 | `Shared/SpikeState.swift`, `SpikeReport.swift` | Everything the handler counts, the report made from it, and the report's bytes |
-| `Tests/S6SharedTests/` | Their tests |
+| `Client/Core/SystemEvents.swift` | The compile-time guard, and the one place an allowed kind becomes the system's event type |
+| `Client/Core/EndpointSystem.swift` | The seam: what the client may ask of Endpoint Security, and of its clock, its report and its own use |
+| `Client/Core/MessageReader.swift` | The one file that reads a message |
+| `Client/Core/MessageHandler.swift`, `HandlerState.swift` | What each client does with a message, and the state under the one lock |
+| `Client/Core/SpikeController.swift`, `Warmup.swift` | Starting the clients, asking again when refused, the report once a minute; the warm-up before the first client |
+| `Client/Core/BuildValues.swift`, `OwnProcess.swift` | The build's values, empty in the repository; the clocks, the client's own use, the macOS version's text |
+| `Client/System/` | The thin shell that calls the system: `EndpointSecuritySystem.swift` (the only file that names an `es_` function), `ReportFileWriter.swift` (the only file that writes a file), `SpikeEntry.swift` and `main.swift` (compiled only by the spike's project) |
+| `Tests/S6SharedTests/`, `Tests/S6ClientTests/` | Their tests. The client's are driven through a fake system and messages built in memory |
 
-Later parts add the client (`Client/`), the host app (`Host/`), the lab tool (`Lab/`), a build script, a compile-time guard with a script that proves it holds, a raw-text check of the client's sources in the manner of `Scripts/check-watch-only`, and the runbook. A full independent review of the client, this shared code, the check, the build script and the runbook's removal steps comes before anything is loaded on the test Mac.
+Later parts add `Scripts/check-notify-only` (a raw-text check of the client's sources in the manner of `Scripts/check-watch-only`) and `prove-guard` (part 2b), then the host app (`Host/`), the lab tool (`Lab/`), the spike's project, the build script and the runbook (part 3). A full independent review of the client, this shared code, the check and `prove-guard` comes before anything is loaded on the test Mac; the build script and the removal steps are reviewed after part 3.
+
+## The client
+
+One system extension holds two clients, P (processes, permission changes and startup items) and F (opens of the files on the watch list). It only listens, records numbers and fixed cases, and takes no input: no argument, environment value, file or connection is read. It starts from the build's values and the macOS version's text, and nothing else.
+
+### Listening only, by construction
+
+- **The seam.** The client asks Endpoint Security for nothing but what `EndpointSystem` can say: a new client, a subscription, clearing and inverting target-path muting, one target-path mute, and ending a client. A subscription is a list of `EventKind`, whose seven cases are notifications; `EventKind.systemEvent` is the one place a kind becomes the system's event type. The seam has no call to answer a message, mute a process, invert process or program-path muting, unmute program paths, keep a message past its handler, or set how long the system waits. The handler is handed the message alone, never the client.
+- **One file calls the system.** `Client/System/EndpointSecuritySystem.swift` makes six calls: `es_new_client`, `es_subscribe`, `es_unmute_all_target_paths`, `es_invert_muting` (the target-path kind only), `es_mute_path` (the two target kinds only) and `es_delete_client`. The package compiles that file but no test links it: no test can make a client.
+- **The guard.** `Client/Core/SystemEvents.swift` stops any build made without the `SIGHT_NOTIFY_ONLY` condition (`#error`). Part 2b's `prove-guard` shows it stopping one.
+- **The tests.** `SystemConstantsTests` holds each kind to the SDK's notification of its name, and shows that of every event type the SDK declares the reader takes exactly those seven. `ControllerTests` holds each client's calls, in order, to the list above.
+- **The reader** reads only a message whose action is a notification, of a type on the list, for its own client; anything else is counted apart (`run.notNotify`, `run.notOnList`, `run.otherClientsKind`), never read.
+
+### What the handler does with a message
+
+The system calls each client's handler for one message at a time, on a thread of its own; the two handlers can run at once, and meet only at the state's one lock. Per message, the handler reads the continuous clock, reads the message, takes the lock once to count, reads the clock again and returns.
+
+- **Read, outside the lock.** The version first. Then each field only from the version that carries it (`ESMessage.h`, `ESMessageCore.h`): the per-kind sequence number from version 2 and the per-client one from 4; a process's terminal from 2, start time from 3, parent and responsible process from 4; a program start's working folder from 3. A process's key is its process number and version, from libbsm's `audit_token_to_pid` and `audit_token_to_pidversion`. Byte strings (signing identifier, team, permission service and subject, opened path) go to the shared classifiers as spans. A string with no bytes but a length is read as empty and counted (`run.spansWithoutBytes`); a span is never made longer than one byte past the longest input read, so a longer string is too long from its length alone.
+- **Never read:** a program's arguments, environment or file descriptors, an executable's path, a startup item's location or program path (only whether each is given), the exit status.
+- **Counted, under the lock:** the message, its first-message time (from the message's own time, so no wall clock is read in a handler), the lineage, the permission-change or startup-item record, the file open (its path compared there with the watch list, as the home folder is under the lock), and the time the handler took.
+- **It can wait behind:** the other client's handler, the report being made once a minute (`run.reportLockHeld` says how long each held the lock), and the controller's short counts while it starts a client. Nothing holding the lock does I/O, logs or asks the system anything.
+- **What it can still allocate:** a home-folder candidate is copied while it is checked, only for our lab tool's program starts and only until a home folder is known. Swift's runtime does its own first-use work (type metadata), which the warm-up does not reach.
+
+### Starting, and the report
+
+- Every 30 seconds a timer on one serial queue calls the controller. The first call warms up every table Swift makes on first use (`Warmup`), before any client is asked for.
+- **A refused client** is counted by outcome and asked for again after about 30 seconds, for as long as the client runs. It never ends itself.
+- **Client P** subscribes to its six kinds and mutes nothing: no process is muted, so no permission change or startup item that a process starts is hidden (`es_mute_process` notes in `ESClient.h`). Only the system's default mutes apply.
+- **Client F** clears its target-path mutes, inverts target-path muting, adds the watch list's mute targets, and only then subscribes to file opens. If clearing, inverting or subscribing is refused, the client is ended and asked for again later; it never subscribes without inverted muting, which would hear every file opened on the Mac. A refused mute target is counted and the rest go on.
+- **About once a minute** (every second tick), the controller adds the home entries' mute targets if a home folder has become known, samples the client's own use, makes the report under the lock, and writes it outside the lock. The report's write outcome and the lock's time are in the next report.
+- **The report's file** is `/Library/Application Support/<the client's identifier>/s6-report.json`, written to its temporary sibling and renamed over it. In the repository the client's identifier is empty, so a build made from the repository alone writes no report (`noFolder`).
+
+### The home folder (the one path made from observed text)
+
+The client learns the test account's home folder from one source only: the working folder of a program start of our own lab tool, whose signature the kernel holds valid, is not ad hoc, carries our team and the lab's signing identifier. The first such folder that is `/Users/` and one plain name wins and is never replaced. It is held only as a `HomeFolder`, which prints as fixed text; it is used to make the watch list's home mute targets and to tell which entry an open was of, and is never opened, written, logged or reported. The report says only whether a home folder is known, and how many candidates were refused while none was. The runbook (part 3) has the lab tool run once from the test account's home folder.
+
+### Our own identifiers
+
+The host's bundle identifier, the lab tool's signing identifier, our team and the client's own identifier are fixed when the client is built (`Client/Core/BuildValues.swift`), and never read at run time: the client reads neither its bundle nor its signature. In the repository each is empty, so nothing is taken to be ours. For a signed build, the spike's build script (part 3) compiles a file of the same shape in its place, made from the repository's prefix constant and the local signing settings; that file never enters the repository.
+
+### Limits
+
+- **It does not see everything.** Events before the client starts, while it is refused, and while it is too busy are not seen; lost events are counted from the sequence numbers, the rest are not. Opens made by programs in the system's default mute set are not heard by client F: only its target-path mutes are cleared.
+- **Pointers the SDK marks as never empty are trusted.** Swift cannot test such a pointer, so the reader relies on the header's word for a process, a program start's target and working folder, an opened file, a permission change and a startup item.
+- **A client the system ends on its own is not noticed**: the system gives no callback, so it is not asked for again until the extension starts again.
+- **No report at stop.** The extension handles no signal, so when it is ended the newest report is up to about a minute old. The controller's `stop` (end both clients, write a last report) is there for the part that decides how a stop reaches it.
+- **Memory held now is not sampled**, only the most held at once (`getrusage(2)`); sampling it would need a task port.
+
+### To confirm on the test Mac (Verify)
+
+- That a busy client only loses events, which the sequence numbers show, and holds up nothing.
+- That two clients in one extension are allowed (`tooManyClients` is counted if not), and whether their handlers run at the same time.
+- That the extension may write its report folder in `/Library/Application Support/`.
+- That the client is refused as not permitted before it has Full Disk Access, and starts within 30 seconds of being given it.
+- That the kernel marks our lab tool's signature valid at its program start, and that its working folder arrives as `/Users/<name>`, with no trailing slash and not by another path to the same folder; otherwise no home folder is learned.
+- That target-path muting matches the decoy folder as written (`ESClient.h`: muting applies to the path as the file system gives it).
+- Which programs the default mute set hides from client F.
+- What the extension is sent when it is deactivated, and whether a last report can be written then.
 
 ## The allowed events
 
@@ -63,6 +128,7 @@ Numbers and fixed cases only. `ReportSchemaTests` walks a fully filled report an
 | Permission changes | The kind (a fixed list; anything else is `other`), the form of the service's text, the subject (ours, Terminal or other) and its identity type, the change, the right, the reason, and who made it and who was responsible, by bucket |
 | Startup items | Added or removed, the item type, legacy and managed, the owner as a bucket (system, nobody, an account), who made it and the app, by bucket |
 | File opens | By watch-list entry, read or write, and opener (our lab tool, our other programs, a browser, an Apple program, ad hoc or unsigned, another team) |
+| The client's running | Whether a home folder is known (never the folder) and the candidates refused; the home mute targets added; messages set apart (not a notification, not on the list, the other client's); byte strings with no bytes; how long each report held the lock; each report write by outcome |
 
 Never kept: paths, names, bundle, signing or team identifiers, user names, permission subjects, audit tokens, process numbers. Observed text is handed to the classifiers as a `Span`, which a function can read and cannot keep; it is compared byte for byte with constants and dropped.
 
@@ -77,7 +143,7 @@ Never kept: paths, names, bundle, signing or team identifiers, user names, permi
 | Observed text read | 4,096 bytes | Not read at all, and classed as too long |
 | The report's bytes | 16 MiB | Not written; the largest report the bounds allow is tested to be far under it |
 
-Every table is made in full at start, and nothing the handler calls grows one. The only things made later are each enumeration's fixed list of cases (`ordered`) and the classifiers' constants, once, on first use; the client (a later part) is to touch them all at start, before it subscribes.
+Every table is made in full at start, and nothing the handler calls grows one. The only things Swift makes later are each enumeration's fixed list of cases (`ordered`) and the classifiers' constants, once, on first use; the client touches them all at start, before it asks for a client (`Warmup`, over `ReportEnumerations.all`).
 
 ## Placeholders still to confirm (Verify)
 
