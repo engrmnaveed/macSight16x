@@ -82,7 +82,8 @@ struct SampleDayBuilder {
                 let origin = ConnectionOrigin(
                     index: lives.count,
                     policy: row.policy,
-                    isFirstContact: row.isFirstContact && position == 0
+                    isFirstContact: row.isFirstContact && position == 0,
+                    isSampled: row.isSampled
                 )
                 let life = connection(position, of: row, index: lives.count)
                 lives.append(SampleConnection(life: life, destination: destination, origin: origin))

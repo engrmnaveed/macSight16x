@@ -29,7 +29,7 @@ enum SamplePolicy: Sendable, Equatable {
 }
 
 /// What the sample tables state about one connection beyond its record: its place among the day's connections, what
-/// the policy did with it, and whether it was a first contact.
+/// the policy did with it, whether it was a first contact, and whether the timeline reads it as sampled.
 struct ConnectionOrigin: Sendable, Equatable {
     /// Its position in the day's connections, which its identifiers are made from.
     let index: Int
@@ -39,4 +39,9 @@ struct ConnectionOrigin: Sendable, Equatable {
 
     /// Whether it was the first time Sight saw its actor, or any actor on the Mac, contact its destination.
     let isFirstContact: Bool
+
+    /// Whether the timeline reads it as the sampling provider sees it: no byte counts, and first and last sightings
+    /// rather than a start and an end (the lead's ruling D4 on M2-11, for OpenClaw's 03:10 check). Its record carries
+    /// no bytes, so the day's totals are the same read either way.
+    var isSampled = false
 }

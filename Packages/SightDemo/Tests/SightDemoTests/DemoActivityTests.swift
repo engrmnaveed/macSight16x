@@ -31,7 +31,9 @@ struct DemoActivityTests {
     }
 
     @Test func `each input carries its record's facts as the stream reported them`() throws {
-        for (change, record) in try Activity.pairs(Activity.make()) {
+        for (change, record) in try Activity.pairs(Activity.make())
+            where record.coverage != ProviderCapabilities.sampling.coverage
+        {
             let observed = try #require(change.event.record)
             #expect(record.direction == observed.direction)
             #expect(record.bytes == observed.bytes)
@@ -41,6 +43,33 @@ struct DemoActivityTests {
             #expect(record.end == observed.end)
             #expect(record.coverage == ProviderCapabilities.demo.coverage)
             #expect(record.interval == nil)
+        }
+    }
+
+    /// OpenClaw's 03:10 check, its connections to Gmail and Telegram, reads as the sampling provider sees it, with no
+    /// counts (the lead's ruling D4 on M2-11), and no other connection does. Their records carry no bytes, so nothing
+    /// is lost from the day's totals by reading them so (`DemoTrafficTotalsTests`).
+    @Test func `OpenClaw's 03:10 connections, and no others, read as the sampling provider sees them`() throws {
+        let pairs = try Activity.pairs(Activity.make())
+        let sampled = pairs.filter { $0.record.coverage == ProviderCapabilities.sampling.coverage }
+        #expect(Set(sampled.map(\.record.id)).count == 3)
+        for (change, record) in sampled {
+            let observed = try #require(change.event.record)
+            #expect(try Activity.actor(of: change).name.untrusted == "OpenClaw")
+            #expect(Day.clockText(record.firstSeen) == "03:10")
+            #expect(["Gmail", "Telegram"].contains(Day.scenario.destination(of: record.id)?.service))
+            #expect(observed.bytes == .known(ByteCounts(sent: 0, received: 0)))
+            #expect(record.bytes == .unknown(.notCovered))
+            #expect(record.direction == observed.direction)
+            #expect(record.firstSeen == observed.firstSeen)
+            #expect(!record.firstSeenIsStart)
+            #expect(record.lastSeen == observed.lastSeen)
+            #expect(record.end?.time == observed.end?.time)
+            #expect(record.end.map(\.isExact) != true)
+            #expect(record.interval == ProviderCapabilities.sampling.interval)
+            #expect(record.verdict == .pass)
+            #expect(record.reason == .inScope)
+            #expect(record.firstContact.forActor == .known(false))
         }
     }
 
