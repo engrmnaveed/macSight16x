@@ -89,6 +89,14 @@ struct DropdownProcessListTests {
         ]])
         let members = try #require(Self.list(.memory, mixed)?.rows.first?.members)
         #expect(members.map { SystemDemoTests.name($0.name) } == ["second", "first"])
+        // Processes with the same figure, by pid, whatever the order the pass gives them in.
+        let tied = Self.pass([[
+            SystemSnapshots.process(9, "nine", app: app, cpu: .known(0.1), memory: 70),
+            SystemSnapshots.process(5, "five", app: app, cpu: .known(0.1), memory: 70),
+            SystemSnapshots.process(7, "seven", app: app, cpu: .known(0.1), memory: 70),
+        ]])
+        let ties = try #require(Self.list(.memory, tied)?.rows.first?.members)
+        #expect(ties.map { SystemDemoTests.name($0.name) } == ["five", "seven", "nine"])
         // An app one of whose processes has no CPU figure yet has none itself: it is counted, not ranked.
         let cpuMembers = Self.list(.cpu, mixed)
         #expect(cpuMembers?.rows.isEmpty == true)

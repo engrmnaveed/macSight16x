@@ -13,9 +13,10 @@ import SightVitals
 /// **Routes.** Glance opens on the strip (`route`). `show(_:)` swaps it for a dropdown and `back()` swaps the strip
 /// back; each builds the first model of the route it goes to before the swap, so neither the strip nor a dropdown is
 /// ever shown empty, and the route left is shown until then. Then the route shown is built once every
-/// `refreshInterval`, and only that route: the strip's tiles, or the dropdown's readings. Each change of route, and
-/// closing, starts a new generation; a model built for a generation that has ended is not published, so a route that
-/// was left never shows over the one come to. Closed, it builds nothing and holds no model.
+/// `refreshInterval`, and only that route: the strip's tiles, or the dropdown's readings; while a first model is being
+/// built the timer builds nothing, so a generation has one build at a time. Each change of route, and closing, starts
+/// a new generation; a model built for a generation that has ended is not published, so a route that was left never
+/// shows over the one come to. Closed, it builds nothing and holds no model.
 ///
 /// **The strip's model.** Tiles from the provider (`GlanceReadings`), the header from `GlanceStatusText` and the menu
 /// bar's own picture. A model equal to the one shown is not assigned again, so the view is not told.
@@ -73,6 +74,9 @@ public final class GlanceFeed {
     @ObservationIgnored private var target: Route = .strip
     /// Counts changes of route, openings and closings: a model built in an earlier one is not published.
     @ObservationIgnored private var generation = 0
+    /// The generation whose first model `show(_:)` or `back()` is building, until that build ends: the timer builds
+    /// nothing meanwhile, so one generation has one build at a time.
+    @ObservationIgnored private var firstBuild: Int?
     @ObservationIgnored private var claimed = AttentionBoard.Claim.none
     /// The strip's claim as last made: the fourth tile's source.
     @ObservationIgnored private var stripSources: Set<MetricSourceID> = []
@@ -126,8 +130,9 @@ public final class GlanceFeed {
         )
     }
 
-    /// Makes a feed that asks for the sources it shows through `watch`, with no per-process figures. A dropdown's
-    /// readings are then judged as the strip's are, as watched since Glance opened.
+    /// Makes a feed that asks for the sources it shows through `watch`, with no per-process figures, for the strip's
+    /// tests: the app claims on the board. A dropdown's readings are then judged as the strip's are, as watched since
+    /// Glance opened.
     ///
     /// - Parameters:
     ///   - provider: Where vitals are read from.
@@ -135,7 +140,7 @@ public final class GlanceFeed {
     ///   - meter: The menu bar meter's picture, for the header (`MeterPresenter.picture`); `nil` draws it unlit.
     ///   - watch: Asks for sources to be watched besides the meter's.
     ///   - refreshInterval: How often the route shown is built while Glance is open.
-    public convenience init(
+    convenience init(
         provider: any VitalsProvider,
         now: @escaping @Sendable () -> Date,
         meter: @escaping @MainActor () -> MeterPicture?,
@@ -209,6 +214,7 @@ public final class GlanceFeed {
         openedAt = nil
         target = .strip
         route = .strip
+        firstBuild = nil
         model = nil
         dropdown = nil
         tails = nil
@@ -227,9 +233,13 @@ public final class GlanceFeed {
         target = .dropdown(kind)
         generation += 1
         let current = generation
+        firstBuild = current
         claim(kind.claim(keeping: stripSources))
         Self.log.debug("Glance route: a dropdown")
         await buildDropdown(kind, generation: current)
+        if firstBuild == current {
+            firstBuild = nil
+        }
     }
 
     /// Goes back to the strip: gives the strip its claim again at once, builds its first model, then swaps. Returns
@@ -239,15 +249,19 @@ public final class GlanceFeed {
         target = .strip
         generation += 1
         let current = generation
+        firstBuild = current
         claim(AttentionBoard.Claim(sources: stripSources))
         Self.log.debug("Glance route: the strip")
         await buildStrip(generation: current)
+        if firstBuild == current {
+            firstBuild = nil
+        }
     }
 
-    /// Builds the route shown, from the provider now, while open and while no other route's first model is being
-    /// built.
+    /// Builds the route shown, from the provider now, while open and while no route's first model is being built,
+    /// whichever way the route changes. Once that build ends the route shown is the one asked for.
     func refresh() async {
-        guard isOpen, route == target else { return }
+        guard isOpen, firstBuild == nil else { return }
         switch route {
         case .strip: await buildStrip(generation: generation)
         case let .dropdown(kind): await buildDropdown(kind, generation: generation)
