@@ -7,8 +7,8 @@ import SightCore
 import Testing
 
 /// The session service over a provider and a clock the test drives. Every wait is on something the service, the
-/// provider or the clock does, never on time; the time limit only turns a broken service into a failure rather than a
-/// run that never ends.
+/// provider or the clock does, never on time. The time limit is a backstop only: the fixture's waits do not end when
+/// their task is cancelled, so a broken service can still hold a run until the caller's own timeout.
 @Suite("Session service", .timeLimit(.minutes(1)))
 struct SessionServiceTests {
     typealias Service = SessionService<AgentMatcher>
