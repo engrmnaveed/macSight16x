@@ -303,7 +303,8 @@ final class HostModel {
 // MARK: The second snapshot (piece E2)
 
 extension HostModel {
-    /// Keeps a snapshot the filter sent, or records `failure` and keeps nothing.
+    /// Keeps a snapshot the filter sent, or records `failure` and keeps nothing. A snapshot kept ends the loopback
+    /// line's notice, so that the line shows that snapshot's settings.
     private func keep(_ data: Data?, failure: HostEventKind) -> FilterSnapshot? {
         guard let data, data.count <= ControlProtocol.snapshotLimit,
               let snapshot = try? JSONDecoder().decode(FilterSnapshot.self, from: data),
@@ -313,9 +314,8 @@ extension HostModel {
             return nil
         }
         snapshots.append(snapshot)
-        if snapshots.count > Self.snapshotLimit {
-            snapshots.removeFirst(snapshots.count - Self.snapshotLimit)
-        }
+        snapshots.removeFirst(max(0, snapshots.count - Self.snapshotLimit))
+        loopbackNotice = nil
         return snapshot
     }
 
