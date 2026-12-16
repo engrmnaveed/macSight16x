@@ -13,7 +13,8 @@ import SightCore
 public enum ConnectionEvent: Sendable, Equatable {
     /// A connection the provider had not reported before, or, inside a resync, one it reports again as it stands.
     case appeared(ObservedConnection)
-    /// A connection it reported before, with a fact that has changed. Never sent only to say it is still open.
+    /// A connection it reported before, with a fact that has changed, whether it is still sighted among them. Never
+    /// sent only to say it is still open.
     case updated(ObservedConnection)
     /// A connection that is over: its final record, with its end, its last sighting and its final counts.
     case ended(ObservedConnection)

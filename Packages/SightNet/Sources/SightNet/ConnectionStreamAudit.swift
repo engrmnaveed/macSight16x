@@ -41,6 +41,8 @@ public struct ConnectionStreamAudit: Sendable {
         case tooManyOpen
         /// A run, the opening or a resync, not as the contract has it.
         case brokenResync(ResyncCause)
+        /// A record's `sighted` not as the contract has it.
+        case sighting(SightingCause)
     }
 
     /// One event that breaks one rule.
@@ -158,6 +160,10 @@ private extension ConnectionStreamAudit {
 
     mutating func appeared(_ connection: ObservedConnection) {
         checkRecord(connection, isFinal: false)
+        // Outside a run a connection is first reported by a look that sees it.
+        if connection.sighted == false {
+            report(.sighting(.appearedNotSighted), connection.id)
+        }
         observe(connection.lastSeen, connection.id)
         if finished.contains(connection.id) {
             report(.afterEnd, connection.id)
@@ -175,7 +181,11 @@ private extension ConnectionStreamAudit {
 
     mutating func updated(_ connection: ObservedConnection) {
         checkRecord(connection, isFinal: false)
-        observe(connection.lastSeen, connection.id)
+        // A record no longer sighted carries its last real sighting, from before the look that could not tell: it
+        // reports no moment, so the time rule does not apply to it. `lastSeen` still never goes back.
+        if connection.sighted != false {
+            observe(connection.lastSeen, connection.id)
+        }
         guard let previous = openRecord(connection.id) else { return }
         checkSameConnection(previous, connection)
         var unchanged = previous
@@ -217,6 +227,10 @@ private extension ConnectionStreamAudit {
         }
         if connection.source != capabilities.provider || !capabilities.contradictions(in: connection).isEmpty {
             report(.contradictsCapabilities, id)
+        }
+        // Present exactly when the provider looks at intervals.
+        if (connection.sighted == nil) != (capabilities.interval == nil) {
+            report(.sighting(connection.sighted == nil ? .missing : .withoutLooks), id)
         }
     }
 

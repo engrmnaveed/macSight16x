@@ -30,4 +30,15 @@ public extension ConnectionStreamAudit {
         /// A run still under way where the stream must have ended it: its marker never came (`finish()`).
         case runNotEnded
     }
+
+    /// Which way a record's `sighted` breaks the contract.
+    enum SightingCause: String, Sendable, Hashable, CaseIterable {
+        /// A record with no `sighted` from a provider that looks at intervals.
+        case missing
+        /// A record with a `sighted` from a provider with exact times, which has no looks to see it.
+        case withoutLooks
+        /// An `appeared` outside a run, the opening or a resync, that is not sighted: a connection is first reported
+        /// by a look that sees it.
+        case appearedNotSighted
+    }
 }
