@@ -114,6 +114,13 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
         self.detail = detail
     }
 
+    /// Whether the row is a connection's. An event that is not one (a session start, the read of a secret file) has
+    /// "—" for a destination and for its amounts, "Not a connection" for its verdict, and a strip with Who and its
+    /// sentence alone (views.md §13.12).
+    public var isConnection: Bool {
+        verdict != .notAConnection
+    }
+
     /// The time as the Time column shows it, through the formatter: the clock time with its seconds ("10:01:12 AM").
     public func shownTime(formatter: SightFormatter) -> String {
         formatter.clockTimeWithSeconds(time)
@@ -135,12 +142,15 @@ public struct ActivityAmount: Sendable, Hashable {
         case atLeast
         case notKnownYet
         case notKnown
+        /// An event that is not a connection has no amount to say: "—" (B4). Never read as an amount not known, and
+        /// never as 0.
+        case noValue
     }
 
     /// What the words say of the amount.
     public let kind: Kind
 
-    /// The cell's words: "2.1 MB", "At least 1.2 MB", "Not known yet", "Not known".
+    /// The cell's words: "2.1 MB", "At least 1.2 MB", "Not known yet", "Not known", "—".
     public let text: String
 
     /// The amount in bytes the words show, or `nil` when it is not known.

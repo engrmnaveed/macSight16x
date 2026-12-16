@@ -259,6 +259,20 @@ enum ActivityText {
         comment: "Title of a field in the activity table's detail strip: the host or address reached (B4)."
     )
 
+    /// The strip's field that names the port reached (B4).
+    static let fieldPort = String(
+        localized: "Port",
+        bundle: .module,
+        comment: "Title of a field in the activity table's detail strip: the port reached on the far end (B4)."
+    )
+
+    /// The strip's field that says whose account a program runs as, for another account's. Proposed: B4 draws none.
+    static let fieldAccount = String(
+        localized: "Account",
+        bundle: .module,
+        comment: "Title of a field in the activity table's detail strip: whose account the program runs as. Proposed."
+    )
+
     /// The strip's field that says whether the actor reached the destination before (B4).
     static let fieldFirstSeen = String(
         localized: "First seen",

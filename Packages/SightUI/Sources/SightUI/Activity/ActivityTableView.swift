@@ -98,6 +98,23 @@ public struct ActivityTableView: View {
                 apply(kept)
             }
         }
+        // An explanation stays open only while a question mark is drawn for it: a row made again without New under
+        // its identity closes it, and so does the table leaving the screen (views.md §13.12).
+        .onChange(of: selected.flatMap(Self.explanation), initial: true) { _, offered in
+            if let closed = ActivitySelection.offering(state, isOffered: offered != nil) {
+                apply(closed)
+            }
+        }
+        .onDisappear {
+            if let closed = ActivitySelection.leaving(state) {
+                apply(closed)
+            }
+        }
+    }
+
+    /// The explanation a row's strip offers, or `nil` where no question mark is drawn.
+    private static func explanation(_ row: ActivityTableRow) -> ActivityExplanation? {
+        ActivityText.explanation(row.verdict, actor: row.actor)
     }
 
     /// The table with Sent and Received where the width it is given has room for them, and without them otherwise
@@ -303,7 +320,8 @@ struct ActivityTableRowView: View {
                 .helpTag(help.what)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
-                cell(row.destination, probe: "destination")
+                // An event that is not a connection has a dash here, in `ink-3` (B4), and nothing beneath it.
+                cell(row.destination, ink: row.isConnection ? SightColor.ink : SightColor.ink3, probe: "destination")
                     .helpTag(help.destination)
                 if let detail = row.destinationDetail {
                     cell(detail, style: .dataSmall, ink: isSelected ? SightColor.ink2 : SightColor.ink3, probe: "host")

@@ -15,35 +15,50 @@ import Testing
 /// `ReferenceImages`.
 @MainActor
 struct ActivityReferenceTests {
-    static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {
-        let page: ActivityPage? = switch name {
+    /// What the reference of a name shows: its page.
+    static func page(_ name: String) -> ActivityPage? {
+        switch name {
         case "activity-unavailable": .unavailable
         case "activity-loading": nil
         case "activity-empty": .timeline(ActivityTimeline(lines: [], now: ActivitySamples.now, depth: .glance))
         case "activity-4x", "activity-4x-contrast", "activity-4x-selected": .timeline(ActivityTableSamples.timeline)
         case "activity-4x-selected-minimum": .timeline(ActivityDetailStripTests.fewer)
         case "activity-4x-longest-minimum": .timeline(ActivityDetailStripTests.longestTimeline)
+        case "activity-4x-events", "activity-4x-other-account": .timeline(ActivityTableSamples.withEvents)
+        case "activity-4x-events-minimum", "activity-4x-other-account-minimum":
+            .timeline(ActivityEventRowViewTests.few)
         default: .timeline(ActivitySamples.timeline)
         }
-        let contrast = name.hasSuffix("-contrast")
-        let depth: Depth = name.hasPrefix("activity-4x") ? .detail : .glance
-        let selection = switch name {
+    }
+
+    /// The row of the table the reference of a name has selected, or none.
+    static func selection(_ name: String) -> ActivityLine.Identity? {
+        switch name {
         case "activity-4x-longest-minimum": ActivityDetailStripTests.longest.id
+        case "activity-4x-events": ActivityLine.Identity(ActivityEventRowTests.start)
+        case "activity-4x-events-minimum": ActivityLine.Identity(ActivityEventRowTests.read)
+        case "activity-4x-other-account", "activity-4x-other-account-minimum":
+            ActivityLine.Identity(ActivityEventRowTests.other)
         case _ where name.hasPrefix("activity-4x-selected"): ActivityTableSamples.selected
-        default: ActivityLine.Identity?.none
+        default: nil
         }
+    }
+
+    static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {
+        let depth: Depth = name.hasPrefix("activity-4x") ? .detail : .glance
         let size = name.hasSuffix("-minimum") ? ActivityDetailStripTests.minimum : ActivityPreviewContent.first
         return try WindowCheck.image(
-            of: ActivityPreviewContent.content(page, depth: depth, size: size, selection: selection),
+            of: ActivityPreviewContent.content(page(name), depth: depth, size: size, selection: selection(name)),
             scheme: scheme,
-            increasedContrast: contrast
+            increasedContrast: name.hasSuffix("-contrast")
         )
     }
 
     nonisolated static let names = [
         "activity-1x", "activity-1x-contrast", "activity-unavailable", "activity-loading", "activity-empty",
         "activity-4x", "activity-4x-contrast", "activity-4x-selected", "activity-4x-selected-minimum",
-        "activity-4x-longest-minimum",
+        "activity-4x-longest-minimum", "activity-4x-events", "activity-4x-events-minimum",
+        "activity-4x-other-account", "activity-4x-other-account-minimum",
     ]
 
     @Test(

@@ -28,22 +28,17 @@ struct ActivityDetailStrip: View {
     let row: ActivityTableRow
     @Binding var isExplaining: Bool
 
+    @Environment(\.activityTimelineScrolls) private var scrolls
+
     var body: some View {
-        let detail = row.detail
-        VStack(alignment: .leading, spacing: ActivityLayout.stripGap) {
-            HStack(alignment: .top, spacing: SightSpacing.space2) {
-                ActivityActorMark(actor: detail.sentence.actor)
-                    .frameProbe("strip.mark")
-                sentence(detail.sentence)
-                    .padding(.leading, SightSpacing.space1)
-                    .frame(maxWidth: .infinity, minHeight: ActivityLayout.tile, alignment: .leading)
+        // The strip is as high as it needs, up to `ActivityLayout.stripContentMaximum`; a strip with more to show keeps
+        // its sentence and scrolls its fields inside that height, so no word is cut and the smallest window keeps its
+        // rows (views.md §13.12).
+        ActivityHeightCap(maximum: ActivityLayout.stripContentMaximum) {
+            ViewThatFits(in: .vertical) {
+                content(scrollsFields: false)
+                content(scrollsFields: true)
             }
-            ActivityStripGrid {
-                ForEach(ActivityStripField.fields(row), id: \.kind) { field in
-                    self.field(field)
-                }
-            }
-            .frameProbe("strip.fields")
         }
         .padding(ActivityLayout.stripPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -51,6 +46,48 @@ struct ActivityDetailStrip: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ActivityText.strip)
         .frameProbe("strip")
+    }
+
+    /// The mark and the sentence over the fields; the fields in a scroll view when `scrollsFields`.
+    private func content(scrollsFields: Bool) -> some View {
+        let detail = row.detail
+        return VStack(alignment: .leading, spacing: ActivityLayout.stripGap) {
+            HStack(alignment: .top, spacing: SightSpacing.space2) {
+                ActivityActorMark(actor: detail.sentence.actor)
+                    .frameProbe("strip.mark")
+                sentence(detail.sentence)
+                    .padding(.leading, SightSpacing.space1)
+                    .frame(maxWidth: .infinity, minHeight: ActivityLayout.tile, alignment: .leading)
+            }
+            if scrollsFields, scrolls {
+                ScrollView(.vertical) {
+                    fields
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frameProbe("strip.scroll")
+            } else if scrollsFields {
+                // Where nothing scrolls (a preview, a frame check: `activityTimelineScrolls`), the fields are drawn
+                // from the top and cut at the strip's bottom, as a scroll view drawn at its first position would show
+                // them. Its ideal height is none, as a scroll view's is, so that it is the variant that fits where
+                // the whole fields do not; it takes the room it is offered.
+                fields
+                    .frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity, alignment: .top)
+                    .clipped()
+                    .frameProbe("strip.scroll")
+            } else {
+                fields
+            }
+        }
+    }
+
+    /// The fields in their columns.
+    private var fields: some View {
+        ActivityStripGrid {
+            ForEach(ActivityStripField.fields(row), id: \.kind) { field in
+                self.field(field)
+            }
+        }
+        .frameProbe("strip.fields")
     }
 
     /// The event's sentence, as a 1× line draws it: the lead's glyph and word in the notice's color, each name in its
@@ -122,44 +159,89 @@ struct ActivityDetailStrip: View {
         switch field.kind {
         case .who:
             words(detail.who, probe: "who")
-        case .tool:
-            if let tool = detail.tool {
-                words(tool, probe: "tool")
-            }
-        case .host:
-            if let host = detail.host {
-                Text(host.text)
-                    .sightType(ActivityStyle.cell(.data))
-                    .foregroundStyle(SightColor.ink)
-                    .lineLimit(1)
-                    .truncationMode(ActivityTableRowView.truncation(.data))
-                    .frameProbe("strip.value.host")
-            }
-        case .firstSeen:
-            Text(verbatim: detail.firstSeen)
-                .sightType(.body)
-                .foregroundStyle(SightColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .frameProbe("strip.value.firstSeen")
+        case .account: accountValue
+        case .port: portValue
+        case .tool: toolValue
+        case .host: hostValue
+        case .firstSeen: firstSeenValue
         case .sent:
             amount(row.sent, probe: "sent")
         case .received:
             amount(row.received, probe: "received")
         case .verdict:
-            let tone = ActivityVerdictTone(row.verdict)
-            HStack(alignment: .firstTextBaseline, spacing: ActivityLayout.fieldGap) {
-                if let symbol = tone.symbol {
-                    Image(systemName: symbol)
-                        .font(ActivityStyle.sentence.font)
-                        .accessibilityHidden(true)
-                }
-                Text(verbatim: row.verdictText)
-                    .sightType(.body)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(tone.ink)
-            .frameProbe("strip.value.verdict")
+            verdictValue
         }
+    }
+
+    /// The Account: whose account the program runs as, for another account's, in `body`, wrapping.
+    @ViewBuilder
+    private var accountValue: some View {
+        if let account = row.detail.account {
+            words(account, probe: "account")
+        }
+    }
+
+    /// The Tool: the program that made the connections, in `body`, wrapping.
+    @ViewBuilder
+    private var toolValue: some View {
+        if let tool = row.detail.tool {
+            words(tool, probe: "tool")
+        }
+    }
+
+    /// The Host: the address or host in `data`, on one line, cut at its head so that its end stays.
+    @ViewBuilder
+    private var hostValue: some View {
+        if let host = row.detail.host {
+            Text(host.text)
+                .sightType(ActivityStyle.cell(.data))
+                .foregroundStyle(SightColor.ink)
+                .lineLimit(1)
+                .truncationMode(ActivityTableRowView.truncation(.data))
+                .frameProbe("strip.value.host")
+        }
+    }
+
+    /// The Port: its digits in `data` with tabular figures, on one line.
+    @ViewBuilder
+    private var portValue: some View {
+        if let port = row.detail.port {
+            Text(verbatim: port)
+                .sightType(ActivityStyle.cell(.data))
+                .foregroundStyle(SightColor.ink)
+                .lineLimit(1)
+                .monospacedDigit()
+                .frameProbe("strip.value.port")
+        }
+    }
+
+    /// First seen: "New · first seen 9:26 AM" and the like, in `body`, wrapping.
+    @ViewBuilder
+    private var firstSeenValue: some View {
+        if let firstSeen = row.detail.firstSeen {
+            Text(verbatim: firstSeen)
+                .sightType(.body)
+                .foregroundStyle(SightColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frameProbe("strip.value.firstSeen")
+        }
+    }
+
+    /// The verdict's glyph and word in its tone.
+    private var verdictValue: some View {
+        let tone = ActivityVerdictTone(row.verdict)
+        return HStack(alignment: .firstTextBaseline, spacing: ActivityLayout.fieldGap) {
+            if let symbol = tone.symbol {
+                Image(systemName: symbol)
+                    .font(ActivityStyle.sentence.font)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: row.verdictText)
+                .sightType(.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(tone.ink)
+        .frameProbe("strip.value.verdict")
     }
 
     /// Words with names, each name in its style, in `body`, wrapping.
@@ -186,11 +268,13 @@ struct ActivityDetailStrip: View {
 /// A field of the detail strip: which it is, its title, and its value as VoiceOver reads it and its help tag says it,
 /// the plain reading.
 struct ActivityStripField: Hashable {
-    /// Which field it is, in B4's order.
+    /// Which field it is, in B4's order, with Account, which B4 does not draw, after Who.
     enum Kind: Hashable, CaseIterable {
         case who
+        case account
         case tool
         case host
+        case port
         case firstSeen
         case sent
         case received
@@ -207,16 +291,25 @@ struct ActivityStripField: Hashable {
         kind == .host ? spoken : nil
     }
 
-    /// A row's fields in B4's order, Port left out (views.md §13.11): Who, Tool, Host, First seen, Sent, Received and
-    /// Verdict, each with its value's plain reading. A field with no value (a Tool or a Host the row has none of) is
-    /// left out, never shown empty.
+    /// A row's fields in B4's order (views.md §13.11, §13.12): Who, Account, Tool, Host, Port, First seen, Sent,
+    /// Received and Verdict, each with its value's plain reading. A field with no value is left out, never shown empty:
+    /// an Account that is the person's own, a Tool or a Host the row has none of, a Port that is not known, and for an
+    /// event that is not a connection everything but Who, which has no First seen, no amounts and no verdict to say.
     static func fields(_ row: ActivityTableRow) -> [ActivityStripField] {
         let detail = row.detail
+        let who = ActivityStripField(kind: .who, title: ActivityText.fieldWho, spoken: detail.who.spoken)
+        guard row.isConnection else { return [who] }
         let all: [ActivityStripField?] = [
-            ActivityStripField(kind: .who, title: ActivityText.fieldWho, spoken: detail.who.spoken),
+            who,
+            detail.account.map {
+                ActivityStripField(kind: .account, title: ActivityText.fieldAccount, spoken: $0.spoken)
+            },
             detail.tool.map { ActivityStripField(kind: .tool, title: ActivityText.fieldTool, spoken: $0.spoken) },
             detail.host.map { ActivityStripField(kind: .host, title: ActivityText.fieldHost, spoken: $0.spoken) },
-            ActivityStripField(kind: .firstSeen, title: ActivityText.fieldFirstSeen, spoken: detail.firstSeen),
+            detail.port.map { ActivityStripField(kind: .port, title: ActivityText.fieldPort, spoken: $0) },
+            detail.firstSeen.map {
+                ActivityStripField(kind: .firstSeen, title: ActivityText.fieldFirstSeen, spoken: $0)
+            },
             ActivityStripField(kind: .sent, title: ActivityText.columnSent, spoken: row.sent.text),
             ActivityStripField(kind: .received, title: ActivityText.columnReceived, spoken: row.received.text),
             ActivityStripField(kind: .verdict, title: ActivityText.columnVerdict, spoken: row.verdictText),
@@ -261,14 +354,6 @@ struct ActivityStripGrid: Layout {
             }.max() ?? 0
         }
     }
-}
-
-/// What "What is this?" says: its name and the words it opens.
-struct ActivityExplanation: Hashable {
-    /// The button's name, read by VoiceOver and shown as its help tag ("What is New?").
-    let name: String
-    /// The explanation it opens.
-    let text: String
 }
 
 /// "What is this?" (B4: `.q`): a question mark in a circle `ActivityLayout.question` across with a `line-strong`

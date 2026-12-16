@@ -48,7 +48,12 @@ import SwiftUI
             var project: String?
             /// The strip's Tool, or `nil` for the actor's own program.
             var tool: [ActivitySamples.Part]?
-            let firstSeen: String
+            /// The strip's First seen, or `nil` for an event that is not a connection.
+            var firstSeen: String?
+            /// The strip's Port, or `nil` where the port is not known.
+            var port: String?
+            /// The strip's Account, or `nil` for the person's own.
+            var account: [ActivitySamples.Part]?
 
             var row: ActivityTableRow {
                 ActivityTableRow(
@@ -73,12 +78,57 @@ import SwiftUI
                 ActivityDetail(
                     sentence: ActivitySamples.line(id, actor, minutesAgo: secondsAgo / 60, sentence),
                     who: cell([.name(who)] + (project.map { [.words(" · "), .name($0)] } ?? [])),
+                    account: account.map { cell($0) },
                     tool: tool.map { cell($0) },
                     host: host.map { cell($0, style: .data) },
+                    port: port,
                     firstSeen: firstSeen
                 )
             }
         }
+
+        /// What an event that is not a connection holds in Destination, Sent and Received (B4: "—").
+        static let dash = "\u{2014}"
+
+        /// The amount cell of an event that is not a connection.
+        static let noAmount = ActivityAmount(kind: .noValue, text: dash, bytes: nil)
+
+        /// The event rows B4 draws, as the sample day gives them at 10:02: the session start at 09:12:20 and the read
+        /// of the credentials file at 09:39:55. Each is the words `SightExplain` makes (`EventRow`), put together from
+        /// parts.
+        static let events: [ActivityTableRow] = [
+            Sample(
+                id: 41, actor: .agent, secondsAgo: 1325, who: "Claude Code",
+                what: [.words("Read your AWS credentials file")],
+                destination: [.words(dash)], host: nil,
+                sent: noAmount, received: noAmount,
+                verdict: .notAConnection, verdictText: "Not a connection",
+                sentence: [.name("Claude Code"), .words(" read your AWS credentials file.")]
+            ).row,
+            Sample(
+                id: 40, actor: .agent, secondsAgo: 2980, who: "Claude Code",
+                what: [.words("Started working in "), .name("acme-api")],
+                destination: [.words(dash)], host: nil,
+                sent: noAmount, received: noAmount,
+                verdict: .notAConnection, verdictText: "Not a connection",
+                sentence: [.name("Claude Code"), .words(" started working in "), .name("acme-api"), .words(".")],
+                project: "acme-api"
+            ).row,
+        ]
+
+        /// Another account's program, as the sample day gives it: its address and no site name, said to be another
+        /// account's in the row and in its strip (decision 62).
+        static let anotherAccount: ActivityTableRow = Sample(
+            id: 42, actor: .other, secondsAgo: 830, who: "sync-helper",
+            what: [.words("Sent data to an address")],
+            destination: [.words("Another account on this Mac")], host: [.name("192.0.2.17")],
+            sent: size("12 KB", 12000), received: size("48 KB", 48000),
+            verdict: .allowed, verdictText: "Allowed",
+            sentence: [
+                .name("sync-helper"), .words(" sent 12 KB to an address Sight doesn't recognize (192.0.2.17)."),
+            ],
+            firstSeen: seenBefore, port: "443", account: [.words("Another account on this Mac")]
+        ).row
 
         /// "Seen before", the strip's First seen for a destination the actor reached before.
         static let seenBefore = "Seen before"
@@ -186,6 +236,16 @@ import SwiftUI
         /// The sample rows at 4×, with the gap.
         static let timeline = ActivityTimeline(
             lines: [], rows: rows, now: ActivitySamples.now, depth: .detail, gaps: ActivitySamples.gaps
+        )
+
+        /// Every sample row with the events that are not connections and another account's connection among them,
+        /// newest first, with the gap.
+        static let withEvents = ActivityTimeline(
+            lines: [],
+            rows: (rows + events + [anotherAccount]).sorted { ($0.time, $0.id) > ($1.time, $1.id) },
+            now: ActivitySamples.now,
+            depth: .detail,
+            gaps: ActivitySamples.gaps
         )
     }
 

@@ -26,10 +26,14 @@ enum ActivitySpoken {
     /// A row of the 4× table, as one element: its cells in column order, from the plain readings ("10:01:12 AM,
     /// Claude Code, Talking to Anthropic, Anthropic, api.anthropic.com, Sent Not known yet, Received Not known yet,
     /// In scope"), the day after the time when it is not the timeline's day. The mark is not read: the Actor cell
-    /// names the actor.
+    /// names the actor. An event that is not a connection has no destination and no amounts, so it reads none of the
+    /// three, not a dash: "9:12:20 AM, Claude Code, Started working in acme-api, Not a connection".
     static func tableRow(_ row: ActivityTableRow, now: Date, formatter: SightFormatter) -> SpokenElement {
         let day = row.shownDay(now: now, formatter: formatter)
         let time = [row.shownTime(formatter: formatter)] + (day.map { [$0] } ?? [])
+        guard row.isConnection else {
+            return SpokenElement(label: VitalsText.listing(time + [row.who.spoken, row.what.spoken, row.verdictText]))
+        }
         let destination = [row.destination.spoken] + (row.destinationDetail.map { [$0.spoken] } ?? [])
         let cells = time + [row.who.spoken, row.what.spoken] + destination + [
             ActivityText.amount(ActivityText.columnSent, row.sent.text),

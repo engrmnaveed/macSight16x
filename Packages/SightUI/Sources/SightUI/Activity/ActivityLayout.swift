@@ -131,6 +131,27 @@ enum ActivityLayout {
     /// Between the strip's sentence and its fields (B4: `gap: 10px`).
     static let stripGap: CGFloat = 10
 
+    /// How many rows of the table the smallest window keeps above the strip, whatever the strip holds, with the Offline
+    /// notice shown as well (views.md §13.12; a proposal: B4 draws one window).
+    static let rowsAboveStrip = 5
+
+    /// The most the strip is high, its padding included: what the smallest window leaves under the chips and the
+    /// Offline notice, the header and `rowsAboveStrip` rows, the gap above the strip and the content's inset below it.
+    /// A strip with more to show scrolls its fields inside this height (views.md §13.12). Where the strip needs less,
+    /// it is no taller than it needs.
+    static var stripMaximum: CGFloat {
+        let window = WindowLayout.detailSize(window: WindowLayout.minimumSize).height
+        let chips = aboveChips.top + WindowLayout.segmentedHeight + aboveChips.bottom
+        let notice = SystemLayout.noticeHeight + SightSpacing.space3
+        let rows = SightSize.sizeRowCompact + CGFloat(rowsAboveStrip) * (SightSize.sizeRow + HairlineDivider.width)
+        return window - chips - notice - rows - aroundStrip.top - aroundStrip.bottom
+    }
+
+    /// The most the strip's own content is high, inside its padding.
+    static var stripContentMaximum: CGFloat {
+        stripMaximum - stripPadding.top - stripPadding.bottom
+    }
+
     /// The fields' columns, of one width each (B4: `repeat(4, minmax(0, 1fr))`), `space-6` apart, their rows `space-2`
     /// apart (`gap: 8px 24px`).
     static let stripColumns = 4
