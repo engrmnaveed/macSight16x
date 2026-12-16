@@ -64,7 +64,7 @@ struct WatchVerdictTests {
             }
             return .watchData(plan)
         case .firstBytes:
-            guard scope.admits(port), port == .https, transport == .tcp else {
+            guard scope.admits(port), port == .https || port == .lab, transport == .tcp else {
                 return .allow
             }
             return .watchData(.firstOutboundChunk(.kib16))

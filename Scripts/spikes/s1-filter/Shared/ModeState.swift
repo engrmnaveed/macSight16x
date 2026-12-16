@@ -30,10 +30,11 @@ enum DataMode: String, ReportEnum {
     case outbound1MiB
     /// Each new flow's data in both directions, 256 KiB at a time.
     case both256KiB
-    /// The first-bytes mode (piece E2; ruling Dt2): each new TCP flow to port 443 shows the filter its first outbound
-    /// chunk, up to 16 KiB, which is counted by its length and three of its bytes (`FirstChunk`) and passed with the
-    /// rest of the flow. No other flow is watched, and no other chunk. With the `labPort` scope it watches nothing,
-    /// since the lab's port is not 443: it is set with `allFlows`.
+    /// The first-bytes mode (piece E2; ruling Dt2): each new TCP flow to port 443 or to the lab's port, within the
+    /// scope, shows the filter its first outbound chunk, up to 16 KiB, which is counted by its length and three of its
+    /// bytes (`FirstChunk`) and passed with the rest of the flow. No other flow is watched, and no other chunk. With
+    /// the `labPort` scope it watches the lab's TCP flows alone, so that its one answer to a held chunk, allowing the
+    /// rest of the flow, is tried there first (ruling D4); with `allFlows`, those and every TCP flow to port 443.
     case firstBytes
 
     /// What a new flow in this mode asks the system to show the filter, or `nil` when it asks for nothing.
@@ -49,10 +50,10 @@ enum DataMode: String, ReportEnum {
     }
 
     /// Whether the mode watches a flow of this port class and transport, within its scope: the first-bytes mode only
-    /// TCP flows to port 443; every other mode any flow its scope takes.
+    /// TCP flows to port 443 or to the lab's port; every other mode any flow its scope takes.
     func admits(port: PortClass, transport: Transport) -> Bool {
         switch self {
-        case .firstBytes: port == .https && transport == .tcp
+        case .firstBytes: transport == .tcp && (port == .https || port == .lab)
         case .off, .allowOutright, .outbound16KiB, .outbound256KiB, .outbound1MiB, .both256KiB: true
         }
     }

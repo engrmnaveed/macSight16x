@@ -71,6 +71,39 @@ struct DataModeCountsTests {
         #expect(state.data.passedAll == 0)
     }
 
+    @Test func `the mode marks the lab's TCP flows with labPort, and those and port 443's with allFlows, alone`() {
+        // A request of the lab's `rr`: 64 bytes that are not a TLS record.
+        let request = Data(repeating: 0x61, count: 64)
+        for scope in DataScope.allCases {
+            let mode = ModeInForce(mode: .firstBytes, scope: scope)
+            for port in PortClass.allCases {
+                for transport in Transport.allCases {
+                    var recorder = Recorder()
+                    var flow = Samples.flow(key: FlowKey(high: 7, low: 7), transport: transport, port: port)
+                    flow.identity = FlowIdentity(app: .cached(PathClass(bucket: .other)))
+                    var plan: PeekPlan?
+                    if case let .watchData(watched) = WatchRule.verdict(for: flow, in: mode) {
+                        plan = watched
+                    }
+                    recorder.state.recordNewFlow(flow, began: 0, watched: plan)
+                    let step = recorder.record(.outbound, key: flow.key, chunk: request, mode: mode)
+                    let again = recorder.record(.outbound, key: flow.key, chunk: request, mode: mode)
+                    let lab = port == .lab && transport == .tcp
+                    let https = port == .https && transport == .tcp && scope == .allFlows
+                    let named = "\(scope) \(port) \(transport)"
+                    #expect(step == .allowRest && again == .allowRest, "\(named)")
+                    #expect(recorder.reads == (lab || https ? 1 : 0), "\(named)")
+                    let counts = recorder.state.firstChunks.counts(.other)
+                    #expect(counts.flowsWatched == (lab || https ? 1 : 0), "\(named)")
+                    #expect(counts.firstChunks == (lab || https ? 1 : 0), "\(named)")
+                    // The lab's request is counted as it reads: a first chunk of 64 bytes, not a TLS handshake.
+                    #expect(counts.handshakes == 0, "\(named)")
+                    #expect(counts.chunkLength.largest == (lab || https ? 64 : 0), "\(named)")
+                }
+            }
+        }
+    }
+
     @Test func `a flow's first chunk is let go whatever mode is in force when it comes`() {
         for mode in DataMode.allCases {
             for scope in DataScope.allCases {

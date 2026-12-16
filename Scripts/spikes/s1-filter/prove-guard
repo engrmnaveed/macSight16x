@@ -150,7 +150,7 @@ FIRST_CHUNK_ANSWER = ("        if direction == .outbound, let entry, entry.first
                       "            firstChunks.add(firstBytes(), bucket: entry.bucket)\n"
                       "            return .allowRest\n        }\n")
 # FB4: the flows the first-bytes mode takes.
-FIRST_BYTES_FLOWS = "        case .firstBytes: port == .https && transport == .tcp\n"
+FIRST_BYTES_FLOWS = "        case .firstBytes: transport == .tcp && (port == .https || port == .lab)\n"
 
 # The forbidden edits: (what it is, [(file, text that stands once in it, what replaces it)], {new file: its text},
 # folders copied within the copy (from, to), the rules that must refuse it, and how it is type-checked: "filter" or

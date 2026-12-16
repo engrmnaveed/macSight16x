@@ -148,26 +148,31 @@ struct ModeStateTests {
         }
     }
 
-    @Test func `the first-bytes mode takes TCP flows to port 443 alone, and every other mode any flow`() {
+    @Test func `the first-bytes mode takes TCP flows to port 443 and the lab's port, every other mode any flow`() {
         for mode in DataMode.allCases {
             for port in PortClass.allCases {
                 for transport in Transport.allCases {
-                    let wanted = mode == .firstBytes ? port == .https && transport == .tcp : true
+                    let firstBytes = transport == .tcp && (port == .https || port == .lab)
+                    let wanted = mode == .firstBytes ? firstBytes : true
                     #expect(mode.admits(port: port, transport: transport) == wanted, "\(mode) \(port) \(transport)")
                 }
             }
         }
-        // With the lab-port scope it watches nothing: the lab's port is not 443.
+        let first = PeekPlan.firstOutboundChunk(.kib16)
+        // With the lab-port scope, the lab's TCP flows alone: the one answer to a held chunk is tried there first.
         let onLab = ModeInForce(mode: .firstBytes, scope: .labPort)
+        // With all flows, those and every TCP flow to port 443.
+        let onAll = ModeInForce(mode: .firstBytes, scope: .allFlows)
         for port in PortClass.allCases {
             for transport in Transport.allCases {
-                #expect(onLab.plan(for: port, transport: transport) == nil, "\(port) \(transport)")
+                let lab = port == .lab && transport == .tcp
+                let https = port == .https && transport == .tcp
+                let onLabPlan = onLab.plan(for: port, transport: transport)
+                let onAllPlan = onAll.plan(for: port, transport: transport)
+                #expect(onLabPlan == (lab ? first : nil), "\(port) \(transport)")
+                #expect(onAllPlan == (lab || https ? first : nil), "\(port) \(transport)")
             }
         }
-        let onAll = ModeInForce(mode: .firstBytes, scope: .allFlows)
-        #expect(onAll.plan(for: .https, transport: .tcp) == .firstOutboundChunk(.kib16))
-        #expect(onAll.plan(for: .https, transport: .udp) == nil)
-        #expect(onAll.plan(for: .dns, transport: .tcp) == nil)
     }
 
     @Test func `the peek sizes are fixed, and none is more than 1 MiB`() {
