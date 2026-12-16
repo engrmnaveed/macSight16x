@@ -166,6 +166,27 @@ struct SessionEngineResyncTests {
         #expect(session.life == .running(heldOpenBy: .root))
     }
 
+    @Test func `what a voided resync reported does not count for the resync that replaces it`() throws {
+        // The voided resync reports the agent running; the subscriber falls behind again at once, by a gap of no
+        // length, and the resync that replaces it leaves the agent out: it ended inside the gap, however short.
+        var world = EngineWorld()
+        let root = world.start(700, .agent)
+        var engine = Engine.fixture()
+        var applied = 0
+        engine.run(world, from: &applied)
+        let lastSeen = world.time
+        world.tick(5)
+        let first = try #require(ObservationGap(from: lastSeen, to: world.time, reason: .subscriberFellBehind))
+        engine.apply(.gap(first))
+        try engine.apply(.appeared(#require(world.records[root])))
+        try engine.apply(.gap(#require(ObservationGap(from: first.to, to: first.to, reason: .subscriberFellBehind))))
+        engine.apply(.resynchronized)
+
+        #expect(engine.session(root)?.end == AgentSession.End(
+            lastSeen: lastSeen, foundGone: first.to, isExact: false, isInsideGap: true
+        ))
+    }
+
     @Test func `a member seen no longer running the agent, after a change of file inside the resync, left in the gap`()
         throws
     {
