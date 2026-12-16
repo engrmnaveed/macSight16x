@@ -11,9 +11,9 @@ import SwiftUI
 /// One titled, resizable window with full-size content, made when it first opens and released when it closes, so the
 /// app holds nothing of it while closed (NFR-2). Its content is `MainWindowView` in a hosting controller that bridges
 /// the SwiftUI toolbar items and title into the window's own toolbar and title. It never opens at launch; it opens from
-/// Glance's "Open 16x Sight", the item's menu, and the app being opened again while it runs. While it is open Sight is
-/// a regular app, with a Dock icon and a menu bar, and when it closes it goes back to the menu bar only, as
-/// `WindowPresence` says. Command-W closes it and never quits the app.
+/// Glance's "Open 16x Sight" and "Open System" (`WindowEntry`), the item's menu, and the app being opened again while
+/// it runs. While it is open Sight is a regular app, with a Dock icon and a menu bar, and when it closes it goes back
+/// to the menu bar only, as `WindowPresence` says. Command-W closes it and never quits the app.
 ///
 /// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
 /// kept in the user's defaults in live mode, never in demo mode, which always opens on System; depth and range last
@@ -67,8 +67,16 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Shows the window and makes Sight the active app: opens it if it is closed, brings it to the front if it is
-    /// open, and out of the Dock if it was minimized.
-    func show() {
+    /// open, and out of the Dock if it was minimized. It is never made twice: an open window is moved to where the
+    /// command leads (`WindowEntry`): "Open 16x Sight" leaves it where it is, or opens it at the section it last
+    /// showed, and "Open System" shows System at the page the command names.
+    func show(_ entry: WindowEntry = .app) {
+        // A closed window opens on System's overview, never inside the CPU detail; the command then moves it, before
+        // the window and its feed are made, so the feed starts with the page that will be seen.
+        if window == nil {
+            state.prepareForOpening()
+        }
+        state.open(entry)
         let window = window ?? makeWindow()
         self.window = window
         // The View menu's depth items exist from here, until the window closes.
@@ -125,7 +133,6 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     // MARK: Making the window
 
     private func makeWindow() -> MainWindow {
-        state.prepareForOpening()
         let feed = system.feedForNewWindow()
         let activityFeed = activity.feedForNewWindow()
         // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel; Activity its timeline
