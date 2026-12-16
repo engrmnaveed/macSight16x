@@ -8,15 +8,13 @@ public extension SessionEngine {
     /// Applies the stream's next event.
     ///
     /// The event goes into the table at once. A process it reports is resolved when its moment ends. Inside the
-    /// opening, nothing is resolved until the marker; inside a resync, the table holds the run whole until the marker,
-    /// and then every process the engine held and every process running is resolved again.
+    /// opening, nothing is resolved until the marker. Inside a resync, the table holds the run whole until the marker;
+    /// then what the resync shows started, changed or ended against what the subscriber held is resolved as news of
+    /// the resync's moment, and the rest keep their answers. A second opening is held until it is read (see
+    /// `beginOpening(after:)`).
     mutating func apply(_ event: ProcessEvent) {
         if case let .reopening(reason) = run {
-            if event == .resynchronized {
-                finishReopening(after: reason)
-            } else {
-                heldOpening.append(event)
-            }
+            takeInReopening(event, after: reason)
             return
         }
         switch event {
@@ -51,23 +49,6 @@ public extension SessionEngine {
             settledThrough = max(settledThrough ?? moment, moment)
         }
         resolveMoment()
-    }
-
-    /// Tells the engine that the next events are a new stream's, from its opening on, as when its owner subscribes to
-    /// the provider again. The opening is held until its marker and then read as a resync after a gap of `reason`, from
-    /// the latest moment the engine had to the latest the opening carries: what it restates is resolved as news of that
-    /// moment, and a process running before that it leaves out exited inside the gap. The new stream comes from the
-    /// same provider, on the same clock; a stream from another one needs a new engine.
-    ///
-    /// It settles the moment under way first, so call it only when no event of that moment can still come. An opening
-    /// that has not reached its marker is taken as far as it went.
-    mutating func beginOpening(after reason: GapReason) {
-        if run == .opening {
-            finishRun()
-        }
-        settle()
-        heldOpening = []
-        run = .reopening(reason)
     }
 
     /// Changes the recognizer. When it reads another registry file, the memory keeps what it holds and is told of the
@@ -147,6 +128,9 @@ extension SessionEngine {
         }
         let before = table.process(key)
         released += table.apply(event)
+        if run == .resync {
+            restatedByRun.insert(key)
+        }
         // Nothing after an exit counts, and nothing in a resync before its marker.
         guard run != .resync, before?.exit == nil, let after = table.process(key) else { return }
         // An exit of a process never seen running is not news: what began and ended unseen is never claimed.
@@ -197,9 +181,12 @@ extension SessionEngine {
 
     /// Ends a run at its marker. After a resync, what changed while the subscriber was behind is resolved as news of
     /// one moment, the resync's, as a look would give it: each process the resync shows started, changed (in a fact
-    /// other than its last sighting) or ended, against what the subscriber `held` running before it. A process it shows
-    /// as it was keeps its answer, and so does one whose exit was known before. The marker does not close the moment it
-    /// ends at: the stream may carry an event of that very moment after it, so it is not counted as settled through.
+    /// other than its last sighting) or ended, against what the subscriber `held` running before it, with the last
+    /// sighting the subscriber had of it, and whether the resync left it out. A process it shows as it was keeps its
+    /// answer, and so does one whose exit was known before. One it held whose final record the table let go at the
+    /// marker is never resolved again: it left whatever it held open inside the gap. The marker does not close the
+    /// moment it ends at: the stream may carry an event of that very moment after it, so it is not counted as settled
+    /// through.
     mutating func finishRun(held: [ProcessKey: ObservedProcess] = [:]) {
         guard let finished = run else { return }
         run = nil
@@ -209,9 +196,32 @@ extension SessionEngine {
                 guard let before = held[record.key] else { return record.exit == nil ? record.key : nil }
                 return Self.changedSince(before, record) ? record.key : nil
             }
-            restate(changed, sightedBefore: held)
+            restate(changed, sightedBefore: held, leftOut: Set(held.keys).subtracting(restatedByRun))
+            noteHoldersLetGo(held)
         }
+        restatedByRun = []
         resolveMoment()
+    }
+
+    /// Notes, for each process the subscriber `held` running that the table let go of at a resync's marker, that it
+    /// stopped holding open what it held: in the window from its last sighting to the resync's moment, inside the gap.
+    /// In start order, before the moment is resolved, so that the end found for a session does not fall back to an
+    /// earlier holder's.
+    mutating func noteHoldersLetGo(_ held: [ProcessKey: ObservedProcess]) {
+        guard let foundGone = table.latest else { return }
+        for key in held.keys.sorted(by: Self.startsFirst) where table.process(key) == nil {
+            guard let record = held[key] else { continue }
+            let window = AgentSession.End(
+                lastSeen: record.lastSeen, foundGone: foundGone, isExact: false, isInsideGap: true
+            )
+            var holding = rootedAt[key] ?? []
+            if let before = tracked[key], before.runsTheAgent, let member = before.member {
+                holding.append(member)
+            }
+            for root in holding where keeps(root) && holderExits[root].map({ $0.foundGone < foundGone }) ?? true {
+                holderExits[root] = window
+            }
+        }
     }
 
     /// Takes a gap: it ends the moment under way, goes into the table, counts against the sessions going on as
@@ -222,32 +232,8 @@ extension SessionEngine {
         count(counted)
         if gap.reason.startsResync {
             run = .resync
+            restatedByRun = []
         }
-    }
-
-    /// Reads a second opening, at its marker, as a resync after a gap of `reason`: a gap that starts one in the table,
-    /// counted with the owner's reason, then the opening's records, then the marker.
-    mutating func finishReopening(after reason: GapReason) {
-        let held = heldOpening
-        heldOpening = []
-        run = nil
-        let carried = held.compactMap { event -> Date? in
-            switch event {
-            case let .appeared(process), let .changed(process): process.lastSeen
-            case let .exited(process): process.exit?.time ?? process.lastSeen
-            case let .gap(gap): gap.to
-            case .resynchronized: nil
-            }
-        }.max()
-        let from = table.latest ?? carried ?? Date(timeIntervalSince1970: 0)
-        let to = max(from, carried ?? from)
-        guard let fellBehind = ObservationGap(from: from, to: to, reason: .subscriberFellBehind),
-              let counted = ObservationGap(from: from, to: to, reason: reason) else { return }
-        take(fellBehind, countedAs: counted)
-        for event in held {
-            apply(event)
-        }
-        apply(.resynchronized)
     }
 
     /// Counts a gap against every session going on: it may have been going on while nothing was observed. A gap ends
@@ -271,11 +257,20 @@ extension SessionEngine {
     }
 
     /// Notes processes whose answers are to be worked out again. One with no news yet is restated, not live news. For
-    /// a resync, `sightedBefore` holds the records the subscriber had, whose last sightings bound when a change came.
-    mutating func restate(_ keys: some Sequence<ProcessKey>, sightedBefore: [ProcessKey: ObservedProcess] = [:]) {
+    /// a resync, `sightedBefore` holds the records the subscriber had, whose last sightings bound when a change came,
+    /// and `leftOut` the processes it left out; news already noted, as by a change of registry file inside the resync,
+    /// takes them too.
+    mutating func restate(
+        _ keys: some Sequence<ProcessKey>,
+        sightedBefore: [ProcessKey: ObservedProcess] = [:],
+        leftOut: Set<ProcessKey> = []
+    ) {
         let now = table.latest ?? moment ?? Date(timeIntervalSince1970: 0)
-        for key in keys where news[key] == nil {
-            news[key] = News(isLive: false, isRestated: true, moment: now, sightedBefore: sightedBefore[key]?.lastSeen)
+        for key in keys {
+            var item = news[key] ?? News(isLive: false, isRestated: true, moment: now)
+            item.sightedBefore = item.sightedBefore ?? sightedBefore[key]?.lastSeen
+            item.leftOutOfRun = item.leftOutOfRun || leftOut.contains(key)
+            news[key] = item
         }
     }
 

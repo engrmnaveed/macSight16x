@@ -83,10 +83,12 @@ extension SessionEngine {
     /// that was seen, or, from a resync, the window from its last sighting before it). A session that ends takes the
     /// latest of these as its end. A window that is not exact and reaches over the latest gap may have ended inside it.
     mutating func noteHolderLeaving(_ record: ObservedProcess, _ item: News, held: SessionRoot?, heldBefore: Tracked?) {
-        let window: AgentSession.End
+        var window: AgentSession.End
         let holding: [SessionRoot]
         if let exit = record.exit {
             window = .window(lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact, gap: latestGap)
+            // Left out of a resync: it exited at some time inside the gap, however short that gap.
+            window.isInsideGap = window.isInsideGap || item.leftOutOfRun
             holding = (rootedAt[record.key] ?? []) + [held].compactMap(\.self)
         } else if let before = heldBefore, before.runsTheAgent, let left = before.member, left != held {
             window = .window(
