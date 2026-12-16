@@ -4,7 +4,7 @@ import Foundation
 
 /// The fixed words of the battery dropdown (A7e), in US English, the base localization. Where the copy guide has a
 /// word (§5: "Until full", "Time left", "Power"), these are its words; the rest are proposals, listed in
-/// `docs/engineering/views.md` §6.6 for the owner's wording batch and never added to the copy guide by the builder.
+/// `docs/engineering/views.md` §6.9 for the owner's wording batch and never added to the copy guide by the builder.
 /// A figure or a time stands beside a fixed label, so the only sentence composed here is the header's second line.
 enum BatteryDropdownText {
     // MARK: Chart
