@@ -7,11 +7,12 @@ Usage:
 
 Each case lays out made-up package folders in a temporary folder and runs Scripts/check-packages there, with a stand-in
 swift in front of the real one on the path. The stand-in builds and tests nothing: it does what each package's
-`behaviour` file tells it (pass, fail, print a warning, print noise, take a while) and records when it started and
-ended, in which build folder, and how many stand-ins were running then. So this covers what the script itself does: the
-order of what it prints, that a package's lines are printed whole and marked with its name, the exit status and the
-list of failures, how many packages are under way at once, that no two share a build folder, and the order they start
-in. Building and testing for real are covered by Scripts/check, which runs the script on every package.
+`behaviour` file tells it (pass, fail, be killed by a signal, print a warning, print noise, take a while) and records
+when it started and ended, in which build folder, and how many stand-ins were running then. So this covers what the
+script itself does: the order of what it prints, that a package's lines are printed whole and marked with its name, the
+exit status (of a swift killed by a signal too) and the list of failures, how many packages are under way at once, that
+no two share a build folder, and the order they start in. Building and testing for real are covered by Scripts/check,
+which runs the script on every package.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -64,6 +65,8 @@ case "$test" in
           echo "error: a made-up failure"
           for i in $(seq 1 50); do echo "$name late line $i"; done
           echo "✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue."; exit 1 ;;
+    killed) echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."
+            kill -KILL $$ ;;
 esac
 """
 
@@ -220,6 +223,18 @@ def case_failing_build():
                str(box.failure_lines()))
 
 
+def case_killed_by_signal():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A"), box.package("B", test="killed")]
+        code, out, err = box.run(folders, ["--jobs", "2"])
+        expect("a swift killed by a signal fails the run, even after a passing summary", code == 1,
+               "exit {}: {}{}".format(code, out, err))
+        expect("it says that package's tests failed", "B: FAILED: its tests." in out and "A: FAILED" not in out, out)
+        expect("the list of failures names it", box.failure_lines() == ["tests: B (full log: logs/test-B.log)"],
+               str(box.failure_lines()))
+
+
 def case_warnings():
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
@@ -314,7 +329,7 @@ def alive(pid):
     return True
 
 
-def case_stopped():
+def case_stopped(signum, name):
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
         folders = [box.package("A", pause=60), box.package("B", pause=60)]
@@ -327,7 +342,7 @@ def case_stopped():
                 break
             time.sleep(0.1)
         began = time.monotonic()
-        process.send_signal(signal.SIGTERM)
+        process.send_signal(signum)
         try:
             out, err = process.communicate(timeout=30)
         except subprocess.TimeoutExpired:
@@ -336,12 +351,14 @@ def case_stopped():
         took = time.monotonic() - began
         stand_ins = [int(event[5]) for event in started]
         time.sleep(0.2)
-        expect("both stand-ins were under way when it was stopped", len(stand_ins) == 2, str(started))
-        expect("SIGTERM stops it at once, with status 143", process.returncode == 143 and took < 12,
+        expect("both stand-ins were under way when it was stopped ({})".format(name), len(stand_ins) == 2, str(started))
+        status = 128 + signum
+        expect("{} stops it at once, with status {}".format(name, status), process.returncode == status and took < 12,
                "exit {} after {:.1f} s".format(process.returncode, took))
-        expect("the packages under way are stopped with it", not any(alive(pid) for pid in stand_ins),
+        expect("the packages under way are stopped with it ({})".format(name),
+               not any(alive(pid) for pid in stand_ins),
                "still running: {}".format([pid for pid in stand_ins if alive(pid)]))
-        expect("it says so", b"stopped" in err, err.decode(errors="replace"))
+        expect("it says so ({})".format(name), b"stopped" in err, err.decode(errors="replace"))
 
 
 def case_parent_gone():
@@ -393,12 +410,14 @@ def main():
     case_order_and_success()
     case_failing_tests()
     case_failing_build()
+    case_killed_by_signal()
     case_warnings()
     case_jobs_and_lanes()
     case_jobs_variable()
     case_start_order()
     case_no_swift()
-    case_stopped()
+    case_stopped(signal.SIGTERM, "SIGTERM")
+    case_stopped(signal.SIGHUP, "SIGHUP")
     case_parent_gone()
     case_usage()
     if failures:
