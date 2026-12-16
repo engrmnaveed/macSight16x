@@ -8,9 +8,10 @@ import NetworkExtension
 ///
 /// Called from `handleNewFlow`. It calls the flow's getters, copies each audit token into a value on the stack and
 /// takes its pid and pid version with libbsm's two field reads, and classes the rest in place. It makes no system call
-/// about a process, does no I/O, takes no lock and allocates nothing beyond the small values the system's own getters
-/// hand back. The host name, the addresses and the tokens go no further: nothing of them is kept, logged or returned
-/// but their class (and the tokens' pid and pid version, held in memory only).
+/// about a process, does no I/O, takes no lock of its own and allocates nothing beyond the small values the system's
+/// own getters hand back (the language runtimes take theirs on first calls). The host name, the addresses and the
+/// tokens go no further: nothing of them is kept, logged or returned but their class (and the tokens' pid and pid
+/// version, held in memory only).
 enum FlowReading {
     static func facts(of flow: NEFilterFlow) -> NewFlow {
         let appToken = AuditTokens.read(flow.sourceAppAuditToken)
