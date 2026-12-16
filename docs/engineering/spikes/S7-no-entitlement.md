@@ -468,6 +468,15 @@ Screens that show sizes, names or holds were designed for the filter. Where the 
 
 The first two rows and the fourth settle items the docs already mark **Verify**. The others are statements the docs make outright, and each needs a small edit. This ticket may not change existing documents, so the edits are left to the lead.
 
+**Since this report** (checked when M2-00, the sampling provider, was finished, December 2026). Each row above has been carried into the document it names: architecture §14 and landscape §2 say where the permissions database went, with Full Disk Access still to verify in S6; actors-and-agents §1 identifies a process by its pid and start time, with the token's `pidversion` kept as a check where there is one; actors-and-agents §2 keeps the responsible process as an optional input that the first tier does not use (decision #15), and its table says that short-lived children are caught by a watch on fork, not by a periodic scan; architecture §6 says per-process network bytes come only with the filter. The sampling provider built in M2-00 then measured what this report estimated or left untested (architecture §16.9, [`../connections/sampling.md`](../connections/sampling.md)):
+
+| This report | M2-00 found |
+|---|---|
+| §4.4: a fork-triggered look caught 40 of 40 children, one parent and one child at a time; many children at once not tested | The fork watch reads each child at once, then on a 2 ms grid to 100 ms and a 10 ms grid to a second, at most 32 at once and 256 watched for each focus process, within a budget of reads that bounds its cost whatever the watched processes do. S7's load: 40 of 40 at 20, 100 and 300 ms holds on a quiet development Mac; 37 to 40 at 20 ms and 39 to 40 at 300 ms on a busy one. With children without end, at most 9.5% of a core in the worst second, and 0.8 to 1.6% added over the worst ten seconds (a review on a busier Mac measured up to about 2.3%); past the budget, children are left to the looks and counted. **Verify** on the test Mac, quiet and busy |
+| §11: about 0.6 ms of CPU per short-lived child, estimated from a full pass | Measured with the budget, 0.9 to 6.4 ms of CPU a fork in S7's load over several runs: most of a round's cost is its wakeup and its hops between threads, not its reads |
+| §4.5: a socket pass over every process, 6.7 ms at one second, 0.67% of a core | A whole look (every process's record, path and working folder, and the person's processes' sockets) over about 900 processes: 0.25 to 0.27% of a core every five seconds, 0.71 to 0.80% every second; between whole scans a look compares each process with its last whole read |
+| §4.4: a one-second poll misses a connection that lives L seconds about max(0, 1 − L) of the time | The provider's own run of the same load agrees within five points at every lifetime but one, which it missed less, and an exact check against each look's reads found nothing missed that a look could have seen |
+
 ## 10. Undocumented interfaces touched
 
 | Interface | Used for | Documented alternative |
