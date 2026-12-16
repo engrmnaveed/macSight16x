@@ -714,7 +714,9 @@ def check_folder(folder, layout=True, signing=None):
     texts, refused = census(folder)
     found = [(os.path.join(folder, path), 0, rule, "") for path, rule in refused]
     for path, text in sorted(texts.items()):
-        scoped = path if path.split("/", 1)[0] in SCOPED_FOLDERS and "/" in path else None
+        # The first folder's case is folded: on a disk that ignores case, `filter/` is the folder project.yml names.
+        first = path.split("/", 1)[0].casefold()
+        scoped = path if any(first == name.casefold() for name in SCOPED_FOLDERS) and "/" in path else None
         found.extend((os.path.join(folder, path), line, rule, what) for line, rule, what in scan_text(text, scoped))
     if layout:
         if "NEFilterDataProvider" not in texts.get(PROVIDER, ""):
@@ -1006,6 +1008,13 @@ STRUCTURE_CASES = [
      [("Shared/Lab/Wait.swift", "hold")]),
     ("a sleep in a folder called Filter among the shared sources",
      lambda r: write(r, "Shared/Filter/Wait.swift", HELD_LINE), [("Shared/Filter/Wait.swift", "hold")]),
+    # A disk that ignores case finds `filter/` when project.yml names `Filter`, so the targets compile what is in it.
+    ("a sleep in the filter's sources, its folder renamed in lower case",
+     all_of(lambda r: moved(r, "Filter", "filter"), lambda r: write(r, "filter/Wait.swift", HELD_LINE)),
+     [("filter/Wait.swift", "hold"), ("filter/Info.plist", "file"), (PROVIDER, "provider")]),
+    ("a sleep in the shared sources, their folder renamed in upper case",
+     all_of(lambda r: moved(r, "Shared", "SHARED"), lambda r: write(r, "SHARED/Wait.swift", HELD_LINE)),
+     [("SHARED/Wait.swift", "hold"), (".", "guard")]),
     ("control: a sleep, a semaphore and an exit in the lab's sources",
      lambda r: write(r, "Lab/Main.swift", HELD_LAB), []),
     ("control: a sleep, a semaphore and an exit in a folder inside the lab's sources",
