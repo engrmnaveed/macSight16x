@@ -54,6 +54,18 @@ struct SessionAttentionTests {
         #expect(driver.seam.attention.focus.isEmpty)
     }
 
+    @Test func `a session that has ended leaves the focus even while a process of its agent still runs`() {
+        // The engine puts no running agent process in an ended session unless its memory let go of the session's
+        // mark; the focus does not rest on that.
+        var driver = SeamDriver()
+        let root = driver.world.start(700, .agent)
+        driver.run()
+        var sessions = driver.seam.engine.sessions
+        sessions[engineRoot(root)]?.life = .ended(stillRunning: 0)
+        #expect(driver.seam.focus.focus(in: driver.seam.engine.sessions) == [root])
+        #expect(driver.seam.focus.focus(in: sessions).isEmpty)
+    }
+
     @Test func `a process a new registry file recognizes as an agent's root joins the focus once it is resolved`() {
         var driver = SeamDriver()
         driver.seam.replaceRecognizer(EngineRegistry.matcher(sequence: 1, other: false))
