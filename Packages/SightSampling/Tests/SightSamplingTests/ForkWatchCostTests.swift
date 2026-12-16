@@ -129,10 +129,11 @@ struct ForkWatchCostTests {
         var time: Double
     }
 
-    /// The fastest of three runs of `rounds` rounds that each read the polled child again, in seconds: it finds nothing
-    /// new, or, with `changing`, a new program each time, a process event.
-    static func pollRounds(_ rounds: Int, lagging: Bool, changing: Bool = false) -> Double {
-        var busy = busyCore(lagging: lagging)
+    /// Runs `rounds` rounds of `busy` that each read the polled child again, and gives the processor time this thread
+    /// spent on them, in seconds: the rounds find nothing new, or, with `changing`, a new program each time, a process
+    /// event. Processor time, not the wall clock: on a busy machine the rounds also wait for a processor, which the
+    /// wall clock counts and this does not (M0-23).
+    static func pollRounds(_ rounds: Int, of busy: inout BusyCore, changing: Bool) -> Double {
         let child = Fixture.key(11, started: 2)
         let worlds = (0 ..< 2).map { step in
             ScriptedProcesses(list: Fixture.list([
@@ -140,36 +141,51 @@ struct ForkWatchCostTests {
                 Fixture.facts(child, parent: shell, program: "example-\(step)"),
             ]))
         }
-        let clock = ContinuousClock()
-        var fastest = Double.infinity
-        for _ in 0 ..< 3 {
-            let start = clock.now
-            for index in 0 ..< rounds {
-                busy.time += 0.002
-                let read = changing ? worlds[index % 2] : busy.world
-                busy.driver.round(at: busy.time, processes: read, watch: busy.watch, notices: [.execed(child)])
-            }
-            let spent = clock.now - start
-            fastest = min(fastest, Double(spent.components.seconds) + Double(spent.components.attoseconds) / 1e18)
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        for index in 0 ..< rounds {
+            busy.time += 0.002
+            let read = changing ? worlds[index % 2] : busy.world
+            busy.driver.round(at: busy.time, processes: read, watch: busy.watch, notices: [.execed(child)])
         }
-        return fastest
+        return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+    }
+
+    /// The cheapest of five runs of `rounds` rounds each, on a core whose subscriber keeps up and on one whose
+    /// subscriber lags, in seconds. The two take turns, so a busy moment slows runs of both, and the cheapest run of
+    /// each is one that was not slowed.
+    static func pollCosts(_ rounds: Int, changing: Bool = false) -> (keepingUp: Double, lagging: Double) {
+        var keepingUpCore = busyCore(lagging: false)
+        var laggingCore = busyCore(lagging: true)
+        var keepingUp = Double.infinity
+        var lagging = Double.infinity
+        for run in 0 ..< 5 {
+            // Each goes first in turn.
+            if run.isMultiple(of: 2) {
+                keepingUp = min(keepingUp, pollRounds(rounds, of: &keepingUpCore, changing: changing))
+                lagging = min(lagging, pollRounds(rounds, of: &laggingCore, changing: changing))
+            } else {
+                lagging = min(lagging, pollRounds(rounds, of: &laggingCore, changing: changing))
+                keepingUp = min(keepingUp, pollRounds(rounds, of: &keepingUpCore, changing: changing))
+            }
+        }
+        return (keepingUp, lagging)
     }
 
     @Test func `a round that reads a child again and finds nothing new costs the same with a subscriber that lags`() {
         let rounds = 500
-        let keepingUp = Self.pollRounds(rounds, lagging: false)
-        let lagging = Self.pollRounds(rounds, lagging: true)
+        let (keepingUp, lagging) = Self.pollCosts(rounds)
         // Before the ends held were kept as they change, the subscriber's 3,000 exits made each such round some 400
         // times dearer; a round with no process event now reads neither the buffers nor the table.
+        #expect(keepingUp > 0, "the rounds ran on this thread, where their processor time is counted")
         #expect(lagging < keepingUp * 4 + 0.002, "keeping up \(keepingUp) s, lagging \(lagging) s for \(rounds) rounds")
     }
 
     @Test func `a round with a process event costs the same with a subscriber that lags: it only adds to the table`() {
         let rounds = 500
-        let keepingUp = Self.pollRounds(rounds, lagging: false, changing: true)
-        let lagging = Self.pollRounds(rounds, lagging: true, changing: true)
+        let (keepingUp, lagging) = Self.pollCosts(rounds, changing: true)
         // A round that held again everything the last look held, the subscriber's 3,000 exits among them, cost in
         // proportion to them.
+        #expect(keepingUp > 0, "the rounds ran on this thread, where their processor time is counted")
         #expect(lagging < keepingUp * 4 + 0.002, "keeping up \(keepingUp) s, lagging \(lagging) s for \(rounds) rounds")
     }
 
