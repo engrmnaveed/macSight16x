@@ -32,6 +32,20 @@ enum DropdownKeys {
     static let back = KeyboardShortcut("[", modifiers: .command)
 }
 
+/// The two rates a network header shows: data received and data sent, each as a readout of its own.
+struct DropdownRates: Hashable {
+    let received: VitalReadout
+    let sent: VitalReadout
+}
+
+/// What stands at the right of a header: one value in `stat`, or, for the network (A7c), two rates.
+enum DropdownHeaderValue: Hashable {
+    /// One value in `stat`: CPU and memory (A7a, A7b).
+    case stat(VitalReadout)
+    /// ↓ received over ↑ sent, each in `body-strong` with its unit in `micro` (A7c: `.t-strong`), right-aligned.
+    case rates(DropdownRates)
+}
+
 /// What every metric dropdown shares (A7): a header with the metric's name, a second line and the value now; the
 /// middle; and a footer when there is somewhere to go. Past the height limit the middle scrolls between the header
 /// and the footer, as Glance's does at its limit (A4).
@@ -41,12 +55,66 @@ enum DropdownKeys {
 struct DropdownScaffold<Middle: View>: View {
     let title: String
     let detail: DropdownDetail?
-    let readout: VitalReadout
+    let value: DropdownHeaderValue
     let onBack: (@MainActor () -> Void)?
     let onOpenSystem: (@MainActor () -> Void)?
     @ViewBuilder let middle: Middle
 
     @Environment(\.dropdownHeightLimit) private var heightLimit
+
+    /// A header with one value in `stat`.
+    init(
+        title: String,
+        detail: DropdownDetail?,
+        readout: VitalReadout,
+        onBack: (@MainActor () -> Void)?,
+        onOpenSystem: (@MainActor () -> Void)?,
+        @ViewBuilder middle: () -> Middle
+    ) {
+        self.init(
+            title: title,
+            detail: detail,
+            value: .stat(readout),
+            onBack: onBack,
+            onOpenSystem: onOpenSystem,
+            middle: middle
+        )
+    }
+
+    /// A header with the pair of rates, received over sent.
+    init(
+        title: String,
+        detail: DropdownDetail?,
+        rates: DropdownRates,
+        onBack: (@MainActor () -> Void)?,
+        onOpenSystem: (@MainActor () -> Void)?,
+        @ViewBuilder middle: () -> Middle
+    ) {
+        self.init(
+            title: title,
+            detail: detail,
+            value: .rates(rates),
+            onBack: onBack,
+            onOpenSystem: onOpenSystem,
+            middle: middle
+        )
+    }
+
+    private init(
+        title: String,
+        detail: DropdownDetail?,
+        value: DropdownHeaderValue,
+        onBack: (@MainActor () -> Void)?,
+        onOpenSystem: (@MainActor () -> Void)?,
+        @ViewBuilder middle: () -> Middle
+    ) {
+        self.title = title
+        self.detail = detail
+        self.value = value
+        self.onBack = onBack
+        self.onOpenSystem = onOpenSystem
+        self.middle = middle()
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -112,17 +180,85 @@ struct DropdownScaffold<Middle: View>: View {
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                VitalStatValue(readout: readout)
+                headerValue
                     .fixedSize()
                     .frameProbe("header.value")
             }
             .accessibilityElement(children: .ignore)
-            .spoken(DropdownSpoken.header(title, readout: readout, detail: detail))
+            .spoken(headerSpoken)
             .accessibilityAddTraits(.isHeader)
-            .helpTag(readout.help)
+            .helpTag(headerHelp)
         }
         .padding(.leading, onBack == nil ? SightSpacing.space3 : SightSpacing.space2)
         .padding(.trailing, SightSpacing.space3)
         .frame(height: GlanceLayout.headerHeight)
+    }
+
+    /// The value at the header's right: one in `stat`, or the pair of rates one over the other, each as wide as it is.
+    @ViewBuilder
+    private var headerValue: some View {
+        switch value {
+        case let .stat(readout):
+            VitalStatValue(readout: readout)
+        case let .rates(rates):
+            VStack(alignment: .trailing, spacing: 0) {
+                DropdownRateLine(direction: .received, readout: rates.received)
+                    .frameProbe("header.received")
+                DropdownRateLine(direction: .sent, readout: rates.sent)
+                    .frameProbe("header.sent")
+            }
+        }
+    }
+
+    /// The header as one heading: its name, then its value and second line.
+    private var headerSpoken: SpokenElement {
+        switch value {
+        case let .stat(readout): DropdownSpoken.header(title, readout: readout, detail: detail)
+        case let .rates(rates): NetworkDropdownSpoken.header(title, rates: rates, detail: detail)
+        }
+    }
+
+    private var headerHelp: String? {
+        switch value {
+        case let .stat(readout): readout.help
+        case let .rates(rates): NetworkDropdownSpoken.help(rates)
+        }
+    }
+}
+
+/// One rate of a dropdown's header: an arrow, the number in `body-strong` and the unit in `micro` (A7c: `.t-strong`
+/// with a `.t-micro` unit), in the 18 pt line of `body-strong`. States without a value keep the arrow and put their
+/// word, in `micro`, or a block after it, as the network tile's rates do (`VitalRateLine`, whose line is 16 pt to fit
+/// the strip). The arrow is drawn, never read.
+struct DropdownRateLine: View {
+    let direction: VitalRateLine.Direction
+    let readout: VitalReadout
+
+    var body: some View {
+        HStack(spacing: 0) {
+            switch readout.shown {
+            case let .quantity(quantity):
+                Text(VitalValueText.quantity(quantity, number: .bodyStrong, unit: .micro, prefix: arrowPrefix))
+            case let .text(text):
+                Text(VitalValueText.run(arrowPrefix + text, .bodyStrong, SightColor.ink))
+            case .invalid:
+                Text(VitalValueText.run(arrowPrefix + SightFormatter.placeholder, .bodyStrong, SightColor.ink))
+            case let .word(word):
+                Text(
+                    VitalValueText.run(arrowPrefix, .bodyStrong, SightColor.ink)
+                        + VitalValueText.run(word, .micro, SightColor.ink3)
+                )
+            case .placeholderBlock:
+                Text(VitalValueText.run(arrowPrefix, .bodyStrong, SightColor.ink))
+                PlaceholderBlock()
+            }
+        }
+        .lineHeight(.exact(points: TypeStyle.bodyStrong.lineHeight))
+        .lineLimit(1)
+        .frame(height: TypeStyle.bodyStrong.lineHeight, alignment: .trailing)
+    }
+
+    private var arrowPrefix: String {
+        direction.arrow + " "
     }
 }
