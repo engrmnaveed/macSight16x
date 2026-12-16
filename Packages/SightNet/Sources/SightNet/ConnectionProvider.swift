@@ -95,10 +95,11 @@
 ///    start) to the moment the resync describes. It covers the provider's own gaps inside the lost span: that is
 ///    intended, since it is what that subscriber knows.
 /// 2. The resync: `appeared` for every connection open at that moment, as it stands then, which reads as an update;
-///    and `ended` with the final record of a connection the subscriber held that closed in the lost span. Nothing
-///    else. The provider first decides what fits: every open connection, then final records while the resync stays
-///    within `ProviderStream.openRecordLimit` records in all. A restated record carries what is known, so the
-///    moments the resync reports may come before the gap's end, never after it.
+///    and `ended` with the final record of a connection the subscriber held that closed in the lost span; and, from
+///    a provider that looks at intervals, the latest look restated last (`lookedAt`). Nothing else. The provider
+///    first decides what fits: every open connection, then final records while the resync stays within
+///    `ProviderStream.openRecordLimit` records in all. A restated record carries what is known, so the moments the
+///    resync reports may come before the gap's end, never after it.
 /// 3. `resynchronized`, the marker that ends the resync.
 ///
 /// A connection the subscriber held open before that gap that the resync neither reported again nor ended ended

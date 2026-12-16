@@ -15,9 +15,9 @@ import SightCore
 /// - **What it is told.** When it next asks, it is given, in this order: a gap with the reason
 ///   `subscriberFellBehind`, from the moment of the last event it was given (or the moment its stream started) to the
 ///   moment the resync describes, the latest completed look; the resync: every record open now, as it stands, and the
-///   final record of each it held open that closed in the lost span, while the resync stays within `limit - 2`
-///   events; for connections, the latest look (`lookedAt`) last; then the `resynchronized` marker. What it held open
-///   that the resync neither reports nor ends ended inside the gap.
+///   final record of each it held open that closed in the lost span, while the records stay within `limit - 2` less
+///   what closes the run; for connections, the latest look (`lookedAt`) last; then the `resynchronized` marker.
+///   What it held open that the resync neither reports nor ends ended inside the gap.
 /// - **Again during a resync.** A subscriber that falls behind again before the marker voids the resync: a new gap,
 ///   from the end of the one before (from the moment it had before the resync's gap, if that gap was not delivered
 ///   either), and a new resync from the beginning.
