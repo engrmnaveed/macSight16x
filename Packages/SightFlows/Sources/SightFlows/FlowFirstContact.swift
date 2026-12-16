@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Whether a connection was the first time Sight saw its destination contacted: by its actor, and by anything on this
-/// Mac. Worked out once, at the connection's first record, and repeated unchanged in every later one.
+/// Mac. Worked out once, at the connection's first record, and repeated unchanged in every later one. For a connection
+/// whose far end was not kept it is not worked out: both answers are not known, for the reason "not kept", and that
+/// reason is never given when the far end was kept (`FlowRecord` holds both).
 public struct FlowFirstContact: Sendable, Hashable {
     /// Whether Sight had not seen this actor contact the destination before.
     public let forActor: FlowFact<Bool>
@@ -14,11 +16,6 @@ public struct FlowFirstContact: Sendable, Hashable {
         try Self.check(forActor: forActor, forMac: forMac)
         self.forActor = forActor
         self.forMac = forMac
-    }
-
-    /// Whether either answer is known.
-    var isKnown: Bool {
-        forActor.isKnown || forMac.isKnown
     }
 
     private static func check(forActor: FlowFact<Bool>, forMac: FlowFact<Bool>) throws(FlowValueRefusal) {

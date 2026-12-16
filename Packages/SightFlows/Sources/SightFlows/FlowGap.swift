@@ -32,8 +32,9 @@ public struct FlowGap: Sendable, Hashable {
     /// The span and its reason, in store time.
     public let gap: ObservationGap
 
-    /// Makes a stored gap.
-    public init(source: ConnectionProviderID, stream: FlowStream, gap: ObservationGap) {
+    /// Makes a stored gap, or refuses one whose times are not finite numbers.
+    public init(source: ConnectionProviderID, stream: FlowStream, gap: ObservationGap) throws(FlowValueRefusal) {
+        try FlowTime.check(gap.from, gap.to)
         self.source = source
         self.stream = stream
         self.gap = gap

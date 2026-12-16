@@ -31,19 +31,20 @@ struct SeededGenerator: RandomNumberGenerator {
 struct FlowKeyPropertyTests {
     static let seeds: [UInt64] = Array(0 ..< 200)
 
-    /// What an actor's identity is, stated plainly: two attributions name one actor exactly when these are equal.
+    /// What an actor's identity is, stated plainly: two attributions name one actor exactly when these are equal. Text
+    /// is compared by its bytes, never as Swift compares text, which calls two Unicode forms of one name equal.
     enum Identity: Hashable {
         case agent([UInt8])
-        case app(String, Bool)
-        case program(String, Bool)
+        case app([UInt8], Bool)
+        case program([UInt8], Bool)
         case system
         case notKnown(UnknownReason)
 
         init(_ actor: AttributedActor) {
             switch actor {
             case let .session(root): self = .agent(Array(root.agent.rawValue.utf8))
-            case let .app(path): self = .app(path.untrusted, path.isTruncated)
-            case let .program(path): self = .program(path.untrusted, path.isTruncated)
+            case let .app(path): self = .app(Array(path.untrusted.utf8), path.isTruncated)
+            case let .program(path): self = .program(Array(path.untrusted.utf8), path.isTruncated)
             case .system: self = .system
             case let .notKnown(reason): self = .notKnown(reason)
             }
@@ -163,6 +164,7 @@ struct FlowKeyPropertyTests {
             "/Applications/Example Editor.app", "/Applications/Example Mail.app", "/opt/example/bin/example-tool",
             "/usr/local/bin/example", "/opt/example/bin/", "/" + String(repeating: "x", count: 4095),
             "/" + String(repeating: "x", count: 5000), "/" + String(repeating: "é", count: 2100),
+            "/Applications/\u{E9}xample.app", "/Applications/e\u{301}xample.app",
         ]
         let keys = ["example-agent", "other-agent", "e\u{301}xample", "\u{E9}xample"]
         switch Int.random(in: 0 ..< 5, using: &random) {

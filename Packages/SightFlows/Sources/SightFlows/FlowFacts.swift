@@ -23,8 +23,8 @@ public struct FlowFacts: Sendable, Hashable {
     /// The protocol it runs over.
     public let transport: Transport
 
-    /// The end on this Mac.
-    public let local: FlowFact<Endpoint>
+    /// The end on this Mac, or `notKept` exactly when `remote` is.
+    public private(set) var local: FlowFact<Endpoint>
 
     /// The other end, or `notKept` when Sight chose not to store it (a browser's, by the owner's ruling on M2-07).
     public private(set) var remote: FlowFact<Endpoint>
@@ -119,11 +119,13 @@ public struct FlowFacts: Sendable, Hashable {
         )
     }
 
-    /// The same facts with the far end not kept: no address, no port and no host. Nothing here decides whose far ends
-    /// are not kept.
+    /// The same facts with the far end not kept: neither end's address or port, and no host (the design note's ruling
+    /// 4: this Mac's own port would tell which service a browser reached). Nothing here decides whose far ends are not
+    /// kept.
     public func farEndNotKept() -> FlowFacts {
         var facts = self
         facts.remote = .unknown(.notKept)
+        facts.local = .unknown(.notKept)
         facts.hostName = .unknown(.notKept)
         return facts
     }
@@ -148,7 +150,9 @@ public struct FlowFacts: Sendable, Hashable {
             let largest = UInt64(Int64.max)
             guard counts.sent <= largest, counts.received <= largest else { throw .bytesTooLarge }
         }
-        guard (remote.unknownCode == .notKept) == (hostName.unknownCode == .notKept) else { throw .farEndPartlyKept }
+        let notKept = [remote.unknownCode, local.unknownCode, hostName.unknownCode].map { $0 == .notKept }
+        guard !notKept.contains(true) || !notKept.contains(false) else { throw .farEndPartlyKept }
+        try FlowPID.check(process.value)
     }
 }
 

@@ -132,6 +132,43 @@ extension SignatureValidity: FlowCoded {
     }
 }
 
+extension NameSource: FlowCoded {
+    /// The source of one connection's host name (`flow.host_source`): 0 the flow, 1 a DNS answer, 2 TLS ClientHello.
+    public var code: Int64 {
+        switch self {
+        case .flow: 0
+        case .dnsAnswer: 1
+        case .tlsClientHello: 2
+        }
+    }
+}
+
+/// What kind of destination an hour's roll-up counts connections to (`flow_hour.class`): never a host or an address,
+/// so the year-long tier keeps no browsing history (the lead's ruling on retention, M2-07).
+public enum DestinationClass: Sendable, Hashable, CaseIterable, FlowCoded {
+    /// An address or a host the knowledge base did not name.
+    case unrecognized
+    /// This Mac.
+    case thisMac
+    /// A service the knowledge base names; its key is kept beside the class.
+    case service
+    /// A far end Sight had and chose not to store.
+    case notKept
+    /// A far end the provider did not report.
+    case notKnown
+
+    /// 0 unrecognized, 1 this Mac, 2 a service (with its key), 3 not kept, 4 not known.
+    public var code: Int64 {
+        switch self {
+        case .unrecognized: 0
+        case .thisMac: 1
+        case .service: 2
+        case .notKept: 3
+        case .notKnown: 4
+        }
+    }
+}
+
 /// The name sources a run has, as one stored bit mask: 1 the flow, 2 DNS answers, 4 TLS ClientHello.
 public enum NameSourceMask {
     /// The bit of one source.

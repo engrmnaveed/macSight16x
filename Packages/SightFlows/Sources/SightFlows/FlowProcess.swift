@@ -41,7 +41,7 @@ public struct FlowProcess: Sendable, Hashable {
     /// Whose account it runs as.
     public let account: FlowFact<FlowAccount>
 
-    /// Makes a process's stored facts.
+    /// Makes a process's stored facts, or refuses a process or a parent with a pid below zero.
     public init(
         key: ProcessKey,
         path: FlowFact<ObservedString>,
@@ -49,7 +49,8 @@ public struct FlowProcess: Sendable, Hashable {
         signing: FlowFact<SigningIdentity>,
         parent: FlowFact<ProcessKey>,
         account: FlowFact<FlowAccount>
-    ) {
+    ) throws(FlowValueRefusal) {
+        try FlowPID.check(key, parent.value)
         self.key = key
         self.path = path
         self.name = name
@@ -60,8 +61,8 @@ public struct FlowProcess: Sendable, Hashable {
 
     /// The stored facts of a provider's record: the account told from `personUserID`, the person's own account, and
     /// the working directory, the responsible process and the account's number left out.
-    public init(_ record: ObservedProcess, personUserID: UInt32) {
-        self.init(
+    public init(_ record: ObservedProcess, personUserID: UInt32) throws(FlowValueRefusal) {
+        try self.init(
             key: record.key,
             path: FlowFact(record.executablePath),
             name: FlowFact(record.name),
@@ -69,6 +70,14 @@ public struct FlowProcess: Sendable, Hashable {
             parent: FlowFact(record.parent),
             account: FlowFact(record.ownerUserID.map { $0 == personUserID ? FlowAccount.person : .another })
         )
+    }
+}
+
+/// The rule every stored process identifier keeps.
+enum FlowPID {
+    /// Refuses a process with a pid below zero. A `nil` is no process, and passes.
+    static func check(_ keys: ProcessKey?...) throws(FlowValueRefusal) {
+        guard keys.allSatisfy({ ($0?.pid ?? 0) >= 0 }) else { throw .negativeProcessID }
     }
 }
 

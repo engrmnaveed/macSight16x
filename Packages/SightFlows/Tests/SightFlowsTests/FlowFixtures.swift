@@ -32,6 +32,17 @@ enum Fixture {
     static let rootKey = ProcessKey(pid: 4000, startMicroseconds: 1_799_998_000_000_000)
     static let agentKey = AgentKey(rawValue: "example-agent")
     static let root = SessionRoot(process: rootKey, agent: agentKey, rule: .codeSignature)
+    /// One agent key in two Unicode forms, which Swift's text calls equal and whose bytes differ.
+    static let composedRoot = SessionRoot(
+        process: rootKey,
+        agent: AgentKey(rawValue: "\u{E9}xample"),
+        rule: .codeSignature
+    )
+    static let decomposedRoot = SessionRoot(
+        process: rootKey,
+        agent: AgentKey(rawValue: "e\u{301}xample"),
+        rule: .codeSignature
+    )
     static let appPath = ObservedString("/Applications/Example Editor.app")
     static let programPath = ObservedString("/opt/example/bin/example-tool")
 
@@ -71,7 +82,7 @@ enum Fixture {
         _ key: ProcessKey = processKey,
         name: FlowFact<ObservedString> = .known(ObservedString("example-tool"))
     ) -> FlowProcess {
-        FlowProcess(
+        try! FlowProcess(
             key: key,
             path: .known(programPath),
             name: name,
@@ -112,6 +123,9 @@ enum Fixture {
             tool: .namedByProcess
         )
     }
+
+    /// A first contact that was not worked out because the far end was not kept.
+    static let notKeptContact = try! FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notKept))
 
     /// Whether `body` throws exactly `refusal`.
     static func refuses(

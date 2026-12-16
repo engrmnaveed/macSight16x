@@ -58,14 +58,69 @@ struct FlowAttributionTests {
         #expect(Fixture.refuses(.sessionDisagrees) { () throws(FlowValueRefusal) in
             try attribution(actor: program)
         })
-        let other = SessionRoot(
-            process: Fixture.rootKey,
-            agent: AgentKey(rawValue: "other-agent"),
+        // Another agent; one of the same length with one byte changed; and the actor's key written in another
+        // Unicode normal form, which Swift's `==` on text calls equal.
+        for agent in ["other-agent", "example-agenx"] {
+            let other = SessionRoot(process: Fixture.rootKey, agent: AgentKey(rawValue: agent), rule: .codeSignature)
+            #expect(Fixture.refuses(.sessionDisagrees) { () throws(FlowValueRefusal) in
+                try attribution(session: other)
+            }, "\(agent)")
+        }
+        let composed = FlowActor(of: .session(Fixture.composedRoot), sessionKind: .agent)
+        #expect(Fixture.refuses(.sessionDisagrees) { () throws(FlowValueRefusal) in
+            try attribution(actor: composed, session: Fixture.decomposedRoot)
+        })
+    }
+
+    @Test func `a pid below zero is refused, in a process, its parent and a session's root`() {
+        #expect(Fixture.refuses(.negativeProcessID) { () throws(FlowValueRefusal) in
+            try FlowProcess(
+                key: ProcessKey(pid: -1, startMicroseconds: 1),
+                path: .unknown(.notReported),
+                name: .unknown(.notReported),
+                signing: .unknown(.notReported),
+                parent: .unknown(.notReported),
+                account: .unknown(.notReported)
+            )
+        })
+        #expect(Fixture.refuses(.negativeProcessID) { () throws(FlowValueRefusal) in
+            try FlowProcess(
+                key: Fixture.processKey,
+                path: .unknown(.notReported),
+                name: .unknown(.notReported),
+                signing: .unknown(.notReported),
+                parent: .known(ProcessKey(pid: -7, startMicroseconds: 1)),
+                account: .unknown(.notReported)
+            )
+        })
+        let root = SessionRoot(
+            process: ProcessKey(pid: -1, startMicroseconds: 1),
+            agent: Fixture.agentKey,
             rule: .codeSignature
         )
-        #expect(Fixture.refuses(.sessionDisagrees) { () throws(FlowValueRefusal) in
-            try attribution(session: other)
+        #expect(Fixture.refuses(.negativeProcessID) { () throws(FlowValueRefusal) in
+            try attribution(actor: FlowActor(of: .session(root), sessionKind: .agent), session: root)
         })
+    }
+
+    @Test func `a session whose answer has no chain is not read as complete`() throws {
+        let answer = Attribution(
+            process: Fixture.processKey,
+            actor: .session(Fixture.root),
+            enclosing: nil,
+            link: .itself,
+            walkEnd: .launchd,
+            responsibility: .itself
+        )
+        let made = try FlowAttribution(
+            answer,
+            sessionKind: .agent,
+            process: Fixture.process(),
+            rootRunning: .known(true),
+            joinFlags: [],
+            tool: .subjectItself
+        )
+        #expect(made.chainComplete == false)
     }
 
     @Test func `strength none exactly when nothing is known, remembered only for a session`() throws {
@@ -165,7 +220,7 @@ struct FlowAttributionTests {
         #expect(made.actor.kind == .app)
     }
 
-    @Test func `the process's facts keep the account, never the account's number`() {
+    @Test func `the process's facts keep the account, never the account's number`() throws {
         let record = ObservedProcess(
             key: Fixture.processKey,
             source: .sampling,
@@ -180,12 +235,12 @@ struct FlowAttributionTests {
             lastSeen: Fixture.time(5),
             exit: nil
         )
-        #expect(FlowProcess(record, personUserID: 501).account == .known(.person))
-        #expect(FlowProcess(record, personUserID: 502).account == .known(.another))
+        #expect(try FlowProcess(record, personUserID: 501).account == .known(.person))
+        #expect(try FlowProcess(record, personUserID: 502).account == .known(.another))
         var unknownOwner = record
         unknownOwner.ownerUserID = .unknown(.notReported)
-        #expect(FlowProcess(unknownOwner, personUserID: 501).account == .unknown(.notReported))
-        let made = FlowProcess(record, personUserID: 501)
+        #expect(try FlowProcess(unknownOwner, personUserID: 501).account == .unknown(.notReported))
+        let made = try FlowProcess(record, personUserID: 501)
         #expect(made.key == Fixture.processKey)
         #expect(made.path == .known(Fixture.programPath))
         #expect(made.parent == .known(Fixture.rootKey))

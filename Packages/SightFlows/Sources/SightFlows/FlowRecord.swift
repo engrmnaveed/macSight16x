@@ -33,9 +33,9 @@ public struct FlowRecord: Sendable, Hashable {
     /// Whether it was the first time Sight saw its destination contacted.
     public let firstContact: FlowFirstContact
 
-    /// Makes a record, or refuses one that the store's tables could not hold: a session identifier without a session or
-    /// the reverse, process facts about another process, a destination that disagrees with the far end, and a first
-    /// contact for a far end that was not kept.
+    /// Makes a record, or refuses one that the store's tables could not hold: a revision below 1, a session identifier
+    /// without a session or the reverse, process facts about another process, a destination other than the far end's,
+    /// and a first contact that is not "not kept" on both answers exactly when the far end was not kept.
     public init(
         revision: Int64,
         run: FlowRunID,
@@ -46,6 +46,7 @@ public struct FlowRecord: Sendable, Hashable {
         destination: FlowFact<DestinationKey>,
         firstContact: FlowFirstContact
     ) throws(FlowValueRefusal) {
+        guard revision >= 1 else { throw .revisionNotPositive }
         try FlowJoint.check(facts: facts, attribution: attribution, destination: destination)
         try Self.check(facts: facts, sessionID: sessionID, attribution: attribution, firstContact: firstContact)
         self.revision = revision
@@ -65,7 +66,8 @@ public struct FlowRecord: Sendable, Hashable {
         firstContact: FlowFirstContact
     ) throws(FlowValueRefusal) {
         guard (sessionID != nil) == (attribution.session != nil) else { throw .sessionDisagrees }
-        guard !facts.isFarEndNotKept || !firstContact.isKnown else { throw .firstContactWithoutFarEnd }
+        let notKept = [firstContact.forActor, firstContact.forMac].map { $0.unknownCode == .notKept }
+        guard notKept.allSatisfy({ $0 == facts.isFarEndNotKept }) else { throw .firstContactDisagreesWithFarEnd }
     }
 }
 
