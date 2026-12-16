@@ -53,6 +53,7 @@ enum FlowRightRows {
         right("flow_run", "ended", ["ended": start + 120]),
         right("flow_run", "a provider with exact times", ["source": 1, "latest_look": nil]),
         right("flow_run", "demo", ["source": 2]),
+        right("flow_run", "a name source in the room left for later", ["name_sources": 128 | 7]),
         right("actor", "an app"),
         right("actor", "an app whose key and name were cut", ["key_truncated": 1, "name_truncated": 1]),
         right("actor", "an agent by registry key", ["kind": 1, "key_kind": 0, "key": Data("other".utf8), "name": nil]),

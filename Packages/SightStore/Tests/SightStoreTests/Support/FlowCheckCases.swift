@@ -55,7 +55,7 @@ enum FlowCheckCases {
         check("flow_run", "cov_bytes_code", "a coverage with no code", ["cov_bytes": 4]),
         check("flow_run", "cov_start_end_code", "a coverage with no code", ["cov_start_end": 4]),
         check("flow_run", "cov_direction_code", "a coverage with no code", ["cov_direction": 4]),
-        check("flow_run", "name_sources_bits", "a name source with no bit", ["name_sources": 8]),
+        check("flow_run", "name_sources_bits", "a name source past the room left", ["name_sources": 256]),
         check("flow_run", "name_sources_bits", "a negative mask", ["name_sources": -1]),
         check("flow_run", "can_enforce_flag", "a flag of 2", ["can_enforce": 2]),
         check("flow_run", "read_through_after_start", "read through before the start", ["read_through": start - 1]),
