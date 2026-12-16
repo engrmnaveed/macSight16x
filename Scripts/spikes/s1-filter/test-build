@@ -230,7 +230,8 @@ if "--entitlements" in sys.argv:
 try:
     team = open(os.path.join(contents, "_stub_team"), encoding="utf-8").read()
 except OSError:
-    team = "not set"
+    # The lab tool, which the linker signs ad hoc: no team, unless a case gives it one.
+    team = os.environ.get("STUB_LAB_TEAM", "not set") if bundle.endswith("s1-lab") else "not set"
 sys.stderr.write("Identifier=made.up\nCodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+1\n")
 sys.stderr.write("TeamIdentifier=" + team + "\n")
 """
@@ -255,6 +256,20 @@ sys.exit(1)
 """
 
 SWIFT = RECORDER + r"""
+# swift build of the lab tool: a made-up s1-lab where SwiftPM puts a release product, under the scratch path given.
+if sys.argv[1:2] == ["build"]:
+    if os.environ.get("STUB_LAB_FAILS") == "1":
+        print("Lab/Made.swift:1:1: error: a made-up problem")
+        sys.exit(1)
+    if os.environ.get("STUB_LAB_WARNS") == "1":
+        print("Lab/Made.swift:1:1: warning: a made-up warning")
+    scratch = sys.argv[sys.argv.index("--scratch-path") + 1]
+    os.makedirs(os.path.join(scratch, "release"), exist_ok=True)
+    if os.environ.get("STUB_LAB_MISSING") != "1":
+        with open(os.path.join(scratch, "release", "s1-lab"), "wb") as handle:
+            handle.write(b"made-up lab")
+    print("Build complete!")
+    sys.exit(0)
 noise = " " + os.environ["STUB_NOISE_TEXT"].splitlines()[0] if os.environ.get("STUB_NOISE_SUMMARY") == "1" else ""
 # As swift test prints them: each test target's run in XCTest (a suite's count, then the count of all), then each one's
 # run in Swift Testing.
@@ -632,6 +647,39 @@ def test_xcode_logs():
                        written and not open_to_others, "open to others: {}".format(open_to_others))
 
 
+def test_packing():
+    """A signed build packs the app and the lab tool, each in an archive of its own, and one SHA256SUMS that sums both,
+    as `shasum -a 256 -c` on the test Mac reads it."""
+    import hashlib
+    with tempfile.TemporaryDirectory() as folder:
+        sandbox = Sandbox(folder)
+        code, out, err = sandbox.run("build", [])
+        out_folder = os.path.join(folder, ".build", "s1", "out")
+        problems = [] if code == 0 else ["exit {}".format(code)]
+        try:
+            with open(os.path.join(out_folder, "SHA256SUMS"), "r", encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+        except OSError:
+            lines = []
+        names = [line.split("  ", 1)[1] for line in lines if "  " in line]
+        if len(lines) != 2 or not (names[0].startswith("s1-host-") and names[1].startswith("s1-lab-")
+                                   and all(name.endswith(".zip") for name in names)):
+            problems.append("SHA256SUMS holds {}".format(names))
+        for line in lines:
+            digest, name = line.split("  ", 1)
+            try:
+                with open(os.path.join(out_folder, name), "rb") as handle:
+                    actual = hashlib.sha256(handle.read()).hexdigest()
+            except OSError:
+                actual = None
+            if actual != digest:
+                problems.append("the sum of {} does not match".format(name))
+        if "ditto -c -k --keepParent " not in sandbox.calls() or "/release/s1-lab " not in sandbox.calls():
+            problems.append("the lab tool was not packed with ditto")
+    expect("a signed build packs the lab tool beside the app, and sums both", not problems,
+           "; ".join(problems) + " | " + (out + err).strip().replace("\n", " | ")[:300])
+
+
 def test_redaction():
     """What the second layer takes out of a log, line by line. Each text is made up, and the secrets are those of
     the example settings file: the default identity, a team, two profiles."""
@@ -812,6 +860,20 @@ def main():
          calls_have=["-destination generic/platform=macOS", "ARCHS=arm64", "SIGHT_SIGN=YES"],
          calls_lack=["platform=macOS,arch="])
     case("--compile-only needs no local settings", ["--compile-only"], 0, local=None)
+    # The lab tool: built for release in both modes, with testing enabled (it reaches Shared/'s internal declarations),
+    # never signed, and packed beside the app only in signed mode.
+    case("--compile-only builds the lab tool for release, and packs nothing", ["--compile-only"], 0,
+         calls_have=["swift build --package-path", "--product s1-lab -c release -Xswiftc -enable-testing --scratch-path"],
+         calls_lack=["ditto", "codesign"], has=["Built the lab tool with no warnings."])
+    case("a lab tool that does not build stops the script before the project", ["--compile-only"], 1,
+         STUB_LAB_FAILS="1", has=["FAILED: the lab tool did not build", "error: a made-up problem"],
+         calls_lack=["xcodegen", "xcodebuild"])
+    case("a lab tool that builds with a warning stops the script", [], 1, STUB_LAB_WARNS="1",
+         has=["FAILED: the lab tool's build has warnings"], lacks=["a made-up warning"], calls_lack=["xcodegen", "ditto"])
+    case("a lab build that leaves no s1-lab stops the script", ["--compile-only"], 1, STUB_LAB_MISSING="1",
+         has=["made no s1-lab at the expected place"], calls_lack=["xcodegen"])
+    case("a lab tool signed with a team fails, and nothing is packed", [], 1, STUB_LAB_TEAM=OTHER_TEAM,
+         has=["The lab tool carries no team and no entitlement: no"], lacks=[OTHER_TEAM], calls_lack=["ditto"])
     # The stand-in xcodebuild refuses a call whose destinations are not exactly the generic one, or whose last ARCHS is
     # not arm64, so each of these breaks of the build script makes it fail, in the mode the break reaches.
     common_line = '"-destination", "generic/platform=macOS"]'
@@ -966,6 +1028,7 @@ def main():
     case("every tool runs with no input and no terminal when a step fails", [], 1, quiet_tools=True,
          STUB_BUILD_STATUS="65")
 
+    test_packing()
     test_redaction()
     test_unexpected_errors()
     test_interrupts()

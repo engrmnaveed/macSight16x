@@ -14,7 +14,7 @@ Both modes, from the repository root:
   1. read SIGHT_PRODUCT_NAME and SIGHT_BUNDLE_ID_PREFIX from the repository's project.yml, the one place they are set;
   2. run Scripts/check-watch-only, and prove (Scripts/spikes/s1-filter/prove-guard) that the watch-only guard stops a
      build of Shared/ without the condition;
-  3. run the spike's tests (swift test in this folder);
+  3. run the spike's tests (swift test in this folder), and build the lab tool, s1-lab, for release (swift build);
   4. generate S1Filter.xcodeproj with XcodeGen, then build the Release configuration with a version that is the UTC
      time of the build (yyyymmdd.HHMMSS), so each build replaces the last on the test Mac;
   5. answer yes or no to what the built app must be, and fail on any no.
@@ -23,8 +23,10 @@ A compile-only build turns signing off (CODE_SIGNING_ALLOWED=NO), so its binarie
 linker gives every program on Apple silicon: no team, no entitlement, nothing that could be activated.
 
 Signed mode also refuses to start without the local settings (a team, a certificate and the two profile names), checks
-the signatures, entitlements and profiles of both bundles, and packs the app with ditto, with a SHA256SUMS file, into
-.build/s1/out/ for the trip to the test Mac by USB drive.
+the signatures, entitlements and profiles of both bundles and that the lab tool carries no team and no entitlement, and
+packs the app and the lab tool with ditto, each in an archive of its own, with one SHA256SUMS file for both, into
+.build/s1/out/ for the trip to the test Mac by USB drive. The lab tool is never signed: it is the unsigned client that
+the filter's listener must refuse (ruling L-2).
 
 What the script prints. In signed mode it prints only its own fixed lines: the headings, the yes and no lines, and, when
 something fails, one fixed sentence that names the step. It never prints a word that a tool said, so no Team ID, no
@@ -558,21 +560,50 @@ def keep_private(derived):
                 os.chmod(os.path.join(current, name), 0o600)
 
 
-def pack(app, out_folder, stamp, log):
-    """Packs the app with ditto and writes SHA256SUMS. Gives back the archive's path."""
+def check_lab(lab, answer):
+    """The yes and no line about the lab tool, in signed mode: it is signed by no team and holds no entitlement (ruling
+    L-2), so that the filter's listener has a client to refuse."""
+    team, _, entitlements = signature(lab)
+    answer("The lab tool carries no team and no entitlement", team in (None, "not set") and not entitlements)
+
+
+def pack(app, lab, out_folder, stamp, log):
+    """Packs the app and the lab tool with ditto, each in an archive of its own, and writes SHA256SUMS for both. Gives
+    back the app's archive's path."""
     os.makedirs(out_folder, exist_ok=True)
-    name = "s1-host-{}.zip".format(stamp)
-    archive = os.path.join(out_folder, name)
-    status, _ = run(["ditto", "-c", "-k", "--keepParent", app, archive], log)
-    if status != 0:
-        raise Failed("ditto could not pack the app")
-    digest = hashlib.sha256()
-    with open(archive, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
+    sums = []
+    for source, name, what in ((app, "s1-host-{}.zip".format(stamp), "the app"),
+                               (lab, "s1-lab-{}.zip".format(stamp), "the lab tool")):
+        archive = os.path.join(out_folder, name)
+        status, _ = run(["ditto", "-c", "-k", "--keepParent", source, archive], log)
+        if status != 0:
+            raise Failed("ditto could not pack " + what)
+        digest = hashlib.sha256()
+        with open(archive, "rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(block)
+        sums.append("{}  {}\n".format(digest.hexdigest(), name))
     with open(os.path.join(out_folder, "SHA256SUMS"), "w", encoding="utf-8") as handle:
-        handle.write("{}  {}\n".format(digest.hexdigest(), name))
-    return archive
+        handle.write("".join(sums))
+    return os.path.join(out_folder, "s1-host-{}.zip".format(stamp))
+
+
+def build_lab(root, log, report, env):
+    """Builds the lab tool (Lab/, the package's s1-lab) for release, with testing enabled so that it can reach
+    Shared/'s internal declarations as the tests do. Gives back its path. Nothing in the Xcode project links it."""
+    scratch = os.path.join(root, ".build", "s1", "lab")
+    status, output = run(["swift", "build", "--package-path", os.path.join(root, SPIKE), "--product", "s1-lab",
+                          "-c", "release", "-Xswiftc", "-enable-testing", "--scratch-path", scratch], log, env, root)
+    if status != 0:
+        report.problems(output)
+        raise Failed("the lab tool did not build")
+    if WARNING.search(output):
+        report.warnings(output)
+        raise Failed("the lab tool's build has warnings")
+    lab = os.path.join(scratch, "release", "s1-lab")
+    if not os.path.isfile(lab):
+        raise Failed("the lab tool's build made no s1-lab at the expected place")
+    return lab
 
 
 def build(mode, root):
@@ -639,6 +670,10 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
     else:
         say("The spike's tests passed.")
 
+    say("==> The lab tool (s1-lab)")
+    lab = build_lab(root, log, report, env)
+    say("Built the lab tool with no warnings.")
+
     say("==> Generate the project")
     status, output = run(["xcodegen", "generate", "--quiet", "--spec", os.path.join(root, SPIKE, "project.yml")], log,
                          env, root)
@@ -701,6 +736,8 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
     say("==> The built app")
     answer = Answers()
     check_product(app, product_name, prefix, stamp, mode, team, answer)
+    if mode == "signed":
+        check_lab(lab, answer)
     if not answer.all_yes:
         raise Failed("the built app is not what it must be (see the no above)")
 
@@ -709,10 +746,11 @@ def build_steps(mode, root, product_name, prefix, stamp, redactor, log, report, 
         say("Compile-only build: its binaries are signed ad hoc by the linker, with no team and no entitlement of ours, so "
             "they cannot be activated anywhere. Nothing to copy.")
         return
-    archive = pack(app, os.path.join(root, ".build", "s1", "out"), stamp, log)
+    archive = pack(app, lab, os.path.join(root, ".build", "s1", "out"), stamp, log)
     say()
-    say("Packed for the test Mac: " + os.path.relpath(archive, root))
-    say("Copy it and SHA256SUMS to the test Mac on a USB drive. Do not open the app on this Mac.")
+    say("Packed for the test Mac: " + os.path.relpath(archive, root) + ", and the lab tool beside it")
+    say("Copy both archives and SHA256SUMS to the test Mac on a USB drive. Do not open the app, or run the lab tool, on "
+        "this Mac.")
 
 
 def main(arguments):
