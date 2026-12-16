@@ -95,6 +95,47 @@ final class FilterClient {
     }
 }
 
+/// How long the host waits, in its window's two waits that a reply ends (piece E2).
+enum HostWaits {
+    /// The second snapshot is asked for this long after a snapshot asked for in the window was received.
+    static let secondSnapshotSeconds = 10
+    /// A request whose reply has not come this long after it was sent is given up: the window's controls work again,
+    /// with a plain message, and a reply that comes later is recorded as such.
+    static let replySeconds = 15
+}
+
+/// The one request of a kind the host is waiting for a reply to, by number, so that the end of a wait (its reply, or
+/// the host giving up on it) ends that request's wait only, and a reply that comes after its wait ended is told apart.
+/// A wait always ends: by its reply, or after `HostWaits.replySeconds`.
+struct ReplyWait {
+    /// The number of the request waited for, or `nil`.
+    private(set) var waiting: UInt64?
+    private var last: UInt64 = 0
+
+    init() {}
+
+    var isWaiting: Bool {
+        waiting != nil
+    }
+
+    /// Starts waiting for a new request, in place of any other, and gives its number. A number is never given twice.
+    mutating func begin() -> UInt64 {
+        last &+= 1
+        waiting = last
+        return last
+    }
+
+    /// Ends the wait for request `number`, by its reply or by giving up on it: `true` when it was the request waited
+    /// for, and `false` when its wait had already ended (given up, or a newer request took its place).
+    mutating func end(_ number: UInt64) -> Bool {
+        guard waiting == number else {
+            return false
+        }
+        waiting = nil
+        return true
+    }
+}
+
 /// Where the host keeps its one client, so that a client's ending clears that client and never a newer one.
 ///
 /// Each client is given a number when it is put in, never given again in the same launch. A handler knows the number

@@ -88,6 +88,7 @@ struct HostView: View {
                 HStack {
                     Button("Take snapshot") { model.takeSnapshot() }
                     Button("Reset counters") { model.resetCounters() }
+                        .disabled(model.secondSnapshotPending)
                     Button("Save report") { model.saveReport() }
                     Spacer()
                     Text(snapshotLine).foregroundStyle(.secondary)
@@ -118,6 +119,9 @@ struct HostView: View {
         if model.loopbackRequestPending {
             return "Waiting for the filter's answer"
         }
+        if let notice = model.loopbackNotice {
+            return notice
+        }
         guard let last = model.snapshots.last else {
             return "At the last snapshot: none yet"
         }
@@ -138,7 +142,11 @@ struct HostView: View {
             return "No snapshot yet"
         }
         let outcomes = last.queuedRead.byName
-        return "Snapshots: \(model.snapshots.count). Last: \(last.flows.flows) flows, "
+        let second = model.secondSnapshotPending
+            ? "A second snapshot follows \(HostWaits.secondSnapshotSeconds) s after the first; Reset counters waits "
+            + "for it. "
+            : ""
+        return second + "Snapshots: \(model.snapshots.count). Last: \(last.flows.flows) flows, "
             + "handleNewFlow p99 at most \(last.newFlowNs.p99Ns) ns, max \(last.newFlowNs.maxNs) ns; "
             + "at flow time \(last.flowTime.hits) hits, \(last.flowTime.misses) misses, "
             + "\(last.flowTime.queueFull) with the queue full; "
