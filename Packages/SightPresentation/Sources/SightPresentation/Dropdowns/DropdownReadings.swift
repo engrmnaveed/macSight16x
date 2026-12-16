@@ -30,9 +30,10 @@ public enum DropdownKind: String, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// What Glance claims on the attention board while it shows: its source, and the process list it shows.
-    var claim: AttentionBoard.Claim {
-        AttentionBoard.Claim(sources: [source], processes: true)
+    /// What Glance claims on the attention board while it shows: its source and the process list it shows, and the
+    /// strip's sources, so the strip it goes back to finds its fourth tile's source read at its watched rule.
+    func claim(keeping strip: Set<MetricSourceID>) -> AttentionBoard.Claim {
+        AttentionBoard.Claim(sources: strip.union([source]), processes: true)
     }
 
     /// Its chart's lines, which are read for the hour once and then only for what is new.

@@ -26,9 +26,9 @@ import SightVitals
 /// model's "now" is used.
 ///
 /// **What it claims** (`AttentionBoard`, for Glance): on the strip, the fourth tile's source (the battery, or disk
-/// space on a Mac without one); on a dropdown, the dropdown's source and the process list; on closing, nothing. While
-/// open it holds the per-process sampler (`holdProcesses`), so the claim that comes with a dropdown wakes it into a
-/// pass with rates.
+/// space on a Mac without one); on a dropdown, that source still, so the strip it goes back to finds it read at its
+/// watched rule, and the dropdown's source and the process list; on closing, nothing. While open it holds the
+/// per-process sampler (`holdProcesses`), so the claim that comes with a dropdown wakes it into a pass with rates.
 ///
 /// "Now" is the provider's clock: the Mac's live, the demo clock in demo mode.
 @MainActor
@@ -218,13 +218,16 @@ public final class GlanceFeed {
     }
 
     /// Shows a metric's dropdown in the strip's place, or in another dropdown's: claims its source and the process
-    /// list at once, builds its first model, then swaps. Returns once swapped, or once the route was left meanwhile.
+    /// list at once, keeping the strip's fourth tile's source, builds its first model, then swaps. Returns once
+    /// swapped, or once the route was left meanwhile; called again for a dropdown already asked for, it returns at
+    /// once, though that dropdown's first model may still be being built and the route still the one before. A caller
+    /// follows `route`, not the return.
     public func show(_ kind: DropdownKind) async {
         guard isOpen, target != .dropdown(kind) else { return }
         target = .dropdown(kind)
         generation += 1
         let current = generation
-        claim(kind.claim)
+        claim(kind.claim(keeping: stripSources))
         Self.log.debug("Glance route: a dropdown")
         await buildDropdown(kind, generation: current)
     }

@@ -27,6 +27,7 @@ struct GlanceAttentionTests {
         let provider: ScriptedProvider
         let processes: ScriptedProcesses
         let board: AttentionBoard
+        let clock: TestNow
     }
 
     /// Glance's feed as the app makes it: it claims on the board for Glance, and reads processes from `processes`.
@@ -65,7 +66,14 @@ struct GlanceAttentionTests {
             refreshInterval: .seconds(3600)
         )
         _ = await meter.begin()
-        return Wired(meter: meter, glance: glance, provider: provider, processes: processes, board: board)
+        return Wired(
+            meter: meter,
+            glance: glance,
+            provider: provider,
+            processes: processes,
+            board: board,
+            clock: clock
+        )
     }
 
     @Test func `the battery is watched while Glance is open, and not before or after`() async {
@@ -121,28 +129,61 @@ struct GlanceAttentionTests {
 
     // MARK: - Dropdowns
 
-    /// A dropdown claims its source and the process list while it shows, in place of the fourth tile's source; going
-    /// back gives the strip its claim again.
+    /// A dropdown claims its source and the process list while it shows, and keeps the strip's fourth tile's source,
+    /// so the strip it goes back to finds that source read at its watched rule; going back releases the process list.
     @Test func `a dropdown claims its source and the processes while it shows, and going back releases them`() async {
         let wired = await Self.wired()
         await wired.glance.open()
         await wired.board.settle()
         await wired.glance.show(.cpu)
         await wired.board.settle()
-        #expect(await wired.provider.attentions.last == VitalsAttention(watched: Self.meter))
+        #expect(wired.board.applied == AttentionBoard.Attention(
+            vitals: VitalsAttention(watched: Self.withBattery),
+            processes: true
+        ))
         #expect(await wired.processes.watched == [true])
         await wired.glance.show(.memory)
         await wired.board.settle()
         #expect(await wired.processes.watched == [true])
         await wired.glance.back()
         await wired.board.settle()
+        // The battery stays watched throughout, and the meter's three with it.
         #expect(await wired.provider.attentions == [
-            VitalsAttention(watched: Self.meter),
-            VitalsAttention(watched: Self.withBattery),
             VitalsAttention(watched: Self.meter),
             VitalsAttention(watched: Self.withBattery),
         ])
         #expect(await wired.processes.watched == [true, false])
+    }
+
+    /// The review's order: the battery read a second after Glance opens, a dropdown shown a second later and left
+    /// eighteen seconds after that. The sampler is played by hand as the board told it: the battery every 5 seconds
+    /// while watched, otherwise next a minute after its last read. Going back, the fourth tile reads the battery, never
+    /// "No reading" for the second or two before its next read.
+    @Test func `going back after a dropdown, the fourth tile still has its reading`() async throws {
+        let wired = await Self.wired()
+        let opened = GlanceFeedTests.openedAt
+        let battery = { (seconds: Double) in
+            MetricSample(
+                source: BatteryMetric.source,
+                time: opened.addingTimeInterval(seconds),
+                readings: [MetricID(BatteryMetric.charge): .known(0.78)]
+            )
+        }
+        await wired.glance.open()
+        await wired.board.settle()
+        await wired.provider.record(battery(1))
+        wired.clock.set(opened.addingTimeInterval(2))
+        await wired.glance.show(.cpu)
+        await wired.board.settle()
+        let watched = await wired.provider.attentions.last?.watched.contains(BatteryMetric.source) == true
+        // As the sampler would read it: at its watched rule, or next at +61 s, after the dropdown is left.
+        for second in [6.0, 11, 16] where watched {
+            await wired.provider.record(battery(second))
+        }
+        wired.clock.set(opened.addingTimeInterval(20))
+        await wired.glance.back()
+        let model = try #require(wired.glance.model)
+        #expect(GlanceTileText.shown(model).last == "78%")
     }
 
     @Test func `closing on a dropdown releases its claim`() async {
