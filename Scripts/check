@@ -143,7 +143,7 @@ step "Watch-only filter (spike S1)"
 python3 -I Scripts/check-watch-only || fail "watch-only: spike S1 holds something the check refuses, or the check's own tests fail (see above)"
 python3 -I Scripts/spikes/s1-filter/prove-guard || fail "watch-only: the guard in spike S1's Shared/ does not stop a build made without SIGHT_WATCH_ONLY (see above)"
 s1_build_log="$log_dir/s1-test-build.log"
-if Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
+if python3 -I Scripts/spikes/s1-filter/test-build >"$s1_build_log" 2>&1; then
     echo "s1-filter: the build script's tests passed."
 else
     grep -E '^FAIL' "$s1_build_log" || tail -n 20 "$s1_build_log"

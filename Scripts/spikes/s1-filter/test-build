@@ -1,13 +1,18 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: Apache-2.0
 """Test Scripts/spikes/s1-filter/build and prove-guard with stand-in tools.
 
 Usage:
   Scripts/spikes/s1-filter/test-build
 
+Run it as Scripts/check does (`python3 -I`) or by its first line: in isolated mode, so that no module planted beside
+it or in the folder it is run from is imported (prove-guard shows it).
+
 The build script is copied into a temporary folder laid out like the repository, with a made-up project.yml, a
-stand-in Scripts/check-watch-only and, for some cases, a made-up local settings file. It runs with stand-ins for
-xcodegen, xcodebuild, swift, xcrun, codesign, ditto and open in front of the real ones on the path. The stand-ins
+stand-in Scripts/check-watch-only, a stand-in prove-guard and, for some cases, a made-up local settings file. It runs
+with stand-ins for xcodegen, xcodebuild, swift, xcrun, codesign, ditto and open in front of the real ones on the path.
+The real prove-guard runs only in its own cases (program="prove-guard"), in a sandbox that holds the spike's own
+sources; the build script's cases use the stand-in, which answers as the real one would to what each case asks. The stand-ins
 build, sign and open nothing: they answer as each case tells them to, make a fake app where the build would put
 one, and record how they were called. The stand-in xcodebuild also refuses any call whose destinations are not exactly
 generic/platform=macOS (one, and no Mac named), whose last ARCHS is not arm64, or that holds -arch, which the build is
@@ -24,7 +29,7 @@ the compile-only build is run by hand, and the signed one by the owner.
 
 Everything in the stand-ins' noise is made up, and visibly so: no real team, name, certificate or profile appears here.
 
-Exit status: 0 when every case passes, 1 when any fails.
+Exit status: 0 when every case passes, 1 when any fails, 2 for a usage error.
 
 Uses only the Python 3 standard library.
 """
@@ -318,6 +323,16 @@ print("watch-only: " + ("a finding" if os.environ.get("STUB_WATCH_ONLY_FAILS") =
 sys.exit(1 if os.environ.get("STUB_WATCH_ONLY_FAILS") == "1" else 0)
 """
 
+# The build script's cases run this stand-in for prove-guard, which answers with the real one's status: the guard
+# does not hold when a case breaks it (STUB_GUARD_BROKEN), and holds otherwise. The real prove-guard runs in its own
+# cases, against the stand-in xcrun.
+PROVE_GUARD = RECORDER + r"""
+if os.environ.get("STUB_GUARD_BROKEN") == "1":
+    print("The guard does not hold: a stand-in that says so.")
+    sys.exit(1)
+print("The guard holds: a stand-in that says so.")
+"""
+
 failures = []
 
 
@@ -334,18 +349,25 @@ def write_tool(path, body, flags=""):
 
 
 class Sandbox:
-    """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools. The spike's
-    own sources are copied in, so that prove-guard's forbidden edits find the text they replace; nothing compiles
-    them."""
+    """A folder laid out like the repository, with the build script, a made-up spec and the stand-in tools. With
+    `real_guard`, the real prove-guard and this script, and the spike's own sources, so that prove-guard's forbidden
+    edits find the text they replace and its proof 0 finds the scripts it copies (nothing compiles the sources);
+    without it, the stand-in prove-guard."""
 
-    def __init__(self, folder, local=LOCAL, spec=SPEC, without=(), build_edit=None):
+    def __init__(self, folder, local=LOCAL, spec=SPEC, without=(), build_edit=None, real_guard=False):
         self.folder = folder
         self.spike = os.path.join(folder, "Scripts", "spikes", "s1-filter")
-        for source in ("Filter", "Shared", "Lab"):
-            shutil.copytree(os.path.join(HERE, source), os.path.join(self.spike, source),
-                            ignore=shutil.ignore_patterns(".build", ".DS_Store"))
-        shutil.copyfile(os.path.join(HERE, "Package.swift"), os.path.join(self.spike, "Package.swift"))
-        for script in ("build", "prove-guard"):
+        os.makedirs(self.spike)
+        scripts = ["build"]
+        if real_guard:
+            for source in ("Filter", "Shared", "Lab"):
+                shutil.copytree(os.path.join(HERE, source), os.path.join(self.spike, source),
+                                ignore=shutil.ignore_patterns(".build", ".DS_Store"))
+            shutil.copyfile(os.path.join(HERE, "Package.swift"), os.path.join(self.spike, "Package.swift"))
+            scripts += ["prove-guard", "test-build"]
+        else:
+            write_tool(os.path.join(self.spike, "prove-guard"), PROVE_GUARD)
+        for script in scripts:
             shutil.copyfile(os.path.join(HERE, script), os.path.join(self.spike, script))
             os.chmod(os.path.join(self.spike, script), 0o755)
         if build_edit is not None:
@@ -425,7 +447,7 @@ def case(name, arguments, status, *, program="build", local=LOCAL, spec=SPEC, ha
          stderr_is=None, build_edit=None, **stubs):
     with tempfile.TemporaryDirectory() as folder:
         try:
-            sandbox = Sandbox(folder, local, spec, without, build_edit)
+            sandbox = Sandbox(folder, local, spec, without, build_edit, real_guard=program == "prove-guard")
         except ValueError as error:
             expect(name, False, str(error))
             return
@@ -855,13 +877,16 @@ def test_unexpected_errors():
                and ".build/s1/logs/build-compile-only-" in out.getvalue(), message + " | " + out.getvalue())
 
 
-def main():
+def main(arguments):
+    if arguments:
+        print("usage: Scripts/spikes/s1-filter/test-build", file=sys.stderr)
+        return 2
     for arguments in (["--bogus"], ["--compile-only", "--compile-only"], ["extra"], ["--developer-id"]):
         case("{} is a usage error and runs nothing".format(arguments), arguments, 2, has=["usage"],
-             calls_lack=["xcodebuild", "xcodegen", "swift", "check-watch-only"])
+             calls_lack=["xcodebuild", "xcodegen", "swift", "check-watch-only", "prove-guard"])
 
     case("--compile-only builds with signing off, and asks for no signing", ["--compile-only"], 0,
-         calls_have=["check-watch-only", "xcrun swiftc -typecheck", "swift test", "xcodegen generate",
+         calls_have=["check-watch-only", "prove-guard", "swift test", "xcodegen generate",
                      "CODE_SIGNING_ALLOWED=NO", "CURRENT_PROJECT_VERSION="],
          calls_lack=["SIGHT_SIGN", "-showBuildSettings", "codesign", "ditto"],
          has=["The extension was built watch-only (SightWatchOnly is 1): yes", "Both bundles carry this build's "
@@ -933,7 +958,7 @@ def main():
 
     # The local settings file feeds the build settings of both targets (Config/Signing.xcconfig includes it), so it may
     # set only the signing keys. A refusal names the key and the line, never a value, and runs before anything else.
-    refused_calls = ["xcodebuild", "xcodegen", "swift test", "check-watch-only", "xcrun"]
+    refused_calls = ["xcodebuild", "xcodegen", "swift test", "check-watch-only", "prove-guard", "xcrun"]
     for what, line, key in (
         ("a linker flag that forces an archive in", "OTHER_LDFLAGS = " + INJECTED_FLAG, "OTHER_LDFLAGS"),
         ("a compiler flag", "OTHER_SWIFT_FLAGS = -DMADE_UP", "OTHER_SWIFT_FLAGS"),
@@ -1081,4 +1106,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

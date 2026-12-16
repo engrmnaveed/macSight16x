@@ -7,10 +7,10 @@ Usage:
 
 Five proofs, in order:
 
-  0. Neither script imports a file planted beside it: a copy of Scripts/check-watch-only and of this script, with a
-     hashlib.py and a tempfile.py beside each that end Python with status 97 when imported, is run as Scripts/check runs
-     it (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
-     plant is shown to work).
+  0. None of the three scripts Scripts/check runs for the spike imports a file planted beside it: a copy of
+     Scripts/check-watch-only, of this script and of test-build, with a hashlib.py, a tempfile.py and a glob.py beside
+     each that end Python with status 97 when imported, is run as Scripts/check runs it (`python3 -I`) and by its first
+     line, and must not end with 97; run without -I, the same copy must (so that the plant is shown to work).
   1. Without the SIGHT_WATCH_ONLY condition, Shared/ does not compile: every Swift source of Shared/, type-checked
      together, fails with the guard's own message. Shared/ is compiled into both the host and the filter, and
      Shared/WatchVerdict.swift refuses to compile without the condition; a guard that was wrapped in another condition,
@@ -75,6 +75,8 @@ TOOLS_VERSION = "6.2"
 # A module named like one of the standard library's, planted beside a script: it ends Python with this status.
 PLANTED_STATUS = 97
 PLANTED = "import sys\n\nsys.exit({})\n".format(PLANTED_STATUS)
+# The modules planted, each imported by at least one of the three scripts (test-build imports glob first).
+PLANTED_MODULES = ("hashlib", "tempfile", "glob")
 
 PROVIDER = "Filter/FilterDataProvider.swift"
 RULES = "Filter/FilterRules.swift"
@@ -211,27 +213,33 @@ def check_copies(copies):
 
 
 def planted_changes_nothing(scratch):
-    """(status, lines) for proof 0: a copy of each script with a planted hashlib.py and tempfile.py beside it."""
+    """(status, lines) for proof 0: a copy of each of the three scripts Scripts/check runs for the spike, with a
+    planted hashlib.py, tempfile.py and glob.py beside it."""
     scripts = os.path.join(scratch, "planted", "Scripts")
     spike = os.path.join(scripts, "spikes", "s1-filter")
     os.makedirs(spike)
     check = os.path.join(scripts, "check-watch-only")
     guard = os.path.join(spike, "prove-guard")
+    tests = os.path.join(spike, "test-build")
     shutil.copy(CHECK, check)
     shutil.copy(os.path.realpath(__file__), guard)
+    shutil.copy(os.path.join(SPIKE, "test-build"), tests)
     for folder in (scripts, spike):
-        for module in ("hashlib", "tempfile"):
+        for module in PLANTED_MODULES:
             with open(os.path.join(folder, module + ".py"), "w", encoding="utf-8") as handle:
                 handle.write(PLANTED)
-    # The copy of the check has no fixtures, so its self-test stops at once; the copy of prove-guard is given an
-    # argument, so it stops at its usage line. Each has imported its modules by then.
+    # The copy of the check has no fixtures, so its self-test stops at once; the copies of prove-guard and test-build
+    # are given an argument, so each stops at its usage line. Each has imported its modules by then.
     runs = [
         ("the check, as Scripts/check runs it", [sys.executable, "-I", check], False),
         ("the check, by its first line", [check], False),
         ("prove-guard, as Scripts/check runs it", [sys.executable, "-I", guard, "planted"], False),
         ("prove-guard, by its first line", [guard, "planted"], False),
+        ("test-build, as Scripts/check runs it", [sys.executable, "-I", tests, "planted"], False),
+        ("test-build, by its first line", [tests, "planted"], False),
         ("control: the check without -I", [sys.executable, check], True),
         ("control: prove-guard without -I", [sys.executable, guard, "planted"], True),
+        ("control: test-build without -I", [sys.executable, tests, "planted"], True),
     ]
     lines = []
     for name, command, imports in runs:
@@ -241,8 +249,9 @@ def planted_changes_nothing(scratch):
                 name, "did not import" if imports else "imported", status))
     if lines:
         return 1, lines
-    return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside either script change nothing when run as "
-               "Scripts/check runs it or by its first line, and are imported without -I."]
+    return 0, ["Isolated: a hashlib.py, a tempfile.py and a glob.py planted beside the check, prove-guard or "
+               "test-build change nothing when each is run as Scripts/check runs it or by its first line, and are "
+               "imported without -I."]
 
 
 def reached_through_a_link():
