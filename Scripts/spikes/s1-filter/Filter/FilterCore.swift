@@ -20,9 +20,8 @@ struct StartFacts: Sendable {
 ///
 /// Five locks, nested only in one order (identification, then the path buffer's, then state); `modes` is never held
 /// with another:
-/// - `state` is the lock the hot path counts under. Every holder of it only copies or adds numbers and makes no system
-///   call, except a snapshot, which allocates the arrays of three histograms and of two counts by bucket while it
-///   holds it;
+/// - `state` is the lock the hot path counts under. Every holder of it only copies or adds numbers, allocates nothing
+///   and makes no system call. A snapshot copies fixed fields under it (`HotCounts`) and builds its arrays after;
 /// - `modes` holds the data mode the host set. The hot path takes it once per new flow and per data callback, to read
 ///   the mode in force; the XPC service, to set one; a snapshot, to copy it. Each holder reads or writes a few numbers;
 /// - `pathBuffer` guards the one path buffer, and is held across the background reader's process reads. Only the
@@ -188,7 +187,10 @@ final class FilterCore: Sendable {
         snapshot.peerCheck = facts.peerCheck
         snapshot.connectionsAccepted = facts.connectionsAccepted
         snapshot.sandbox = facts.sandbox
-        state.withLock { snapshot.fill(from: $0) }
+        // Under the `state` lock, which the hot path and the data callbacks take, only a copy of fixed fields, with no
+        // allocation; the report's arrays are built from the copy once the lock is let go.
+        let counts = state.withLock { HotCounts($0) }
+        snapshot.fill(from: counts)
         identification.withLock { snapshot.fill(from: $0) }
         let now = continuousNanoseconds()
         modes.withLock { snapshot.fill(from: $0, now: now) }

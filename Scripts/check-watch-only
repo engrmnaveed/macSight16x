@@ -328,7 +328,7 @@ AUDITED = {
         "protocol's version only",
     ),
     "Filter/FilterCore.swift": (
-        "17c30de90512e123f12d3613abbc4668563d6efadb7347976e73850c21209dd6",
+        "977f8ad4dfd00eb18520c6a622484ec3383796fbf7bd012751b7fdcdf3d43e78",
         "the filter's state behind its five locks, the data mode in memory only and ended at a stop, the work off the "
         "hot path (the reader's timer, the pass once a second, snapshots), and what the start learned",
     ),
@@ -371,11 +371,12 @@ AUDITED = {
         "the filter's counts, each a fixed field that wraps rather than traps",
     ),
     "Shared/FilterSnapshot.swift": (
-        "42184486db52f04fe7d5c43af6abe46dd3d77fdfccae99524c019d91d3828362",
-        "the report the filter hands the host: numbers and fixed cases copied from its state",
+        "0e21d4cd3ae5f4c7a033e7da5ebe7b3b5ca43cb68c7ad1b545f4a3d7df7a1bd1",
+        "the report the filter hands the host: numbers and fixed cases copied from its state, the hot path's through a "
+        "copy of fixed fields made under its lock, with no allocation, and turned into arrays after",
     ),
     "Shared/FilterState.swift": (
-        "ce91c4624debf7dacc8dada04b7db14c63b45c0593a75e96a8bf5ec92665dd31",
+        "71db08a799274ac2cca39f88230d03f455241d97f27166d98af0293e8d66b4ae",
         "the state behind the lock the hot path takes: the counts, the flow table, the flow-time cache and queue, and "
         "the data callbacks' counts by length, port class and bucket",
     ),

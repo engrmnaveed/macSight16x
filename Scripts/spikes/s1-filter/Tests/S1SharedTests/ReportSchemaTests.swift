@@ -53,7 +53,7 @@ struct ReportSchemaTests {
         swap(&state.batch, &identification.spare)
         identification.identifySpare()
         var snapshot = Samples.snapshot
-        snapshot.fill(from: state)
+        snapshot.fill(from: HotCounts(state))
         snapshot.fill(from: identification)
         snapshot.fill(from: modes, now: 2000)
         #expect(set)
@@ -63,6 +63,27 @@ struct ReportSchemaTests {
         #expect(snapshot.dataInboundBytesByBucket.count == PathBucket.allCases.count + 1)
         let problems = SchemaWalker.problems(in: snapshot, named: "FilterSnapshot")
         #expect(problems.isEmpty, "\(problems)")
+    }
+
+    @Test func `what a snapshot copies under the state lock holds no reference, so the copy allocates nothing`() {
+        // A type with no reference in it (no array, no class, no string) is copied as its bytes: copying it out under
+        // the lock takes no reference count and builds nothing, and the arrays are built after the lock is let go.
+        #expect(_isPOD(HotCounts.self))
+        // As a control, the report itself holds arrays, and the same test tells it.
+        #expect(!_isPOD(FilterSnapshot.self))
+        var state = FilterState(tableBits: 8, batchCapacity: 8)
+        state.recordNewFlow(Samples.flow(port: .lab), began: uptimeNanoseconds(), watched: true)
+        let mode = ModeInForce(mode: .outbound16KiB, scope: .labPort)
+        _ = state.recordData(.outbound, key: Samples.flow().key, shown: 12, mode: mode, began: uptimeNanoseconds())
+        var snapshot = FilterSnapshot()
+        snapshot.fill(from: HotCounts(state))
+        #expect(snapshot.flows == state.flows)
+        #expect(snapshot.data == state.data)
+        #expect(snapshot.dataCallbacks == 1)
+        #expect(snapshot.newFlowNs == state.newFlowNs.record)
+        #expect(snapshot.dataCallbackNs == state.dataCallbackNs.record)
+        #expect(snapshot.dataOutboundBytesByBucket == state.dataOutboundByBucket.record)
+        #expect(snapshot.table == state.tableStats)
     }
 
     @Test func `no number read from a process reaches a report: no pid, pid version or start`() throws {
@@ -88,7 +109,7 @@ struct ReportSchemaTests {
         _ = harness.handle(Samples.flow(key: FlowKey(high: 8, low: 8), app: .present(gone), process: .present(gone)))
         harness.pass(reader)
         var snapshot = Samples.snapshot
-        harness.state.withLock { snapshot.fill(from: $0) }
+        snapshot.fill(from: harness.state.withLock { HotCounts($0) })
         harness.identification.withLock { snapshot.fill(from: $0) }
         let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot))
         let numbers = SchemaWalker.numbers(in: object)

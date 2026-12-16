@@ -79,27 +79,70 @@ struct FilterSnapshot: ReportRecord {
     var counterResets: UInt64 = 0
 }
 
-extension FilterSnapshot {
-    /// Copies the hot path's counts. Called under the filter's `state` lock: it copies fixed fields and allocates the
-    /// arrays of three histograms and of two counts by bucket, and reads nothing of the flow table, the flow-time cache
-    /// or its queue but their numbers.
-    mutating func fill(from state: FilterState) {
+/// What a snapshot copies of the hot path's state while it holds the `state` lock, which the hot path and the data
+/// callbacks take: fixed fields only, with the histograms and the counts by bucket held inline, so that the copy
+/// allocates nothing. The report's arrays are built from it after the lock is let go (`FilterSnapshot.fill`). A test
+/// holds it to a type with no reference in it, whose copy is a plain copy of its bytes.
+struct HotCounts: Sendable {
+    var firstFlow: ClockReading?
+    var scenario: Scenario
+    var flows: FlowCounters
+    var reports: ReportCounters
+    var table: TableStats
+    var batchCapacity: UInt64
+    var newFlowNs: Log2Histogram
+    var newFlowWithMissNs: Log2Histogram
+    var flowTime: FlowTimeStats
+    var calls: NewFlowCallStats
+    var dataCallbacks: UInt64
+    var data: DataCallbackStats
+    var dataInboundByBucket: BucketTotals
+    var dataOutboundByBucket: BucketTotals
+    var dataCallbackNs: Log2Histogram
+    var counterResets: UInt64
+
+    /// The copy. Called under the `state` lock: it copies fixed fields, and reads nothing of the flow table, the batch,
+    /// the flow-time cache or its queue but their numbers. It allocates nothing and makes no system call.
+    init(_ state: FilterState) {
         firstFlow = state.firstFlow
         scenario = state.scenario
         flows = state.flows
         reports = state.reports
         table = state.tableStats
         batchCapacity = UInt64(state.batch.capacity)
-        newFlowNs = state.newFlowNs.record
-        newFlowWithMissNs = state.newFlowWithMissNs.record
+        newFlowNs = state.newFlowNs
+        newFlowWithMissNs = state.newFlowWithMissNs
         flowTime = state.hot.report
-        newFlowCalls = state.calls
+        calls = state.calls
         dataCallbacks = state.dataCallbacks
         data = state.data
-        dataInboundBytesByBucket = state.dataInboundByBucket.record
-        dataOutboundBytesByBucket = state.dataOutboundByBucket.record
-        dataCallbackNs = state.dataCallbackNs.record
+        dataInboundByBucket = state.dataInboundByBucket
+        dataOutboundByBucket = state.dataOutboundByBucket
+        dataCallbackNs = state.dataCallbackNs
         counterResets = state.counterResets
+    }
+}
+
+extension FilterSnapshot {
+    /// Builds the report's part of the hot path's counts from their copy, after the `state` lock is let go: here, and
+    /// not under the lock, the arrays of three histograms and of two counts by bucket are allocated.
+    mutating func fill(from counts: HotCounts) {
+        firstFlow = counts.firstFlow
+        scenario = counts.scenario
+        flows = counts.flows
+        reports = counts.reports
+        table = counts.table
+        batchCapacity = counts.batchCapacity
+        newFlowNs = counts.newFlowNs.record
+        newFlowWithMissNs = counts.newFlowWithMissNs.record
+        flowTime = counts.flowTime
+        newFlowCalls = counts.calls
+        dataCallbacks = counts.dataCallbacks
+        data = counts.data
+        dataInboundBytesByBucket = counts.dataInboundByBucket.record
+        dataOutboundBytesByBucket = counts.dataOutboundByBucket.record
+        dataCallbackNs = counts.dataCallbackNs.record
+        counterResets = counts.counterResets
     }
 
     /// Copies the data mode in force at `now`, on the continuous clock, and how long it has left.

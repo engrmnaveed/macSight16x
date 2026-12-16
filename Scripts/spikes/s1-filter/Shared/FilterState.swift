@@ -41,8 +41,9 @@ struct ReportFacts: Sendable, Equatable {
 /// insertion in the fixed flow table and one record into the fixed batch. A data callback takes it once, in a data mode
 /// (`recordData`): one lookup in the table, and counts. Nothing here allocates after `init`, makes a system call, does
 /// I/O or waits. Off the hot path, the background reader takes it to swap the queue and to cache
-/// each answer it confirmed, the pass once a second to swap the batch and the queue, and a snapshot to copy the counts,
-/// which allocates the arrays of two histograms while it holds the lock (`FilterSnapshot.fill`).
+/// each answer it confirmed, the pass once a second to swap the batch and the queue, and a snapshot to copy its fixed
+/// fields (`HotCounts`), which allocates nothing: the snapshot's three histograms and two arrays of counts by bucket
+/// are built from that copy after the lock is let go (`FilterSnapshot.fill`).
 struct FilterState: Sendable {
     var flows = FlowCounters()
     var reports = ReportCounters()
