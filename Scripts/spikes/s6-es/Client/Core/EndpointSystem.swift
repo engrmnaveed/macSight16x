@@ -39,8 +39,8 @@ protocol EndpointSystem: Sendable {
     /// Adds one target-path mute: a folder (a prefix) or one file (a literal).
     func muteTarget(_ client: Client, _ target: MuteTarget) -> Bool
 
-    /// Ends the client. Never called at the same time as any other call on the same client.
-    func deleteClient(_ client: Client)
+    /// Ends the client. Never called at the same time as any other call on the same client. Whether the system did.
+    func deleteClient(_ client: Client) -> Bool
 }
 
 /// Where the report goes. `Client/System/ReportFileWriter.swift` writes it to its file; the tests keep it in memory.

@@ -59,7 +59,7 @@ struct ClassifierTests {
         #expect(bucket("") == .other)
     }
 
-    // MARK: Process bucket
+    // MARK: The bucket of a process
 
     /// A signature of the kind the signed build has: a development signature, from a message version that says so.
     static let trusted = SigningFacts(category: SignatureCategory.development)

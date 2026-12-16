@@ -131,4 +131,25 @@ struct ControllerTests {
         #expect(rig.system.calls == [.deleteClient(1), .deleteClient(2)])
         #expect(rig.sink.reports.count == 2)
     }
+
+    @Test func `an end the system refuses is counted for its client, when stopping and after a refused step`() throws {
+        let rig = Rig()
+        rig.tick()
+        rig.system.refuse([.end])
+        rig.controller.stop(now: rig.clock.current)
+        let report = try rig.sink.last()
+        for client in report.clients {
+            #expect(client.setupRefusals.first { $0.step == .endClient }?.count == 1)
+        }
+        let refused = Rig()
+        refused.system.refuse([.subscribe, .end])
+        refused.tick()
+        let counted = try refused.report()
+        for client in counted.clients {
+            let subscribe = client.setupRefusals.first { $0.step == .subscribe }?.count ?? 0
+            let end = client.setupRefusals.first { $0.step == .endClient }?.count ?? 0
+            #expect(subscribe >= 1)
+            #expect(end == subscribe)
+        }
+    }
 }

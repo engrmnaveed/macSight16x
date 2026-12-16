@@ -21,7 +21,7 @@ final class FakeSystem: EndpointSystem {
 
     /// A step the fake refuses, for every client of a role.
     enum Step: Hashable {
-        case subscribe, clear, invert, mute
+        case subscribe, clear, invert, mute, end
     }
 
     private struct Recorded {
@@ -96,12 +96,13 @@ final class FakeSystem: EndpointSystem {
         step(.muteTarget(client, target), .mute)
     }
 
-    func deleteClient(_ client: Int) {
+    func deleteClient(_ client: Int) -> Bool {
         recorded.withLock { recorded in
             recorded.calls.append(.deleteClient(client))
             if let role = recorded.roles[client] {
                 recorded.handlers[role] = nil
             }
+            return !recorded.refusing.contains(.end)
         }
     }
 

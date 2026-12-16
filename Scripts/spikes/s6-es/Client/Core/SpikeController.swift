@@ -112,7 +112,7 @@ final class SpikeController<System: EndpointSystem, Sink: ReportSink>: Sendable 
             control.stopped = true
             for role in ClientRole.ordered {
                 if let client = control.clients[role.position] {
-                    system.deleteClient(client)
+                    end(client, role)
                     control.clients[role.position] = nil
                 }
             }
@@ -170,8 +170,16 @@ final class SpikeController<System: EndpointSystem, Sink: ReportSink>: Sendable 
 
     private func refuse(_ client: System.Client, _ role: ClientRole, _ step: SetupStep) -> System.Client? {
         state.withLock { $0.spike.noteSetupRefusal(role, step: step) }
-        system.deleteClient(client)
+        end(client, role)
         return nil
+    }
+
+    /// Ends a client, and counts it when the system says it did not.
+    private func end(_ client: System.Client, _ role: ClientRole) {
+        guard !system.deleteClient(client) else {
+            return
+        }
+        state.withLock { $0.spike.noteSetupRefusal(role, step: .endClient) }
     }
 
     /// The watch list's home entries, as mute targets. None without a home folder.
