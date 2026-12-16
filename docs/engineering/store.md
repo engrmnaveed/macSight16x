@@ -309,7 +309,7 @@ Indexes on `flow`: `first_seen`; `rev` (unique); `connection` where `end_time IS
 | `source` (runs, gaps, roll-ups) | 0 sampling, 1 the content filter, 2 demo (never written) |
 | `flow_run.scope` | 0 the person's own processes, 1 every process |
 | `flow_run.cov_*` | 0 exact, 1 sampled, 2 inferred, 3 unavailable |
-| `flow_run.name_sources` | bits: 1 the flow, 2 DNS answers, 4 TLS ClientHello |
+| `flow_run.name_sources` | bits: 1 the flow, 2 DNS answers, 4 TLS ClientHello; 8 to 128 reserved, one for each host source reserved in `flow.host_source` |
 | `actor.kind` | 0 app, 1 agent, 2 bot, 3 macOS, 4 possible agent, 5 program, 6 not known; each key kind names only the kinds that fit it (`ActorKind.fits`) |
 | `session.kind`, `session.rule` | 0 agent, 1 bot; 0 a code signature, 1 an executable's path |
 | `process.validity`, `process.account` | 0 not checked, 1 invalid, 2 valid without Apple's anchor, 3 anchored to Apple; 0 the person's, 1 another account's |
@@ -324,7 +324,9 @@ Indexes on `flow`: `first_seen`; `rev` (unique); `connection` where `end_time IS
 | `flow_coverage.state` | 0 looking, 1 a look overdue, 2 switched off; 3 to 7 reserved |
 | `flow_hour.class` | 0 unrecognized, 1 this Mac, 2 a service, 3 not kept, 4 not known; 5 to 15 reserved |
 
-The large tables' codes leave room: `flow`, `flow_gap`, `flow_coverage` and `flow_hour` will hold millions of rows, and a CHECK can be widened only by rebuilding its table. A reserved code is accepted by the CHECK, written by nothing, and refused by the reader (`SightFlows`), until a later piece defines it. Every other code list is exact.
+The large tables' codes leave room: `flow`, `flow_gap`, `flow_coverage` and `flow_hour` will hold millions of rows, and a CHECK can be widened only by rebuilding its table. A reserved code is accepted by the CHECK, written by nothing, and refused by the reader (`SightFlows`), until a later piece defines it. A run's mask of name sources leaves the same room, so a run can list a later host source. Every other code list is exact.
+
+Classes 5 to 15 of `flow_hour` can only be classes with no service key: `service_key_for_service` ties a key to class 2 alone. That is accepted. The hour tier is ruled never to hold a host or an address, and a service is the one named destination it may keep; every other class says what kind of destination a connection had, not which one. A later class that needed a key of its own would need the table rebuilt.
 
 ### 15.4 What the database refuses, and what it cannot
 
@@ -345,16 +347,17 @@ What a CHECK cannot hold, because it needs another row, another table or the his
 - **Revisions and progress.** `rev` stays below `next_rev`, `next_rev` never goes back, and `flow_progress` is updated, never deleted.
 - **Ids.** Ids are left to SQLite; an outer session is inserted before its inner one.
 - **Roll-ups and retention.** Sums saturate: two rows at `Int64.max` raise "integer overflow" in `sum()`. Recomputing a minute or an hour deletes its old rows first. Retention deletes flows by `first_seen < cut AND end_time < cut`, so the index on `first_seen` serves.
+- **Binding.** A time that is not a finite number is never bound: NaN binds as NULL, which would read as "none" in `latest_look`, `ended` and the progress row's times. Times are bound as `Double`, never as `Date`, which binds as text that `STRICT` refuses. Counts are bound as `Int64`, converted with a check, never as a raw `UInt64`: one above `Int64.max` crashes inside the database library.
 - **Bytes.** Whether a key's bytes are UTF-8.
 
 ### 15.5 References, retention and erase
 
 Every reference is declared with no action on delete or update, checked at the end of each statement: a row still named cannot be deleted. Retention and erasing therefore delete the rows that name a row first. The retention the jobs will run (a later piece of M2-07): flows 30 days after their end, never while open; processes when nothing names them and they are older than 30 days; contacts 30 days after their last sighting; minute roll-ups 31 days; hour roll-ups, coverage and gaps a year; session project paths and host names cleared at 30 days; actors, destinations, sessions and runs when nothing names them. Erasing deletes every activity row in the order roll-ups, coverage, gaps, flows, contacts, destinations but destination 1, processes, sessions, actors, runs, resets `flow_progress`, and vacuums, as `eraseAll()` does for vitals.
 
-The references retention deletes through each day, a process's from `flow` and a destination's from `flow`, `flow_minute` and `contact`, are indexed (§15.1). Those with no index of their own (`flow.run`, `flow_coverage.run`, `process.actor`, `process.session`, `session.actor`, `session.outer`, and the roll-ups' actor and session) make deleting their parent scan the child table; their parents are deleted only when nothing names them, which for actors, sessions and runs is rare. Retention's cost is measured when it is built; an index can be added by a later migration without rebuilding a table.
+The references retention deletes through each day, a process's from `flow` and a destination's from `flow`, `flow_minute` and `contact`, are indexed (§15.1). `flow_coverage.run` is served by the table's primary key, (run, minute). Those with no index of their own (`flow.run`, `process.actor`, `process.session`, `session.actor`, `session.outer`, and the roll-ups' actor and session) make deleting their parent scan the child table; their parents are deleted only when nothing names them, which for actors, sessions and runs is rare. Retention's cost is measured when it is built; an index can be added by a later migration without rebuilding a table.
 
 ### 15.6 SQLite, and what comes later
 
-The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. The system SQLite on macOS 27.2 is 3.54.0, and the macOS 26 SDK's headers say 3.51.0; a test reads the version and the features the schema uses. **Verify** the version macOS 26 runs, on the test Mac.
+The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. The system SQLite on macOS 27.2 is 3.54.0, and the macOS 26 SDK's headers say 3.51.0; a test reads the version and the features the schema uses. **Verify** the version macOS 26 runs, on the test Mac.
 
 Later pieces of M2-07 add the writer and reads (`FlowStore`), the jobs (roll-ups by revision, retention, erase), one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
