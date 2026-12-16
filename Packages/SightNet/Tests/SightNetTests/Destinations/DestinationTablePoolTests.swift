@@ -52,8 +52,8 @@ struct DestinationTablePoolTests {
         return KnowledgeFile.file(services: .array(services))
     }
 
-    @Test func `the limit is 704 KiB and each string costs its bytes and two`() {
-        #expect(DestinationLimits.tablePoolBytes == 704 * 1024)
+    @Test func `the limit is 480 KiB and each string costs its bytes and two`() {
+        #expect(DestinationLimits.tablePoolBytes == 480 * 1024)
         #expect(DestinationLimits.poolBytesPerString == 2)
     }
 
