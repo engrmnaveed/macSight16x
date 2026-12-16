@@ -190,6 +190,8 @@ struct SamplingProviderTests {
         await setup.provider.switchOn()
         _ = await iterator.next()
         _ = await iterator.next()
+        // The first look completed: it says so after its events.
+        #expect(await iterator.next() == .lookedAt(Fixture.at(0)))
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
         await setup.provider.switchOff()
         #expect(setup.clock.waiting.isEmpty)
@@ -288,7 +290,8 @@ struct SamplingProviderTests {
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(35)))
         // The tool and its connection appeared, then ended at the next look; read alive again under the key the stream
         // ended, it is counted and never reported again.
-        for _ in 0 ..< 2 {
+        // Each look's events end with the event that says it completed.
+        for _ in 0 ..< 4 {
             guard let event = await connectionIterator.next() else { break }
             connectionAudit.check(event)
             connectionEvents.append(event.summary)
@@ -298,7 +301,7 @@ struct SamplingProviderTests {
             processAudit.check(event)
             processEvents.append(event.summary)
         }
-        #expect(connectionEvents == ["resynchronized", "appeared 10", "ended 10"])
+        #expect(connectionEvents == ["resynchronized", "appeared 10", "looked", "ended 10", "looked"])
         #expect(processEvents == ["resynchronized", "appeared 40", "exited 40"])
         #expect(connectionAudit.violations.isEmpty && connectionAudit.finish() == nil)
         #expect(processAudit.violations.isEmpty && processAudit.finish() == nil)

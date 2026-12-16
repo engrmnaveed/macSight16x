@@ -18,23 +18,28 @@ public struct SamplingConfiguration: Sendable, Equatable {
     /// The process provider's table, used the same way.
     public var processCapabilities: ProcessCapabilities
 
-    /// The most open records each stream reports: `ProviderStream.openRecordLimit`, or fewer in tests.
+    /// The most open records each stream reports: `mostOpenRecords`, or fewer in tests.
     public var openRecordLimit: Int
+
+    /// The most open records the sampler reports on each stream: one fewer than `ProviderStream.openRecordLimit`, so
+    /// that a connection resync, its gap, every open record, the latest look and its marker, fits one subscriber's
+    /// buffer of `ProviderStream.bufferLimit` events.
+    public static let mostOpenRecords = ProviderStream.openRecordLimit - 1
 
     /// Where connection identifiers start: a random value when a provider starts, a fixed one in tests.
     public var connectionIDBase: UUID
 
-    /// Makes a configuration. A limit outside 1 to `ProviderStream.openRecordLimit` is brought inside it.
+    /// Makes a configuration. A limit outside 1 to `mostOpenRecords` is brought inside it.
     public init(
         personUserID: UInt32,
         connectionIDBase: UUID,
-        openRecordLimit: Int = ProviderStream.openRecordLimit,
+        openRecordLimit: Int = mostOpenRecords,
         connectionCapabilities: ProviderCapabilities = .sampling,
         processCapabilities: ProcessCapabilities = .sampling
     ) {
         self.personUserID = personUserID
         self.connectionIDBase = connectionIDBase
-        self.openRecordLimit = min(max(1, openRecordLimit), ProviderStream.openRecordLimit)
+        self.openRecordLimit = min(max(1, openRecordLimit), Self.mostOpenRecords)
         self.connectionCapabilities = connectionCapabilities
         self.processCapabilities = processCapabilities
     }

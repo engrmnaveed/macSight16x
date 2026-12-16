@@ -144,9 +144,10 @@ struct SmallRulesTests {
         #expect(SocketIdentity(unconnected) == nil)
     }
 
-    @Test func `a configuration's limit stays between one and the stream's limit`() {
+    @Test func `a configuration's limit stays between one and one below the stream's limit`() {
         #expect(Fixture.configuration(limit: 0).openRecordLimit == 1)
-        #expect(Fixture.configuration(limit: 100_000).openRecordLimit == ProviderStream.openRecordLimit)
-        #expect(Fixture.configuration().openRecordLimit == 8190)
+        // One place of each subscriber's buffer is kept for the latest look a connection resync restates.
+        #expect(Fixture.configuration(limit: 100_000).openRecordLimit == ProviderStream.openRecordLimit - 1)
+        #expect(Fixture.configuration().openRecordLimit == 8189)
     }
 }

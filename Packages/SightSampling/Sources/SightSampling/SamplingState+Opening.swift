@@ -24,24 +24,30 @@ public extension SamplingState {
 
     /// The opening of a new connection stream, ended by the `resynchronized` marker: `appeared` for every open
     /// connection the stream has reported (one waiting over the limit is not open), as it stands after the latest
-    /// completed look, in the order they were reported. Before the first look it is the marker alone.
+    /// completed look, in the order they were reported, then the latest look (`lookedAt`), the last event before the
+    /// marker. Before the first look it is the marker alone.
     ///
-    /// Each carries its own last sighting: the latest look's moment, or an older one for a connection the latest look
-    /// did not read.
+    /// Each carries its own last sighting: the latest look's moment, an older one for a connection the latest look
+    /// did not read, or a later one for one a round of the fork watch saw since.
     func connectionOpening() -> [ConnectionEvent] {
-        open.values.sorted { $0.sequence < $1.sequence }.map { .appeared($0.record) } + [.resynchronized]
+        connectionsOpenNow() + latestLookRestated() + [.resynchronized]
+    }
+
+    /// The latest look as a run restates it, its last event before the marker: none before the first look.
+    func latestLookRestated() -> [ConnectionEvent] {
+        lastCompletedLook.map { [.lookedAt($0)] } ?? []
     }
 
     /// What the connection provider can tell now: its table, with the interval in force, the counts of the latest look,
-    /// which are not known before the first, and the latest look that did not stop at a cap.
+    /// which are not known before the first, and the latest look's moment.
     ///
-    /// The pass and the delivery of a look's events to every subscriber happen in one call
+    /// The pass and the delivery of a look's events, and its `lookedAt`, to every subscriber happen in one call
     /// (`SamplingCore.completeLook`) on the provider's actor, so these capabilities never report a look's moment before
     /// its events are in every subscriber's buffer.
     func connectionCapabilities(interval: Duration) -> ProviderCapabilities {
         var capabilities = configuration.connectionCapabilities
         capabilities.interval = interval
-        capabilities.latestLook = latestUncappedLook.map { .known($0) } ?? .unknown(.notReported)
+        capabilities.latestLook = lastCompletedLook.map { .known($0) } ?? .unknown(.notReported)
         if let latestCounts {
             capabilities.unreadableProcesses = .known(latestCounts.unreadableProcesses)
             capabilities.connectionsOverLimit = .known(latestCounts.connectionsOverLimit)

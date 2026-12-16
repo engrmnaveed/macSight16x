@@ -98,7 +98,7 @@ struct SamplingGapAndOpeningTests {
         let opening = run.state.processOpening()
         let connectionOpening = run.state.connectionOpening()
         #expect(opening.map(\.summary) == ["appeared 100", "appeared 101", "appeared 102", "resynchronized"])
-        #expect(connectionOpening.map(\.summary) == ["appeared 10", "resynchronized"])
+        #expect(connectionOpening.map(\.summary) == ["appeared 10", "looked", "resynchronized"])
         for case let .appeared(process) in opening {
             #expect(process.lastSeen == Fixture.at(5))
         }
@@ -183,7 +183,7 @@ struct SamplingGapAndOpeningTests {
             )
         )
         let opening = run.state.connectionOpening()
-        #expect(opening.map(\.summary) == ["appeared 1", "appeared 2", "resynchronized"])
+        #expect(opening.map(\.summary) == ["appeared 1", "appeared 2", "looked", "resynchronized"])
         guard case let .appeared(aged) = opening[1] else { return }
         #expect(aged.lastSeen == Fixture.at(0))
         var audit = ConnectionStreamAudit(capabilities: .sampling)

@@ -200,7 +200,7 @@ struct SamplingSightedTests {
         // Read whole again: each is sighted again, and the subscriber is told.
         driver.look(at: 10, Self.processes, sockets: [Self.agent: .complete([Self.shared, Fixture.connected(8)])])
         let after = subscriber.take(from: &driver)
-        #expect(after.map(\.summary) == ["gap fellBehind", "updated 10", "updated 10"])
+        #expect(after.map(\.summary) == ["gap fellBehind", "updated 10", "updated 10", "looked"])
         #expect(subscriber.audit.violations.isEmpty)
     }
 

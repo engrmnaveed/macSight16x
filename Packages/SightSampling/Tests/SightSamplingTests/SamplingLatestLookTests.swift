@@ -64,20 +64,21 @@ struct SamplingLatestLookTests {
         #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(5)))
     }
 
-    @Test func `a look that stopped at a cap, or failed, sets no new moment, and the next whole look does`() {
+    @Test func `a look that stopped at a cap is the latest look, and one that failed is not`() {
+        // A capped look turns not sighted every connection it could not read, and its gap starts at its own moment, so
+        // a connection still sighted after it was seen then (the lead's ruling on the review, T3).
         var driver = CoreDriver()
         let tool = Fixture.facts(Self.tool)
         driver.look(at: 0, [tool])
         // The process list cut at its cap.
         _ = Self.look(&driver, at: 5, Self.read([tool], listComplete: false))
-        #expect(driver.core.state.lastCompletedLook == Fixture.at(5))
-        #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(0)))
+        #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(5)))
         // The sockets cut at theirs.
         _ = Self.look(&driver, at: 10, Self.read([tool], sockets: [Self.tool: .stoppedAtCap([])]))
-        #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(0)))
-        // The process list not read at all.
+        #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(10)))
+        // The process list not read at all: no look completed.
         driver.failedLook(at: 15)
-        #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(0)))
+        #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(10)))
         driver.look(at: 20, [tool])
         #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(20)))
     }
@@ -113,9 +114,11 @@ struct SamplingLatestLookTests {
             sockets: [Self.helper: .complete([Fixture.connected(1)])]
         )
         #expect(driver.core.connectionCapabilities.latestLook == .known(Fixture.at(5)))
-        #expect(driver.core.pendingEvents(for: 1) == completion?.outcome.connectionEvents.count)
+        // The look's connection events, then the event that says it completed.
+        #expect(driver.core.pendingEvents(for: 1) == (completion?.outcome.connectionEvents.count ?? 0) + 1)
         #expect(driver.core.pendingEvents(for: 2) == completion?.outcome.processEvents.count)
-        #expect(connections.take(from: &driver).map(\.summary) == ["appeared 10"])
+        #expect(connections.take(from: &driver).map(\.summary) == ["appeared 10", "looked"])
+        #expect(connections.latestLook == Fixture.at(5))
         #expect(processes.take(from: &driver).map(\.summary) == ["appeared 41"])
     }
 
@@ -140,6 +143,7 @@ struct SamplingLatestLookTests {
         #expect(await processEvents.next()?.summary == "appeared 40")
         let connectionStream: AsyncStream<ConnectionEvent> = provider.events()
         var connectionEvents = connectionStream.makeAsyncIterator()
+        #expect(await connectionEvents.next() == .lookedAt(Fixture.at(0)))
         #expect(await connectionEvents.next() == .resynchronized)
         #expect(await clock.waitForSleeper(at: .seconds(105)))
         // The next look's reads are held: the provider still reports the look before it.
@@ -159,9 +163,10 @@ struct SamplingLatestLookTests {
             reported = await provider.latestLookAndPending([0, 1])
         }
         #expect(reported.latestLook == .known(Fixture.at(5)))
-        #expect(reported.pending == [1, 1])
+        #expect(reported.pending == [1, 2])
         #expect(await processEvents.next()?.summary == "appeared 41")
         #expect(await connectionEvents.next()?.summary == "appeared 10")
+        #expect(await connectionEvents.next() == .lookedAt(Fixture.at(5)))
         await provider.switchOff()
     }
 }

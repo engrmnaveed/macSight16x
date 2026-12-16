@@ -77,7 +77,8 @@ extension SamplingCoreForkWatchTests {
         #expect(driver.core.forkWatch.counts.rounds == rounds + 1)
         let told = processes.take(from: &driver)
         #expect(told.map(\.summary) == ["gap sourceFailed", "appeared 11", "changed 10"])
-        #expect(connections.take(from: &driver).map(\.summary) == ["gap sourceFailed"])
+        // The look of 5 s and the look of 15 s each say they completed; the failed look of 10 s does not.
+        #expect(connections.take(from: &driver).map(\.summary) == ["looked", "gap sourceFailed", "looked"])
         #expect(processes.audit.violations.isEmpty, "\(processes.audit.violations)")
         #expect(connections.audit.violations.isEmpty, "\(connections.audit.violations)")
     }

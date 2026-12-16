@@ -114,7 +114,9 @@ struct SubscriberWorld {
     mutating func read(_ index: Int, at look: Int) {
         var reader = readers[index]
         defer { readers[index] = reader }
-        for id in [reader.connections.id, reader.processes.id] where driver.core.pendingEvents(for: id) > limit + 2 {
+        for id in [reader.connections.id, reader.processes.id]
+            where driver.core.pendingEvents(for: id) > driver.core.bufferLimit
+        {
             problems.append("seed \(seed), look \(look): a buffer held more than its limit")
         }
         if reader.appetite != nil, look < reader.pausedUntil {

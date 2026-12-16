@@ -45,15 +45,17 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     /// The time between two looks, or `nil` when the system tells it about every connection as it happens.
     public var interval: Duration?
 
-    /// For a provider that looks at intervals, the moment of its latest completed look that did not stop at a cap: the
-    /// moment through which it has looked, though a quiet look sends nothing. A round of a fork watch is not a look and
-    /// never moves it, and neither does a look that failed or stopped at a cap. Not known before the first such look
-    /// (`notReported`); `notCovered` for a provider with exact times.
+    /// For a provider that looks at intervals, the moment of its latest completed look, one that stopped at a cap
+    /// included (such a look says every connection it could not read is no longer sighted, and the gap after it starts
+    /// at its own moment). A round of a fork watch is not a look and never moves it, and neither does a look that
+    /// failed. Not known before the first completed look (`notReported`). `notCovered` for a provider with exact times,
+    /// and only for one: a provider with an interval never reports it not covered.
     ///
-    /// The provider puts a look's events into every subscriber's buffer before it reports that look's moment here, so
-    /// a moment read here is never ahead of an event the provider has not yet given a subscriber to take. A reader that
-    /// polls this can still see a look's moment before it has taken that look's events from its stream: by at most one
-    /// interval, until it takes them. A connection open and sighted was seen at this moment.
+    /// A reader of a stream takes the latest look from its own stream (`ConnectionEvent.lookedAt`), never from here:
+    /// the moment here can be ahead of the events that reader has taken by however far it lags, and it would credit a
+    /// look to a connection that look had already ended. This value is for the status and for a caller with no stream.
+    /// The provider puts a look's events, and its `lookedAt`, into every subscriber's buffer before it reports the
+    /// look's moment here.
     public var latestLook: Observed<Date>
 
     /// Whether it can hold or stop a connection.

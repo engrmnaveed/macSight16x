@@ -29,12 +29,10 @@ public struct SamplingState: Sendable, Equatable {
     /// parent links the order of a look follows.
     public internal(set) var table: ProcessTableState
 
-    /// The moment of the last look that sent its events, capped or not. `nil` before the first.
+    /// The moment of the last look that sent its events, capped or not: the latest look, which the connection
+    /// capabilities report and each subscriber is told of (`ConnectionEvent.lookedAt`). A round never moves it, nor a
+    /// look that failed. `nil` before the first.
     public private(set) var lastCompletedLook: Date?
-
-    /// The moment of the last look that completed without stopping at a cap, the process list's or the sockets':
-    /// what the connection capabilities report as the latest look. A round never moves it. `nil` before the first.
-    public private(set) var latestUncappedLook: Date?
 
     /// The moment of the last round of the fork watch that sent its events, or `nil` before the first.
     public internal(set) var lastWatchRound: Date?
@@ -225,9 +223,6 @@ public struct SamplingState: Sendable, Equatable {
             socketsHitCap: connections.hitCap
         )
         lastCompletedLook = moment
-        if census.isComplete, !connections.hitCap {
-            latestUncappedLook = moment
-        }
         latestCounts = counts
         pendingProcessCauses = census.isComplete ? [] : .hitCap
         pendingConnectionCauses = census.isComplete && !connections.hitCap ? [] : .hitCap

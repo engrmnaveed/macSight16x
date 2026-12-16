@@ -16,8 +16,8 @@ import SightCore
 ///   `subscriberFellBehind`, from the moment of the last event it was given (or the moment its stream started) to the
 ///   moment the resync describes, the latest completed look; the resync: every record open now, as it stands, and the
 ///   final record of each it held open that closed in the lost span, while the resync stays within `limit - 2`
-///   records; then the `resynchronized` marker. What it held open that the resync neither reports nor ends ended
-///   inside the gap.
+///   events; for connections, the latest look (`lookedAt`) last; then the `resynchronized` marker. What it held open
+///   that the resync neither reports nor ends ended inside the gap.
 /// - **Again during a resync.** A subscriber that falls behind again before the marker voids the resync: a new gap,
 ///   from the end of the one before (from the moment it had before the resync's gap, if that gap was not delivered
 ///   either), and a new resync from the beginning.
@@ -117,15 +117,17 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
     /// The next event for the subscriber, or `nil` when there is none yet.
     ///
     /// When it has fallen behind, the resync is made now: `moment` is the moment it describes, the latest completed
-    /// look; `openNow` gives every record open now, each as an `appeared` event; and `order` puts the resync's events,
-    /// open records and final records together, in the order the stream's contract asks for.
+    /// look; `openNow` gives every record open now, each as an `appeared` event; `order` puts the resync's events,
+    /// open records and final records together, in the order the stream's contract asks for; and `closingRun` gives
+    /// what the run restates last, before its marker (for connections, the latest look).
     public mutating func next(
         moment: Date,
         openNow: () -> [Event],
-        order: ([Event]) -> [Event]
+        order: ([Event]) -> [Event],
+        closingRun: () -> [Event] = { [] }
     ) -> Event? {
         if pendingCount == 0, let from = behindFrom {
-            pending = resync(from: from, moment: moment, open: openNow(), order: order)
+            pending = resync(from: from, moment: moment, open: openNow(), closing: closingRun(), order: order)
             head = 0
             behindFrom = nil
             pendingEnds = [:]
@@ -178,16 +180,17 @@ private extension SubscriberBuffer {
         }
     }
 
-    /// The gap, the resync and the marker: every record open now, then final records while they fit.
-    func resync(from: Date, moment: Date, open: [Event], order: ([Event]) -> [Event]) -> [Event] {
+    /// The gap, the resync and the marker: every record open now, then final records while they fit, then what the run
+    /// restates last.
+    func resync(from: Date, moment: Date, open: [Event], closing: [Event], order: ([Event]) -> [Event]) -> [Event] {
         let openIDs = Set(open.compactMap(\.openedRecord))
-        let room = max(0, limit - 2 - open.count)
+        let room = max(0, limit - 2 - closing.count - open.count)
         let closed = finals.values
             .filter { $0.closedRecord.map { !openIDs.contains($0) } ?? false }
             .sorted { ($0.reportedMoment ?? .distantPast) < ($1.reportedMoment ?? .distantPast) }
             .prefix(room)
         let gap = ObservationGap(from: from, to: max(from, moment), reason: .subscriberFellBehind)
-        return (gap.map { [Event.gap($0)] } ?? []) + order(open + closed) + [Event.marker]
+        return (gap.map { [Event.gap($0)] } ?? []) + order(open + closed) + closing + [Event.marker]
     }
 
     /// Notes what the subscriber now knows from an event it was given.

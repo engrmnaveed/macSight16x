@@ -66,7 +66,7 @@ struct SampledWorld {
             openRecordLimit: limit
         )
         state = SamplingState(configuration: configuration)
-        plain = PlainSampler(limit: limit, person: Fixture.person)
+        plain = PlainSampler(limit: configuration.openRecordLimit, person: Fixture.person)
         // The stream is audited as a subscriber that joined before the first look sees it.
         for event in state.processOpening() {
             processAudit.check(event)

@@ -19,13 +19,14 @@ struct SubscriberBufferTests {
 
     static let processes = [Fixture.facts(tool)]
 
-    /// Six open at most, so a buffer of eight; a subscriber that took the first look's three, then nothing.
+    /// Ten open at most, so a buffer of thirteen; a subscriber that took the first look's three, then nothing. Each
+    /// look ends with the event that says it completed.
     static func behind() -> (CoreDriver, ConnectionSubscriber) {
-        var driver = CoreDriver(limit: 6)
+        var driver = CoreDriver(limit: 10)
         var subscriber = ConnectionSubscriber(1, in: &driver)
         driver.look(at: 0, processes, sockets: holding([1, 2, 3]))
         #expect(subscriber.take(from: &driver).map(\.summary)
-            == ["resynchronized", "appeared 1", "appeared 2", "appeared 3"])
+            == ["resynchronized", "appeared 1", "appeared 2", "appeared 3", "looked"])
         driver.look(at: 5, processes, sockets: holding([2, 3, 4]))
         driver.look(at: 10, processes, sockets: holding([3, 4]))
         driver.look(at: 15, processes, sockets: holding([3, 4, 5, 6]))
@@ -38,9 +39,12 @@ struct SubscriberBufferTests {
         var driver = CoreDriver(limit: 6)
         var subscriber = ConnectionSubscriber(1, in: &driver)
         driver.look(at: 0, Self.processes, sockets: Self.holding([1, 2]))
-        #expect(subscriber.take(from: &driver).map(\.summary) == ["resynchronized", "appeared 1", "appeared 2"])
+        #expect(subscriber.take(from: &driver).map(\.summary) == [
+            "resynchronized", "appeared 1", "appeared 2", "looked",
+        ])
         driver.look(at: 5, Self.processes, sockets: Self.holding([2, 3]))
-        #expect(subscriber.take(from: &driver).map(\.summary) == ["ended 1", "appeared 3"])
+        #expect(subscriber.take(from: &driver).map(\.summary) == ["ended 1", "appeared 3", "looked"])
+        #expect(subscriber.latestLook == Fixture.at(5))
         #expect(driver.core.nextConnectionEvent(for: 1) == nil)
         #expect(subscriber.audit.violations.isEmpty)
         #expect(driver.core.timesFellBehind(1) == 0)
@@ -82,18 +86,18 @@ struct SubscriberBufferTests {
 
     @Test func `a full buffer is emptied, never only its oldest, and the subscriber is told what it lost`() {
         var (driver, subscriber) = Self.behind()
-        // Eight events wait, the most a buffer of eight holds.
-        #expect(driver.core.hasEvent(for: 1))
+        // Thirteen events wait, the most a buffer of thirteen holds.
+        #expect(driver.core.pendingEvents(for: 1) == driver.core.bufferLimit)
         #expect(driver.core.timesFellBehind(1) == 0)
         driver.look(at: 30, Self.processes, sockets: Self.holding([3, 6, 7, 8]))
         #expect(driver.core.timesFellBehind(1) == 1)
         let told = subscriber.take(from: &driver)
         // The gap from the last moment it was given to the latest look, every connection open now as it stands, the
-        // final records of the two it held that closed, and the marker. Nothing of 4 or 5, which opened and closed
-        // unseen by it.
+        // final records of the two it held that closed, the latest look, and the marker. Nothing of 4 or 5, which
+        // opened and closed unseen by it.
         #expect(told.map(\.summary) == [
             "gap subscriberFellBehind", "appeared 3", "appeared 6", "appeared 7", "appeared 8", "ended 1", "ended 2",
-            "resynchronized",
+            "looked", "resynchronized",
         ])
         guard case let .gap(gap) = told.first else { return }
         #expect(gap.from == Fixture.at(0))
@@ -112,10 +116,12 @@ struct SubscriberBufferTests {
         driver.look(at: 5, Self.processes, sockets: Self.holding([5, 6, 7, 8]))
         driver.look(at: 10, Self.processes, sockets: Self.holding([5, 6, 7, 9]))
         let told = subscriber.take(from: &driver)
-        // Four open fill the resync's four records: no room for the four that ended.
+        // Four open and the latest look fill the resync: no room for the four that ended.
         #expect(told.map(\.summary) == [
-            "gap subscriberFellBehind", "appeared 5", "appeared 6", "appeared 7", "appeared 9", "resynchronized",
+            "gap subscriberFellBehind", "appeared 5", "appeared 6", "appeared 7", "appeared 9", "looked",
+            "resynchronized",
         ])
+        #expect(told.count == driver.core.bufferLimit)
         #expect(subscriber.audit.violations.isEmpty)
         #expect(subscriber.held == Set(driver.core.state.openConnections.map(\.id)))
     }
@@ -125,7 +131,7 @@ struct SubscriberBufferTests {
         driver.look(at: 30, Self.processes, sockets: Self.holding([3, 6, 7, 8]))
         // It takes the gap and one record of the resync, then stops.
         #expect(subscriber.take(2, from: &driver).map(\.summary) == ["gap subscriberFellBehind", "appeared 3"])
-        driver.look(at: 35, Self.processes, sockets: Self.holding([3, 6, 10, 11]))
+        driver.look(at: 35, Self.processes, sockets: Self.holding([3, 10, 11, 12, 13]))
         #expect(driver.core.timesFellBehind(1) == 2)
         let told = subscriber.take(from: &driver)
         guard case let .gap(gap) = told.first else {
@@ -154,11 +160,12 @@ struct SubscriberBufferTests {
             return
         }
         // Its opening was the marker alone, before any look: the stream started at the stream's base. The two new
-        // connections wait over the limit, so nothing is open, and it held nothing that ended.
+        // connections wait over the limit, so nothing is open, and it held nothing that ended. The latest look is
+        // restated.
         #expect(gap.from == Fixture.start)
-        #expect(told.map(\.summary) == ["gap subscriberFellBehind", "resynchronized"])
+        #expect(told.map(\.summary) == ["gap subscriberFellBehind", "looked", "resynchronized"])
         driver.look(at: 10, Self.processes, sockets: Self.holding([3, 4]))
-        #expect(subscriber.take(from: &driver).map(\.summary) == ["appeared 3", "appeared 4"])
+        #expect(subscriber.take(from: &driver).map(\.summary) == ["appeared 3", "appeared 4", "looked"])
         #expect(subscriber.audit.violations.isEmpty)
     }
 
@@ -167,11 +174,11 @@ struct SubscriberBufferTests {
         var early = ConnectionSubscriber(1, in: &driver)
         driver.look(at: 0, Self.processes, sockets: Self.holding([1, 2]))
         var late = ConnectionSubscriber(2, in: &driver)
-        #expect(late.take(from: &driver).map(\.summary) == ["appeared 1", "appeared 2", "resynchronized"])
+        #expect(late.take(from: &driver).map(\.summary) == ["appeared 1", "appeared 2", "looked", "resynchronized"])
         driver.look(at: 5, Self.processes, sockets: Self.holding([2]))
-        #expect(late.take(from: &driver).map(\.summary) == ["ended 1"])
+        #expect(late.take(from: &driver).map(\.summary) == ["ended 1", "looked"])
         #expect(early.take(from: &driver).map(\.summary)
-            == ["resynchronized", "appeared 1", "appeared 2", "ended 1"])
+            == ["resynchronized", "appeared 1", "appeared 2", "looked", "ended 1", "looked"])
         driver.core.unsubscribe(1)
         #expect(driver.core.nextConnectionEvent(for: 1) == nil)
         #expect(!driver.core.isSubscribed(1))
@@ -195,8 +202,10 @@ struct SubscriberBufferTests {
         )
         driver.look(at: 15, [Fixture.facts(child, parent: tool)])
         driver.look(at: 20, [Fixture.facts(child, parent: tool, program: "example-other")])
-        #expect(driver.core.timesFellBehind(1) == 0)
         driver.look(at: 25, [Fixture.facts(child, parent: tool)])
+        // A buffer of six: the look of 30 s does not fit.
+        #expect(driver.core.timesFellBehind(1) == 0)
+        driver.look(at: 30, [Fixture.facts(child, parent: tool, program: "example-third")])
         #expect(driver.core.timesFellBehind(1) == 1)
         let told = subscriber.take(from: &driver)
         #expect(told.first.map(\.summary) == "gap subscriberFellBehind")
