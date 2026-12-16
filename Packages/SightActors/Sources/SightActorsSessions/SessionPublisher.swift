@@ -21,6 +21,8 @@ struct SessionPublisher: Sendable {
     private(set) var changeCount = 0
     /// How many times the engine let go of a session going on before its end could be published.
     private(set) var endsNotReported = 0
+    /// The last moment observed, while observing has stopped; `nil` while observing.
+    private(set) var notObservedSince: Date?
 
     /// Every session published, an outer one before every session inside it.
     var sessions: [AgentSession] {
@@ -28,21 +30,40 @@ struct SessionPublisher: Sendable {
     }
 
     /// The events that bring the readers from what was published to the engine's `sessions`, all at `moment`, the
-    /// latest moment the engine had.
+    /// latest moment the engine had, after `resumed`, the gap that ends a time of not observing, if there is one.
     ///
     /// When the engine let go of a session going on, which it does only once the session has ended, its end could not
     /// be published: the readers are then given a gap with the reason `subscriberFellBehind` from the last moment
-    /// published, and a resync, which shows that session ended inside the gap.
-    mutating func step(_ sessions: [SessionRoot: AgentSession], at moment: Date?) -> [SessionEvent] {
-        guard let moment, sessions != lastCompared else { return [] }
+    /// published, or from the start of `resumed`, which it then covers, and a resync, which shows that session ended
+    /// inside the gap.
+    mutating func step(
+        _ sessions: [SessionRoot: AgentSession],
+        at moment: Date?,
+        after resumed: ObservationGap? = nil
+    ) -> [SessionEvent] {
+        var before: [SessionEvent] = []
+        guard let moment, sessions != lastCompared else {
+            if let resumed {
+                before = pass(resumed)
+            }
+            return before
+        }
         lastCompared = sessions
         let lost = published.contains { root, session in !session.life.isEnded && sessions[root] == nil }
         if lost {
             endsNotReported += 1
-            let from = min(latest ?? moment, moment)
+            let from = min(resumed?.from ?? latest ?? moment, moment)
             guard let gap = ObservationGap(from: from, to: moment, reason: .subscriberFellBehind) else { return [] }
             return resync(sessions, after: [gap])
         }
+        if let resumed {
+            before = pass(resumed)
+        }
+        return before + changes(to: sessions, at: moment)
+    }
+
+    /// One event for each session that changed, in order, outer sessions first.
+    private mutating func changes(to sessions: [SessionRoot: AgentSession], at moment: Date) -> [SessionEvent] {
         var changed: [SessionRoot: SessionEvent] = [:]
         for (root, session) in sessions {
             let previous = published[root]
@@ -82,26 +103,47 @@ struct SessionPublisher: Sendable {
         published = sessions
         lastCompared = sessions
         changeCount += 1
+        notObservedSince = nil
         advance(to: moment)
         return events
     }
 
-    /// A gap passed on as it came: the provider's own, or the one the owner states when it subscribes again.
+    /// A gap passed on as it came: the provider's own, or the one the owner states when observing resumes, which ends
+    /// a time of not observing.
     mutating func pass(_ gap: ObservationGap) -> [SessionEvent] {
         advance(to: gap.to)
+        if notObservedSince != nil {
+            notObservedSince = nil
+            changeCount += 1
+        }
         return [.gap(gap)]
     }
 
-    /// The opening of a new reader: every session published, as it stands, then the marker.
+    /// That observing has stopped, since the last moment observed: once, until a gap says it resumed.
+    mutating func stopObserving(since: Date) -> [SessionEvent] {
+        guard notObservedSince == nil else { return [] }
+        notObservedSince = since
+        changeCount += 1
+        advance(to: since)
+        return [.notObserving(since: since)]
+    }
+
+    /// The opening of a new reader: every session published, as it stands, then the marker, and whether observing has
+    /// stopped.
     func opening() -> [SessionEvent] {
         guard let moment = latest else { return [.resynchronized] }
-        return sessions.map { .opened($0, at: moment) } + [.resynchronized]
+        return sessions.map { .opened($0, at: moment) } + [.resynchronized] + stopped
+    }
+
+    /// The news that observing has stopped, while it has.
+    private var stopped: [SessionEvent] {
+        notObservedSince.map { [.notObserving(since: $0)] } ?? []
     }
 
     /// The resync of one reader that fell behind, which holds `held` going on and was last given the moment `from`:
     /// the gap from then to the latest moment published, every session going on, the final record of each it held
-    /// that has ended and is still published, and the marker. One it held that is no longer published ended inside
-    /// the gap; one that began and ended while it was behind is left out.
+    /// that has ended and is still published, the marker, and whether observing has stopped. One it held that is no
+    /// longer published ended inside the gap; one that began and ended while it was behind is left out.
     func resync(for held: Set<SessionRoot>, from: Date?) -> [SessionEvent] {
         guard let moment = latest,
               let gap = ObservationGap(from: min(from ?? moment, moment), to: moment, reason: .subscriberFellBehind)
@@ -115,7 +157,7 @@ struct SessionPublisher: Sendable {
             }
         }
         events.append(.resynchronized)
-        return events
+        return events + stopped
     }
 
     /// The event that tells readers of `session` what they were last told as `previous`, or `nil`: `opened` for one

@@ -69,6 +69,7 @@ struct SeamDriver {
             case let .ended(session, _): "ended \(session.root.process.pid)"
             case let .gap(gap): "gap \(gap.reason)"
             case .resynchronized: "marker"
+            case .notObserving: "not observing"
             }
         }
     }

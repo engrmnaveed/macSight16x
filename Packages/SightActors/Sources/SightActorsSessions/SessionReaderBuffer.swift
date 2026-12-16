@@ -104,7 +104,8 @@ private extension SessionReaderBuffer {
     /// Discards everything not delivered. The next gap starts at the last moment the reader was given, or where its
     /// stream started, or else at the earliest moment it lost.
     mutating func fallBehind(discarding events: [SessionEvent]) {
-        let lost = (pending[head...] + events).compactMap(\.moment).min()
+        // A gap lost is lost from its start.
+        let lost = (pending[head...] + events).compactMap(\.earliestMoment).min()
         pending = []
         head = 0
         isBehind = true
@@ -124,7 +125,7 @@ private extension SessionReaderBuffer {
             finishRun()
         case let .opened(session, moment):
             opened(session, at: moment)
-        case let .changed(_, moment):
+        case let .changed(_, moment), let .notObserving(moment):
             advance(to: moment)
         case let .ended(session, moment):
             if run == nil {

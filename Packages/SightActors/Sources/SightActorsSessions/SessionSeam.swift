@@ -115,16 +115,23 @@ extension SessionSeam {
         }
     }
 
-    /// Notes that the next events are a new stream's, from its opening on: its owner subscribed to the provider again
-    /// after its stream ended, for `reason`. A resync of the provider under way is given up: the gap published at the
-    /// new opening's marker starts at the last moment published, so it covers the provider's gaps held with it.
+    /// Notes that observing has stopped and that the next events are a new stream's, from its opening on: the
+    /// provider's stream ended, for `reason`, and its owner subscribes again. Readers are told at once, once however
+    /// often it comes before observing resumes, that nothing is known since the last moment observed
+    /// (`SessionEvent.notObserving`); when the engine has read the new opening they are given the gap from that moment,
+    /// and what changed. A resync of the provider under way is given up: that gap covers the provider's gaps held with
+    /// it.
     mutating func beginOpening(after reason: GapReason) {
         if reopening == nil {
             if !isInRun {
                 engine.settle()
                 publishStep(everythingResolved: true)
             }
-            reopening = (reason, publisher.latest ?? engine.table.latest)
+            let since = publisher.latest ?? engine.table.latest
+            reopening = (reason, since)
+            if let since {
+                publish(publisher.stopObserving(since: since))
+            }
         }
         heldGaps = []
         resubscriptions += 1
@@ -158,15 +165,17 @@ extension SessionSeam {
         }
     }
 
+    /// The engine has read the new opening: observing resumed at its latest moment. The readers are given the gap from
+    /// the last moment observed, then what changed.
     private mutating func finishReopening() {
         guard let started = reopening else { return }
         reopening = nil
-        if let from = started.from, let to = engine.table.latest,
-           let gap = ObservationGap(from: min(from, to), to: to, reason: started.reason)
-        {
-            publish(publisher.pass(gap))
+        var resumed: ObservationGap?
+        if let from = started.from, let to = engine.table.latest {
+            resumed = ObservationGap(from: min(from, to), to: to, reason: started.reason)
         }
-        publishStep(everythingResolved: true)
+        focus.update(from: engine, everythingResolved: true)
+        publish(publisher.step(engine.sessions, at: engine.table.latest, after: resumed))
     }
 
     private mutating func publishStep(everythingResolved: Bool) {
@@ -270,15 +279,34 @@ extension SessionSeam {
             sessions: publisher.sessions,
             changeCount: publisher.changeCount,
             latest: publisher.latest,
+            notObservedSince: publisher.notObservedSince,
             counts: counts
         )
     }
 
-    /// The resolver's latest answer for a process, or why there is none.
+    /// The resolver's latest answer for a process, or why there is none. An answer is given only once it is worked out
+    /// for what the stream last said of the process: while the engine holds news of it not yet resolved, or a run
+    /// (the opening, a resync, a second opening) is under way, which may change any answer, or the process is
+    /// reported only in a second opening the engine holds, it is not yet resolved.
     func attribution(of process: ProcessKey) -> SessionAttribution {
+        let known = engine.table.process(process) != nil
+        if isInRun, known || engine.heldOpening.contains(where: { Self.reports($0, process) }) {
+            return .notYetResolved
+        }
+        if engine.news[process] != nil {
+            return .notYetResolved
+        }
         if let answer = engine.answer(for: process) {
             return .answered(answer)
         }
-        return engine.table.process(process) == nil ? .notYetSeen : .notYetResolved
+        return known ? .notYetResolved : .notYetSeen
+    }
+
+    /// Whether a process event reports this process.
+    private static func reports(_ event: ProcessEvent, _ process: ProcessKey) -> Bool {
+        switch event {
+        case let .appeared(record), let .changed(record), let .exited(record): record.key == process
+        case .gap, .resynchronized: false
+        }
     }
 }

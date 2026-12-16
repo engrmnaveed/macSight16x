@@ -18,8 +18,16 @@ public extension SessionStreamAudit {
         /// `opened` restating a held session whose life is over (that is an `ended`).
         case lifeMismatch
         /// A fact a session keeps from its first report changed: its agent, its registry file, the session its root
-        /// left, its first sighting, whether that was its start, or its host.
+        /// left, its first sighting, whether that was its start, its host, or the sessions its chain lists; or a chain
+        /// that said it may be incomplete reads complete again.
         case firstSightChanged
+        /// An `opened`, `changed` or `ended` after `notObserving` and before the gap that ends it: nothing is known
+        /// of sessions until observing resumes.
+        case eventWhileNotObserving
+        /// A second `notObserving` before the gap that ends the first.
+        case notObservingTwice
+        /// The gap that ends `notObserving` does not start at the last moment observed it named.
+        case gapNotFromLastObserved
         /// A session opened after a session that names it among its bounds: inside a run, after one the run opened;
         /// outside a run, after one opened at the same moment.
         case innerBeforeOuter
@@ -58,5 +66,7 @@ public extension SessionStreamAudit {
         case gapNotAtLastMoment
         /// A run still under way where the stream must have ended it: its marker never came (`finish()`).
         case runNotEnded
+        /// A `notObserving` inside a run: it comes after the marker.
+        case notObservingInRun
     }
 }

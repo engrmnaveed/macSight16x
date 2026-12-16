@@ -191,8 +191,12 @@ struct SessionServiceTests {
         _ = await reader.take(2)
         // Quiet first, so that the only sleeper on the clock is the one that waits to subscribe again.
         await harness.goQuiet()
+        let told = harness.world.time
         harness.provider.finish()
         await harness.clock.waitForSleepers(1)
+        // Readers are told at once, before the wait to subscribe again.
+        #expect(await reader.take(1) == [.notObserving(since: told)])
+        #expect(await harness.service.snapshot().notObservedSince == told)
         harness.clock.advance(by: Self.timing.resubscribeAfter)
         await harness.provider.waitForSubscriptions(2)
 
@@ -212,6 +216,7 @@ struct SessionServiceTests {
         #expect(SeamDriver.shape(events) == ["gap sourceFailed", "ended 700", "changed 710"])
         #expect(events.dropFirst().first?.session?.root == engineRoot(left))
         #expect(events.dropFirst().first?.session?.end?.isInsideGap == true)
+        #expect(await harness.service.snapshot().notObservedSince == nil)
         #expect(await harness.service.snapshot().counts.resubscriptions == 1)
         #expect(reader.audit.violations.isEmpty)
         await harness.service.stop()
