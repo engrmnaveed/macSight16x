@@ -9,11 +9,17 @@ import SightCore
 /// A stream says nothing between two looks, and nothing while a look is under way: a gap is sent only once observing
 /// has resumed (§16.2). So a silent stream alone cannot tell a quiet Mac from a provider stuck inside a system call.
 /// This value can: a reader takes it at any time, and the provider answers it while a look's reads are under way, since
-/// they run off its actor. A reader shows the provider as stuck when `overdueSince` is set (`lookUnderWaySince` and
-/// `roundUnderWaySince` say where), as not observing when `latestLookFailed` is, and only otherwise a silent stream as
-/// quiet. Overdue is the lateness rule's own time (`LookScheduler.overdueAfter()`): past it the look under way has not
-/// ended, or the next has not begun, within its interval and tolerance, so the look that follows sends a gap over the
-/// span; until then the stream is silent because the provider is stuck or behind, never because nothing happened.
+/// they run off its actor. Overdue is the lateness rule's own time (`LookScheduler.overdueAfter()`): past it the look
+/// under way has not ended, or the next has not begun, within its interval and tolerance, so the look that follows
+/// sends a gap over the span. A reader shows, in this order (connections/sampling.md §5):
+/// - off, when `isOn` is false;
+/// - stuck, when `overdueSince` is set and a look or a round is under way (`lookUnderWaySince`, `roundUnderWaySince`);
+/// - behind, when `overdueSince` is set and neither is: the look before overran and the next waits for its slot, or the
+///   provider was not woken in time;
+/// - not observing, when `latestLookFailed` is set; behind a cap, when `latestLookHitCap` is;
+/// - starting, when `turnedOnSince` is set: no look begun since the provider was turned on has completed;
+/// - and only otherwise a silent stream as quiet.
+/// Once a look has completed, every case but quiet has a gap coming over the span, sent when a look completes.
 public struct SamplingStatus: Sendable, Equatable {
     /// The stream moment this status describes: the provider's clock when it was taken, as its events are stamped.
     public var moment: Date
@@ -38,6 +44,12 @@ public struct SamplingStatus: Sendable, Equatable {
 
     /// Whether the latest look failed to read the process list: the span since the last completed look is lost.
     public var latestLookFailed: Bool
+
+    /// Whether the latest completed look stopped at a cap: the next look sends a gap (`fellBehind`) over the span.
+    public var latestLookHitCap: Bool
+
+    /// When the provider was turned on, while no look begun since then has completed; `nil` once one has.
+    public var turnedOnSince: Date?
 
     /// How many looks have completed since the provider started.
     public var looksCompleted: Int
@@ -68,9 +80,20 @@ public struct SamplingStatus: Sendable, Equatable {
 }
 
 public extension SamplingStatus {
-    /// Whether the provider is overdue: stuck in a look or a round, or not woken in time.
+    /// Whether the provider is overdue: stuck in a look or a round, or behind, the next look not begun in time.
     var isOverdue: Bool {
         overdueSince != nil
+    }
+}
+
+extension SamplingCore {
+    /// When the provider was last turned on, if no look begun since then has completed.
+    var turnedOnWithNoLookSince: Duration? {
+        guard let turnedOn = scheduler.turnedOnAt else { return nil }
+        if let look = lastCompletedLookElapsed, look >= turnedOn {
+            return nil
+        }
+        return turnedOn
     }
 }
 
@@ -89,6 +112,8 @@ public extension SamplingCore {
             overdueSince: overdue.map(time.moment(afterElapsed:)),
             latestCompletedLook: state.lastCompletedLook,
             latestLookFailed: roundsWaitForLook,
+            latestLookHitCap: counts.map { $0.processListHitCap || $0.socketsHitCap } ?? false,
+            turnedOnSince: isOn ? turnedOnWithNoLookSince.map(time.moment(afterElapsed:)) : nil,
             looksCompleted: looksCompleted,
             unreadableProcesses: counts.map { .known($0.unreadableProcesses) } ?? .unknown(.notReported),
             unidentifiedProcesses: counts.map { .known($0.unidentifiedProcesses) } ?? .unknown(.notReported),

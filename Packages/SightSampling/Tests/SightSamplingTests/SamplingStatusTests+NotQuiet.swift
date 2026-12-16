@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+import SightNet
+@testable import SightSampling
+import Testing
+
+/// The cases a silent stream is not quiet in beyond a stuck look: turned on with no look since, a look that stopped at
+/// a cap, and the fork watch's time held back up to a switch-off (the review of M2-00's sixth part, F4 and F5).
+extension SamplingStatusTests {
+    @Test func `turned on, a first look that has not begun says so, and is overdue from the switch-on`() {
+        var driver = CoreDriver()
+        let tool = Fixture.facts(Fixture.key(40, started: 3))
+        driver.core.noteTurnedOn(at: .seconds(3))
+        let early = driver.core.status(at: .seconds(4), isOn: true, looksCompleted: 0)
+        #expect(early.turnedOnSince == Fixture.at(3))
+        #expect(!early.isOverdue)
+        let waiting = driver.core.status(at: .milliseconds(9300), isOn: true, looksCompleted: 0)
+        #expect(waiting.turnedOnSince == Fixture.at(3))
+        #expect(waiting.overdueSince == Fixture.at(9.25))
+        driver.look(at: 9.3, [tool])
+        let looked = driver.core.status(at: .milliseconds(9310), isOn: true, looksCompleted: 1)
+        #expect(looked.turnedOnSince == nil)
+        #expect(!looked.isOverdue)
+    }
+
+    @Test func `turned on again, the status says so until a look begun after the switch-on completes`() {
+        var driver = CoreDriver()
+        let tool = Fixture.facts(Fixture.key(40, started: 3))
+        driver.core.noteTurnedOn(at: .zero)
+        driver.look(at: 0, [tool])
+        #expect(driver.core.status(at: .milliseconds(10), isOn: true, looksCompleted: 1).turnedOnSince == nil)
+        // A look begun before the switch-off returns after the switch-on: it does not count.
+        guard let plan = driver.core.beginLook(at: .seconds(5)) else {
+            Issue.record("The look at 5 s was refused")
+            return
+        }
+        driver.core.switchOff(at: .seconds(6))
+        driver.core.switchOn(at: .seconds(7))
+        _ = driver.core.completeLook(plan, read: Self.read(
+            [ProcessReading(pid: 40, facts: .success(tool))],
+            sockets: [tool.key: .complete([])]
+        ), signatures: [:])
+        driver.core.endLook(at: .seconds(8))
+        let turnedOn = driver.core.status(at: .seconds(8), isOn: true, looksCompleted: 2)
+        #expect(turnedOn.turnedOnSince == Fixture.at(7))
+        #expect(turnedOn.latestCompletedLook == Fixture.at(5))
+        #expect(!turnedOn.isOverdue && !turnedOn.latestLookFailed)
+        // The next look sends the gap for the time it was off, and then nothing is owed.
+        var subscriber = ProcessSubscriber(1, in: &driver)
+        subscriber.take(from: &driver)
+        driver.look(at: 10, [tool])
+        let gap = subscriber.take(from: &driver).first
+        #expect(gap == ObservationGap(from: Fixture.at(5), to: Fixture.at(10), reason: .switchedOff).map { .gap($0) })
+        #expect(driver.core.status(at: .milliseconds(10010), isOn: true, looksCompleted: 3).turnedOnSince == nil)
+    }
+
+    @Test func `a look that stopped at a cap says so, until a look that did not`() {
+        var driver = CoreDriver()
+        let shell = Fixture.facts(Fixture.key(10))
+        driver.look(at: 0, [shell])
+        var subscriber = ProcessSubscriber(1, in: &driver)
+        subscriber.take(from: &driver)
+        let reading = ProcessReading(pid: 10, facts: .success(shell))
+        // The look at 5 s reads a process list cut at its cap.
+        guard let cut = driver.core.beginLook(at: .seconds(5)) else {
+            Issue.record("The look at 5 s was refused")
+            return
+        }
+        var read = Self.read([reading], sockets: [shell.key: .complete([])])
+        read.processes = read.processes.map { scan in
+            var scan = scan
+            scan.list = ProcessList(processes: scan.list.processes, isComplete: false)
+            return scan
+        }
+        _ = driver.core.completeLook(cut, read: read, signatures: [:])
+        driver.core.endLook(at: .milliseconds(5010))
+        #expect(driver.core.status(at: .milliseconds(5010), isOn: true, looksCompleted: 2).latestLookHitCap)
+        // The next look sends the gap the cap owed, and says nothing more.
+        driver.look(at: 10, [shell])
+        let gap = subscriber.take(from: &driver).first
+        #expect(gap == ObservationGap(from: Fixture.at(5), to: Fixture.at(10), reason: .fellBehind).map { .gap($0) })
+        #expect(!driver.core.status(at: .milliseconds(10010), isOn: true, looksCompleted: 3).latestLookHitCap)
+        // A look that stopped at the sockets' cap says so too.
+        guard let capped = driver.core.beginLook(at: .seconds(15)) else {
+            Issue.record("The look at 15 s was refused")
+            return
+        }
+        _ = driver.core.completeLook(capped, read: Self.read(
+            [reading],
+            sockets: [shell.key: .stoppedAtCap([])]
+        ), signatures: [:])
+        driver.core.endLook(at: .milliseconds(15010))
+        #expect(driver.core.status(at: .milliseconds(15010), isOn: true, looksCompleted: 4).latestLookHitCap)
+    }
+
+    @Test func `turned off while notices wait for budget, the time they waited is counted`() {
+        let budget = WatchBudget(perSecond: 10, burst: 100, reserve: 0, perRound: 13)
+        var driver = CoreDriver(forkWatch: ForkWatchState(budget: budget))
+        driver.core.forkWatch.budget.spend(100, at: .zero)
+        let taken = driver.core.takesNotices(at: .milliseconds(200), waiting: true)
+        #expect(!taken)
+        driver.core.switchOff(at: .milliseconds(700))
+        let off = driver.core.status(at: .milliseconds(700), isOn: false, looksCompleted: 0)
+        #expect(off.noticesHeldBackSince == nil)
+        #expect(off.forkWatch.noticesHeldBack == 1)
+        #expect(off.forkWatch.noticesHeldBackFor == .milliseconds(500))
+    }
+}

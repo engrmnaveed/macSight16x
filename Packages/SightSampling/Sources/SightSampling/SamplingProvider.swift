@@ -114,8 +114,8 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     /// is under way and since when, whether it is overdue, and the counts beside the unreadable processes.
     ///
     /// A reader never waits on a look for it: a look's and a round's reads run on their queues, off this actor, and the
-    /// actor itself makes no call that can block (the signing queue and the fork watch hold their locks only to copy
-    /// values), so it answers while reads are under way, at most after the pass in hand.
+    /// actor itself makes no call that can block (the signing queue and the fork watch hold their locks only for work
+    /// in memory, with no system call), so it answers while reads are under way, at most after the work in hand.
     public var status: SamplingStatus {
         core.status(at: elapsed(), isOn: isOn, looksCompleted: looksCompleted)
     }
@@ -178,6 +178,7 @@ public extension SamplingProvider {
         if hasStarted {
             core.switchOn(at: elapsed())
         } else {
+            core.noteTurnedOn(at: elapsed())
             forkWatch.setWake { [weak self] in
                 // A child lives tens of milliseconds: its round runs at the default priority, above the looks'.
                 Task(priority: .medium) { await self?.noticesArrived() }
@@ -192,7 +193,7 @@ public extension SamplingProvider {
     func switchOff() {
         guard isOn else { return }
         isOn = false
-        stopWatching(core.switchOff())
+        stopWatching(core.switchOff(at: elapsed()))
         disarm()
         disarmPoll()
     }
