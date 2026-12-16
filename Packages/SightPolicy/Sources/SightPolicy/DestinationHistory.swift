@@ -6,8 +6,9 @@ import SightNet
 /// What the app has seen, compiled into the table because the filter keeps no history and does no I/O when a flow
 /// starts (policy-engine §8, decision #50 h): the destinations each actor and this Mac have already reached, and each
 /// actor's usual upload. The app chooses what to give, such as the last 30 days. The compiler keeps it only for actors
-/// whose flows can be scored, holds each name as its registrable domain, and leaves out what does not fit the table
-/// (policy-engine §8.2): history never stops a policy from compiling.
+/// whose flows can be scored, holds each name as its registrable domain (or as the exact host where a public suffix
+/// lies beneath that domain), and leaves out what does not fit the table (policy-engine §8.2): history never stops a
+/// policy from compiling.
 public struct DestinationHistory: Sendable, Hashable {
     /// The destinations each actor has already reached.
     public var byActor: [ActorRef: Set<KnownDestination>]
@@ -39,7 +40,8 @@ public enum KnownDestination: Sendable, Hashable {
     /// A service of the knowledge base.
     case service(ServiceKey)
     /// A host name as observed: made only from observed text through `HostName`. The table holds its registrable
-    /// domain, or the name itself if it has none or the suffix list is not known.
+    /// domain, or the name itself if it has none, if a public suffix lies beneath it, or if the suffix list is not
+    /// known.
     case name(HostName)
     /// An address. An IPv4-mapped address is held as its IPv4 address.
     case address(InternetAddress)

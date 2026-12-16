@@ -71,8 +71,10 @@ public struct PublicSuffixList: Sendable {
     /// Whether the list has a public suffix beneath the name, under either section: a rule of the list is under it, or
     /// a wildcard rule is on it or under it. Worked out for every name when the list is loaded, so this is one lookup.
     ///
-    /// A list that was refused or not read answers `.notKnown` for every name, never `.absent`.
-    func publicSuffix(beneath name: HostName) -> PublicSuffixBeneath {
+    /// A list that was refused or not read answers `.notKnown` for every name, never `.absent`. Two callers ask it: the
+    /// knowledge base's reader, for a service's own domain, and the decision table's compiler, for a registrable domain
+    /// that history would otherwise keep as a record covering every name under it (destinations.md §6.5).
+    public func publicSuffix(beneath name: HostName) -> PublicSuffixBeneath {
         guard case let .rules(index) = state else { return .notKnown }
         return index.hasSuffixBeneath(name) ? .present : .absent
     }
