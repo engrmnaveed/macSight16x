@@ -257,7 +257,10 @@ enum FlowCheckCases {
         ]),
         check("destination", "id_positive", "an id of 0", ["id": 0]),
         check("destination", "id_positive", "an id of -1, which a roll-up's key reads as no destination", ["id": -1]),
+        check("destination", "not_kept_is_id_1", "a second destination not kept", ["key": Data([4])]),
+        check("destination", "not_kept_is_id_1", "id 1 with an address", ["id": 1]),
         check("destination", "last_seen_after_first", "last seen before first seen", ["last_seen": start - 1]),
+        check("contact", "not_for_not_kept", "a contact with the destination not kept", ["destination": 1]),
         check("contact", "last_seen_after_first", "last seen before first seen", ["last_seen": start - 1]),
     ]
 }

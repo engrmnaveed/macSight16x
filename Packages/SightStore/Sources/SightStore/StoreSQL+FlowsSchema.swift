@@ -161,6 +161,7 @@ extension StoreSQL {
         ELSE 0 END),
       CONSTRAINT address_not_ipv4_mapped CHECK (NOT (substr(key, 1, 1) = x'01' AND length(key) = 17
         AND substr(key, 2, 12) = x'00000000000000000000FFFF')),
+      CONSTRAINT not_kept_is_id_1 CHECK ((id = 1) = (key = x'04')),
       CONSTRAINT last_seen_after_first CHECK (last_seen >= first_seen)
     ) STRICT;
 
@@ -169,6 +170,7 @@ extension StoreSQL {
       destination INTEGER NOT NULL REFERENCES destination (id),
       first_seen REAL NOT NULL,
       last_seen REAL NOT NULL,
+      CONSTRAINT not_for_not_kept CHECK (destination <> 1),
       CONSTRAINT last_seen_after_first CHECK (last_seen >= first_seen),
       PRIMARY KEY (actor, destination)
     ) STRICT, WITHOUT ROWID;
@@ -253,7 +255,7 @@ extension StoreSQL {
         AND (remote_unknown IS 3) = (local_unknown IS 3)
         AND (remote_unknown IS 3) = (new_for_actor_unknown IS 3)
         AND (remote_unknown IS 3) = (new_for_mac_unknown IS 3)),
-      CONSTRAINT far_end_not_kept_has_destination CHECK (remote_unknown IS NOT 3 OR destination IS NOT NULL)
+      CONSTRAINT far_end_not_kept_destination CHECK ((remote_unknown IS 3) = (destination IS 1))
     ) STRICT;
 
     CREATE TABLE flow_gap (
@@ -345,6 +347,7 @@ extension StoreSQL {
       CONSTRAINT rolled_before_next CHECK (rolled_through_rev >= 0 AND rolled_through_rev < next_rev)
     ) STRICT;
     INSERT INTO flow_progress (id) VALUES (1);
+    INSERT INTO destination (id, key, first_seen, last_seen) VALUES (1, x'04', 0, 0);
 
     CREATE INDEX flow_first_seen ON flow (first_seen);
     CREATE UNIQUE INDEX flow_rev ON flow (rev);

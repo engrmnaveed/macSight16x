@@ -149,7 +149,6 @@ struct FlowsSchemaKeyTests {
         repeated("session", "a session's root", ["root_pid": 4242]),
         repeated("process", "a process", ["pid": 4242]),
         repeated("destination", "an address", ["key": Data([1]) + FlowRows.remoteAddress]),
-        repeated("destination", "a second destination not kept", ["key": Data([4])]),
         repeated("contact", "an actor's contact", ["actor": 2], .SQLITE_CONSTRAINT_PRIMARYKEY),
         repeated("flow", "an open connection", ["connection": FlowRows.uuid(0xC1)]),
         repeated("flow", "a revision", ["rev": 1]),
@@ -219,14 +218,14 @@ struct FlowsSchemaKeyTests {
             try connection.execute(sql: """
             INSERT INTO flow_minute (minute, source, actor, session, destination, connections, exact_starts, ended,
               bytes_sent, bytes_received, bytes_known, bytes_unknown)
-            VALUES (?, 0, 2, NULL, 1, 3, 1, 1, NULL, NULL, 0, 3)
+            VALUES (?, 0, 2, NULL, 2, 3, 1, 1, NULL, NULL, 0, 3)
             ON CONFLICT (minute, source, actor, ifnull(session, -1), ifnull(destination, -1)) DO UPDATE SET
               connections = excluded.connections, exact_starts = excluded.exact_starts, ended = excluded.ended,
               bytes_known = excluded.bytes_known, bytes_unknown = excluded.bytes_unknown
             """, arguments: [FlowRows.minute + 60])
             let counts = try Int.fetchAll(
                 connection,
-                sql: "SELECT connections FROM flow_minute WHERE minute = ? AND session IS NULL AND destination = 1",
+                sql: "SELECT connections FROM flow_minute WHERE minute = ? AND session IS NULL AND destination = 2",
                 arguments: [FlowRows.minute + 60]
             )
             #expect(counts == [3])

@@ -169,7 +169,7 @@ enum FlowRightRows {
         right("flow_minute", "no session", ["session": nil]),
         right("flow_minute", "counts known", FlowCheckCases.countedBytes),
         right("flow_minute", "three connections", FlowCheckCases.threeConnections),
-        right("flow_minute", "a browser's", ["destination": 2]),
+        right("flow_minute", "a browser's", ["destination": FlowRows.notKept]),
         right("flow_minute", "a destination not known", ["destination": nil]),
         right("flow_hour", "a service"),
         right("flow_hour", "unrecognized", ["class": 0, "service_key": nil]),
