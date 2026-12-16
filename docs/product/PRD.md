@@ -149,10 +149,10 @@ Not planned: weather, clocks and calendar (present in iStat Menus, outside this 
 
 | ID | Requirement | Pri | When |
 |---|---|---|---|
-| NET-1 | Record every TCP and UDP flow with actor, process, signing identity, endpoints, hostname when known, bytes each way, duration and verdict | P0 | M2 |
+| NET-1 | Record every TCP and UDP flow with actor, process, signing identity, endpoints, hostname when known, bytes each way, duration and verdict. A browser's destinations are shown live and never stored (the owner's ruling, 16 Dec 2026): a browser's flow outside an agent's or a bot's session is recorded without its endpoints or hostname, and its recent destinations are held in memory for ten minutes after it ends, for Network and the inspector only | P0 | M2 |
 | NET-2 | Destination knowledge base: owner, category and a one-line plain description for common services; graceful "Not recognized", in the copy guide's words, for the rest | P0 | M2 |
 | NET-3 | Activity feed in sentences, grouped so that bursts read as one line ("downloaded 38 MB from npm") | P0 | M2 |
-| NET-4 | Views by actor, by destination and by category; "first seen" markers per actor and per Mac | P0 | M2 |
+| NET-4 | Views by actor, by destination and by category; "first seen" markers per actor and per Mac, except for a browser's destinations, which are not kept (NET-1) | P0 | M2 |
 | NET-5 | Hostname resolution from flow metadata first, then DNS answers and TLS server name, with the source shown at 16× | P0 | M2 |
 | NET-6 | Inbound connections and listening ports (feeds ACC-3) | P1 | M2 |
 | NET-7 | Say so when a name is hidden (encrypted DNS, ECH, raw IP) and explain why in one line | P0 | M2 |
@@ -260,7 +260,7 @@ Budgets are targets to validate in the M0 spikes, measured on a base-model Apple
 | NFR-2 | App memory under 150 MB with the window closed, under 350 MB with it open on a busy day |
 | NFR-3 | Verdict for a new flow in under 1 ms at the 99th percentile for cached decisions; no measurable throughput loss on allowed flows |
 | NFR-4 | Network extension crash-free rate of 99.9% of sessions. If it crashes repeatedly, filtering disables itself and tells the person |
-| NFR-5 | Default data retention: 30 days of flows, one year of aggregates, captures deleted after seven days; all configurable; all local |
+| NFR-5 | Default data retention: 30 days of flows, one year of aggregates, captures deleted after seven days; all configurable; all local. Connection records are also held under a size cap, a setting from 512 MB to 4 GB whose default follows the size of the Mac's disk: 512 MB for 256 GB, 1 GB for 512 GB, 2 GB for 1 TB, 3 GB for 2 TB, 4 GB for 4 TB and above (the owner's ruling, 16 Dec 2026) |
 | NFR-6 | No outbound connections from the app except update and registry checks, each with an off switch, each visible in the app's own activity |
 | NFR-7 | Accessibility: full VoiceOver labeling, keyboard access to every control, 4.5:1 text contrast, no meaning by color alone, Reduce Motion, Reduce Transparency and Increase Contrast respected |
 | NFR-8 | Works across the Liquid Glass appearance range, from clear to tinted, in light and dark |
