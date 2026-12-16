@@ -54,7 +54,7 @@ struct SeamRun {
         "a session opened", "a session changed", "a session ended", "a provider gap passed on",
         "the provider's resync reached the readers", "a reader fell behind", "a slow reader agreed after its resync",
         "a session ended inside a gap", "a resync voided by falling behind again", "a session opened already over",
-        "the engine let go of a session before its end was reported",
+        "the engine let go of a session before its end was reported", "the focus held agent processes",
     ]
 
     var seam: SessionSeam<AgentMatcher>
@@ -87,6 +87,9 @@ struct SeamRun {
         }
         drainFast()
         readSlowly()
+        if case .settle = steps.last {
+            checkFocus()
+        }
         // A resync is made when the reader asks, whole: it may pass a limit smaller than the sessions it restates.
         let room = max(slowLimit, seam.publisher.published.count + 2)
         if let pending = seam.buffer(of: Self.slow)?.pendingCount, pending > room {
@@ -182,10 +185,33 @@ struct SeamRun {
         }
     }
 
+    /// Once everything is resolved, the focus the seam keeps as processes come and go is what a look at every running
+    /// process gives: each whose answer names a session going on, and that is its root or runs its agent.
+    mutating func checkFocus() {
+        guard !seam.isInRun else { return }
+        let engine = seam.engine
+        let plain = Set(engine.table.processes.filter { $0.exit == nil }.compactMap { record -> ProcessKey? in
+            guard let root = engine.answer(for: record.key)?.attribution.session,
+                  let session = engine.sessions[root], !session.life.isEnded
+            else { return nil }
+            let runs = SessionMember.Role(match: engine.recognizer.sessionRoot(record), in: root) == .runsTheAgent
+            return record.key == root.process || runs ? record.key : nil
+        })
+        let focus = seam.attention.focus
+        if plain != focus {
+            let missing = plain.subtracting(focus).count
+            let extra = focus.subtracting(plain).count
+            problems.append("the focus is not the agent processes going on: \(missing) missing, \(extra) more")
+        } else if !plain.isEmpty {
+            cases.insert("the focus held agent processes")
+        }
+    }
+
     /// At the end: every run ended, nothing settled too early, and every gap of the provider passed on in order.
     mutating func finish(providerGaps events: [ProcessEvent]) {
         seam.settle()
         drainFast()
+        checkFocus()
         if let breach = fastAudit.finish() {
             problems.append("the fast reader's stream ends inside a run (\(breach.rule))")
         }
