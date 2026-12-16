@@ -7,7 +7,7 @@ import SightCore
 /// offline, and the Mac's own address on each network port.
 ///
 /// It draws nothing it has no source for: no totals for today, no name for the network, no "connected through", no
-/// public address and no bytes per app (rulings on A7c, `docs/engineering/views.md` §6.5). "Now" is given, never read
+/// public address and no bytes per app (rulings on A7c, `docs/engineering/views.md` §6.6). "Now" is given, never read
 /// from a clock here.
 public struct NetworkDropdown: Sendable, Codable, Hashable {
     /// A network interface as the private address needs it: whether it is a port, whether it is up, its addresses.

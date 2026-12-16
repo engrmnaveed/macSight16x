@@ -7,7 +7,7 @@ import Foundation
 /// dropdowns share ("Last hour", "now", "Open System", "Back") are `DropdownText`'s, and the states of a value
 /// ("Unavailable", "No reading", "not read yet") are `VitalsText`'s.
 ///
-/// "Received", "Sent", "Private address", "None" and "Offline" are proposals for the copy guide (views.md §6.5).
+/// "Received", "Sent", "Private address", "None" and "Offline" are proposals for the copy guide (views.md §6.6).
 enum NetworkDropdownText {
     /// The chart's first line and the header's first rate.
     static let received = String(
