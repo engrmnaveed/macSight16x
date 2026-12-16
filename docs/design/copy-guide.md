@@ -364,6 +364,8 @@ The second line takes its figures from the dropdown frames (A7a to A7d), with nu
 | 08:47 | Cursor started working in storefront-web. |
 | 03:10 | OpenClaw talked to Gmail and Telegram. |
 
+OpenClaw's night is seen by the sampling tier, which counts no bytes, so the 03:10 row names no amount, and its two services can share one line (`../engineering/views.md` §12.4).
+
 **The hold, in full** (for C1, A4, B2, B10 and P13):
 
 - Sentence: "Claude Code tried to send 1.2 MB to an address Sight doesn't recognize." (C1, A4)
