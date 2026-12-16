@@ -201,6 +201,10 @@ struct VolumeWatcherTests {
                 break
             }
             #expect(sample.time == clock.date(Double(second)))
+            // The pass began a facts read in a task of its own. Answered after the next pass, it would wake the loop
+            // once more for the facts asked meanwhile, which a busy machine makes likely and this count does not
+            // allow: the second ends once it is answered, as the facts read before the storm did.
+            await VitalsSamplerFactsTests.untilAnswered(run.sampler, of: Self.source)
         }
         let counts = await StormCounts.now(run).since(before)
         #expect(counts.takes == StormCounts.takes(seconds: 10))
