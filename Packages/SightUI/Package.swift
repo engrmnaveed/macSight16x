@@ -30,7 +30,10 @@ let package = Package(
         ),
         .testTarget(
             name: "SightUITests",
-            dependencies: ["SightUI"],
+            dependencies: [
+                "SightUI",
+                .product(name: "SightCore", package: "SightCore"),
+            ],
             // Reference images for the frame checks, read from the source folder by path, not bundled.
             exclude: ["References"],
             swiftSettings: strictSettings

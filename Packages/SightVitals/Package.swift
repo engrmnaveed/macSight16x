@@ -28,7 +28,10 @@ let package = Package(
         ),
         .testTarget(
             name: "SightVitalsTests",
-            dependencies: ["SightVitals"],
+            dependencies: [
+                "SightVitals",
+                .product(name: "SightCore", package: "SightCore"),
+            ],
             swiftSettings: strictSettings
         ),
     ],

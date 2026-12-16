@@ -30,7 +30,11 @@ let package = Package(
         ),
         .testTarget(
             name: "SightCaptureTests",
-            dependencies: ["SightCapture"],
+            dependencies: [
+                "SightCapture",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightNet", package: "SightNet"),
+            ],
             swiftSettings: strictSettings
         ),
     ],
