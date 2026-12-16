@@ -44,7 +44,11 @@ struct NetworkSourceTests {
     /// Where a localized string is made: only in `NetworkText.swift`, and only from a literal, so that nothing observed
     /// is read as a key. `localized:` opens a string made from a literal or from a value: a value would be a key.
     static func localization(_ line: String, file: String) -> [String] {
+        // A bundle's `localizedString(forKey:)` reads its text as a key, whatever the file: refused everywhere.
         var found: [String] = []
+        if line.contains("localizedString(forKey:") {
+            found.append("reads text as a key: localizedString(forKey:")
+        }
         for spelling in ["localized:", "LocalizationValue(", "LocalizedStringResource(", "NSLocalizedString("] {
             for piece in line.components(separatedBy: spelling).dropFirst() {
                 let next = piece.drop { $0 == " " }.first
@@ -170,6 +174,9 @@ struct NetworkSourceTests {
             (Self.words, "localized: name,"),
             (Self.words, "let value = String.LocalizationValue(host)"),
             (Self.words, "let value = NSLocalizedString(host, comment: \"\")"),
+            (drawn, "let text = Bundle.module.localizedString(forKey: host, value: nil, table: nil)"),
+            (Self.words, "let text = Bundle.module.localizedString(forKey: \"Category\", value: nil, table: nil)"),
+            ("NetworkSpoken.swift", "return bundle.localizedString(forKey: name, value: \"\", table: nil)"),
         ]
         for item in breaking {
             #expect(!Self.violations(item.line, file: item.file).isEmpty, "\(item.file): \(item.line)")
@@ -195,6 +202,8 @@ struct NetworkSourceTests {
             ("NetworkLayout.swift", "static let categoryColumn: CGFloat = 148"),
             (Self.words, "localized: \"Category\","),
             (Self.words, "localized: \"+\\(count)\","),
+            (drawn, "let localizedName = row.title.spoken"),
+            (drawn, "let strings = Bundle.module.localizations"),
         ]
         for item in fine {
             #expect(Self.violations(item.line, file: item.file).isEmpty, "\(item.file): \(item.line)")
