@@ -12,10 +12,12 @@ import SightCore
 ///
 /// - **Process events** go to the engine as they come. Outside a run, each step publishes what changed. A gap of the
 ///   provider is passed on after what the moment before it settled, then what it changed; a gap that starts a resync
-///   is held with the provider's resync, and at its marker the gap, a resync of every reader and the marker are
-///   published together, so that a reader is never left inside a run between two calls.
-/// - **A second opening** (`beginOpening(after:)`) settles what it can, then publishes nothing until the new
-///   opening's marker: then a gap with the owner's reason, from the last moment published, and what changed.
+///   is held with the provider's resync, and once the engine has worked the resync out the gap, a resync of every
+///   reader and the marker are published together, so that a reader is never left inside a run between two calls.
+/// - **A second opening** (`beginOpening(after:)`) settles what it can, then publishes nothing until the engine says
+///   the new opening is worked out, which may be after its marker: then a gap with the owner's reason, from the last
+///   moment published to the engine's latest, and what changed.
+/// - **Runs** end when the engine says so (`SessionEngine.isInRun`), never at a marker by assumption.
 /// - **Readers** each have a buffer of at most `bufferLimit` events (`SessionReaderBuffer`).
 struct SessionSeam<Recognizer: SessionAgentRecognizer>: Sendable {
     /// The engine, as of the latest event.
@@ -49,9 +51,10 @@ struct SessionSeam<Recognizer: SessionAgentRecognizer>: Sendable {
         Attention(isWatched: isWatched, focus: focus.focus(in: engine.sessions))
     }
 
-    /// Whether a second opening, or a resync of the provider, is under way: nothing is published until its marker.
+    /// Whether a run is under way, the opening, a resync of the provider or a second opening: nothing is published
+    /// until the engine says it has ended.
     var isInRun: Bool {
-        engine.isInRun
+        engine.isInRun || reopening != nil
     }
 }
 
@@ -59,39 +62,37 @@ struct SessionSeam<Recognizer: SessionAgentRecognizer>: Sendable {
 
 extension SessionSeam {
     /// Takes the provider's next event.
+    ///
+    /// A run ends when the engine says so (`SessionEngine.isInRun`), which may be after its marker: the seam never
+    /// assumes the engine has worked a run out when the marker arrives, and publishes nothing for it until then.
     mutating func apply(_ event: ProcessEvent) {
-        if reopening != nil {
-            engine.apply(event)
-            focus.note(event, inRun: true)
-            if !engine.isInRun {
-                finishReopening()
-            }
+        let wasInRun = isInRun
+        if !wasInRun, case let .gap(gap) = event {
+            take(gap)
             return
         }
-        switch event {
-        case let .gap(gap):
-            take(gap)
-        case .resynchronized:
-            engine.apply(event)
-            if heldGaps.isEmpty {
-                publishStep(everythingResolved: true)
-            } else {
-                publishResync()
-            }
-        case .appeared, .changed, .exited:
-            engine.apply(event)
-            focus.note(event, inRun: engine.isInRun)
-            if !engine.isInRun {
-                publishStep(everythingResolved: false)
-            }
+        if wasInRun, reopening == nil, case let .gap(gap) = event {
+            heldGaps.append(gap)
+        }
+        engine.apply(event)
+        focus.note(event, inRun: wasInRun || engine.isInRun)
+        if wasInRun {
+            finishRunIfOver()
+        } else if !engine.isInRun {
+            publishStep(everythingResolved: event == .resynchronized)
         }
     }
 
-    /// Ends the moment under way, when the stream has gone quiet: no event of that moment can still come.
+    /// Ends the moment under way, when the stream has gone quiet: no event of that moment can still come. The engine
+    /// is told inside a run too, and decides what that means there.
     mutating func settle() {
-        guard !engine.isInRun else { return }
+        let wasInRun = isInRun
         engine.settle()
-        publishStep(everythingResolved: true)
+        if wasInRun {
+            finishRunIfOver()
+        } else {
+            publishStep(everythingResolved: true)
+        }
     }
 
     /// Changes the recognizer. What it changes is published at once, unless a run is under way.
@@ -101,7 +102,7 @@ extension SessionSeam {
         if changed {
             focus.noteEveryProcessRestated()
         }
-        if !engine.isInRun {
+        if !isInRun {
             publishStep(everythingResolved: false)
         }
     }
@@ -111,7 +112,7 @@ extension SessionSeam {
     /// new opening's marker starts at the last moment published, so it covers the provider's gaps held with it.
     mutating func beginOpening(after reason: GapReason) {
         if reopening == nil {
-            if !engine.isInRun {
+            if !isInRun {
                 engine.settle()
                 publishStep(everythingResolved: true)
             }
@@ -122,20 +123,31 @@ extension SessionSeam {
         engine.beginOpening(after: reason)
     }
 
+    /// A gap outside a run: what the moment before it settled is published first, at that moment. A gap that starts a
+    /// resync is held with the resync; any other is passed on, then what it changed.
     private mutating func take(_ gap: ObservationGap) {
-        if !engine.isInRun {
-            // What the moment before the gap settled is published before the gap, at that moment.
-            engine.settle()
-            publishStep(everythingResolved: true)
-        }
-        let wasInRun = engine.isInRun
+        engine.settle()
+        publishStep(everythingResolved: true)
         engine.apply(.gap(gap))
-        if wasInRun || engine.isInRun {
+        if engine.isInRun {
             heldGaps.append(gap)
             return
         }
         publish(publisher.pass(gap))
         publishStep(everythingResolved: true)
+    }
+
+    /// Publishes a run once the engine says it has ended: a second opening's gap and what changed, the provider's
+    /// resync, or what the opening found.
+    private mutating func finishRunIfOver() {
+        guard !engine.isInRun else { return }
+        if reopening != nil {
+            finishReopening()
+        } else if !heldGaps.isEmpty {
+            publishResync()
+        } else {
+            publishStep(everythingResolved: true)
+        }
     }
 
     private mutating func finishReopening() {
