@@ -259,7 +259,7 @@ struct DecisionDetailTests {
         let outer = try Subjects.registered("Claude Code")
         let facts = try DecisionFactsTests.facts(verdict: .stop, reason: .outerSession, outer: outer)
         let detail = Self.detail(facts)
-        #expect(detail.reason?.text == "It was started in Claude Code's session, which has stricter limits.")
+        #expect(detail.reason?.text == "It was started in a session of Claude Code, which has stricter limits.")
         #expect(detail.reason?.reading(.styled).names.count == 1)
         let hold = try DecisionFactsTests.facts(verdict: .hold, reason: .onNewFloor, onNew: .hold)
         #expect(Self.detail(hold).reason?.text == "It's outside its scope, which says to hold anything outside it.")

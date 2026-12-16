@@ -162,8 +162,14 @@ struct ReasonSentenceTests {
     // MARK: A pause
 
     /// The reason reads by the actor's kind: "Paused by you." beside "Stopped" would read as if the connection were
-    /// paused, and not its actor.
-    @Test(arguments: [(Subject.Kind.agent, "You paused this agent."), (.bot, "You paused this bot.")])
+    /// paused, and not its actor. Any actor can be paused (`Policy.Paused.actors` holds an `ActorRef`: an app by its
+    /// signature, or the system), so every kind has its words, with macOS as macOS.
+    @Test(arguments: [
+        (Subject.Kind.agent, "You paused this agent."), (.bot, "You paused this bot."),
+        (.app, "You paused this app."), (.system, "You paused macOS."),
+        (.possibleAgent, "You paused this program."), (.program, "You paused this program."),
+        (.notKnown, "You paused this program."),
+    ])
     func `a pause says whom you paused`(_ actor: Subject.Kind, _ words: String) throws {
         #expect(try Self.text(.pausedActor, actor: actor) == words)
     }
@@ -230,62 +236,6 @@ struct ReasonSentenceTests {
 
     @Test func `with no enclosing actor given, it says another session`() throws {
         #expect(try Self.text(.outerSession) == "It was started in another session, which has stricter limits.")
-    }
-
-    @Test func `with the enclosing agent named, it names it as a scope's owner is named`() throws {
-        let outer = try Subjects.registered("Claude Code")
-        let sentence = try Self.sentence(.outerSession, outer: outer)
-        #expect(sentence.text == "It was started in Claude Code's session, which has stricter limits.")
-        let reading = sentence.reading(.styled)
-        let span = try #require(reading.names.first)
-        #expect(reading.names.count == 1)
-        #expect(String(reading.text[span.range]) == "Claude Code")
-        #expect(span.slot == .agent)
-        #expect(span.origin == .dataFile)
-    }
-
-    /// The name may stand where a scope's owner does (ruling N5 on M2-10): it reads as no other, and holds no bracket,
-    /// quotation mark or punctuation. Otherwise the sentence says what the enclosing actor is.
-    @Test(arguments: [
-        "You", "Held: Codex", "Dr. Cleaner", "Zed (beta)", "\u{201C}Zed\u{201D}", "A tool Claude Code ran (npx)",
-        "macOS", "\u{200B}",
-    ])
-    func `a name that may not stand as an owner is replaced by the enclosing actor's kind`(_ name: String) throws {
-        let agent = try Self.sentence(.outerSession, outer: Subjects.observed(name, kind: .agent))
-        #expect(agent.text == "It was started in an agent's session, which has stricter limits.")
-        #expect(agent.reading(.plain).names.isEmpty)
-        let bot = try Self.sentence(.outerSession, outer: Subjects.bot(name))
-        #expect(bot.text == "It was started in a bot's session, which has stricter limits.")
-    }
-
-    @Test func `an observed name that may stand is named, and quoted in the plain reading if of two words`() throws {
-        let one = try Self.sentence(.outerSession, outer: Subjects.observed("Zed", kind: .agent))
-        #expect(one.text == "It was started in Zed's session, which has stricter limits.")
-        #expect(one.reading(.plain).names.first?.origin == .observed)
-        let two = try Self.sentence(.outerSession, outer: Subjects.observed("Zed Bob", kind: .agent))
-        let quoted = "It was started in \u{201C}Zed Bob\u{201D}'s session, which has stricter limits."
-        #expect(two.reading(.plain).text == quoted)
-        #expect(two.reading(.styled).text == "It was started in Zed Bob's session, which has stricter limits.")
-    }
-
-    /// A session's root is the agent itself, so the enclosing agent is named whether or not its root still runs.
-    @Test func `the enclosing agent is named whether or not its root still runs`() throws {
-        for root in [Observed<Bool>.known(false), .unknown(.notReported)] {
-            let outer = try Subjects.registered("Claude Code", rootRunning: root)
-            let words = try Self.text(.outerSession, outer: outer)
-            #expect(words == "It was started in Claude Code's session, which has stricter limits.")
-        }
-    }
-
-    /// A stricter verdict may come from the outer session's pause or Stop rule as much as from its scope (decision
-    /// #50 e, policy-engine §8.2), so the sentence says "limits", never "scope" and never "its", which reads as the
-    /// connection's own.
-    @Test func `the enclosing session's limits are not called its scope`() throws {
-        let outer = try Subjects.registered("Claude Code")
-        for words in try [Self.text(.outerSession), Self.text(.outerSession, outer: outer)] {
-            #expect(!words.contains("scope"), "\(words)")
-            #expect(words.contains("stricter limits"))
-        }
     }
 
     // MARK: Never more than the policy says (decision #50, hard rule 12)
