@@ -140,8 +140,9 @@ enum FilterValueReader {
             guard token.relation == .equal else { throw FilterError(.operatorNotAllowed(.tls), token.relationRange) }
             return .notUsed
         }
-        let versions: [String: TLSProtocolVersion] = ["1.0": .tls10, "1.1": .tls11, "1.2": .tls12, "1.3": .tls13]
-        guard let version = versions[word] else { throw FilterError(.badValue(.tls), token.valueRange) }
+        guard let version = FilterTLSVersion(rawValue: word) else {
+            throw FilterError(.badValue(.tls), token.valueRange)
+        }
         return .version(FilterComparison(token.relation, version))
     }
 

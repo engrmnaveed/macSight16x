@@ -6,8 +6,42 @@ import SightNet
 public enum FilterTLS: Sendable, Hashable {
     /// `none`: a connection known to use no TLS.
     case notUsed
-    /// A version, compared: `1.0`, `1.1`, `1.2` or `1.3`.
-    case version(FilterComparison<TLSProtocolVersion>)
+    /// A version, compared.
+    case version(FilterComparison<FilterTLSVersion>)
+}
+
+/// A TLS version the filter language names, written as its raw value. Only these four exist, so every `tls:` value
+/// prints as text that reads back; a version seen on the wire that the language does not name has no filter value.
+public enum FilterTLSVersion: String, Sendable, Hashable, CaseIterable, Comparable {
+    /// TLS 1.0.
+    case tls10 = "1.0"
+    /// TLS 1.1.
+    case tls11 = "1.1"
+    /// TLS 1.2.
+    case tls12 = "1.2"
+    /// TLS 1.3.
+    case tls13 = "1.3"
+
+    /// The filter's name for a version seen on the wire, or `nil` for one it does not name, such as SSL 3.0.
+    public init?(_ version: TLSProtocolVersion) {
+        guard let named = Self.allCases.first(where: { $0.protocolVersion == version }) else { return nil }
+        self = named
+    }
+
+    /// The version as it is written on the wire.
+    public var protocolVersion: TLSProtocolVersion {
+        switch self {
+        case .tls10: .tls10
+        case .tls11: .tls11
+        case .tls12: .tls12
+        case .tls13: .tls13
+        }
+    }
+
+    /// Orders versions as their wire values do.
+    public static func < (lhs: FilterTLSVersion, rhs: FilterTLSVersion) -> Bool {
+        lhs.protocolVersion < rhs.protocolVersion
+    }
 }
 
 /// The value of a `verdict:` term: a verdict word as the row shows it, written in lower case with hyphens.

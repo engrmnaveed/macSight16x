@@ -119,9 +119,7 @@ enum FilterPrinter {
         case .notUsed:
             text += "tls:none"
         case let .version(comparison):
-            let minor = comparison.value.rawValue & 0xFF
-            // TLS 1.x is written on the wire as 3, x + 1.
-            text += "tls:" + comparison.relation.rawValue + "1." + String(minor - 1)
+            text += "tls:" + comparison.relation.rawValue + comparison.value.rawValue
         }
     }
 
