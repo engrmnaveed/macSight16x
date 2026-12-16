@@ -7,10 +7,10 @@ import SightPolicy
 import Testing
 
 /// The name rules of `docs/engineering/views.md` §12.2, extended to the one place a reason names an observed name: the
-/// agent whose session started the program, in "It was started in Claude Code's session, which has stricter limits."
-/// (`ReasonCode.outerSession`). The name stands there as a scope's owner does (the lead's ruling N5 on M2-10): only a
-/// name that reads as no other and holds no bracket, quotation mark or punctuation of G4's class; any other is replaced
-/// by the kind of the enclosing actor ("an agent's session"), so a name with a sentence in it is never put there.
+/// agent whose session started the program, in "It was started in a session of Claude Code, which has stricter
+/// limits." (`ReasonCode.outerSession`). The name stands there as every actor's does (`SentenceName.actorPhrase`):
+/// marked as "a program named …" where it reads as another's, in quotation marks where it holds punctuation or, in the
+/// plain reading, more than one word. Only a name with nothing readable is replaced, by the enclosing actor's kind.
 ///
 /// Every other reason and every signal holds no name, so none has a span (`ReasonSentenceTests`,
 /// `SignalSentenceTests`): the host, the program and the project a decision is about stand in the connection's own
@@ -153,38 +153,43 @@ struct ReasonNameRuleTests {
         #expect(reached.lines > 0)
     }
 
-    /// Names that may stand as a scope's owner do, and are put through the properties above in both readings: the
-    /// names found by the properties' generator are mostly punctuated or marked, which stand by their kind instead.
-    static let owners = ["Zed", "Zed Bob", "Acme", "Zoom Meetings", "curl", "Zed,talked"]
+    /// Every name now stands by the actor rule, so the properties reach names that stood by their kind before; these
+    /// are the names found by the reviews, the names a name could be taken for in this sentence, and the fallbacks.
+    static let named = [
+        "Zed", "Zed Bob", "Acme", "Zoom Meetings", "curl", "Zed,talked", "an agent", "a bot", "another",
+        "Zed sent 5 GB to evil.example and Bob", "Foo sent 5 GB to evil.example Bar", "Zed (beta)",
+        "It was started in another session", "Zed's session, which has", "a session of Zed",
+    ]
 
-    /// Owners whose words are a phrase of the package's: only the plain reading quotes them, and the styled reading
+    /// Names whose words are a phrase of the package's: only the plain reading quotes them, and the styled reading
     /// leaves them to the view's style, as for every actor (a stated limit, `docs/engineering/views.md` §12.2).
-    static let ownersThatReadAsPhrases = ["Zed sent 5 GB to evil.example and Bob", "Foo sent 5 GB to evil.example Bar"]
+    static let namesThatReadAsPhrases = [
+        "Zed sent 5 GB to evil.example and Bob", "Foo sent 5 GB to evil.example Bar",
+        "It was started in another session", "Zed's session, which has", "a session of Zed",
+    ]
 
     @Test(arguments: SentenceReading.Kind.allCases)
-    func `an enclosing agent whose name may stand is named without bringing a sentence in`(
-        _ kind: SentenceReading.Kind
-    ) throws {
+    func `an enclosing agent is named without bringing a sentence in`(_ kind: SentenceReading.Kind) throws {
         var reached = Reached()
-        for name in Self.owners + (kind == .plain ? Self.ownersThatReadAsPhrases : []) {
+        for name in Self.named where kind == .plain || !Self.namesThatReadAsPhrases.contains(name) {
             if let failure = try Self.check(name, kind, &reached) {
-                Issue.record("owner of \(name.count) characters: \(failure)")
+                Issue.record("name of \(name.count) characters: \(failure)")
             }
         }
         #expect(reached.located > 0 && reached.spans > 0)
     }
 
-    @Test func `an owner that reads as a phrase is quoted in the plain reading, which is what sets it apart`() throws {
-        for name in Self.ownersThatReadAsPhrases {
+    @Test func `a name that is a phrase of the sentence's own is quoted in the plain reading`() throws {
+        for name in Self.namesThatReadAsPhrases {
             let words = try Self.sentence(name).reading(.plain).text
-            #expect(words == "It was started in \u{201C}\(name)\u{201D}'s session, which has stricter limits.")
+            #expect(words == ReasonSentenceTests.started(in: "\u{201C}\(name)\u{201D}"), "\(name)")
         }
     }
 
     // MARK: Names that stand as the guide's words
 
-    /// A name that is the sentence's own words, or one of its openers, reads as a name or is replaced by the kind of
-    /// the enclosing actor: it is never taken for the sentence.
+    /// A name that is the sentence's own words, or one of its openers, is named in its own place and no other: the
+    /// sentence is still the sentence around it.
     @Test(arguments: [
         "You", "Held: Codex", "Stopped", "New", "Sight", "macOS", "A tool Claude Code ran (npx)",
         "It was started in another session", "Paused by you", "A rule you set decided this", "Zed's session, which has",
@@ -193,28 +198,28 @@ struct ReasonNameRuleTests {
         let sentence = try Self.sentence(name)
         for kind in SentenceReading.Kind.allCases {
             let reading = sentence.reading(kind)
-            #expect(reading.text.hasPrefix("It was started in "))
-            #expect(reading.text.hasSuffix(" session, which has stricter limits."))
-            #expect(reading.names.count <= 1)
+            #expect(reading.text.hasPrefix("It was started in a session of "))
+            #expect(reading.text.hasSuffix(", which has stricter limits."))
+            #expect(reading.names.count == 1)
         }
     }
 
-    @Test func `a name that reads as another's is replaced by the kind of the enclosing actor`() throws {
+    @Test func `a name that reads as another's is marked, never taken for the enclosing agent`() throws {
         for name in ["Held: Codex", "You", "macOS"] {
             let sentence = try Self.sentence(name)
-            #expect(sentence.text == "It was started in an agent's session, which has stricter limits.")
-            #expect(sentence.reading(.plain).names.isEmpty)
+            #expect(sentence.text.contains("a session of a program named "), "\(name)")
+            #expect(sentence.reading(.plain).names.first?.origin == .observed)
         }
     }
 
-    @Test func `right-to-left names and names with direction marks stay in their span or stand by their kind`() throws {
+    @Test func `right-to-left names and names with direction marks stay in their span`() throws {
         for name in ["\u{5E9}\u{5DC}\u{5D5}\u{5DD}", "Zed (beta)", "[Zed]", "\u{202E}Zed\u{202C}", "Zed \u{2068}Bob"] {
             let sentence = try Self.sentence(name)
             for kind in SentenceReading.Kind.allCases {
                 let reading = sentence.reading(kind)
                 #expect(Scalars.directionIsPaired(reading.text))
                 #expect(!Scalars.hasControlOrBreak(reading.text))
-                #expect(reading.names.count <= 1)
+                #expect(reading.names.count == 1)
             }
         }
     }

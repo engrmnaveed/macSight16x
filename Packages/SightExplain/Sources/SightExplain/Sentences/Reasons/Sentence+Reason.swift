@@ -18,9 +18,11 @@ public extension Sentence {
     ///   Sight has seen otherwise.
     /// - A scope's setting for something new is worded by what it acts on: only `OnNew.note` is about newness, and the
     ///   others act on anything outside the scope (`OnNew`), so they never say "new".
-    /// - The enclosing agent is named only where its name may stand as a scope's owner does (the lead's ruling N5 on
-    ///   M2-10), otherwise by its kind ("an agent's session"), and as "another session" where it is not given. A pause
-    ///   or a Stop rule of the outer session may be what gave the stricter verdict, so the words say "limits".
+    /// - The enclosing agent is named as every actor is, whatever its name ("a session of Example Agent (Beta)", "a
+    ///   session of a program named You"); only a name with nothing readable is replaced by the actor's kind ("an
+    ///   agent's session"), and "another session" says no actor was given. A pause or a Stop rule of the outer
+    ///   session may be what gave the stricter verdict, so the words say "limits".
+    /// - A pause says whom by the actor's kind ("You paused this app.", "You paused macOS."), whatever the actor.
     ///
     /// The enclosing agent's name is the only observed name in these sentences, with a span of the agent slot; the
     /// others hold none.
@@ -53,12 +55,14 @@ private func reasonBody(_ reason: ReasonCode, _ facts: DecisionFacts, context: S
 
 // swiftlint:enable cyclomatic_complexity
 
-/// "It was started in Claude Code's session, which has stricter limits.": the enclosing agent named as a scope's
-/// owner is, else by its kind, else as another session.
+/// "It was started in a session of Claude Code, which has stricter limits.": the enclosing agent named as every actor
+/// is (`SentenceName.actorPhrase`: marked as "a program named …" where it reads as another's, in quotation marks where
+/// it holds punctuation or, in the plain reading, more than one word); a name with nothing readable by its kind; and,
+/// where no actor is given, as another session.
 private func outerSessionBody(_ outer: Subject?, context: SentenceContext) -> String {
     guard let outer else { return ReasonKey.outerNotGiven.text() }
-    if let owner = outer.scopeOwner(context: context) {
-        return ReasonKey.outerNamed.text(owner)
+    if let named = outer.sentenceName(context: context), named.isReadable {
+        return ReasonKey.outerNamed.text(named.actorPhrase(atStart: false, slot: .agent))
     }
     return outer.kind == .bot ? ReasonKey.outerBot.text() : ReasonKey.outerAgent.text()
 }

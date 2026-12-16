@@ -252,6 +252,26 @@ struct SentenceSourcesTests {
         #expect(checked > 40)
     }
 
+    /// "New for this agent" is the guide's (§1, the voice) and §4's; "New for this bot" and the others are the same key
+    /// with another actor, which the guide and §4 do not have, so they are proposals, and §12.9 says so.
+    @Test func `only the agent's form of a sentence about the actor is the guide's, the others are proposals`() throws {
+        let guide = try Self.guideSentences()
+        let policy = try Self.policySentences()
+        let kinds: [Subject.Kind] = [.agent, .bot, .app, .system, .program]
+        for kind in kinds {
+            let actor = NounKey.words(for: kind)
+            let new = SignalKey.newForActor.text(actor)
+            let upload = SignalKey.uploadMoreThanUsual.text("1.2 MB", actor)
+            #expect(new == "New for \(actor)")
+            let isAgent = kind == .agent
+            #expect(guide.contains(new) == isAgent, "\(new)")
+            #expect(guide.contains(upload) == isAgent, "\(upload)")
+            #expect(isAgent || !policy.contains(new), "\(new)")
+        }
+        let text = try #require(String(validating: Repository.bytes("docs/engineering/views.md"), as: UTF8.self))
+        #expect(text.contains("the forms for a bot, an app, a program and macOS are proposals"))
+    }
+
     @Test func `each source is used, and every key is in one`() {
         let all = Self.keys.map { Self.source(of: $0.id) }
         for source in Source.allCases {

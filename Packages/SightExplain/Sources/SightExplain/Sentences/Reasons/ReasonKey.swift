@@ -15,7 +15,8 @@ import SightPolicy
 /// A sentence says "new" only where its input says the history it rests on is whole, and what Sight has seen
 /// otherwise; and it says what a scope's setting acts on, which is newness only for `OnNew.note`.
 enum ReasonKey: WordsKey {
-    /// "You paused this agent." The argument is the actor: "this agent" or "this bot".
+    /// "You paused this agent." The argument is the actor by its kind (`NounKey.words(for:)`): "this agent", "this
+    /// bot", "this app", "macOS" or "this program". Any actor can be paused.
     case pausedActor
     /// "You paused all agents."
     case pausedAllAgents
@@ -49,7 +50,8 @@ enum ReasonKey: WordsKey {
     case onNewStop
     /// "It has no scope."
     case noScope
-    /// "It was started in Claude Code's session, which has stricter limits." The argument is the agent.
+    /// "It was started in a session of Claude Code, which has stricter limits." The argument is the agent, worded as
+    /// every actor is (`SentenceName.actorPhrase`).
     case outerNamed
     /// "It was started in an agent's session, which has stricter limits."
     case outerAgent
@@ -64,7 +66,7 @@ enum ReasonKey: WordsKey {
         case .pausedActor:
             LocalizedStringResource(
                 "You paused \(first).",
-                comment: "Why a connection was stopped: its actor is paused. The argument is 'this agent' or 'this bot'"
+                comment: "Why a connection was stopped: its actor is paused. The argument is 'this agent', 'macOS', ..."
             )
         case .pausedAllAgents:
             LocalizedStringResource(
@@ -139,7 +141,7 @@ enum ReasonKey: WordsKey {
             LocalizedStringResource("It has no scope.", comment: "Why a connection got its verdict.")
         case .outerNamed:
             LocalizedStringResource(
-                "It was started in \(first)'s session, which has stricter limits.",
+                "It was started in a session of \(first), which has stricter limits.",
                 comment: "Why a connection got its verdict. The argument is the agent whose session started it."
             )
         case .outerAgent:
