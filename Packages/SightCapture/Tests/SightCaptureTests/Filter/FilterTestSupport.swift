@@ -41,11 +41,19 @@ func isWithin(_ error: FilterError, scalarCount count: Int) -> Bool {
     error.offset >= 0 && error.length >= 1 && error.offset + error.length <= count
 }
 
+/// Checks that text which parsed holds no hidden character raw, other than the separators tab, line feed and carriage
+/// return: a property of the input, apart from anything the parser builds.
+func expectNoRawHidden(_ input: String, _ comment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
+    let raw = input.unicodeScalars.filter { FilterScalars.isHidden($0) && !FilterScalars.isSeparator($0) }
+    #expect(raw.isEmpty, comment, sourceLocation: sourceLocation)
+}
+
 /// Checks the properties every parsed filter has: printing it and parsing the print gives the same filter, the print
-/// is a fixed point, and the print is within the text limit.
+/// is a fixed point, the print is within the text limit, and the print holds no hidden character raw.
 func expectRoundTrip(_ filter: Filter, _ comment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation) {
     let printed = filter.text
     #expect(printed.utf8.count <= FilterLimits.textBytes, comment, sourceLocation: sourceLocation)
+    #expect(!printed.unicodeScalars.contains(where: FilterScalars.isHidden), comment, sourceLocation: sourceLocation)
     do throws(FilterError) {
         let again = try Filter(parsing: printed, for: filter.subject)
         #expect(again == filter, comment, sourceLocation: sourceLocation)
