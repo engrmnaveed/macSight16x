@@ -10,9 +10,10 @@ import SightNet
 /// starts, at any moment of the day (M2-11).
 ///
 /// The inputs at a moment are what a store that had read the demo's connection stream from midnight would give: each
-/// change the stream reported by then, in the stream's order, as a `ConnectionActivity`, then a watermark that has
-/// read both streams through that moment. Who made each connection, and what the policy did with it, are stated as
-/// data, because demo mode runs neither attribution nor a policy engine:
+/// change the stream reported by then, in the stream's order, as a `ConnectionActivity`, with the gap the store adds
+/// for the time Sight was not running, then a watermark that has read both streams through that moment. Who made each
+/// connection, and what the policy did with it, are stated as data, because demo mode runs neither attribution nor a
+/// policy engine:
 ///
 /// - **The subject** is the actor behind the connection's process. Its first process is the subject itself; any other
 ///   is a tool it ran, named by its process (`Tool.named`). An agent the agent registry lists is named by the
@@ -20,7 +21,8 @@ import SightNet
 ///   none. Agents and bots each have one session for the whole day.
 /// - **Where it went** is what the demo's knowledge base says of its far end and its name, read through the real reader
 ///   with the suffix list the caller passes (`SampleDay.knowledgeBaseFile`).
-/// - **The verdicts, the hold and the first contacts** are the sample tables' (`SamplePolicy`, `TrafficRow`).
+/// - **The verdicts, the hold and the first contacts** are the sample tables' (`SamplePolicy`, `TrafficRow`), and so is
+///   which connections read as the sampling provider sees them: OpenClaw's at 03:10, with no counts.
 ///
 /// It reads nothing of the Mac and no clock: the caller passes the scenario, the public suffix list and the registry,
 /// and the moment to read through. Pass the registry the sentence context's reserved names are made from, so that an
@@ -64,7 +66,10 @@ public struct DemoActivity: Sendable {
             }
             changes.append(Timed(time: change.time, event: input))
         }
-        self.changes = changes
+        if let absence = Self.absence(from: scenario.dayStart) {
+            changes.append(Timed(time: absence.to, event: .gap(StreamGap(stream: .connections, gap: absence))))
+        }
+        self.changes = DemoReplay.inTimeOrder(changes)
         starts = try attribution.sessionStarts(from: scenario.dayStart, through: scenario.now)
     }
 
@@ -81,6 +86,18 @@ public struct DemoActivity: Sendable {
     /// A watermark that has read both of demo mode's streams through `moment`, which is also the time now.
     public static func watermark(at moment: Date) -> Watermark {
         Watermark(connections: .known(moment), processes: .known(moment), now: moment)
+    }
+
+    /// The time Sight was not running on the sample day, 03:25 to 07:41 (`DemoHistory.absence`), as a gap in the
+    /// connection stream. A provider cannot report a time when Sight was not running, so the store adds the gap, on its
+    /// first read after the launch (store.md, "Gaps"): it is among the inputs from its end. No sample connection falls
+    /// in it, and the vitals have the same gap.
+    static func absence(from dayStart: Date) -> ObservationGap? {
+        ObservationGap(
+            from: dayStart.addingTimeInterval(TimeInterval(DemoHistory.absence.from)),
+            to: dayStart.addingTimeInterval(TimeInterval(DemoHistory.absence.to)),
+            reason: .notRunning
+        )
     }
 
     /// One record of the stream as a connection input, `ended` when the stream reported its end.

@@ -43,7 +43,37 @@ struct DemoActivityOrderTests {
             }
             #expect(last == DemoActivity.watermark(at: moment))
             #expect(Activity.watermarks(inputs).count == 1)
-            #expect(inputs.count == records.count + 1)
+            #expect(inputs.count == records.count + Activity.gaps(inputs).count + 1)
+        }
+    }
+
+    /// Sight was not running from 03:25 to 07:41 (`DemoHistory.absence`), and the store adds that gap to the connection
+    /// stream once Sight runs again: from 07:41 the inputs hold it, in its place among the connections, and no sample
+    /// connection falls in it.
+    @Test func `the time Sight was not running is a gap in the connection stream, with no connection in it`() throws {
+        let activity = try Activity.make()
+        let absence = try #require(ObservationGap(from: Day.at(3, 25), to: Day.at(7, 41), reason: .notRunning))
+        let gap = StreamGap(stream: .connections, gap: absence)
+        let edge = [-0.5, 0, 0.5].map { absence.to.addingTimeInterval($0) }
+        for moment in Self.moments + edge {
+            let inputs = activity.inputs(through: moment)
+            #expect(Activity.gaps(inputs) == (moment >= absence.to ? [gap] : []), "at \(moment)")
+        }
+
+        let inputs = activity.inputs(through: Day.now)
+        let place = try #require(inputs.firstIndex { if case .gap = $0 { true } else { false } })
+        let before = Activity.records(Array(inputs[..<place]))
+        let after = Activity.records(Array(inputs[(place + 1)...]))
+        #expect(before.allSatisfy { Activity.moment($0) <= absence.from })
+        #expect(after.allSatisfy { $0.firstSeen >= absence.to })
+        #expect(!before.isEmpty && !after.isEmpty)
+
+        for connection in Day.scenario.connections {
+            let end = connection.end?.time ?? Day.now
+            #expect(end <= absence.from || connection.firstSeen >= absence.to, "a connection falls in the absence")
+        }
+        for change in Day.scenario.connectionChanges {
+            #expect(change.time <= absence.from || change.time >= absence.to, "a change falls in the absence")
         }
     }
 
