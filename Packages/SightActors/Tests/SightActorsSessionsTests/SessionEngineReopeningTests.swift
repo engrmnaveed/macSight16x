@@ -69,6 +69,28 @@ struct SessionEngineReopeningTests {
         #expect(engine.eventsAfterSettle == 0)
     }
 
+    @Test func `a gap that ends the wait is read at its end, not at a start from before the subscription`() throws {
+        // The new subscriber falls behind before it reads more than the opening: its gap starts at the last moment it
+        // was given, +1, from before it subscribed, and ends at +701, when observing had resumed.
+        var first = FirstStream(startsAreExact: true)
+        var engine = first.engine
+        engine.beginOpening(after: .notRunning)
+        let opening = try [first.stays, first.shell].map { try ProcessEvent.appeared(#require(first.world.records[$0])) }
+        opening.forEach { engine.apply($0) }
+        engine.apply(.resynchronized)
+        first.world.tick(700)
+        try engine.apply(.gap(#require(ObservationGap(
+            from: first.at(1), to: first.at(701), reason: .subscriberFellBehind
+        ))))
+        opening.forEach { engine.apply($0) }
+        engine.apply(.resynchronized)
+
+        #expect(!engine.isInRun)
+        #expect(engine.session(first.goes)?.end == AgentSession.End(
+            lastSeen: first.at(0), foundGone: first.at(701), isExact: false, isInsideGap: true
+        ))
+    }
+
     @Test func `looking at intervals, the gap ends at the opening's latest moment, read as now`() throws {
         // The same world, from a provider whose opening is its latest look, at +700: what it read carries that time.
         let first = FirstStream(startsAreExact: false)
