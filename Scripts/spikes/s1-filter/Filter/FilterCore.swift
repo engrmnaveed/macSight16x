@@ -91,7 +91,7 @@ final class FilterCore: Sendable {
         return modes.withLock { $0.set(mode, scope: scope, now: now) }
     }
 
-    /// Ends any data mode, at the filter's stop, without counting a mode set (`ModeState.end`).
+    /// Ends any data mode, at the filter's start and at its stop, without counting a mode set (`ModeState.end`).
     func endDataMode() {
         modes.withLock { $0.end() }
     }

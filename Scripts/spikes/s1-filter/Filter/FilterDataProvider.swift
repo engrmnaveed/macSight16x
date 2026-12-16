@@ -18,14 +18,19 @@ import NetworkExtension
 /// That reader and everything else (the pass once a second, the summary in the unified log, the write probe, the XPC
 /// service) run off the hot path, on `FilterCore.queue`.
 /// While no data mode has been set, the filter asks for no data, so the data callbacks are not called. In a mode they
-/// count and pass every byte they are shown (below). After a mode ends, a flow it watched is still called once in each
-/// direction it watched, at that direction's next chunk, whose answer allows the rest of the flow.
+/// count and pass every byte they are shown (below). After a mode ends, a flow it watched is still called at the next
+/// chunk of each direction it watched, and the mode in force then answers it: passed with that mode's next peek if
+/// that mode watches that direction of flows to the flow's port (the flow stays watched), and otherwise passed with the
+/// rest of the flow allowed.
 final class FilterDataProvider: NEFilterDataProvider {
     private let core = FilterCore()
     private var timers: [any DispatchSourceTimer] = []
     private var control: ControlListener?
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
+        // A start ends any data mode too: a host connected before a stop can still set one on this provider (a
+        // connection accepted earlier outlives the listener), and a start begins with none.
+        core.endDataMode()
         let finish = StartCompletion(completionHandler)
         apply(FilterRules.settings()) { [core] error in
             // Refused loopback rules leave the system's default settings in place, which send every flow but loopback

@@ -101,9 +101,10 @@ struct HotCounts: Sendable {
     var dataCallbackNs: Log2Histogram
     var counterResets: UInt64
 
-    /// The copy. Called under the `state` lock: it copies fixed fields, and reads nothing of the flow table, the batch,
-    /// the flow-time cache or its queue but their numbers. It allocates nothing and makes no system call.
-    init(_ state: FilterState) {
+    /// The copy. Called under the `state` lock, with the state borrowed, never copied whole: it copies fixed fields,
+    /// and reads nothing of the flow table, the batch, the flow-time cache or its queue but their numbers. It allocates
+    /// nothing and makes no system call.
+    init(_ state: borrowing FilterState) {
         firstFlow = state.firstFlow
         scenario = state.scenario
         flows = state.flows
