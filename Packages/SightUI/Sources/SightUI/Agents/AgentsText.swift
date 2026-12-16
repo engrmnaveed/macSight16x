@@ -122,6 +122,23 @@ enum AgentsText {
         comment: "VoiceOver name of the text of the filter in force above a long list of agents (F3, Very much)."
     )
 
+    /// What the crowded form says when a filter keeps nothing (the lead's ruling G1). Proposed.
+    static let noMatch = String(
+        localized: "No agents or bots match this filter.",
+        bundle: .module,
+        comment: "Line under the filter above the long list of agents when the filter keeps no agent or bot (F3)."
+    )
+
+    /// What a list says of the rows it does not draw, when its page gave no words of its own (the lead's ruling G4).
+    /// Proposed. The argument is a formatted count.
+    static func moreRows(_ count: String) -> String {
+        String(
+            localized: "\(count) more agents and bots aren't shown.",
+            bundle: .module,
+            comment: "Line under a long list of agents and bots when some are not drawn. The argument is a count."
+        )
+    }
+
     // MARK: Disclosure rows (B6)
 
     /// What VoiceOver says of a row or a group header that is open (Apps, a group of the crowded form). Proposed.

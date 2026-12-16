@@ -38,14 +38,26 @@ public struct AgentsCrowd: Sendable, Hashable {
     /// left out.
     public let groups: [Group]
 
+    /// One line under the card that says why what is listed may be less than there is (the lead's ruling G3), in the
+    /// caller's words, or `nil`.
+    public let notice: String?
+
     /// Whether this Mac is offline: the banner above the rest (F3).
     public let isOffline: Bool
 
-    /// Makes the crowded page.
-    public init(filter: String? = nil, count: String, groups: [Group], isOffline: Bool = false) {
+    /// Makes the crowded page. With a filter in force and no group the page says that nothing matches, and keeps the
+    /// filter and its count (the lead's ruling G1); with no filter and no group it is Empty.
+    public init(
+        filter: String? = nil,
+        count: String,
+        groups: [Group],
+        notice: String? = nil,
+        isOffline: Bool = false
+    ) {
         var seen = Set<AgentRow.Identity>()
         self.filter = filter
         self.count = count
+        self.notice = notice
         self.groups = groups.compactMap { group in
             let rows = group.rows.filter { seen.insert($0.id).inserted }
             return rows.isEmpty ? nil : Group(title: group.title, count: group.count, rows: rows)

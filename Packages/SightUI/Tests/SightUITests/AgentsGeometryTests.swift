@@ -21,7 +21,7 @@ struct AgentsGeometryTests {
         size: CGSize = AgentsPreviewContent.first,
         actions: AgentsActions = .none,
         open: Set<AgentsGroup.Kind> = [],
-        closed: Set<Int> = [],
+        closed: Set<String> = [],
         showsAll: Bool = false
     ) -> [String: CGRect] {
         WindowCheck.rects(of: AgentsPreviewContent.content(

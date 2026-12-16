@@ -109,12 +109,10 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
     var middle: [Middle] {
         var lines: [Middle] = []
         if let project {
-            lines.append(.first(project))
-            if let totals {
-                lines.append(.second(totals))
-            }
-        } else if let totals {
-            lines.append(.first(totals))
+            lines.append(.project(project))
+        }
+        if let totals {
+            lines.append(.totals(totals, isFirst: project == nil))
         }
         if let exposure {
             lines.append(.exposure(exposure))
@@ -124,16 +122,18 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
 
     /// A line of the middle cell and how it is set.
     enum Middle: Hashable {
-        /// The first line: `body`, `ink`.
-        case first(AgentWords)
-        /// A later line of words: `caption`, `ink-2`.
-        case second(AgentWords)
-        /// The exposure line: a warning triangle in `warn`, then its words in `caption`, `ink`.
+        /// The project, a name: the first line, `body` and `ink`, on one line cut at its end.
+        case project(AgentWords)
+        /// The totals, figures: `body` and `ink` when they take the first line, `caption` and `ink-2` under a project.
+        /// They wrap onto a second line where they do not fit, and are never cut (the lead's ruling G6).
+        case totals(AgentWords, isFirst: Bool)
+        /// The exposure line: a warning triangle in `warn`, then its words in `caption`, `ink`, wrapped like the
+        /// totals.
         case exposure(AgentWords)
 
         var words: AgentWords {
             switch self {
-            case let .first(words), let .second(words), let .exposure(words): words
+            case let .project(words), let .totals(words, _), let .exposure(words): words
             }
         }
     }

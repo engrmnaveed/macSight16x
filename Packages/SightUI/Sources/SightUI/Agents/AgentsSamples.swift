@@ -195,11 +195,32 @@ import SwiftUI
             note: "Vitals keep working without it."
         )
 
+        /// A notice under a list, in the caller's words (a sample's: the real ones are the page maker's).
+        static let notice = "Possible agents aren't found while network visibility is off."
+
+        /// Rows are listed and something cannot be seen: the list with one line under it (the lead's ruling G3).
+        static let listWithNotice = AgentsList(
+            status: status,
+            agents: [claudeCode, cursor, codex],
+            bots: [openClaw],
+            others: [apps, system],
+            notice: notice
+        )
+
+        /// A filter that keeps nothing: its field and its count stay, and the page says nothing matches.
+        static let crowdNoMatch = AgentsCrowd(filter: "zzz", count: "0 of 46 agents and bots", groups: [])
+
         /// Very much: 28 of 46 agents and bots, the filter "claude" in force, the first of each group (F3).
         static let crowd = crowd(working: 6, idle: 22, filter: "claude")
 
         /// A crowded page of `working` and `idle` rows of Claude Code, one per project.
-        static func crowd(working: Int, idle: Int, filter: String? = nil, isOffline: Bool = false) -> AgentsCrowd {
+        static func crowd(
+            working: Int,
+            idle: Int,
+            filter: String? = nil,
+            notice: String? = nil,
+            isOffline: Bool = false
+        ) -> AgentsCrowd {
             func rows(_ count: Int, first: UInt64, state: (Int) -> String) -> [AgentRow] {
                 (0 ..< count).map { place in
                     row(
@@ -223,6 +244,7 @@ import SwiftUI
                         rows: rows(idle, first: 5000) { "Idle \(14 + $0 * 3) min" }
                     ),
                 ],
+                notice: notice,
                 isOffline: isOffline
             )
         }
@@ -243,7 +265,7 @@ import SwiftUI
             size: CGSize = first,
             actions: AgentsActions = .none,
             open: Set<AgentsGroup.Kind> = [],
-            closed: Set<Int> = [],
+            closed: Set<String> = [],
             showsAll: Bool = false
         ) -> some View {
             WindowContentArea {

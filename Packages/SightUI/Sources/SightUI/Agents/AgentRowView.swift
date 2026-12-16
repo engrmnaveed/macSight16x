@@ -2,18 +2,20 @@
 
 import SwiftUI
 
-/// A row of the list as one surface (B6: a grid row of `size-row-2`, 44 pt, at the least): the row's words read as
-/// one element for VoiceOver, a button when the window can open the row, and the row's own cells drawn over it. The
-/// cells are hidden from VoiceOver, since the element reads them; where the row opens they take no click, so a click
-/// on any of them opens it and only a control inside the row (Pause, "Tell Sight what this is") answers for itself.
+/// A row as one surface (B6: a grid row of `size-row-2`, 44 pt, at the least; F3's compact row `size-row-compact`):
+/// the row's words read as one element for VoiceOver, a button when the window can open the row, and the row's own
+/// cells drawn over it. The cells are hidden from VoiceOver, since the element reads them; where the row opens they
+/// take no click, so a click on any of them opens it and only a control inside the row (Pause, "Tell Sight what this
+/// is") answers for itself.
 struct AgentsRowSurface<Content: View>: View {
     let spoken: SpokenElement
     let open: (@MainActor () -> Void)?
+    var minHeight: CGFloat = SightSize.sizeRow2
     @ViewBuilder let content: Content
 
     var body: some View {
         content
-            .frame(maxWidth: .infinity, minHeight: SightSize.sizeRow2)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
             .background { element }
     }
 
@@ -38,6 +40,12 @@ extension View {
     func agentsCell(opens: Bool) -> some View {
         accessibilityHidden(true).allowsHitTesting(!opens)
     }
+
+    /// Words that are figures wrap onto a second line where they do not fit, and are never cut: a number must not
+    /// lose its unit (views.md §2, "A number is never cut"; the lead's ruling G6). A name is cut at its end instead.
+    func agentsWrapped() -> some View {
+        lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 /// An agent's or a bot's row (B6): the tile, the name over its state, the project over its totals, the exposure,
@@ -45,6 +53,10 @@ extension View {
 /// card's (`AgentsLayout.columns(width:_:)`), so every row of a card lines up; a row with no value for a column draws
 /// nothing in it. Names are drawn from their places in each cell, never found in the text. Only the exposure line
 /// carries a color, a warning triangle in `warn` with its words in `ink`.
+///
+/// The state, the totals, the exposure and the scope's second line are figures and words: they wrap where they do not
+/// fit, so the row is as tall as its tallest cell and its padding, and at least 44. A name and a project are cut at
+/// their end.
 struct AgentRowView: View {
     let row: AgentRow
     let place: Int
@@ -52,10 +64,9 @@ struct AgentRowView: View {
     let actions: AgentsActions
 
     var body: some View {
-        let id = row.id
-        let opens = actions.open != nil
-        let open: (@MainActor () -> Void)? = actions.open.map { open in { @MainActor in open(id) } }
-        AgentsRowSurface(spoken: AgentsSpoken.row(row, showsScope: variant.hasScope), open: open) {
+        let commands = AgentsRowCommands(row: row, actions: actions)
+        let opens = commands.open != nil
+        AgentsRowSurface(spoken: AgentsSpoken.row(row, showsScope: variant.hasScope), open: commands.open) {
             AgentsColumnsLayout(variant: variant) {
                 AgentTile(kind: row.kind.tile, size: .row)
                     .frameProbe("row.\(place).tile")
@@ -69,7 +80,7 @@ struct AgentRowView: View {
                     sparkline.agentsCell(opens: opens)
                 }
                 if variant.hasPause {
-                    pause
+                    pause(commands)
                 }
             }
             .padding(.horizontal, AgentsLayout.rowPadding)
@@ -78,7 +89,8 @@ struct AgentRowView: View {
         .frameProbe("row.\(place)")
     }
 
-    /// The name over its state (B6: `.t-strong` over `.t-caption.ink2`, each on one line cut at its end).
+    /// The name over its state (B6: `.t-strong` over `.t-caption.ink2`): the name on one line cut at its end, the state
+    /// wrapped.
     private var title: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(row.name.drawn(.body))
@@ -91,8 +103,7 @@ struct AgentRowView: View {
                 Text(state.drawn(.caption))
                     .sightType(.caption)
                     .foregroundStyle(SightColor.ink2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .agentsWrapped()
                     .frameProbe("row.\(place).state")
             }
         }
@@ -105,19 +116,18 @@ struct AgentRowView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(row.middle.enumerated()), id: \.offset) { line, entry in
                 switch entry {
-                case let .first(words):
+                case let .project(words):
                     Text(words.drawn(.body))
                         .sightType(.body)
                         .foregroundStyle(SightColor.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .frameProbe("row.\(place).middle.\(line)")
-                case let .second(words):
-                    Text(words.drawn(.caption))
-                        .sightType(.caption)
-                        .foregroundStyle(SightColor.ink2)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                case let .totals(words, isFirst):
+                    Text(words.drawn(isFirst ? .body : .caption))
+                        .sightType(isFirst ? .body : .caption)
+                        .foregroundStyle(isFirst ? SightColor.ink : SightColor.ink2)
+                        .agentsWrapped()
                         .frameProbe("row.\(place).middle.\(line)")
                 case let .exposure(words):
                     AgentExposureLine(words: words)
@@ -142,8 +152,7 @@ struct AgentRowView: View {
                 Text(scope.line.drawn(.caption))
                     .sightType(.caption)
                     .foregroundStyle(SightColor.ink2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .agentsWrapped()
                     .frameProbe("row.\(place).scope.line")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -163,15 +172,15 @@ struct AgentRowView: View {
         }
     }
 
-    /// "Pause", at the column's trailing edge (B6: `justify-self: end`), a control of its own for VoiceOver.
-    @ViewBuilder private var pause: some View {
-        if let pause = actions.pause {
-            Button {
-                pause(row.id)
-            } label: {
+    /// "Pause", at the column's trailing edge (B6: `justify-self: end`), a control of its own for VoiceOver that names
+    /// its row (the lead's ruling G8).
+    @ViewBuilder private func pause(_ commands: AgentsRowCommands) -> some View {
+        if let pause = commands.pause {
+            Button(action: pause) {
                 Text(verbatim: AgentsText.pause)
             }
             .buttonStyle(.sightPlain)
+            .spoken(AgentsSpoken.pause(row))
             .fixedSize()
             .frameProbe("row.\(place).pause")
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -182,7 +191,8 @@ struct AgentRowView: View {
 }
 
 /// The exposure line (B6): a warning triangle in `warn` and, after it, the words in `caption` and `ink`, so that the
-/// color is never alone: the triangle is a shape, and the words say what it means.
+/// color is never alone: the triangle is a shape, and the words say what it means. The words wrap where they do not
+/// fit, as the totals do.
 struct AgentExposureLine: View {
     let words: AgentWords
 
@@ -196,8 +206,7 @@ struct AgentExposureLine: View {
             Text(words.drawn(.caption))
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .agentsWrapped()
         }
     }
 }
@@ -211,7 +220,8 @@ struct AgentPossibleRowView: View {
     let actions: AgentsActions
 
     var body: some View {
-        AgentsRowSurface(spoken: AgentsSpoken.possibleAgent(row), open: nil) {
+        let commands = AgentsRowCommands(row: row, actions: actions)
+        AgentsRowSurface(spoken: AgentsSpoken.possibleAgent(row), open: commands.open) {
             HStack(spacing: AgentsLayout.columnGap) {
                 AgentTile(kind: .neutral, size: .row)
                     .frameProbe("row.\(place).tile")
@@ -230,20 +240,18 @@ struct AgentPossibleRowView: View {
                         Text(state.drawn(.caption))
                             .sightType(.caption)
                             .foregroundStyle(SightColor.ink2)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            .agentsWrapped()
                             .frameProbe("row.\(place).state")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
-                if let classify = actions.classify {
-                    Button {
-                        classify(row.id)
-                    } label: {
+                if let classify = commands.classify {
+                    Button(action: classify) {
                         Text(verbatim: AgentsText.classify)
                     }
                     .buttonStyle(.sightPlain)
+                    .spoken(AgentsSpoken.classify(row))
                     .fixedSize()
                     .frameProbe("row.\(place).classify")
                 }

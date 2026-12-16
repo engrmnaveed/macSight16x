@@ -30,6 +30,24 @@ enum AgentsSpoken {
         return SpokenElement(label: VitalsText.listing(parts))
     }
 
+    /// The crowded form's card: "Agents and bots, filtered" only while a filter is in force, "Agents and bots"
+    /// otherwise (the lead's ruling G7).
+    static func crowdCard(_ crowd: AgentsCrowd) -> String {
+        crowd.filter == nil ? AgentsText.list : AgentsText.crowd
+    }
+
+    /// Pause, as a button of its own that names its row (the lead's ruling G8): four "Pause" buttons are told apart in
+    /// the rotor. The label is Sight's word and the row's plain name, listed as everywhere else, never a sentence the
+    /// view builds around observed text.
+    static func pause(_ row: AgentRow) -> SpokenElement {
+        SpokenElement(label: VitalsText.listing([AgentsText.pause, row.name.spoken]))
+    }
+
+    /// "Tell Sight what this is", as a button of its own that names its row (the lead's ruling G8).
+    static func classify(_ row: AgentRow) -> SpokenElement {
+        SpokenElement(label: VitalsText.listing([AgentsText.classify, row.name.spoken]))
+    }
+
     /// A compact row of the crowded form, as one element: its name, its project, its state and what it sent. The
     /// chip's word is read for a possible agent.
     static func compact(_ row: AgentRow) -> SpokenElement {

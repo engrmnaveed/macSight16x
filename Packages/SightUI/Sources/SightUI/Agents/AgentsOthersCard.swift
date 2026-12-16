@@ -75,8 +75,7 @@ struct AgentsDisclosureRow: View {
             Text(verbatim: group.summary)
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink2)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .agentsWrapped()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frameProbe("others.\(place).summary")
             if group.kind == .system {

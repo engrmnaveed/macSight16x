@@ -97,6 +97,32 @@ struct AgentsBanner: View {
     }
 }
 
+/// One line under what is listed that says why it may be less than there is (the lead's ruling G3): a dashed circle in
+/// `ink-3` and the caller's words in `caption` and `ink-2`, wrapped where they do not fit. It is no card and no banner:
+/// the Unavailable card stands in place of the rows only where there is nothing to list. One element for VoiceOver, the
+/// words; the glyph is hidden.
+struct AgentsNoticeLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: SightSpacing.space1) {
+            Image(systemName: "circle.dashed")
+                .font(.system(size: AgentsLayout.smallGlyph))
+                .foregroundStyle(SightColor.ink3)
+                .accessibilityHidden(true)
+            Text(verbatim: text)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink2)
+                .agentsWrapped()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frameProbe("notice")
+        .padding(.horizontal, SightSpacing.space1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+}
+
 /// A block of the loading state in `surface-3`, at its final size and with its own corners. Never a spinner. Hidden
 /// from VoiceOver.
 struct AgentsSkeletonBlock: View {

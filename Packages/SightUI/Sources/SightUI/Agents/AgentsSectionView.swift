@@ -17,7 +17,7 @@ public struct AgentsSectionView: View {
     /// are closed and whether it draws every row. The person changes each from there.
     struct Start {
         var open: Set<AgentsGroup.Kind> = []
-        var closed: Set<Int> = []
+        var closed: Set<String> = []
         var showsAll = false
     }
 
@@ -49,7 +49,7 @@ public struct AgentsSectionView: View {
                 AgentsEmptyView(isOffline: crowd.isOffline)
             case let (.list, .list(list)?):
                 AgentsListView(list: list, actions: actions, initiallyOpen: start.open)
-            case let (.crowd, .crowd(crowd)?):
+            case let (.crowd, .crowd(crowd)?), let (.noMatch, .crowd(crowd)?):
                 AgentsCrowdView(crowd: crowd, actions: actions, closed: start.closed, showsAll: start.showsAll)
             default:
                 Color.clear

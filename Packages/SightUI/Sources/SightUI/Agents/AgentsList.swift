@@ -29,6 +29,15 @@ public struct AgentsList: Sendable, Hashable {
     /// the words that no bot is recognized. `nil` draws nothing.
     public let footnote: String?
 
+    /// One line under the cards that says why what is listed may be less than there is (the lead's ruling G3): that
+    /// something cannot be seen. The Unavailable card stands in place of the rows only when there is nothing to list;
+    /// where rows are listed this is all the page says of it. Its words are the caller's. `nil` draws nothing.
+    public let notice: String?
+
+    /// The words for the rows the list does not draw, when it holds more than `AgentsPage.rowsShown` ("and 12 more"):
+    /// one line under the card. `nil` where the caller gave none: the view then says how many are not drawn.
+    public let rest: String?
+
     /// Whether this Mac is offline: the banner "This Mac is offline. Vitals keep running." above the list (F3).
     public let isOffline: Bool
 
@@ -41,6 +50,8 @@ public struct AgentsList: Sendable, Hashable {
         bots: [AgentRow] = [],
         others: [AgentsGroup] = [],
         footnote: String? = nil,
+        notice: String? = nil,
+        rest: String? = nil,
         isOffline: Bool = false
     ) {
         var seen = Set<AgentRow.Identity>()
@@ -53,6 +64,8 @@ public struct AgentsList: Sendable, Hashable {
         self.bots = kept(bots, kind: .bot)
         self.others = others
         self.footnote = footnote
+        self.notice = notice
+        self.rest = rest
         self.isOffline = isOffline
     }
 
@@ -64,6 +77,28 @@ public struct AgentsList: Sendable, Hashable {
     /// Every row of the card, in the order drawn.
     var rows: [AgentRow] {
         agents + possibleAgents + bots
+    }
+
+    /// The rows of the card that are drawn: at most `limit` of them, the agents first, then the possible agents, then
+    /// the bots, and how many are left out. A list is bounded as the crowded form is (the lead's ruling G4), so five
+    /// hundred rows never build five hundred views.
+    struct Bounded: Equatable {
+        let agents: [AgentRow]
+        let possibleAgents: [AgentRow]
+        let bots: [AgentRow]
+        let hidden: Int
+    }
+
+    func bounded(limit: Int = AgentsPage.rowsShown) -> Bounded {
+        let shown = AgentsBounds.shown(
+            counts: [agents.count, possibleAgents.count, bots.count], limit: limit, showsAll: false
+        )
+        return Bounded(
+            agents: Array(agents.prefix(shown.counts[0])),
+            possibleAgents: Array(possibleAgents.prefix(shown.counts[1])),
+            bots: Array(bots.prefix(shown.counts[2])),
+            hidden: shown.hidden
+        )
     }
 }
 
