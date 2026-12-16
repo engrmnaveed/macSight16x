@@ -43,7 +43,10 @@ struct DemoActivityOrderTests {
             }
             #expect(last == DemoActivity.watermark(at: moment))
             #expect(Activity.watermarks(inputs).count == 1)
-            #expect(inputs.count == records.count + Activity.gaps(inputs).count + 1)
+            #expect(
+                inputs.count == records.count + Activity.otherAccountRecords(inputs).count
+                    + Activity.gaps(inputs).count + 1
+            )
         }
     }
 

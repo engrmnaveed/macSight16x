@@ -51,14 +51,26 @@ enum Activity {
         formatter: Day.formatter
     )
 
-    /// The connections among inputs, in their order.
-    static func records(_ inputs: [BurstGrouper.Input]) -> [ConnectionActivity] {
+    /// Every connection among inputs, in their order: the scenario's and another account's program's.
+    static func everyRecord(_ inputs: [BurstGrouper.Input]) -> [ConnectionActivity] {
         inputs.compactMap { input in
             if case let .connection(record) = input {
                 return record
             }
             return nil
         }
+    }
+
+    /// The scenario's connections among inputs, in their order: those the person's own account made, one for each
+    /// change of the scenario's connection stream. Another account's program's connection is the day's own fixture
+    /// (`otherAccountRecords(_:)`).
+    static func records(_ inputs: [BurstGrouper.Input]) -> [ConnectionActivity] {
+        everyRecord(inputs).filter { $0.subject.account == .person }
+    }
+
+    /// The connections of another account's program among inputs, in their order.
+    static func otherAccountRecords(_ inputs: [BurstGrouper.Input]) -> [ConnectionActivity] {
+        everyRecord(inputs).filter { $0.subject.account == .another }
     }
 
     /// The gaps among inputs, in their order.

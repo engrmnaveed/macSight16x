@@ -110,6 +110,22 @@ struct DemoAttribution {
         return Self.inOrder(starts)
     }
 
+    /// The sample day's reads of a thing a person keeps secret (`SampleDay.reads`) from `start` through `end`, in time
+    /// order, each by the subject its actor's connections name (so a row reads as that actor's, whatever it is named
+    /// by). An actor the tables do not list is a broken table.
+    func sensitiveReads(from start: Date, through end: Date) throws(DemoActivityRefusal) -> [SensitiveRead] {
+        var reads: [SensitiveRead] = []
+        for sample in SampleDay.reads {
+            let time = start.addingTimeInterval(TimeInterval(sample.time))
+            guard time >= start, time <= end else { continue }
+            guard let actor = facts.values.first(where: { $0.actor.name.untrusted == sample.actor })?.actor else {
+                throw .incompleteRecord
+            }
+            try reads.append(SensitiveRead(subject: subject(of: actor, at: time), thing: sample.thing, time: time))
+        }
+        return reads.sorted { $0.time < $1.time }
+    }
+
     /// Session starts by start time, then by their actor's identifier, so that two starts at one instant keep one
     /// order whatever order they came in.
     static func inOrder(_ starts: [SessionStart]) -> [SessionStart] {
