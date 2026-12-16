@@ -8,21 +8,24 @@ import SightCore
 /// the attribution memory and the session engine, and serves the seam to every reader (`SessionSource`;
 /// actors-and-agents §4, "The seam").
 ///
-/// - **The subscription.** It reads the provider's stream from its opening on. When that stream ends, it waits
-///   `SessionServiceTiming.resubscribeAfter` on its clock, subscribes again and tells the engine so
-///   (`SessionEngine.beginOpening(after:)`, with the reason `sourceFailed`): the new opening is read as a resync after
-///   a gap, and readers are given that gap.
+/// - **The subscription.** It reads the provider's stream from its opening on. When that stream ends, observing has
+///   stopped: it tells the engine at once (`SessionEngine.beginOpening(after:)`, with the reason `sourceFailed`), so
+///   readers are told nothing is known since the last moment observed (`SessionEvent.notObserving`); it waits
+///   `SessionServiceTiming.resubscribeAfter` on its clock and subscribes again. The new opening is read as a resync
+///   after a gap, and readers are given that gap once the engine has read it.
 /// - **Settling.** The engine works a moment out when the next moment begins. When no event has come for
-///   `SessionServiceTiming.quietAfter` on its clock, the stream has gone quiet, and it settles the moment under way, so
-///   that what it changed is published without waiting for the next look; after a change of registry file too, which
-///   applies only once the moment is settled. A settle while an event of that moment could still come is counted
-///   (`SessionCounts.eventsAfterSettle`).
+///   `SessionServiceTiming.quietAfter` on its clock while it waits on the provider's stream, the stream has gone quiet,
+///   and it settles the moment under way, so that what it changed is published without waiting for the next look;
+///   after a change of registry file too, which applies only once the moment is settled. It never settles while it is
+///   away from the stream, sending attention, when events of the moment may wait there. A settle while an event of
+///   that moment could still come is counted (`SessionCounts.eventsAfterSettle`).
 /// - **Attention.** It asks the provider to watch the agent processes of the sessions going on, combined with whether
 ///   a screen is watching (`setWatched(_:)`), so that the fork watch catches the short-lived children they start. It
-///   sends a new attention only when it changes, one at a time, in order. The attention holds process keys only.
+///   sends a new attention only when it changes, one at a time, the latest last. The attention holds process keys only.
 /// - **Readers.** Each call to `events()` is a new reader, which joins when it first asks: its opening is every session
 ///   kept now, and it gets no history. A reader whose task is cancelled is let go at once; one that stops asking falls
 ///   behind at `ProviderStream.bufferLimit` events, and costs nothing more.
+/// - **Its life.** It runs from `start` until `stop()`, whether or not anyone reads it: its tasks hold it.
 public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     private let provider: any ProcessProvider
     private let clock: ServiceClock
@@ -33,21 +36,26 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     private var quietTask: Task<Void, Never>?
     /// When the stream counts as quiet, on the clock: the quiet time after the latest event or change of file.
     private var quietAt: Duration = .zero
+    /// Whether the pump waits on the provider's stream: the only time a quiet stream may be settled.
+    private var isParked = false
     private var isStopped = false
-    /// Events taken from the provider, and quiet settles made, for tests.
-    private(set) var eventsTaken = 0
-    private(set) var quietSettles = 0
-    private var takenWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-    private var settleWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    /// Events taken from the provider, the quiet task's wakes, its settles, and attention sends ended, for tests.
+    private var taken = ServiceCounter()
+    private var quietWakes = ServiceCounter()
+    private var settles = ServiceCounter()
+    private var attentionRounds = ServiceCounter()
 
     private var attentionSent: Attention?
     private var isSendingAttention = false
 
     private var nextReader: UInt64 = 0
     private var registrations: [ObjectIdentifier: Registration] = [:]
-    private var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
+    /// The tasks that wait for an event, a reader's: more than one only when tasks share its stream, which they should
+    /// not; each is let go when an event comes, and all but one wait again.
+    private var waiters: [UInt64: [CheckedContinuation<Void, Never>]] = [:]
 
-    /// Starts a service over `provider`: reads its capabilities, makes the engine and subscribes.
+    /// Starts a service over `provider`: reads its capabilities, makes the engine and subscribes. It runs until
+    /// `stop()`.
     ///
     /// - `began` is when the app began resolving processes, on the wall clock process start times come from.
     /// - `home` is the rule made with the account's real home folder.
@@ -119,7 +127,8 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
             && capabilities.otherAccounts.startAndExit == .exact
     }
 
-    /// Stops reading the provider. Every reader's stream ends.
+    /// Stops reading the provider. Every reader's stream ends. The service lives until this is called, whether or not
+    /// anyone holds it: its own tasks hold it.
     public func stop() {
         isStopped = true
         pump?.cancel()
@@ -128,6 +137,11 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         quietTask = nil
         for id in Array(waiters.keys) {
             resumeWaiter(id)
+        }
+        for continuation in taken.releaseAll() + quietWakes.releaseAll() + settles.releaseAll()
+            + attentionRounds.releaseAll()
+        {
+            continuation.resume()
         }
     }
 
@@ -154,6 +168,8 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         seam.attribution(of: process)
     }
 
+    /// A new reader's stream. One task iterates it: tasks that share one stream share one reader, and each event goes
+    /// to one of them.
     public nonisolated func events() -> AsyncStream<SessionEvent> {
         let subscription = SessionSubscription(service: self)
         return AsyncStream { await subscription.service.nextEvent(for: subscription) }
@@ -167,39 +183,35 @@ extension SessionService {
         pump = Task { await self.read() }
     }
 
-    /// Reads the provider's stream, and subscribes again whenever it ends, until stopped.
+    /// Reads the provider's stream, and subscribes again whenever it ends, until stopped. When a stream ends, observing
+    /// has stopped: readers are told at once, before the wait to subscribe again.
     private func read() async {
-        var first = true
         while !Task.isCancelled, !isStopped {
-            if !first {
-                do {
-                    try await clock.sleep(until: clock.elapsed() + timing.resubscribeAfter)
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled, !isStopped else { return }
-                seam.beginOpening(after: .sourceFailed)
-                afterChange()
-            }
-            first = false
-            for await event in provider.events() {
-                guard !isStopped else { return }
+            var stream = provider.events().makeAsyncIterator()
+            while true {
+                isParked = true
+                let next = await stream.next()
+                isParked = false
+                guard let event = next, !isStopped else { break }
                 take(event)
                 await sendAttention()
+            }
+            guard !Task.isCancelled, !isStopped else { return }
+            seam.beginOpening(after: .sourceFailed)
+            afterChange()
+            do {
+                try await clock.sleep(until: clock.elapsed() + timing.resubscribeAfter)
+            } catch {
+                return
             }
         }
     }
 
     private func take(_ event: ProcessEvent) {
         seam.apply(event)
-        eventsTaken += 1
         afterChange()
         noteActivity()
-        let reached = takenWaiters.filter { $0.count <= eventsTaken }
-        takenWaiters.removeAll { $0.count <= eventsTaken }
-        for waiter in reached {
-            waiter.continuation.resume()
-        }
+        resume(taken.increment())
     }
 
     /// Settles once no event has come for the quiet time: one task, which waits again while events keep coming.
@@ -209,8 +221,14 @@ extension SessionService {
         quietTask = Task { await self.settleWhenQuiet() }
     }
 
+    /// Waits until the quiet time has passed since the latest event with the pump waiting on the provider's stream,
+    /// then settles. While the pump is away from the stream (sending attention), events of the moment may wait there:
+    /// it waits the quiet time again.
     private func settleWhenQuiet() async {
-        while clock.elapsed() < quietAt {
+        while clock.elapsed() < quietAt || !isParked {
+            if clock.elapsed() >= quietAt {
+                quietAt = clock.elapsed() + timing.quietAfter
+            }
             do {
                 try await clock.sleep(until: quietAt)
             } catch {
@@ -218,15 +236,11 @@ extension SessionService {
                 return
             }
             guard !isStopped else { return }
+            resume(quietWakes.increment())
         }
         quietTask = nil
         seam.settle()
-        quietSettles += 1
-        let reached = settleWaiters.filter { $0.count <= quietSettles }
-        settleWaiters.removeAll { $0.count <= quietSettles }
-        for waiter in reached {
-            waiter.continuation.resume()
-        }
+        resume(settles.increment())
         afterChange()
         await sendAttention()
     }
@@ -238,7 +252,8 @@ extension SessionService {
         }
     }
 
-    /// Sends the provider the attention the seam asks for, if it changed: one at a time, the latest last.
+    /// Sends the provider the attention the seam asks for, if it changed: one at a time, and once a send ends, the
+    /// attention is read again, so the latest is the last sent.
     private func sendAttention() async {
         guard !isSendingAttention else { return }
         isSendingAttention = true
@@ -251,22 +266,56 @@ extension SessionService {
             await provider.setProcessAttention(wanted)
         }
         isSendingAttention = false
+        resume(attentionRounds.increment())
+    }
+
+    private func resume(_ continuations: [CheckedContinuation<Void, Never>]) {
+        for continuation in continuations {
+            continuation.resume()
+        }
+    }
+
+    /// How many events the service has taken from the provider, for tests.
+    var eventsTaken: Int {
+        taken.count
+    }
+
+    /// How many times the service settled a quiet stream, for tests.
+    var quietSettles: Int {
+        settles.count
     }
 
     /// Waits until the service has taken `count` events from the provider, for tests.
     func waitUntilTaken(_ count: Int) async {
-        guard eventsTaken < count else { return }
         await withCheckedContinuation { continuation in
-            takenWaiters.append((count, continuation))
+            taken.wait(for: count, continuation)?.resume()
         }
     }
 
     /// Waits until the service has settled a quiet stream `count` times, for tests.
     func waitUntilQuietSettles(_ count: Int) async {
-        guard quietSettles < count else { return }
         await withCheckedContinuation { continuation in
-            settleWaiters.append((count, continuation))
+            settles.wait(for: count, continuation)?.resume()
         }
+    }
+
+    /// Waits until the quiet task has woken `count` times, for tests.
+    func waitUntilQuietWakes(_ count: Int) async {
+        await withCheckedContinuation { continuation in
+            quietWakes.wait(for: count, continuation)?.resume()
+        }
+    }
+
+    /// Waits until `count` rounds of sending attention have ended, for tests.
+    func waitUntilAttentionRounds(_ count: Int) async {
+        await withCheckedContinuation { continuation in
+            attentionRounds.wait(for: count, continuation)?.resume()
+        }
+    }
+
+    /// How many rounds of sending attention have ended, for tests.
+    var attentionRoundsEnded: Int {
+        attentionRounds.count
     }
 
     /// The seam as it stands, for tests.
@@ -329,7 +378,8 @@ extension SessionService {
                 if Task.isCancelled {
                     continuation.resume()
                 } else {
-                    waiters[id] = continuation
+                    // Queued beside any other task that waits on the same stream, never in its place.
+                    waiters[id, default: []].append(continuation)
                 }
             }
         } onCancel: {
@@ -337,8 +387,11 @@ extension SessionService {
         }
     }
 
+    /// Lets every task that waits for this reader's next event go on; each asks again.
     private func resumeWaiter(_ id: UInt64) {
-        waiters.removeValue(forKey: id)?.resume()
+        for continuation in waiters.removeValue(forKey: id) ?? [] {
+            continuation.resume()
+        }
     }
 
     /// Lets go of a reader whose stream is gone, unless its identifier went to a new subscription meanwhile.

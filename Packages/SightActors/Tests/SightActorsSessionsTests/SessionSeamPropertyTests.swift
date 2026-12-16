@@ -182,13 +182,13 @@ struct SeamRun {
     mutating func note(_ event: SessionEvent) {
         switch event {
         case let .opened(session, _):
-            cases
-                .insert(session.life.isEnded && !fastAudit
-                    .isInsideRun ? "a session opened already over" : "a session opened")
+            let over = session.life.isEnded && !fastAudit.isInsideRun
+            cases.insert(over ? "a session opened already over" : "a session opened")
         case .changed: cases.insert("a session changed")
         case .ended: cases.insert("a session ended")
         case let .gap(gap) where gap.reason.startsResync: cases.insert("the provider's resync reached the readers")
         case .gap: cases.insert("a provider gap passed on")
+        case .notObserving: cases.insert("observing stopped")
         case .resynchronized: break
         }
     }

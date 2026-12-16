@@ -50,6 +50,8 @@ public struct SessionStreamAudit: Sendable {
     private var namedAt: Date?
     /// The run under way. A stream starts inside its opening.
     private var run: Run? = Run(moment: nil)
+    /// The last moment observed, while the stream says observing has stopped, until the gap that ends it.
+    private var notObservingSince: Date?
     /// The latest moment reported outside a run, gap ends and the latest moment a run carried included, and whether it
     /// was a gap's end.
     private var latest: Date?
@@ -105,7 +107,16 @@ public struct SessionStreamAudit: Sendable {
 
 private extension SessionStreamAudit {
     mutating func checkLive(_ event: SessionEvent) {
+        if notObservingSince != nil, event.session != nil {
+            report(.eventWhileNotObserving, event.session?.root)
+        }
         switch event {
+        case let .notObserving(since):
+            observe(since, nil)
+            if notObservingSince != nil {
+                report(.notObservingTwice, nil)
+            }
+            notObservingSince = since
         case let .opened(session, moment):
             observe(moment, session.root)
             if namedAt != moment {
@@ -143,6 +154,8 @@ private extension SessionStreamAudit {
             report(.brokenResync(.otherGapInResync), nil)
         case .resynchronized:
             finishRun()
+        case .notObserving:
+            report(.brokenResync(.notObservingInRun), nil)
         }
     }
 
@@ -199,16 +212,19 @@ private extension SessionStreamAudit {
 
     /// The facts a session keeps from its first report.
     mutating func checkFirstSight(_ previous: AgentSession, _ session: AgentSession) {
+        // A chain lists the same sessions for the session's life, and its doubt, once said, stays.
+        let chainChanged = previous.chain.sessions != session.chain.sessions
+            || (!previous.chain.isComplete && session.chain.isComplete)
         if previous.agent != session.agent || previous.registry != session.registry
             || previous.replaced != session.replaced || previous.firstSeen != session.firstSeen
-            || previous.firstSeenIsStart != session.firstSeenIsStart || previous.host != session.host
+            || previous.firstSeenIsStart != session.firstSeenIsStart || previous.host != session.host || chainChanged
         {
             report(.firstSightChanged, session.root)
         }
     }
 
     /// Notes a moment reported outside a run, which must not be before one reported already.
-    mutating func observe(_ time: Date, _ root: SessionRoot) {
+    mutating func observe(_ time: Date, _ root: SessionRoot?) {
         if let latest, time < latest {
             report(.timeWentBack(latestIsGapEnd ? .eventBeforeGapEnd : .eventBeforeEarlierEvent), root)
         }
@@ -223,12 +239,18 @@ private extension SessionStreamAudit {
     }
 
     /// A gap reports its start and then its end. One that starts a resync starts at the last moment the reader was
-    /// given, and voids a resync under way.
+    /// given, and voids a resync under way. One that ends a time of not observing starts at its last moment observed.
     mutating func checkGap(_ gap: ObservationGap) {
         if let latest, gap.from < latest {
             report(.timeWentBack(.gapBeforeEarlierMoment), nil)
         } else if let latest, gap.from > latest, gap.reason.startsResync {
             report(.brokenResync(.gapNotAtLastMoment), nil)
+        }
+        if let since = notObservingSince {
+            if gap.from != since {
+                report(.gapNotFromLastObserved, nil)
+            }
+            notObservingSince = nil
         }
         advance(to: gap.to, isGapEnd: true)
         if gap.reason.startsResync {

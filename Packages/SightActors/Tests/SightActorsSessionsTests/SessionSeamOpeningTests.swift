@@ -10,7 +10,7 @@ import Testing
 /// readers are told.
 @Suite("Session seam: a second opening")
 struct SessionSeamOpeningTests {
-    @Test func `a second opening reaches the readers as a gap with the owner's reason, then what changed`() {
+    @Test func `readers are told at once that observing stopped, then a gap from that moment once it resumes`() {
         var driver = SeamDriver()
         driver.subscribe(1)
         let left = driver.world.start(700, .agent)
@@ -19,6 +19,8 @@ struct SessionSeamOpeningTests {
         _ = driver.read(1)
         let told = driver.world.time
         driver.seam.beginOpening(after: .sourceFailed)
+        #expect(driver.read(1) == [.notObserving(since: told)])
+        #expect(driver.seam.snapshot().notObservedSince == told)
         driver.world.tick(10)
         // The new stream's opening: only what runs now.
         if var record = driver.world.records[stays] {
@@ -27,9 +29,12 @@ struct SessionSeamOpeningTests {
         }
         driver.send(.resynchronized)
         // A provider with exact times: observing is known to have resumed only at the new stream's first event after
-        // the marker. Until the engine says so, nothing reaches the readers.
+        // the marker. Until the engine says so, nothing more reaches the readers, and they know why.
+        driver.seam.settle()
+        driver.seam.settle()
         #expect(driver.seam.isInRun)
         #expect(driver.read(1).isEmpty)
+        #expect(driver.seam.snapshot().notObservedSince == told)
         driver.world.tick()
         driver.world.start(720, .shell)
         driver.run(settling: false)
@@ -39,8 +44,45 @@ struct SessionSeamOpeningTests {
             #expect(gap.from == told)
             #expect(gap.to == driver.world.time)
         }
+        #expect(driver.seam.snapshot().notObservedSince == nil)
         #expect(driver.session(left)?.end?.isInsideGap == true)
         #expect(driver.seam.snapshot().counts.resubscriptions == 1)
+        #expect(driver.violations(1).isEmpty)
+    }
+
+    @Test func `a source that fails again and again is told once, and a reader that joins meanwhile is told too`() {
+        var driver = SeamDriver()
+        driver.subscribe(1)
+        driver.world.start(700, .agent)
+        driver.run()
+        _ = driver.read(1)
+        let told = driver.world.time
+        for _ in 0 ..< 5 {
+            driver.seam.beginOpening(after: .sourceFailed)
+        }
+        #expect(driver.read(1) == [.notObserving(since: told)])
+        #expect(driver.seam.snapshot().counts.resubscriptions == 5)
+        driver.subscribe(2)
+        #expect(SeamDriver.shape(driver.read(2)) == ["opened 700", "marker", "not observing"])
+        #expect(driver.violations(1).isEmpty)
+        #expect(driver.violations(2).isEmpty)
+    }
+
+    @Test func `a reader that fell behind before observing stopped is told after its resync`() {
+        var driver = SeamDriver()
+        driver.subscribe(1, limit: 3)
+        let root = driver.world.start(700, .agent)
+        driver.run()
+        for pid: Int32 in 701 ... 705 {
+            driver.world.tick()
+            driver.world.start(pid, .curl, parent: root)
+            driver.run()
+        }
+        #expect(driver.seam.buffer(of: 1)?.isBehind == true)
+        driver.seam.beginOpening(after: .sourceFailed)
+        #expect(SeamDriver.shape(driver.read(1)) == [
+            "gap subscriberFellBehind", "opened 700", "marker", "not observing",
+        ])
         #expect(driver.violations(1).isEmpty)
     }
 
@@ -88,8 +130,8 @@ struct SessionSeamOpeningTests {
         driver.world.start(720, .shell)
         driver.run(settling: false)
         let events = driver.read(1)
-        #expect(SeamDriver.shape(events).first == "gap sourceFailed")
-        if case let .gap(covering) = events.first {
+        #expect(SeamDriver.shape(events).prefix(2) == ["not observing", "gap sourceFailed"])
+        if case let .gap(covering) = events.dropFirst().first {
             #expect(covering.from == told)
             #expect(covering.to == driver.world.time)
         }
