@@ -242,8 +242,52 @@ struct FlowsSchemaKeyTests {
         }
     }
 
+    /// The tables a statement reads whole, by name, from SQLite's own program for it (`EXPLAIN`): a table cursor that
+    /// is rewound to its first row, or to its last, walks the table. A search through an index seeks instead, even
+    /// where SQLite also opens the table, as it does for a `WITHOUT ROWID` table.
+    static func tablesScanned(by sql: String, _ connection: Database) throws -> Set<String> {
+        let tables = try Row.fetchAll(connection, sql: "SELECT rootpage, name FROM sqlite_schema WHERE type = 'table'")
+        let byRoot = Dictionary(
+            tables.map { ($0["rootpage"] as Int, $0["name"] as String) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let program = try Row.fetchAll(connection, sql: "EXPLAIN " + sql)
+        let opcode = { (row: Row) in row["opcode"] as String }
+        let rewound = Set(program.filter { ["Rewind", "Last"].contains(opcode($0)) }.map { $0["p1"] as Int })
+        let opened = program.filter { opcode($0) == "OpenRead" && rewound.contains($0["p1"] as Int) }
+        return Set(opened.compactMap { byRoot[$0["p2"] as Int] })
+    }
+
+    /// Retention deletes processes and destinations nothing names any more, each day: finding what names one must
+    /// not read the whole of `flow`, `flow_minute` or `contact`.
+    @Test func `deleting a process or a destination finds what names it through an index`() async throws {
+        let statements = [
+            "DELETE FROM process WHERE id = 20",
+            "SELECT id FROM process WHERE NOT EXISTS (SELECT 1 FROM flow WHERE flow.process = process.id)",
+            "DELETE FROM destination WHERE id = 20",
+            """
+            SELECT id FROM destination
+            WHERE NOT EXISTS (SELECT 1 FROM flow WHERE flow.destination = destination.id)
+              AND NOT EXISTS (SELECT 1 FROM flow_minute WHERE flow_minute.destination = destination.id)
+              AND NOT EXISTS (SELECT 1 FROM contact WHERE contact.destination = destination.id)
+            """,
+        ]
+        let fixture = try await FlowsDatabase.make()
+        let scanned = try await fixture.pool.read { connection in
+            try statements.map { try Self.tablesScanned(by: $0, connection) }
+        }
+        for (statement, tables) in zip(statements, scanned) {
+            #expect(tables.isDisjoint(with: ["flow", "flow_minute", "contact"]), "\(statement): \(tables.sorted())")
+        }
+    }
+
     /// The indexes, read back from the schema: exactly these, with these columns and conditions.
     static let indexes = [
+        "contact_destination": "CREATE INDEX contact_destination ON contact (destination)",
+        "flow_process": "CREATE INDEX flow_process ON flow (process) WHERE process IS NOT NULL",
+        "flow_minute_destination": """
+        CREATE INDEX flow_minute_destination ON flow_minute (destination) WHERE destination IS NOT NULL
+        """,
         "flow_actor_first_seen": "CREATE INDEX flow_actor_first_seen ON flow (actor, first_seen)",
         "flow_destination_first_seen": "CREATE INDEX flow_destination_first_seen ON flow (destination, first_seen)",
         "flow_first_seen": "CREATE INDEX flow_first_seen ON flow (first_seen)",

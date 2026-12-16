@@ -156,7 +156,9 @@ struct FlowsSchemaTextTests {
         let withoutRowID = names(tables) { $0.hasSuffix("WITHOUT ROWID") }
         #expect(withoutRowID.filter { !$0.hasPrefix("metric_") } == ["contact", "flow_coverage", "flow_gap"])
         #expect(names(tables) { $0.hasSuffix("STRICT") } == [])
-        #expect(names(indexes) { $0.contains(" WHERE ") } == ["flow_open_connection", "flow_session_first_seen"])
+        #expect(names(indexes) { $0.contains(" WHERE ") } == [
+            "flow_minute_destination", "flow_open_connection", "flow_process", "flow_session_first_seen",
+        ])
         #expect(names(indexes) { $0.contains("ifnull(") } == ["flow_hour_key", "flow_minute_key"])
 
         let parts = version.split(separator: ".").compactMap { Int($0) }

@@ -354,6 +354,9 @@ extension StoreSQL {
     CREATE INDEX flow_actor_first_seen ON flow (actor, first_seen);
     CREATE INDEX flow_session_first_seen ON flow (session, first_seen) WHERE session IS NOT NULL;
     CREATE INDEX flow_destination_first_seen ON flow (destination, first_seen);
+    CREATE INDEX flow_process ON flow (process) WHERE process IS NOT NULL;
+    CREATE INDEX flow_minute_destination ON flow_minute (destination) WHERE destination IS NOT NULL;
+    CREATE INDEX contact_destination ON contact (destination);
     CREATE UNIQUE INDEX flow_minute_key
       ON flow_minute (minute, source, actor, ifnull(session, -1), ifnull(destination, -1));
     CREATE UNIQUE INDEX flow_hour_key
