@@ -53,6 +53,10 @@ enum RowKey: WordsKey {
     /// "api.github.com and at least 3 more": the same, where some were counted but not named. Proposal.
     case andAtLeastMore
 
+    /// "—": what a cell that an event which is not a connection has no value for holds, in Destination, Sent and
+    /// Received (B4's rows of a session start and a read).
+    case noValue
+
     // The amount columns.
 
     /// "At least 1.2 MB": an amount that may be short of the whole. Proposal, after the sentences' "at least".
@@ -117,6 +121,11 @@ enum RowKey: WordsKey {
             LocalizedStringResource(
                 "Another account on this Mac",
                 comment: "Destination (4×) of a connection another account's program made; its address is beneath."
+            )
+        case .noValue:
+            LocalizedStringResource(
+                "\u{2014}",
+                comment: "A cell (4×) of an event that is not a connection that has no value: no destination, no amount."
             )
         case .andMore:
             LocalizedStringResource(
