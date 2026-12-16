@@ -10,8 +10,10 @@
 /// 1), a host is ASCII, and an address and the formatter's numbers are made by the product. No key's words hold one
 /// (`WordsKeyTests`), and a translation must not either (M1-22).
 ///
-/// A start marker carries, in its low six bits: the slot (three bits), whether the name was observed, whether the
-/// styled reading quotes it, and whether the plain reading does.
+/// A start marker carries, in its low seven bits: the slot (three bits), whether the name was observed, whether the
+/// styled reading quotes it, whether the plain reading does, and whether the name is the system's own, a fixed word of
+/// the package's (`NameSpan.Origin.system`). A name is never both observed and the system's: a marker that says so
+/// stands for no start.
 enum NameMarker {
     /// The end of a name.
     static let end: Unicode.Scalar = "\u{E000}"
@@ -30,13 +32,20 @@ enum NameMarker {
     /// What a start marker says of the name after it.
     struct Start: Equatable {
         let slot: NameSpan.Slot
-        let isObserved: Bool
+        let origin: NameSpan.Origin
         let isQuotedInStyledText: Bool
         let isQuotedInPlainText: Bool
 
-        init(slot: NameSpan.Slot, isObserved: Bool, isQuotedInStyledText: Bool, isQuotedInPlainText: Bool) {
+        /// The bit that says a name was observed.
+        private static let observedBit = 0b1000
+        /// The bit that says the name is the system's own fixed word.
+        private static let systemBit = 0b1000000
+        /// How many start markers there are, those no start decodes included.
+        static let count: UInt32 = 0x80
+
+        init(slot: NameSpan.Slot, origin: NameSpan.Origin, isQuotedInStyledText: Bool, isQuotedInPlainText: Bool) {
             self.slot = slot
-            self.isObserved = isObserved
+            self.origin = origin
             self.isQuotedInStyledText = isQuotedInStyledText
             self.isQuotedInPlainText = isQuotedInPlainText
         }
@@ -44,12 +53,19 @@ enum NameMarker {
         /// The start a marker stands for, or `nil` when it stands for none.
         init?(_ scalar: Unicode.Scalar) {
             let slots = NameSpan.Slot.allCases
-            guard scalar.value >= firstStart, scalar.value < firstStart + 0x40 else { return nil }
+            guard scalar.value >= firstStart, scalar.value < firstStart + Self.count else { return nil }
             let code = Int(scalar.value - firstStart)
             guard code & 0b111 < slots.count else { return nil }
+            let origin: NameSpan.Origin
+            switch (code & Self.observedBit != 0, code & Self.systemBit != 0) {
+            case (true, true): return nil
+            case (true, false): origin = .observed
+            case (false, true): origin = .system
+            case (false, false): origin = .dataFile
+            }
             self.init(
                 slot: slots[code & 0b111],
-                isObserved: code & 0b1000 != 0,
+                origin: origin,
                 isQuotedInStyledText: code & 0b10000 != 0,
                 isQuotedInPlainText: code & 0b100000 != 0
             )
@@ -58,10 +74,21 @@ enum NameMarker {
         /// The marker that stands for this start.
         var scalar: Unicode.Scalar {
             let slot = NameSpan.Slot.allCases.firstIndex(of: slot) ?? 0
-            let code = slot | (isObserved ? 0b1000 : 0) | (isQuotedInStyledText ? 0b10000 : 0)
-                | (isQuotedInPlainText ? 0b100000 : 0)
+            let origin = switch origin {
+            case .observed: Self.observedBit
+            case .dataFile: 0
+            case .system: Self.systemBit
+            }
+            let code = slot | origin | (isQuotedInStyledText ? 0b10000 : 0) | (isQuotedInPlainText ? 0b100000 : 0)
             return Unicode.Scalar(firstStart + UInt32(code)) ?? end
         }
+    }
+
+    /// The system's own name, a fixed word of the package's, between the markers that give it a span of the system's
+    /// origin (`NameSpan.Origin.system`) where `slot` says. Neither reading quotes it: it is never observed text.
+    static func system(_ word: String, slot: NameSpan.Slot) -> String {
+        let start = Start(slot: slot, origin: .system, isQuotedInStyledText: false, isQuotedInPlainText: false)
+        return String(start.scalar) + word + String(end)
     }
 
     /// The package's quotation marks, as the key `PhraseKey.quoted` puts them around a name: what stands before the

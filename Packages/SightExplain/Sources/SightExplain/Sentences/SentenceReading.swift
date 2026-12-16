@@ -96,7 +96,7 @@ public struct SentenceReading: Sendable, Hashable {
             NameSpan(
                 range: index(span.range.lowerBound) ..< index(span.range.upperBound),
                 slot: span.start.slot,
-                isObserved: span.start.isObserved
+                origin: span.start.origin
             )
         }
     }

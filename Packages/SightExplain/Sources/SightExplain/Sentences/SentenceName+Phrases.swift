@@ -9,7 +9,7 @@ extension SentenceName {
         guard let shown else { return nil }
         let start = NameMarker.Start(
             slot: slot,
-            isObserved: isObserved,
+            origin: isObserved ? .observed : .dataFile,
             isQuotedInStyledText: isQuoted && !bracketed,
             isQuotedInPlainText: isQuotedInPlainText && !bracketed
         )

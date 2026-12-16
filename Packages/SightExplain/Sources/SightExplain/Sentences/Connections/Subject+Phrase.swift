@@ -19,9 +19,9 @@ extension Subject {
 
     /// The subject where a sentence's actor goes, made into words when the sentence is built.
     ///
-    /// - macOS reads "macOS" only when the attribution was read from the process table as it stands, and otherwise "a
-    ///   program that looks like part of macOS"; a subject nothing is known about reads "a program Sight couldn't
-    ///   identify" (plan part 5, proposals).
+    /// - macOS reads "macOS" only when the attribution was read from the process table as it stands, with a span of the
+    ///   system's origin, and otherwise "a program that looks like part of macOS"; a subject nothing is known about
+    ///   reads "a program Sight couldn't identify" (plan part 5, proposals).
     /// - A registry entry's name is never marked; an observed name is marked when it reads as another's ("a program
     ///   named …"), stands in quotation marks as a reading quotes it (`SentenceName.placed(_:bracketed:)`), and has
     ///   words of its own when nothing readable is left (`SentenceName`).
@@ -38,7 +38,7 @@ extension Subject {
         context: SentenceContext,
         slot: NameSpan.Slot = .actor
     ) -> String {
-        guard let named = sentenceName(context: context) else { return unnamedPhrase(atStart: atStart) }
+        guard let named = sentenceName(context: context) else { return unnamedPhrase(atStart: atStart, slot: slot) }
         guard !acts else { return named.actorPhrase(atStart: atStart, slot: slot) }
         let agent = named.actorPhrase(atStart: false, slot: .agent)
         let left = basis.sessionRootRunning == .known(false)
@@ -73,15 +73,19 @@ extension Subject {
         }
     }
 
-    /// The words for a subject with no name: macOS, on strong or weak ground, or a subject nothing is known about.
-    private func unnamedPhrase(atStart: Bool) -> String {
+    /// The words for a subject with no name: macOS, on strong or weak ground, or a subject nothing is known about. The
+    /// system's own name, said only on strong ground, stands where `slot` says with a span of the system's origin
+    /// (`NameSpan.Origin.system`), so a view styles it as it styles every other name, and can tell it from a program
+    /// that calls itself "macOS", which is observed and reads "a program named macOS". The words on weak ground name a
+    /// program, not the system, and have no span, as "a program Sight couldn't identify" has none.
+    private func unnamedPhrase(atStart: Bool, slot: NameSpan.Slot) -> String {
         guard kind == .system else {
             return atStart ? ActorPhraseKey.notIdentifiedAtStart.text() : ActorPhraseKey.notIdentified.text()
         }
         guard basis.strength == .observed else {
             return atStart ? ActorPhraseKey.looksLikeMacOSAtStart.text() : ActorPhraseKey.looksLikeMacOS.text()
         }
-        return ActorPhraseKey.macOS.text()
+        return NameMarker.system(ActorPhraseKey.macOS.text(), slot: slot)
     }
 
     /// The name of the agent whose scope a hold's answer speaks of ("You added it to Claude Code's scope."), whether or

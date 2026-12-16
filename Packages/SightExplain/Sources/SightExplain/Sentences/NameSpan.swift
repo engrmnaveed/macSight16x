@@ -27,13 +27,31 @@ public struct NameSpan: Sendable, Hashable {
         case claim
     }
 
+    /// Where a name's text came from.
+    public enum Origin: Sendable, Hashable, CaseIterable {
+        /// Observed: a process, app, tool or project name, or a host. Untrusted text, which the name rules read and
+        /// mark ("A program named macOS" for a program that calls itself "macOS").
+        case observed
+        /// A data file's reader validated it: a registry entry's or a service's name.
+        case dataFile
+        /// A fixed word of the package's own that names the system itself: "macOS" where a sentence says the system did
+        /// something, which it says only when the attribution was read from the process table as it stands. No
+        /// observed text and no data file can give a name of this origin, so a view can tell the system from a program
+        /// that merely calls itself by the system's name.
+        case system
+    }
+
     /// Where the name stands in the reading's text.
     public let range: Range<String.Index>
 
     /// What the name names.
     public let slot: Slot
 
-    /// Whether the name was observed (a process, app, tool or project name, or a host), and so is untrusted text;
-    /// otherwise a data file's reader validated it (a registry entry's or a service's name).
-    public let isObserved: Bool
+    /// Where the name's text came from.
+    public let origin: Origin
+
+    /// Whether the name was observed, and so is untrusted text (`Origin.observed`).
+    public var isObserved: Bool {
+        origin == .observed
+    }
 }
