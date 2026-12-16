@@ -9,14 +9,20 @@ It refuses to start unless it, and Scripts/check-notify-only, are where they say
 link from the repository's top (S1's K-7). It takes the top from its own place, and reads the spike, the check, the
 generator and the repository's signing settings from there.
 
+A guard must not run what it has not yet checked. So it first runs the check of the spike as it stands, on the
+repository itself, and stops on any finding: before it generates a project (XcodeGen would run a spec's preGenCommand
+or postGenCommand) or runs any script. The check pins project.yml and reads test-build and test-lab, refusing either
+unless it starts with `#!/usr/bin/env -S python3 -I`.
+
 The proofs, in order:
 
   0. No script runs with a file planted beside it: a copy of the check, of this script and of each of the spike's
      other Python scripts that stands (build, test-build, test-lab, from part 3b and 3c), with a hashlib.py and a
      tempfile.py beside it that end Python with status 97 when imported, is run as Scripts/check runs it
      (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
-     plant is shown to work). Each starts with `#!/usr/bin/env -S python3 -I`, and every line of Scripts/check that
-     runs one runs it with `python3 -I`.
+     plant is shown to work). Each must start with `#!/usr/bin/env -S python3 -I`, which is read before anything is
+     run: a script that does not is refused and never run. Every line of Scripts/check that runs one runs it with
+     `python3 -I`, and Scripts/check runs prove-guard only in the branch where the check has passed.
   P. The project. XcodeGen is the version GENERATED was made with; the project generated from the pinned project.yml,
      with the repository's two values, in two copies of the repository laid out under folders of different names and
      depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1); so is
@@ -45,7 +51,6 @@ The proofs, in order:
      exactly its three value lines, and passes the check's tripwires for the client; and values of a bad shape (a
      quote, a backslash, a line break, the wrong length or case) and a template that is not the expected one are
      refused.
-  3. A copy of the spike as it stands, laid out as in the repository, passes Scripts/check-notify-only.
   4. Each forbidden edit in EDITS, made once to a fresh copy, gets both verdicts it must: the compiler accepts it, so
      that only the check stands in its way, and the check refuses it with every rule the edit names. An edit to Shared/
      or Client/ is type-checked with the rest of the client, with the condition set (the guard's removal without it); an
@@ -63,10 +68,19 @@ The proofs, in order:
      a script phase on the host that could sign the embedded client again, a flag, Endpoint Security's early-boot key
      as a setting, a build rule, a package, a library linked into the client, a legacy target in place of the lab
      tool, the host's copy of the lab tool written into the embedded client's bundle, and Shared/ given to the client
-     as a synchronized folder; for the last three the sources proof must refuse for the edit's own reason.
+     as a synchronized folder; for the last three the sources proof must refuse for the edit's own reason. These edits
+     are this script's own fixed texts, made to copies of a spike the check has already passed.
+  6. Nothing unchecked runs. A copy of this script is run in a copy of the repository the check refuses, with a
+     stand-in for XcodeGen first on the path that writes a marker and fails: for a spec given a preGenCommand and a
+     postGenCommand, and for a test-lab that is a shell script, the copy must end with the check's refusal, and
+     neither XcodeGen (so no command of the spec), nor the spec's command, nor the shell script may have run (their
+     markers are not written). As a control, a copy of the spike as it stands passes its check and reaches the
+     stand-in. And proof 0 alone refuses that shell script by its first line, and does not run it.
 
-Nothing is built, linked, signed or run but XcodeGen, which writes a project into a temporary folder: the compiler is
-only asked to type-check (`swiftc -typecheck`), which writes no product, and no Endpoint Security client is made.
+Nothing is built, linked, signed or run but XcodeGen, which writes a project into a temporary folder, copies of the
+check, of this script and of the spike's scripts once the check has passed them (proof 0, and proof 6's copies, which
+stop at their check), and a stand-in for XcodeGen that this script writes (proof 6): the compiler is only asked to
+type-check (`swiftc -typecheck`), which writes no product, and no Endpoint Security client is made.
 Every edit is made to a copy in a temporary folder, which is removed when the script ends, also when it is interrupted
 (Ctrl-C, or a hang-up or termination signal); the spike's own files are only read. The check's own self-test runs when
 the check runs; Scripts/check runs both.
@@ -478,13 +492,53 @@ def prove_edit(check, scratch, index, edit):
     return 0, ["Refused: {} ({}; the check: {}).".format(name, compiler, ", ".join(rules))]
 
 
-def planted_changes_nothing(scratch):
-    """(status, lines) for proof 0: a copy of each script with a planted hashlib.py and tempfile.py beside it."""
+def runner_problems(runner):
+    """Lines for every way Scripts/check, as `runner` (its lines), could run prove-guard though the check has failed:
+    the one line that runs prove-guard must stand inside the branch of `if python3 -I Scripts/check-notify-only; then`,
+    before that branch's `else` or `fi`."""
+    opening = [index for index, line in enumerate(runner)
+               if re.fullmatch(r"\s*if python3 -I " + re.escape(CHECK_PLACE) + r"; then\s*", line)]
+    running = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#")
+               and re.search(r"python3 -I " + re.escape(OWN_PLACE) + r"(?![\w.-])", line)]
+    if len(opening) != 1 or len(running) != 1:
+        return ["NOT ordered: Scripts/check does not run the check once, as `if python3 -I {}; then`, and prove-guard "
+                "once.".format(CHECK_PLACE)]
+    start = opening[0]
+    indent = len(runner[start]) - len(runner[start].lstrip())
+    end = next((index for index in range(start + 1, len(runner))
+                if re.fullmatch(r"\s*(?:else|elif\b.*|fi)\s*", runner[index])
+                and len(runner[index]) - len(runner[index].lstrip()) == indent), len(runner))
+    if not start < running[0] < end:
+        return ["NOT ordered: Scripts/check runs prove-guard outside the branch where the check has passed."]
+    return []
+
+
+def first_line(path):
+    """A file's first line, as bytes without its line feed; read before the file is ever run."""
+    with open(path, "rb") as handle:
+        return handle.readline().rstrip(b"\n")
+
+
+def planted_changes_nothing(scratch, source=None, read_runner=True):
+    """(status, lines) for proof 0: a copy of each script with a planted hashlib.py and tempfile.py beside it. `source`
+    is the spike folder whose other scripts are taken (the spike's own unless given); `read_runner` asks for
+    Scripts/check's lines to be read as well. A script is run only once its first line is the isolated interpreter's:
+    one whose first line is not is refused and never run."""
+    source = source or SPIKE
     scripts = os.path.join(scratch, "planted", "Scripts")
     spike = os.path.join(scripts, "spikes", "s6-es")
     os.makedirs(spike)
     check = os.path.join(scripts, "check-notify-only")
     guard = os.path.join(spike, "prove-guard")
+    lines = []
+    others = [name for name in OTHER_SCRIPTS if os.path.lexists(os.path.join(source, name))]
+    sources = [(CHECK_PLACE, CHECK), (OWN_PLACE, os.path.realpath(__file__))] + [
+        (IN_REPOSITORY + "/" + name, os.path.join(source, name)) for name in others]
+    for name, path in sources:
+        if first_line(path) != FIRST_LINE.encode("utf-8"):
+            lines.append("NOT isolated: {} does not start with {}; it is not run.".format(name, FIRST_LINE))
+    if lines:
+        return 1, lines
     shutil.copy(CHECK, check)
     shutil.copy(os.path.realpath(__file__), guard)
     for folder in (scripts, spike):
@@ -501,11 +555,9 @@ def planted_changes_nothing(scratch):
         ("control: the check without -I", ["python3", check], True),
         ("control: prove-guard without -I", ["python3", guard, "planted"], True),
     ]
-    lines = []
-    others = [name for name in OTHER_SCRIPTS if os.path.lexists(os.path.join(SPIKE, name))]
     for name in others:
         copy = os.path.join(spike, name)
-        shutil.copy(os.path.join(SPIKE, name), copy)
+        shutil.copy(os.path.join(source, name), copy)
         runs.extend([
             ("{}, as Scripts/check runs it".format(name), ["python3", "-I", copy, "--planted"], False),
             ("{}, by its first line".format(name), [copy, "--planted"], False),
@@ -516,13 +568,12 @@ def planted_changes_nothing(scratch):
         if (status == PLANTED_STATUS) != imports:
             lines.append("NOT isolated: {} {} the planted module (status {}).".format(
                 name, "did not import" if imports else "imported", status))
-    # Each script starts in isolated mode, and Scripts/check runs each with `python3 -I`.
-    for name in [CHECK_PLACE, OWN_PLACE] + [IN_REPOSITORY + "/" + other for other in others]:
-        with open(os.path.join(ROOT, name), "r", encoding="utf-8") as handle:
-            if handle.readline().rstrip("\n") != FIRST_LINE:
-                lines.append("NOT isolated: {} does not start with {}.".format(name, FIRST_LINE))
+    if not read_runner:
+        return (1 if lines else 0), lines
+    # Scripts/check runs each with `python3 -I`, and runs prove-guard only where the check has passed.
     with open(os.path.join(ROOT, "Scripts", "check"), "r", encoding="utf-8") as handle:
         runner = handle.read().splitlines()
+    lines.extend(runner_problems(runner))
     for name in [CHECK_PLACE, OWN_PLACE] + [IN_REPOSITORY + "/" + other for other in others]:
         uses = [line for line in runner if not line.lstrip().startswith("#") and re.search(
             r"(?<![\w/.-])" + re.escape(name) + r"(?![\w.-])", line)]
@@ -536,7 +587,105 @@ def planted_changes_nothing(scratch):
         return 1, lines
     return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside the check, prove-guard{} change nothing when "
                "run as Scripts/check runs them or by their first lines, and are imported without -I; Scripts/check "
-               "runs each with python3 -I.".format("".join(", " + name for name in others))]
+               "runs each with python3 -I, and prove-guard only once the check has passed.".format(
+                   "".join(", " + name for name in others))]
+
+
+def as_is_first(check):
+    """(status, lines) for the first step: the check of the spike as it stands, on the repository itself. Any finding
+    stops prove-guard here, before it generates a project from a spec or runs a script that the check has not passed."""
+    status, found = check.check_folders(ROOT, [IN_REPOSITORY])
+    if status == 0:
+        return 0, ["The spike as it stands passes Scripts/check-notify-only, so its project may be generated and its "
+                   "scripts run."]
+    return (status if status in (1, 2) else 1), found + [
+        "prove-guard stops here: it generates no project and runs no script that the check has not passed."]
+
+
+def marker_absent(path, what):
+    """A line when a marker file that only a command that must not run writes is there."""
+    return [] if not os.path.lexists(path) else ["NOT held: {} ran (its marker was written).".format(what)]
+
+
+def nothing_unchecked_runs(scratch):
+    """(status, lines) for proof 6: copies of prove-guard, run in copies of the repository that the check refuses, run
+    nothing they have not checked. Each copy runs with a stand-in for XcodeGen first on the path, which writes a marker
+    and fails, so that a copy that went past its check could neither generate a project (nor so run a command of its
+    spec) nor reach this proof again. As a control, a copy of the spike as it stands passes its check and reaches the
+    stand-in. Then proof 0's own first-line refusal is shown alone: a shell script named test-lab is refused, not
+    run."""
+    lines = []
+    bin_folder = os.path.join(scratch, "stand-in", "bin")
+    os.makedirs(bin_folder)
+    markers = os.path.join(scratch, "markers")
+    os.makedirs(markers)
+    stand_in_marker = os.path.join(markers, "xcodegen-ran")
+    stand_in = os.path.join(bin_folder, "xcodegen")
+    with open(stand_in, "w", encoding="utf-8") as handle:
+        handle.write("#!/bin/sh\n: > '{}'\nexit 1\n".format(stand_in_marker))
+    os.chmod(stand_in, 0o755)
+    environment = dict(os.environ, PATH=bin_folder + os.pathsep + os.environ.get("PATH", ""))
+    spec_marker = os.path.join(markers, "spec-command-ran")
+    script_marker = os.path.join(markers, "test-lab-ran")
+    cases = [
+        ("control: the spike as it stands passes its check, and reaches XcodeGen", {}, {}, None, True),
+        ("a spec with a postGenCommand and a preGenCommand",
+         {"project.yml": ("options:\n", "options:\n  preGenCommand: \"touch '{0}'\"\n"
+                                        "  postGenCommand: \"touch '{0}'\"\n".format(spec_marker))},
+         {}, ": project:", False),
+        ("a test-lab that is a shell script", {}, {"test-lab": "#!/bin/sh\n: > '{}'\n".format(script_marker)},
+         ": interpreter:", False),
+    ]
+    for index, (what, changes, files, refusal, reaches) in enumerate(cases):
+        if os.path.lexists(stand_in_marker):
+            os.remove(stand_in_marker)
+        root = os.path.join(scratch, "unchecked-{}".format(index))
+        spike = copy_spike(root)
+        # Copied with their modes, as the repository holds them: the copy runs the check by its first line too.
+        shutil.copy(CHECK, os.path.join(root, CHECK_PLACE))
+        shutil.copy(os.path.join(ROOT, "Scripts", "check"), os.path.join(root, "Scripts", "check"))
+        shutil.copyfile(os.path.join(ROOT, "project.yml"), os.path.join(root, "project.yml"))
+        try:
+            for relative, (old, new) in changes.items():
+                apply(spike, relative, old, new)
+            for relative, text in files.items():
+                with open(os.path.join(spike, relative), "x", encoding="utf-8") as handle:
+                    handle.write(text)
+                os.chmod(os.path.join(spike, relative), 0o755)
+        except (OSError, ValueError) as error:
+            return 2, lines + ["The case '{}' no longer applies: {}.".format(what, error)]
+        result = subprocess.run(["python3", "-I", os.path.join(spike, "prove-guard")], capture_output=True, cwd=root,
+                                env=environment, timeout=600)
+        output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+        problems = []
+        if reaches:
+            if not os.path.lexists(stand_in_marker):
+                problems.append("NOT a control: {} (the stand-in for XcodeGen was not reached, so its marker proves "
+                                "nothing).".format(what))
+        else:
+            if result.returncode != 1 or refusal not in output:
+                problems.append("NOT refused first: {} (status {}, and the check's refusal is {}).".format(
+                    what, result.returncode, "there" if refusal in output else "not there"))
+            problems.extend(marker_absent(stand_in_marker, "XcodeGen, for: " + what))
+            problems.extend(marker_absent(spec_marker, "the spec's command, for: " + what))
+            problems.extend(marker_absent(script_marker, "the shell script test-lab, for: " + what))
+        shutil.rmtree(root, ignore_errors=True)
+        lines.extend(problems or ["Held: {} ({}).".format(
+            what, "the stand-in was reached" if reaches else "refused by the check first; nothing ran")])
+    # Proof 0's own refusal, alone: a spike folder whose test-lab is a shell script.
+    alone = os.path.join(scratch, "unchecked-alone")
+    os.makedirs(alone)
+    with open(os.path.join(alone, "test-lab"), "w", encoding="utf-8") as handle:
+        handle.write("#!/bin/sh\n: > '{}'\n".format(script_marker))
+    os.chmod(os.path.join(alone, "test-lab"), 0o755)
+    status, planted = planted_changes_nothing(os.path.join(scratch, "unchecked-planted"), alone, read_runner=False)
+    if status != 1 or not any("test-lab does not start with" in line for line in planted):
+        lines.append("NOT refused: proof 0 would run a test-lab whose first line is not {}.".format(FIRST_LINE))
+    lines.extend(marker_absent(script_marker, "the shell script test-lab, for proof 0 alone"))
+    if any(line.startswith("NOT") for line in lines):
+        return 1, lines
+    return 0, lines + ["Held: proof 0 alone refuses a test-lab that is a shell script by its first line, and does not "
+                       "run it."]
 
 
 def xcodegen(spike, name, prefix):
@@ -875,7 +1024,13 @@ def prove_project_edit(check, scratch, index, edit, name, prefix):
 
 def prove(check, generator, scratch):
     """The proofs, as (status, lines)."""
-    status, lines = planted_changes_nothing(scratch)
+    # The check first, on the repository itself: nothing is generated or run before the spike as it stands passes it.
+    status, lines = as_is_first(check)
+    if status:
+        return status, lines
+
+    status, planted_lines = planted_changes_nothing(scratch)
+    lines.extend(planted_lines)
     if status:
         return status, lines
 
@@ -904,13 +1059,6 @@ def prove(check, generator, scratch):
     if status:
         return status, lines
 
-    as_is = copy_spike(os.path.join(scratch, "as-is"))
-    found = check.check_folder(as_is)
-    if found:
-        lines.append("The spike as it stands does not pass Scripts/check-notify-only; run it to see why.")
-        return 1, lines
-    lines.append("The spike as it stands passes Scripts/check-notify-only.")
-
     status = 0
     for index, edit in enumerate(EDITS):
         edit_status, edit_lines = prove_edit(check, scratch, index, edit)
@@ -926,7 +1074,9 @@ def prove(check, generator, scratch):
         if edit_status == 2:
             return 2, lines
         status = max(status, edit_status)
-    return status, lines
+    unchecked_status, unchecked_lines = nothing_unchecked_runs(scratch)
+    lines.extend(unchecked_lines)
+    return max(status, unchecked_status), lines
 
 
 def main(arguments):

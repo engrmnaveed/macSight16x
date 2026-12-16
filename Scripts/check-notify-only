@@ -79,9 +79,12 @@ is text and hides nothing). Where a file sits says which rules read it (folder n
   lab       Lab/, the lab tool's Swift and its few lines of C: the rules marked for the lab tool
   config    every file of Config/, project.yml and the repository's signing settings: pinned whole, and read for
             ascii, plist, entitlement and settings
+  script    test-build and test-lab at the top, once parts 3b and 3c bring them: not pinned, but read by the rules
+            marked "everywhere" (a call read as a call or a module's, `os.fork`, never as a bare name, since Python's
+            `raise` stands alone) and refused unless they start with `#!/usr/bin/env -S python3 -I` (interpreter)
 
-"Everywhere" is the client, the tests and the manifest. Every file it reads, in each of these places, and build-values
-and the build script, is also read as raw bytes for control characters (control).
+"Everywhere" is the client, the tests, the manifest and the test scripts. Every file it reads, in each of these
+places, and build-values and the build script, is also read as raw bytes for control characters (control).
 
 Rules, by the name each finding carries. An Endpoint Security name is an `es_` or `ES_` word (in any case): a word
 ending in `_t` is a type, one in upper case a constant, any other a function.
@@ -198,6 +201,9 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
                  whose bytes are not the ones pinned; the set of the files of Config/ is fixed
   generated      (for prove-guard and the build script, through generated_findings) a file of the generated project
                  that is not as GENERATED pins it, a missing one, any other file, or a link
+  interpreter    test-build or test-lab at the top does not start with `#!/usr/bin/env -S python3 -I`; prove-guard
+                 runs the check first and stops on any finding, so it never runs such a script, nor generates a project
+                 from a spec the check refuses
 
 Exceptions (EXCEPTIONS) let a pinned file break a rule it must break to do its work: the writer io, the entry its
 sysctl and its timer, the seam its one opt-out of concurrency checking, the protocol and the handler the message's type.
@@ -206,8 +212,8 @@ expects a finding. A rule that hits our own name or a plain word asks for anothe
 looser rule.
 
 The census skips .build, DerivedData and the generated S6ES.xcodeproj only at the top of the spike (a link there is
-still refused), and does not read README.md, prove-guard, test-build or test-lab there. Anywhere else such a folder is
-read like any other.
+still refused), and does not read README.md or prove-guard there; test-build and test-lab, once they stand, are read as
+scripts. Anywhere else such a folder is read like any other.
 
 Before anything is scanned, the check tests itself (self_test): the alarm that bounds its slow cases must cut off a
 pattern that backtracks; the comment pattern and the bit-pattern rule must finish in time on lines made to be slow; the
@@ -285,9 +291,15 @@ BUILD = "build"
 # The files at the spike's top that are pinned whole, by their exact names: each that stands there must be pinned. The
 # build script comes in part 3b, with its pin; until then it may not stand there.
 PINNED_TOP = (MANIFEST, SPEC, GENERATOR, BUILD)
-# The other files the top holds, by their exact names, which the check neither pins nor reads: the runbook, the proof
-# of the guard, and the tests of the build script and of the lab tool (part 3).
-TOP_FILES = {"README.md", "prove-guard", "test-build", "test-lab"}
+# The other files the top holds, by their exact names, which the check neither pins nor reads: the runbook and the proof
+# of the guard.
+TOP_FILES = {"README.md", "prove-guard"}
+
+# The tests of the build script and of the lab tool (parts 3b and 3c), which Scripts/check and prove-guard run: not
+# pinned, but read, once they stand, by the rules marked "everywhere" (scope script), and refused unless their first
+# line is FIRST_LINE (rule interpreter), so that nothing runs them in another interpreter or out of isolated mode.
+TOP_SCRIPTS = {"test-build", "test-lab"}
+FIRST_LINE = "#!/usr/bin/env -S python3 -I"
 # The project the build script and prove-guard generate from project.yml, at the spike's top, never committed.
 PROJECT = "S6ES.xcodeproj"
 # What a build writes at the spike's top, skipped there only (a link there is still refused): SwiftPM's folder, Xcode's,
@@ -649,10 +661,10 @@ ACCESS = r"(?:public|private|fileprivate|internal|package|open)\b"
 
 # MARK: Names
 
-# Where a rule reads, as a WORDS, CALLS or SHAPES entry gives it: "all" reads the client's files, the tests and the
-# manifest (EVERYWHERE); "client" reads Client/ and Shared/ only; a set reads the scopes it names. The host's and the
-# lab tool's files (OUTSIDE) are read only by the entries that name them.
-EVERYWHERE = {"client", "tests", "manifest"}
+# Where a rule reads, as a WORDS, CALLS or SHAPES entry gives it: "all" reads the client's files, the tests, the
+# manifest and the spike's test scripts (EVERYWHERE); "client" reads Client/ and Shared/ only; a set reads the scopes it
+# names. The host's and the lab tool's files (OUTSIDE) are read only by the entries that name them.
+EVERYWHERE = {"client", "tests", "manifest", "script"}
 OUTSIDE = {"host", "lab"}
 # The lab tool's one file that may start a program, by fixed absolute paths (rule children holds it to that).
 LAB_CHILDREN = "Lab/Children.c"
@@ -970,7 +982,7 @@ OWN_TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)"
 
 # The SHA-256 of the rules' lists (lists_digest): changed only in a change that an independent review has read, so that
 # a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "81c40b07f9df76373db18f3381403e3719c645f544d2354a270b069129c00228"
+LISTS_SHA256 = "5962916e88df981ed6ce203b8a229167711890a0fdab70d588e95665d1502487"
 
 MESSAGES = {
     "audited": "is a file the extension compiles that is not as pinned, a missing one, or a file of Client/ or Shared/ "
@@ -1064,6 +1076,8 @@ MESSAGES = {
     "not an absolute path; the lab tool starts programs by fixed absolute paths only",
     "value": "in the host or the lab tool, makes a value with an initializer that names no type (`.self.init`, "
     "`).init`, a held type's `.init`, `Self.init`)",
+    "interpreter": "is a test script of the spike that does not start with `#!/usr/bin/env -S python3 -I`, so that "
+    "Scripts/check or prove-guard would run it in another interpreter or out of isolated mode",
 }
 # `// expect: rule=what, rule=what`: the findings a fixture line must give, each with its exact text.
 MARK = re.compile(r"//\s*expect:\s*(.+?)\s*$")
@@ -1558,7 +1572,8 @@ def scan_text(text, scope, path, owned=frozenset()):
                 add(match.start(), rule, match.group(1) + "(")
         for match in qualified.finditer(plain):
             add(match.start(), rule, match.group(0))
-        for match in value.finditer(code):
+        # A C function kept as a bare value is a Swift route; in a Python script a bare `raise` is a statement.
+        for match in value.finditer(code) if scope != "script" else ():
             number = line_at(match.start())
             column = match.start() - (code.rfind("\n", 0, match.start()) + 1)
             before = code_lines[number - 1][:column]
@@ -1592,7 +1607,7 @@ def scan_text(text, scope, path, owned=frozenset()):
     if outside and not swift:
         for number, what in include_findings(plain, code):
             found.setdefault((number, "import"), what)
-    else:
+    elif scope != "script":
         for number, what in import_findings(plain, code, scope, path):
             found.setdefault((number, "import"), what)
     if path == LAB_CHILDREN:
@@ -1706,12 +1721,15 @@ def census(folder):
             if depth == 0:
                 if entry.name in TOP_FILES:
                     continue
-                if entry.name not in PINNED_TOP:
+                if entry.name in TOP_SCRIPTS:
+                    scope = "script"
+                elif entry.name not in PINNED_TOP:
                     unknown.append((path, "a file the spike does not hold"))
                     if entry.name.casefold().endswith(".swift") and scope_of(path) is None:
                         refused.append((path, "place", ""))
                     continue
-                scope = {MANIFEST: "manifest", SPEC: "spec"}.get(entry.name, "script")
+                else:
+                    scope = {MANIFEST: "manifest", SPEC: "spec"}.get(entry.name, "pinned")
             elif folder_name == CONFIG_FOLDER:
                 scope = "config"
             else:
@@ -1985,9 +2003,11 @@ def check_folder(folder, layout=True, audited=None):
     found = [(at(path), 0, rule, what) for path, rule, what in refused]
     owned = {"client": owned_types(texts, {"client", "shared"}, ACTING), "host": owned_types(texts, {"host", "shared"})}
     for path, (scope, text, data) in sorted(texts.items()):
-        if scope in ("client", "tests", "manifest", "host", "lab"):
+        if scope in ("client", "tests", "manifest", "host", "lab", "script"):
             found.extend((at(path), line, rule, what)
                          for line, rule, what in scan_text(text, scope, path, owned.get(scope, frozenset())))
+            if scope == "script" and text.split("\n", 1)[0] != FIRST_LINE:
+                found.append((at(path), 1, "interpreter", text.split("\n", 1)[0][:80]))
         elif scope in ("config", "spec"):
             found.extend((at(path), line, rule, what) for line, rule, what in config_findings(text, path))
         found.extend((at(path), line, "control", what) for line, what in control_findings(data))
@@ -2106,6 +2126,10 @@ def appended(relative, text):
 
 
 FORGED = "let p = Unmanaged.passUnretained(x)\n"
+# A test script that the rules allow: isolated mode, a program started through subprocess, a bare re-raise.
+SCRIPT = ("#!/usr/bin/env -S python3 -I\n# SPDX-License-Identifier: Apache-2.0\nimport os\nimport subprocess\n\n\n"
+          "def main():\n    try:\n        return subprocess.run([\"/usr/bin/true\"], check=False).returncode\n"
+          "    except OSError:\n        raise\n")
 GUARD = '#if !SIGHT_NOTIFY_ONLY\n    #error("made up")\n#endif\n'
 ONLY_MANIFEST = [(MANIFEST, "manifest")]
 ONLY_GUARD = [(MAPPING, "guard"), (MAPPING, "audited")]
@@ -2201,8 +2225,23 @@ STRUCTURE_CASES = [
      [("Shared/Plugins", "place")]),
     ("a file at the top the spike does not hold", lambda r: write(r, "notes.txt", "x\n"), [("notes.txt", "place")]),
     ("control: the files the top may hold and no one reads",
-     all_of(lambda r: write(r, "test-build", "x\n"), lambda r: write(r, "test-lab", "x\n"),
-            lambda r: write(r, "prove-guard", "x\n"), lambda r: write(r, "README.md", "open exit\n")), []),
+     all_of(lambda r: write(r, "prove-guard", "x\n"), lambda r: write(r, "README.md", "open exit\n")), []),
+    # The test scripts (parts 3b and 3c): read by the rules marked everywhere, and refused unless they start in
+    # isolated mode (G1), so that nothing runs them before they are checked.
+    ("control: test scripts in isolated mode that start programs by Python's own means and re-raise",
+     all_of(lambda r: write(r, "test-build", SCRIPT), lambda r: write(r, "test-lab", SCRIPT)), []),
+    ("a test-lab that is a shell script", lambda r: write(r, "test-lab", "#!/bin/sh\n: > made\n"),
+     [("test-lab", "interpreter")]),
+    ("a test-build run by a python3 not in isolated mode", lambda r: write(r, "test-build", "#!/usr/bin/env python3\n"),
+     [("test-build", "interpreter")]),
+    ("a test-build that names a system tool", lambda r: write(r, "test-build", SCRIPT + 'TOOL = ["launchctl"]\n'),
+     [("test-build", "spawn")]),
+    ("a test-lab that ends another process", lambda r: write(r, "test-lab", SCRIPT + "os.kill(1, 9)\n"),
+     [("test-lab", "signal")]),
+    ("a test-lab that forks", lambda r: write(r, "test-lab", SCRIPT + "child = os.fork()\n"),
+     [("test-lab", "spawn")]),
+    ("a test-build that makes an Endpoint Security client",
+     lambda r: write(r, "test-build", SCRIPT + "es_new_client\n"), [("test-build", "call")]),
     # project.yml, pinned whole (rule project).
     ("project.yml changed by one byte", appended(SPEC, " "), []),
     ("a carriage return in a comment of project.yml", lambda r: change(r, SPEC, "# Made up.\n", "# Made up.\r\n"),
@@ -2251,7 +2290,8 @@ STRUCTURE_CASES = [
     ("the early-boot key in the host's entitlements in a CDATA section",
      lambda r: change(r, HOST_ENTITLEMENTS, "</dict>\n",
                       "\t<key>com.apple.developer.system-extension.install</key>\n\t<array>\n"
-                      "\t\t<string><![CDATA[NSEndpoint]]>Security<![CDATA[EarlyBoot]]></string>\n\t</array>\n</dict>\n"),
+                      "\t\t<string><![CDATA[NSEndpoint]]>Security<![CDATA[EarlyBoot]]></string>\n"
+                      "\t</array>\n</dict>\n"),
      [(HOST_ENTITLEMENTS, "plist")]),
     ("the client's property list made unreadable", lambda r: change(r, CLIENT_INFO, "</dict>\n", ""),
      [(CLIENT_INFO, "plist")]),
@@ -2673,7 +2713,8 @@ def lists_digest():
              CONSTANTS, KIND_HOMES, RETAIN, ES_NAME, MUTE_WORDS, EXCEPTIONS, ACTING, PINNED_FOLDERS, IMPORTS, TESTABLE,
              LAB_HEADERS, LAB_OWN_HEADERS, CHILDREN_REFUSED, C_STRING, MODULES, GAP, VALUE_BEFORE, BINDING_BEFORE,
              RAW_VALUE, DECLARATION, ASCII, CONTROL, DECLARING, OWN_TYPE, SOURCE_FOLDERS, CONFIG_FOLDER,
-             SOURCE_EXTENSIONS, PINNED_TOP, TOP_FILES, PROJECT, BUILD_FOLDERS, IGNORED_FILES, REFUSED_FILES,
+             SOURCE_EXTENSIONS, PINNED_TOP, TOP_FILES, TOP_SCRIPTS, FIRST_LINE, PROJECT, BUILD_FOLDERS, IGNORED_FILES,
+             REFUSED_FILES,
              REFUSED_FOLDERS, CONFIG_PINS, REQUIRED_PINS, ENTITLEMENT_KEYS, ENTITLEMENT_KEY, XCCONFIG_KEYS,
              XCCONFIG_INCLUDES, SETTING, PLIST_KEY, PROPERTY_LIST_EXTENSIONS, XCODEGEN_VERSION, EVERYWHERE, OUTSIDE,
              LAB_CHILDREN, NOT_LISTS)
