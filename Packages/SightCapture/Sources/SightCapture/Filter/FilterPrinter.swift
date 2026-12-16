@@ -30,11 +30,15 @@ enum FilterPrinter {
             text += "not "
             writeGrouped(inner, when: isAllOrAny(inner), into: &text)
         case let .all(parts):
+            var previous = ""
             for (index, part) in parts.enumerated() {
+                var written = ""
+                writeGrouped(part, when: isAny(part), into: &written)
                 if index > 0 {
-                    text += " "
+                    text += besideRightToLeft(previous, written) ? " and " : " "
                 }
-                writeGrouped(part, when: isAny(part), into: &text)
+                text += written
+                previous = written
             }
         case let .any(parts):
             for (index, part) in parts.enumerated() {
@@ -44,6 +48,15 @@ enum FilterPrinter {
                 write(part, into: &text)
             }
         }
+    }
+
+    /// Whether the last scalar that sets a direction before a space, or the first after it, is right-to-left. Then a
+    /// space alone between two parts of an `and` could be shown with the text on either side swapped, so the printer
+    /// writes `and`, whose letters hold the order.
+    private static func besideRightToLeft(_ before: String, _ after: String) -> Bool {
+        let last = before.unicodeScalars.last(where: FilterScalars.setsDirection)
+        let first = after.unicodeScalars.first(where: FilterScalars.setsDirection)
+        return last.map(FilterScalars.isRightToLeft) == true || first.map(FilterScalars.isRightToLeft) == true
     }
 
     private static func writeGrouped(_ node: FilterNode, when grouped: Bool, into text: inout String) {

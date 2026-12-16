@@ -55,6 +55,28 @@ enum FilterScalars {
         }
     }
 
+    /// The code points Unicode gives to right-to-left scripts: the ranges whose characters default to the bidirectional
+    /// classes R and AL in the Unicode Character Database (DerivedBidiClass.txt), merged. Swift has no bidirectional
+    /// class of a scalar, so the printer reads it from these.
+    static let rightToLeftRanges: [ClosedRange<UInt32>] = [
+        0x0590 ... 0x08FF, 0xFB1D ... 0xFDFF, 0xFE70 ... 0xFEFF, 0x10800 ... 0x10FFF, 0x1E800 ... 0x1EFFF,
+    ]
+
+    /// Whether a scalar is written right to left: in `rightToLeftRanges` and not a combining mark. Generous on purpose:
+    /// it counts the digits and signs of those scripts too, since it only decides whether to write `and`.
+    static func isRightToLeft(_ scalar: Unicode.Scalar) -> Bool {
+        rightToLeftRanges.contains { $0.contains(scalar.value) } && !isCombiningMark(scalar)
+    }
+
+    /// Whether a scalar sets a direction around it: a letter, or a right-to-left scalar. Spaces, punctuation, quotes,
+    /// digits, symbols and marks take their direction from the scalars around them.
+    static func setsDirection(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
+        default: isRightToLeft(scalar)
+        }
+    }
+
     /// Whether a scalar may stand in a word outside quotes: not a separator, not reserved, not hidden.
     static func isBare(_ scalar: Unicode.Scalar) -> Bool {
         !isSeparator(scalar) && !isReserved(scalar) && !isHidden(scalar)
