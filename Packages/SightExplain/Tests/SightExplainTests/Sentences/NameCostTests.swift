@@ -15,7 +15,9 @@ import Testing
 ///
 /// The test reads growth, not the clock (ruling G12). A busy machine slows a 1 KiB name and a 4 KiB name alike, so the
 /// second's time against the first's says whether the passes are linear, where a bound in milliseconds said how busy
-/// the machine was. Linear passes measured about 3.6 times; the passes before G7 measured 12.5 times.
+/// the machine was. Linear passes measured about 3.6 times; the passes before G7 measured 12.5 times. The time is the
+/// thread's processor time: with the packages tested side by side (M0-23), the hosted runner's wall clock read a linear
+/// pass at 9 to 14 times.
 struct NameCostTests {
     /// Eight combining marks in descending combining class (240, 234, 233, 230, 220, 216, 202, 1).
     static let marks = "\u{345}\u{360}\u{35C}\u{301}\u{316}\u{31B}\u{327}\u{334}"
@@ -32,10 +34,17 @@ struct NameCostTests {
         return [cluster, "Held: x (\u{201C}" + cluster, repeated("\u{6F22}", bytes: bytes)]
     }
 
+    /// The processor time this thread spends running `body`. On a busy machine a pass also waits for a processor, the
+    /// longer pass more often, and waiting is not the pass's cost.
+    static func processorTime(_ body: () -> Void) -> Duration {
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        body()
+        return .nanoseconds(Int64(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start))
+    }
+
     /// The lowest of five runs of `short` and of `long`, taken in turn, so that a busy spell slows both.
     static func lowest(_ short: () -> Void, _ long: () -> Void) -> Growth {
-        let clock = ContinuousClock()
-        let runs = (0 ..< 5).map { _ in (short: clock.measure(short), long: clock.measure(long)) }
+        let runs = (0 ..< 5).map { _ in (short: processorTime(short), long: processorTime(long)) }
         return Growth(short: runs.map(\.short).min() ?? .zero, long: runs.map(\.long).min() ?? .zero)
     }
 
