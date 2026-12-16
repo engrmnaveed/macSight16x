@@ -19,11 +19,12 @@ struct TablePoolTests {
         }
     }
 
-    @Test func `each string is read back by its kind, its length and its bytes, in the order it was added`() {
+    @Test func `each string is read back by its kind, its length and its bytes, in the order it was added`() throws {
         for seed in FuzzRun(defaultCount: 20).seeds {
             let strings = Self.strings(seed: seed, count: 500)
             let pool = TablePool(strings)
-            #expect(pool.count == strings.count, "seed \(seed)")
+            // Checked before any place is read, so a pool short of strings fails here and does not trap below.
+            try #require(pool.count == strings.count, "seed \(seed)")
             #expect(pool.byteCount == strings.reduce(0) { $0 + 2 + $1.bytes.count }, "seed \(seed)")
             #expect(pool.run == strings.flatMap(\.bytes), "seed \(seed)")
             for (place, string) in strings.enumerated() {
@@ -53,8 +54,20 @@ struct TablePoolTests {
         }
     }
 
-    @Test func `the start's bits reach past the most a pool holds, and a full pool reads its last string`() {
-        #expect(TableSection.strings.maximumCount < 1 << (32 - Int(TablePool.startShift)))
+    /// Swift has no check at compile time for these, so this test, which every run makes, holds them: a kind added
+    /// with a code past 7, or a cap raised past what the start's bits reach, would otherwise wrap in the word with no
+    /// trap.
+    @Test func `every kind's code fits its three bits, and the cap fits the start's bits`() {
+        for kind in TableString.Kind.allCases {
+            #expect((1 ... 7).contains(kind.rawValue), "\(kind)")
+        }
+        // The kind's bits sit between the length's byte and the start.
+        #expect(TablePool.startShift == 8 + 3)
+        // A start is below the cap, and the length's byte and its kind's two bytes come out of the cap too.
+        #expect(TableSection.strings.maximumCount <= 1 << (32 - Int(TablePool.startShift)))
+    }
+
+    @Test func `a full pool reads its last string`() throws {
         // 4,080 strings of 255 bytes and 1 more of 14: exactly the cap, with each string's kind and length.
         var strings = (0 ..< 4080).map { index in
             TableString(kind: .signingIdentifier, bytes: [UInt8](repeating: UInt8(index % 251), count: 255))
@@ -62,20 +75,21 @@ struct TablePoolTests {
         strings.append(TableString(kind: .serviceKey, bytes: [UInt8](repeating: 0x7A, count: 14)))
         let pool = TablePool(strings)
         #expect(pool.byteCount == TableSection.strings.maximumCount)
-        #expect(pool.count == strings.count)
+        try #require(pool.count == strings.count)
         #expect(pool.kind(4080) == .serviceKey && pool.length(4080) == 14)
         #expect(Array(pool.bytes(4080)) == strings[4080].bytes)
         #expect(Array(pool.bytes(4079)) == strings[4079].bytes)
     }
 
-    @Test func `a string past the cap is not held, and the pool counts as past the cap from then on`() {
+    @Test func `a string past the cap is not held, and the pool counts as past the cap from then on`() throws {
         var pool = TablePool()
         let full = TableSection.strings.maximumCount / 257
         for index in 0 ..< full {
             pool.append(.team, [UInt8](repeating: UInt8(index % 200), count: 255))
         }
         let room = TableSection.strings.maximumCount - pool.byteCount
-        #expect(room < 257 && room > 3)
+        // Checked before the room sizes an array, so a pool that counts wrong fails here and does not trap below.
+        try #require(room < 257 && room > 3)
         // One byte more than the room is not held; a string that would fit is not held after it either.
         var past = pool
         past.append(.name, [UInt8](repeating: 0x61, count: room - 1))
@@ -87,12 +101,12 @@ struct TablePoolTests {
         #expect(pool.count == full + 1 && pool.byteCount == TableSection.strings.maximumCount)
     }
 
-    @Test func `a string of no bytes, or of more than 255, is not held, and the pool counts as past the cap`() {
+    @Test func `a string of no bytes, or of more than 255, is not held, and the pool counts as past the cap`() throws {
         for length in [0, 256, 1000] {
             var pool = TablePool([TableString(kind: .team, bytes: Array("EXAMPLETM1".utf8))])
             pool.append(.name, [UInt8](repeating: 0x61, count: length))
-            #expect(pool.count == 1, "\(length)")
             #expect(pool.byteCount > TableSection.strings.maximumCount, "\(length)")
+            try #require(pool.count == 1, "\(length)")
             #expect(Array(pool.bytes(0)) == Array("EXAMPLETM1".utf8))
         }
     }

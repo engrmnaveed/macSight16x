@@ -51,8 +51,13 @@ struct TablePool: Equatable {
 
     /// The kind of the string at `place`.
     func kind(_ place: Int) -> TableString.Kind {
-        // Every word is made from a kind, so the code is always one; `.name` is never taken.
-        TableString.Kind(rawValue: UInt8(truncatingIfNeeded: words[place] >> 8) & 0x07) ?? .name
+        // Every word is made from a kind whose code fits the three bits (`TablePoolTests`), so the code is always one
+        // and `.name` is never taken; a debug build stops if it is.
+        guard let kind = TableString.Kind(rawValue: UInt8(truncatingIfNeeded: words[place] >> 8) & 0x07) else {
+            assertionFailure("a pool's word holds no kind's code")
+            return .name
+        }
+        return kind
     }
 
     /// The length of the string at `place`, 1 to 255.
