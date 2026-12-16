@@ -50,7 +50,7 @@ public struct BatteryDropdownView: View {
             VStack(spacing: 0) {
                 VitalChart(
                     name: VitalsText.battery,
-                    series: [ChartSeries(label: BatteryDropdownText.charge, metric: model.charge, line: .solid)],
+                    series: [ChartSeries(label: BatteryDropdownText.charge, metric: model.charge, line: .neutral)],
                     window: model.window,
                     span: model.span
                 )
