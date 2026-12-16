@@ -29,7 +29,8 @@ extension BurstState {
             ),
             hosts: Burst.Hosts(named: hosts.names, leftOut: hosts.leftOut, notNamed: notNamed),
             seal: seal,
-            decisions: decisions.value
+            decisions: decisions.value,
+            remotePort: remotePort
         )
     }
 

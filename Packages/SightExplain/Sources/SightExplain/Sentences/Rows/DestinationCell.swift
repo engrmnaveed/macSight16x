@@ -13,8 +13,8 @@ import SightNet
 ///   since `Destination` carries the same naming for it as for an unknown host and does not say that it matched (the
 ///   lead's ruling 3 on this piece; a ticket for the piece that next changes `Destination`).
 /// - **An address:** "Not recognized" over the address, or "Not named yet" where names are not covered at all.
-/// - **This Mac:** "This Mac" over the name the knowledge base gives what listens there, if any. Its port, which the
-///   destination carries, is not shown: `SightCore` has no format for a port yet (the table piece's).
+/// - **This Mac:** "This Mac" over the name the knowledge base gives what listens there, if any. Its port is the
+///   detail strip's Port field's (`DetailFields.port`), not this cell's.
 /// - **Another account's connection** (`Subject.Account.another`): "Another account on this Mac" over its address
 ///   alone, never a site name (`../decisions.md` #62 a).
 ///
