@@ -22,7 +22,10 @@ The proofs, in order:
      (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
      plant is shown to work). Each must start with `#!/usr/bin/env -S python3 -I`, which is read before anything is
      run: a script that does not is refused and never run. Every line of Scripts/check that runs one runs it with
-     `python3 -I`, and Scripts/check runs prove-guard only in the branch where the check has passed.
+     `python3 -I`, and every line of Scripts/check that names the spike's folder (prove-guard, swift test of its
+     package and tests, any other step) stands in the branch where the check has passed (runner_problems reads the
+     script's shape and runs nothing; RUNNER_CASES are made-up shapes it must judge rightly: the tests' block after the
+     branch, a second step outside it, the tests in the failing branch, the proof before the check, no branch).
   P. The project. XcodeGen is the version GENERATED was made with; the project generated from the pinned project.yml,
      with the repository's two values, in two copies of the repository laid out under folders of different names and
      depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1); so is
@@ -493,9 +496,10 @@ def prove_edit(check, scratch, index, edit):
 
 
 def runner_problems(runner):
-    """Lines for every way Scripts/check, as `runner` (its lines), could run prove-guard though the check has failed:
-    the one line that runs prove-guard must stand inside the branch of `if python3 -I Scripts/check-notify-only; then`,
-    before that branch's `else` or `fi`."""
+    """Lines for every way Scripts/check, as `runner` (its lines), could run a step of spike S6 though the check has
+    failed: the check must be run once, as `if python3 -I Scripts/check-notify-only; then`, prove-guard once, and every
+    line of code that names the spike's folder (prove-guard, swift test of its package, any other step) must stand
+    inside that branch, before its `else` or `fi`. The script's shape is read; nothing in it is run."""
     opening = [index for index, line in enumerate(runner)
                if re.fullmatch(r"\s*if python3 -I " + re.escape(CHECK_PLACE) + r"; then\s*", line)]
     running = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#")
@@ -508,9 +512,41 @@ def runner_problems(runner):
     end = next((index for index in range(start + 1, len(runner))
                 if re.fullmatch(r"\s*(?:else|elif\b.*|fi)\s*", runner[index])
                 and len(runner[index]) - len(runner[index].lstrip()) == indent), len(runner))
-    if not start < running[0] < end:
-        return ["NOT ordered: Scripts/check runs prove-guard outside the branch where the check has passed."]
+    naming = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#")
+              and re.search(r"(?<![\w.-])" + re.escape(IN_REPOSITORY) + r"(?![\w.-])", line)]
+    outside = [index + 1 for index in naming if not start < index < end]
+    if outside:
+        return ["NOT ordered: Scripts/check runs a step of spike S6 outside the branch where the check has passed "
+                "(line {}).".format(", ".join(str(number) for number in outside))]
     return []
+
+
+# Made-up shapes of Scripts/check's S6 steps, each with whether runner_problems must refuse it: a step of the spike
+# outside the branch where the check has passed runs what the check has not passed.
+GATE = "if python3 -I {}; then\n".format(CHECK_PLACE)
+PROOF_STEP = "    python3 -I {} || fail \"proof\"\n".format(OWN_PLACE)
+TEST_STEP = "    swift test --package-path {} || fail \"tests\"\n".format(IN_REPOSITORY)
+OTHERWISE = "else\n    fail \"check\"\nfi\n"
+RUNNER_CASES = [
+    ("control: the proof and the tests inside the branch", GATE + PROOF_STEP + TEST_STEP + OTHERWISE, False),
+    ("the tests' block after the branch's fi", GATE + PROOF_STEP + OTHERWISE + TEST_STEP.lstrip(), True),
+    ("a second step of the spike added outside the branch",
+     GATE + PROOF_STEP + TEST_STEP + OTHERWISE + "swift build --package-path {}\n".format(IN_REPOSITORY), True),
+    ("the tests in the branch where the check failed", GATE + PROOF_STEP + "else\n" + TEST_STEP + "fi\n", True),
+    ("the proof before the check", PROOF_STEP.lstrip() + GATE + TEST_STEP + OTHERWISE, True),
+    ("the check run without its branch", "python3 -I {}\n".format(CHECK_PLACE) + PROOF_STEP.lstrip()
+     + TEST_STEP.lstrip(), True),
+]
+
+
+def runner_case_problems():
+    """Lines for every made-up shape of Scripts/check that runner_problems judges wrongly."""
+    problems = []
+    for name, text, refused in RUNNER_CASES:
+        if bool(runner_problems(text.splitlines())) != refused:
+            problems.append("NOT ordered: the reading of Scripts/check {} {}.".format(
+                "passes" if refused else "refuses", name))
+    return problems
 
 
 def first_line(path):
@@ -574,6 +610,7 @@ def planted_changes_nothing(scratch, source=None, read_runner=True):
     with open(os.path.join(ROOT, "Scripts", "check"), "r", encoding="utf-8") as handle:
         runner = handle.read().splitlines()
     lines.extend(runner_problems(runner))
+    lines.extend(runner_case_problems())
     for name in [CHECK_PLACE, OWN_PLACE] + [IN_REPOSITORY + "/" + other for other in others]:
         uses = [line for line in runner if not line.lstrip().startswith("#") and re.search(
             r"(?<![\w/.-])" + re.escape(name) + r"(?![\w.-])", line)]
@@ -587,8 +624,8 @@ def planted_changes_nothing(scratch, source=None, read_runner=True):
         return 1, lines
     return 0, ["Isolated: a hashlib.py and a tempfile.py planted beside the check, prove-guard{} change nothing when "
                "run as Scripts/check runs them or by their first lines, and are imported without -I; Scripts/check "
-               "runs each with python3 -I, and prove-guard only once the check has passed.".format(
-                   "".join(", " + name for name in others))]
+               "runs each with python3 -I, and every step of spike S6 only once the check has passed ({} made-up "
+               "shapes of it judged).".format("".join(", " + name for name in others), len(RUNNER_CASES))]
 
 
 def as_is_first(check):
