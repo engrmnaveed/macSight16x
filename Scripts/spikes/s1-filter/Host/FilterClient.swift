@@ -75,6 +75,24 @@ final class FilterClient {
         }
         remote { deliver(false) }?.mark(version: ControlProtocol.version, scenario: scenario.rawValue, reply: deliver)
     }
+
+    /// Asks the filter to set a data mode for ten minutes, by its fixed name and its scope's; `off` ends one.
+    func setMode(_ mode: DataMode, scope: DataScope, _ done: @escaping @MainActor (Bool) -> Void) {
+        let deliver: @Sendable (Bool) -> Void = { result in
+            Task { @MainActor in done(result) }
+        }
+        remote { deliver(false) }?.setMode(
+            version: ControlProtocol.version, mode: mode.rawValue, scope: scope.rawValue, reply: deliver
+        )
+    }
+
+    /// Asks the filter to apply its settings again, with the loopback rules or without them.
+    func setLoopbackRules(_ enabled: Bool, _ done: @escaping @MainActor (Bool) -> Void) {
+        let deliver: @Sendable (Bool) -> Void = { result in
+            Task { @MainActor in done(result) }
+        }
+        remote { deliver(false) }?.setLoopbackRules(version: ControlProtocol.version, on: enabled, reply: deliver)
+    }
 }
 
 /// Where the host keeps its one client, so that a client's ending clears that client and never a newer one.

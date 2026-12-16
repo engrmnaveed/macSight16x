@@ -10,6 +10,7 @@ struct StartFacts: Sendable {
     var build: BuildStamp?
     var settings = SettingsOutcome.notApplied
     var settingsErrorCode: Int64 = 0
+    var settingsChanges: UInt64 = 0
     var peerCheck = PeerCheck.noTeam
     var connectionsAccepted: UInt64 = 0
     var sandbox: [SandboxProbeResult] = []
@@ -119,6 +120,15 @@ final class FilterCore: Sendable {
         }
     }
 
+    /// Notes how settings the host asked for went (`SettingsSwitch`), and counts the request.
+    func noteSettingsChange(_ outcome: SettingsOutcome, errorCode: Int64) {
+        start.withLock {
+            $0.settings = outcome
+            $0.settingsErrorCode = errorCode
+            $0.settingsChanges &+= 1
+        }
+    }
+
     func notePeerCheck(_ check: PeerCheck) {
         start.withLock { $0.peerCheck = check }
     }
@@ -169,6 +179,7 @@ final class FilterCore: Sendable {
         snapshot.extensionStarted = facts.started
         snapshot.settings = facts.settings
         snapshot.settingsErrorCode = facts.settingsErrorCode
+        snapshot.settingsChanges = facts.settingsChanges
         snapshot.peerCheck = facts.peerCheck
         snapshot.connectionsAccepted = facts.connectionsAccepted
         snapshot.sandbox = facts.sandbox

@@ -22,6 +22,11 @@ final class HostModel {
     private(set) var running = Scenario.none
     private(set) var lastSavedFile: String?
     var chosen = Scenario.idle
+    /// The data mode and scope chosen in the window (piece E1): the lab port first (ruling D4).
+    var chosenMode = DataMode.outbound256KiB
+    var chosenScope = DataScope.labPort
+    /// Whether the filter's loopback rules are on, as far as its last answer says; `nil` before any.
+    private(set) var loopbackRules: Bool?
 
     @ObservationIgnored private var requestDelegates: [ExtensionRequestDelegate] = []
     @ObservationIgnored private var clients = ClientSlot<FilterClient>()
@@ -262,6 +267,36 @@ final class HostModel {
             if !done {
                 self?.record(.scenarioMarkFailed)
             }
+        }
+    }
+
+    // MARK: The data modes and the loopback rules
+
+    /// Asks the filter to set the chosen data mode for ten minutes. The filter ends it by itself then.
+    func setChosenMode() {
+        setMode(chosenMode, scope: chosenScope)
+    }
+
+    /// Asks the filter to end any data mode now.
+    func endMode() {
+        setMode(.off, scope: chosenScope)
+    }
+
+    private func setMode(_ mode: DataMode, scope: DataScope) {
+        let code = Int64(DataMode.allCases.firstIndex(of: mode) ?? -1)
+        let detail = Int64(DataScope.allCases.firstIndex(of: scope) ?? -1)
+        connectedClient()?.setMode(mode, scope: scope) { [weak self] done in
+            self?.record(done ? .modeSet : .modeSetFailed, code: code, detail: detail)
+        }
+    }
+
+    /// Asks the filter to apply its settings again, with the loopback rules (`enabled`) or without them (question 11).
+    func setLoopbackRules(_ enabled: Bool) {
+        connectedClient()?.setLoopbackRules(enabled) { [weak self] done in
+            if done {
+                self?.loopbackRules = enabled
+            }
+            self?.record(done ? .loopbackRulesSet : .loopbackRulesFailed, code: enabled ? 1 : 0)
         }
     }
 
