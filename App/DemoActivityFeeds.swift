@@ -4,6 +4,7 @@ import SightCore
 import SightDemo
 import SightExplain
 import SightPresentation
+import SightVitals
 
 /// Makes demo mode's Activity feeds from the sample day (docs/engineering/views.md §13.5).
 ///
@@ -16,18 +17,21 @@ import SightPresentation
 @MainActor
 final class DemoActivityFeeds {
     private let session: DemoSession
+    private let connectivity: ActivityConnectivity
     private var made: (source: ActivitySource?, context: SentenceContext)?
 
-    /// Makes the maker for a demo session. It reads nothing until the first feed.
-    init(session: DemoSession) {
+    /// Makes the maker for a demo session, with the vitals provider whose network path says whether the Mac is
+    /// offline. It reads nothing until the first feed.
+    init(session: DemoSession, vitals: any VitalsProvider) {
         self.session = session
+        connectivity = .vitals(vitals)
     }
 
     /// A feed for a window being made, on the demo clock.
     func makeFeed() -> ActivityFeed {
         let (source, context) = made ?? make()
         let clock = session.clock
-        return ActivityFeed(source: source, context: context, now: { clock.now })
+        return ActivityFeed(source: source, context: context, connectivity: connectivity, now: { clock.now })
     }
 
     /// Reads the bundled files and makes the sample day's source, once.

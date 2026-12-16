@@ -8,9 +8,10 @@ import SwiftUI
 /// Runs the Activity section of the main window (docs/engineering/views.md §13.5): makes its feed with the window,
 /// tells it whether Activity is shown and at which depth, and lets it go when the window closes.
 ///
-/// Activity is taken to be seen while the window is open and shows it. Its timeline does not move on its own yet (the
-/// minute tick is the fourth piece's), so the window's occlusion and the displays' sleep, which System follows, change
-/// nothing it does. It lives as long as the app.
+/// Activity is taken to be seen while the window is open and shows it. Its view asks for a newer page once a minute
+/// while it is in the window (`ActivitySectionView`), which re-words only the lines that read against the time; the
+/// window's occlusion and the displays' sleep, which System follows, do not stop that yet (views.md §13.8). It lives as
+/// long as the app.
 @MainActor
 final class ActivitySectionController {
     private let state: MainWindowState
@@ -67,12 +68,12 @@ final class ActivitySectionController {
     }
 }
 
-/// The Activity section's content (`ActivitySectionView`): the timeline at 1× from the feed's page once there is one,
-/// the Unavailable state with no source of connections, and until then the empty content area.
+/// The Activity section's content (`ActivitySectionView`): F2's state for the feed's page, and the minute tick that
+/// asks the feed for a newer one.
 struct ActivitySection: View {
     let feed: ActivityFeed
 
     var body: some View {
-        ActivitySectionView(page: feed.page)
+        ActivitySectionView(page: feed.page, onRefresh: { [feed] in feed.refresh() })
     }
 }

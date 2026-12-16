@@ -3,6 +3,7 @@
 import AppKit
 import SightDemo
 import SightPresentation
+import SightVitals
 
 /// Puts the menu bar meter, Glance and the main window's controller in place once the app has finished launching,
 /// live or in demo mode when the launch argument asks for it, and stops the sampler and closes the history store when
@@ -67,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window is open, and claims on the same board.
         let mainWindow = MainWindowController(
-            isDemo: wiring.isDemo, handle: windowHandle, makeActivityFeed: Self.activityFeeds(demo: demo)
+            isDemo: wiring.isDemo, handle: windowHandle, makeActivityFeed: Self.activityFeeds(demo, wiring.provider)
         ) { [wiring, board] range in
             wiring.makeSystemFeed(board: board, range: range)
         }
@@ -96,12 +97,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// How the main window makes its Activity feed. Live mode has no source of connections yet (M2-07), so Activity
     /// says so, and nothing reads, hashes or parses the bundled registry and suffix list for it. Demo mode feeds it
-    /// from the sample day (`DemoActivityFeeds`), which reads them the first time a window is made.
-    private static func activityFeeds(demo: DemoSession?) -> @MainActor () -> ActivityFeed {
+    /// from the sample day (`DemoActivityFeeds`), which reads them the first time a window is made, and reads whether
+    /// the Mac is offline from the network path the vitals provider records.
+    private static func activityFeeds(_ demo: DemoSession?, _ vitals: any VitalsProvider)
+        -> @MainActor () -> ActivityFeed
+    {
         guard let demo else {
             return { ActivityFeed.unavailable() }
         }
-        let feeds = DemoActivityFeeds(session: demo)
+        let feeds = DemoActivityFeeds(session: demo, vitals: vitals)
         return { feeds.makeFeed() }
     }
 
