@@ -6,7 +6,7 @@ This is throwaway spike code, not product code. The product's filter is `Extensi
 
 **Run it only on the test Mac.** A faulty content filter cuts off every app's network on the Mac it is loaded on, the coding agent's included. On a development Mac you build it and nothing more: never open the built host, never copy it to `/Applications`, never approve its extension (`CLAUDE.md`, hard rules 1 and 2).
 
-This file is part 1 of the runbook: building, the escape ladder, and session 1 on the test Mac, with the lab tool that sessions 2 and 3 use. The rest of part 2 (the data modes, the stress tests, sessions 2 to 4) comes with later pull requests.
+This file is the runbook as far as it goes: building, the escape ladder, sessions 1 and 2a on the test Mac, and the lab tool that sessions 2 and 3 use. The rest (the data modes, the stress tests, sessions 2b and 3) comes with later pull requests.
 
 ## Read this first: removing the filter (the escape ladder)
 
@@ -188,7 +188,7 @@ Every answer the build prints must be yes; the script fails on any no and packs 
 | `nq [--runs N]` (Q13) | Runs `/usr/bin/networkQuality -c` N times, one after the other, with that fixed argument and no shell | N from 1 to 10 (5 if not given); 90 s and 64 KiB of output a run | per run: how it ended, and the numbers of eight keys (`dl_throughput`, `ul_throughput`, `responsiveness`, `dl_responsiveness`, `ul_responsiveness`, `base_rtt`, `dl_flows`, `ul_flows`) in thousandths; the other keys only counted, never kept, since some hold text (a server's name, the interface, dates) |
 | `xpc-probe --app <path>` (Q20) | Reads the Mach service's name from the one system extension's Info.plist inside the app given, connects to it with no code-signing requirement, and asks for a snapshot | 10 s | `refused`, `accepted` or `noAnswer` only; the name it read is never printed or kept |
 
-**On the test Mac.** Check and extract the archive as the app's (session 1, steps 1 and 2): `ditto -x -k s1-lab-<version>.zip ~/S1-lab`. Run it from Terminal, writing each report to a file in your results folder, for example `~/S1-lab/s1-lab loopback > ~/S1-results/session-2/lab-loopback.json`. Treat each subcommand as a scenario of its own, as "What session 2 measures for F1" says: **Reset counters**, choose the scenario, **Start**, run the one subcommand, wait two seconds, **Take snapshot**, **End**; never two at once, so that each snapshot holds one subcommand's flows. The host names three of them (`labNames`, `labLoopback`, `networkQuality`) and the stress scenarios `burst` runs under (`crash`, `hang`, `replace`); `rr`, `spawn` and `xpc-probe` have no scenario of their own yet, so choose `none` for them and write down in `notes.txt` which one ran. For `xpc-probe`, give the installed app: `~/S1-lab/s1-lab xpc-probe --app "/Applications/16x Sight.app"`; expected, `refused`. Hand back the report files: they hold numbers and fixed names only.
+**On the test Mac.** Check and extract the archive as the app's (session 1, steps 1 and 2): `ditto -x -k s1-lab-<version>.zip ~/S1-lab`. Run it from Terminal, writing each report to a file in your results folder, for example `~/S1-lab/s1-lab loopback > ~/S1-results/session-2a/lab-loopback.json`. Treat each subcommand as a scenario of its own, as "What session 2 measures for F1" says: **Reset counters**, choose the scenario, **Start**, run the one subcommand, wait two seconds, **Take snapshot**, **End**; never two at once, so that each snapshot holds one subcommand's flows. The host names three of them (`labNames`, `labLoopback`, `networkQuality`) and the stress scenarios `burst` runs under (`crash`, `hang`, `replace`); `rr`, `spawn` and `xpc-probe` have no scenario of their own yet, so choose `none` for them and write down in `notes.txt` which one ran. For `xpc-probe`, give the installed app: `~/S1-lab/s1-lab xpc-probe --app "/Applications/16x Sight.app"`; expected, `refused`. Hand back the report files: they hold numbers and fixed names only.
 
 **Verify**, on the test Mac: the keys `networkQuality -c` prints on macOS 27 (a kept key it does not print is reported as not present; a key it renamed is only counted); which process makes the encrypted lookup of `example.org`, the lab or the system's resolver (session 2.3); and whether the filter sees the `example.net` socket's flow with a name at all.
 
@@ -240,6 +240,47 @@ For each, write down yes or no: it worked; and the time. Rung 5 comes at the end
 | `dscacheutil` | `dscacheutil -q host -a name example.com` |
 
 **10. Save and stop.** Click **Save report**. The file is in `~/Library/Application Support/com.16xbrains.sight/S1/`, named `s1-report-<time>.json`, where the time is when the host was opened: each launch of the host has one file, which the host writes again, whole, after every snapshot it receives and at every **Save report**. A host that closes keeps everything up to its last snapshot. Then **Disable filter**, and open a web page to check the network works. The filter stays off until the next session.
+
+## Session 2a (test Mac)
+
+Session 2a repeats part of session 1 on the build that identifies a process at flow time, and adds the lab tool. There is no data mode yet: the filter allows every flow and asks for no data, as in session 1. The filter is on for the session and off again at its end. Keep the escape ladder beside you, with rung 2 ready, and write everything down in `notes.txt` as in session 1, in a folder of its own, for example `~/S1-results/session-2a/`.
+
+**Before the session, on the development Mac:** make a new signed build from `main` (steps B3 and B4 above; B1 and B2 stand while the profiles are unchanged). The host, the filter and the lab tool are built together and installed together: a host and a filter of different report formats cannot read each other.
+
+**Before the session, on the test Mac:** write down the macOS version and build number again (`sw_vers`); confirm, yes or no, that its network may reach `example.com`, `example.net` and `example.org` on port 443 and Cloudflare's resolver (ruling L8); and note any program that runs from a network share or a file system in user space while the filter is on.
+
+**2a.1 Check and extract.** `shasum -a 256 -c SHA256SUMS`: `OK` for both archives. Extract the app as in session 1, step 2, with the same quarantine check. Then the lab tool: `mkdir -p ~/S1-results/session-2a && ditto -x -k s1-lab-<version>.zip ~/S1-lab`, and `xattr -p com.apple.quarantine ~/S1-lab/s1-lab`, which should print `No such xattr`. If anything else is printed, stop; do not remove the attribute.
+
+**2a.2 Install the new build over the old one (question 16, in part).** Quit the host if it is open. In Finder, drag the new app from `~/Downloads/S1` into `/Applications` and choose **Replace**, so that there is one copy on the Mac. **Verify:** what macOS 27 does at this point is not known. If it says the app holds a system extension that will be removed, write down the wording and what you chose; either outcome is a result. Open the app from `/Applications` and click **Activate**. Expected: `activationRequested`, then `activationReplacing` with two numbers (the build in place, then the new one), then `activationCompleted`. Write down whether macOS asked for approval or a password again. If the list shows `activationNeedsApproval` instead, approve it as in session 1, step 5, and write that down. Any `activationFailed`: stop, write down the code, and go no further.
+
+**2a.3 Turn the filter on and talk to it.** Click **Enable filter**, and write down whether macOS asked again. The status reads Enabled; open a web page to check the network works. Click **Take snapshot**. Expected: `snapshotReceived`. If it fails, the filter in place may still be the old one: write down the event, then **Deactivate**, **Activate** and **Enable filter** (rung 4 and back, as in session 1, step 8), note that the replacement needed it, and take the snapshot again. If it still fails, go to step 2a.13 and stop there.
+
+**2a.4 to 2a.12, the scenarios.** One at a time, each in this order: **Reset counters**, choose the scenario, **Start**, do the one thing its row says, wait two seconds, **Take snapshot**, **End**. Never two at once, so that each snapshot holds one scenario's flows. Run the lab from Terminal; each command below keeps its report in the results folder. Where two rows use the same scenario, or the scenario is `none`, write down in `notes.txt` which one ran, and the order.
+
+| Step | Scenario | What to do | What it answers |
+|---|---|---|---|
+| 2a.4 | `safari` | As in session 1: apple.com, wikipedia.org and example.com in Safari, then quit Safari | F2: whether Safari's page flows now land in the `webKit` bucket |
+| 2a.5 | `commandLine` | Only `curl -sS -o /dev/null https://example.com/` | F1: a short-lived program, identified or gone before the read |
+| 2a.6 | `commandLine` | Only `git ls-remote https://github.com/swiftlang/swift.git HEAD` | F1 |
+| 2a.7 | `dscacheutil` | `dscacheutil -q host -a name example.com` | F1 |
+| 2a.8 | `networkQuality` | `~/S1-lab/s1-lab nq --runs 2 > ~/S1-results/session-2a/lab-nq.json` | F1, and the figures with no data mode that session 2b compares its own with (question 13) |
+| 2a.9 | `none` | `~/S1-lab/s1-lab spawn > ~/S1-results/session-2a/lab-spawn.json` | F1: 50 processes that each live for one connection |
+| 2a.10 | `labNames` | `~/S1-lab/s1-lab names > ~/S1-results/session-2a/lab-names.json` | Question 9: which of the three ways of naming a host reach the filter with a name, and which process makes the encrypted lookup |
+| 2a.11 | `labLoopback` | `~/S1-lab/s1-lab loopback > ~/S1-results/session-2a/lab-loopback.json` | Questions 11 and 12: loopback flows seen with the rules on, and byte counts against sizes the lab knows |
+| 2a.12 | `none` | `~/S1-lab/s1-lab xpc-probe --app "/Applications/16x Sight.app" > ~/S1-results/session-2a/lab-xpc-probe.json` | Question 20: expected `refused` |
+
+The loopback rules are always on in this build (`settings` reads `loopbackRules`). The other half of question 11, the same transfer with the rules off, waits for session 2b, which brings the switch. If the lab prints nothing, or a step runs past its bound (the table of subcommands above gives each one), write that down and go on with the next row.
+
+**2a.13 Save and stop.** Click **Save report**, then **Disable filter**, and open a web page to check the network works. Copy the host's report (`~/Library/Application Support/com.16xbrains.sight/S1/s1-report-<time>.json`) into the results folder. The filter stays off until the next session.
+
+**Hand back** the folder, as "What to hand back" below says: the host's report, the lab's five reports, `notes.txt` (what happened at the replacement, the yes or no for the network, the order of the scenarios, anything odd), the macOS version and build number, and the lines the signed build printed, never its log.
+
+**Where to read the answers.** The table "Where each question's answer is in a snapshot" names the fields. For this session:
+
+- **F1:** `flowTime` (`hits`, `misses`, `queued`, `queueFull`) and, scenario by scenario, `queuedRead.byName[]`: `identified` and `gone` for `curl`, `git`, `dscacheutil` and `networkQuality`, the lab's copies under `other`, and `byName[notRead].gone`, the share gone before the read. The bar is `newFlowNs` and `newFlowWithMissNs` under 1 millisecond at the 99th percentile; read `pathReadNs` and `flowToReadNs` with their `maxNs`.
+- **F2:** the `webKit` bucket's `flows` and `distinctProcesses`, and the `otherApple` bucket's `systemPath` counts.
+- **Question 12:** `bytesInByPort` and `bytesOutByPort` at the lab's port, against the bytes in `lab-loopback.json`.
+- **Question 16:** the host's `activationReplacing` event, and your note of what macOS asked.
 
 ## What to hand back
 
@@ -311,6 +352,6 @@ Steps 2 and 3 are the only places in this runbook that need `sudo`. Both are you
 
 ## Left for part 2
 
-The data-verdict modes with their expiry and the `setMode` call, the first-bytes check (ruling L7), the `--developer-id` build, and runbook part 2 with sessions 2 to 4. The check refuses every way of asking for a flow's data in this part (`passBytes`, `peekBytes`, `filterDataVerdict` and the rest); part 2 relaxes it for one helper that passes all the bytes it read, with a bounded peek. This part leaves their seams: the protocol's version, and data callbacks that allow and count. The lab tool is above.
+The data-verdict modes with their expiry and the `setMode` call, the first-bytes check (ruling L7), the `--developer-id` build, and the runbook's sessions 2b and 3 (session 2a is above). The check refuses every way of asking for a flow's data in this part (`passBytes`, `peekBytes`, `filterDataVerdict` and the rest); part 2 relaxes it for one helper that passes all the bytes it read, with a bounded peek. This part leaves their seams: the protocol's version, and data callbacks that allow and count. The lab tool is above.
 
 No source from a GPL-licensed project was read or adapted. The code was written from the SDK's headers and Apple's documentation; Apple's sample code for content filters was neither copied nor adapted.
