@@ -19,8 +19,10 @@ import SightCore
 /// table let go of forgotten), it notes every running process as news of that moment. The engine notes them at once and
 /// stamps them again later; the two must agree.
 ///
-/// A resync is the world as it stands at the resync's moment: the table holds it whole until the marker, and then every
-/// process running and every process answered that the table still holds is resolved again, as news of that moment.
+/// A resync is the world as it stands at the resync's moment: the table holds it whole until the marker, and then what
+/// it shows started, changed or ended, against what the subscriber held, is resolved again as news of that moment, each
+/// with when the subscriber last saw it and whether the resync left it out; the rest keep their answers. A process the
+/// subscriber held whose record the table let go of at the marker left what it held open, inside the gap.
 ///
 /// It takes only the streams the generator makes: the opening, then events, gaps that start no resync, and resyncs.
 struct SessionReferenceModel {
@@ -67,6 +69,8 @@ struct SessionReferenceModel {
         var time: Date
         /// From a resync: when the process was last seen before it.
         var since: Date?
+        /// Held before a resync that left it out: it exited inside the gap.
+        var leftOut = false
     }
 
     var reported: [ProcessKey: Report] = [:]
@@ -74,6 +78,8 @@ struct SessionReferenceModel {
     /// Inside the opening or a resync, until its marker.
     var inOpening = true
     var inResync = false
+    /// What the resync under way reported or ended.
+    var seenInRun: Set<ProcessKey> = []
     /// The moment of the latest process event, or of the opening's marker.
     var moment: Date?
     /// Whether the owner settled the moment under way, and no event of it came since: the moment is over.
@@ -109,6 +115,9 @@ struct SessionReferenceModel {
         }
         let before = table.process(process.key)
         released += table.apply(event)
+        if inResync {
+            seenInRun.insert(process.key)
+        }
         guard !inResync, before?.exit == nil, let after = table.process(process.key) else { return }
         if after.exit != nil, before == nil, reported[process.key] == nil {
             return
@@ -282,8 +291,12 @@ extension SessionReferenceModel {
             )
             left = [held]
         }
-        // An end not seen exactly whose window takes in some of the latest gap may have come inside it.
+        // An end not seen exactly whose window takes in some of the latest gap may have come inside it; one a resync
+        // left out came inside its gap.
         if let end = window, !end.isExact, let gap = latestGap, end.lastSeen < gap.to, end.foundGone > gap.from {
+            window?.isInsideGap = true
+        }
+        if record.exit != nil, report.leftOut {
             window?.isInsideGap = true
         }
         holding[key] = holds

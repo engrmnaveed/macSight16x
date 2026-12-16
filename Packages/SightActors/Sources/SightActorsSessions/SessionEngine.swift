@@ -65,8 +65,12 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var run: Run? = .opening
     /// The latest gap in observation the stream reported.
     var latestGap: ObservationGap?
-    /// The events of a second opening, held until its marker.
+    /// The events of a second opening, held until it is read: at most `ProviderStream.openRecordLimit` and one.
     var heldOpening: [ProcessEvent] = []
+    /// Whether a second opening's marker has come and the engine waits for the new stream's first moment after it.
+    var reopeningWaits = false
+    /// The processes a resync under way reported or ended, so that those it left out are known at its marker.
+    var restatedByRun: Set<ProcessKey> = []
     /// Whether the news held is only what a change of registry file restated after the moment under way was settled: it
     /// waits for the next moment, to be resolved with that moment's news.
     var restatesAwaitNextMoment = false
@@ -176,6 +180,8 @@ extension SessionEngine {
         var moment: Date
         /// For news a resync gave, the process's last sighting before it: what changed came at some time after.
         var sightedBefore: Date?
+        /// Running before a resync that left it out: it exited at some time inside the gap before the resync.
+        var leftOutOfRun = false
 
         /// Whether it is activity of the process kind: a start, a change of program or an exit, seen live.
         var isActivity: Bool {

@@ -6,9 +6,9 @@ import SightActorsCore
 import SightCore
 import Testing
 
-/// What a resync and a second opening do to sessions (actors-and-agents §4, "A resync", "A second opening"), one rule a
-/// test.
-@Suite("Session engine: resyncs and second openings")
+/// What a resync does to sessions (actors-and-agents §4, "A resync"), one rule a test. Second openings have a suite of
+/// their own (`SessionEngineReopeningTests`).
+@Suite("Session engine: resyncs")
 struct SessionEngineResyncTests {
     /// The subscriber falls behind from `given`, the last moment it was given, to the world's time, or from the world's
     /// time to `seconds` later; and is given a resync of `records` as they stand then, and the marker.
@@ -166,66 +166,95 @@ struct SessionEngineResyncTests {
         #expect(session.life == .running(heldOpenBy: .root))
     }
 
-    /// A world with an agent that keeps running and one that exits, and the engine that followed it.
-    struct SecondOpening {
+    @Test func `a member seen no longer running the agent, after a change of file inside the resync, left in the gap`()
+        throws
+    {
+        // A launcher of the agent exits, so its agent child holds the session open. While the subscriber is behind, the
+        // child runs a shell in its place, and the owner changes the registry file before the resync's marker.
         var world = EngineWorld()
+        let launcher = world.start(700, .agent)
+        let child = world.start(701, .agent, parent: launcher)
         var engine = Engine.fixture()
-        let stays: ProcessKey
-        let goes: ProcessKey
+        var applied = 0
+        engine.run(world, from: &applied)
+        let sighted = try #require(world.records[child]?.lastSeen)
+        world.tick()
+        world.exit(launcher)
+        engine.run(world, from: &applied)
 
-        init() {
-            stays = world.start(700, .agent)
-            goes = world.start(701, .agent)
-            var applied = 0
-            engine.run(world, from: &applied)
-        }
-    }
-
-    @Test func `a second opening is read as a resync after a gap of the owner's reason`() throws {
-        var start = SecondOpening()
-        let given = start.world.time
-        // The owner subscribes again. While it was not subscribed, one agent exited and another started.
-        start.world.tick(20)
-        start.world.exit(start.goes)
-        let started = start.world.start(702, .agent)
-        var engine = start.engine
-        engine.beginOpening(after: .notRunning)
-        try engine.apply(.appeared(#require(start.world.records[start.stays])))
-        #expect(engine.isInRun && engine.session(started) == nil)
-        try engine.apply(.appeared(#require(start.world.records[started])))
+        let given = world.time
+        world.tick(2)
+        world.exec(child, .shell)
+        world.tick(3)
+        try engine.apply(.gap(#require(ObservationGap(from: given, to: world.time, reason: .subscriberFellBehind))))
+        engine.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
+        try engine.apply(.appeared(#require(world.records[child])))
         engine.apply(.resynchronized)
 
-        let gap = try #require(ObservationGap(from: given, to: start.world.time, reason: .notRunning))
-        #expect(!engine.isInRun)
-        #expect(engine.session(start.stays)?.life == .running(heldOpenBy: .root))
-        #expect(engine.session(start.stays)?.gaps == AgentSession.Gaps(count: 1, latest: gap))
-        #expect(engine.session(start.goes)?.end == AgentSession.End(
-            lastSeen: given, foundGone: start.world.time, isExact: false, isInsideGap: true
+        let session = try #require(engine.session(launcher))
+        #expect(session.life == .ended(stillRunning: 1))
+        #expect(session.end == AgentSession.End(
+            lastSeen: sighted, foundGone: world.time, isExact: false, isInsideGap: true
         ))
-        let found = try #require(engine.session(started))
-        #expect(!found.firstSeenIsStart && !found.chain.isComplete && found.gaps.count == 1)
     }
 
-    @Test func `a second opening gives the sessions a resync of the same records gives`() throws {
-        let start = SecondOpening()
-        var world = start.world
+    @Test func `a holder whose final record the table let go at the marker left inside the gap`() throws {
+        // A table that keeps two exited records: the agent child that held the session open exits inside the lost span,
+        // and two later exits push its final record out at the marker, before it is resolved.
+        var world = EngineWorld()
+        let launcher = world.start(700, .agent)
+        let child = world.start(701, .agent, parent: launcher)
+        let shells = [world.start(702, .shell), world.start(703, .shell)]
+        var limits = SessionEngineLimits()
+        limits.exitedLimit = 2
+        var engine = Engine.fixture(limits: limits)
+        var applied = 0
+        engine.run(world, from: &applied)
+        let sighted = try #require(world.records[child]?.lastSeen)
+        world.tick()
+        world.exit(launcher)
+        engine.run(world, from: &applied)
+
         let given = world.time
-        world.tick(20)
-        world.exit(start.goes)
-        let started = world.start(702, .agent, parent: start.stays)
-        let opening = try [start.stays, started].map { try ProcessEvent.appeared(#require(world.records[$0])) }
+        for leaving in [child] + shells {
+            world.tick()
+            world.exit(leaving)
+        }
+        world.tick(2)
+        let finals = try ([child] + shells).map { try ProcessEvent.exited(#require(world.records[$0])) }
+        try Self.resync(&engine, &world, since: given, restating: finals)
 
-        var reopened = start.engine
-        reopened.beginOpening(after: .subscriberFellBehind)
-        opening.forEach { reopened.apply($0) }
-        reopened.apply(.resynchronized)
-        var resynced = start.engine
-        try resynced.apply(.gap(#require(ObservationGap(from: given, to: world.time, reason: .subscriberFellBehind))))
-        opening.forEach { resynced.apply($0) }
-        resynced.apply(.resynchronized)
+        #expect(engine.table.process(child) == nil)
+        #expect(engine.session(launcher)?.end == AgentSession.End(
+            lastSeen: sighted, foundGone: world.time, isExact: false, isInsideGap: true
+        ))
+    }
 
-        #expect(reopened.sessions == resynced.sessions)
-        #expect(reopened.tracked.mapValues(\.answer) == resynced.tracked.mapValues(\.answer))
-        #expect(reopened.table == resynced.table)
+    @Test func `an end the resync carries, found when the subscriber was last given, stops short of the gap`() throws {
+        // A provider that looks at intervals finds the agent gone at the look the subscriber was given last; that exit
+        // is lost with the rest, and the resync carries it. The end was found before the gap began: not inside it.
+        var world = EngineWorld()
+        let root = world.start(700, .agent)
+        let other = world.start(701, .shell)
+        var engine = Engine.fixture(startsAreExact: false)
+        var applied = 0
+        engine.run(world, from: &applied)
+        let sighted = world.time
+
+        world.tick(5)
+        world.chdir(other, "/Users/example/dev/storefront")
+        engine.run(world, from: &applied)
+        world.isExact = false
+        world.exit(root)
+        let found = world.time
+        world.tick(5)
+        try Self.resync(&engine, &world, since: found, restating: [
+            .exited(#require(world.records[root])),
+            .appeared(#require(world.records[other])),
+        ])
+
+        #expect(engine.session(root)?.end == AgentSession.End(
+            lastSeen: sighted, foundGone: found, isExact: false, isInsideGap: false
+        ))
     }
 }
