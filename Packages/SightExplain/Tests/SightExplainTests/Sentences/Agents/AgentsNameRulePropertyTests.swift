@@ -17,10 +17,14 @@ import Testing
 /// separators the character rules handle; in both, every character of the name stands in a span that covers exactly
 /// the name, of the observed origin.
 ///
-/// **What it cannot see**, beyond `NameRulePropertyTests`' own list: a project stands alone in its cell, so a name of
-/// one word, or one cut short ("You…"), stands at the start of what the reader reads; the property does not read the
-/// cell's start as a sentence's start (a place is never marked, `Sentence.sessionStart`), and the row's spoken label,
-/// which joins the cells, is the view's (A4).
+/// A project stands alone in its cell, so a name of one word, or one cut short ("You…"), stands at the start of what
+/// the reader reads. The plain reading always quotes a project (the lead's ruling F5 on the review), so there the
+/// property reads the cell's start as a sentence's start, with one-word names of Sight's words among the noted ones.
+///
+/// **What it cannot see**, beyond `NameRulePropertyTests`' own list: in the styled reading a project of one word is not
+/// quoted (a place is never marked, `Sentence.sessionStart`), so the property does not read the cell's start as a
+/// sentence's start there, and only the view's style sets it apart; the row's spoken label, which joins the cells'
+/// plain readings, is the view's (A4).
 struct AgentsNameRulePropertyTests {
     enum Slot: CaseIterable, Sendable {
         case program, tool, agent, project, parent
@@ -54,6 +58,9 @@ struct AgentsNameRulePropertyTests {
     } + [
         ("Is Zed an AI agent? Held: Codex", .program), ("Idle 3 h. Working for 50 min", .project),
         ("acme. Held: Codex", .project), ("git, pytest. It runs other tools", .tool), ("You", .program),
+        // One-word projects named like Sight's words (the lead's ruling F5 on the review), and one cut short.
+        ("Held", .project), ("Idle", .project), ("Stopped", .project), ("New", .project), ("Paused", .project),
+        ("You", .project), ("Busy", .project), ("You \"x", .project), ("A tool", .project),
     ]
 
     @Test func `in the plain reading a hostile name, of any separators, brings none of the package's words`() throws {
@@ -203,8 +210,8 @@ struct AgentsNameRulePropertyTests {
             reached.located += ranges.isEmpty ? 0 : 1
             let reader = LineReader(line, nameAt: ranges)
             var exposed = reader.exposed() + Self.phrases.filter { reader.matches($0).contains(where: reader.exposes) }
-            if slot == .project {
-                // The cell's start is not a sentence's start (the stated limit above).
+            if slot == .project, kind == .styled {
+                // In the styled reading the cell's start is not a sentence's start (the stated limit above).
                 exposed.removeAll { LineReader.openers.contains($0) || LineReader.phraseStarts.contains($0) }
             }
             if kind == .plain, reader.exposesWhiteSpace() {

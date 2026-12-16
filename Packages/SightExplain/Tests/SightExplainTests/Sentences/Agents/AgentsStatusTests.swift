@@ -18,7 +18,7 @@ struct AgentsStatusTests {
         for _ in 0 ..< idle {
             try runs.append(Agents.run(
                 Agents.observed("Zed"),
-                activity: .idle(since: since, activeToday: .unknown(.notReported)),
+                activity: .idle(since: since, activeToday: Agents.notKnown(Duration.self)),
                 lastActive: .known(since)
             ))
         }

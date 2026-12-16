@@ -13,7 +13,7 @@ enum AgentRowKey: WordsKey {
     case workingFor
     /// "Working for at least 50 min". Proposal: Sight saw the run only after it began.
     case workingForAtLeast
-    /// "Idle 22 min" (B6, F3).
+    /// "Idle 14 min" (F3).
     case idleFor
     /// "Idle at least 22 min". Proposal: the quiet began before what Sight saw of it.
     case idleForAtLeast
@@ -21,6 +21,11 @@ enum AgentRowKey: WordsKey {
     case idleActiveToday
     /// "Idle at least 22 min · active 1 h 35 min today". Proposal.
     case idleAtLeastActiveToday
+    /// "Idle 22 min · active at least 1 h 35 min today". Proposal (the lead's ruling F6 on the review): Sight saw only
+    /// part of the time it was active today.
+    case idleActiveAtLeastToday
+    /// "Idle at least 22 min · active at least 1 h 35 min today". Proposal (F6).
+    case idleAtLeastActiveAtLeastToday
     /// "Running for 50 min". Proposal (the lead's ruling Q23 on M2-12): idleness is not covered.
     case runningFor
     /// "Running for at least 50 min". Proposal.
@@ -43,11 +48,11 @@ enum AgentRowKey: WordsKey {
     case projectNotKnown
     /// "No readable name": a project with nothing readable left (copy guide §5).
     case noReadableName
-    /// "14 services, 2 new" (B6).
+    /// "14 services, 2 new". Part of B6's "14 services, 2 new · sent 3.4 MB".
     case servicesNew
     /// "1 service, 1 new". Proposal.
     case serviceNew
-    /// "6 services" (B6).
+    /// "6 services". Part of B6's "6 services · sent 1.1 MB".
     case services
     /// "1 service". Proposal.
     case service
@@ -55,13 +60,13 @@ enum AgentRowKey: WordsKey {
     case withSent
     /// "Sent 1.1 MB": what was sent, with no count of services before it. Proposal.
     case sentAlone
-    /// "5 online now" (B6).
+    /// "5 online now". Part of B6's "5 online now · 17 services · sent 5.2 MB".
     case onlineNow
     /// "5 online now · 17 services · sent 5.2 MB" (B6).
     case onlineNowAnd
     /// "Apps (12)" (B6).
     case appsCount
-    /// "Apps", with no count to say. Proposal.
+    /// "Apps", with no count to say: the word the copy guide's §8 gives the apps' row.
     case apps
     /// "Reachable from your network" (B6).
     case reachable
@@ -100,6 +105,16 @@ enum AgentRowKey: WordsKey {
             LocalizedStringResource(
                 "Idle at least \(first) · active \(second) today",
                 comment: "An agent's state, quiet since before Sight saw. Args: how long idle, how long active today."
+            )
+        case .idleActiveAtLeastToday:
+            LocalizedStringResource(
+                "Idle \(first) · active at least \(second) today",
+                comment: "An agent's state, part of today unseen. Args: how long idle, how long seen active today."
+            )
+        case .idleAtLeastActiveAtLeastToday:
+            LocalizedStringResource(
+                "Idle at least \(first) · active at least \(second) today",
+                comment: "An agent's state, both seen in part. Args: how long seen idle, how long seen active today."
             )
         case .runningFor:
             LocalizedStringResource(

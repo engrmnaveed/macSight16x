@@ -30,13 +30,15 @@ public extension Sentence {
 
     /// The sheet's evidence (C5), two lines, in the tense of `possibleAgentCaption(_:)`:
     ///
-    /// - What it talked to: "It talks to a model provider (Anthropic)." The provider is named only when the knowledge
-    ///   base recognized it from the address or a name tied to it, and has a readable name; one the program only
-    ///   claimed reads "It talks to a model provider." (the lead's ruling Q22 on M2-12; decision #50 a).
+    /// - What it talked to: "It talks to a model provider (Anthropic)." The provider is always one the knowledge base
+    ///   recognized from the address or a name tied to it (`PossibleAgentEvidence`; the lead's rulings Q22 on M2-12
+    ///   and F2 on the review), and it is named unless its name has nothing readable left: "It talks to a model
+    ///   provider."
     /// - What it ran: "It runs other tools: git, pytest." Up to three tools are named, through the name rules with
-    ///   their spans, in the order given, and the rest counted ("…, and 2 more."). A tool whose name holds a bracket or
-    ///   has nothing readable left is counted, not named (the lead's ruling N4 on M2-10); with none named, "It runs
-    ///   other tools." One tool: "It runs another tool: git." All but C5's two lines are proposals.
+    ///   their spans, in the order given, and the rest counted ("…, and 2 more.", "git and 1 more.", with no comma
+    ///   between two items, ruling F10). A tool whose name holds a bracket or has nothing readable left is counted, not
+    ///   named (the lead's ruling N4 on M2-10); with none named, "It runs other tools." One tool: "It runs another
+    ///   tool: git." All but C5's two lines are proposals.
     static func classifyEvidence(_ evidence: PossibleAgentEvidence, context: SentenceContext) -> [Sentence] {
         [providerLine(evidence), toolsLine(evidence, context: context)]
     }
@@ -65,7 +67,13 @@ private extension Sentence {
             return Sentence(body: unnamedToolsKey(running: running, one: evidence.tools.count == 1).text())
         }
         if more > 0 {
-            let key: PossibleAgentKey = running ? .runsToolsAndMore : .ranToolsAndMore
+            // One tool and a count are two items, with no comma between them (the lead's ruling F10 on the review).
+            let key: PossibleAgentKey = switch (running, shown.count == 1) {
+            case (true, false): .runsToolsAndMore
+            case (true, true): .runsToolAndMore
+            case (false, false): .ranToolsAndMore
+            case (false, true): .ranToolAndMore
+            }
             return Sentence(body: key.text(list, context.formatter.count(more)))
         }
         let key: PossibleAgentKey = switch (running, shown.count == 1) {

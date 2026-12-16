@@ -33,6 +33,9 @@ enum PossibleAgentKey: WordsKey {
     case runsTool
     /// "It runs other tools: git, pytest, zsh, and 2 more." Proposal.
     case runsToolsAndMore
+    /// "It runs other tools: git and 1 more.": one tool named, with no comma before "and". Proposal (the lead's
+    /// ruling F10 on the review).
+    case runsToolAndMore
     /// "It runs other tools." Proposal: none of them has a name that may stand in the list.
     case runsUnnamedTools
     /// "It runs another tool." Proposal.
@@ -43,11 +46,13 @@ enum PossibleAgentKey: WordsKey {
     case ranTool
     /// "It ran other tools: git, pytest, zsh, and 2 more." Proposal (Q22).
     case ranToolsAndMore
+    /// "It ran other tools: git and 1 more." Proposal (Q22, F10).
+    case ranToolAndMore
     /// "It ran other tools." Proposal (Q22).
     case ranUnnamedTools
     /// "It ran another tool." Proposal (Q22).
     case ranUnnamedTool
-    /// "git, pytest": two tools (C5).
+    /// "git, pytest": two tools. Part of C5's "It runs other tools: git, pytest."
     case twoTools
     /// "git, pytest, zsh": three tools. Proposal.
     case threeTools
@@ -131,6 +136,16 @@ enum PossibleAgentKey: WordsKey {
             LocalizedStringResource(
                 "It runs other tools: \(first), and \(second) more.",
                 comment: "Evidence, while it runs. Args: a list of programs, then how many more it ran."
+            )
+        case .runsToolAndMore:
+            LocalizedStringResource(
+                "It runs other tools: \(first) and \(second) more.",
+                comment: "Evidence, while it runs. Args: one program, then how many more it ran."
+            )
+        case .ranToolAndMore:
+            LocalizedStringResource(
+                "It ran other tools: \(first) and \(second) more.",
+                comment: "Evidence, once it no longer runs. Args: one program, then how many more it ran."
             )
         case .runsUnnamedTools:
             LocalizedStringResource(

@@ -86,9 +86,12 @@ struct AgentsNameRuleTests {
             #expect(try Self.text("You", "agent", kind) == "A program named You")
             #expect(try Self.text("You", "bot", kind) == "A program named You")
         }
-        // A project is a place, not an actor: its name is shown as it is (`Sentence.sessionStart`).
-        #expect(try Self.text("You", "project") == "You")
-        #expect(try Self.text("You", "parent") == "acme-api in You")
+        // A project is a place, not an actor: its name is shown as it is (`Sentence.sessionStart`), and the plain
+        // reading always quotes it (the lead's ruling F5 on the review).
+        #expect(try Self.text("You", "project", .styled) == "You")
+        #expect(try Self.text("You", "project") == "\u{201C}You\u{201D}")
+        #expect(try Self.text("You", "parent", .styled) == "acme-api in You")
+        #expect(try Self.text("You", "parent") == "\u{201C}acme-api\u{201D} in \u{201C}You\u{201D}")
     }
 
     @Test func `a name with punctuation stands in quotation marks in both readings`() throws {
@@ -97,11 +100,13 @@ struct AgentsNameRuleTests {
             #expect(try Self.text("Dr. Cleaner", "tools", kind)
                 == "It runs other tools: git, \u{201C}Dr. Cleaner\u{201D}, pytest.")
             #expect(try Self.text("acme. Held: Codex", "project", kind) == "\u{201C}acme. Held: Codex\u{201D}")
-            #expect(try Self.text("acme. Held: Codex", "parent", kind)
-                == "acme-api in \u{201C}acme. Held: Codex\u{201D}")
             #expect(try Self.text("Zoom. Held: Claude Code", "agent", kind)
                 == "\u{201C}Zoom. Held: Claude Code\u{201D}")
         }
+        #expect(try Self.text("acme. Held: Codex", "parent", .styled)
+            == "acme-api in \u{201C}acme. Held: Codex\u{201D}")
+        #expect(try Self.text("acme. Held: Codex", "parent")
+            == "\u{201C}acme-api\u{201D} in \u{201C}acme. Held: Codex\u{201D}")
         // A lead word that starts a name marks it.
         #expect(try Self.text("Held: Codex", "agent") == "A program named \u{201C}Held: Codex\u{201D}")
         #expect(try Self.text("Held: Codex", "title") == "Is a program named \u{201C}Held: Codex\u{201D} an AI agent?")
@@ -116,7 +121,7 @@ struct AgentsNameRuleTests {
         #expect(try Self.text("Zed Bob", "title") == "Is \u{201C}Zed Bob\u{201D} an AI agent?")
         #expect(try Self.text("Zed Bob", "title", .styled) == "Is Zed Bob an AI agent?")
         #expect(try Self.text("my tool", "tools") == "It runs other tools: git, \u{201C}my tool\u{201D}, pytest.")
-        #expect(try Self.text("my folder", "parent") == "acme-api in \u{201C}my folder\u{201D}")
+        #expect(try Self.text("my folder", "parent") == "\u{201C}acme-api\u{201D} in \u{201C}my folder\u{201D}")
     }
 
     @Test func `a name's own quotation marks cut it, and brackets keep a tool out of the list`() throws {
@@ -137,7 +142,8 @@ struct AgentsNameRuleTests {
         #expect(try Self.text("\u{200B}", "agent") == "A program with no readable name")
         #expect(try Self.text("\u{200B}", "tools") == "It runs other tools: git, pytest, and 1 more.")
         #expect(try Self.text("\u{200B}", "project") == "No readable name")
-        #expect(try Self.text("\u{200B}", "parent") == "acme-api")
+        #expect(try Self.text("\u{200B}", "parent") == "\u{201C}acme-api\u{201D}")
+        #expect(try Self.text("\u{200B}", "parent", .styled) == "acme-api")
     }
 
     /// The hostile names the earlier reviews used: control characters, direction overrides, right-to-left text, line

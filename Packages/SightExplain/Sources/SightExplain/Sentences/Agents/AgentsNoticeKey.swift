@@ -18,9 +18,10 @@ enum AgentsNoticeKey: WordsKey {
     case registryRefused
     /// "Network visibility is off." (copy guide §5, F3, Unavailable): kept only for finding possible agents (Q7).
     case networkVisibilityOff
-    /// "Sight finds agents by seeing which programs talk to model providers. Turn on network visibility to see the
-    /// agents on this Mac." (copy guide §5, F3, Unavailable): kept only for finding possible agents (Q7).
-    case findsAgentsByTheirProviders
+    /// "Sight finds possible agents by seeing which programs talk to model providers. Turn on network visibility to
+    /// see them." Proposal: the lead's re-ruling of Q7 (F3 on the review), in place of F3's detail, which misstates how
+    /// Sight finds agents once recognized agents show without network visibility.
+    case findsPossibleAgents
     /// "Vitals keep working without it." (copy guide §5, F3, Unavailable).
     case vitalsWithoutIt
     /// "Bots and other agents appear here when they run." (copy guide §5, F3, Very little).
@@ -53,11 +54,11 @@ enum AgentsNoticeKey: WordsKey {
                 "Network visibility is off.",
                 comment: "Possible agents can't be found: network visibility is off."
             )
-        case .findsAgentsByTheirProviders:
+        case .findsPossibleAgents:
             LocalizedStringResource(
                 """
-                Sight finds agents by seeing which programs talk to model providers. \
-                Turn on network visibility to see the agents on this Mac.
+                Sight finds possible agents by seeing which programs talk to model providers. \
+                Turn on network visibility to see them.
                 """,
                 comment: "Under 'Network visibility is off.' in the Agents list."
             )
