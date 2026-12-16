@@ -106,9 +106,11 @@ struct SystemConstantsTests {
         #expect(ClientSigningFlags.valid == SecCodeStatus.valid.rawValue)
     }
 
-    @Test func `of every validation category the SDK declares, only development and Developer ID are ours`() {
+    @Test func `of every validation category the SDK declares, which make a program ours and which a browser`() throws {
         #expect(SignatureCategory.development == ES_CS_VALIDATION_CATEGORY_DEVELOPMENT.rawValue)
         #expect(SignatureCategory.developerID == ES_CS_VALIDATION_CATEGORY_DEVELOPER_ID.rawValue)
+        #expect(SignatureCategory.platform == ES_CS_VALIDATION_CATEGORY_PLATFORM.rawValue)
+        #expect(SignatureCategory.appStore == ES_CS_VALIDATION_CATEGORY_APP_STORE.rawValue)
         let declared = [
             ES_CS_VALIDATION_CATEGORY_INVALID, ES_CS_VALIDATION_CATEGORY_PLATFORM,
             ES_CS_VALIDATION_CATEGORY_TESTFLIGHT, ES_CS_VALIDATION_CATEGORY_DEVELOPMENT,
@@ -118,6 +120,13 @@ struct SystemConstantsTests {
         ]
         #expect(declared.filter { SignatureCategory.isOurs($0.rawValue) } == [
             ES_CS_VALIDATION_CATEGORY_DEVELOPMENT, ES_CS_VALIDATION_CATEGORY_DEVELOPER_ID,
+        ])
+        #expect(declared.filter { SignatureCategory.isBrowsers($0.rawValue, signer: .platform) } == [
+            ES_CS_VALIDATION_CATEGORY_PLATFORM,
+        ])
+        let team = try #require(BrowserTeam(Array("BROWSER123".utf8)))
+        #expect(declared.filter { SignatureCategory.isBrowsers($0.rawValue, signer: .team(team)) } == [
+            ES_CS_VALIDATION_CATEGORY_APP_STORE, ES_CS_VALIDATION_CATEGORY_DEVELOPER_ID,
         ])
     }
 }
