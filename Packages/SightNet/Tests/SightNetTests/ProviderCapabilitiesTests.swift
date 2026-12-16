@@ -162,6 +162,12 @@ struct ProviderCapabilitiesTests {
         #expect(ProviderCapabilities.demo.latestLook == .unknown(.notCovered))
     }
 
+    @Test func `a provider has a latest look to report exactly when it looks at intervals`() {
+        for planned in PlannedCapabilitiesTests.planned {
+            #expect((planned.interval == nil) == (planned.latestLook == .unknown(.notCovered)), "\(planned.provider)")
+        }
+    }
+
     @Test func `a running provider's latest look survives coding as a moment, never as a bare number`() throws {
         var running = ProviderCapabilities.sampling
         running.latestLook = .known(Sample.seen)

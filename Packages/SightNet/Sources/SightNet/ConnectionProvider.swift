@@ -14,7 +14,9 @@
 /// stream time and store time advance together). It never reads the wall clock again, so a wall clock set back or
 /// forward does not move a stream; the store maps stream time to its own (M2-07). Outside an opening and a resync, the
 /// moments a stream reports never go back. An `appeared` or `updated` reports its record's `lastSeen`, an `ended` its
-/// end time, and a gap its start and then its end; an `updated` whose record is not sighted reports none (below).
+/// end time, a `lookedAt` its moment, and a gap its start and then its end; an `updated` whose record is not sighted
+/// reports none of its own, though its `lastSeen` raises the floor for what follows (below). A reader applies events
+/// in stream order and never sorts them by moment.
 ///
 /// **Sighted.** A provider that looks at intervals says in every record whether its looks still see the connection
 /// (`sighted`); a provider with exact times leaves it `nil`. It is true on an `appeared` outside an opening or a
@@ -22,15 +24,20 @@
 /// one that look did not read whole, and true again at the look that sees the connection again. A round of a fork
 /// watch, which reads only a few processes, may make it true and never false. A change of `sighted` is a fact that
 /// changed, sent as `updated`; a sighting alone is not. An opening and a resync restate it as it stands. While a
-/// connection is not sighted, its `lastSeen` is its last real sighting, so the `updated` that says it is no longer
-/// sighted can carry a moment earlier than moments the stream has already reported: an `updated` whose record is not
-/// sighted reports no moment of its own, and the time rule does not apply to it, though its `lastSeen` still never goes
-/// back. A connection open and sighted was seen at the provider's latest look (`ProviderCapabilities.latestLook`),
-/// whatever `lastSeen` the stream last carried for it.
+/// connection is not sighted, its `lastSeen` is its last real sighting and does not move, so the `updated` that says
+/// it is no longer sighted can carry a moment earlier than moments the stream has already reported: an `updated`
+/// whose record is not sighted is not held to the time rule, though its `lastSeen` still never goes back and still
+/// raises the floor for later events. An open, sighted connection's last sighting is the later of its record's
+/// `lastSeen` and the latest look the reader has been told of in its stream (`lookedAt`): a round can admit a
+/// connection, or see one again, after the latest look.
 ///
 /// **Looks.** A provider that looks at intervals (`interval` is not `nil`) stamps every event of one look with that
-/// look's one time: the moment the look began. A subscription to such a provider begins at a look, never in the
-/// middle of one.
+/// look's one time, the moment the look began, but for the `updated` that says a connection is no longer sighted,
+/// which carries the connection's last real sighting. After a look's events it sends `lookedAt` with that moment:
+/// one event a look for each subscriber, never one a connection, so not a heartbeat (decision #52 (a) stands).
+/// Nothing of that look follows it. A failed look and a round of a fork watch send none. A reader moves the latest
+/// look it knows of by this event alone, never by `ProviderCapabilities.latestLook`, so it is never ahead of the
+/// events it has taken. A subscription to such a provider begins at a look, never in the middle of one.
 ///
 /// **The opening.** A stream starts with `appeared` for everything the provider holds open (a record waiting over
 /// the limit is not open), each as it stands: with the `firstSeen` it was first given and its own last sighting. An
@@ -38,22 +45,23 @@
 /// latest completed look read carries that look's time; one it did not read (its key could not be read, a list cut at
 /// its cap left it out, or its process's sockets were not read whole) keeps its older sighting. A provider with exact
 /// times gives each record its own last sighting. For a provider that looks at intervals the opening is its latest
-/// completed look, sent at once and not held for the next look. An opening lists a process after every ancestor of it
+/// completed look, sent at once and not held for the next look, with that look's `lookedAt` as its last event before
+/// the marker; a resync ends the same way. An opening lists a process after every ancestor of it
 /// that it also lists, whatever their moments: ancestor order, not time order. Every event after the marker reports a
 /// moment no earlier than the latest the opening carried. "One moment" is a rule for a look, never for an opening or
 /// a resync. A subscriber that joins late gets no earlier history; the store holds that (M2-07).
 ///
 /// **One life per identifier.** A connection is reported `appeared`, then `updated` each time a fact other than
 /// `lastSeen` changes (`sighted` among them) and never only to say it is still open, then `ended` once, with its final
-/// record. Nothing is reported for it before it appeared or after it ended, and its identifier is never used again. In
-/// every record
-/// `firstSeen` ≤ `lastSeen` ≤ its end; `lastSeen` never moves back; and `firstSeen`, `firstSeenIsStart`, `source`,
-/// `process`, `transport` and `direction` stay as first reported: a connection's direction is fixed at first sight,
-/// and its `process` is the process that opened or accepted it, even after that process lets go of a socket another
-/// process still holds, as after a fork: the connection continues, under the same identifier. A
-/// connection of a process the provider can no longer read stays open, its facts ageing, until the look that finds it
-/// or its process gone ends it, not exactly. A process counts as refused when any read of its sockets at a look was
-/// refused or is not supported, even if others were read: the look then uses nothing of it, reporting none of its new
+/// record. Nothing is reported for it before it appeared or after it ended, and its identifier is never used again.
+/// In every record `firstSeen` ≤ `lastSeen` ≤ its end; `lastSeen` never moves back; and `firstSeen`,
+/// `firstSeenIsStart`, `source`, `process`, `transport` and `direction` stay as first reported: a connection's
+/// direction is fixed at first sight, and its `process` is the process that opened or accepted it, even after that
+/// process lets go of a socket another process still holds, as after a fork: the connection continues, under the same
+/// identifier. A connection of a process the provider can no longer read stays open, its facts ageing and no longer
+/// sighted (`sighted`), until the look that finds it or its process gone ends it, not exactly. A process counts as
+/// refused when any read of its sockets at a look was refused or is not supported, even if others were read: the
+/// look then uses nothing of it, reporting none of its new
 /// connections and ending none of its open ones, since what it could not read may be a connection still open or the
 /// listener that tells a connection's direction. A process read only up to a cap is kept the same way but not counted
 /// as refused; the span after that look is a gap. A process whose owner could not be read, and one that has left the

@@ -52,6 +52,18 @@ struct SamplingLatestLookTests {
         return completion
     }
 
+    @Test func `the sampler's capabilities pair an interval with a latest look it can report, watched or not`() {
+        var driver = CoreDriver()
+        let watched = Attention(isWatched: true, focus: [])
+        for step in 0 ..< 4 {
+            let capabilities = driver.core.connectionCapabilities
+            #expect(capabilities.interval != nil)
+            #expect(capabilities.latestLook != .unknown(.notCovered))
+            driver.core.setConnectionAttention(step.isMultiple(of: 2) ? watched : .background, at: .seconds(step * 5))
+            driver.look(at: Double(step * 5), [Fixture.facts(Self.tool)])
+        }
+    }
+
     @Test func `before the first look the latest look is not known, and a quiet look still moves it`() {
         var driver = CoreDriver()
         #expect(driver.core.connectionCapabilities.latestLook == .unknown(.notReported))

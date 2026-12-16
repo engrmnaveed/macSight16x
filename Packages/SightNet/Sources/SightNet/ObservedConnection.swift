@@ -51,9 +51,12 @@ public struct ObservedConnection: Sendable, Codable, Equatable {
     /// once a look could not tell, every process known to hold its socket being one that look did not read whole.
     /// `nil` for a provider with exact times, which has no looks.
     ///
-    /// Not sighted, the record keeps its last real sighting as `lastSeen`, which ages until a look sees the connection
-    /// again or finds it gone. Sighted and open, it was seen at the provider's latest look (`ProviderCapabilities.
-    /// latestLook`), whatever `lastSeen` the stream last carried, since a sighting alone sends nothing.
+    /// Not sighted, the record keeps its last real sighting as `lastSeen`, which does not move until a look or a round
+    /// sees the connection again or a look finds it gone. Sighted and open, its last sighting is the later of its
+    /// `lastSeen` and the latest look the reader has been told of in its stream (`ConnectionEvent.lookedAt`), since a
+    /// sighting alone sends nothing and a round can see a connection after the latest look. A look whose socket list
+    /// stopped at a cap reads that process as not read whole, even if the part it read held the socket: the connection
+    /// is said not sighted, which claims less than was seen, never more.
     public var sighted: Bool?
 
     /// Makes a record from everything the provider knows and does not know. `sighted` is left out only by a provider
