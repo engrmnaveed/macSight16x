@@ -128,17 +128,22 @@ public struct DiskDropdown: Sendable, Codable, Hashable {
         }
     }
 
-    /// The volume the Mac started from, when the volumes are known and one says it is.
+    /// The volume the Mac started from, when the volumes are known and exactly one says it is. With two that say so,
+    /// there is no way to tell which is meant, and the choice is not made by name: there is none. The feed marks
+    /// exactly one (views.md §6.8).
     var startup: Volume? {
         guard case let .known(list) = volumes else { return nil }
-        return list.first { $0.isStartupVolume }
+        let candidates = list.filter(\.isStartupVolume)
+        return candidates.count == 1 ? candidates.first : nil
     }
 
     // MARK: The header
 
-    /// The header's value: the startup volume's free space. Free space above the volume's size cannot be right and is
-    /// the dash, as in its row. Not the startup volume's, nor another's, while the startup volume is not among the
-    /// volumes; before they are read it is a block, and where they cannot be, "Unavailable".
+    /// The header's value: the startup volume's free space. A free figure that cannot be right (above the volume's
+    /// size, below zero, not a number, out of range) is the dash, as in its row. A free figure that is a state keeps
+    /// its
+    /// look, words and help tag. Not the startup volume's, nor another's, while there is no one startup volume among
+    /// the volumes; before they are read it is a block, and where they cannot be, "Unavailable".
     func headerReadout(_ formatter: SightFormatter) -> VitalReadout {
         let unavailable = VitalReadout(
             shown: .word(VitalsText.unavailableShown),
@@ -162,7 +167,7 @@ public struct DiskDropdown: Sendable, Codable, Hashable {
     /// The header's second line: "free of 994 GB", read "free of 994 gigabytes". Left out, never "free of 0", while
     /// the startup volume's size is unknown or cannot be right.
     func detail(_ formatter: SightFormatter) -> DropdownDetail? {
-        guard let startup, case let .size(quantity?) = startup.space(window: window, formatter: formatter).total
+        guard let startup, case let .size(quantity?)? = startup.space(window: window, formatter: formatter).total
         else { return nil }
         return DropdownDetail(
             shown: DiskDropdownText.freeOfTotal(quantity.text),
@@ -170,10 +175,32 @@ public struct DiskDropdown: Sendable, Codable, Hashable {
         )
     }
 
+    // MARK: The rates
+
     /// A rate as written and read: exact, never the compact form of a tile, with every state in its own words.
     func rateReadout(_ metric: VitalMetric, _ formatter: SightFormatter) -> VitalReadout {
         VitalReadout(metric: metric, window: window, scale: .fraction, formatter: formatter)
     }
+
+    /// The chart's lines: reads, solid, then writes, dashed, each drawn from its own metric.
+    var chartSeries: [ChartSeries] {
+        [
+            ChartSeries(label: DiskDropdownText.read, metric: read, line: .solid),
+            ChartSeries(label: DiskDropdownText.write, metric: write, line: .dashed),
+        ]
+    }
+
+    /// The row of rates now, each with its legend key: Read from the read metric, Write from the write metric.
+    func rateRows(_ formatter: SightFormatter) -> [DiskRateRow] {
+        chartSeries.map { DiskRateRow(label: $0.label, line: $0.line, readout: rateReadout($0.metric, formatter)) }
+    }
+}
+
+/// One rate beside its legend key, in the row under the volumes.
+struct DiskRateRow: Hashable {
+    let label: String
+    let line: ChartLine
+    let readout: VitalReadout
 }
 
 // MARK: - A volume
@@ -204,8 +231,9 @@ extension DiskDropdown.Volume {
     ///
     /// The free space is the metric's value now, as whole bytes; the share used is worked out from that same figure
     /// and the size, so the bar and the line cannot disagree. Free space above the size cannot be right: it is the
-    /// dash and there is no bar. A size of zero or less cannot be right either. A figure that is not known is its
-    /// state, and then there is no bar: never zero, and never a full or an empty bar.
+    /// dash and there is no bar. A size of zero or less cannot be right either. A free figure that is not known is its
+    /// state, and then there is no bar: never zero, and never a full or an empty bar. A size that is not reported,
+    /// for either cause, leaves the free figure alone, which was read; it has no bar, since there is no whole.
     func space(window: DateInterval, formatter: SightFormatter) -> DiskVolumeSpace {
         var freeBytes: Int64?
         var free: DiskVolumeSpace.Part
@@ -217,18 +245,13 @@ extension DiskDropdown.Volume {
             free = .state(VitalReadout(metric: available, window: window, scale: .fraction, formatter: formatter))
         }
         var totalBytes: Int64?
-        let total: DiskVolumeSpace.Part
+        let total: DiskVolumeSpace.Part?
         switch self.total {
         case let .known(bytes):
             totalBytes = bytes > 0 ? bytes : nil
             total = .size(totalBytes.flatMap { formatter.byteSizeQuantity($0) })
-        case .unknown(.notReported):
-            total = .state(VitalReadout(shown: .word(VitalsText.noReadingShown), spoken: VitalsText.noReadingSpoken))
-        case .unknown(.notCovered):
-            total = .state(VitalReadout(
-                shown: .word(VitalsText.unavailableShown),
-                spoken: VitalsText.unavailableSpoken(nil)
-            ))
+        case .unknown:
+            total = nil
         }
         if let known = freeBytes, let whole = totalBytes, known > whole {
             freeBytes = nil
@@ -251,33 +274,41 @@ struct DiskVolumeSpace: Hashable {
     }
 
     let free: Part
-    let total: Part
+    /// The size, or `nil` when it is not reported: the free space is then shown alone.
+    let total: Part?
     /// The used share of the volume, from 0 to 1, or `nil` for no bar.
     let usedShare: Double?
 
-    /// The first of the two that is a state without a size, drawn and read in place of the line.
+    /// The free figure when it is a state without a size, drawn and read in place of the line.
     var state: VitalReadout? {
-        for part in [free, total] {
-            if case let .state(readout) = part {
-                return readout
-            }
+        if case let .state(readout) = free {
+            return readout
         }
         return nil
     }
 
-    /// "412 GB free of 994 GB", read "412 gigabytes free of 994 gigabytes"; `nil` while either is a state. A figure
-    /// that cannot be right is the dash, read as no valid reading.
+    /// The help tag of that state, when the source gave a cause: "Not available on this Mac."
+    var help: String? {
+        state?.help
+    }
+
+    /// "412 GB free of 994 GB", read "412 gigabytes free of 994 gigabytes"; "80 GB free" while the size is not
+    /// reported; `nil` while the free figure is a state. A figure that cannot be right is the dash, read as no valid
+    /// reading.
     var line: DropdownDetail? {
-        guard case let .size(freeSize) = free, case let .size(totalSize) = total else { return nil }
-        return DropdownDetail(
-            shown: DiskDropdownText.freeOf(
-                freeSize?.text ?? SightFormatter.placeholder,
-                totalSize?.text ?? SightFormatter.placeholder
-            ),
-            spoken: DiskDropdownText.freeOf(
-                freeSize?.spokenText ?? VitalsText.invalidSpoken,
-                totalSize?.spokenText ?? VitalsText.invalidSpoken
+        guard case let .size(freeSize) = free else { return nil }
+        let freeShown = freeSize?.text ?? SightFormatter.placeholder
+        let freeSpoken = freeSize?.spokenText ?? VitalsText.invalidSpoken
+        guard let total else {
+            return DropdownDetail(
+                shown: DiskDropdownText.free(freeShown),
+                spoken: DiskDropdownText.free(freeSpoken)
             )
+        }
+        guard case let .size(totalSize) = total else { return nil }
+        return DropdownDetail(
+            shown: DiskDropdownText.freeOf(freeShown, totalSize?.text ?? SightFormatter.placeholder),
+            spoken: DiskDropdownText.freeOf(freeSpoken, totalSize?.spokenText ?? VitalsText.invalidSpoken)
         )
     }
 }

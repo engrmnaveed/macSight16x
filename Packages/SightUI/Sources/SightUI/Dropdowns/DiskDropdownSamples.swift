@@ -174,8 +174,8 @@ import SightCore
 
         /// The states without a value: reads in a gap and writes not read yet; the startup volume's free space in a
         /// gap, so the header says "No reading" beside its size; a volume not read yet, one with no readable name
-        /// that is unavailable, one whose free space is above its size, and one whose size is not read; and the top
-        /// users' first pass.
+        /// that is unavailable, one whose free space is above its size, and one whose size is not reported, so its free
+        /// space stands alone; and the top users' first pass.
         static let diskStates = DiskDropdown(
             read: inGap(read),
             write: VitalMetric(unit: .bytesPerSecond, availability: .notAnsweredYet, series: .empty),

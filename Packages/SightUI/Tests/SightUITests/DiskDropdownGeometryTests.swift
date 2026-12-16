@@ -137,6 +137,32 @@ struct DiskDropdownGeometryTests {
         expectRect(rects, "rates", top: 184 + 5 * 34 + 4, height: 28, tolerance: 2)
     }
 
+    /// What stands in a value's place is its own state, laid out as that state: a volume not read yet and a write rate
+    /// not read yet are blocks of 36 by 10 (`GlanceLayout.placeholderBlock`), not text; the read rate in a gap is the
+    /// words "No reading"; and a volume whose size is not reported is a line of text, "80 GB free". Nothing is written
+    /// as "0 bytes free of 0 bytes".
+    @Test func `each state is laid out as itself`() throws {
+        let rects = rects(DiskDropdownPreviewContent.diskStates())
+        let block = GlanceLayout.placeholderBlock
+        for name in ["volume.2.line", "rate.1.value"] {
+            let rect = try #require(rects[name], "\(name) was not laid out")
+            #expect(abs(rect.width - block.width) <= 0.5 && abs(rect.height - block.height) <= 0.5, "\(name): \(rect)")
+        }
+        let noReading = try #require(rects["rate.0.value"])
+        #expect(noReading.width > block.width + 10, "the words, not a block: \(noReading.width)")
+        let free = try #require(rects["volume.4.line"])
+        #expect(free.width > 50 && free.width < 100, "\"80 GB free\" is shorter than a whole line: \(free.width)")
+        #expect(rects["volume.4.bar"] == nil, "no size, no whole, no bar")
+    }
+
+    /// The two rates are each their own: in the sample, "6.0 MB/s" is a character wider than "18 MB/s".
+    @Test func `the write rate is laid out from the write figure`() throws {
+        let rects = rects(DiskDropdownPreviewContent.disk())
+        let (read, write) = try (#require(rects["rate.0.value"]), #require(rects["rate.1.value"]))
+        #expect(write.width > read.width + 3, "write \(write.width), read \(read.width)")
+        #expect(write.minX > read.maxX, "Write's figure stands in the right half")
+    }
+
     /// The volumes before they are read, and where they cannot be, are one row, as the list's own.
     @Test(arguments: [UnknownReason.notReported, .notCovered])
     func `the volumes in a state are one row of 28`(reason: UnknownReason) {

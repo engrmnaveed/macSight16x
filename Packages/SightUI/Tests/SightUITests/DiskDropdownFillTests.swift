@@ -68,6 +68,21 @@ struct DiskDropdownFillTests {
         }
     }
 
+    /// A volume not read yet, and a write rate not read yet, are blocks in `surface-3`: not text, and not a size. The
+    /// checks do not depend on the macOS release the references were drawn on.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `what is not read yet is a block and not a size`(scheme: ColorScheme) throws {
+        let (rects, pixels) = try drawn(DiskDropdownPreviewContent.diskStates(), scheme)
+        for name in ["volume.2.line", "rate.1.value"] {
+            let rect = try #require(rects[name], "\(name) was not laid out")
+            // The block is solid along its middle: text would be mostly the surface between its strokes.
+            for share in [0.25, 0.5, 0.75] {
+                let point = CGPoint(x: rect.minX + share * rect.width, y: rect.midY)
+                expectFill(pixels, at: point, over(.surface3, .surface1, scheme), "\(name) at \(share)")
+            }
+        }
+    }
+
     /// The legend's keys are the chart's lines: the first solid in `viz-1`, the second dashed in `viz-2`, in the
     /// chart's
     /// legend and again beside the rates.

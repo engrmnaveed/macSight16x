@@ -65,6 +65,52 @@ struct DiskDropdownHeaderTests {
         #expect(model.detail(formatter)?.shown == "free of 994 GB")
     }
 
+    /// Every free figure that cannot be right is the dash in the header: above the size, below zero, not a number, out
+    /// of range.
+    @Test(arguments: [600e9, -5, .nan, 1e30, -.infinity])
+    func `the header's value is a dash for every free figure that cannot be right`(free: Double) {
+        let model = Fixture.dropdown([
+            Fixture.volume("Disk", instance: "1", startup: true, free: free, total: .known(500_000_000_000)),
+        ])
+        #expect(model.headerReadout(formatter).shown == .invalid)
+        #expect(model.headerReadout(formatter).spoken == "no valid reading")
+        #expect(model.detail(formatter)?.shown == "free of 500 GB")
+    }
+
+    /// Where the startup volume's free space is unavailable for a cause, the header keeps the cause as its help tag
+    /// (the scaffold attaches `readout.help`); with no cause there is none.
+    @Test(arguments: VitalUnavailableReason.allCases)
+    func `the header keeps the cause of an unavailable free figure as its help tag`(reason: VitalUnavailableReason) {
+        let unavailable = VitalMetric(unit: .bytes, availability: .unavailable(reason), series: .empty)
+        let model = Fixture.dropdown([Fixture.volume("Disk", instance: "1", startup: true, available: unavailable)])
+        let readout = model.headerReadout(formatter)
+        #expect(readout.shown == .word("Unavailable"))
+        #expect(readout.help == VitalsText.unavailableHelp(reason))
+        #expect(readout.help?.isEmpty == false)
+        #expect(model.detail(formatter)?.shown == "free of 994 GB", "the size stays beside a state")
+        let noCause = VitalMetric(unit: .bytes, availability: .unavailable(nil), series: .empty)
+        let plain = Fixture.dropdown([Fixture.volume("Disk", instance: "1", startup: true, available: noCause)])
+        #expect(plain.headerReadout(formatter).help == nil)
+    }
+
+    /// Two volumes that both say they are the startup volume: the header does not choose one by name. The feed marks
+    /// exactly one (views.md §6.8).
+    @Test func `the header does not choose between two startup volumes`() {
+        let model = Fixture.dropdown([
+            Fixture.volume("Zed", instance: "1", startup: true, free: 100e9, total: .known(200_000_000_000)),
+            Fixture.volume("Alpha", instance: "2", startup: true, free: 412e9),
+        ])
+        #expect(model.startup == nil)
+        #expect(model.headerReadout(formatter).shown == .word("Unavailable"))
+        #expect(model.headerReadout(formatter).spoken == "not available")
+        #expect(model.detail(formatter) == nil)
+        // One of them alone is the startup volume, whatever its name.
+        let alone = Fixture.dropdown([
+            Fixture.volume("Zed", instance: "1", startup: true, free: 100e9, total: .known(200_000_000_000)),
+        ])
+        #expect(text(alone.headerReadout(formatter)) == "100 GB")
+    }
+
     /// A size that cannot be right, or is not known, leaves the second line out, and the free figure stands. A free
     /// figure that is a state keeps the size beside it.
     @Test func `the header keeps what it can`() {
@@ -99,6 +145,37 @@ struct DiskDropdownHeaderTests {
         #expect(states.rateReadout(states.write, formatter).shown == .placeholderBlock)
         let unavailable = VitalMetric(unit: .bytesPerSecond, availability: .unavailable(nil), series: .empty)
         #expect(model.rateReadout(unavailable, formatter).shown == .word("Unavailable"))
+    }
+
+    /// The Write rate is fed the write metric and the Read rate the read one, in the chart and in the row of rates: the
+    /// two differ in the sample (18 and 6.0 MB/s), so a swap or a repeat shows.
+    @Test func `the read and write rates come from the read and write metrics`() {
+        let model = DiskDropdownSamples.disk
+        let series = model.chartSeries
+        #expect(series.map(\.label) == ["Read", "Write"])
+        #expect(series.map(\.line) == [.solid, .dashed])
+        #expect(series[0].metric == model.read && series[1].metric == model.write)
+        #expect(model.read != model.write)
+        let rows = model.rateRows(formatter)
+        #expect(rows.map(\.label) == ["Read", "Write"])
+        #expect(rows.map(\.line) == [.solid, .dashed])
+        #expect(rows.map { text($0.readout) } == ["18 MB/s", "6.0 MB/s"])
+        // In the states the two are in different states, so each row shows its own.
+        let states = DiskDropdownSamples.diskStates
+        #expect(states.rateRows(formatter).map(\.readout.shown) == [.word("No reading"), .placeholderBlock])
+    }
+
+    /// A rate that is unavailable for a cause carries it as its help tag; one with no cause has none.
+    @Test(arguments: VitalUnavailableReason.allCases)
+    func `a rate that is unavailable carries its cause as its help tag`(reason: VitalUnavailableReason) {
+        let unavailable = VitalMetric(unit: .bytesPerSecond, availability: .unavailable(reason), series: .empty)
+        let model = Fixture.dropdown(.known([]), read: unavailable, write: Fixture.rate(1e6))
+        let rows = model.rateRows(formatter)
+        #expect(rows[0].readout.shown == .word("Unavailable"))
+        #expect(rows[0].readout.help == VitalsText.unavailableHelp(reason))
+        #expect(rows[1].readout.help == nil, "a rate with a value has no help tag")
+        let noCause = VitalMetric(unit: .bytesPerSecond, availability: .unavailable(nil), series: .empty)
+        #expect(Fixture.dropdown(.known([]), read: noCause).rateRows(formatter)[0].readout.help == nil)
     }
 
     // MARK: Top users
