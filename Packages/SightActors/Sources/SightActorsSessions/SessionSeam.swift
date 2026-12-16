@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+
+/// Everything the session service decides, as a pure value: the engine, what was published, each reader's buffer, and
+/// the agent processes the provider is asked to watch (actors-and-agents §4, "The seam").
+///
+/// It reads nothing but the process events and the calls of its owner, the `SessionService` actor, which owns the
+/// subscription to the provider, the clock and the readers' tasks.
+///
+/// - **Process events** go to the engine as they come. Outside a run, each step publishes what changed. A gap of the
+///   provider is passed on after what the moment before it settled, then what it changed; a gap that starts a resync
+///   is held with the provider's resync, and at its marker the gap, a resync of every reader and the marker are
+///   published together, so that a reader is never left inside a run between two calls.
+/// - **A second opening** (`beginOpening(after:)`) settles what it can, then publishes nothing until the new
+///   opening's marker: then a gap with the owner's reason, from the last moment published, and what changed.
+/// - **Readers** each have a buffer of at most `bufferLimit` events (`SessionReaderBuffer`).
+struct SessionSeam<Recognizer: SessionAgentRecognizer>: Sendable {
+    /// The engine, as of the latest event.
+    private(set) var engine: SessionEngine<Recognizer>
+    /// What the readers were told.
+    private(set) var publisher = SessionPublisher()
+    /// The agent processes of the sessions going on.
+    private(set) var focus = SessionFocus()
+    /// The most events a reader's buffer holds.
+    let bufferLimit: Int
+    /// Whether a screen that shows sessions or processes is watching.
+    var isWatched = false
+
+    private var readers: [UInt64: SessionReaderBuffer] = [:]
+    /// The provider's gaps inside a resync under way, published with it at its marker.
+    private var heldGaps: [ObservationGap] = []
+    /// A second opening under way: the owner's reason, and the moment its gap starts.
+    private var reopening: (reason: GapReason, from: Date?)?
+    private var resubscriptions = 0
+    private var readersFellBehind = 0
+
+    /// Makes the seam of an engine that has taken nothing yet.
+    init(engine: SessionEngine<Recognizer>, bufferLimit: Int = ProviderStream.bufferLimit) {
+        self.engine = engine
+        self.bufferLimit = bufferLimit
+    }
+
+    /// The attention to ask of the process provider: whether a screen is watching, and the agent processes of the
+    /// sessions going on.
+    var attention: Attention {
+        Attention(isWatched: isWatched, focus: focus.focus(in: engine.sessions))
+    }
+
+    /// Whether a second opening, or a resync of the provider, is under way: nothing is published until its marker.
+    var isInRun: Bool {
+        engine.isInRun
+    }
+}
+
+// MARK: - The process stream
+
+extension SessionSeam {
+    /// Takes the provider's next event.
+    mutating func apply(_ event: ProcessEvent) {
+        if reopening != nil {
+            engine.apply(event)
+            focus.note(event, inRun: true)
+            if !engine.isInRun {
+                finishReopening()
+            }
+            return
+        }
+        switch event {
+        case let .gap(gap):
+            take(gap)
+        case .resynchronized:
+            engine.apply(event)
+            if heldGaps.isEmpty {
+                publishStep(everythingResolved: true)
+            } else {
+                publishResync()
+            }
+        case .appeared, .changed, .exited:
+            engine.apply(event)
+            focus.note(event, inRun: engine.isInRun)
+            if !engine.isInRun {
+                publishStep(everythingResolved: false)
+            }
+        }
+    }
+
+    /// Ends the moment under way, when the stream has gone quiet: no event of that moment can still come.
+    mutating func settle() {
+        guard !engine.isInRun else { return }
+        engine.settle()
+        publishStep(everythingResolved: true)
+    }
+
+    /// Changes the recognizer. What it changes is published at once, unless a run is under way.
+    mutating func replaceRecognizer(_ recognizer: Recognizer) {
+        let changed = recognizer.identity != engine.recognizer.identity
+        engine.replaceRecognizer(recognizer)
+        if changed {
+            focus.noteEveryProcessRestated()
+        }
+        if !engine.isInRun {
+            publishStep(everythingResolved: false)
+        }
+    }
+
+    /// Notes that the next events are a new stream's, from its opening on: its owner subscribed to the provider again
+    /// after its stream ended, for `reason`. A resync of the provider under way is given up: the gap published at the
+    /// new opening's marker starts at the last moment published, so it covers the provider's gaps held with it.
+    mutating func beginOpening(after reason: GapReason) {
+        if reopening == nil {
+            if !engine.isInRun {
+                engine.settle()
+                publishStep(everythingResolved: true)
+            }
+            reopening = (reason, publisher.latest ?? engine.table.latest)
+        }
+        heldGaps = []
+        resubscriptions += 1
+        engine.beginOpening(after: reason)
+    }
+
+    private mutating func take(_ gap: ObservationGap) {
+        if !engine.isInRun {
+            // What the moment before the gap settled is published before the gap, at that moment.
+            engine.settle()
+            publishStep(everythingResolved: true)
+        }
+        let wasInRun = engine.isInRun
+        engine.apply(.gap(gap))
+        if wasInRun || engine.isInRun {
+            heldGaps.append(gap)
+            return
+        }
+        publish(publisher.pass(gap))
+        publishStep(everythingResolved: true)
+    }
+
+    private mutating func finishReopening() {
+        guard let started = reopening else { return }
+        reopening = nil
+        if let from = started.from, let to = engine.table.latest,
+           let gap = ObservationGap(from: min(from, to), to: to, reason: started.reason)
+        {
+            publish(publisher.pass(gap))
+        }
+        publishStep(everythingResolved: true)
+    }
+
+    private mutating func publishStep(everythingResolved: Bool) {
+        focus.update(from: engine, everythingResolved: everythingResolved)
+        publish(publisher.step(engine.sessions, at: engine.table.latest))
+    }
+
+    /// The provider's resync ended: its gaps, then a resync of the sessions.
+    ///
+    /// A gap that starts a resync starts at the last moment the reader was given. The provider's starts at the last
+    /// moment it gave the seam, which may be later, when nothing the seam publishes changed meanwhile; so the first of
+    /// them reaches the readers from the last moment published, which covers the provider's span and claims nothing
+    /// false. Gaps of another reason inside the resync, which the provider's contract rules out, are covered by one
+    /// gap that starts a resync.
+    private mutating func publishResync() {
+        focus.update(from: engine, everythingResolved: true)
+        var gaps = heldGaps
+        heldGaps = []
+        if let first = gaps.first, let last = gaps.last {
+            let from = min(publisher.latest ?? first.from, first.from)
+            if !gaps.allSatisfy(\.reason.startsResync) {
+                gaps = ObservationGap(from: from, to: max(from, last.to), reason: .subscriberFellBehind).map { [$0] } ?? []
+            } else if let widened = ObservationGap(from: from, to: first.to, reason: first.reason) {
+                gaps[0] = widened
+            }
+        }
+        publish(publisher.resync(engine.sessions, after: gaps))
+    }
+
+    private mutating func publish(_ events: [SessionEvent]) {
+        guard !events.isEmpty else { return }
+        for id in Array(readers.keys) {
+            let before = readers[id]?.timesFellBehind ?? 0
+            readers[id]?.append(events)
+            if (readers[id]?.timesFellBehind ?? 0) > before {
+                readersFellBehind += 1
+            }
+        }
+    }
+}
+
+// MARK: - Readers
+
+extension SessionSeam {
+    /// Adds a reader, with its opening: every session published, as it stands. A test may give it a smaller buffer.
+    mutating func subscribe(_ id: UInt64, limit: Int? = nil) {
+        readers[id] = SessionReaderBuffer(
+            opening: publisher.opening(),
+            start: publisher.latest,
+            limit: limit ?? bufferLimit
+        )
+    }
+
+    /// Lets a reader go.
+    mutating func unsubscribe(_ id: UInt64) {
+        readers[id] = nil
+    }
+
+    /// Whether this reader is known.
+    func isSubscribed(_ id: UInt64) -> Bool {
+        readers[id] != nil
+    }
+
+    /// Whether this reader has an event to take now.
+    func hasEvent(for id: UInt64) -> Bool {
+        readers[id]?.hasNext ?? false
+    }
+
+    /// The next event for a reader, or `nil` when there is none yet.
+    mutating func next(for id: UInt64) -> SessionEvent? {
+        let publisher = publisher
+        return readers[id]?.next { held, from in publisher.resync(for: held, from: from) }
+    }
+
+    /// How many readers there are.
+    var readerCount: Int {
+        readers.count
+    }
+
+    /// The buffer of one reader, for tests and measurements.
+    func buffer(of id: UInt64) -> SessionReaderBuffer? {
+        readers[id]
+    }
+}
+
+// MARK: - What a reader may ask
+
+extension SessionSeam {
+    /// Every session published, with the latest moment and the counts.
+    func snapshot() -> SessionSnapshot {
+        var counts = SessionCounts()
+        counts.endedSessionsDropped = engine.endedSessionsDropped
+        counts.memoryEvictions = engine.memory.evictions
+        counts.exitsDroppedAtLimit = engine.table.exitsDroppedAtLimit
+        counts.eventsAfterSettle = engine.eventsAfterSettle
+        counts.resubscriptions = resubscriptions
+        counts.endsNotReported = publisher.endsNotReported
+        counts.readersFellBehind = readersFellBehind
+        return SessionSnapshot(
+            sessions: publisher.sessions,
+            changeCount: publisher.changeCount,
+            latest: publisher.latest,
+            counts: counts
+        )
+    }
+
+    /// The resolver's latest answer for a process, or why there is none.
+    func attribution(of process: ProcessKey) -> SessionAttribution {
+        if let answer = engine.answer(for: process) {
+            return .answered(answer)
+        }
+        return engine.table.process(process) == nil ? .notYetSeen : .notYetResolved
+    }
+}
