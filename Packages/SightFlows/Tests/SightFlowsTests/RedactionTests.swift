@@ -26,7 +26,7 @@ struct RedactionTests {
         [marker, "198", "51", "100", "77", "example", "3325256781"].contains { text.contains($0) }
     }
 
-    static let process = FlowProcess(
+    static let process = try! FlowProcess(
         key: Fixture.processKey,
         path: .known(path),
         name: .known(ObservedString(marker)),

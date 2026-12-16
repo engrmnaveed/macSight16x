@@ -4,15 +4,17 @@ import SightActorsCore
 import SightCore
 
 /// The name an actor reads by when no registry entry names it: an app's bundle folder without `.app`, or a program's
-/// file name, as observed. Untrusted, and never an identity: anyone can name a folder like an app.
+/// file name, as observed; or, for a registry agent, the name the registry gave when the actor was written, so that it
+/// still reads by a name if a later registry drops its key. Untrusted, and never an identity: anyone can name a folder
+/// like an app.
 ///
-/// A registry agent is named from the registry when it is read, and macOS and an actor nothing is known about have no
-/// observed name, so only an app or a program has one.
+/// A registry agent's stored name is replaced by the store when the registry later gives another for the same key.
+/// macOS and an actor nothing is known about have no such name.
 public struct ActorFallbackName: Sendable, Hashable {
     /// The name as observed. Untrusted.
     public let text: ObservedString
 
-    /// Whether the path it was taken from was cut, so that the name may be cut too.
+    /// Whether the text it was taken from was cut, so that the name may be cut too.
     public let isTruncated: Bool
 
     /// Wraps a stored name and its mark.
@@ -21,8 +23,9 @@ public struct ActorFallbackName: Sendable, Hashable {
         self.isTruncated = isTruncated
     }
 
-    /// The name an attribution gives its actor, or `nil` when it gives none: a registry agent, macOS, not known, or a
-    /// path that ends in a slash.
+    /// The name an attribution's own path gives its actor, or `nil` when it gives none: a registry agent (whose name
+    /// is the registry's, `FlowActor.init(of:sessionKind:registryName:)`), macOS, not known, or a path that ends in a
+    /// slash.
     public static func of(_ actor: AttributedActor) -> ActorFallbackName? {
         switch actor {
         case let .app(bundlePath): name(in: bundlePath, droppingApp: true)

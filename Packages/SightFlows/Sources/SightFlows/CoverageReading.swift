@@ -46,7 +46,8 @@ public struct CoverageReading: Sendable, Hashable {
     /// The run.
     public let run: FlowRunID
 
-    /// The minute, as whole minutes since 1 January 1970 in store time.
+    /// The minute, as the Unix seconds of its start in store time: a whole minute, as the store's `minute` columns
+    /// are.
     public let minute: Int64
 
     /// The interval in force, or `nil` for a provider with exact times. What sampling could still miss follows from it.
@@ -64,7 +65,25 @@ public struct CoverageReading: Sendable, Hashable {
     /// The processes waiting over the limit, at the latest look.
     public let processesOverLimit: FlowFact<UInt32>
 
-    /// Makes a reading, or refuses an interval that is not longer than zero.
+    /// The interval in whole milliseconds, as the store keeps it, or `nil` when there is none.
+    public var intervalMilliseconds: Int64? {
+        interval.map(Self.milliseconds(in:))
+    }
+
+    /// Attoseconds in a millisecond: 10 to the 15th.
+    private static let attosecondsPerMillisecond: Int64 = 1_000_000_000_000_000
+
+    /// A duration in whole milliseconds, cut toward zero, held at the ends of `Int64` rather than overflowing.
+    static func milliseconds(in duration: Duration) -> Int64 {
+        let (seconds, attoseconds) = duration.components
+        let whole = seconds.multipliedReportingOverflow(by: 1000)
+        let total = whole.partialValue.addingReportingOverflow(attoseconds / attosecondsPerMillisecond)
+        guard !whole.overflow, !total.overflow else { return seconds < 0 ? .min : .max }
+        return total.partialValue
+    }
+
+    /// Makes a reading, or refuses a minute that is not the start of a whole minute, or an interval shorter than one
+    /// millisecond.
     public init(
         run: FlowRunID,
         minute: Int64,
@@ -74,7 +93,7 @@ public struct CoverageReading: Sendable, Hashable {
         overLimit: CountReading,
         processesOverLimit: FlowFact<UInt32>
     ) throws(FlowValueRefusal) {
-        try Self.check(interval: interval)
+        try Self.check(minute: minute, interval: interval)
         self.run = run
         self.minute = minute
         self.interval = interval
@@ -84,7 +103,8 @@ public struct CoverageReading: Sendable, Hashable {
         self.processesOverLimit = processesOverLimit
     }
 
-    private static func check(interval: Duration?) throws(FlowValueRefusal) {
-        guard (interval ?? .seconds(1)) > .zero else { throw .intervalNotPositive }
+    private static func check(minute: Int64, interval: Duration?) throws(FlowValueRefusal) {
+        guard minute % 60 == 0 else { throw .notOnBoundary }
+        guard interval.map({ milliseconds(in: $0) >= 1 }) ?? true else { throw .intervalNotPositive }
     }
 }

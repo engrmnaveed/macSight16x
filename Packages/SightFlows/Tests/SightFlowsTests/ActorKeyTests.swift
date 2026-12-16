@@ -88,6 +88,7 @@ struct ActorKeyTests {
         Stored(.notKnown, []),
         Stored(.notKnown, [0]),
         Stored(.notKnown, [4]),
+        Stored(.notKnown, [3]),
         Stored(.notKnown, [1, 2]),
         Stored(.registryAgent, Array("example-agent".utf8), cut: true),
         Stored(.registryAgent, [0xFF, 0xFE]),
@@ -102,9 +103,17 @@ struct ActorKeyTests {
         })
     }
 
-    @Test func `not kept reads back as a reason, though no attribution gives it`() throws {
-        let key = try ActorKey(kind: .notKnown, payload: [3], isTruncated: false)
-        #expect(key.payload == [3])
+    @Test func `agent keys are compared by their bytes`() {
+        let base = ActorKey(of: .session(Fixture.root))
+        let sameLength = SessionRoot(
+            process: Fixture.rootKey,
+            agent: AgentKey(rawValue: "example-agenx"),
+            rule: .codeSignature
+        )
+        #expect(ActorKey(of: .session(sameLength)) != base, "the same length with one byte changed")
+        let (composed, decomposed) = (Fixture.composedRoot, Fixture.decomposedRoot)
+        #expect(composed.agent.rawValue == decomposed.agent.rawValue, "Swift's text calls them equal")
+        #expect(ActorKey(of: .session(composed)) != ActorKey(of: .session(decomposed)))
     }
 
     @Test func `the actor's kind follows the key, and a bot only when the registry says so`() {
@@ -132,6 +141,23 @@ struct ActorKeyTests {
         }
     }
 
+    @Test func `a registry agent reads by the name the registry gave, and only a session takes one`() throws {
+        let named = FlowActor(of: .session(Fixture.root), sessionKind: .agent, registryName: ObservedString("Example"))
+        #expect(named.fallbackName == ActorFallbackName(text: ObservedString("Example"), isTruncated: false))
+        let read = try FlowActor(key: named.key, kind: named.kind, fallbackName: named.fallbackName)
+        #expect(read == named)
+        let program = FlowActor(
+            of: .program(path: Fixture.programPath),
+            sessionKind: nil,
+            registryName: ObservedString("Example")
+        )
+        #expect(program.fallbackName?.text.untrusted == "example-tool", "a program keeps its own name")
+        for actor in [AttributedActor.system, .notKnown(.notCovered)] {
+            let made = FlowActor(of: actor, sessionKind: nil, registryName: ObservedString("Example"))
+            #expect(made.fallbackName == nil)
+        }
+    }
+
     @Test func `a name from a cut path is marked cut`() {
         let path = ObservedString("/" + String(repeating: "b", count: ObservedString.byteLimit + 10))
         let actor = FlowActor(of: .program(path: path), sessionKind: nil)
@@ -154,6 +180,10 @@ struct ActorKeyTests {
         #expect(Fixture.refuses(.kindDoesNotFitKey) { () throws(FlowValueRefusal) in
             try FlowActor(key: ActorKey(of: .notKnown(.notCovered)), kind: .program, fallbackName: nil)
         })
+        #expect(Fixture.refuses(.kindDoesNotFitKey) { () throws(FlowValueRefusal) in
+            try FlowActor(key: ActorKey(of: .notKnown(.notCovered)), kind: .notKnown, fallbackName: name)
+        })
+        _ = try FlowActor(key: ActorKey(of: .session(Fixture.root)), kind: .bot, fallbackName: name)
     }
 
     @Test func `every kind fits exactly the keys the rule or a later answer gives it`() {

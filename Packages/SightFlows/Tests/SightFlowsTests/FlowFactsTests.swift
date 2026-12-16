@@ -69,32 +69,45 @@ struct FlowFactsTests {
         })
     }
 
-    @Test func `a far end is kept whole or not at all`() throws {
+    @Test func `both ends and the host name are kept together, or none of them`() throws {
         let host = ObservedHostName(name: ObservedString("api.example.com"), source: .flow)
+        let notKept = FlowFact<Endpoint>.unknown(.notKept)
         #expect(Fixture.refuses(.farEndPartlyKept) { () throws(FlowValueRefusal) in
-            try Fixture.facts(remote: .unknown(.notKept), hostName: .known(host))
+            try Fixture.facts(remote: notKept, local: notKept, hostName: .known(host))
         })
         #expect(Fixture.refuses(.farEndPartlyKept) { () throws(FlowValueRefusal) in
-            try Fixture.facts(remote: .unknown(.notKept), hostName: .unknown(.notCovered))
+            try Fixture.facts(remote: notKept, local: notKept, hostName: .unknown(.notCovered))
         })
         #expect(Fixture.refuses(.farEndPartlyKept) { () throws(FlowValueRefusal) in
             try Fixture.facts(hostName: .unknown(.notKept))
         })
         #expect(Fixture.refuses(.farEndPartlyKept) { () throws(FlowValueRefusal) in
-            try Fixture.facts(remote: .unknown(.notReported), hostName: .unknown(.notKept))
+            try Fixture.facts(remote: .unknown(.notReported), local: notKept, hostName: .unknown(.notKept))
         })
-        let dropped = try Fixture.facts(remote: .unknown(.notKept), hostName: .unknown(.notKept))
+        #expect(Fixture.refuses(.farEndPartlyKept) { () throws(FlowValueRefusal) in
+            try Fixture.facts(remote: notKept, hostName: .unknown(.notKept))
+        }, "the local end kept beside a far end that is not")
+        #expect(Fixture.refuses(.farEndPartlyKept) { () throws(FlowValueRefusal) in
+            try Fixture.facts(local: notKept)
+        }, "the local end not kept beside a far end that is")
+        let dropped = try Fixture.facts(remote: notKept, local: notKept, hostName: .unknown(.notKept))
         #expect(dropped.destination == .known(.notKept))
     }
 
-    @Test func `dropping the far end keeps everything else`() throws {
+    @Test func `a process with a pid below zero is refused`() {
+        #expect(Fixture.refuses(.negativeProcessID) { () throws(FlowValueRefusal) in
+            try Fixture.facts(process: .known(ProcessKey(pid: -1, startMicroseconds: 1)))
+        })
+    }
+
+    @Test func `dropping the far end drops both ends and the host, and keeps everything else`() throws {
         let host = ObservedHostName(name: ObservedString("api.example.com"), source: .flow)
         let facts = try Fixture.facts(hostName: .known(host))
         let dropped = facts.farEndNotKept()
         #expect(dropped.remote == .unknown(.notKept))
         #expect(dropped.hostName == .unknown(.notKept))
         #expect(dropped.destination == .known(.notKept))
-        #expect(dropped.local == facts.local)
+        #expect(dropped.local == .unknown(.notKept))
         #expect(dropped.direction == facts.direction)
         #expect(dropped.firstSeen == facts.firstSeen)
         #expect(dropped.lastSeen == facts.lastSeen)

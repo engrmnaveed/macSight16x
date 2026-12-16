@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Why a flow value was refused: each case is a rule the store's tables also hold, so a value the types accept is one
-/// the tables accept.
+/// Why a flow value was refused. Each case is a rule the store holds too, by a CHECK or, where a CHECK cannot reach,
+/// by its writer (store.md §15.4), so a value the types accept is one the tables accept.
 public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable {
     /// A time that is not a finite number. The store keeps times as numbers, and one that is not cannot be ordered.
     case timeNotFinite
@@ -16,13 +16,13 @@ public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable {
     case bytesWithEndInsideGap
     /// A byte count past what the store's signed integers hold, which it would read back as a negative number.
     case bytesTooLarge
-    /// The far end's address and its host name disagree on whether the far end was kept: both are kept, or neither.
+    /// The connection's two ends and its host name disagree on whether they were kept: all three are, or none.
     case farEndPartlyKept
-    /// The destination key and the far end disagree: the not-kept key exactly when the far end was not kept.
+    /// The destination key is not the one the far end gives: the not-kept key exactly when the far end was not kept.
     case destinationDisagreesWithFarEnd
-    /// A first contact is known for a connection whose far end was not kept. No contact names a destination Sight did
-    /// not keep.
-    case firstContactWithoutFarEnd
+    /// The first contact disagrees with the far end: both answers are not known, for the reason "not kept", exactly
+    /// when the far end was not kept. No contact names a destination Sight did not keep.
+    case firstContactDisagreesWithFarEnd
     /// New for this Mac but not new for the actor that made the connection.
     case newForMacNotForActor
     /// A stored code, kind or flag that no case of the type has. A decoder never guesses.
@@ -54,6 +54,18 @@ public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable {
     case lastSeenAfterGapStart
     /// A count's maximum below its latest value, or a known latest value with no maximum.
     case maximumBelowLatest
-    /// An interval that is not longer than zero.
+    /// An interval that is not at least one millisecond, the unit the store keeps it in.
     case intervalNotPositive
+    /// A minute that is not the Unix seconds of a whole minute.
+    case notOnBoundary
+    /// A revision below 1: the store's revisions start at 1.
+    case revisionNotPositive
+    /// A process identifier below zero.
+    case negativeProcessID
+    /// An end inside a gap of a reason that never ends a connection: only a start's `notRunning` gap and a resync's
+    /// `subscriberFellBehind` do.
+    case gapCannotEndFlow
+    /// An end inside a gap whose counts are "not kept": they are not known because nobody counted them, never because
+    /// Sight dropped them.
+    case bytesReasonDoesNotFit
 }

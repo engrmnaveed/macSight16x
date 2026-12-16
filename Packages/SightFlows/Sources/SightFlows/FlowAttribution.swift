@@ -85,6 +85,7 @@ public struct FlowAttribution: Sendable, Hashable {
     }
 
     private func check() throws(FlowValueRefusal) {
+        try FlowPID.check(session?.process)
         let hasSession = session != nil
         guard (chainComplete != nil) == hasSession, (rootRunning != nil) == hasSession,
               (actor.key.kind == .registryAgent) == hasSession,

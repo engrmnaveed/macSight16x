@@ -81,6 +81,10 @@ struct FlowCodeTests {
             [ActorKey.Kind.registryAgent, .appBundle, .programPath, .system, .notKnown].map(\.code) == [0, 1, 2, 3, 4]
         )
         #expect([FlowAccount.person, .another].map(\.code) == [0, 1])
+        #expect([NameSource.flow, .dnsAnswer, .tlsClientHello].map(\.code) == [0, 1, 2])
+        #expect(
+            [DestinationClass.unrecognized, .thisMac, .service, .notKept, .notKnown].map(\.code) == [0, 1, 2, 3, 4]
+        )
         #expect([FlowStream.connections, .processes].map(\.code) == [0, 1])
         #expect([CoverageState.looking, .overdue, .switchedOff].map(\.code) == [0, 1, 2])
         #expect(DestinationKey.Kind.allCases.map(\.rawValue) == [0x01, 0x02, 0x03, 0x04])
@@ -106,6 +110,8 @@ struct FlowCodeTests {
         try roundTrip(FlowAccount.self)
         try roundTrip(FlowStream.self)
         try roundTrip(CoverageState.self)
+        try roundTrip(NameSource.self)
+        try roundTrip(DestinationClass.self)
         for code in Int64(5) ... 15 {
             let refused = Fixture.refuses(.unknownCode) { () throws(FlowValueRefusal) in try GapReason(code: code) }
             #expect(refused, "gap reason \(code) has room in the table and no case yet")

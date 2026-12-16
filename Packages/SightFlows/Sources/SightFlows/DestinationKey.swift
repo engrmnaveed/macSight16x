@@ -74,10 +74,18 @@ public struct DestinationKey: Sendable, Hashable {
     /// - a far end not known has no key, for the same reason, and one Sight did not keep has the not-kept key;
     /// - a far end that is this Mac for the direction (`AddressClass.isThisMac(asFarEndOf:)`: loopback either way,
     ///   the unspecified addresses as an outbound connection's far end) is this Mac, by the port that was connected
-    ///   to: the far end's for an outbound connection, this Mac's own for an inbound one, so that every connection to
-    ///   one local service has one key, never one for each port the system picked for a client. Inbound with this
-    ///   Mac's own end not known, it has no key, for that end's reason;
+    ///   to: the far end's for an outbound connection, this Mac's own for an inbound one, so that the two sides of a
+    ///   loopback connection share one key. Inbound with this Mac's own end not known, it has no key, for that end's
+    ///   reason;
     /// - any other far end, and any far end whose direction is not known, is its address.
+    ///
+    /// What follows from it: the key holds a port and no transport or family, so TCP and UDP on one port share a key,
+    /// and so do the two loopback families (127.0.0.1 and ::1). And it is only as right as the direction: where the
+    /// sampling provider's direction rule (`DirectionRule`, architecture §16.9) reads a server's side of a loopback
+    /// connection as outbound, that side is keyed by the client's port, which the system picked for that one
+    /// connection. It does so in the three cases the rule documents: a connection accepted through another process's
+    /// listener (a descriptor passed on, a socket the system's launcher handed over), one whose listener closed before
+    /// the look that first saw it, and a UDP "server", which has no listener.
     public static func farEnd(
         remote: FlowFact<Endpoint>,
         local: FlowFact<Endpoint>,

@@ -63,9 +63,38 @@ struct FlowRecordTests {
                 try FlowOpening(run: run, facts: dropped, attribution: attribution, destination: destination)
             })
         }
-        for destination in [FlowFact<DestinationKey>.known(.notKept), .unknown(.notKept)] {
+        let other = FlowFact<DestinationKey>.known(.address(.ipv4(198, 51, 100, 1)))
+        for destination in [FlowFact<DestinationKey>.known(.notKept), .unknown(.notKept), other] {
             #expect(Fixture.refuses(.destinationDisagreesWithFarEnd) { () throws(FlowValueRefusal) in
                 try FlowOpening(run: run, facts: kept, attribution: attribution, destination: destination)
+            })
+        }
+    }
+
+    @Test func `an opening is never a revision`() throws {
+        let facts = try Fixture.facts()
+        let revised = try FlowAttribution(
+            process: Fixture.process(),
+            actor: FlowActor(of: .program(path: Fixture.programPath), sessionKind: nil),
+            session: nil,
+            strength: .observed,
+            chainComplete: nil,
+            rootRunning: nil,
+            joinFlags: [.revised],
+            tool: .subjectItself
+        )
+        #expect(Fixture.refuses(.joinFlagsDisagree) { () throws(FlowValueRefusal) in
+            try FlowOpening(run: run, facts: facts, attribution: revised, destination: facts.destination)
+        })
+    }
+
+    @Test func `a record's revisions start at 1`() throws {
+        let facts = try Fixture.facts()
+        let attribution = try Fixture.programAttribution()
+        _ = try record(facts: facts, attribution: attribution, revision: 1)
+        for revision: Int64 in [0, -1, .min] {
+            #expect(Fixture.refuses(.revisionNotPositive) { () throws(FlowValueRefusal) in
+                try record(facts: facts, attribution: attribution, revision: revision)
             })
         }
     }
@@ -82,16 +111,29 @@ struct FlowRecordTests {
         })
     }
 
-    @Test func `a record whose far end was not kept has no first contact and the not-kept key`() throws {
-        let dropped = try Fixture.facts().farEndNotKept()
+    @Test func `a record whose far end was not kept has first contact not kept, both of them`() throws {
+        let kept = try Fixture.facts()
+        let dropped = kept.farEndNotKept()
         let attribution = try Fixture.programAttribution()
-        _ = try record(facts: dropped, attribution: attribution, destination: .known(.notKept))
-        let contact = try FlowFirstContact(forActor: .known(true), forMac: .known(false))
-        #expect(Fixture.refuses(.firstContactWithoutFarEnd) { () throws(FlowValueRefusal) in
-            try record(facts: dropped, attribution: attribution, destination: .known(.notKept), firstContact: contact)
-        })
+        _ = try record(facts: dropped, attribution: attribution, firstContact: Fixture.notKeptContact)
+        let refused = try [
+            FlowFirstContact(forActor: .known(true), forMac: .known(false)),
+            FlowFirstContact(forActor: .known(true), forMac: .unknown(.notKept)),
+            FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notReported)),
+            unknownContact,
+        ]
+        for contact in refused {
+            #expect(Fixture.refuses(.firstContactDisagreesWithFarEnd) { () throws(FlowValueRefusal) in
+                try record(facts: dropped, attribution: attribution, firstContact: contact)
+            })
+        }
+        for contact in [Fixture.notKeptContact, refused[2]] {
+            #expect(Fixture.refuses(.firstContactDisagreesWithFarEnd) { () throws(FlowValueRefusal) in
+                try record(facts: kept, attribution: attribution, firstContact: contact)
+            }, "not kept is no reason for a first contact when the far end was kept")
+        }
         #expect(Fixture.refuses(.destinationDisagreesWithFarEnd) { () throws(FlowValueRefusal) in
-            try record(facts: Fixture.facts(), attribution: attribution, destination: .known(.notKept))
+            try record(facts: kept, attribution: attribution, destination: .known(.notKept))
         })
     }
 
@@ -128,109 +170,24 @@ struct FlowRecordTests {
         #expect(Fixture.refuses(.lastSeenAfterGapStart) { () throws(FlowValueRefusal) in
             try FlowEndInsideGap(connection: connection, gap: gap, bytes: .notReported, lastSeen: Fixture.time(10.5))
         })
-    }
-
-    @Test func `a run's times are never before it started`() throws {
-        let flowRun = try runValue()
-        _ = try FlowRunProgress(
-            run: run,
-            of: flowRun,
-            readThrough: Fixture.time(0),
-            latestLook: Fixture.time(0),
-            ended: Fixture.time(0)
-        )
-        #expect(Fixture.refuses(.beforeRunStarted) { () throws(FlowValueRefusal) in
-            try FlowRunProgress(run: run, of: flowRun, readThrough: Fixture.time(-1), latestLook: nil, ended: nil)
-        })
-        #expect(Fixture.refuses(.beforeRunStarted) { () throws(FlowValueRefusal) in
-            try FlowRunProgress(
-                run: run,
-                of: flowRun,
-                readThrough: Fixture.time(5),
-                latestLook: Fixture.time(-0.5),
-                ended: nil
-            )
-        })
-        #expect(Fixture.refuses(.beforeRunStarted) { () throws(FlowValueRefusal) in
-            try FlowRunProgress(
-                run: run,
-                of: flowRun,
-                readThrough: Fixture.time(5),
-                latestLook: nil,
-                ended: Fixture.time(-9)
-            )
-        })
-        let ahead = try FlowRunProgress(
-            run: run,
-            of: flowRun,
-            readThrough: Fixture.time(5),
-            latestLook: Fixture.time(6),
-            ended: nil
-        )
-        #expect(ahead.latestLook == Fixture.time(6), "a look may be reported before its events are read")
-    }
-
-    @Test func `a run takes its table from the provider's capabilities`() throws {
-        let capabilities = ProviderCapabilities.sampling
-        let flowRun = try FlowRun(
-            capabilities: capabilities,
-            started: Fixture.time(0),
-            streamOffset: 3.25,
-            offsetSettled: false
-        )
-        #expect(flowRun.source == .sampling)
-        #expect(flowRun.coverage == capabilities.coverage)
-        #expect(flowRun.scope == capabilities.scope)
-        #expect(flowRun.nameSources == capabilities.nameSources)
-        #expect(flowRun.canEnforce == capabilities.canEnforce)
-        #expect(Fixture.refuses(.timeNotFinite) { () throws(FlowValueRefusal) in
-            try FlowRun(capabilities: capabilities, started: Fixture.time(0), streamOffset: .nan, offsetSettled: true)
+        #expect(Fixture.refuses(.bytesReasonDoesNotFit) { () throws(FlowValueRefusal) in
+            try FlowEndInsideGap(connection: connection, gap: gap, bytes: .notKept, lastSeen: nil)
         })
     }
 
-    @Test func `a count's maximum is never below its latest value`() throws {
-        _ = try CountReading(latest: .known(3), maximum: 7)
-        _ = try CountReading(latest: .known(3), maximum: 3)
-        _ = try CountReading(latest: .unknown(.notReported), maximum: 2)
-        _ = try CountReading(latest: .unknown(.notReported), maximum: nil)
-        #expect(Fixture.refuses(.maximumBelowLatest) { () throws(FlowValueRefusal) in
-            try CountReading(latest: .known(3), maximum: 2)
-        })
-        #expect(Fixture.refuses(.maximumBelowLatest) { () throws(FlowValueRefusal) in
-            try CountReading(latest: .known(3), maximum: nil)
-        })
-    }
-
-    @Test func `a minute's coverage has an interval longer than zero, or none`() throws {
-        let counts = try CountReading(latest: .known(0), maximum: 0)
-        func reading(_ interval: Duration?) throws(FlowValueRefusal) -> CoverageReading {
-            try CoverageReading(
-                run: run,
-                minute: 30_000_000,
-                interval: interval,
-                state: .looking,
-                unreadable: counts,
-                overLimit: counts,
-                processesOverLimit: .known(0)
-            )
+    @Test func `only a start's gap and a resync's end a connection inside a gap`() throws {
+        let connection = try Fixture.facts().connection
+        for reason in GapReason.allCases {
+            let gap = try #require(ObservationGap(from: Fixture.time(10), to: Fixture.time(40), reason: reason))
+            let made = Result { () throws(FlowValueRefusal) in
+                try FlowEndInsideGap(connection: connection, gap: gap, bytes: .notReported, lastSeen: nil)
+            }
+            if reason == .notRunning || reason == .subscriberFellBehind {
+                #expect(throws: Never.self) { try made.get() }
+            } else {
+                #expect(throws: FlowValueRefusal.gapCannotEndFlow) { try made.get() }
+            }
         }
-        _ = try reading(.seconds(5))
-        _ = try reading(nil)
-        #expect(Fixture.refuses(.intervalNotPositive) { () throws(FlowValueRefusal) in try reading(.zero) })
-        #expect(Fixture.refuses(.intervalNotPositive) { () throws(FlowValueRefusal) in try reading(.seconds(-1)) })
-    }
-
-    func runValue() throws(FlowValueRefusal) -> FlowRun {
-        try FlowRun(
-            source: .sampling,
-            started: Fixture.time(0),
-            streamOffset: 0,
-            offsetSettled: true,
-            scope: .sameUser,
-            coverage: ProviderCapabilities.sampling.coverage,
-            nameSources: [],
-            canEnforce: false
-        )
     }
 
     func record(
@@ -238,10 +195,11 @@ struct FlowRecordTests {
         sessionID: SessionID? = nil,
         attribution: FlowAttribution,
         destination: FlowFact<DestinationKey>? = nil,
-        firstContact: FlowFirstContact? = nil
+        firstContact: FlowFirstContact? = nil,
+        revision: Int64 = 1
     ) throws(FlowValueRefusal) -> FlowRecord {
         try FlowRecord(
-            revision: 1,
+            revision: revision,
             run: run,
             facts: facts,
             actorID: actorID,

@@ -39,7 +39,10 @@ public struct FlowEndInsideGap: Sendable, Hashable {
     /// gap's start. `nil` keeps the stored one.
     public let lastSeen: Date?
 
-    /// Makes the change, or refuses a last sighting after the gap's start, or one that is not a number.
+    /// Makes the change, or refuses a gap whose reason never ends a connection, counts "not kept", or a last sighting
+    /// after the gap's start or that is not a number. Only two gaps end connections inside them: a start's
+    /// `notRunning`, for what the run before left open, and a resync's `subscriberFellBehind`, for what the resync
+    /// neither restated nor ended. After the provider's own gaps the stream goes on and what was open stays open.
     public init(
         connection: ConnectionID,
         gap: ObservationGap,
@@ -50,7 +53,7 @@ public struct FlowEndInsideGap: Sendable, Hashable {
         if let lastSeen {
             try FlowTime.check(lastSeen)
         }
-        try Self.check(gap: gap, lastSeen: lastSeen)
+        try Self.check(gap: gap, bytes: bytes, lastSeen: lastSeen)
         self.connection = connection
         self.gap = gap
         self.bytes = bytes
@@ -64,7 +67,9 @@ public struct FlowEndInsideGap: Sendable, Hashable {
         FlowEnd(insideGapAt: gap.to)
     }
 
-    private static func check(gap: ObservationGap, lastSeen: Date?) throws(FlowValueRefusal) {
+    private static func check(gap: ObservationGap, bytes: UnknownCode, lastSeen: Date?) throws(FlowValueRefusal) {
+        guard gap.reason == .notRunning || gap.reason == .subscriberFellBehind else { throw .gapCannotEndFlow }
+        guard bytes != .notKept else { throw .bytesReasonDoesNotFit }
         guard (lastSeen ?? gap.from) <= gap.from else { throw .lastSeenAfterGapStart }
     }
 }
@@ -86,15 +91,12 @@ public struct FlowRevision: Sendable, Hashable {
     /// The final answer.
     public let attribution: FlowAttribution
 
-    /// Makes a revision, or refuses an answer not marked revised, or still provisional.
+    /// Makes a revision, or refuses an answer not marked revised. It is never still provisional: `FlowAttribution`
+    /// refuses both flags at once.
     public init(connection: ConnectionID, attribution: FlowAttribution) throws(FlowValueRefusal) {
-        try Self.check(attribution.joinFlags)
+        guard attribution.joinFlags.contains(.revised) else { throw .revisionNotMarked }
         self.connection = connection
         self.attribution = attribution
-    }
-
-    private static func check(_ flags: JoinFlags) throws(FlowValueRefusal) {
-        guard flags.contains(.revised), !flags.contains(.provisional) else { throw .revisionNotMarked }
     }
 }
 
