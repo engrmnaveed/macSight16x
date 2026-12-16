@@ -117,11 +117,6 @@ enum FilterScalars {
         ("A" ... "Z").contains(scalar) ? Unicode.Scalar(UInt8(scalar.value) | 0x20) : scalar
     }
 
-    /// The text with its ASCII capitals made lower case and nothing else changed.
-    static func asciiLowercased(_ scalars: some Sequence<Unicode.Scalar>) -> String {
-        String(String.UnicodeScalarView(scalars.map(asciiLowercased)))
-    }
-
     /// The value of an ASCII hex digit, in either case.
     static func hexValue(_ scalar: Unicode.Scalar) -> UInt32? {
         switch scalar {

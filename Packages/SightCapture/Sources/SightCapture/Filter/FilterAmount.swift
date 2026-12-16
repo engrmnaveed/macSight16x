@@ -79,7 +79,8 @@ enum FilterAmount {
         return try amount(whole: whole, fraction: fraction, factor: factor)
     }
 
-    /// The unit a word names, in any ASCII case, compared byte for byte.
+    /// The unit a word names, in any ASCII case, compared byte for byte. Only the unit's own ASCII symbol, never the
+    /// word, is made lower case here.
     static func unit(named word: some Sequence<Unicode.Scalar>, in units: [Unit]) -> Unit? {
         FilterScalars.named(word, in: units) { $0.symbol.lowercased() }
     }

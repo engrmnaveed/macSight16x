@@ -22,6 +22,26 @@ extension FilterParserTableTests {
     static let everyPacketKey =
         "actor:x process:y pid:1 session:z host:h address:::1 port:1 dir:out protocol:udp has:host length:1 free"
 
+    /// Words are compared byte for byte with ASCII capitals folded, never with `String` equality, under which the
+    /// Kelvin sign is the letter K and U+037E, the Greek question mark, is a semicolon.
+    @Test func `a word is never read through canonical equivalence`() throws {
+        #expect("\u{212A}B" == "KB")
+        #expect("\u{037E}" == ";")
+        #expect(parseError("sent:1\u{212A}B")?.reason == .badValue(.sent))
+        #expect(parseError("sent:1\u{212A}b")?.reason == .badValue(.sent))
+        #expect(try onlyTerm("sent:1KB") == .sent(FilterComparison(.equal, 1000)))
+        #expect(FilterScalars.asciiFoldedBytes("\u{212A}".unicodeScalars) == nil)
+        #expect(FilterScalars.asciiFoldedBytes("\u{037E}".unicodeScalars) == nil)
+        #expect(FilterScalars.asciiFoldedBytes("KB;".unicodeScalars) == Array("kb;".utf8))
+        let units = FilterAmount.sizeUnits
+        #expect(FilterAmount.unit(named: "\u{212A}B".unicodeScalars, in: units) == nil)
+        #expect(FilterAmount.unit(named: "kB".unicodeScalars, in: units)?.factor == 1000)
+        #expect(FilterKey(named: "HOST".unicodeScalars) == .host)
+        #expect(FilterKeyword(word: scalars("NoT")) == .not)
+        #expect(try onlyTerm("actor:\"\u{037E}\"") != onlyTerm("actor:\";\""))
+        #expect(try onlyTerm("rule:\u{037E}") != onlyTerm("rule:;"))
+    }
+
     @Test func `each key belongs to the subjects it says`() {
         let packetsOnly: Set<FilterKey> = [.length]
         let connectionsOnly: Set<FilterKey> = [.tls, .verdict, .rule, .sent, .received, .bytes, .duration]

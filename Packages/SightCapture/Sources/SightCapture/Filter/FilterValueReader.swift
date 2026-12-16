@@ -109,38 +109,38 @@ enum FilterValueReader {
         return .pid(Int32(number))
     }
 
-    /// One of the words a key takes, in any ASCII case.
+    /// The directions `dir:` names.
+    private static let directions: [(String, Direction)] = [("out", .outbound), ("in", .inbound)]
+
+    /// One of the words a key takes, in any ASCII case, compared byte for byte.
     private static func wordTerm(_ token: FilterKeyedToken, subject: FilterSubject) throws(FilterError) -> FilterTerm {
-        let word = FilterScalars.asciiLowercased(token.value)
+        let word = token.value
         let term: FilterTerm? = switch token.key {
-        case .dir: ["out": FilterTerm.direction(.outbound), "in": .direction(.inbound)][word]
-        case .protocol: FilterProtocol(rawValue: word).map { .protocol($0) }
-        case .verdict: FilterVerdict(rawValue: word).map { .verdict($0) }
-        default: try hasTerm(word, token, subject: subject)
+        case .dir: FilterScalars.named(word, in: directions) { $0.0 }.map { .direction($0.1) }
+        case .protocol: FilterScalars.named(word, in: FilterProtocol.allCases, name: \.rawValue).map { .protocol($0) }
+        case .verdict: FilterScalars.named(word, in: FilterVerdict.allCases, name: \.rawValue).map { .verdict($0) }
+        default: try hasTerm(token, subject: subject)
         }
         guard let term else { throw FilterError(.badValue(token.key), token.valueRange) }
         return term
     }
 
     /// `has:` and a key that belongs to the subject, other than `has`.
-    private static func hasTerm(
-        _ word: String,
-        _ token: FilterKeyedToken,
-        subject: FilterSubject
-    ) throws(FilterError) -> FilterTerm? {
-        guard let key = FilterKey(rawValue: word), key != .has else { return nil }
+    private static func hasTerm(_ token: FilterKeyedToken, subject: FilterSubject) throws(FilterError) -> FilterTerm? {
+        guard let key = FilterScalars.named(token.value, in: FilterKey.allCases, name: \.rawValue), key != .has else {
+            return nil
+        }
         guard key.subjects.contains(subject) else { throw FilterError(.keyNotForSubject(key), token.valueRange) }
         return .has(key)
     }
 
     /// `none`, with equality only, or a version from 1.0 to 1.3, compared.
     private static func tls(_ token: FilterKeyedToken) throws(FilterError) -> FilterTLS {
-        let word = FilterScalars.asciiLowercased(token.value)
-        if word == "none" {
+        if FilterScalars.named(token.value, in: ["none"], name: { $0 }) != nil {
             guard token.relation == .equal else { throw FilterError(.operatorNotAllowed(.tls), token.relationRange) }
             return .notUsed
         }
-        guard let version = FilterTLSVersion(rawValue: word) else {
+        guard let version = FilterScalars.named(token.value, in: FilterTLSVersion.allCases, name: \.rawValue) else {
             throw FilterError(.badValue(.tls), token.valueRange)
         }
         return .version(FilterComparison(token.relation, version))

@@ -62,8 +62,10 @@ extension FilterKey {
     /// never the letter `k`.
     init?(named scalars: some Collection<Unicode.Scalar>) {
         // No key is longer than eight letters; a longer word is not looked at.
-        guard scalars.count <= 8 else { return nil }
-        self.init(rawValue: FilterScalars.asciiLowercased(scalars))
+        guard scalars.count <= 8, let key = FilterScalars.named(scalars, in: Self.allCases, name: \.rawValue) else {
+            return nil
+        }
+        self = key
     }
 
     /// Names a person may write for a key, with the key they mean: the B5 frame's `version:` is `tls:`.
@@ -73,8 +75,7 @@ extension FilterKey {
     /// two beside each other swapped), within one edit for a name of four letters or fewer and two for a longer one.
     /// `nil` when no name is that close, or the word is longer than 16 letters.
     static func suggestion(for scalars: some Collection<Unicode.Scalar>) -> FilterKey? {
-        guard scalars.count <= 16 else { return nil }
-        let typed = Array(FilterScalars.asciiLowercased(scalars).utf8)
+        guard scalars.count <= 16, let typed = FilterScalars.asciiFoldedBytes(scalars) else { return nil }
         let allowed = typed.count <= 4 ? 1 : 2
         let candidates = allCases.map { ($0.rawValue, $0) } + otherNames
         var best: (distance: Int, key: FilterKey)?
