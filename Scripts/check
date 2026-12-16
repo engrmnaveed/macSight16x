@@ -33,9 +33,10 @@
 #                       (Scripts/spikes/s6-es/prove-guard, which generates the project into a temporary folder with
 #                       XcodeGen and only type-checks: the project is the one pinned, the client's sources are exactly
 #                       the pinned ones, its guard stops a build made without the notify-only condition, the generator
-#                       holds, and each of a set of forbidden edits compiles or generates and is refused; it runs only
-#                       once the check has passed, and itself checks the spike first), and the spike's tests (swift
-#                       test in Scripts/spikes/s6-es; no Endpoint Security client is made, built, signed or loaded)
+#                       holds, and each of a set of forbidden edits compiles or generates and is refused; it checks the
+#                       spike first), and the spike's tests (swift test in Scripts/spikes/s6-es; no Endpoint Security
+#                       client is made, built, signed or loaded). The proof and the tests run only once the check has
+#                       passed, and the proof holds every step of the spike here to that.
 #  10. data file digests swift Scripts/check-digests.swift
 #  11. design tokens    Scripts/gen-tokens --check
 #  12. generate         xcodegen generate
@@ -157,21 +158,22 @@ else
 fi
 
 step "Notify-only client (spike S6)"
-# prove-guard generates the spike's project and runs its scripts, so it runs only once the check has passed them.
+# prove-guard generates the spike's project and runs its scripts, and swift test compiles and runs its package and its
+# tests, so every step of spike S6 runs only in this branch, once the check has passed them (prove-guard holds it so).
 if python3 -I Scripts/check-notify-only; then
     python3 -I Scripts/spikes/s6-es/prove-guard || fail "notify-only: the guard of spike S6 does not stop a build made without SIGHT_NOTIFY_ONLY, or a forbidden edit is not refused (see above)"
-else
-    fail "notify-only: spike S6 holds something the check refuses, or the check's own tests fail (see above); its proof was not run"
-fi
-s6_test_log="$log_dir/s6-tests.log"
-if swift test --package-path Scripts/spikes/s6-es >"$s6_test_log" 2>&1; then
-    grep -E 'Test run with' "$s6_test_log" | sed 's/^/s6-es: /' || echo "s6-es: no test summary"
-    if grep -E "$warning_pattern" "$s6_test_log"; then
-        fail "notify-only: the spike's tests have warnings (full log: $s6_test_log)"
+    s6_test_log="$log_dir/s6-tests.log"
+    if swift test --package-path Scripts/spikes/s6-es >"$s6_test_log" 2>&1; then
+        grep -E 'Test run with' "$s6_test_log" | sed 's/^/s6-es: /' || echo "s6-es: no test summary"
+        if grep -E "$warning_pattern" "$s6_test_log"; then
+            fail "notify-only: the spike's tests have warnings (full log: $s6_test_log)"
+        fi
+    else
+        grep -E '(^|: )error: |✘' "$s6_test_log" || tail -n 40 "$s6_test_log"
+        fail "notify-only: the spike's tests (full log: $s6_test_log)"
     fi
 else
-    grep -E '(^|: )error: |✘' "$s6_test_log" || tail -n 40 "$s6_test_log"
-    fail "notify-only: the spike's tests (full log: $s6_test_log)"
+    fail "notify-only: spike S6 holds something the check refuses, or the check's own tests fail (see above); its proof and its tests were not run"
 fi
 
 step "Data file digests"
