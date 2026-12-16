@@ -10,10 +10,17 @@ import Testing
 /// The names in the 4× row's cells: each carries its span in both readings, a hostile name stays in its cell and
 /// changes no word around it, and every word the cells add is the guide's or a frame's, or listed as a proposal.
 struct ConnectionRowNameTests {
-    /// The text each span of a reading covers, with its slot and whether it was observed.
+    /// The text each span of a reading covers, with its slot and its origin (a data file's name reads "validated").
     static func spans(_ sentence: Sentence?, _ kind: SentenceReading.Kind = .styled) -> [String] {
         guard let reading = sentence?.reading(kind) else { return [] }
-        return reading.names.map { "\($0.slot) \($0.isObserved ? "observed" : "validated") \(reading.text[$0.range])" }
+        return reading.names.map { span in
+            let origin = switch span.origin {
+            case .observed: "observed"
+            case .dataFile: "validated"
+            case .system: "system"
+            }
+            return "\(span.slot) \(origin) \(reading.text[span.range])"
+        }
     }
 
     @Test func `every name in a cell carries its span, and no fixed word or address has one`() throws {
