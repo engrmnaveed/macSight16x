@@ -57,6 +57,9 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     case badDate
     /// The file lists more than `RegistryLimits.entries` entries.
     case tooManyEntries
+    /// The file's agent and bot keys and model hosts would cost the decision table's string pool more than
+    /// `RegistryLimits.tablePoolBytes`: the file is too costly for the table, whatever its size and counts.
+    case tooCostlyForTable
 
     /// An entry's key is not 1 to 64 lower-case letters, digits and hyphens.
     case badKey

@@ -8,9 +8,10 @@ import SightCore
 /// Reading goes in this order, and stops at the first refusal: the size, before anything else; a structural pass
 /// that refuses nesting deeper than `RegistryLimits.depth`, an object naming a key twice and anything not strict
 /// JSON, without recursion; the schema, before any other field, so that a newer file is told apart; the
-/// placeholder `VERIFY` anywhere; then every field and every rule of the schema; and last the lookups the matcher
-/// uses, which refuse two rules claiming one signature or one path. Nothing here reads a file from disk or checks
-/// a signature: the caller verifies the bytes first.
+/// placeholder `VERIFY` anywhere; then every field and every rule of the schema, with what the file's strings would
+/// cost the decision table's string pool counted as they are read (`RegistryLimits.tablePoolBytes`); and last the
+/// lookups the matcher uses, which refuse two rules claiming one signature or one path. Nothing here reads a file
+/// from disk or checks a signature: the caller verifies the bytes first.
 ///
 /// It is not `Codable`: the only way to make one is from a file's bytes, through every rule.
 public struct AgentRegistry: Sendable, Equatable {
@@ -109,8 +110,9 @@ extension AgentRegistry {
         // canonically equivalent text equal, is the right test here and only here. Keys and rules stay byte for byte.
         var names: Set<String> = []
         var index = RegistryIndex()
+        var cost = PoolCost()
         for node in list {
-            let entry = try entry(node)
+            let entry = try entry(node, cost: &cost)
             guard keys.insert(Array(entry.key.rawValue.utf8)).inserted else { throw .repeatedKey }
             guard names.insert(entry.name.untrusted).inserted else { throw .repeatedName }
             try index.add(entry.rules)
@@ -119,7 +121,11 @@ extension AgentRegistry {
         return (entries, index)
     }
 
-    private static func entry(_ node: JSONNode) throws(RegistryRefusal) -> RegistryEntry {
+    /// One entry, in the order of the schema's rules: its fields, key, name and vendor, kind and surface; what its key
+    /// adds to the cost to the decision table's pool, if it is an agent or a bot; whether it starts sessions; its
+    /// rules; its model hosts, each counted after its own rules; its default scope. Whether its key, name or rules
+    /// came before is checked by the caller, after this.
+    private static func entry(_ node: JSONNode, cost: inout PoolCost) throws(RegistryRefusal) -> RegistryEntry {
         let fields = try Fields(node)
         try fields.allow(Field.entry)
 
@@ -131,6 +137,11 @@ extension AgentRegistry {
         guard let kind: RegistryEntry.Kind = try oneOf(fields.string(Field.kind)),
               let surface: RegistryEntry.Surface = try oneOf(fields.string(Field.surface))
         else { throw .unknownValue }
+        // An agent's or a bot's key names the default scope the compiler gives it; an app's key never reaches the
+        // table from the registry, since an app has no scope unless the person gives it one.
+        if kind != .app {
+            try cost.count(stringBytes: key.utf8.count)
+        }
         let isSessionRoot = try fields.bool(Field.sessionRoot)
         guard !(kind == .app && isSessionRoot) else { throw .appStartsSessions }
 
@@ -140,7 +151,7 @@ extension AgentRegistry {
         for ruleNode in ruleNodes {
             try rules.append(rule(ruleNode))
         }
-        let hosts = try modelHosts(fields.array(Field.modelHosts))
+        let hosts = try modelHosts(fields.array(Field.modelHosts), cost: &cost)
         guard let defaultScope: RegistryEntry.ScopePreset = try oneOf(fields.string(Field.defaultScope)) else {
             throw .unknownValue
         }
@@ -162,20 +173,49 @@ extension AgentRegistry {
     /// `SightCore`), and none twice. The written form keeps out a last label that starts with a digit, as the end of an
     /// IPv4 address does; it does not make a host a name for sure: `localhost.localdomain` and a name that resolves to
     /// a local address read.
-    private static func modelHosts(_ list: [JSONNode]) throws(RegistryRefusal) -> [ObservedString] {
+    ///
+    /// Each host is counted in the cost to the decision table's pool after its own rules and before it is kept, and
+    /// only if no earlier host of the file was the same: the pool keeps it once.
+    private static func modelHosts(_ list: [JSONNode], cost: inout PoolCost) throws(RegistryRefusal)
+        -> [ObservedString]
+    {
         guard list.count <= RegistryLimits.modelHosts else { throw .tooManyHosts }
         var hosts: [String] = []
         for node in list {
             guard case let .string(host) = node else { throw .wrongType }
+            let name: HostName
             do {
-                _ = try HostName(written: host)
+                name = try HostName(written: host)
             } catch {
                 throw .badHost
             }
             guard !hosts.contains(where: { $0.utf8.elementsEqual(host.utf8) }) else { throw .repeatedHost }
+            try cost.count(host: name)
             hosts.append(host)
         }
         return hosts.map(ObservedString.init)
+    }
+
+    /// What the strings read so far would cost the decision table's pool (`RegistryLimits.tablePoolBytes`), and the
+    /// model hosts already counted. Keys are not kept here: a repeated key refuses the file.
+    private struct PoolCost {
+        /// At most the limit, plus one string of at most `RegistryLimits.stringBytes` and two, after any count: a count
+        /// past the limit throws. So the sum cannot overflow.
+        private var bytes = 0
+        private var hosts: Set<[UInt8]> = []
+
+        /// Counts one string the table would keep, before it is kept, and refuses a file past the limit.
+        mutating func count(stringBytes: Int) throws(RegistryRefusal) {
+            bytes += stringBytes + RegistryLimits.poolBytesPerString
+            guard bytes <= RegistryLimits.tablePoolBytes else { throw .tooCostlyForTable }
+        }
+
+        /// Counts a model host the first time the file lists it.
+        mutating func count(host: HostName) throws(RegistryRefusal) {
+            let hostBytes = Array(host.untrustedBytes)
+            guard hosts.insert(hostBytes).inserted else { return }
+            try count(stringBytes: hostBytes.count)
+        }
     }
 
     private static func rule(_ node: JSONNode) throws(RegistryRefusal) -> RegistryRule {

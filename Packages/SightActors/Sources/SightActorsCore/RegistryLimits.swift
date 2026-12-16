@@ -45,4 +45,16 @@ public enum RegistryLimits {
 
     /// The longest name or vendor, in UTF-8 bytes.
     public static let displayBytes = 64
+
+    /// The most bytes the file's strings may cost the decision table's string pool, which holds 1 MiB for the whole
+    /// table (policy-engine §8.1, §8.5): 32 KiB, the registry's share. The strings are those the policy compiler can
+    /// take from a registry: the key of each agent and bot, which names the default scope the registry gives it, and
+    /// each model host of any entry, which a scope's "its own model provider" becomes. Each costs its bytes and two
+    /// more, the string's kind and length, and a string costs that once however many entries name it, as the pool
+    /// keeps it once. An app's key is not counted: the compiler never takes it from the registry. It is checked as the
+    /// file is read, before the string it counts is kept.
+    public static let tablePoolBytes = 32768
+
+    /// The bytes the decision table's pool adds to each string it holds: its kind and its length.
+    public static let poolBytesPerString = 2
 }
