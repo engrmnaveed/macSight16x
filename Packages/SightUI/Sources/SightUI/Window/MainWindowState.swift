@@ -31,6 +31,10 @@ public final class MainWindowState {
     /// when Activity is left or leaves 4×, and by the table when its row is no longer shown.
     public var activitySelection: ActivityLine.Identity?
 
+    /// Whether the selected row's explanation ("What is New?") is open. It is the window's too, so that Escape closes
+    /// it before it clears the selection (the lead's ruling F7); it closes whenever the selection changes.
+    public var isActivityExplaining = false
+
     /// Each section's depth, once it has been changed from 1×.
     private var depths: [MainSection: Depth] = [:]
 
@@ -56,7 +60,7 @@ public final class MainWindowState {
     public func select(_ section: MainSection) {
         guard sections.contains(section), section != self.section else { return }
         self.section = section
-        activitySelection = nil
+        clearActivitySelection()
         if section == .system {
             systemRoute = .overview
         }
@@ -66,7 +70,13 @@ public final class MainWindowState {
     /// Activity with no row selected.
     public func prepareForOpening() {
         systemRoute = .overview
+        clearActivitySelection()
+    }
+
+    /// No row selected in Activity's table, and no explanation open.
+    private func clearActivitySelection() {
         activitySelection = nil
+        isActivityExplaining = false
     }
 
     // MARK: Entry points
@@ -82,6 +92,9 @@ public final class MainWindowState {
     public func open(_ entry: WindowEntry) {
         let target = entry.place(from: place, sections: sections)
         guard sections.contains(target.section) else { return }
+        if target.section != section {
+            clearActivitySelection()
+        }
         section = target.section
         systemRoute = target.systemRoute
     }
@@ -104,7 +117,7 @@ public final class MainWindowState {
         let depth = depth.clamped(to: section.depths)
         depths[section] = depth
         if section == .activity, depth != .detail {
-            activitySelection = nil
+            clearActivitySelection()
         }
     }
 
@@ -134,7 +147,7 @@ public final class MainWindowState {
     public func showCPUDetail() {
         guard sections.contains(.system) else { return }
         if section != .system {
-            activitySelection = nil
+            clearActivitySelection()
         }
         section = .system
         systemRoute = .cpu
@@ -146,13 +159,16 @@ public final class MainWindowState {
         systemRoute = .overview
     }
 
-    /// Answers Escape for the window: goes back from a detail page, or in Activity clears the table's selection and so
-    /// closes its detail strip (the lead's ruling D14), and says it did; otherwise it changes nothing and says so, so
-    /// the key is left to whatever else would take it.
+    /// Answers Escape for the window: goes back from a detail page, or in Activity closes the selected row's
+    /// explanation when it is open, and otherwise clears the table's selection and so closes its detail strip (the
+    /// lead's rulings D14 and F7), and says it did; otherwise it changes nothing and says so, so the key is left to
+    /// whatever else would take it.
     public func goBackOnEscape() -> Bool {
         if section == .activity {
-            let escape = ActivitySelection.escaping(activitySelection)
-            activitySelection = escape.selection
+            let state = ActivitySelection.State(selection: activitySelection, isExplaining: isActivityExplaining)
+            let escape = ActivitySelection.escaping(state)
+            activitySelection = escape.state.selection
+            isActivityExplaining = escape.state.isExplaining
             return escape.handled
         }
         guard section == .system, systemRoute != .overview else { return false }

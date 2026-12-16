@@ -288,18 +288,41 @@ struct ActivityDetailStripWordsTests {
         #expect(ActivityStripField.fields(marked).first?.spoken == quoted)
     }
 
+    /// Only the Host, the one value cut, carries a help tag, so no other value is heard a second time as a help tag;
+    /// each field is read with no hint (the lead's ruling F6).
+    @Test func `only the Host has a help tag, and no field a hint`() throws {
+        let row = try #require(ActivityTableSamples.rows.first { $0.id == ActivityTableSamples.selected })
+        for field in ActivityStripField.fields(row) {
+            #expect(field.help == (field.kind == .host ? "telemetry.toolchain.example" : nil), "\(field.kind)")
+            #expect(ActivitySpoken.stripField(field).hint == nil)
+        }
+    }
+
+    /// The strip's sentence is read as its plain reading, never the styled one (the review's mutation U16): a name of
+    /// more than one word is quoted there, and the lead word is a word.
+    @Test func `the strip's sentence reads the plain reading`() {
+        let quoted = "New: \u{201C}Zed Bob\u{201D} talked to GitHub for the first time."
+        let line = ActivityLine(
+            id: .init(1), actor: .agent, text: "New: Zed Bob talked to GitHub for the first time.",
+            names: [5 ..< 12, 23 ..< 29], spoken: quoted, time: ActivitySamples.now, lead: 0 ..< 4, notice: .new
+        )
+        #expect(ActivitySpoken.stripSentence(line) == SpokenElement(label: quoted))
+        #expect(ActivitySpoken.stripSentence(line).label != String(line.text.characters))
+    }
+
     /// A row is a button, and says it is selected while it is.
     @Test func `a row is a button that says when it is selected`() {
         #expect(ActivitySpoken.rowTraits(isSelected: false) == .isButton)
         #expect(ActivitySpoken.rowTraits(isSelected: true) == [.isButton, .isSelected])
     }
 
-    /// "What is this?" only where the guide has words that hold for the row: New, of an agent's or a bot's row.
+    /// "What is this?" only where the guide has words that hold for the row: New, of an agent's row. A bot is called a
+    /// bot (copy guide §2), so the guide's "this agent" does not hold for one; its words are the owner's.
     @Test func `the explanation has words only where they hold`() {
         let new = ActivityText.explanation(.new, actor: .agent)
         #expect(new?.name == "What is New?")
         #expect(new?.text == "The first time this agent has contacted this service. New isn't bad. It's worth a look.")
-        #expect(ActivityText.explanation(.new, actor: .bot) == new)
+        #expect(ActivityText.explanation(.new, actor: .bot) == nil, "a bot is not called an agent")
         #expect(ActivityText.explanation(.new, actor: .other) == nil, "an app is not an agent")
         #expect(ActivityText.explanation(.new, actor: .system) == nil)
         for verdict in ActivityTableRow.Verdict.allCases where verdict != .new {

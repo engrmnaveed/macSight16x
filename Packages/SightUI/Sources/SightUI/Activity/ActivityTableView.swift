@@ -11,10 +11,12 @@ import SwiftUI
 ///
 /// **Selecting.** One row at a time, held by its identity in `selection` (`ActivitySelection`): a click selects a row
 /// and a click on the selected row clears it; while the table holds the keyboard's focus, Up and Down move the
-/// selection in the order drawn and scroll it into view, and Escape clears it (the window clears it on Escape too,
-/// whatever holds the focus: `MainWindowState.goBackOnEscape()`). The selection survives a sort, a chip and the minute
-/// tick, and is cleared when its row is no longer shown (`ActivityTimeline.selected(_:filter:)`). The strip stays
-/// under the rows, which scroll above it and take no more room than they need.
+/// selection in the order drawn (`ActivityTimeline.keyOrder`) and bring it wholly into view below the header, and
+/// Escape closes an open explanation, then clears the selection (the window answers Escape the same way whatever holds
+/// the focus: `MainWindowState.goBackOnEscape()`). The selection survives a sort, a chip and the minute tick, and is
+/// written back to none when its row is no longer shown (`ActivitySelection.keeping`). Any change of the selection
+/// closes the explanation (`isExplaining`). The strip stays under the rows, which scroll above it and take no more
+/// room than they need.
 ///
 /// It takes prebuilt rows, words nothing and reads no clock: each time is shown through the formatter against the
 /// timeline's own moment.
@@ -28,6 +30,7 @@ public struct ActivityTableView: View {
     private let filter: ActivityFilter
     @Binding private var sort: ActivitySort
     @Binding private var selection: ActivityLine.Identity?
+    @Binding private var isExplaining: Bool
 
     @Environment(\.activityTimelineScrolls) private var scrolls
     @Environment(\.sightFormatter) private var formatter
@@ -38,17 +41,35 @@ public struct ActivityTableView: View {
     /// The scroll target that is the top of the table.
     static let top = "activity.table.top"
 
-    /// Makes the table, showing what a chip keeps in an order the view keeps, with the row selected in `selection`.
+    /// Makes the table, showing what a chip keeps in an order the view keeps, with the row selected in `selection`
+    /// and whether its strip's explanation is open in `isExplaining`.
     public init(
         _ timeline: ActivityTimeline,
         filter: ActivityFilter = .all,
         sort: Binding<ActivitySort>,
-        selection: Binding<ActivityLine.Identity?> = .constant(nil)
+        selection: Binding<ActivityLine.Identity?> = .constant(nil),
+        isExplaining: Binding<Bool> = .constant(false)
     ) {
         self.timeline = timeline
         self.filter = filter
         _sort = sort
         _selection = selection
+        _isExplaining = isExplaining
+    }
+
+    /// The selection and the explanation, as the rules read them.
+    private var state: ActivitySelection.State {
+        ActivitySelection.State(selection: selection, isExplaining: isExplaining)
+    }
+
+    /// Sets the selection and the explanation to what a rule left.
+    private func apply(_ state: ActivitySelection.State) {
+        if selection != state.selection {
+            selection = state.selection
+        }
+        if isExplaining != state.isExplaining {
+            isExplaining = state.isExplaining
+        }
     }
 
     public var body: some View {
@@ -67,14 +88,14 @@ public struct ActivityTableView: View {
                 fitted(isStripShown: selected != nil, proxy: nil)
             }
             if let selected {
-                ActivityDetailStrip(row: selected)
+                ActivityDetailStrip(row: selected, isExplaining: $isExplaining)
                     .padding(ActivityLayout.aroundStrip)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .onChange(of: selected?.id, initial: true) { _, shown in
-            if shown == nil, selection != nil {
-                selection = nil
+            if let kept = ActivitySelection.keeping(state, shown: shown) {
+                apply(kept)
             }
         }
     }
@@ -101,7 +122,13 @@ public struct ActivityTableView: View {
         let isComplete = ActivityState.of(
             .timeline(timeline), depth: .detail, filter: filter, calendar: formatter.calendar
         ).isComplete
-        let place = Placement(entries: entries, isComplete: isComplete, isStripShown: isStripShown, proxy: proxy)
+        let place = Placement(
+            entries: entries,
+            showsAmounts: showsAmounts,
+            isComplete: isComplete,
+            isStripShown: isStripShown,
+            proxy: proxy
+        )
         if scrolls {
             content(LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
@@ -118,31 +145,48 @@ public struct ActivityTableView: View {
         }
     }
 
-    /// What the card around the rows is drawn with: the entries in the order drawn, which the keys follow; whether the
-    /// closing sentence and the strip are shown; and where to scroll, when the table scrolls.
+    /// What the card around the rows is drawn with: the entries in the order drawn, and whether the amounts are shown,
+    /// which the keys' order follows; whether the closing sentence and the strip are shown; and where to scroll, when
+    /// the table scrolls.
     private struct Placement {
         let entries: [ActivityTableEntry]
+        let showsAmounts: Bool
         let isComplete: Bool
         let isStripShown: Bool
         let proxy: ScrollViewProxy?
     }
 
-    /// Moves the selection a row in the order drawn and brings it into view; with no row drawn, the key is left alone.
-    private func move(
-        _ step: ActivitySelection.Step,
-        in entries: [ActivityTableEntry],
-        proxy: ScrollViewProxy?
-    ) -> KeyPress.Result {
-        guard let moved = ActivitySelection.moving(step, from: selection, in: ActivitySelection.drawn(entries)) else {
-            return .ignored
+    /// Answers a key by the selection's rules (`ActivitySelection.answering`), in the order the rows are drawn
+    /// (`ActivityTimeline.keyOrder`); after Up or Down, brings the row into view. A key that did nothing is left to
+    /// whatever else would take it.
+    private func answer(_ key: ActivitySelection.Key, _ place: Placement) -> KeyPress.Result {
+        let drawn = timeline.keyOrder(filter, sort: sort, showsAmounts: place.showsAmounts)
+        let answer = ActivitySelection.answering(key, state, drawn: drawn)
+        apply(answer.state)
+        if answer.handled, case .move = key, let proxy = place.proxy {
+            reveal(ActivitySelection.revealing(answer.state.selection, in: place.entries.map(\.id)), proxy: proxy)
         }
-        selection = moved
-        switch ActivitySelection.revealing(step, moved, in: entries.map(\.id)) {
-        case .top: proxy?.scrollTo(Self.top, anchor: .top)
-        case let .entry(key): proxy?.scrollTo(key)
-        case nil: break
+        return answer.handled ? .handled : .ignored
+    }
+
+    /// Scrolls to each target in turn, each no more than it needs: the selected row, then on the next turn, once the
+    /// first has moved the rows, the entry above it or the top (the lead's ruling F2).
+    private func reveal(_ targets: [ActivitySelection.Reveal], proxy: ScrollViewProxy) {
+        guard let first = targets.first else { return }
+        Self.scroll(to: first, proxy: proxy)
+        let rest = Array(targets.dropFirst())
+        Task { @MainActor in
+            for target in rest {
+                Self.scroll(to: target, proxy: proxy)
+            }
         }
-        return .handled
+    }
+
+    private static func scroll(to target: ActivitySelection.Reveal, proxy: ScrollViewProxy) {
+        switch target {
+        case .top: proxy.scrollTo(top, anchor: .top)
+        case let .entry(key): proxy.scrollTo(key)
+        }
     }
 
     /// The card around the header and rows, and the closing sentence under it, in the content's insets; with the
@@ -157,13 +201,9 @@ public struct ActivityTableView: View {
                 .contentShape(.focusEffect, shape)
                 .focusable(true, interactions: .edit)
                 .focused($isFocused)
-                .onKeyPress(.upArrow) { move(.previous, in: place.entries, proxy: place.proxy) }
-                .onKeyPress(.downArrow) { move(.next, in: place.entries, proxy: place.proxy) }
-                .onKeyPress(.escape) {
-                    let escape = ActivitySelection.escaping(selection)
-                    selection = escape.selection
-                    return escape.handled ? .handled : .ignored
-                }
+                .onKeyPress(.upArrow) { answer(.move(.previous), place) }
+                .onKeyPress(.downArrow) { answer(.move(.next), place) }
+                .onKeyPress(.escape) { answer(.escape, place) }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(ActivityText.table)
                 .frameProbe("card")
@@ -192,7 +232,7 @@ public struct ActivityTableView: View {
                         showsAmounts: showsAmounts,
                         isSelected: row.id == selection
                     ) {
-                        selection = ActivitySelection.clicking(row.id, from: selection)
+                        apply(ActivitySelection.clicking(row.id, from: state))
                         isFocused = true
                     }
                 case let .gap(gap):

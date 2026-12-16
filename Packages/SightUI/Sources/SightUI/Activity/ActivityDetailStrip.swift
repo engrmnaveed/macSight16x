@@ -10,28 +10,33 @@ import SwiftUI
 /// Every value is drawn as the row carries it (`ActivityDetail`, made by `SightExplain`'s `DetailFields`, and the row's
 /// own amounts and verdict): nothing is formatted, joined or decided here. A field with no value is not drawn (a Tool
 /// when the actor's own program made the connections, a Host when the address alone named the service); one not known
-/// reads the words `SightExplain` gives for it. The sentence is drawn as a 1× line is, in `body` with its lead word and
-/// glyph in the notice's color and every name in its style (§12.3), on one line cut at its end; Who, Tool and First
-/// seen in `body`, the Host in `data`, cut at its head so its end stays, an amount in `data` (words in `body`, what is
-/// not known in `ink-3`), and the verdict's glyph and word in its tone. Every value that can be cut carries its whole
-/// plain reading as its help tag. Beside the Verdict's title, "What is this?" opens the copy guide's explanation where
-/// it has one that holds for the row (`ActivityText.explanation`). "Add to scope" and "Stop" are not drawn: they act
-/// on scopes, which come with M3 (the plan's P7).
+/// reads the words `SightExplain` gives for it. Nothing is cut so that its meaning changes (the lead's rulings F4 and
+/// F5): the sentence is drawn as a 1× line is, in `body` with its lead word and glyph in the notice's color and every
+/// name in its style (§12.3), wrapping onto as many lines as it needs; Who, Tool, First seen, the amounts and the
+/// verdict wrap too; the Host alone stays on one line, cut at its head so its end, which says whose it is, stays, and
+/// carries its whole plain reading as its help tag. Who, Tool and First seen are `body`, the Host `data`, an amount
+/// `data` (words in `body`, what is not known in `ink-3`), and the verdict's glyph and word in its tone. Beside the
+/// Verdict's title, "What is this?" opens the copy guide's explanation where it has one that holds for the row
+/// (`ActivityText.explanation`); whether it is open is the window's (`isExplaining`), so Escape closes it first.
+/// "Add to scope" and "Stop" are not drawn: they act on scopes, which come with M3 (the plan's P7).
 ///
-/// For VoiceOver the strip is one group named "Selected event": the sentence, its plain reading; each field one
-/// element, its title, then its value; "What is this?" a button after the Verdict. Nothing animates.
+/// For VoiceOver the strip is one group named "Selected event": the sentence, one element, its plain reading
+/// (`ActivitySpoken.stripSentence`); each field one element, its title, then its value (`ActivitySpoken.stripField`);
+/// only the Verdict with "What is this?" is a group, named by its title, of the field and then the button (the lead's
+/// ruling F6). Nothing animates.
 struct ActivityDetailStrip: View {
     let row: ActivityTableRow
+    @Binding var isExplaining: Bool
 
     var body: some View {
         let detail = row.detail
         VStack(alignment: .leading, spacing: ActivityLayout.stripGap) {
-            HStack(spacing: SightSpacing.space2) {
+            HStack(alignment: .top, spacing: SightSpacing.space2) {
                 ActivityActorMark(actor: detail.sentence.actor)
                     .frameProbe("strip.mark")
                 sentence(detail.sentence)
                     .padding(.leading, SightSpacing.space1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: ActivityLayout.tile, alignment: .leading)
             }
             ActivityStripGrid {
                 ForEach(ActivityStripField.fields(row), id: \.kind) { field in
@@ -49,9 +54,9 @@ struct ActivityDetailStrip: View {
     }
 
     /// The event's sentence, as a 1× line draws it: the lead's glyph and word in the notice's color, each name in its
-    /// style, on one line cut at its end; one element, its plain reading.
+    /// style, wrapping, never cut; one element, its plain reading.
     private func sentence(_ line: ActivityLine) -> some View {
-        HStack(spacing: SightSpacing.space1) {
+        HStack(alignment: .firstTextBaseline, spacing: SightSpacing.space1) {
             if line.hasLead, let notice = line.notice {
                 Image(systemName: ActivityLead.symbol(notice))
                     .font(ActivityLead.style.font)
@@ -62,45 +67,55 @@ struct ActivityDetailStrip: View {
             Text(line.text)
                 .sightType(ActivityStyle.sentence)
                 .foregroundStyle(SightColor.ink)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
                 .frameProbe("strip.sentence")
         }
-        .help(line.spoken)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(line.spoken)
+        .spoken(ActivitySpoken.stripSentence(line))
     }
 
-    /// A field: its title over its value. The Verdict's title has "What is this?" beside it where the row has one,
-    /// read after the field.
+    /// A field: its title over its value, one element; the Verdict with "What is this?" a group of the field and then
+    /// the button.
+    @ViewBuilder
     private func field(_ field: ActivityStripField) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: ActivityLayout.fieldGap) {
-                Text(verbatim: field.title)
-                    .sightType(.caption)
-                    .foregroundStyle(SightColor.ink3)
-                    .lineLimit(1)
-                    .accessibilityHidden(true)
-                if field.kind == .verdict,
-                   let explanation = ActivityText.explanation(row.verdict, actor: row.actor)
-                {
-                    ActivityWhatIsThis(explanation: explanation)
+        if field.kind == .verdict, let explanation = ActivityText.explanation(row.verdict, actor: row.actor) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: ActivityLayout.fieldGap) {
+                    title(field)
+                        .accessibilityHidden(true)
+                    ActivityWhatIsThis(explanation: explanation, isShown: $isExplaining)
                         .accessibilitySortPriority(-1)
                 }
+                value(field)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .spoken(ActivitySpoken.stripField(field))
             }
-            value(field)
-                .lineLimit(1)
-                .help(field.spoken)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .spoken(ActivitySpoken.stripField(field))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(field.title)
+            .frameProbe("strip.field.\(field.kind)")
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                title(field)
+                value(field)
+                    .helpTag(field.help)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .spoken(ActivitySpoken.stripField(field))
+            .frameProbe("strip.field.\(field.kind)")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .frameProbe("strip.field.\(field.kind)")
     }
 
-    /// A field's value as drawn.
+    private func title(_ field: ActivityStripField) -> some View {
+        Text(verbatim: field.title)
+            .sightType(.caption)
+            .foregroundStyle(SightColor.ink3)
+            .lineLimit(1)
+    }
+
+    /// A field's value as drawn, wrapping where it does not fit, but for the Host.
     @ViewBuilder
     private func value(_ field: ActivityStripField) -> some View {
         let detail = row.detail
@@ -113,13 +128,18 @@ struct ActivityDetailStrip: View {
             }
         case .host:
             if let host = detail.host {
-                words(host, style: .data, probe: "host")
+                Text(host.text)
+                    .sightType(ActivityStyle.cell(.data))
+                    .foregroundStyle(SightColor.ink)
+                    .lineLimit(1)
+                    .truncationMode(ActivityTableRowView.truncation(.data))
+                    .frameProbe("strip.value.host")
             }
         case .firstSeen:
             Text(verbatim: detail.firstSeen)
                 .sightType(.body)
                 .foregroundStyle(SightColor.ink)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
                 .frameProbe("strip.value.firstSeen")
         case .sent:
             amount(row.sent, probe: "sent")
@@ -127,7 +147,7 @@ struct ActivityDetailStrip: View {
             amount(row.received, probe: "received")
         case .verdict:
             let tone = ActivityVerdictTone(row.verdict)
-            HStack(spacing: ActivityLayout.fieldGap) {
+            HStack(alignment: .firstTextBaseline, spacing: ActivityLayout.fieldGap) {
                 if let symbol = tone.symbol {
                     Image(systemName: symbol)
                         .font(ActivityStyle.sentence.font)
@@ -135,29 +155,30 @@ struct ActivityDetailStrip: View {
                 }
                 Text(verbatim: row.verdictText)
                     .sightType(.body)
-                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(tone.ink)
             .frameProbe("strip.value.verdict")
         }
     }
 
-    /// Words with names, each name in its style: in `body`, or the Host in `data`, cut at its head.
-    private func words(_ cell: ActivityCellText, style: ActivityCellText.Style = .body, probe: String) -> some View {
+    /// Words with names, each name in its style, in `body`, wrapping.
+    private func words(_ cell: ActivityCellText, probe: String) -> some View {
         Text(cell.text)
-            .sightType(ActivityStyle.cell(style))
+            .sightType(ActivityStyle.cell(.body))
             .foregroundStyle(SightColor.ink)
-            .truncationMode(ActivityTableRowView.truncation(style))
+            .fixedSize(horizontal: false, vertical: true)
             .frameProbe("strip.value.\(probe)")
     }
 
     /// An amount: a size in `data` and `ink` with tabular figures, words in `body`, what is not known in `ink-3`, as
-    /// the table's cell colors them.
+    /// the table's cell colors them; wrapping.
     private func amount(_ amount: ActivityAmount, probe: String) -> some View {
         Text(verbatim: amount.text)
             .sightType(amount.kind == .exact ? .data : .body)
             .monospacedDigit()
             .foregroundStyle(ActivityAmountCell.ink(amount.kind))
+            .fixedSize(horizontal: false, vertical: true)
             .frameProbe("strip.value.\(probe)")
     }
 }
@@ -179,6 +200,12 @@ struct ActivityStripField: Hashable {
     let kind: Kind
     let title: String
     let spoken: String
+
+    /// The field's help tag: the Host's whole plain reading, since the Host alone is cut (at its head); none for any
+    /// other field, which wraps and is never cut, so that VoiceOver hears no value twice (the lead's ruling F6).
+    var help: String? {
+        kind == .host ? spoken : nil
+    }
 
     /// A row's fields in B4's order, Port left out (views.md §13.11): Who, Tool, Host, First seen, Sent, Received and
     /// Verdict, each with its value's plain reading. A field with no value (a Tool or a Host the row has none of) is
@@ -246,12 +273,12 @@ struct ActivityExplanation: Hashable {
 
 /// "What is this?" (B4: `.q`): a question mark in a circle `ActivityLayout.question` across with a `line-strong`
 /// outline, in `ink-3`, whose target is `size-hit` (28) as the frame's `.q::before` makes it, though it takes only its
-/// circle's room. A click opens the explanation in a popover, in `body` and `ink` on `surface-1`. A button named by
-/// the explanation ("What is New?").
+/// circle's room. A click opens the explanation in a popover, in `body` and `ink` on `surface-1`, and a click again
+/// closes it; whether it is open is the window's (`isShown`), so that Escape closes it before it clears the selection.
+/// A button named by the explanation ("What is New?").
 struct ActivityWhatIsThis: View {
     let explanation: ActivityExplanation
-
-    @State private var isShown = false
+    @Binding var isShown: Bool
 
     var body: some View {
         let inset = (SightSize.sizeHit - ActivityLayout.question) / 2

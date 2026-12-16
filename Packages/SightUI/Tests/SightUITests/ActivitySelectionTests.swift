@@ -3,6 +3,7 @@
 import Foundation
 import SightCore
 @testable import SightUI
+import SwiftUI
 import Testing
 
 /// The 4× table's selection (B4; views.md §13.11; the lead's ruling D14): one row at a time, held by the row's
@@ -18,10 +19,16 @@ struct ActivitySelectionTests {
 
     // MARK: A click
 
+    typealias State = ActivitySelection.State
+
     @Test func `a click selects a row, and a click on the selected row clears it`() {
-        #expect(ActivitySelection.clicking(Identity(3), from: nil) == Identity(3))
-        #expect(ActivitySelection.clicking(Identity(3), from: Identity(5)) == Identity(3), "one row at a time")
-        #expect(ActivitySelection.clicking(Identity(3), from: Identity(3)) == nil)
+        #expect(ActivitySelection.clicking(Identity(3), from: State()) == State(selection: Identity(3)))
+        #expect(
+            ActivitySelection.clicking(Identity(3), from: State(selection: Identity(5), isExplaining: true))
+                == State(selection: Identity(3)),
+            "one row at a time, and the other row's explanation closes"
+        )
+        #expect(ActivitySelection.clicking(Identity(3), from: State(selection: Identity(3))) == State())
     }
 
     // MARK: Up and Down
@@ -101,29 +108,143 @@ struct ActivitySelectionTests {
 
     // MARK: Escape
 
-    /// Escape clears a selection and says it did; with none, it leaves the key to whatever else would take it (the
-    /// lead's ruling D14: otherwise it does nothing in Activity).
-    @Test func `the Escape key clears the selection, and says so only when there was one`() {
-        #expect(ActivitySelection.escaping(Identity(3)) == ActivitySelection.Escape(selection: nil, handled: true))
-        #expect(ActivitySelection.escaping(nil) == ActivitySelection.Escape(selection: nil, handled: false))
+    /// Escape closes an open explanation first and leaves the selection; the next Escape clears the selection; with
+    /// neither, it leaves the key to whatever else would take it (the lead's rulings D14 and F7).
+    @Test func `the Escape key closes the explanation first, then clears the selection`() {
+        let explaining = State(selection: Identity(3), isExplaining: true)
+        let first = ActivitySelection.escaping(explaining)
+        #expect(first == ActivitySelection.Answer(state: State(selection: Identity(3)), handled: true))
+        let second = ActivitySelection.escaping(first.state)
+        #expect(second == ActivitySelection.Answer(state: State(), handled: true))
+        #expect(ActivitySelection.escaping(State()) == ActivitySelection.Answer(state: State(), handled: false))
+    }
+
+    /// The table's own answer to its keys, which its key handlers apply (the review's mutation U7b): Escape as the
+    /// window's, Up and Down in the order drawn, closing an open explanation; a move with no row drawn left alone.
+    @Test func `the table answers its keys by the same rules`() {
+        let drawn = Self.ids([7, 2, 9])
+        let explaining = State(selection: Identity(2), isExplaining: true)
+        #expect(ActivitySelection.answering(.escape, explaining, drawn: drawn).state == State(selection: Identity(2)))
+        let cleared = ActivitySelection.answering(.escape, State(selection: Identity(2)), drawn: drawn)
+        #expect(cleared == ActivitySelection.Answer(state: State(), handled: true), "the table's Escape clears it")
+        #expect(!ActivitySelection.answering(.escape, State(), drawn: drawn).handled)
+        let down = ActivitySelection.answering(.move(.next), explaining, drawn: drawn)
+        #expect(down == ActivitySelection.Answer(state: State(selection: Identity(9)), handled: true))
+        let upward = ActivitySelection.answering(.move(.previous), State(), drawn: drawn)
+        #expect(upward.state == State(selection: Identity(9)) && upward.handled)
+        let none = ActivitySelection.answering(.move(.next), State(selection: Identity(2)), drawn: [])
+        #expect(none == ActivitySelection.Answer(state: State(selection: Identity(2)), handled: false))
+    }
+
+    /// A selection whose row is no longer shown is written back to none, its explanation closed; one that is shown, or
+    /// no selection, is left as it is.
+    @Test func `a selection whose row is not shown is written back to none`() {
+        #expect(ActivitySelection.keeping(State(selection: Identity(3), isExplaining: true), shown: nil) == State())
+        #expect(ActivitySelection.keeping(State(selection: Identity(3)), shown: Identity(3)) == nil)
+        #expect(ActivitySelection.keeping(State(), shown: nil) == nil)
     }
 
     // MARK: Keeping it in view
 
-    /// Down shows the selected row at least; Up shows the entry before it too, so that the row is not under the header
-    /// that sticks at the top; the first row shows the top of the table.
-    @Test func `the keys keep the selected row in view`() throws {
+    /// After a key, the row is brought wholly into view, scrolling no more than it needs, then the entry above it, or
+    /// the top of the table for the first entry, so that wherever the table was scrolled to, the row is in view and
+    /// never under the header that sticks at the top (the lead's ruling F2).
+    @Test func `the keys bring the selected row into view, below the header`() throws {
         typealias Key = ActivityTableEntry.Key
         let gap = try #require(ObservationGap(
             from: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 60), reason: .notRunning
         ))
         let entries: [Key] = [.row(Identity(7)), .gap(gap), .row(Identity(2)), .row(Identity(9))]
-        #expect(ActivitySelection.revealing(.next, Identity(9), in: entries) == .entry(.row(Identity(9))))
-        #expect(ActivitySelection.revealing(.previous, Identity(2), in: entries) == .entry(entries[1]), "the gap")
-        #expect(ActivitySelection.revealing(.previous, Identity(9), in: entries) == .entry(.row(Identity(2))))
-        #expect(ActivitySelection.revealing(.previous, Identity(7), in: entries) == .top)
-        #expect(ActivitySelection.revealing(.next, Identity(7), in: entries) == .entry(.row(Identity(7))))
-        #expect(ActivitySelection.revealing(.next, nil, in: entries) == nil, "nothing selected, nothing to show")
-        #expect(ActivitySelection.revealing(.previous, Identity(40), in: entries) == nil)
+        let reveal = { (row: UInt64) in ActivitySelection.revealing(Identity(row), in: entries) }
+        #expect(reveal(9) == [.entry(.row(Identity(9))), .entry(entries[2])], "then the row above it")
+        #expect(reveal(2) == [.entry(.row(Identity(2))), .entry(entries[1])], "then the gap above it")
+        #expect(reveal(7) == [.entry(.row(Identity(7))), .top], "then the top of the table")
+        #expect(ActivitySelection.revealing(nil, in: entries).isEmpty, "nothing selected, nothing to show")
+        #expect(ActivitySelection.revealing(Identity(40), in: entries).isEmpty)
+    }
+
+    // MARK: At the view
+
+    /// Rows with notices, newest first, to sort and filter: three New, two plain, one stopped.
+    static let mixed: ActivityTimeline = {
+        let notices: [ActivityLine.Notice?] = [.new, nil, .new, .stopped, nil, .new]
+        let rows = notices.enumerated().map { place, notice in
+            let row = ActivitySortTests.row(
+                UInt64(place + 1), secondsAgo: Double(place + 1) * 60, who: ["Zed", "Bob", "Ann"][place % 3],
+                sent: UInt64(1000 * ((place * 7) % 5 + 1))
+            )
+            return ActivityTableRow(
+                id: row.id, actor: row.actor, time: row.time, notice: notice, who: row.who, what: row.what,
+                destination: row.destination, destinationDetail: row.destinationDetail, sent: row.sent,
+                received: row.received, verdict: row.verdict, verdictText: row.verdictText, detail: row.detail
+            )
+        }
+        return ActivityTimeline(lines: [], rows: rows, now: ActivitySamples.now, depth: .detail)
+    }()
+
+    /// The rows' identities in the order the table draws them, read from where each was laid out.
+    @MainActor
+    static func drawnOrder(_ timeline: ActivityTimeline, filter: ActivityFilter, sort: ActivitySort) -> [Identity] {
+        let table = ActivityTableView(timeline, filter: filter, sort: .constant(sort))
+            .environment(\.activityTimelineScrolls, false)
+            .frame(width: ActivityPreviewContent.first.width)
+        let rects = WindowCheck.rects(of: table)
+        return timeline.rows.compactMap { row in rects["row.id.\(row.id.rawValue)"].map { (row.id, $0.minY) } }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+    }
+
+    /// The keys move in the order the table draws, under a sort and under a chip, never in the order the rows came
+    /// in (the review's mutation U6).
+    @MainActor
+    @Test func `the keys move in the order drawn, under a sort and a chip`() {
+        let timeline = Self.mixed
+        for (filter, sort) in [
+            (ActivityFilter.all, ActivitySort(column: .actor, isAscending: true)),
+            (.new, ActivitySort(column: .sent, isAscending: false)),
+            (.new, ActivitySort(column: .time, isAscending: true)),
+        ] {
+            let keys = timeline.keyOrder(filter, sort: sort, showsAmounts: true)
+            #expect(keys == Self.drawnOrder(timeline, filter: filter, sort: sort), "\(filter), \(sort)")
+            #expect(keys != timeline.rows.filter { filter.includes($0.notice) }.map(\.id), "not the order they came")
+        }
+        #expect(timeline.keyOrder(.new, sort: .newestFirst, showsAmounts: true).count == 3, "the chip's rows only")
+    }
+
+    /// The table writes a selection whose row has left back to none, and closes its explanation (the review's
+    /// mutation U9): a chip that leaves the row out, or a page without it.
+    @MainActor
+    @Test func `the table writes a selection whose row has left back to none`() {
+        for (filter, selection) in [(ActivityFilter.new, Identity(2)), (.all, Identity(4000))] {
+            let box = SelectionBox(State(selection: selection, isExplaining: true))
+            let table = ActivityTableView(
+                Self.mixed,
+                filter: filter,
+                sort: .constant(.newestFirst),
+                selection: Binding { box.state.selection } set: { box.state.selection = $0 },
+                isExplaining: Binding { box.state.isExplaining } set: { box.state.isExplaining = $0 }
+            ).environment(\.activityTimelineScrolls, false).frame(width: ActivityPreviewContent.first.width)
+            _ = WindowCheck.rects(of: table)
+            #expect(box.state == State(), "\(filter)")
+        }
+        let shown = SelectionBox(State(selection: Identity(1)))
+        let table = ActivityTableView(
+            Self.mixed,
+            sort: .constant(.newestFirst),
+            selection: Binding { shown.state.selection } set: { shown.state.selection = $0 },
+            isExplaining: Binding { shown.state.isExplaining } set: { shown.state.isExplaining = $0 }
+        ).environment(\.activityTimelineScrolls, false).frame(width: ActivityPreviewContent.first.width)
+        _ = WindowCheck.rects(of: table)
+        #expect(shown.state == State(selection: Identity(1)), "a shown row stays selected")
+    }
+}
+
+/// A selection a test's binding writes to.
+@MainActor
+final class SelectionBox {
+    var state: ActivitySelection.State
+
+    init(_ state: ActivitySelection.State) {
+        self.state = state
     }
 }
