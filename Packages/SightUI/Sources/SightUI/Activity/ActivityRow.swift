@@ -4,9 +4,9 @@ import SightCore
 import SwiftUI
 
 /// One line of the timeline (B3: `.ln`): the actor's mark, the sentence and the time, at least `size-row` high, with
-/// `space-4` before and after and `space-3` between the parts. The sentence is `body` in `ink` on one line, cut at its
-/// end where the row is too narrow (`.trunc`), each name in `ActivityStyle.name`; the time is `caption` in `ink-3`, set
-/// to the trailing edge of its 72 pt column.
+/// `space-4` before and after and `space-3` between the parts. The sentence is `ActivityStyle.sentence`, `body`, in
+/// `ink` on one line, cut at its end where the row is too narrow (`.trunc`), each name in `ActivityStyle.name`; the
+/// time is `caption` in `ink-3`, set to the trailing edge of its 72 pt column.
 ///
 /// One element for VoiceOver: the plain reading, then the time (`ActivitySpoken.line`). Nothing animates.
 struct ActivityRow: View {
@@ -22,7 +22,7 @@ struct ActivityRow: View {
             ActivityActorMark(actor: line.actor)
                 .frameProbe("row.\(place).mark")
             Text(line.text)
-                .sightType(.body)
+                .sightType(ActivityStyle.sentence)
                 .foregroundStyle(SightColor.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)

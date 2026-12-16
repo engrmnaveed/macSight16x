@@ -24,6 +24,11 @@ struct ActivityLineMappingTests {
         "**x** [a](b) `c`",
         "\u{05D0} Zed ran (npx) \u{05D0} A tool",
         "Zed Bob",
+        // Outside the basic plane, where a scalar is two UTF-16 units: a place counted in UTF-16 would end a name
+        // past its last character and start the next one late.
+        "Zed \u{1F916} Bob",
+        "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466} family",
+        "\u{1F1EF}\u{1F1F5}",
     ]
 
     /// A session start's sentence at 1×, with a name as the agent and another as the project: the template that takes
