@@ -91,22 +91,22 @@ struct FlowsSchemaCheckTests {
             }
             #expect(whole == nil, "\(whole?.message ?? "")")
 
-            let allFive = "far_end_not_kept_whole"
-            let partial: [(String, Columns, String)] = [
-                ("the local end left", Self.scrub.filter { !$0.key.hasPrefix("local_") }, allFive),
-                ("the host left", Self.scrub.filter { !$0.key.hasPrefix("host") }, allFive),
-                ("first contact left", Self.scrub.filter { !$0.key.hasPrefix("new_for_") }, allFive),
-                ("this Mac's first contact not reported", Self.scrub.merging(["new_for_mac_unknown": 2.databaseValue]) {
-                    $1
-                }, allFive),
-                ("the destination left on the address's row", Self.scrub.filter { !$0.key.hasPrefix("destination") },
-                 "far_end_not_kept_destination"),
+            let notReported = Self.scrub.merging(["new_for_mac_unknown": 2.databaseValue]) { $1 }
+            let partial: [String: (columns: Columns, constraint: String)] = [
+                "the local end left": (Self.scrub.filter { !$0.key.hasPrefix("local_") }, "far_end_not_kept_whole"),
+                "the host left": (Self.scrub.filter { !$0.key.hasPrefix("host") }, "far_end_not_kept_whole"),
+                "first contact left": (Self.scrub.filter { !$0.key.hasPrefix("new_for_") }, "far_end_not_kept_whole"),
+                "this Mac's first contact not reported": (notReported, "far_end_not_kept_whole"),
+                "the destination left on the address's row": (
+                    Self.scrub.filter { !$0.key.hasPrefix("destination") },
+                    "far_end_not_kept_destination"
+                ),
             ]
-            for (label, columns, constraint) in partial {
+            for (label, scrub) in partial {
                 let refusal = FlowsDatabase.refusal {
-                    try FlowRows.tryAlone(in: connection) { try Self.update(flow: 1, columns, in: connection) }
+                    try FlowRows.tryAlone(in: connection) { try Self.update(flow: 1, scrub.columns, in: connection) }
                 }
-                #expect(refusal?.message == "CHECK constraint failed: " + constraint, "\(label)")
+                #expect(refusal?.message == "CHECK constraint failed: " + scrub.constraint, "\(label)")
             }
         }
     }
