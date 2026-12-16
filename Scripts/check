@@ -36,7 +36,8 @@
 #                       holds, and each of a set of forbidden edits compiles or generates and is refused; it checks the
 #                       spike first), and the spike's tests (swift test in Scripts/spikes/s6-es; no Endpoint Security
 #                       client is made, built, signed or loaded). The proof and the tests run only once the check has
-#                       passed, and the proof holds every step of the spike here to that.
+#                       passed; the proof refuses a line of this script that names the spike outside that branch, and
+#                       the rest (a path in a variable, a glob, a sourced script) rests on review of this script.
 #  10. data file digests swift Scripts/check-digests.swift
 #  11. design tokens    Scripts/gen-tokens --check
 #  12. generate         xcodegen generate
@@ -159,7 +160,11 @@ fi
 
 step "Notify-only client (spike S6)"
 # prove-guard generates the spike's project and runs its scripts, and swift test compiles and runs its package and its
-# tests, so every step of spike S6 runs only in this branch, once the check has passed them (prove-guard holds it so).
+# tests, so every step of spike S6 runs only in this branch, once the check has passed them. prove-guard reads this
+# script and refuses a line of code that holds the spike's name, s6-es, outside the branch. It cannot see the spike's
+# path held in a variable or built from parts, a glob such as Scripts/spikes/*/, a script that is sourced, a trap whose
+# path comes from a variable, or an edit inside another script this one runs before this step, Scripts/check-packages
+# among them: those rest on review of this script.
 if python3 -I Scripts/check-notify-only; then
     python3 -I Scripts/spikes/s6-es/prove-guard || fail "notify-only: the guard of spike S6 does not stop a build made without SIGHT_NOTIFY_ONLY, or a forbidden edit is not refused (see above)"
     s6_test_log="$log_dir/s6-tests.log"
