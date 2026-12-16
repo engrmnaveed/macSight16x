@@ -4,15 +4,15 @@ import Foundation
 @testable import SightActorsCore
 import Testing
 
-/// How long reading one input may take in a debug build before the test calls it slow. A release build reads a full
-/// file in well under a millisecond (actors-and-agents §3, Cost).
+/// How much processor time reading one input may take in a debug build before the test calls it slow. A release build
+/// reads a full file in well under a millisecond (actors-and-agents §3, Cost). It bounds processor time, not the wall
+/// clock: a busy machine makes a read wait, and waiting is not the reader's cost (M0-23).
 let readingBudget = Duration.milliseconds(500)
 
-/// Reads bytes as a registry file and says how long it took.
+/// Reads bytes as a registry file and says how much processor time it took.
 func timedRefusal(_ bytes: [UInt8]) -> (refusal: RegistryRefusal?, took: Duration) {
-    let clock = ContinuousClock()
     var refusal: RegistryRefusal?
-    let took = clock.measure {
+    let took = processorTime {
         refusal = File.refusal(bytes)
     }
     return (refusal, took)
@@ -175,7 +175,7 @@ struct RandomHostileInputTests {
         return bytes
     }
 
-    /// What reading one input gave: how it ended, how long it took, and what was wrong, if anything.
+    /// What reading one input gave: how it ended, the processor time it took, and what was wrong, if anything.
     struct Trial {
         var outcome: String
         var took: Duration
@@ -192,7 +192,7 @@ struct RandomHostileInputTests {
     static func trial(bytes: [UInt8], name: String) -> Trial {
         var result: Result<JSONNode, RegistryRefusal> = .failure(.notJSON)
         var refusal: RegistryRefusal?
-        let took = ContinuousClock().measure {
+        let took = processorTime {
             result = structure(bytes)
             refusal = File.refusal(bytes)
         }
