@@ -2457,16 +2457,17 @@ def clean_problems(root, base, clean, clean_pins):
     problems.extend(pins_hold_bytes(base))
     problems.extend(unlaid_problems())
 
-    # One change at a time to a copy of the clean spike, whose pinned files are pinned as they are.
+    # One change at a time to a copy of the clean spike, whose pinned files are pinned as they are. A case is counted
+    # only once it has been judged, so that a case skipped before its judgment is noticed.
     ran = 0
     for name, apply, expected in STRUCTURE_CASES:
-        ran += 1
         with tempfile.TemporaryDirectory() as folder:
             copy = laid_out(base, folder)
             try:
                 apply(copy)
             except (OSError, ValueError) as error:
                 problems.append("structure case {!r} could not be set up: {}".format(name, error))
+                ran += 1
                 continue
             found = {(os.path.relpath(path, copy), rule) for path, _, rule, _ in check_folder(copy, audited=clean_pins)}
             # Every pinned file the case adds, removes or changes is refused by its pin too.
@@ -2479,6 +2480,7 @@ def clean_problems(root, base, clean, clean_pins):
         for path, rule in unexpected:
             problems.append("structure case {!r}: the check reported a {} finding at {} that was not expected".format(
                 name, rule, path))
+        ran += 1
     if ran != len(STRUCTURE_CASES) or ran == 0:
         problems.append("the self-test ran {} of {} structure cases".format(ran, len(STRUCTURE_CASES)))
 
