@@ -19,7 +19,8 @@ final class SystemSectionController {
     private let state: MainWindowState
     private let makeFeed: @MainActor (SystemRange) -> SystemFeed
     private var presence = SystemPresence()
-    /// Told each time the presence is worked out, so Activity follows the same rule (`ActivitySectionController`).
+    /// Told each time the presence is worked out, so the other sections follow the same rule. The window controller
+    /// sets it to one closure that calls its presence observers in order (`MainWindowController`).
     var onPresenceChange: (@MainActor (SystemPresence) -> Void)?
     private var windowObservers: [any NSObjectProtocol] = []
     private var appObservers: [any NSObjectProtocol] = []
