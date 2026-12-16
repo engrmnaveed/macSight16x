@@ -10,10 +10,12 @@ import Testing
 /// brackets, a line holds no sentence opener, verb phrase or answer of the package's other than the template's own; and
 /// a line's name spans cover exactly its names.
 ///
-/// **The properties, exactly.** For every name below, in every slot it is put in (the actor of every connection form
-/// and of pull request A's three sentences; the agent inside "a tool … ran (…)" and "a program left over from …'s
-/// session" and "a program from …'s session"; the tool, in brackets and beside "through"; the scope's owner), at every
-/// depth:
+/// **The properties, exactly.** For every name below, in every slot it is put in (the actor of every connection form,
+/// of pull request A's three sentences and of pull request E's: the read, the exposure, each permission pattern, the
+/// session start and summary from their inputs, and the status sentences that name an actor; the agent inside "a tool …
+/// ran (…)" and "a program left over from …'s session" and "a program from …'s session", in a connection's line, a
+/// read and an inherited access; the tool, in brackets and beside "through", and the app an access is inherited
+/// through; the scope's owner), at every depth:
 /// - **The plain reading** (rulings G2 to G6), for names with any separator at all: no occurrence in the line of one of
 ///   `LineReader`'s phrases, of one of its openers at a sentence's start, or of one of its phrase starts at a
 ///   sentence's start, holds a character of the name's text that no pair of the package's own marks encloses, and no

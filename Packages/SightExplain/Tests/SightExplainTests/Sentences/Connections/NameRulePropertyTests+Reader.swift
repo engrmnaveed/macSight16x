@@ -27,7 +27,7 @@ struct LineReader {
     /// Words that follow an actor in the package's sentences.
     static let verbs: Set<String> = [
         "talked", "is", "was", "contacted", "sent", "received", "downloaded", "tried", "made", "had", "exchanged",
-        "started", "kept", "allowed", "added", "through",
+        "started", "kept", "allowed", "added", "through", "read", "accepts", "used", "can", "has", "ran", "using",
     ]
 
     /// The package's verb phrases and answers, wherever they stand, as whole words.
@@ -38,6 +38,10 @@ struct LineReader {
         "kept it stopped", "kept them stopped", "kept stopped", "no one answered", "stopped by itself",
         "stopped by themselves", "allowed it", "allowed them", "allowed once", "added it to", "added to its scope",
         "outside its scope", "nothing was sent", "sight held",
+        // The patterns that are not a connection's (pull request E).
+        "read your", "accepts connections", "any device on your network", "this mac only", "used your", "was given",
+        "can read", "can use", "can record", "can control", "hasn't in", "sight can see", "not what it does",
+        "in this session", "and ran", "through the app",
     ]
 
     /// What ends a sentence or a clause before a sentence's start, once folded.
