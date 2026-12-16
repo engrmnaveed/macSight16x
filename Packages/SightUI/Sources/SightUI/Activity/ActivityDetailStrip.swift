@@ -84,7 +84,8 @@ struct ActivityDetailStrip: View {
         }
     }
 
-    /// The actor's mark and the sentence.
+    /// The actor's mark and the sentence, as high as the sentence is: a stack that shares its room with a scroll view
+    /// would otherwise squeeze it below its text, which keeps its height and is drawn over what is above and below it.
     private var header: some View {
         let detail = row.detail
         return HStack(alignment: .top, spacing: SightSpacing.space2) {
@@ -94,6 +95,7 @@ struct ActivityDetailStrip: View {
                 .padding(.leading, SightSpacing.space1)
                 .frame(maxWidth: .infinity, minHeight: ActivityLayout.tile, alignment: .leading)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// `content` in a scroll view that takes the room it is offered and, for `ViewThatFits`, needs `least` of it, as a
