@@ -8,7 +8,8 @@ enum ProcessBucket: String, ReportEnum {
     case ourLab
     /// Any other program of our team with such a signature (the host app, the client).
     case ours
-    /// A browser, by its signing identifier with its signer (placeholders until confirmed: `BrowserSigning`).
+    /// A browser, by its signing identifier with its signer, and a signature of a kind that signer gives (placeholders
+    /// until confirmed: `BrowserSigning`).
     case safari, chrome, firefox
     /// A platform binary: a program that is part of macOS.
     case apple
@@ -37,10 +38,15 @@ enum SigningFlags {
 /// signed build carries a development signature (the test Mac's development profile); a Developer ID build would carry
 /// that category. Which category the lab tool shows on the test Mac is to be confirmed there (**Verify**).
 enum SignatureCategory {
-    /// The first message version that carries the category. Below it no program is ours, whatever it carries.
+    /// The first message version that carries the category. Below it no program is ours and none is a browser,
+    /// whatever it carries.
     static let firstVersion: UInt32 = 10
+    /// PLATFORM, 1: a program validated as part of macOS.
+    static let platform: UInt32 = 1
     /// DEVELOPMENT, 3: a development signature.
     static let development: UInt32 = 3
+    /// APP_STORE, 4: an App Store signature.
+    static let appStore: UInt32 = 4
     /// DEVELOPER_ID, 6: a Developer ID signature.
     static let developerID: UInt32 = 6
 
@@ -49,6 +55,19 @@ enum SignatureCategory {
     /// Rosetta, out-of-process compiled code, none and invalid.
     static func isOurs(_ category: UInt32?) -> Bool {
         category == development || category == developerID
+    }
+
+    /// Whether a category is one a browser's signer gives: the platform for a browser that is part of macOS, Developer
+    /// ID or the App Store for a browser of a team. `nil`, a message version without the category, is neither, and so
+    /// is every other category, local signing among them: a program signed on the Mac can carry any team. Which
+    /// category each browser shows is to be confirmed on the test Mac with its signature (**Verify**).
+    static func isBrowsers(_ category: UInt32?, signer: BrowserSigner) -> Bool {
+        switch signer {
+        case .platform:
+            category == platform
+        case .team:
+            category == developerID || category == appStore
+        }
     }
 }
 
@@ -74,7 +93,7 @@ struct BrowserTeam: Sendable, Equatable {
 }
 
 /// A browser's signature: its signing identifier, which is never empty, with its signer. A process is that browser
-/// only when both match (`ProcessClassifier`).
+/// only when both match and its validation category is one that signer gives (`ProcessClassifier`).
 struct BrowserSignature: Sendable, Equatable {
     let signingID: [UInt8]
     let signer: BrowserSigner
@@ -113,8 +132,8 @@ struct SigningFacts: Sendable, Equatable {
 
 /// Sorts a process into a `ProcessBucket`, from its signing identifier, its team, its code-signing flags, whether it
 /// is a platform binary and its validation category. Our own programs come first (our team, not ad hoc, and a category
-/// our signed build has), then the browsers (signing identifier and signer both, never ad hoc), then Apple's, then ad
-/// hoc or no team, then any other team.
+/// our signed build has), then the browsers (signing identifier and signer both, and a category that signer gives,
+/// never ad hoc), then Apple's, then ad hoc or no team, then any other team.
 enum ProcessClassifier {
     static func bucket(
         signingID: Span<CChar>,
@@ -129,7 +148,7 @@ enum ProcessClassifier {
         {
             return ObservedBytes.equals(signingID, own.labSigningID) ? .ourLab : .ours
         }
-        if !adHoc, let browser = browser(signingID, teamID, isPlatformBinary: facts.isPlatformBinary, in: browsers) {
+        if !adHoc, let browser = browser(signingID, teamID, facts: facts, in: browsers) {
             return browser
         }
         if facts.isPlatformBinary {
@@ -141,23 +160,25 @@ enum ProcessClassifier {
         return .teamSigned
     }
 
-    /// The browser whose signing identifier and signer both match, if any.
+    /// The browser whose signing identifier and signer both match, with a category that signer gives, if any.
     private static func browser(
         _ signingID: Span<CChar>,
         _ teamID: Span<CChar>,
-        isPlatformBinary: Bool,
+        facts: SigningFacts,
         in browsers: [(bucket: ProcessBucket, signature: BrowserSignature?)]
     ) -> ProcessBucket? {
         guard signingID.count <= ObservedBytes.longest, teamID.count <= ObservedBytes.longest else {
             return nil
         }
         for entry in browsers {
-            guard let signature = entry.signature, ObservedBytes.equals(signingID, signature.signingID) else {
+            guard let signature = entry.signature, ObservedBytes.equals(signingID, signature.signingID),
+                  SignatureCategory.isBrowsers(facts.category, signer: signature.signer)
+            else {
                 continue
             }
             switch signature.signer {
             case .platform:
-                if isPlatformBinary {
+                if facts.isPlatformBinary {
                     return entry.bucket
                 }
             case let .team(team):

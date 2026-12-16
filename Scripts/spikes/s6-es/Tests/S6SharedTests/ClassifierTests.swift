@@ -105,40 +105,82 @@ struct ClassifierTests {
     }
 
     /// Made-up browser signatures, since the real ones are placeholders: a browser is its signing identifier with its
-    /// signer, Safari's the platform and the others' their team, and never when ad hoc.
-    @Test func `a browser is its signing identifier with its signer, never the identifier alone`() throws {
-        let team = try #require(BrowserTeam(Array("BROWSER123".utf8)))
+    /// signer, Safari's the platform and the others' their team, with a category that signer gives, and never when ad
+    /// hoc.
+    static let team = BrowserTeam(Array("BROWSER123".utf8))
+    static func browsers() throws -> [(bucket: ProcessBucket, signature: BrowserSignature?)] {
+        let team = try #require(Self.team)
         let safari = try #require(BrowserSignature(signingID: Array("example.safari".utf8), signer: .platform))
         let chrome = try #require(BrowserSignature(signingID: Array("example.chrome".utf8), signer: .team(team)))
-        let browsers: [(bucket: ProcessBucket, signature: BrowserSignature?)] = [
-            (.safari, safari), (.chrome, chrome), (.firefox, nil),
-        ]
-        func bucket(_ signing: String, _ teamID: String, _ facts: SigningFacts = SigningFacts()) -> ProcessBucket {
-            withObserved(signing) { signingID in
-                withObserved(teamID) { teamBytes in
-                    ProcessClassifier.bucket(
-                        signingID: signingID,
-                        teamID: teamBytes,
-                        facts: facts,
-                        own: nil,
-                        browsers: browsers
-                    )
-                }
+        return [(.safari, safari), (.chrome, chrome), (.firefox, nil)]
+    }
+
+    static func browserBucket(
+        _ signing: String,
+        _ teamID: String,
+        _ facts: SigningFacts,
+        _ browsers: [(bucket: ProcessBucket, signature: BrowserSignature?)]
+    ) -> ProcessBucket {
+        withObserved(signing) { signingID in
+            withObserved(teamID) { teamBytes in
+                ProcessClassifier.bucket(
+                    signingID: signingID,
+                    teamID: teamBytes,
+                    facts: facts,
+                    own: nil,
+                    browsers: browsers
+                )
             }
         }
-        let platform = SigningFacts(isPlatformBinary: true)
+    }
+
+    @Test func `a browser is its signing identifier with its signer, never the identifier alone`() throws {
+        let browsers = try Self.browsers()
+        let developerID = SigningFacts(category: SignatureCategory.developerID)
+        func bucket(_ signing: String, _ teamID: String, _ facts: SigningFacts = developerID) -> ProcessBucket {
+            Self.browserBucket(signing, teamID, facts, browsers)
+        }
+        let platform = SigningFacts(isPlatformBinary: true, category: SignatureCategory.platform)
         #expect(bucket("example.safari", "", platform) == .safari)
         #expect(bucket("example.safari", "") == .adHocOrUnsigned)
         #expect(bucket("example.safari", "OTHER45678") == .teamSigned)
         #expect(bucket("example.safari", "", SigningFacts(flags: SigningFlags.adHoc, isPlatformBinary: true)) == .apple)
         #expect(bucket("example.chrome", "BROWSER123") == .chrome)
-        #expect(bucket("example.chrome", "BROWSER123", platform) == .chrome)
+        #expect(bucket("example.chrome", "BROWSER123", SigningFacts(category: SignatureCategory.appStore)) == .chrome)
         #expect(bucket("example.chrome", "OTHER45678") == .teamSigned)
         #expect(bucket("example.chrome", "", platform) == .apple)
         #expect(bucket("example.chrome", "") == .adHocOrUnsigned)
         #expect(bucket("example.chrome", "BROWSER123", SigningFacts(flags: SigningFlags.adHoc)) == .adHocOrUnsigned)
         #expect(bucket("example.chrome", "BROWSER1234") == .teamSigned)
         #expect(bucket("example.firefox", "BROWSER123") == .teamSigned)
+    }
+
+    /// Every category the SDK declares, and none (a message version below 10): a browser of a team is that browser
+    /// only with a Developer ID or App Store signature, and Safari only as a platform binary the platform validated. A
+    /// program signed on the Mac that claims a browser's team, as anyone can sign one, is not that browser.
+    @Test(arguments: [nil] + (UInt32(0) ... 11).map { Optional($0) })
+    func `a browser is that browser only with a signature of the kind its signer gives`(category: UInt32?) throws {
+        let browsers = try Self.browsers()
+        let chrome = Self.browserBucket("example.chrome", "BROWSER123", SigningFacts(category: category), browsers)
+        let byTeam = category == SignatureCategory.developerID || category == SignatureCategory.appStore
+        #expect(chrome == (byTeam ? .chrome : .teamSigned))
+        let safari = Self.browserBucket(
+            "example.safari",
+            "",
+            SigningFacts(isPlatformBinary: true, category: category),
+            browsers
+        )
+        #expect(safari == (category == SignatureCategory.platform ? .safari : .apple))
+        #expect((UInt32(0) ... 11).filter { SignatureCategory.isBrowsers($0, signer: .platform) } == [1])
+        let team = try #require(Self.team)
+        #expect((UInt32(0) ... 11).filter { SignatureCategory.isBrowsers($0, signer: .team(team)) } == [4, 6])
+    }
+
+    @Test func `a program signed on the Mac that claims a browser's team is not that browser`() throws {
+        // LOCAL_SIGNING, 7 in ESTypes.h: what a program signed on the Mac carries, with any team it is given.
+        let local = SigningFacts(category: 7)
+        let browsers = try Self.browsers()
+        #expect(Self.browserBucket("example.chrome", "BROWSER123", local, browsers) == .teamSigned)
     }
 
     @Test func `with no team of our own, nothing is ours`() throws {
