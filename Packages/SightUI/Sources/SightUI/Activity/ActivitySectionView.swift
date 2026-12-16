@@ -114,7 +114,7 @@ struct ActivityChips: View {
 
     /// The chip drawn as chosen for the one the person chose: the one in force once there are counts, so a chip that
     /// keeps no line gives way to All; before the first page, the one chosen.
-    static func chosen(_ selection: ActivityFilter, counts: [ActivityFilter: Int]?) -> ActivityFilter {
+    nonisolated static func chosen(_ selection: ActivityFilter, counts: [ActivityFilter: Int]?) -> ActivityFilter {
         counts.map(selection.inForce) ?? selection
     }
 }
