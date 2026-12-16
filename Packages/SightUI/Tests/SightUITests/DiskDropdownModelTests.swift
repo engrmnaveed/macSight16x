@@ -118,6 +118,17 @@ struct DiskDropdownModelTests {
         #expect(names(model) == ["Mac", "No readable name", "No readable name", "Zeta"])
     }
 
+    /// Two volumes that both say they are the startup volume are both first, by name: which one the Mac started from is
+    /// not decided here (the header does not choose either, `DiskDropdownHeaderTests`).
+    @Test func `volumes that both say they are the startup volume come first by name`() {
+        let model = Fixture.dropdown([
+            Fixture.volume("Other", instance: "1"),
+            Fixture.volume("Zed", instance: "2", startup: true),
+            Fixture.volume("Alpha", instance: "3", startup: true),
+        ])
+        #expect(names(model) == ["Alpha", "Zed", "Other"])
+    }
+
     /// A volume that does not say whether it is the startup volume is not taken for it.
     @Test func `a volume that may be the startup volume is not first`() {
         let unknown = DiskDropdown.Volume(
@@ -246,16 +257,6 @@ struct DiskDropdownModelTests {
             #expect(space.line == nil)
             #expect(space.usedShare == nil)
         }
-    }
-
-    @Test func `a total that is not known is a state with no bar`() {
-        let missing = space(Fixture.volume("Disk", instance: "1", total: .unknown(.notReported)))
-        #expect(missing.state?.shown == .word("No reading"))
-        #expect(missing.state?.spoken == "no reading right now")
-        let unavailable = space(Fixture.volume("Disk", instance: "1", total: .unknown(.notCovered)))
-        #expect(unavailable.state?.shown == .word("Unavailable"))
-        #expect(missing.line == nil && unavailable.line == nil)
-        #expect(missing.usedShare == nil && unavailable.usedShare == nil)
     }
 
     /// Only a volume that says it is not inside the Mac is "external".

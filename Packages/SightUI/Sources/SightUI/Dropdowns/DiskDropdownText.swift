@@ -39,6 +39,16 @@ enum DiskDropdownText {
         )
     }
 
+    /// A volume's free space alone, while its size is not reported: "80 GB free". The argument is a formatted size,
+    /// which may be an em dash or its words for a figure that cannot be right.
+    static func free(_ free: String) -> String {
+        String(
+            localized: "\(free) free",
+            bundle: .module,
+            comment: "A volume's free space when its size is not reported (A7d). A formatted size; may be an em dash."
+        )
+    }
+
     /// The header's second line, the startup volume's size under its free space: "free of 994 GB". The argument is a
     /// formatted size.
     static func freeOfTotal(_ total: String) -> String {

@@ -74,7 +74,9 @@ struct DiskDropdownSpokenTests {
         let unavailable = VitalMetric(unit: .bytes, availability: .unavailable(nil), series: .empty)
         #expect(value(Fixture.volume("A", instance: "1", available: unavailable)) == "not available")
         #expect(value(Fixture.volume("A", instance: "1", free: 412e9, total: .unknown(.notReported)))
-            == "no reading right now")
+            == "412 gigabytes free")
+        #expect(value(Fixture.volume("A", instance: "1", isInternal: false, free: 80e9, total: .unknown(.notCovered)))
+            == "external, 80 gigabytes free")
         #expect(value(Fixture.volume("A", instance: "1", free: 600e9, total: .known(500_000_000_000)))
             == "no valid reading free of 500 gigabytes")
     }
@@ -127,6 +129,7 @@ struct DiskDropdownSpokenTests {
         #expect(DiskDropdownText.volumes == "Volumes")
         #expect(DiskDropdownText.freeOf("412 GB", "994 GB") == "412 GB free of 994 GB")
         #expect(DiskDropdownText.freeOfTotal("994 GB") == "free of 994 GB")
+        #expect(DiskDropdownText.free("80 GB") == "80 GB free")
         #expect(DropdownText.detail(of: .disk) == "by app · reading and writing now")
     }
 }

@@ -48,10 +48,7 @@ public struct DiskDropdownView: View {
             VStack(spacing: 0) {
                 VitalChart(
                     name: DiskDropdownText.disk,
-                    series: [
-                        ChartSeries(label: DiskDropdownText.read, metric: model.read, line: .solid),
-                        ChartSeries(label: DiskDropdownText.write, metric: model.write, line: .dashed),
-                    ],
+                    series: model.chartSeries,
                     window: model.window,
                     span: model.span
                 )
@@ -118,24 +115,28 @@ public struct DiskDropdownView: View {
 
     /// Read and write now, each beside its legend key, in a row of the breakdown (A7d: the frame's `.tr`).
     private var rates: some View {
-        HStack(spacing: SightSpacing.space3) {
-            rate(DiskDropdownText.read, .solid, model.read)
-            rate(DiskDropdownText.write, .dashed, model.write)
+        let rows = model.rateRows(formatter)
+        return HStack(spacing: SightSpacing.space3) {
+            ForEach(rows.indices, id: \.self) { index in
+                rate(rows[index], index: index)
+            }
         }
         .modifier(BreakdownRow())
     }
 
-    /// One half of the row: a legend key, then the rate in `data`.
-    private func rate(_ label: String, _ line: ChartLine, _ metric: VitalMetric) -> some View {
-        let readout = model.rateReadout(metric, formatter)
-        return HStack(spacing: SightSpacing.space1) {
-            ChartKey(label: label, line: line)
+    /// One half of the row: a legend key, then the rate in `data`. A rate that is unavailable for a cause carries it
+    /// as its help tag.
+    private func rate(_ row: DiskRateRow, index: Int) -> some View {
+        HStack(spacing: SightSpacing.space1) {
+            ChartKey(label: row.label, line: row.line)
             Spacer(minLength: 0)
-            ReadoutText(readout: readout, style: .data)
+            ReadoutText(readout: row.readout, style: .data)
+                .frameProbe("rate.\(index).value")
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .spoken(DiskDropdownSpoken.rate(label, readout))
+        .spoken(DiskDropdownSpoken.rate(row.label, row.readout))
+        .helpTag(row.readout.help)
     }
 }
 
@@ -186,6 +187,7 @@ private struct DiskVolumeRow: View {
         .padding(.horizontal, SightSpacing.space3)
         .accessibilityElement(children: .ignore)
         .spoken(DiskDropdownSpoken.volume(volume, window: window, formatter: formatter))
+        .helpTag(space.help)
     }
 
     /// The name as plain text, or the words for one with nothing readable left.
