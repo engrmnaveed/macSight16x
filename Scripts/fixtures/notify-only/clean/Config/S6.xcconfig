@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Made up: what the spike's configuration file may hold.
+
+#include "../../../../Config/Signing.xcconfig"
+
+SIGHT_ES_PROFILE =
+
+#include? "../../../../Config/S6Signing.local.xcconfig"
