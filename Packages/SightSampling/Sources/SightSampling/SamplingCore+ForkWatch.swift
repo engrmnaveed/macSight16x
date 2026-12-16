@@ -32,6 +32,13 @@ public extension SamplingCore {
         scheduler.isLookUnderWay
     }
 
+    /// Notes that the look due at `elapsed` waits for the round of the fork watch under way: when the round completes,
+    /// its end is the end of the work before that look. Nothing when no round is under way or no look is due.
+    mutating func noteLookWaitsForRound(at elapsed: Duration) {
+        guard isWatchRoundUnderWay, let due = scheduler.nextDue(), elapsed >= due else { return }
+        lookWaitsForRound = true
+    }
+
     /// The least time between a round and the latest look or round before it: a microsecond, well above the
     /// resolution of the stream's `Date`s, so two moments never read as one.
     static var roundMargin: Duration {
@@ -107,20 +114,21 @@ public extension SamplingCore {
     /// says what to stop watching. Its exits are held for subscribers as a look's are, so a resync stays in ancestor
     /// order.
     ///
-    /// `endedAt` is the time just read from the clock, and `heldLook` says whether a look that came due waits for this
-    /// round to end: the schedule then counts the round's end as the end of the work before that look, so a look the
-    /// round made late says the provider fell behind (`overran`, a gap `fellBehind`), never that it was not running.
+    /// `endedAt` is the time just read from the clock. If a look that came due waits for this round to end
+    /// (`noteLookWaitsForRound(at:)`, or a begin refused while the round was under way), the schedule counts the
+    /// round's end as the end of the work before that look, so a look the round made late says the provider fell
+    /// behind (`overran`, a gap `fellBehind`), never that it was not running.
     mutating func completeWatchRound(
         _ plan: WatchRoundPlan,
         read: WatchRoundRead,
         signatures: [ProcessKey: SignatureReading],
-        endedAt: Duration,
-        heldLook: Bool
+        endedAt: Duration
     ) -> WatchRoundCompletion {
         watchRoundBegan = nil
-        if heldLook {
+        if lookWaitsForRound {
             noteRoundHeldLook(until: endedAt)
         }
+        lookWaitsForRound = false
         // A round holds in the table what the last look or round held, which covers every exit a subscriber has still
         // to be given, so it never reads the subscribers' buffers for them (§16.9).
         let outcome = state.watchRound(

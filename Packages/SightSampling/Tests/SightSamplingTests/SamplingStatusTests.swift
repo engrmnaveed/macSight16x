@@ -159,8 +159,7 @@ struct SamplingStatusTests {
             plan,
             read: read,
             signatures: [:],
-            endedAt: .milliseconds(302),
-            heldLook: false
+            endedAt: .milliseconds(302)
         )
         let after = driver.core.status(at: .milliseconds(302), isOn: true, looksCompleted: 1)
         #expect(after.roundUnderWaySince == nil)

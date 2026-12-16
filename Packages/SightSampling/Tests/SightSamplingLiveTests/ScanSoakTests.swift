@@ -16,7 +16,7 @@ import Testing
 /// and the table holds the exits it has still to be given. Every minute it prints counts, sizes, durations and
 /// processor time only: the test process's memory and the processor time it used that minute, the table's records and
 /// exits, what the stream holds open, what the fork watch watches and polls, its rounds, reads and counts (the notices
-/// its budget held back among them), and the provider's status (whether it was overdue, and the counts beside the
+/// its budget held back among them), and the provider's status (its reading, quiet or not, and the counts beside the
 /// unreadable processes). Memory is the bytes the process's allocations hold (`malloc_zone_statistics`), and beside it
 /// the footprint the system counts, which keeps freed pages until it needs them. Processor time is the test process's
 /// own (`getrusage`): the provider, its fork watch, the two subscribers and the listener, not the shell and its
@@ -70,7 +70,7 @@ struct ScanSoakTests {
     struct Minute {
         var allocated: UInt64
         var share: Double
-        var wasOverdue: Bool
+        var reading: SamplingStatus.Reading
     }
 
     @Test(.enabled(if: Measure.asked == "scan-soak"), .timeLimit(.minutes(120)))
@@ -154,20 +154,20 @@ struct ScanSoakTests {
         let columns = [
             "Minute", "Allocated", "Footprint", "CPU", "Share of a core", "Table", "Exits kept", "Exits dropped",
             "Running", "Open", "Watched", "Polled", "Rounds", "Reads", "Children read", "Left to pass",
-            "Notices held back", "Held back for", "Overdue", "Could not be read", "Sockets passed over", "Accepted",
+            "Notices held back", "Held back for", "Status", "Could not be read", "Sockets passed over", "Accepted",
         ]
         print("scan-soak: | " + columns.joined(separator: " | ") + " |")
     }
 
-    /// Prints the processor time over the whole run, the busiest minute, and how often the provider was overdue.
+    /// Prints the processor time over the whole run, the busiest minute, and how often the provider was not quiet.
     static func printSummary(since first: Mark, minutes: [Minute]) {
         let used = Usage.now().cpu - first.cpu
         let elapsed = (ContinuousClock.now - first.taken).seconds
         print(String(
             format: "scan-soak: processor time %.2f s over %.0f s, %.3f%% of a core; the busiest minute %.3f%%; "
-                + "overdue at %d of %d readings",
+                + "not quiet at %d of %d readings",
             used, elapsed, used / max(elapsed, 1e-9) * 100, (minutes.map(\.share).max() ?? 0) * 100,
-            minutes.count(where: \.wasOverdue), minutes.count
+            minutes.count { $0.reading != .quiet }, minutes.count
         ))
     }
 
@@ -193,13 +193,13 @@ struct ScanSoakTests {
             "\(status.processesWatched) | \(status.childrenPolled)",
             "\(watch.rounds - mark.rounds) | \(watch.reads - mark.reads)",
             "\(watch.childrenRead) | \(watch.childrenLeftToPass) | \(watch.noticesHeldBack)",
-            "\(Measure.milliseconds(watch.noticesHeldBackFor)) ms | \(status.isOverdue ? "yes" : "no")",
+            "\(Measure.milliseconds(watch.noticesHeldBackFor)) ms | \(status.reading.rawValue)",
             "\(count(status.unreadableProcesses)) | \(count(status.socketsPassedOver)) | \(accepted)",
         ]
         print("scan-soak: | " + row.joined(separator: " | ") + " |")
         #expect(state.table.exitedCount <= state.table.exitedLimit)
         mark = Mark(cpu: cpu, taken: now, rounds: watch.rounds, reads: watch.reads)
-        return Minute(allocated: allocated, share: share, wasOverdue: status.isOverdue)
+        return Minute(allocated: allocated, share: share, reading: status.reading)
     }
 
     /// Flat: after the first two minutes, the most allocations hold is within 10% (and at least 4 MB) of the third

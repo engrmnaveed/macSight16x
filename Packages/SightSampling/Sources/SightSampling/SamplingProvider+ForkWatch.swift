@@ -48,8 +48,7 @@ extension SamplingProvider {
                 plan,
                 read: read,
                 signatures: signing.signatures(),
-                endedAt: elapsed(),
-                heldLook: looksWaiting > 0
+                endedAt: elapsed()
             )
             roundInFlight = false
             let waiting = lookWaiters

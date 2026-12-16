@@ -141,7 +141,9 @@ extension SamplingStatusTests {
         var driver = SamplingCoreForkWatchTests.watchingShell(watch)
         var subscriber = ProcessSubscriber(1, in: &driver)
         subscriber.take(from: &driver)
-        // A fork just before the look's slot; the round's reads return only at 12 s, the look waiting for them or not.
+        // A fork just before the look's slot; the round's reads return only at 12 s. When the look comes due at 5 s
+        // during the round, its begin is refused and it waits; otherwise no look came due until the round had ended.
+        // The core itself notes the wait, with no clock and no waiting in the test (the review's T8).
         let world = ScriptedProcesses(list: Fixture.list([Fixture.facts(shell), Fixture.facts(child, parent: shell)]))
         let round = driver.round(
             at: 4.99,
@@ -149,7 +151,7 @@ extension SamplingStatusTests {
             watch: watch,
             notices: [.forked(shell)],
             endedAt: 12,
-            heldLook: heldLook
+            lookTriesAt: heldLook ? 5 : nil
         )
         #expect(round?.outcome.processEvents.map(\.summary) == ["appeared 11"])
         driver.look(at: 12, [Fixture.facts(shell), Fixture.facts(child, parent: shell)])
@@ -157,6 +159,48 @@ extension SamplingStatusTests {
         // The gap starts at the round, which sent events, and its reason is the round's holding the look, when it did.
         let reason: GapReason = heldLook ? .fellBehind : .notRunning
         #expect(gaps == [ObservationGap(from: Fixture.at(4.99), to: Fixture.at(12), reason: reason)].compactMap(\.self))
+    }
+
+    @Test func `a look waits for a round only when it is due while the round is under way`() {
+        let shell = SamplingCoreForkWatchTests.shell
+        let watch = ScriptedForkWatch(alive: [shell])
+        var driver = SamplingCoreForkWatchTests.watchingShell(watch)
+        driver.core.noteForkNotices(ForkNotices(notices: [.forked(shell)], dropped: 0))
+        guard driver.core.beginWatchRound(at: .seconds(4)) != nil else {
+            Issue.record("The fork asked for no round")
+            return
+        }
+        // Not yet due: refused, and not waiting.
+        #expect(driver.core.beginLook(at: .milliseconds(4500)) == nil)
+        #expect(!driver.core.lookWaitsForRound)
+        // Due at 5 s: refused while the round is under way, and waiting for it.
+        #expect(driver.core.beginLook(at: .seconds(5)) == nil)
+        #expect(driver.core.lookWaitsForRound)
+    }
+
+    @Test func `the reading is the first state that holds, and a late look under way reads behind, not on schedule`() {
+        var driver = CoreDriver()
+        driver.core.noteTurnedOn(at: .zero)
+        driver.look(at: 0, [Fixture.facts(Fixture.key(40, started: 3))])
+        let quiet = driver.core.status(at: .milliseconds(10), isOn: true, looksCompleted: 1)
+        #expect(quiet.reading == .quiet)
+        func reading(_ change: (inout SamplingStatus) -> Void) -> SamplingStatus.Reading {
+            var status = quiet
+            change(&status)
+            return status.reading
+        }
+        #expect(reading { $0.turnedOnSince = Fixture.at(0) } == .starting)
+        #expect(reading { $0.latestLookHitCap = true; $0.turnedOnSince = Fixture.at(0) } == .behindCap)
+        #expect(reading { $0.latestLookFailed = true; $0.latestLookHitCap = true } == .notObserving)
+        // A late look under way is not overdue by its own time, and is behind.
+        #expect(reading { $0.lookUnderWaySince = Fixture.at(7); $0.lookUnderWayIsLate = true } == .behind)
+        #expect(reading { $0.overdueSince = Fixture.at(6.25); $0.latestLookFailed = true } == .behind)
+        // Overdue with a look or a round under way is stuck, a late look among them.
+        #expect(reading {
+            $0.overdueSince = Fixture.at(13.25); $0.lookUnderWaySince = Fixture.at(7); $0.lookUnderWayIsLate = true
+        } == .stuck)
+        #expect(reading { $0.overdueSince = Fixture.at(6.25); $0.roundUnderWaySince = Fixture.at(4.99) } == .stuck)
+        #expect(reading { $0.isOn = false; $0.overdueSince = Fixture.at(6.25) } == .off)
     }
 
     @Test func `turned off while notices wait for budget, the time they waited is counted`() {

@@ -58,6 +58,9 @@ public struct SamplingCore: Sendable {
     /// start that gap at itself and leave the failure in no gap, since no gap starts before a round's events (§16.2).
     public internal(set) var roundsWaitForLook = false
 
+    /// Whether a look that came due waits for the round under way (`noteLookWaitsForRound(at:)`).
+    var lookWaitsForRound = false
+
     /// When the notices that wait with the watch were first left there for want of budget, while they still wait.
     var noticesHeldBackSince: Duration?
 
@@ -140,7 +143,11 @@ public extension SamplingCore {
     /// changed, when no look may begin then, a round of the fork watch under way among the reasons: the provider waits
     /// for the round to end, so the look's moment comes after the round's.
     mutating func beginLook(at elapsed: Duration) -> LookPlan? {
-        guard !isWatchRoundUnderWay, let start = scheduler.beginLook(at: elapsed) else { return nil }
+        guard !isWatchRoundUnderWay else {
+            noteLookWaitsForRound(at: elapsed)
+            return nil
+        }
+        guard let start = scheduler.beginLook(at: elapsed) else { return nil }
         let isWhole = wholeScans.isWhole(slot: start.slot, hasBaseline: baseline != nil)
         return LookPlan(
             start: start,
@@ -163,27 +170,6 @@ public extension SamplingCore {
 }
 
 // MARK: - A look
-
-/// What a completed look asks of the provider: the signatures to ask for, within what budget, and the processes to
-/// forget.
-public struct LookCompletion: Sendable, Equatable {
-    /// What the pass produced.
-    public var outcome: LookOutcome
-
-    /// The processes whose signature the look wants, with why (`SigningOrder`).
-    public var signingRequests: [SigningRequest]
-
-    /// The look's budget of signature checks, for its interval.
-    public var signingBudget: SigningBudget
-
-    /// The processes the provider's table let go of, which the signing queue forgets.
-    public var released: [ProcessKey] {
-        outcome.released
-    }
-
-    /// The processes the fork watch is to stop watching now: no longer focus processes or their descendants.
-    public var watchStops: [ProcessKey] = []
-}
 
 public extension SamplingCore {
     /// Runs the pass on what the look read and the signatures known, gives every subscriber the look's events, and

@@ -11,8 +11,7 @@ import SightNet
 /// runs the look's reads on its read queue, off its own actor and the shared pool, hands what they read to the core
 /// with the signatures known so far, drives the signing queue, and gives each subscriber its events when it asks.
 /// - **The timer** follows the schedule's rules: a look begins only at or after `nextDue()`; a due time at or before
-/// now
-///   is now; it sleeps on the continuous clock until the start plus the due time, the wait clamped at zero, asking
+///   now is now; it sleeps on the continuous clock until the start plus the due time, the wait clamped at zero, asking
 ///   for `timerLeeway`, under the schedule's tolerance; it reads `nextDue()` again after every change of attention,
 ///   being turned on, and the end of a look; and it passes `beginLook` the time just read from the clock, never the due
 ///   time. A begin the schedule refuses (`nil`) changes nothing: the timer is set again.
@@ -244,8 +243,9 @@ extension SamplingProvider {
     /// One look: begin it at the time just read, read off the actor, run the pass, drive the signing queue, end it,
     /// give subscribers their events, and set the timer again.
     func look() async {
-        // A round of the fork watch under way ends first, so the look's moment comes after the round's.
+        // A round under way ends first, so the look's moment comes after it; the core notes that the look waited.
         while roundInFlight {
+            core.noteLookWaitsForRound(at: elapsed())
             looksWaiting += 1
             await withCheckedContinuation { lookWaiters.append($0) }
             looksWaiting -= 1

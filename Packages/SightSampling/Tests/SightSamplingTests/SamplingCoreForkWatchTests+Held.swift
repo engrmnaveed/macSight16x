@@ -134,8 +134,7 @@ extension SamplingCoreForkWatchTests {
             plan,
             read: read,
             signatures: [:],
-            endedAt: .seconds(5),
-            heldLook: true
+            endedAt: .seconds(5)
         )
         #expect(round.outcome.processEvents.map(\.summary) == ["appeared 11"])
         driver.failedLook(at: 5.001)

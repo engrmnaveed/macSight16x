@@ -70,7 +70,8 @@ struct CoreDriver {
     }
 
     /// A round of the fork watch at `seconds`, read through these seams, that ends at `endedAt` seconds (a millisecond
-    /// after it began unless given) with a look waiting for it or not; `nil` when none may begin then.
+    /// after it began unless given); with `lookTriesAt`, a look tries to begin then, while the round is under way, and
+    /// waits for it. `nil` when no round may begin.
     @discardableResult
     mutating func round(
         at seconds: Double,
@@ -79,17 +80,19 @@ struct CoreDriver {
         watch: some ForkWatch,
         notices: [ForkNotice] = [],
         endedAt: Double? = nil,
-        heldLook: Bool = false
+        lookTriesAt: Double? = nil
     ) -> WatchRoundCompletion? {
         core.noteForkNotices(ForkNotices(notices: notices, dropped: 0))
         guard let plan = core.beginWatchRound(at: Self.elapsed(seconds)) else { return nil }
+        if let lookTriesAt, core.beginLook(at: Self.elapsed(lookTriesAt)) != nil {
+            Issue.record("A look began during a round")
+        }
         let read = WatchRoundReading.read(plan, processes: processes, sockets: sockets, watch: watch)
         return core.completeWatchRound(
             plan,
             read: read,
             signatures: [:],
-            endedAt: Self.elapsed(endedAt ?? seconds + 0.001),
-            heldLook: heldLook
+            endedAt: Self.elapsed(endedAt ?? seconds + 0.001)
         )
     }
 }
