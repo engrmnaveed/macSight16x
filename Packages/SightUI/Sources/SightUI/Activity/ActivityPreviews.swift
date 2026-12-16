@@ -15,10 +15,11 @@ import SwiftUI
         /// 10:02 on the sample day, in UTC, the fixed formatter's zone (copy guide §8).
         static let now = GlanceSamples.now
 
-        /// A part of a line: words of the sentence, or a name.
+        /// A part of a line: words of the sentence, a name, or the lead word, which a space follows.
         enum Part {
             case words(String)
             case name(String)
+            case lead(String, ActivityLine.Notice)
         }
 
         /// A line put together from its parts, `minutesAgo` before `now`.
@@ -30,8 +31,14 @@ import SwiftUI
         ) -> ActivityLine {
             var text = ""
             var names: [Range<Int>] = []
+            var lead: (Range<Int>, ActivityLine.Notice)?
             for part in parts {
                 switch part {
+                case let .lead(word, notice):
+                    let start = text.unicodeScalars.count
+                    text += word
+                    lead = (start ..< text.unicodeScalars.count, notice)
+                    text += " "
                 case let .words(words):
                     text += words
                 case let .name(name):
@@ -46,7 +53,9 @@ import SwiftUI
                 text: text,
                 names: names,
                 spoken: text,
-                time: now.addingTimeInterval(-minutesAgo * 60)
+                time: now.addingTimeInterval(-minutesAgo * 60),
+                lead: lead?.0,
+                notice: lead?.1
             )
         }
 
@@ -66,7 +75,7 @@ import SwiftUI
                 .words("."),
             ]),
             line(7, .agent, minutesAgo: 22, [
-                .words("Stopped: "),
+                .lead("Stopped:", .stopped),
                 .name("Claude Code"),
                 .words(" tried to send 1.2 MB to "),
                 .name("files.drop.example"),
@@ -85,7 +94,8 @@ import SwiftUI
                 .words("."),
             ]),
             line(4, .agent, minutesAgo: 36, [
-                .words("New: a tool "),
+                .lead("New:", .new),
+                .words("a tool "),
                 .name("Claude Code"),
                 .words(" ran ("),
                 .name("npx"),
@@ -115,8 +125,15 @@ import SwiftUI
             ]),
         ]
 
-        /// The timeline of the sample lines at 1×.
-        static let timeline = ActivityTimeline(lines: lines, now: now, depth: .glance)
+        /// The time Sight was not running on the sample day, 03:25 to 07:41, as a gap's line.
+        static let gaps: [ActivityGapLine] = ObservationGap(
+            from: now.addingTimeInterval(-397 * 60),
+            to: now.addingTimeInterval(-141 * 60),
+            reason: .notRunning
+        ).map { [ActivityGapLine($0, formatter: FixedRendering.formatter)] } ?? []
+
+        /// The timeline of the sample lines at 1×, with the gap.
+        static let timeline = ActivityTimeline(lines: lines, now: now, depth: .glance, gaps: gaps)
     }
 
     /// The Activity section's parts as the frames draw them, for previews, the frame checks and the reference images.
@@ -158,6 +175,18 @@ import SwiftUI
 
     #Preview("F2, Unavailable") {
         WindowPreviewFrame(scheme: .light) { ActivityPreviewContent.content(.unavailable) }
+    }
+
+    #Preview("F2, Loading") {
+        WindowPreviewFrame(scheme: .light) { ActivityPreviewContent.content(nil) }
+    }
+
+    #Preview("F2, Empty") {
+        WindowPreviewFrame(scheme: .light) {
+            ActivityPreviewContent.content(
+                .timeline(ActivityTimeline(lines: [], now: ActivitySamples.now, depth: .glance))
+            )
+        }
     }
 
 #endif

@@ -1,13 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import CoreGraphics
+import SwiftUI
 
 /// The activity timeline's sizes that are not tokens, each with the frame it comes from (B3; views.md §13.5). The rest
 /// are tokens: a row is `size-row` high at least, with `space-4` before and after and `space-3` between its parts; the
-/// card is the System card (`.card`); the Unavailable banner takes System's notice sizes (`.banner`).
+/// card is the System card (`.card`); the banners take System's notice sizes (`.banner`).
 enum ActivityLayout {
-    /// The time column's width, the time set to its trailing edge (B3: `.ln>span:last-child`, 72 px).
-    static let timeWidth: CGFloat = 72
+    /// Around the banners and the chips: the content's insets above and at the sides, and `space-3` under them, the
+    /// gap of B3's `.view` (`gap: 12px`).
+    static let aboveChips = EdgeInsets(
+        top: WindowLayout.contentInsets.top,
+        leading: WindowLayout.contentInsets.leading,
+        bottom: SightSpacing.space3,
+        trailing: WindowLayout.contentInsets.trailing
+    )
+
+    /// Around the card under the chips: the content's insets at the sides and below, none above.
+    static let belowChips = EdgeInsets(
+        top: 0,
+        leading: WindowLayout.contentInsets.leading,
+        bottom: WindowLayout.contentInsets.bottom,
+        trailing: WindowLayout.contentInsets.trailing
+    )
+
+    /// A group's header (B3: `.grp`, 24 px).
+    static let groupHeader: CGFloat = 24
+
+    /// The skeleton rows' sentence blocks (F2, Loading: `.skel` at `max-width` 300, 240, 340, 200, 280 and 260 px).
+    static let skeletonWidths: [CGFloat] = [300, 240, 340, 200, 280, 260]
+
+    /// The skeleton rows' time block (F2, Loading: 32 px).
+    static let skeletonTime: CGFloat = 32
+
+    /// The Empty state's second sentence at most this wide (F2, Empty: `max-width: 360px`).
+    static let emptyWidth: CGFloat = 360
+
+    /// The time column's width, the time set to its trailing edge: wide enough for the widest time the formatter
+    /// gives, "59 seconds ago" at `caption` (about 82 pt), where B3's `.ln>span:last-child` is 72 px, which only the
+    /// frame's "31 min ago" had to fit (P2's review, finding 4; `ActivityGeometryTests`).
+    static let timeWidth: CGFloat = 88
 
     /// The actor's tile (B3: `.app.s20`, 20 px).
     static let tile: CGFloat = 20

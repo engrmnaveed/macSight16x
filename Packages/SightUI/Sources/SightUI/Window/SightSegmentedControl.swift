@@ -8,7 +8,8 @@ import SwiftUI
 /// It is drawn from tokens so it looks the same in the toolbar, wherever the toolbar is hosted. Each segment is a
 /// button, so Tab reaches it under full keyboard access and Space chooses it; VoiceOver reads a native segmented
 /// picker in its place, with the control's name and each segment's (`accessibilityRepresentation`). A segment's
-/// help tag shows on hover. Nothing animates.
+/// help tag shows on hover. A segment can be disabled (`isEnabled`): it is drawn faded (`.seg>[disabled]`), cannot be
+/// chosen, and VoiceOver reads it as dimmed, with its help tag saying why. Nothing animates.
 struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
     /// What VoiceOver calls the control.
     let label: String
@@ -19,6 +20,8 @@ struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
     let name: (Value) -> String
     /// A segment's help tag, if it has one.
     var help: (Value) -> String? = { _ in nil }
+    /// Whether a segment can be chosen.
+    var isEnabled: (Value) -> Bool = { _ in true }
     /// The prefix of the parts' probe names, for the frame checks.
     let probe: String
     /// A segment's content, given whether it is selected.
@@ -35,6 +38,8 @@ struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
                     segment(value, isSelected)
                 }
                 .buttonStyle(SegmentButtonStyle(isSelected: isSelected))
+                .disabled(!isEnabled(value))
+                .opacity(isEnabled(value) ? 1 : WindowLayout.disabledSegmentOpacity)
                 .helpTag(help(value))
                 .frameProbe("\(probe).segment.\(index)")
             }
@@ -51,6 +56,7 @@ struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
                 ForEach(options, id: \.self) { value in
                     Text(verbatim: name(value))
                         .spoken(WindowSpoken.segment(name(value), help: help(value)))
+                        .disabled(!isEnabled(value))
                         .tag(value)
                 }
             }

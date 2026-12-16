@@ -47,6 +47,17 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
         case other
     }
 
+    /// What makes a line worth a look (`SightExplain`'s `ConnectionLine.Notice`), which its lead word says in color
+    /// with its glyph (B3) and which the chips filter by (`ActivityFilter`).
+    public enum Notice: Sendable, Hashable, CaseIterable {
+        /// The first time Sight saw the actor contact the destination: "New:".
+        case new
+        /// Held, waiting for the person or answered with a way through: "Held:".
+        case held
+        /// Stopped, or held and then kept stopped: "Stopped:".
+        case stopped
+    }
+
     /// The line's identity.
     public let id: Identity
 
@@ -62,6 +73,13 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     /// The time the line shows.
     public let time: Date
 
+    /// What makes the line worth a look, or `nil`.
+    public let notice: Notice?
+
+    /// Whether the drawn text starts with a lead word in the notice's style, so the row draws the notice's glyph
+    /// before it.
+    public let hasLead: Bool
+
     /// Makes a line, building its drawn text once. It is isolated to no actor, so a line is made where it is worded.
     ///
     /// - Parameters:
@@ -73,12 +91,31 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     ///     the ranges given cannot overlap or run outside the text; `SightExplain`'s readings never give one.
     ///   - spoken: The plain reading's text.
     ///   - time: The time the line shows.
-    public init(id: Identity, actor: Actor, text: String, names: [Range<Int>], spoken: String, time: Date) {
+    ///   - lead: Where the lead word stands in `text` ("Stopped:"), as offsets in its Unicode scalars, or `nil`. It is
+    ///     drawn in the notice's style (`ActivityLead`) only with a notice, and only when it is not empty, starts the
+    ///     text and ends before the first name.
+    ///   - notice: What makes the line worth a look, or `nil`.
+    public init(
+        id: Identity,
+        actor: Actor,
+        text: String,
+        names: [Range<Int>],
+        spoken: String,
+        time: Date,
+        lead: Range<Int>? = nil,
+        notice: Notice? = nil
+    ) {
         self.id = id
         self.actor = actor
         self.spoken = spoken
         self.time = time
-        self.text = Self.drawn(text, names: Self.kept(names, scalarCount: text.unicodeScalars.count))
+        self.notice = notice
+        let kept = Self.kept(names, scalarCount: text.unicodeScalars.count)
+        let shown = notice.flatMap { notice in
+            Self.keptLead(lead, names: kept, scalarCount: text.unicodeScalars.count).map { ($0, notice) }
+        }
+        hasLead = shown != nil
+        self.text = Self.drawn(text, names: kept, lead: shown)
     }
 
     /// The ranges that are kept: each non-empty, inside the text, and starting at or after the end of the one before.
@@ -92,10 +129,25 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
         return kept
     }
 
-    /// The text with each name's run in the name's style, and marked with its place among the names.
-    private static func drawn(_ text: String, names: [Range<Int>]) -> AttributedString {
+    /// The lead's range when it is drawn: not empty, at the start of the text, inside it, and before the first name.
+    static func keptLead(_ lead: Range<Int>?, names: [Range<Int>], scalarCount: Int) -> Range<Int>? {
+        guard let lead, !lead.isEmpty, lead.lowerBound == 0, lead.upperBound <= scalarCount,
+              lead.upperBound <= names.first?.lowerBound ?? scalarCount
+        else { return nil }
+        return lead
+    }
+
+    /// The text with the lead's run in the notice's style and color, and each name's run in the name's style, marked
+    /// with its place among the names.
+    private static func drawn(_ text: String, names: [Range<Int>], lead: (Range<Int>, Notice)?) -> AttributedString {
         var drawn = AttributedString(text)
         let scalars = drawn.unicodeScalars
+        if let (range, notice) = lead {
+            let upper = scalars.index(scalars.startIndex, offsetBy: range.upperBound)
+            drawn[scalars.startIndex ..< upper].font = ActivityLead.style.font
+            drawn[scalars.startIndex ..< upper].foregroundColor = ActivityLead.color(notice)
+            drawn[scalars.startIndex ..< upper][ActivityLeadRun.self] = notice
+        }
         for (place, name) in names.enumerated() {
             let lower = scalars.index(scalars.startIndex, offsetBy: name.lowerBound)
             let upper = scalars.index(lower, offsetBy: name.count)
@@ -110,6 +162,13 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     public func shownTime(now: Date, formatter: SightFormatter) -> String {
         formatter.timestamp(time, now: now)
     }
+}
+
+/// Marks the lead word's run in a line's drawn text with its notice, so a test can find the run without reading the
+/// text.
+enum ActivityLeadRun: AttributedStringKey {
+    typealias Value = ActivityLine.Notice
+    static let name = "sight.activity.lead"
 }
 
 /// Marks a name's run in a line's drawn text with the name's place among the line's names, so that two names never

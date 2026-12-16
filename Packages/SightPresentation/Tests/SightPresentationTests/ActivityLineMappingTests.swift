@@ -42,7 +42,7 @@ struct ActivityLineMappingTests {
     }
 
     static func line(_ sentence: Sentence) -> ActivityLine {
-        ActivityLine(id: .init(1), actor: .agent, sentence: sentence, time: Date(timeIntervalSince1970: 0))
+        ActivityLine(id: .init(1), actor: .agent, sentence: sentence, time: Date(timeIntervalSince1970: 0), notice: nil)
     }
 
     /// The text of each run the drawn text marks as a name, in order.

@@ -3,39 +3,172 @@
 import SightCore
 import SwiftUI
 
-/// The Activity section's content (B3, F2; views.md §13.5): the timeline at 1×, or the Unavailable state while Sight
-/// has no source of connections. Until the feed's first page, a moment after the window opens or the section is
-/// shown, and at 4× and 16×, which later pieces build (P7, P9), it is the empty content area, which says nothing. The
-/// depth comes from `\.sightDepth`; lines worded at another depth than the one shown are never drawn, so a depth
-/// change shows the empty area for the moment the feed takes to word the lines again.
+/// The Activity section's content (B3, F2; views.md §13.5, §13.8), in the F2 state `ActivityState` chooses: the
+/// Unavailable banner while Sight has no source of connections; otherwise the Offline banner while the Mac has no
+/// network path, the chips, and under them skeleton rows until the feed's first page, "Nothing yet." for an empty
+/// timeline, or the timeline. At 4× and 16×, which later pieces build (P7, P9), it is the empty content area.
+///
+/// While it shows the chips it asks the feed for a newer page once a minute (`onRefresh`), so the times and the lines
+/// that read against the time ("is talking to", "was last seen") move on. The chip chosen is the section's own while
+/// it is on screen.
 public struct ActivitySectionView: View {
     private let page: ActivityPage?
+    private let onRefresh: (@MainActor () -> Void)?
 
     @Environment(\.sightDepth) private var depth
+    @Environment(\.sightFormatter) private var formatter
+    @State private var filter = ActivityFilter.all
 
-    /// Makes the section's content from the feed's page, or `nil` before its first.
-    public init(page: ActivityPage?) {
+    /// How often the section asks for a newer page while it is shown: once a minute, as System does.
+    static let refreshInterval = Duration.seconds(60)
+
+    /// Makes the section's content from the feed's page, or `nil` before its first, and what to call once a minute
+    /// while it is shown.
+    public init(page: ActivityPage?, onRefresh: (@MainActor () -> Void)? = nil) {
         self.page = page
+        self.onRefresh = onRefresh
     }
 
     public var body: some View {
-        switch page {
+        let state = ActivityState.of(page, depth: depth, filter: filter, calendar: formatter.calendar)
+        switch state.content {
+        case .none:
+            SectionPlaceholder()
         case .unavailable:
             ActivityUnavailableView()
-        case let .timeline(timeline) where depth == .glance && timeline.depth == .glance && !timeline.lines.isEmpty:
-            ActivityTimelineView(timeline)
-        case .timeline, nil:
-            SectionPlaceholder()
+        case .loading, .empty, .lines:
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: SightSpacing.space3) {
+                    if state.isOffline {
+                        ActivityBanner(text: SystemText.offline)
+                            .frameProbe("offline")
+                    }
+                    ActivityChips(selection: $filter, counts: counts)
+                }
+                .padding(ActivityLayout.aboveChips)
+                switch state.content {
+                case .loading:
+                    ActivitySkeleton()
+                case .empty:
+                    ActivityEmptyView()
+                default:
+                    if case let .timeline(timeline) = page {
+                        ActivityTimelineView(timeline, filter: filter)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .task(id: onRefresh != nil) {
+                guard let onRefresh else { return }
+                await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+            }
+        }
+    }
+
+    /// How many lines each chip keeps, or `nil` before the first page.
+    private var counts: [ActivityFilter: Int]? {
+        if case let .timeline(timeline) = page {
+            return timeline.counts
+        }
+        return nil
+    }
+}
+
+/// The chips (B3: `.seg`, named "Show"): All, New, and Held and stopped, in the design system's segmented control. A
+/// chip that keeps no line is disabled and its help tag says so; before the first page all can be chosen (F2,
+/// Loading: "The filter is usable straight away"); with nothing yet, All is chosen and the others are disabled (F2,
+/// Empty). The segment's words are `caption` (the frames' 11 pt chip text), `ink` when chosen and `ink-2` otherwise.
+struct ActivityChips: View {
+    @Binding var selection: ActivityFilter
+    /// How many lines each chip keeps, or `nil` before the first page.
+    let counts: [ActivityFilter: Int]?
+
+    @Environment(\.sightFormatter) private var formatter
+
+    var body: some View {
+        let counts = counts
+        SightSegmentedControl(
+            label: ActivityText.chips,
+            options: ActivityFilter.allCases,
+            selection: shown(counts),
+            name: \.name,
+            help: { filter in counts.map { ActivitySpoken.chip(filter, counts: $0, formatter: formatter) } },
+            isEnabled: { filter in counts.map(filter.isEnabled) ?? true },
+            probe: "chips",
+            segment: { filter, isSelected in
+                Text(verbatim: filter.name)
+                    .sightType(.caption)
+                    .foregroundStyle(isSelected ? SightColor.ink : SightColor.ink2)
+            }
+        )
+    }
+
+    /// The chip shown as chosen: the one in force, so a chip that keeps no line never shows as chosen.
+    private func shown(_ counts: [ActivityFilter: Int]?) -> Binding<ActivityFilter> {
+        Binding {
+            counts.map(selection.inForce) ?? selection
+        } set: { filter in
+            selection = filter
         }
     }
 }
 
-/// F2's Unavailable state while Sight has no source of connections (the lead's ruling D8 on M2-11): one sentence in
-/// `body`, `ink`, on a `surface-2` banner with `radius-md` corners (`.banner`), at the top of the content, with no
-/// button, since there is nothing to turn on yet.
-struct ActivityUnavailableView: View {
+/// F2's Loading state: six skeleton rows at a line's final size in the timeline's card, for the moment before the
+/// feed's first page. Never a spinner. Hidden from VoiceOver.
+struct ActivitySkeleton: View {
     var body: some View {
-        Text(verbatim: ActivityText.connectionsNotVisible)
+        VStack(spacing: 0) {
+            ForEach(Array(ActivityLayout.skeletonWidths.enumerated()), id: \.offset) { place, width in
+                if place > 0 {
+                    HairlineDivider()
+                }
+                HStack(spacing: SightSpacing.space3) {
+                    SystemSkeleton(width: ActivityLayout.tile, height: ActivityLayout.tile)
+                    SystemSkeleton(width: width)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    SystemSkeleton(width: ActivityLayout.skeletonTime)
+                }
+                .padding(.horizontal, SightSpacing.space4)
+                .frame(maxWidth: .infinity, minHeight: SightSize.sizeRow)
+                .frameProbe("skeleton.\(place)")
+            }
+        }
+        .systemCard()
+        .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous))
+        .accessibilityHidden(true)
+        .frameProbe("card")
+        .padding(ActivityLayout.belowChips)
+    }
+}
+
+/// F2's Empty state: "Nothing yet." in `heading` and `ink`, and under it its second sentence in `body` and `ink-2`,
+/// centred in the room left (`.empty`). No action: Sight finds activity by itself.
+struct ActivityEmptyView: View {
+    var body: some View {
+        VStack(spacing: SightSpacing.space2) {
+            Text(verbatim: ActivityText.emptyTitle)
+                .sightType(.heading)
+                .foregroundStyle(SightColor.ink)
+            Text(verbatim: ActivityText.emptyDetail)
+                .sightType(.body)
+                .foregroundStyle(SightColor.ink2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: ActivityLayout.emptyWidth)
+        }
+        .padding(SightSpacing.space8)
+        .accessibilityElement(children: .combine)
+        .frameProbe("empty")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A sentence Activity says once at the top (F2: `.banner`): `body` in `ink` on `surface-2` with `radius-md` corners,
+/// with no button.
+struct ActivityBanner: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
             .sightType(.body)
             .foregroundStyle(SightColor.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,6 +178,15 @@ struct ActivityUnavailableView: View {
                 SightColor.surface2,
                 in: RoundedRectangle(cornerRadius: SightRadius.radiusMd, style: .continuous)
             )
+    }
+}
+
+/// F2's Unavailable state while Sight has no source of connections (the lead's ruling D8 on M2-11): the banner at the
+/// top of the content, with no button, since there is nothing to turn on yet, and no chips, since there is nothing to
+/// filter.
+struct ActivityUnavailableView: View {
+    var body: some View {
+        ActivityBanner(text: ActivityText.connectionsNotVisible)
             .frameProbe("banner")
             .padding(WindowLayout.contentInsets)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

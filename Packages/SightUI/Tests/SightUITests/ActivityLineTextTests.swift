@@ -50,6 +50,8 @@ struct ActivityLineTextTests {
         var ranges: [Range<Int>] = []
         for part in parts {
             switch part {
+            case let .lead(word, _):
+                offset += word.unicodeScalars.count + 1
             case let .words(words):
                 offset += words.unicodeScalars.count
             case let .name(name):
@@ -126,6 +128,7 @@ struct ActivityLineTextTests {
         let line = Self.line(parts)
         let text = parts.map { part in
             switch part {
+            case let .lead(word, _): word + " "
             case let .words(words): words
             case let .name(name): name
             }
@@ -192,5 +195,79 @@ struct ActivityLineTextTests {
         var dumped = ""
         dump(line, to: &dumped)
         #expect(!dumped.contains("Claude"))
+    }
+    // MARK: The lead word (B3; views.md §13.8)
+
+    /// The lead's run, found by its mark, never by reading the text: its scalars, its notice, and whether it is in
+    /// the lead's style and its notice's color.
+    struct LeadRun {
+        let scalars: Range<Int>
+        let notice: ActivityLine.Notice
+        let styled: Bool
+    }
+
+    static func leadRuns(_ line: ActivityLine) -> [LeadRun] {
+        let scalars = line.text.unicodeScalars
+        return line.text.runs.compactMap { run in
+            guard let notice = run[ActivityLeadRun.self] else { return nil }
+            let lower = scalars.distance(from: scalars.startIndex, to: run.range.lowerBound)
+            let upper = scalars.distance(from: scalars.startIndex, to: run.range.upperBound)
+            let styled = run.font == ActivityLead.style.font && run.foregroundColor == ActivityLead.color(notice)
+            return LeadRun(scalars: lower ..< upper, notice: notice, styled: styled)
+        }
+    }
+
+    /// Each notice's lead word is one run in the lead's style and the notice's color; the words after it and the names
+    /// keep theirs, and a name that starts like a lead word is never taken for one.
+    @Test(arguments: ActivityLine.Notice.allCases)
+    func `the lead word is drawn in its notice's style and color, and nothing else is`(notice: ActivityLine.Notice) {
+        let word = ["New:", "Held:", "Stopped:"][ActivityLine.Notice.allCases.firstIndex(of: notice) ?? 0]
+        let parts: [Part] = [.lead(word, notice), .name("Stopped: Zed"), .words(" tried to reach "), .name("GitHub")]
+        let line = Self.line(parts)
+        #expect(line.notice == notice && line.hasLead)
+        let leads = Self.leadRuns(line)
+        #expect(leads.count == 1)
+        #expect(leads.first?.scalars == 0 ..< word.unicodeScalars.count)
+        #expect(leads.first?.notice == notice)
+        #expect(leads.first?.styled == true)
+        #expect(Self.nameRuns(line).map(\.scalars) == Self.expected(parts))
+        #expect(Self.nameRuns(line).allSatisfy { $0.isNameStyle })
+        for run in line.text.runs where run[ActivityLeadRun.self] == nil {
+            #expect(run.foregroundColor == nil, "only the lead is colored")
+        }
+    }
+
+    /// A lead is drawn only with a notice, at the start of the text, inside it and before the first name; otherwise
+    /// the line has no lead and draws no glyph, and its notice still counts for the chips.
+    @Test func `a lead out of place, or with no notice, is not drawn`() {
+        let text = "Stopped: Zed tried to reach GitHub."
+        let names = [9 ..< 12, 28 ..< 34]
+        let cases: [(Range<Int>?, ActivityLine.Notice?)] = [
+            (0 ..< 8, nil), (nil, .stopped), (1 ..< 8, .stopped), (0 ..< 0, .stopped), (0 ..< 10, .stopped),
+            (0 ..< 99, .stopped),
+        ]
+        for (lead, notice) in cases {
+            let line = ActivityLine(
+                id: .init(1), actor: .agent, text: text, names: names, spoken: text, time: .now, lead: lead,
+                notice: notice
+            )
+            #expect(!line.hasLead, "\(String(describing: lead)) \(String(describing: notice))")
+            #expect(Self.leadRuns(line).isEmpty)
+            #expect(line.notice == notice)
+        }
+        let line = ActivityLine(
+            id: .init(1), actor: .agent, text: text, names: names, spoken: text, time: .now, lead: 0 ..< 8,
+            notice: .stopped
+        )
+        #expect(line.hasLead && Self.leadRuns(line).map(\.scalars) == [0 ..< 8])
+    }
+
+    /// The lead word is the sentence's size and line height at weight 600 (B3: `.t-strong`), which stands in for an
+    /// Increase Contrast variant of the status colors (decision #6f).
+    @Test func `the lead word is the sentence at weight 600`() {
+        let lead = ActivityLead.style
+        let sentence = ActivityStyle.sentence
+        #expect(lead.weight == .semibold)
+        #expect(lead.size == sentence.size && lead.lineHeight == sentence.lineHeight && lead.family == sentence.family)
     }
 }

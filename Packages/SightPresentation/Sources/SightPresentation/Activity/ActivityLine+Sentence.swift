@@ -7,8 +7,9 @@ import SightUI
 extension ActivityLine {
     /// A line made from a sentence's two readings (views.md §12.3, §13.5): the styled reading's text, with each of its
     /// names' places as offsets in the text's Unicode scalars, to draw; the plain reading's text, for VoiceOver and
-    /// anything that copies the line. The places are the reading's own, never found by searching the text.
-    init(id: Identity, actor: Actor, sentence: Sentence, time: Date) {
+    /// anything that copies the line. The places are the reading's own, never found by searching the text; so is the
+    /// lead word's ("Stopped:"), which the view draws in the notice's color.
+    init(id: Identity, actor: Actor, sentence: Sentence, time: Date, notice: ConnectionLine.Notice?) {
         let styled = sentence.reading(.styled)
         self.init(
             id: id,
@@ -16,7 +17,9 @@ extension ActivityLine {
             text: styled.text,
             names: styled.names.map { Self.offsets(of: $0.range, in: styled.text) },
             spoken: sentence.reading(.plain).text,
-            time: time
+            time: time,
+            lead: styled.lead.map { Self.offsets(of: $0, in: styled.text) },
+            notice: notice.map(Notice.init)
         )
     }
 
@@ -26,6 +29,17 @@ extension ActivityLine {
         let scalars = text.unicodeScalars
         let lower = scalars.distance(from: scalars.startIndex, to: range.lowerBound)
         return lower ..< lower + scalars.distance(from: range.lowerBound, to: range.upperBound)
+    }
+}
+
+extension ActivityLine.Notice {
+    /// The notice a timeline line carries, as the view draws and filters it.
+    init(_ notice: ConnectionLine.Notice) {
+        switch notice {
+        case .new: self = .new
+        case .held: self = .held
+        case .stopped: self = .stopped
+        }
     }
 }
 
