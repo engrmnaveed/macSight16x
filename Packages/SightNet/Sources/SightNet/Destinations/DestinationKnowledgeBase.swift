@@ -33,8 +33,10 @@ public struct DestinationKnowledgeBase: Sendable {
     /// Whether the domains were checked against the public suffix list.
     public let suffixCheck: DestinationSuffixCheck
 
-    /// The list that gives a host no service names its registrable domain.
-    let suffixes: PublicSuffixList
+    /// The public suffix list this knowledge base was read against: the one that checked its domains, and that gives a
+    /// host no service names its registrable domain. The policy compiler takes its list from here, so that the table's
+    /// classes and its header's "suffix list not known" bit come from one list (policy-engine §8.2).
+    public let suffixes: PublicSuffixList
 
     /// The lookup's index.
     let index: DestinationIndex
