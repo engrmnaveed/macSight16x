@@ -41,8 +41,9 @@ The proofs, in order:
      Contents/Helpers (the lab tool alone), never into the embedded client; no target has a script phase, a build
      rule or a package dependency, and the project no package; the
      client is built with SIGHT_NOTIFY_ONLY and links exactly -lbsm and -lEndpointSecurity; no configuration sets a
-     flag, a search path or a setting under a condition that could change what is compiled or linked; and no key of
-     Endpoint Security's own stands anywhere in the project.
+     flag, a search path, the sources left out of a build, the compiler, or a setting under a condition that could
+     change what is compiled or linked (REFUSED_SETTINGS); and no key of Endpoint Security's own stands anywhere in
+     the project.
   1. Without the SIGHT_NOTIFY_ONLY condition the client does not compile: exactly the sources the project gives the
      client (main.swift included, the generated BuildValues.swift with the pinned file's bytes), type-checked together
      as the one module the extension is, fail with the guard's own message. A guard that was wrapped in another
@@ -70,8 +71,9 @@ The proofs, in order:
      sources proof refuses the project too: Host/ or a lab file added to the client's sources, a file added to Shared/,
      a script phase on the host that could sign the embedded client again, a flag, Endpoint Security's early-boot key
      as a setting, a build rule, a package, a library linked into the client, a legacy target in place of the lab
-     tool, the host's copy of the lab tool written into the embedded client's bundle, and Shared/ given to the client
-     as a synchronized folder; for the last three the sources proof must refuse for the edit's own reason. These edits
+     tool, the host's copy of the lab tool written into the embedded client's bundle, Shared/ given to the client as a
+     synchronized folder, a listed source left out of the client's build by EXCLUDED_SOURCE_FILE_NAMES, and another
+     compiler by SWIFT_EXEC; for the last five the sources proof must refuse for the edit's own reason. These edits
      are this script's own fixed texts, made to copies of a spike the check has already passed.
   6. Nothing unchecked runs. A copy of this script is run in a copy of the repository the check refuses, with a
      stand-in for XcodeGen first on the path that writes a marker and fails: for a spec given a preGenCommand and a
@@ -169,7 +171,9 @@ CLIENT_LINKS = "$(inherited) -lbsm -lEndpointSecurity"
 # client, and a code-signing flag. A key with a condition (`KEY[sdk=...]`) is refused too.
 REFUSED_SETTINGS = {"OTHER_SWIFT_FLAGS", "OTHER_CFLAGS", "OTHER_CPLUSPLUSFLAGS", "OTHER_CODE_SIGN_FLAGS",
                     "SWIFT_INCLUDE_PATHS", "HEADER_SEARCH_PATHS", "USER_HEADER_SEARCH_PATHS", "FRAMEWORK_SEARCH_PATHS",
-                    "SYSTEM_FRAMEWORK_SEARCH_PATHS", "LIBRARY_SEARCH_PATHS", "SWIFT_PLUGIN_PATHS"}
+                    "SYSTEM_FRAMEWORK_SEARCH_PATHS", "LIBRARY_SEARCH_PATHS", "SWIFT_PLUGIN_PATHS",
+                    # Which listed sources are left out of the build, and which compiler runs.
+                    "EXCLUDED_SOURCE_FILE_NAMES", "SWIFT_EXEC"}
 
 MANIFEST = "Package.swift"
 # The tools version the pinned Package.swift names, which decides the PackageDescription interfaces it may use.
@@ -350,6 +354,12 @@ PROJECT_EDITS = [
     ("Shared/ given to the client as a synchronized folder, whose files the project does not list (the review's P4)",
      [("project.yml", CLIENT_SOURCES, "      - path: Shared\n        type: syncedFolder\n      # No groups")], {},
      ("project",), "synchronized folder"),
+    ("a listed source of the client left out of its build by a setting",
+     [("project.yml", CLIENT_SETTING, CLIENT_SETTING + "        EXCLUDED_SOURCE_FILE_NAMES: \"*Warmup.swift\"\n")], {},
+     ("project",), "S6Client sets EXCLUDED_SOURCE_FILE_NAMES"),
+    ("another compiler for the client",
+     [("project.yml", CLIENT_SETTING, CLIENT_SETTING + "        SWIFT_EXEC: /usr/bin/true\n")], {}, ("project",),
+     "S6Client sets SWIFT_EXEC"),
 ]
 
 
