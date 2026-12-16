@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SwiftUI
+
+/// The battery dropdown (A7e): the charge now, the state in words with its time where one is valid, the charge over
+/// the last hour, the time left or until full, the maximum capacity and the condition where the battery publishes
+/// them, and the top users by power.
+///
+/// The chart runs from 0 to 100 percent whatever the data (views.md §2). A row of the breakdown is drawn only where
+/// there is something to say: the time only in the state it belongs to, the maximum capacity and the condition only
+/// where the battery publishes them; when there is no row, the breakdown and its line are left out. The top users have
+/// no bar, since there is no whole for a process's power to be a share of, and no "Not in this list" (decision #33).
+/// Nothing draws cycles, power draw, voltage or Bluetooth devices: they are left out by ruling (views.md §6.6).
+public struct BatteryDropdownView: View {
+    private let model: BatteryDropdown
+    private let onBack: (@MainActor () -> Void)?
+    private let onOpenSystem: (@MainActor () -> Void)?
+    @State private var open: Set<ProcessList.RowID>
+
+    @Environment(\.sightFormatter) private var formatter
+
+    /// Makes the dropdown.
+    ///
+    /// - Parameters:
+    ///   - model: What it shows.
+    ///   - open: The top users' rows open at first.
+    ///   - onBack: Returns to Glance, when the dropdown took Glance's place. Without it there is no back button.
+    ///   - onOpenSystem: Opens the System section (M1-13). Without it there is no footer.
+    public init(
+        _ model: BatteryDropdown,
+        open: Set<ProcessList.RowID> = [],
+        onBack: (@MainActor () -> Void)? = nil,
+        onOpenSystem: (@MainActor () -> Void)? = nil
+    ) {
+        self.model = model
+        _open = State(initialValue: open)
+        self.onBack = onBack
+        self.onOpenSystem = onOpenSystem
+    }
+
+    public var body: some View {
+        DropdownScaffold(
+            title: VitalsText.battery,
+            detail: model.detail(formatter),
+            readout: model.chargeReadout(formatter),
+            onBack: onBack,
+            onOpenSystem: onOpenSystem
+        ) {
+            VStack(spacing: 0) {
+                VitalChart(
+                    name: VitalsText.battery,
+                    series: [ChartSeries(label: BatteryDropdownText.charge, metric: model.charge, line: .solid)],
+                    window: model.window,
+                    span: model.span
+                )
+                .frameProbe("chart")
+                breakdown
+                HairlineDivider()
+                TopUsersSection(
+                    list: model.topUsers,
+                    detail: DropdownText.detail(of: .power),
+                    whole: nil,
+                    open: $open
+                )
+                .frameProbe("topUsers")
+            }
+        }
+    }
+
+    /// The rows under the chart, under a line; none, and no line, where the battery has nothing to say there.
+    @ViewBuilder
+    private var breakdown: some View {
+        let rows = model.rows(formatter)
+        if !rows.isEmpty {
+            HairlineDivider()
+            VStack(spacing: 0) {
+                ForEach(rows.indices, id: \.self) { index in
+                    let row = rows[index]
+                    line(row)
+                        .padding(.horizontal, SightSpacing.space3)
+                        .frame(minHeight: SightSize.sizeRowCompact)
+                        // The divider above the first row is the region's; each row after it has its own (A7: `.tr`).
+                        .overlay(alignment: .top) {
+                            if index > 0 {
+                                HairlineDivider()
+                            }
+                        }
+                        .frameProbe("breakdown.\(index)")
+                }
+            }
+            .background(SightColor.surface1)
+            .frameProbe("breakdown")
+        }
+    }
+
+    /// One row: its label in `caption`, `ink-2`, and its value in `data` at the right edge, or a word or a block where
+    /// the value is not there. One element for VoiceOver.
+    private func line(_ row: BatteryDropdown.Row) -> some View {
+        HStack(spacing: SightSpacing.space3) {
+            Text(verbatim: row.label)
+                .sightType(.caption)
+                .foregroundStyle(SightColor.ink2)
+                .lineLimit(1)
+                .frameProbe("breakdown.\(row.kind).label")
+            Spacer(minLength: 0)
+            ReadoutText(readout: row.readout, style: .data)
+                .frameProbe("breakdown.\(row.kind).value")
+        }
+        .accessibilityElement(children: .ignore)
+        .spoken(BatteryDropdownSpoken.row(row))
+        .helpTag(row.readout.help)
+    }
+}
