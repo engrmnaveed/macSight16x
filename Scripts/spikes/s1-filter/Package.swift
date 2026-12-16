@@ -10,9 +10,16 @@ import PackageDescription
 /// `S1HostClient` is the host's XPC client alone, so that its error paths can be tested with no filter: a connection
 /// to a service name that does not exist. It reaches Shared/'s internal declarations with `@testable import`, which
 /// needs a build with testing enabled, as `swift test` makes; the package is for the tests only.
+///
+/// `s1-lab` is the lab tool (Lab/), which makes known traffic on the test Mac. It reaches Shared/'s internal
+/// declarations (`LabFixed`, the report's kinds, the XPC protocol) the same way, so the build script builds it with
+/// testing enabled too. It is the one product, and the only code here that is not also in the Xcode project.
 let package = Package(
     name: "s1-filter",
     platforms: [.macOS(.v26)],
+    products: [
+        .executable(name: "s1-lab", targets: ["S1Lab"]),
+    ],
     targets: [
         .target(
             name: "S1Shared",
@@ -42,6 +49,12 @@ let package = Package(
             sources: ["FilterClient.swift"],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
+        .executableTarget(
+            name: "S1Lab",
+            dependencies: ["S1Shared"],
+            path: "Lab",
+            swiftSettings: [.treatAllWarnings(as: .error)]
+        ),
         .testTarget(
             name: "S1SharedTests",
             dependencies: ["S1Shared"],
@@ -52,6 +65,12 @@ let package = Package(
             name: "S1HostClientTests",
             dependencies: ["S1HostClient", "S1Shared"],
             path: "Tests/S1HostClientTests",
+            swiftSettings: [.treatAllWarnings(as: .error)]
+        ),
+        .testTarget(
+            name: "S1LabTests",
+            dependencies: ["S1Lab", "S1Shared"],
+            path: "Tests/S1LabTests",
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
     ],
