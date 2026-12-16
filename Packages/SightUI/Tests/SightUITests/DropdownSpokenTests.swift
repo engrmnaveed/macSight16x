@@ -88,6 +88,38 @@ struct DropdownSpokenTests {
         #expect(DropdownText.chart("CPU", span: .lastHour) == "CPU, last hour")
     }
 
+    /// What is read as a reading was read: a line that crosses the window's start is drawn from a value worked out
+    /// there, between a spike just before the window and the reading after it, and that value, higher than any
+    /// reading in the window, is never read out as the highest, nor its time.
+    @Test func `the chart reads its highest from readings, not from where a line crosses its start`() {
+        let window = DropdownSpan.lastHour.window(endingAt: VitalsFixture.now)
+        // A reading every second but at the window's start itself, so the line crosses it between two readings.
+        let points = (-60 ... 3599).filter { $0 != 0 }.map { second in
+            let value = switch second {
+            case -1: 0.95
+            case 1: 0.1
+            default: 0.3
+            }
+            return VitalPoint(time: window.start.addingTimeInterval(Double(second)), reading: .known(value))
+        }
+        let metric = VitalMetric(
+            unit: .fraction,
+            availability: .available,
+            series: VitalSeries(readInterval: 1, points: points)
+        )
+        // Drawn, the line starts at 52.5%, halfway from the spike to the reading after it.
+        let start = metric.lines(in: window).first?.first
+        #expect(start?.time == window.start)
+        #expect(abs((start?.value ?? 0) - 0.525) < 1e-9)
+        let spoken = VitalChart.spoken(
+            [ChartSeries(label: "User", metric: metric, line: .solid)],
+            window: window,
+            formatter: formatter
+        )
+        // The highest reading is the first of the 30% ones, two seconds into the hour: 9:02 AM, not the 53% at it.
+        #expect(spoken == "User, 30%, highest 30% at 9:02\u{202F}AM.")
+    }
+
     // MARK: Memory
 
     /// The pressure before the system's first report is not a failure and not loading: "not reported yet".
