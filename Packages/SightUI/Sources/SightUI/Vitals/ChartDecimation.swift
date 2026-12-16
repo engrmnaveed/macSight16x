@@ -6,7 +6,8 @@ import Foundation
 ///
 /// A line drawn across a pixel column covers, within that column, the span from its lowest to its highest reading,
 /// and enters and leaves where its first and last readings are. So each line keeps, in each column, at most those four
-/// readings, in time order, and the drawing looks the same at that width: the hour's 3,600 readings of a source read
+/// readings, in time order, and the drawing stays within a pixel of the full one at that width (views.md §6.10 says
+/// what was measured): the hour's 3,600 readings of a source read
 /// every second become at most four per column, about 2,200 for a 550-column chart. Lines stay apart: a run of readings
 /// is decimated on its own, so a break in a line is never joined, and a lone reading stays a dot.
 public enum ChartDecimation {
