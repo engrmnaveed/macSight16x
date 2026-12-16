@@ -399,6 +399,11 @@ AUDITED = {
         "ac9b7cec966b7f4fa543034dc0f05c5f28956c9722cab3fa10d420ccd50ba7e4",
         "a fixed histogram of durations, by powers of two",
     ),
+    "Shared/ModeState.swift": (
+        "681c8ad693ded4b4e4eebc59a92cb74464a539e538f0c8b72b86f3c99e49bdea",
+        "the data modes and their scope, set by fixed names, each in force for ten minutes on the continuous clock "
+        "and never outside them, in memory only; what a new flow and a chunk of data are asked for in each",
+    ),
     "Shared/NewFlowCalls.swift": (
         "cdb09e31cbf68008f44788dc497ff3f04e0f5b7407e7a4fee0be66dcdd7d99ea",
         "counts the calls of handleNewFlow running at once, with one atomic counter",
@@ -451,8 +456,9 @@ AUDITED = {
         "the class of a process's short name, from fixed text",
     ),
     "Shared/WatchVerdict.swift": (
-        "de55b229af59fc0eea095f71fa0358c85b1f19b37e998c54369ad6b6396b109c",
-        "the compile-time guard, and the one verdict there is: allow",
+        "b96e32ff374c720d20e495e4d29144cd7b01b5cabc17f6926bc7672e3bf08cc9",
+        "the compile-time guard, the one verdict there is (allow), and the answer to a chunk of data: every byte "
+        "shown passed with a fixed peek, or the rest of the flow allowed",
     ),
 }
 

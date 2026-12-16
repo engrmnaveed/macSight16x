@@ -21,3 +21,29 @@ enum WatchRule {
         .allow
     }
 }
+
+/// The filter's answer to a chunk of a flow's data, in a data mode (`ModeInForce.step`). Both answers let every byte
+/// go.
+enum DataStep: Sendable, Equatable {
+    /// Pass every byte shown, and show the filter the next `peek` bytes.
+    case passAll(peek: PeekSize)
+    /// Allow the rest of the flow, and watch it no more: the answer of the complete callbacks, and of a chunk that the
+    /// mode in force no longer watches.
+    case allowRest
+}
+
+/// The two numbers of a verdict that passes a chunk of data: every byte the filter was shown passes, and then it is
+/// shown the next `seeing` bytes, a fixed size of at most 1 MiB (`PeekSize`). Filter/DataVerdicts.swift hands these
+/// two numbers to the system, and nothing else.
+struct ChunkAnswer: Sendable, Equatable {
+    /// The bytes that pass: all of those shown.
+    let passing: Int
+    /// The bytes the filter is shown next.
+    let seeing: Int
+
+    /// The answer to a chunk of `count` bytes, with the next `peek` asked for.
+    init(shown count: Int, peek: PeekSize) {
+        passing = count
+        seeing = peek.bytes
+    }
+}
