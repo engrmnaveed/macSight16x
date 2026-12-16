@@ -171,6 +171,32 @@ struct LineageAfterRegistryChangeTests {
         #expect(answer.enclosing == SessionChain(sessions: [], leftOut: 0, isComplete: false))
     }
 
+    @Test func `with a table that orders processes without the wall clock, a remembered parent counts its own start`() {
+        var tree = Tree()
+        let before = tree.add(700, at: 50, parent: Tree.launchd, .worker)
+        let agent = tree.add(710, at: 60, parent: Tree.launchd, .agent)
+        // Started after the agent, as the table orders them, though the wall clock, set back, reads it earlier.
+        let tool = tree.add(711, at: 40, parent: agent, .curl)
+        let child = tree.add(712, at: 70, parent: tool, .curl)
+        var table = OrderedTable(tree)
+        var memory = AttributionMemory()
+        _ = Fixture.resolver.resolve(before, in: table, memory: &memory)
+        memory.noteRegistryChange()
+        let session = Fixture.resolver.resolve(agent, in: table, memory: &memory)
+        let joined = Fixture.resolver.resolve(tool, in: table, memory: &memory)
+        #expect(session.enclosing == SessionChain.none)
+        #expect(joined.enclosing?.isComplete == false)
+
+        // The tool leaves the table and stays remembered; its child walks up to it and stops there.
+        tree.remove(tool)
+        table.snapshot = tree.snapshot
+        let answer = Fixture.resolver.resolve(child, in: table, memory: &memory)
+
+        #expect(answer.walkEnd == .remembered)
+        #expect(answer.actor == Fixture.session(agent))
+        #expect(answer.enclosing?.isComplete == false)
+    }
+
     @Test func `a session found through the responsible process is complete only when both walks started later`() {
         var resolved = Self.changed()
         let agent = resolved.tree.add(800, at: 40, parent: Tree.launchd, .agent)
