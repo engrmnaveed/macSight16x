@@ -160,6 +160,19 @@ struct FilterParserTableTests {
         ("a\tand\nb\r", "a b"),
         ("", ""),
         ("   ", ""),
+        // Beside a right-to-left letter, two parts of an and are joined by the word, so the text cannot be shown
+        // reordered across the space between them.
+        ("actor:\"\u{5D0}\" \"\u{5D1}\"", "actor:\"\u{5D0}\" and \"\u{5D1}\""),
+        ("not \u{5D0} \u{5D1}", "not \u{5D0} and \u{5D1}"),
+        ("\u{5D0} b", "\u{5D0} and b"),
+        ("a \u{5D0}", "a and \u{5D0}"),
+        ("port:443 \"\u{627}\"", "port:443 and \"\u{627}\""),
+        ("(a or \u{5D0}) b", "(a or \u{5D0}) and b"),
+        ("\"\u{5D0}!\" \"(1)\"", "\"\u{5D0}!\" and \"(1)\""),
+        ("\u{5D0} and \u{5D1}", "\u{5D0} and \u{5D1}"),
+        ("\u{5D0} or \u{5D1}", "\u{5D0} or \u{5D1}"),
+        ("\"123\" \"456\"", "\"123\" \"456\""),
+        ("\"\u{E9}t\u{E9}\" \u{4E2D}", "\"\u{E9}t\u{E9}\" \u{4E2D}"),
         // The examples in the product documents, as the ruling writes them.
         (productExample, productExample),
         ("actor:\"Claude Code\" sent:>100KB", "actor:\"Claude Code\" sent:>100KB"),
@@ -173,24 +186,6 @@ struct FilterParserTableTests {
         #expect(scalars(filter.text) == scalars(printed), "printed \(filter.text.debugDescription)")
         expectRoundTrip(filter)
     }
-
-    /// Text that parses for packets, and the text it prints as.
-    static let packets: [(String, String)] = [
-        ("host:registry.npmjs.org or protocol:dns", "host:registry.npmjs.org or protocol:dns"),
-        ("length:64", "length:64"),
-        ("length:>1500", "length:>1500"),
-        ("length:<=1.5KB", "length:<=1500"),
-        ("dir:in", "dir:in"),
-        ("has:length", "has:length"),
-        (everyPacketKey, everyPacketKey),
-    ] + FilterProtocol.allCases.map { ("protocol:\($0.rawValue.uppercased())", "protocol:\($0.rawValue)") }
-
-    /// The example of PRD INS-6, with the comparison after the colon as the ruling writes it.
-    static let productExample = "actor:claude-code host:*.github.com dir:out bytes:>1MB"
-
-    /// A term of every key that packets take.
-    static let everyPacketKey =
-        "actor:x process:y pid:1 session:z host:h address:::1 port:1 dir:out protocol:udp has:host length:1 free"
 
     @Test(arguments: packets)
     func `each text parses for packets and prints in its one form`(_ input: String, _ printed: String) throws {
