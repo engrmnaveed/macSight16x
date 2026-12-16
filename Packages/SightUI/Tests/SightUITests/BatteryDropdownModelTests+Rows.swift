@@ -62,6 +62,32 @@ extension BatteryDropdownModelTests {
         }
     }
 
+    /// The edge of "a year or more": 364 days is a time, exactly 365 days is not. A limit of ten years would pass every
+    /// other test here, so this pins it.
+    @Test func `a time of a year or more cannot be right, and a day under it can`() throws {
+        let day: TimeInterval = 86400
+        for state in [BatteryDropdown.State.onBattery, .charging] {
+            let drawn = { (seconds: TimeInterval) throws -> (row: VitalReadout, header: String) in
+                let result = model(state: state, toEmpty: .known(seconds), toFull: .known(seconds))
+                let line = try #require(result.detail(formatter)).shown
+                return try (#require(result.rows(formatter).first).readout, line)
+            }
+            let word = state == .onBattery ? "On battery" : "Charging"
+            let tail = state == .onBattery ? "left" : "until full"
+            let under = try drawn(364 * day)
+            #expect(under.row.shown == .text("364 days"), "\(state)")
+            #expect(under.header == "\(word) · 364 days \(tail)", "\(state)")
+            #expect(try drawn(365 * day - 1).row.shown == .text("364 days"), "a second under a year")
+            for seconds in [365 * day, 365 * day + 1, 366 * day, 3650 * day] {
+                let over = try drawn(seconds)
+                #expect(over.row.shown == .invalid, "\(seconds / day) days in \(state)")
+                #expect(over.row.spoken == "no valid reading")
+                #expect(over.header == word, "no time in the header")
+            }
+        }
+        #expect(BatteryDropdown.longestTime == 365 * day)
+    }
+
     // MARK: Maximum capacity and condition
 
     /// A row whose metric is not covered is not drawn at all; one that is covered and not read yet has the
@@ -118,6 +144,75 @@ extension BatteryDropdownModelTests {
         #expect(present.readout.shown == word.shown)
         #expect(present.readout.spoken == word.spoken)
         #expect(labels(model(state: .full, condition: nil)).isEmpty, "not covered: no row, no placeholder")
+    }
+
+    // MARK: The rows follow the state
+
+    /// A battery that cannot be read has no condition and no maximum capacity to show: the header says "Unavailable"
+    /// and no row says otherwise (the independent review's input: state unavailable, a condition and an available
+    /// maximum capacity handed in).
+    @Test(arguments: [
+        VitalUnavailableReason?.none, .some(.notOnThisMac), .some(.needsMoreAccess), .some(.notSupportedBySystem),
+    ])
+    func `a battery that cannot be read draws no maximum capacity and no condition`(
+        reason: VitalUnavailableReason?
+    ) {
+        let none = VitalMetric(unit: .fraction, availability: .unavailable(reason), series: .empty)
+        let result = model(
+            charge: none,
+            state: .unavailable(reason),
+            capacity: flat(0.91),
+            condition: .good
+        )
+        #expect(result.chargeReadout(formatter).shown == .word("Unavailable"))
+        #expect(result.maximumCapacity == nil)
+        #expect(result.condition == nil)
+        #expect(result.rows(formatter).isEmpty, "no row says \"91%\" or \"Good\" beside \"Unavailable\"")
+        #expect(result.detail(formatter) == nil)
+    }
+
+    /// Before the battery has been read at all, a condition it publishes is not read yet, whatever was handed in; one
+    /// it does not publish stays absent, and a capacity keeps its own metric's state.
+    @Test(arguments: [
+        BatteryDropdown.Condition.good, .fair, .poor, .checkBattery, .permanentFailure, .noReading, .notReadYet,
+    ])
+    func `a battery not read yet has a condition not read yet`(condition: BatteryDropdown.Condition) throws {
+        let result = model(state: .notReadYet, capacity: flat(0.91), condition: condition)
+        #expect(result.condition == .notReadYet)
+        let rows = result.rows(formatter)
+        let row = try #require(rows.last)
+        #expect(row.label == "Condition")
+        #expect(row.readout.shown == .placeholderBlock)
+        #expect(row.readout.spoken == "not read yet")
+        #expect(rows.map(\.label) == ["Maximum capacity", "Condition"])
+        #expect(model(state: .notReadYet, condition: nil).condition == nil, "not covered stays not drawn")
+    }
+
+    /// The other states keep the condition they are given.
+    @Test func `the other states keep their condition and capacity`() {
+        for state in [BatteryDropdown.State.onBattery, .charging, .full, .notCharging, .noReading] {
+            let result = model(state: state, capacity: flat(0.91), condition: .poor)
+            #expect(result.condition == .poor, "\(state)")
+            #expect(result.maximumCapacity != nil, "\(state)")
+        }
+    }
+
+    /// Decoding goes through the same rules: JSON that holds a condition and a capacity beside a state that cannot be
+    /// read, or has not been read, is read as the initializer reads it.
+    @Test func `decoding ties the condition and the capacity to the state`() throws {
+        let base = model(state: .onBattery, capacity: flat(0.91), condition: .good)
+        #expect(base.condition == .good)
+        for reason in [VitalUnavailableReason?.none, .some(.notOnThisMac)] {
+            let decoded = try decoded(base, replacing: "state", with: BatteryDropdown.State.unavailable(reason))
+            #expect(decoded.condition == nil)
+            #expect(decoded.maximumCapacity == nil)
+            #expect(decoded.rows(formatter).isEmpty)
+        }
+        let unread = try decoded(base, replacing: "state", with: BatteryDropdown.State.notReadYet)
+        #expect(unread.condition == .notReadYet)
+        #expect(unread.maximumCapacity != nil, "the capacity keeps its metric's own state")
+        let kept = try decoded(base, replacing: "state", with: BatteryDropdown.State.full)
+        #expect(kept.condition == .good)
     }
 
     @Test func `the rows come in one fixed order`() {

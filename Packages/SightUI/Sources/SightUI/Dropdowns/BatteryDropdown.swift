@@ -42,6 +42,15 @@ public struct BatteryDropdown: Sendable, Codable, Hashable {
             }
         }
 
+        /// Whether the battery cannot be read.
+        var isUnavailable: Bool {
+            if case .unavailable = self {
+                true
+            } else {
+                false
+            }
+        }
+
         /// The state's word in the header's second line, or `nil` where the state has none to say: before the first
         /// read, and where the battery cannot be read, the header's value says so and nothing is added.
         var word: String? {
@@ -121,9 +130,11 @@ public struct BatteryDropdown: Sendable, Codable, Hashable {
     /// `nil` in every other state. While the system is still estimating it is unknown, never zero.
     public let time: Observed<TimeInterval>?
     /// How much the battery can hold now as a share of what it held new, or `nil` where the battery does not publish
-    /// it: that row is then not drawn. Kept only for a metric whose source can read it.
+    /// it: that row is then not drawn. Kept only for a metric whose source can read it, and never for a battery that
+    /// cannot be read.
     public let maximumCapacity: VitalMetric?
-    /// The condition, or `nil` where the battery does not publish one: that row is then not drawn.
+    /// The condition, or `nil` where the battery does not publish one: that row is then not drawn. Always `nil` for a
+    /// battery that cannot be read, and not read yet for one that has not been read.
     public let condition: Condition?
     /// The top users by power, in watts, or why there are none.
     public let topUsers: Observed<ProcessList>
@@ -172,7 +183,9 @@ public struct BatteryDropdown: Sendable, Codable, Hashable {
 
     /// What the public initializer and decoding both end in, so the rules are the same: a time only in a state that
     /// has one (and unknown, not absent, when a state that has one was given none), a charge and a maximum capacity
-    /// as shares, and a maximum capacity only from a source that can read it.
+    /// as shares, and a maximum capacity only from a source that can read it. The rows follow the state: a battery
+    /// that cannot be read has no maximum capacity and no condition to show beside "Unavailable", and one not read yet
+    /// has a condition not read yet, whatever was handed in.
     private init(
         charge: VitalMetric,
         state: State,
@@ -186,8 +199,13 @@ public struct BatteryDropdown: Sendable, Codable, Hashable {
         self.charge = Self.share(charge)
         self.state = state
         self.time = state.timeKind == nil ? nil : time ?? .unknown(.notReported)
-        self.maximumCapacity = maximumCapacity.flatMap { $0.availability == .available ? Self.share($0) : nil }
-        self.condition = condition
+        self.maximumCapacity = state.isUnavailable ? nil : maximumCapacity
+            .flatMap { $0.availability == .available ? Self.share($0) : nil }
+        self.condition = switch state {
+        case .unavailable: nil
+        case .notReadYet: condition.map { _ in .notReadYet }
+        case .noReading, .onBattery, .charging, .full, .notCharging: condition
+        }
         self.topUsers = topUsers
         self.now = now
         self.span = span
