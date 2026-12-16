@@ -13,6 +13,15 @@ public extension SightFormatter {
         return date.formatted(dateStyle.hour().minute())
     }
 
+    /// The time of day with its seconds, in the system format for the locale: "10:01:12 AM" in US
+    /// English, "10:01:12" in a 24-hour locale. The 4× activity table's Time column (B4).
+    ///
+    /// A date that cannot be right gives the placeholder, as `clockTime(_:)` does.
+    func clockTimeWithSeconds(_ date: Date) -> String {
+        guard Self.canFormat(date) else { return Self.placeholder }
+        return date.formatted(dateStyle.hour().minute().second())
+    }
+
     /// When something happened: relative within the last hour ("3 min ago"), clock time after.
     ///
     /// Under a minute it counts seconds ("12 seconds ago"). Under a second ago, or less than a

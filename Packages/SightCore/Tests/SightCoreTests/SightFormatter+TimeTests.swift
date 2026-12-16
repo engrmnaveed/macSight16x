@@ -38,6 +38,30 @@ struct SightFormatterTimeTests {
         #expect(Fixture.formatter("en_GB").clockTime(date) == expected.britishEnglish)
     }
 
+    /// The clock time with seconds (B4's "10:01:12"), in the same locale and hour-cycle handling
+    /// as the clock time: 12-hour in US English, 24-hour in British English, midnight and noon.
+    @Test(arguments: [
+        (Fixture.date(2026, 12, 2, 10, 1, 12), Locales("10:01:12\(space)AM", "10:01:12")),
+        (Fixture.date(2026, 12, 2, 9, 40, 7), Locales("9:40:07\(space)AM", "09:40:07")),
+        (Fixture.date(2026, 12, 2, 0, 0, 0), Locales("12:00:00\(space)AM", "00:00:00")),
+        (Fixture.date(2026, 12, 2, 12, 0, 59), Locales("12:00:59\(space)PM", "12:00:59")),
+        (Fixture.date(2026, 12, 2, 23, 59, 59), Locales("11:59:59\(space)PM", "23:59:59")),
+    ] as [(Date, Locales)])
+    func `clock time with seconds in the system format`(date: Date, expected: Locales) {
+        #expect(Fixture.usEnglish.clockTimeWithSeconds(date) == expected.usEnglish)
+        #expect(Fixture.formatter("en_GB").clockTimeWithSeconds(date) == expected.britishEnglish)
+    }
+
+    @Test func `seconds follow a 24-hour preference, another language, and the time zone`() {
+        let date = Fixture.date(2026, 12, 2, 9, 40, 7)
+        #expect(Fixture.formatter("en_US@hours=h23").clockTimeWithSeconds(date) == "09:40:07")
+        #expect(Fixture.formatter("de_DE").clockTimeWithSeconds(date) == "09:40:07")
+        #expect(Fixture.formatter("ja_JP").clockTimeWithSeconds(date) == "9:40:07")
+        #expect(Fixture.formatter("en_GB", timeZone: Fixture.tokyo).clockTimeWithSeconds(date) == "02:40:07")
+        let placeholder = Fixture.formatter("en_US").clockTimeWithSeconds(Date(timeIntervalSince1970: .nan))
+        #expect(placeholder == SightFormatter.placeholder)
+    }
+
     @Test func `a 24-hour preference in a US locale gives 24-hour times`() {
         let date = Fixture.date(2026, 12, 2, 9, 40)
         #expect(Fixture.formatter("en_US@hours=h23").clockTime(date) == "09:40")
