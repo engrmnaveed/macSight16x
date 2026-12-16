@@ -103,22 +103,28 @@ struct MainWindowStateTests {
         #expect(state.canShallow)
     }
 
-    /// Activity offers 1× alone until its 4× and 16× are built (the lead's ruling on M2-11's review): the dial, the
-    /// View menu's items and their keys leave it at 1×, and both items are dimmed there.
-    @Test func `in Activity the depth stays at 1×, with both items dimmed`() {
+    /// Activity offers 1× and 4× until its 16× is built: Show More Detail and Show Less Detail move between them, each
+    /// dimmed at its end, and nothing reaches 16×.
+    @Test func `in Activity the depth moves between 1× and 4×`() {
         let state = MainWindowState(section: .activity)
-        #expect(!state.canDeepen)
-        #expect(!state.canShallow)
-        #expect(!DepthCommand.deeper.isEnabled(in: state))
+        #expect(state.canDeepen && !state.canShallow)
+        #expect(DepthCommand.deeper.isEnabled(in: state))
         #expect(!DepthCommand.shallower.isEnabled(in: state))
-        state.setDepth(.detail)
-        #expect(state.depth == .glance)
-        state.setDepth(.inspect)
-        #expect(state.depth == .glance)
         DepthCommand.deeper.perform(in: state)
+        #expect(state.depth == .detail)
+        #expect(!state.canDeepen && state.canShallow)
+        #expect(!DepthCommand.deeper.isEnabled(in: state))
+        #expect(DepthCommand.shallower.isEnabled(in: state))
         state.deepen()
+        #expect(state.depth == .detail, "nothing past 4×")
+        state.setDepth(.inspect)
+        #expect(state.depth == .detail, "16× is brought to 4×")
+        DepthCommand.shallower.perform(in: state)
         #expect(state.depth == .glance)
-        #expect(state.depth(of: .activity) == .glance)
+        state.setDepth(.detail)
+        #expect(state.depth(of: .activity) == .detail)
+        state.select(.system)
+        #expect(state.depth == .glance, "each section keeps its own depth")
     }
 
     /// The commands act on every section and stop where the items are disabled.

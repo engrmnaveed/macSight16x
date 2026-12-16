@@ -38,7 +38,7 @@ struct MainWindowToolbar: ToolbarContent {
         }
         if state.section.showsDepthDial {
             ToolbarItem(placement: .automatic) {
-                DepthDial(depth: depth)
+                DepthDial(depth: depth, offered: state.section.depths, notOffered: state.section.depthNotOffered)
             }
             .sharedBackgroundVisibility(.hidden)
         }

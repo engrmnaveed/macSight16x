@@ -61,22 +61,36 @@ struct MainSectionTests {
         ])
     }
 
-    /// Activity offers 1× alone until its 4× and 16× are built (the lead's ruling on M2-11's review); every other
-    /// section offers all three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
-    @Test func `the Activity section offers 1× alone, and every other section all three depths`() {
-        #expect(MainSection.activity.depths == [.glance])
+    /// Activity offers 1× and 4× until its 16× is built (the lead's ruling on M2-11's review); every other section
+    /// offers all three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
+    @Test func `the Activity section offers 1× and 4×, and every other section all three depths`() {
+        #expect(MainSection.activity.depths == [.glance, .detail])
+        #expect(MainSection.activity.depthNotOffered == ActivityText.depthNotYet)
         for section in MainSection.allCases where section != .activity {
             #expect(section.depths == Depth.allCases, "\(section)")
+            #expect(section.depthNotOffered == nil, "\(section)")
         }
     }
 
-    /// The toolbar shows the depth dial only where the section offers more than one depth: not in Activity while it
-    /// offers 1× alone (the lead's ruling on M2-11's review), in every other section.
-    @Test func `the depth dial is shown in every section but Activity`() {
-        #expect(!MainSection.activity.showsDepthDial)
-        for section in MainSection.allCases where section != .activity {
+    /// The toolbar shows the depth dial wherever the section offers more than one depth: in every section, Activity
+    /// now that it offers 4×.
+    @Test func `the depth dial is shown in every section`() {
+        for section in MainSection.allCases {
             #expect(section.showsDepthDial, "\(section)")
         }
+    }
+
+    /// The dial's 16× segment in Activity is disabled with its reason, never a segment that ignores a click; its 1×
+    /// and 4× are the dial's own. In System every segment is enabled.
+    @Test func `the dial dims the depth Activity does not offer`() {
+        let section = MainSection.activity
+        let activity = SegmentSpoken.segments(
+            Depth.allCases, selection: .detail, name: \.name,
+            help: { DepthDial.help($0, offered: section.depths, notOffered: section.depthNotOffered) },
+            isEnabled: { section.depths.contains($0) }
+        )
+        #expect(activity.map(\.isEnabled) == [true, true, false])
+        #expect(activity.map(\.element.hint) == [Depth.glance.help, Depth.detail.help, ActivityText.depthNotYet])
     }
 
     /// Each section has a symbol; the symbols are SF Symbols, checked to draw in `WindowFillTests`.

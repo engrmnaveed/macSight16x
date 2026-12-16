@@ -32,8 +32,9 @@ struct MainWindowToolbarTests {
         #expect(Self.holds(toolbar, "WindowTitle"), "\(section)")
     }
 
-    @Test func `no depth dial in Activity's toolbar, and one in System's`() {
-        #expect(!Self.holds(Self.toolbar(in: .activity), "DepthDial"))
+    /// Activity offers 1× and 4× (views.md §13.9), so its toolbar holds the dial, as System's does.
+    @Test func `a depth dial in Activity's toolbar and in System's`() {
+        #expect(Self.holds(Self.toolbar(in: .activity), "DepthDial"))
         #expect(Self.holds(Self.toolbar(in: .system), "DepthDial"))
     }
 
