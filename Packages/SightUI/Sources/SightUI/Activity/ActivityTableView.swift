@@ -237,10 +237,10 @@ struct ActivityTableRowView: View {
 
     @Environment(\.sightFormatter) private var formatter
 
-    /// Where a cell's words are cut when they do not fit: the host beneath the destination at its head, and every
-    /// other cell at its end.
+    /// Where a cell's words are cut when they do not fit: a host, beneath the destination or in the detail strip's
+    /// Host field, at its head, and every other cell at its end.
     nonisolated static func truncation(_ style: ActivityCellText.Style) -> Text.TruncationMode {
-        style == .dataSmall ? .head : .tail
+        style == .body ? .tail : .head
     }
 
     var body: some View {

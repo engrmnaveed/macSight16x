@@ -15,6 +15,8 @@ public struct ActivityCellText: Sendable, Hashable {
         case body
         /// `data-small`, the destination's host or address beneath its title (B4: `.t-data-s`).
         case dataSmall
+        /// `data`, the host or address in the detail strip's Host field (B4: `.t-data`).
+        case data
     }
 
     /// The words as drawn: the styled reading's text, each name in its style.

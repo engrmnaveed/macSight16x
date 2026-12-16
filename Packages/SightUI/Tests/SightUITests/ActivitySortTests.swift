@@ -33,7 +33,7 @@ struct ActivitySortTests {
             id: .init(id), actor: .agent, time: now.addingTimeInterval(-secondsAgo), notice: nil,
             who: cell(who), what: cell("Talked to it"), destination: cell(destination),
             destinationDetail: host.map { cell($0, .dataSmall) }, sent: amount(sent), received: amount(received),
-            verdict: verdict, verdictText: "\(verdict)"
+            verdict: verdict, verdictText: "\(verdict)", detail: ActivityTableSamples.rows[0].detail
         )
     }
 

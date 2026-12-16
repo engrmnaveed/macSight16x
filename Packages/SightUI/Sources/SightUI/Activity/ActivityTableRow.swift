@@ -4,7 +4,8 @@ import Foundation
 import SightCore
 
 /// One row of the activity table at 4× (B4; docs/engineering/views.md §13.10): one burst's time, actor, what happened,
-/// destination, amounts and verdict, as `SightExplain`'s `ConnectionRow` and the connection templates made them.
+/// destination, amounts and verdict, as `SightExplain`'s `ConnectionRow` and the connection templates made them, and
+/// what its detail strip shows while it is selected (§13.11).
 ///
 /// `SightUI` words nothing: `SightPresentation` makes each row once, off the main actor, and again only when its
 /// burst's value changes. Every word and number of a cell is given; the view draws them as they are and decides no
@@ -79,6 +80,9 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
     /// The verdict's words.
     public let verdictText: String
 
+    /// What the detail strip shows while the row is selected (views.md §13.11).
+    public let detail: ActivityDetail
+
     /// Makes a row.
     public init(
         id: ActivityLine.Identity,
@@ -92,7 +96,8 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
         sent: ActivityAmount,
         received: ActivityAmount,
         verdict: Verdict,
-        verdictText: String
+        verdictText: String,
+        detail: ActivityDetail
     ) {
         self.id = id
         self.actor = actor
@@ -106,6 +111,7 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
         self.received = received
         self.verdict = verdict
         self.verdictText = verdictText
+        self.detail = detail
     }
 
     /// The time as the Time column shows it, through the formatter: the clock time with its seconds ("10:01:12 AM").
