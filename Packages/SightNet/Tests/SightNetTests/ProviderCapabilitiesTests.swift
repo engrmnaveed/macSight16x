@@ -40,8 +40,8 @@ struct ProviderCapabilitiesTests {
     }
 
     @Test(arguments: [
-        "provider", "scope", "unreadableProcesses", "connectionsOverLimit", "coverage", "nameSources", "canEnforce",
-        "needsFromPerson",
+        "provider", "scope", "unreadableProcesses", "connectionsOverLimit", "coverage", "nameSources", "latestLook",
+        "canEnforce", "needsFromPerson",
     ])
     func `capabilities with a field left out do not decode`(field: String) throws {
         var object = try Coding.object(ProviderCapabilities.contentFilter(watchOnly: false))
@@ -148,6 +148,28 @@ struct ProviderCapabilitiesTests {
             try Coding.decode(ProviderCapabilities.self, from: object)
         }
         object[field] = 0
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ProviderCapabilities.self, from: object)
+        }
+    }
+
+    // MARK: - The latest look
+
+    @Test func `the latest look is not known before the first, and not covered by a provider with exact times`() {
+        #expect(ProviderCapabilities.sampling.latestLook == .unknown(.notReported))
+        #expect(ProviderCapabilities.contentFilter(watchOnly: true).latestLook == .unknown(.notCovered))
+        #expect(ProviderCapabilities.contentFilter(watchOnly: false).latestLook == .unknown(.notCovered))
+        #expect(ProviderCapabilities.demo.latestLook == .unknown(.notCovered))
+    }
+
+    @Test func `a running provider's latest look survives coding as a moment, never as a bare number`() throws {
+        var running = ProviderCapabilities.sampling
+        running.latestLook = .known(Sample.seen)
+        #expect(try Coding.throughJSON(running) == running)
+        #expect(try Coding.throughPropertyList(running) == running)
+        var object = try Coding.object(running)
+        #expect((object["latestLook"] as? [String: Any])?.keys.sorted() == ["known"])
+        object["latestLook"] = Sample.seen.timeIntervalSinceReferenceDate
         #expect(throws: DecodingError.self) {
             try Coding.decode(ProviderCapabilities.self, from: object)
         }

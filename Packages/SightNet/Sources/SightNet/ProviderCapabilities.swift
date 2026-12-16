@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightCore
 
 /// What a connection provider can and cannot tell, as data.
@@ -44,6 +45,17 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     /// The time between two looks, or `nil` when the system tells it about every connection as it happens.
     public var interval: Duration?
 
+    /// For a provider that looks at intervals, the moment of its latest completed look that did not stop at a cap: the
+    /// moment through which it has looked, though a quiet look sends nothing. A round of a fork watch is not a look and
+    /// never moves it, and neither does a look that failed or stopped at a cap. Not known before the first such look
+    /// (`notReported`); `notCovered` for a provider with exact times.
+    ///
+    /// The provider puts a look's events into every subscriber's buffer before it reports that look's moment here, so
+    /// a moment read here is never ahead of an event the provider has not yet given a subscriber to take. A reader that
+    /// polls this can still see a look's moment before it has taken that look's events from its stream: by at most one
+    /// interval, until it takes them. A connection open and sighted was seen at this moment.
+    public var latestLook: Observed<Date>
+
     /// Whether it can hold or stop a connection.
     public var canEnforce: Bool
 
@@ -59,6 +71,7 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
         coverage: ConnectionCoverage,
         nameSources: Set<NameSource>,
         interval: Duration?,
+        latestLook: Observed<Date>,
         canEnforce: Bool,
         needsFromPerson: [ProviderRequirement]
     ) {
@@ -69,6 +82,7 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
         self.coverage = coverage
         self.nameSources = nameSources
         self.interval = interval
+        self.latestLook = latestLook
         self.canEnforce = canEnforce
         self.needsFromPerson = needsFromPerson
     }

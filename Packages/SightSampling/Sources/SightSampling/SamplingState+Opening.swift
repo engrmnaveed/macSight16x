@@ -32,11 +32,16 @@ public extension SamplingState {
         open.values.sorted { $0.sequence < $1.sequence }.map { .appeared($0.record) } + [.resynchronized]
     }
 
-    /// What the connection provider can tell now: its table, with the interval in force and the counts of the latest
-    /// look, which are not known before the first.
+    /// What the connection provider can tell now: its table, with the interval in force, the counts of the latest look,
+    /// which are not known before the first, and the latest look that did not stop at a cap.
+    ///
+    /// The pass and the delivery of a look's events to every subscriber happen in one call
+    /// (`SamplingCore.completeLook`) on the provider's actor, so these capabilities never report a look's moment before
+    /// its events are in every subscriber's buffer.
     func connectionCapabilities(interval: Duration) -> ProviderCapabilities {
         var capabilities = configuration.connectionCapabilities
         capabilities.interval = interval
+        capabilities.latestLook = latestUncappedLook.map { .known($0) } ?? .unknown(.notReported)
         if let latestCounts {
             capabilities.unreadableProcesses = .known(latestCounts.unreadableProcesses)
             capabilities.connectionsOverLimit = .known(latestCounts.connectionsOverLimit)

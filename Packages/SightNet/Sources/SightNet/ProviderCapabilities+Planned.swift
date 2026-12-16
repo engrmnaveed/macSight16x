@@ -35,6 +35,8 @@ public extension ProviderCapabilities {
         nameSources: [],
         // The background rate. The provider reports one second while someone is watching (S7 §4.5).
         interval: .seconds(5),
+        // Known from its first completed look.
+        latestLook: .unknown(.notReported),
         canEnforce: false,
         needsFromPerson: []
     )
@@ -67,6 +69,8 @@ public extension ProviderCapabilities {
             // Unverified (S1): DNS answers and the TLS ClientHello as sources of names (architecture §5.2).
             nameSources: [.flow, .dnsAnswer, .tlsClientHello],
             interval: nil,
+            // Told of every connection as it happens, it has no looks.
+            latestLook: .unknown(.notCovered),
             // A build compiled with SIGHT_WATCH_ONLY cannot hold or stop anything (architecture §5.5).
             canEnforce: !watchOnly,
             needsFromPerson: [.approveSystemExtension, .allowNetworkFilter]
@@ -94,6 +98,8 @@ public extension ProviderCapabilities {
         ),
         nameSources: Set(NameSource.allCases),
         interval: nil,
+        // Fixtures have exact times, so no looks.
+        latestLook: .unknown(.notCovered),
         canEnforce: true,
         needsFromPerson: []
     )
