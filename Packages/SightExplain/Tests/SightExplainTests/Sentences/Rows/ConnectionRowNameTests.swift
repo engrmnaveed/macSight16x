@@ -122,7 +122,7 @@ struct ConnectionRowNameTests {
         try #require(String(bytes: Repository.bytes(path), encoding: .utf8), "\(path) is not text")
     }
 
-    /// Every key's English words, as `views.md` §13.5 lists them, with sample arguments.
+    /// Every key's English words, as `views.md` §13.7 lists them, with sample arguments.
     static func words(_ key: RowKey) -> String {
         switch key {
         case .andMore: key.text("api.github.com", "2")
@@ -130,16 +130,49 @@ struct ConnectionRowNameTests {
         case .atLeast: key.text("1.2 MB")
         case .whoInProject: key.text("Claude Code", "acme-api")
         case .newFirstSeen: key.text("09:26")
+        case .toolNotNamed: key.text("1")
+        case .toolNotNamedPlural: key.text("3")
         default: key.text()
         }
     }
 
-    @Test func `every word is the guide's or a frame's, or a proposal listed in views.md 13.5`() throws {
+    /// Whether `text` has `words` as whole words: with no letter or digit just before or just after.
+    static func hasWhole(_ words: String, in text: String) -> Bool {
+        func isWordCharacter(_ character: Character?) -> Bool {
+            character.map { $0.isLetter || $0.isNumber } ?? false
+        }
+        var rest = text[...]
+        while let range = rest.range(of: words) {
+            let before = range.lowerBound == text.startIndex ? nil : text[text.index(before: range.lowerBound)]
+            let after = range.upperBound == text.endIndex ? nil : text[range.upperBound]
+            if !isWordCharacter(before), !isWordCharacter(after) {
+                return true
+            }
+            rest = text[range.upperBound...]
+        }
+        return false
+    }
+
+    @Test func `whole words are told from words inside others`() {
+        #expect(Self.hasWhole("New", in: "| New |"))
+        #expect(Self.hasWhole("New", in: "New"))
+        #expect(!Self.hasWhole("New", in: "Newer and renewed"))
+        #expect(Self.hasWhole("Held", in: "Held, time waited"))
+        #expect(!Self.hasWhole("Held", in: "withheld"))
+    }
+
+    /// Section 13.7 of views.md, up to the next section.
+    static func section(_ views: String) throws -> String {
+        let after = try #require(views.components(separatedBy: "### 13.7 ").dropFirst().first)
+        return after.components(separatedBy: "\n## ").first?.components(separatedBy: "\n### ").first ?? after
+    }
+
+    @Test func `every word is the guide's or a frame's, or a proposal listed in views.md 13.7`() throws {
         let source = try Self.file("Packages/SightExplain/Sources/SightExplain/Sentences/Rows/RowKey.swift")
         let views = try Self.file("docs/engineering/views.md")
         let guide = try Self.file("docs/design/copy-guide.md")
         let frame = try Self.file("docs/design/handoff/B4-Activity-4x.dc.html")
-        let section = try #require(views.components(separatedBy: "### 13.5").dropFirst().first)
+        let section = try Self.section(views)
         var comment: [String] = []
         var cases: [String: String] = [:]
         for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -164,17 +197,18 @@ struct ConnectionRowNameTests {
             } else {
                 // A word that is not a proposal names where it comes from, and the guide or the frame has it.
                 #expect(["copy guide", "§", "B4"].contains { doc.contains($0) }, "\(key) names no source")
-                #expect(guide.contains(words) || frame.contains(words), "\(key): \(words)")
+                #expect(Self.hasWhole(words, in: guide) || Self.hasWhole(words, in: frame), "\(key): \(words)")
             }
         }
     }
 
-    @Test func `the verdict words are the guide's status words, but the two proposals`() throws {
+    @Test func `the verdict words are the guide's status words, but the three proposals`() throws {
         let guide = try Self.file("docs/design/copy-guide.md")
         let table = guide.components(separatedBy: "**Status words**").dropFirst().first ?? ""
+        let proposals: Set<VerdictWord> = [.noted, .notDecided, .heldAnswerNotKnown]
         for word in VerdictWord.allCases {
             let listed = table.contains("\n| \(word.text) | ")
-            #expect(listed == (word != .noted && word != .notDecided), "\(word)")
+            #expect(listed == !proposals.contains(word), "\(word)")
         }
     }
 }

@@ -66,7 +66,8 @@ extension ReferenceGrouper {
             passedInScope: count([.pass], inScope: true),
             passedOtherwise: count([.pass], inScope: false),
             noted: count([.note]),
-            heldOrStopped: count([.hold, .stop]),
+            held: count([.hold]),
+            stopped: count([.stop]),
             notDecided: count([nil])
         )
     }

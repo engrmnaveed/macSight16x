@@ -94,12 +94,39 @@ extension ConnectionRowTests {
         }
         _ = try SampleDay.record(other, address, from: Clock.at(0))
         _ = try SampleDay.record(other, Places.thisMac(5432), from: Clock.at(0))
+        // An address whose name is not covered still shows, as another account's (M20).
+        let uncovered = try Places.address(.ipv4(198, 51, 100, 10), .notCovered)
+        let quiet = try Self.row(Bursts.make(subject: other, destination: uncovered))
+        #expect(quiet.destination.title.reading(.styled).text == "Another account on this Mac")
+        #expect(quiet.destination.detail?.reading(.styled).text == "198.51.100.10")
+        #expect(quiet.detail.host?.reading(.styled).text == "198.51.100.10")
+    }
+
+    @Test func `another account's connection keeps its account through the grouper and in its subject`() throws {
+        let other = try Subject(
+            id: ActorID(),
+            session: nil,
+            kind: .program,
+            name: .observed(ObservedString("helperd")),
+            basis: Subject.Basis(strength: .remembered, rule: nil, sessionRootRunning: nil),
+            account: .another
+        )
+        // The burst's subject is made again with its weakest basis; the account is not part of the basis (M18).
+        #expect(other.with(strength: .observed, sessionRootRunning: nil).account == .another)
+        let address = try Places.address(Destinations.codexAddress)
+        var grouper = BurstGrouper()
+        _ = try grouper.apply([
+            SampleDay.record(other, address, from: Clock.at(0), end: Clock.at(1)),
+            Marks.watermark(2),
+        ])
+        let burst = try #require(grouper.bursts.first)
+        #expect(burst.subject.account == .another)
+        #expect(try Self.row(burst).destination.title.reading(.styled).text == "Another account on this Mac")
     }
 
     // MARK: The detail strip
 
-    @Test func `who names the project only from the burst's own session, and the tool as the actor's names read`(
-    ) throws {
+    @Test func `who names the project only from the burst's own session and its own actor`() throws {
         let day = try SampleDay()
         let burst = try day.burst("09:26")
         let own = try #require(day.starts.first { $0.subject.session == burst.subject.session })
@@ -118,9 +145,27 @@ extension ConnectionRowTests {
         )
         let later = try SessionStart(subject: again, project: .known(ObservedString("infra-scripts")), start: own.start)
         #expect(DetailFields(burst, session: later, context: Words.context).who.reading(.styled).text == "Claude Code")
+        // Another actor with the same session identifier: its project is not this line's either (M13).
+        let stranger = try Subject(
+            id: ActorID(),
+            session: burst.subject.session,
+            kind: burst.subject.kind,
+            name: burst.subject.name,
+            basis: burst.subject.basis
+        )
+        let borrowed = try SessionStart(
+            subject: stranger,
+            project: .known(ObservedString("infra-scripts")),
+            start: own.start
+        )
+        #expect(DetailFields(burst, session: borrowed, context: Words.context).who.reading(.styled).text
+            == "Claude Code")
         let unknown = try SessionStart(subject: own.subject, project: .unknown(.notCovered), start: own.start)
         #expect(DetailFields(burst, session: unknown, context: Words.context).who.reading(.styled).text
             == "Claude Code")
+    }
+
+    @Test func `the tool reads as the actor's names read, and tools only counted say how many connections`() throws {
         let agent = try Subjects.registered("Claude Code")
         func tool(_ tools: [String], leftOut: Int = 0, notKnown: Int = 0, itself: Int? = nil) throws -> String? {
             let burst = try Bursts.make(
@@ -139,25 +184,34 @@ extension ConnectionRowTests {
         #expect(try tool(["You"]) == "A program named You")
         #expect(try tool([], notKnown: 1, itself: 0) == "Not known")
         #expect(try tool([]) == nil)
+        // Tools counted and not named are never read as the actor's own program (R3).
+        #expect(try tool([], leftOut: 3, itself: 0) == "Not named · 3 connections")
+        #expect(try tool([], leftOut: 1, notKnown: 1, itself: 1) == "Not named · 1 connection")
     }
 
     @Test func `first seen says new and when for a first contact, and never claims one it does not know`() throws {
         let agent = try Subjects.registered("Claude Code")
-        func firstSeen(_ fact: Observed<Bool>) throws -> String {
+        func firstSeen(_ fact: Observed<Bool>) throws -> FirstSeenField {
             try DetailFields(
                 Bursts.make(
                     subject: agent,
                     destination: Destinations.github(),
                     first: SampleTime.at(9, 26),
+                    newest: SampleTime.at(9, 30),
                     firstContact: fact
                 ),
                 session: nil,
                 context: Words.context
             ).firstSeen
         }
-        #expect(try firstSeen(.known(true)) == "New · first seen \(Self.clock(9, 26))")
-        #expect(try firstSeen(.known(false)) == "Seen before")
-        #expect(try firstSeen(.unknown(.notReported)) == "Not known")
-        #expect(try firstSeen(.unknown(.notCovered)) == "Not known")
+        // At the line's first sighting, never its newest (M12).
+        #expect(try firstSeen(.known(true)).text == "New · first seen \(Self.clock(9, 26))")
+        #expect(try firstSeen(.known(false)).text == "Seen before")
+        #expect(try firstSeen(.unknown(.notReported)).text == "Not known")
+        #expect(try firstSeen(.unknown(.notCovered)).text == "Not known")
+        // The case beside the text, so the table never reads the text (R8).
+        #expect(try firstSeen(.known(true)).kind == .new)
+        #expect(try firstSeen(.known(false)).kind == .seenBefore)
+        #expect(try firstSeen(.unknown(.notReported)).kind == .notKnown)
     }
 }

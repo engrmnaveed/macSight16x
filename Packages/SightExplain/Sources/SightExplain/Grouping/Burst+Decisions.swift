@@ -7,8 +7,9 @@ public extension Burst {
     /// for a pass whether a scope allowed it (policy-engine §1 and §2).
     ///
     /// A flowing line takes in a pass, a note and a connection nothing decided on (`Line.flowing`), so its row's word
-    /// (`VerdictWord`) is read from these counts, never guessed from the kind of actor. A held or a stopped line
-    /// has its word from its line; its counts are kept all the same. The counts add up to `connections`.
+    /// (`VerdictWord`) is read from these counts, never guessed from the kind of actor. A held line has its word from
+    /// its hold, made stricter by a connection stopped since (`stopped`); a stopped line has its word from its line.
+    /// The counts add up to `connections`.
     struct Decisions: Sendable, Equatable {
         /// Connections passed because the destination is in the actor's scope (`ReasonCode.inScope`).
         public let passedInScope: Int
@@ -19,29 +20,38 @@ public extension Burst {
         /// Connections noted: allowed, and added to the review queue.
         public let noted: Int
 
-        /// Connections whose latest record holds or stops them. In a flowing line, only a hold verdict with no facts
-        /// of a hold (`ConnectionActivity.hold` is `nil`), which a line does not hold by.
-        public let heldOrStopped: Int
+        /// Connections whose latest record holds them. In a held line, the line's own hold, which its outcome says
+        /// more of; in a flowing line, only a hold verdict with no facts of a hold (`ConnectionActivity.hold` is
+        /// `nil`), which a line does not hold by.
+        public let held: Int
+
+        /// Connections whose latest record stops them: in a held line, a connection stopped after it was held, such
+        /// as one the person let through and the policy stopped at its next look (policy-engine §5 and §7).
+        public let stopped: Int
 
         /// Connections nothing decided on: no filter ran (`ConnectionActivity.verdict` is `nil`).
         public let notDecided: Int
 
         /// Makes the counts.
-        public init(passedInScope: Int, passedOtherwise: Int, noted: Int, heldOrStopped: Int, notDecided: Int) {
+        public init(passedInScope: Int, passedOtherwise: Int, noted: Int, held: Int, stopped: Int, notDecided: Int) {
             self.passedInScope = passedInScope
             self.passedOtherwise = passedOtherwise
             self.noted = noted
-            self.heldOrStopped = heldOrStopped
+            self.held = held
+            self.stopped = stopped
             self.notDecided = notDecided
         }
     }
+}
 
+extension Burst {
     /// One connection's decision, as its latest record gives it.
     enum Decision: Sendable, Equatable {
         case passedInScope
         case passedOtherwise
         case noted
-        case heldOrStopped
+        case held
+        case stopped
         case notDecided
 
         /// The decision a record gives.
@@ -50,7 +60,8 @@ public extension Burst {
             case nil: self = .notDecided
             case .pass: self = reason == .inScope ? .passedInScope : .passedOtherwise
             case .note: self = .noted
-            case .hold, .stop: self = .heldOrStopped
+            case .hold: self = .held
+            case .stop: self = .stopped
             }
         }
     }
@@ -62,7 +73,8 @@ extension BurstTally {
         var passedInScope = 0
         var passedOtherwise = 0
         var noted = 0
-        var heldOrStopped = 0
+        var held = 0
+        var stopped = 0
         var notDecided = 0
 
         mutating func count(_ decision: Burst.Decision, _ step: Int) {
@@ -70,7 +82,8 @@ extension BurstTally {
             case .passedInScope: passedInScope += step
             case .passedOtherwise: passedOtherwise += step
             case .noted: noted += step
-            case .heldOrStopped: heldOrStopped += step
+            case .held: held += step
+            case .stopped: stopped += step
             case .notDecided: notDecided += step
             }
         }
@@ -80,7 +93,8 @@ extension BurstTally {
                 passedInScope: passedInScope,
                 passedOtherwise: passedOtherwise,
                 noted: noted,
-                heldOrStopped: heldOrStopped,
+                held: held,
+                stopped: stopped,
                 notDecided: notDecided
             )
         }
