@@ -209,6 +209,23 @@ extension DropdownFeedTests {
         #expect(Self.memory(world.feed)?.topUsers.isKnown == true)
     }
 
+    /// Through the feed: while the CPU's facts are not read at all, the CPU list is not read yet, never ranked as if
+    /// the Mac had one core; facts the source cannot give leave it unavailable; once they are read, it is known.
+    @Test func `the CPU list is not read yet while the CPU's facts are not read`() async {
+        let world = await Self.world()
+        await world.provider.setFacts(of: CPUFacts.source, unknown: .notReported)
+        await world.processes.publish(SystemSnapshots.calmPass(at: Self.now))
+        await world.feed.open()
+        await world.feed.show(.cpu)
+        #expect(Self.cpu(world.feed)?.topUsers == .unknown(.notReported))
+        await world.provider.setFacts(of: CPUFacts.source, unknown: .notCovered)
+        await world.feed.refresh()
+        #expect(Self.cpu(world.feed)?.topUsers == .unknown(.notCovered))
+        await world.provider.set(facts: SystemTable.cores)
+        await world.feed.refresh()
+        #expect(Self.cpu(world.feed)?.topUsers.isKnown == true)
+    }
+
     /// A gap that begins after "now", as one recorded while the model is built, is not in the model.
     @Test func `a gap that begins after now is not used`() async throws {
         let world = await Self.world()
