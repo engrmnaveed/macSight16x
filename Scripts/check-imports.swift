@@ -9,6 +9,10 @@
 //   third-party packages listed in `outsidePackages`, each pinned to one exact release that its committed
 //   Package.resolved records from the expected address;
 // - every Swift file imports only Sight modules its target may import, and third-party modules only where allowed;
+// - every Swift file of every target (sources, tests and executables) imports only its target's own module, modules
+//   its target declares as dependencies in the manifest, directly, and the system modules `DependencyCheck` lists:
+//   Scripts/check-packages builds packages into shared build folders, where an undeclared module another package
+//   built would still be found (`DependencyCheck`; the probe tool and the spikes are not covered);
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
 //   SwiftUI in SightUI, nothing anywhere else.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
@@ -156,15 +160,32 @@ struct PackageManifest {
     let otherDependencyCount: Int
     /// Source-control dependencies: identity and exact version, or `nil` when the requirement is not exact.
     let sourceControl: [(identity: String, exactVersion: String?)]
+    /// Each product the package declares, with the targets it is made of.
+    let products: [String: [String]]
     let targets: [ManifestTarget]
 }
 
-/// A target in a package manifest, with its dependencies as module names.
+/// A target in a package manifest, with its dependencies as module names, and as the manifest declares them.
 struct ManifestTarget {
     let name: String
     let type: String
     let path: String?
     let dependencies: [String]
+    let declared: [DeclaredDependency]
+}
+
+/// A dependency as a target declares it: `.product(name:package:)`, a bare name, or `.target(name:)`.
+struct DeclaredDependency {
+    enum Kind {
+        case product
+        case byName
+        case target
+    }
+
+    let kind: Kind
+    let name: String
+    /// The package a product comes from, as the manifest names it.
+    let package: String?
 }
 
 /// One broken rule, with the file and line where it was found.
@@ -191,6 +212,7 @@ enum ImportCheck {
         let packagesURL = root.appending(path: "Packages")
         let packageNames = (try? FileManager.default.contentsOfDirectory(atPath: packagesURL.path)) ?? []
         var seenModules: Set<String> = []
+        var manifests: [String: PackageManifest] = [:]
 
         for packageName in packageNames.sorted() {
             let packageURL = packagesURL.appending(path: packageName)
@@ -202,6 +224,7 @@ enum ImportCheck {
                 violations.append(Violation(location: location, message: "could not read the package manifest"))
                 continue
             }
+            manifests[packageName] = manifest
             violations += checkPackage(manifest, named: packageName, at: packageURL, location: location)
             for target in manifest.targets where target.type == "regular" || target.type == "executable" {
                 seenModules.insert(target.name)
@@ -209,6 +232,15 @@ enum ImportCheck {
             for target in manifest.targets {
                 violations += checkTarget(target, in: manifest, packageURL: packageURL, packageName: packageName)
             }
+        }
+        violations += DependencyCheck.selfTest(root: root, packages: manifests)
+        for (packageName, manifest) in manifests {
+            violations += DependencyCheck.check(
+                manifest,
+                packageURL: packagesURL.appending(path: packageName),
+                root: root,
+                packages: manifests
+            )
         }
 
         for module in Set(ImportRules.sightImports.keys).subtracting(seenModules).sorted() {
@@ -367,8 +399,16 @@ enum ImportCheck {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let name = json["name"] as? String,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            return nil
+        }
+        return manifest(from: json)
+    }
+
+    /// The manifest from SwiftPM's `dump-package` output.
+    static func manifest(from json: [String: Any]) -> PackageManifest? {
+        guard let name = json["name"] as? String,
               let dependencies = json["dependencies"] as? [[String: Any]],
               let targets = json["targets"] as? [[String: Any]]
         else {
@@ -385,11 +425,17 @@ enum ImportCheck {
             let requirement = entry["requirement"] as? [String: Any]
             return (identity, (requirement?["exact"] as? [String])?.first)
         }
+        var products: [String: [String]] = [:]
+        for product in json["products"] as? [[String: Any]] ?? [] {
+            guard let productName = product["name"] as? String else { continue }
+            products[productName] = product["targets"] as? [String] ?? []
+        }
         return PackageManifest(
             name: name,
             localDependencyPaths: localPaths,
             otherDependencyCount: dependencies.count - localPaths.count,
             sourceControl: sourceControl,
+            products: products,
             targets: targets.compactMap(parseTarget)
         )
     }
@@ -398,15 +444,25 @@ enum ImportCheck {
     /// or `{"target": [name, …]}`. The first element is the module name in each case.
     static func parseTarget(_ json: [String: Any]) -> ManifestTarget? {
         guard let name = json["name"] as? String, let type = json["type"] as? String else { return nil }
-        let dependencies = (json["dependencies"] as? [[String: Any]] ?? []).compactMap { dependency -> String? in
-            for key in ["product", "byName", "target"] {
+        let kinds: [(key: String, kind: DeclaredDependency.Kind)] = [
+            ("product", .product), ("byName", .byName), ("target", .target),
+        ]
+        let declared = (json["dependencies"] as? [[String: Any]] ?? []).compactMap { dependency in
+            for (key, kind) in kinds {
                 if let values = dependency[key] as? [Any], let first = values.first as? String {
-                    return first
+                    let package = kind == .product && values.count > 1 ? values[1] as? String : nil
+                    return DeclaredDependency(kind: kind, name: first, package: package)
                 }
             }
             return nil
         }
-        return ManifestTarget(name: name, type: type, path: json["path"] as? String, dependencies: dependencies)
+        return ManifestTarget(
+            name: name,
+            type: type,
+            path: json["path"] as? String,
+            dependencies: declared.map(\.name),
+            declared: declared
+        )
     }
 }
 
@@ -446,6 +502,212 @@ enum OutsideDependencyCheck {
             return ["Package.resolved does not pin \(rule.identity) \(rule.version) from \(rule.url)"]
         }
         return []
+    }
+}
+
+/// Every module a target imports is one its manifest declares. `Scripts/check-packages` builds several packages, one
+/// after another, into each shared build folder, and every module built there can be found by every later compile in
+/// that folder. So a package could import a module its `Package.swift` never names, and still build, only because an
+/// earlier package in the same folder built it; on its own it would fail. The compiler cannot catch that there, so this
+/// rule does: in every package under Packages/, every target (sources, tests and executables) may import only
+/// - its own module;
+/// - a module of a target or product it declares as a dependency in its manifest: declared directly, as a dependency's
+///   own dependencies do not count (a target that imports a module says so in its manifest);
+/// - a system or toolchain module that `systemModules` lists.
+/// An import is read with its attributes and kind (`@testable`, `@preconcurrency`, `import struct M.T`), in the code
+/// with its comments and strings taken out. The probe tool and the spikes are not covered: they live outside Packages/.
+/// First the rule runs on a fixture package that is never built (`fixtureFolder`) and fails unless it refuses exactly
+/// the lines marked there.
+enum DependencyCheck {
+    /// Modules of the SDK and the toolchain, which no package here builds. A module not listed here and not declared
+    /// is refused, so the first import of another system module adds it here.
+    static let systemModules: Set<String> = [
+        "Accessibility", "AppKit", "Charts", "Cocoa", "Combine", "CoreFoundation", "CoreGraphics", "CoreServices",
+        "CryptoKit", "Darwin", "DiskArbitration", "Dispatch", "EndpointSecurity", "Foundation", "IOKit", "ImageIO",
+        "Network", "NetworkExtension", "OSLog", "Observation", "Security", "ServiceManagement", "Swift",
+        "SwiftUI", "Synchronization", "SystemConfiguration", "SystemExtensions", "Testing", "UIKit",
+        "UniformTypeIdentifiers", "WebKit", "XCTest", "notify", "os",
+    ]
+    /// The fixture package: deliberate mistakes, never built (no target or package includes Scripts/fixtures).
+    static let fixtureFolder = "Scripts/fixtures/dependency-imports"
+    /// Imports the fixture must show refused, and imports it must show passing, by file.
+    static let fixtureRefused = [
+        "Sources/FixtureKit/FixtureKit.swift": ["SightNet", "SightVitals", "SightPolicy", "GRDB", "ProbeKit"],
+        "Tests/FixtureKitTests/FixtureKitTests.swift": ["SightCore", "SightNet"],
+    ]
+    static let fixturePassing = [
+        "Sources/FixtureKit/FixtureKit.swift": ["Foundation", "SightCore", "Synchronization"],
+        "Tests/FixtureKitTests/FixtureKitTests.swift": ["FixtureKit", "Testing"],
+    ]
+
+    /// The fixture's manifest, in the shape `swift package dump-package` gives: the library target depends on
+    /// SightCore's product, and the test target on the library only.
+    static func fixtureManifest() -> [String: Any] {
+        [
+            "name": "FixtureKit",
+            "dependencies": [["fileSystem": [["identity": "sightcore", "path": "../../../Packages/SightCore"]]]],
+            "products": [["name": "FixtureKit", "targets": ["FixtureKit"]]],
+            "targets": [
+                [
+                    "name": "FixtureKit",
+                    "type": "regular",
+                    "dependencies": [["product": ["SightCore", "SightCore", NSNull(), NSNull()]]],
+                ],
+                ["name": "FixtureKitTests", "type": "test", "dependencies": [["byName": ["FixtureKit", NSNull()]]]],
+            ],
+        ]
+    }
+
+    /// An import the rule refuses: where it is, in which target, and of which module.
+    struct Refusal {
+        let path: String
+        let line: Int
+        let target: String
+        let module: String
+    }
+
+    /// The violations in every target of one package.
+    static func check(
+        _ manifest: PackageManifest,
+        packageURL: URL,
+        root: URL,
+        packages: [String: PackageManifest]
+    ) -> [Violation] {
+        let (refusals, unread) = refusals(in: manifest, packageURL: packageURL, root: root, packages: packages)
+        let packageModules = Set(packages.values.flatMap { $0.targets.map(\.name) }).union(ImportRules.outsideModules)
+        return unread + refusals.map { refusal in
+            let known = packageModules.contains(refusal.module) || refusal.module.hasPrefix("Sight")
+            let what = known ? "" : ", nor a system module that DependencyCheck.systemModules lists"
+            return Violation(
+                location: "\(refusal.path):\(refusal.line)",
+                message: "package \(manifest.name), target \(refusal.target) imports \(refusal.module), which is not "
+                    + "a dependency the target declares in its Package.swift\(what): a build folder shared with "
+                    + "other packages would hide it"
+            )
+        }
+    }
+
+    /// Every refused import in every target of one package, and the files that could not be read.
+    static func refusals(
+        in manifest: PackageManifest,
+        packageURL: URL,
+        root: URL,
+        packages: [String: PackageManifest]
+    ) -> (refusals: [Refusal], unread: [Violation]) {
+        var refusals: [Refusal] = []
+        var unread: [Violation] = []
+        for target in manifest.targets {
+            let allowed = allowedModules(of: target, in: manifest, packages: packages)
+            let folder = packageURL.appending(path: target.path ?? "\(target.type == "test" ? "Tests" : "Sources")/"
+                + target.name)
+            for file in ImportCheck.swiftFiles(in: folder) {
+                let path = ImportCheck.relativePath(of: file, root: root)
+                guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                    unread.append(Violation(location: path, message: "could not read the file"))
+                    continue
+                }
+                let code = SourceCleaner.clean(text, keepingStrings: false)
+                refusals += SamplingCheck.refusedImports(in: code, allowed: allowed).map { refused in
+                    Refusal(path: path, line: refused.number, target: target.name, module: refused.module)
+                }
+            }
+        }
+        return (refusals, unread)
+    }
+
+    /// The target's own module, the modules of what it declares as dependencies, and the system modules.
+    static func allowedModules(
+        of target: ManifestTarget,
+        in manifest: PackageManifest,
+        packages: [String: PackageManifest]
+    ) -> Set<String> {
+        var allowed = systemModules.union([target.name])
+        for dependency in target.declared {
+            switch dependency.kind {
+            case .target:
+                allowed.insert(dependency.name)
+            case .byName where manifest.targets.contains(where: { $0.name == dependency.name }):
+                allowed.insert(dependency.name)
+            case .byName:
+                // A bare name that is no target of this package names a product of the package of the same name.
+                allowed.formUnion(productModules(dependency.name, package: dependency.name, packages: packages))
+            case .product:
+                let package = dependency.package ?? dependency.name
+                allowed.formUnion(productModules(dependency.name, package: package, packages: packages))
+            }
+        }
+        return allowed
+    }
+
+    /// The modules a product is made of: its targets, read from its package's manifest when the package is under
+    /// Packages/, else the modules `ImportRules.outsidePackages` lists for that package, else the product's name.
+    static func productModules(_ product: String, package: String, packages: [String: PackageManifest]) -> Set<String> {
+        let key = package.lowercased()
+        if let manifest = packages.values.first(where: { $0.name.lowercased() == key }) {
+            return Set(manifest.products[product] ?? [product])
+        }
+        let outside = ImportRules.outsidePackages.values.joined().first { $0.identity == key }
+        return outside?.modules ?? [product]
+    }
+
+    /// Checks that the rule refuses exactly the marked lines of the fixture package, among them the imports
+    /// `fixtureRefused` names, and lets through the imports `fixturePassing` names.
+    static func selfTest(root: URL, packages: [String: PackageManifest]) -> [Violation] {
+        guard let manifest = ImportCheck.manifest(from: fixtureManifest()), packages["SightCore"] != nil else {
+            return [Violation(
+                location: fixtureFolder,
+                message: "could not read the fixture's manifest, or SightCore's"
+            )]
+        }
+        let packageURL = root.appending(path: fixtureFolder)
+        let (found, unread) = refusals(in: manifest, packageURL: packageURL, root: root, packages: packages)
+        var problems = unread
+        var marked = 0
+        for file in Set(fixtureRefused.keys).union(fixturePassing.keys).sorted() {
+            let path = "\(fixtureFolder)/\(file)"
+            guard let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8) else {
+                problems.append(Violation(location: path, message: "could not read the fixture"))
+                continue
+            }
+            let markedLines = Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+                line.contains(SamplingCheck.mark) ? offset + 1 : nil
+            })
+            marked += markedLines.count
+            let inFile = found.filter { $0.path == path }
+            let refusedLines = Set(inFile.map(\.line))
+            problems += markedLines.subtracting(refusedLines).sorted().map {
+                Violation(location: "\(path):\($0)", message: "the manifest dependency rule missed this refused line")
+            }
+            problems += refusedLines.subtracting(markedLines).sorted().map {
+                Violation(
+                    location: "\(path):\($0)",
+                    message: "the manifest dependency rule refused a line with no mark"
+                )
+            }
+            problems += moduleProblems(file: file, path: path, text: text, refused: inFile)
+        }
+        if problems.isEmpty, marked > 0 {
+            print("Refused all \(marked) deliberate lines in \(fixtureFolder).")
+        } else if marked == 0 {
+            problems.append(Violation(location: fixtureFolder, message: "the fixture marks no refused line"))
+        }
+        return problems
+    }
+
+    /// The fixture file's imports `fixtureRefused` names that the rule did not refuse, and those `fixturePassing`
+    /// names that the file does not hold or that the rule refused.
+    static func moduleProblems(file: String, path: String, text: String, refused: [Refusal]) -> [Violation] {
+        let refusedModules = Set(refused.map(\.module))
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        let imported = Set(SamplingCheck.refusedImports(in: code, allowed: []).map(\.module))
+        var problems: [Violation] = []
+        for module in fixtureRefused[file] ?? [] where !refusedModules.contains(module) {
+            problems.append(Violation(location: path, message: "the fixture has no refused import of \(module)"))
+        }
+        for module in fixturePassing[file] ?? [] where !imported.contains(module) || refusedModules.contains(module) {
+            problems.append(Violation(location: path, message: "the fixture has no passing import of \(module)"))
+        }
+        return problems
     }
 }
 
