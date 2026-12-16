@@ -72,8 +72,9 @@ enum LabName: String, ReportEnum {
 }
 
 /// The fixed values the filter and the lab tool (part 2 of the spike) share. Public, reserved names (RFC 2606) and a
-/// port of our own choosing; none describes anyone's Mac. Every destination the lab tool reaches beyond the Mac it runs
-/// on is here, and nowhere else: the three names on `remotePort`, and the one public resolver (ruling L8).
+/// port of our own choosing; none describes anyone's Mac. Every destination the lab tool names beyond the Mac it runs
+/// on is here, and nowhere else: the three names on `remotePort`, and the one public resolver (ruling L8). The
+/// system's `networkQuality`, which the lab runs, chooses its own servers; the lab names none of them.
 enum LabFixed {
     static let systemResolverName = "example.com"
     static let socketName = "example.net"
