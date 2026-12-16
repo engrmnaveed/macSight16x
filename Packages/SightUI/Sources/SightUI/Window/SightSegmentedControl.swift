@@ -8,7 +8,8 @@ import SwiftUI
 /// It is drawn from tokens so it looks the same in the toolbar, wherever the toolbar is hosted. Each segment is a
 /// button, so Tab reaches it under full keyboard access and Space chooses it; VoiceOver reads a native segmented
 /// picker in its place, with the control's name and each segment's (`accessibilityRepresentation`), laid out in the
-/// drawn control's bounds, which it splits into equal segments. A segment's
+/// drawn control's bounds. That picker keeps its label's width at the leading edge and gives its segments equal
+/// widths, so a segment's accessibility frame is not yet its drawn frame (views.md 13.8). A segment's
 /// help tag shows on hover. A segment can be disabled (`isEnabled`): it is drawn faded (`.seg>[disabled]`), cannot be
 /// chosen, and VoiceOver reads it as dimmed, with its help tag saying why. Nothing animates.
 struct SightSegmentedControl<Value: Hashable, Segment: View>: View {

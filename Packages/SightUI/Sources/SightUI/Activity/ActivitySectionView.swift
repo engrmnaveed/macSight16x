@@ -8,9 +8,9 @@ import SwiftUI
 /// network path, the chips, and under them skeleton rows until the feed's first page, "Nothing yet." for an empty
 /// timeline, or the timeline. At 4× and 16×, which later pieces build (P7, P9), it is the empty content area.
 ///
-/// While it shows the chips it asks the feed for a newer page once a minute (`onRefresh`), so the times and the lines
-/// that read against the time ("is talking to", "was last seen") move on. The chip chosen is the section's own while
-/// it is on screen.
+/// While it is given `onRefresh`, which the app passes only while Activity can be seen, it asks the feed for a newer
+/// page once a minute, so the times and the lines that read against the time ("is talking to", "was last seen")
+/// move on. The chip chosen is the section's own while it is on screen.
 public struct ActivitySectionView: View {
     private let page: ActivityPage?
     private let onRefresh: (@MainActor () -> Void)?
