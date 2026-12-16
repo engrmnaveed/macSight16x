@@ -140,21 +140,26 @@ enum FilterPrinter {
         }
     }
 
-    /// Text in quotes: `"` as `\"`, `\` as `\\`, a hidden character as `\u{…}` in upper-case hex with no leading
-    /// zeros, and every other character as itself.
+    /// Text in quotes: `"` as `\"`, `\` as `\\`, a hidden character, and a combining mark that does not follow a
+    /// character written as itself, as `\u{…}` in upper-case hex with no leading zeros; any other character as itself.
     static func writeQuoted(_ scalars: [Unicode.Scalar], into text: inout String) {
         text += "\""
+        var afterRaw = false
         for scalar in scalars {
             switch scalar {
             case "\"":
                 text += "\\\""
+                afterRaw = false
             case "\\":
                 text += "\\\\"
+                afterRaw = false
             default:
-                if FilterScalars.isHidden(scalar) {
+                if FilterScalars.isHidden(scalar) || !afterRaw && FilterScalars.isCombiningMark(scalar) {
                     text += "\\u{" + String(scalar.value, radix: 16, uppercase: true) + "}"
+                    afterRaw = false
                 } else {
                     text.unicodeScalars.append(scalar)
+                    afterRaw = true
                 }
             }
         }

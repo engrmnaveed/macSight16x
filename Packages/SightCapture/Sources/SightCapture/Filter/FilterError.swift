@@ -22,6 +22,9 @@ public struct FilterError: Error, Sendable, Hashable {
         /// A character that cannot be seen, or that changes how text is shown, written raw. It may be written
         /// `\u{…}` inside quotes.
         case hiddenCharacter(Unicode.Scalar)
+        /// A combining mark written raw with no character of its own value before it: at the start of a value, or
+        /// after a star or an escape, where it would draw on the character before it. It may be written `\u{…}`.
+        case markWithoutBase(Unicode.Scalar)
         /// A quote that is never closed.
         case unclosedQuote
         /// A backslash inside quotes followed by something other than `"`, `\` or `u`.

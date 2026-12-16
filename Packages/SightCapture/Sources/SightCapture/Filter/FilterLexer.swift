@@ -53,6 +53,9 @@ struct FilterLexer {
                 throw FilterError(.hiddenCharacter(scalar), start ..< start + 1)
             }
             guard !FilterScalars.isReserved(scalar) else { throw reservedError(scalar, at: start) }
+            guard !FilterScalars.isCombiningMark(scalar) else {
+                throw FilterError(.markWithoutBase(scalar), start ..< start + 1)
+            }
             return try word(from: start)
         }
     }
@@ -144,6 +147,9 @@ struct FilterLexer {
         var end = position
         var size = FilterValueSize(start: position)
         while end < scalars.count, FilterScalars.isBare(scalars[end]) {
+            if FilterScalars.isCombiningMark(scalars[end]), end == position || scalars[end - 1] == "*" {
+                throw FilterError(.markWithoutBase(scalars[end]), end ..< end + 1)
+            }
             try size.add(scalars[end], at: end)
             end += 1
         }
@@ -208,6 +214,9 @@ struct FilterLexer {
         if FilterScalars.isReserved(first) {
             throw FilterError(.reserved(first), position ..< position + 1)
         }
+        if FilterScalars.isCombiningMark(first) {
+            throw FilterError(.markWithoutBase(first), position ..< position + 1)
+        }
     }
 
     /// Text in quotes starting at `open`, its escapes read, moving `index` past the closing quote.
@@ -215,27 +224,33 @@ struct FilterLexer {
         var value: [Unicode.Scalar] = []
         var size = FilterValueSize(start: open)
         var position = open + 1
+        // Whether the character before was written raw, so that a combining mark has a base of its own value.
+        var afterRaw = false
         while position < scalars.count {
             if scalars[position] == "\"" {
                 index = position + 1
                 return value
             }
-            let (read, next) = try character(at: position, open: open)
+            let (read, next) = try character(at: position, open: open, afterRaw: afterRaw)
             try size.addQuoted(read, endingBefore: next)
             value.append(read)
+            afterRaw = next == position + 1
             position = next
         }
         throw FilterError(.unclosedQuote, open ..< open + 1)
     }
 
     /// The character inside quotes at `position`, raw or escaped, and where the text after it starts.
-    private func character(at position: Int, open: Int) throws(FilterError) -> (Unicode.Scalar, Int) {
+    private func character(at position: Int, open: Int, afterRaw: Bool) throws(FilterError) -> (Unicode.Scalar, Int) {
         let scalar = scalars[position]
         if scalar == "\\" {
             return try FilterQuotedText.escape(in: scalars, at: position, open: open)
         }
         guard !FilterScalars.isHidden(scalar) else {
             throw FilterError(.hiddenCharacter(scalar), position ..< position + 1)
+        }
+        guard afterRaw || !FilterScalars.isCombiningMark(scalar) else {
+            throw FilterError(.markWithoutBase(scalar), position ..< position + 1)
         }
         return (scalar, position + 1)
     }
