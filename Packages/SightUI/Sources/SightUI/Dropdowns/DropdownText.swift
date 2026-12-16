@@ -156,6 +156,27 @@ enum DropdownText {
         bundle: .module,
         comment: "What the memory dropdown's list is grouped and ranked by (A7b; by app until agents, M2)."
     )
+    static let byAppDiskReadingAndWriting = String(
+        localized: "by app · reading and writing now",
+        bundle: .module,
+        comment: "What a list of top users by disk is grouped and ranked by: each app's reads plus writes per second."
+    )
+    static let byAppPower = String(
+        localized: "by app · power",
+        bundle: .module,
+        comment: "What a list of top users by power is grouped and ranked by, in watts (decision #58; never 'energy')."
+    )
+
+    /// What a list is grouped and ranked by, beside "Top users".
+    static func detail(of measure: ProcessList.Measure) -> String {
+        switch measure {
+        case .cpu: byAppShareOfCPU
+        case .memory: byAppMemoryInUse
+        case .disk: byAppDiskReadingAndWriting
+        case .power: byAppPower
+        }
+    }
+
     static let covers = String(
         localized: "Covers",
         bundle: .module,
@@ -201,22 +222,26 @@ enum DropdownText {
         )
     }
 
-    /// VoiceOver's value of a row whose bar is a share of the Mac's figure: "5%, 22% of CPU in use".
+    /// VoiceOver's value of a row whose bar is a share of the Mac's figure: "5%, 22% of CPU in use". A row of disk or
+    /// power has no bar and no share, so it reads its figure alone.
     static func rowSpoken(_ figure: String, share: String?, of measure: ProcessList.Measure) -> String {
         guard let share else { return figure }
-        let bar = switch measure {
+        let bar: String
+        switch measure {
         case .cpu:
-            String(
+            bar = String(
                 localized: "\(share) of CPU in use",
                 bundle: .module,
                 comment: "VoiceOver: a row's bar, a share of all CPU in use. The argument is a percentage."
             )
         case .memory:
-            String(
+            bar = String(
                 localized: "\(share) of memory in use",
                 bundle: .module,
                 comment: "VoiceOver: a row's bar, a share of all memory in use. The argument is a percentage."
             )
+        case .disk, .power:
+            return figure
         }
         return VitalsText.listing([figure, bar])
     }

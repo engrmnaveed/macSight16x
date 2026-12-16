@@ -22,31 +22,41 @@ public struct ProcessList: Sendable, Codable, Hashable {
         case cpu
         /// Physical memory footprint, in bytes.
         case memory
+        /// A process's bytes read plus bytes written, per second, as exact rates (M1-12, second part).
+        case disk
+        /// A process's CPU energy, in watts (M1-12, second part). Never "Energy impact" (decision #58).
+        case power
 
-        /// The unit a figure is written in.
-        var unit: VitalUnit {
+        /// What a figure is, which sets its unit, how it is written and which values cannot be right.
+        var figure: SystemFigure {
             switch self {
-            case .cpu: .fraction
-            case .memory: .memoryBytes
+            case .cpu: .cpu
+            case .memory: .memory
+            case .disk: .diskRate
+            case .power: .power
             }
         }
 
-        /// A figure as written and read, or what stands in its place: "—" for one that cannot be right in its unit,
-        /// "No reading" before a process's first rate. Unknown is never zero.
-        func readout(_ figure: Observed<Double>, formatter: SightFormatter) -> VitalReadout {
-            switch figure {
-            case let .known(value):
-                guard let (shown, spoken) = VitalReadout.written(value, unit, formatter, compactRates: false)
-                else { return VitalReadout(shown: .invalid, spoken: VitalsText.invalidSpoken) }
-                return VitalReadout(shown: shown, spoken: spoken)
-            case .unknown(.notReported):
-                return VitalReadout(shown: .word(VitalsText.noReadingShown), spoken: VitalsText.noReadingSpoken)
-            case .unknown(.notCovered):
-                return VitalReadout(
-                    shown: .word(VitalsText.unavailableShown),
-                    spoken: VitalsText.unavailableSpoken(nil)
-                )
+        /// The unit a row's bar compares in, or `nil` for a list whose rows draw no bar: a process's disk counters
+        /// are not what the Mac's disk activity counts, and there is no machine total for energy, so neither has a
+        /// whole for a row to be a share of.
+        var unit: VitalUnit? {
+            switch self {
+            case .cpu: .fraction
+            case .memory: .memoryBytes
+            case .disk, .power: nil
             }
+        }
+
+        /// Whether a row draws a bar, and reads the share it stands for: CPU and memory only.
+        var drawsBar: Bool {
+            unit != nil
+        }
+
+        /// A figure as written and read, or what stands in its place: "—" for one that cannot be right in its unit,
+        /// "No reading" before a process's first rate. Unknown is never zero. Rates are exact, never the compact form.
+        func readout(_ figure: Observed<Double>, formatter: SightFormatter) -> VitalReadout {
+            self.figure.readout(figure, formatter: formatter)
         }
     }
 
@@ -139,7 +149,7 @@ public struct ProcessList: Sendable, Codable, Hashable {
     public let unranked: Int
     /// For CPU only: the share of the whole Mac's CPU that no listed process accounts for. Unknown on the first pass
     /// and after a hole. Its owner is not named, since it holds the person's own short-lived processes too. Always
-    /// `nil` for memory, which has no such figure (decision #33 c).
+    /// `nil` for every other measure, which have no such figure (decision #33 c).
     public let notInList: Observed<Double>?
 
     /// Makes a list. The rows are put in order (`ranked(_:by:)`) and those past `maximumRows` are dropped; counts
@@ -165,7 +175,7 @@ public struct ProcessList: Sendable, Codable, Hashable {
     /// order whatever order they were given in.
     static func ranked(_ rows: [Row], by measure: Measure) -> [Row] {
         rows.sorted { first, second in
-            let (one, other) = (measure.unit.value(of: first.figure), measure.unit.value(of: second.figure))
+            let (one, other) = (measure.figure.value(of: first.figure), measure.figure.value(of: second.figure))
             switch (one, other) {
             case let (one?, other?) where one != other: return one > other
             case (.some, nil): return true

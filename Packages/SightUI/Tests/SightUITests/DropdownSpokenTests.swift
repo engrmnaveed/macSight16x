@@ -155,6 +155,41 @@ struct DropdownSpokenTests {
         #expect(spoken(row("none", 0.05), nil) == "5%")
     }
 
+    /// A disk or power row reads its figure alone: it has no bar, so no share is read, whatever a caller hands over
+    /// to compare with. One that cannot be right reads "no valid reading".
+    @Test func `a disk or power row reads its figure and no share`() {
+        let disk = { (figure: Double, whole: Double?) in
+            DropdownSpoken.row(row("Photos", figure), measure: .disk, whole: whole, formatter: formatter)
+        }
+        #expect(disk(6_000_000, nil) == SpokenElement(label: "Photos", value: "6.0 megabytes per second"))
+        #expect(disk(6_000_000, 24_000_000).value == "6.0 megabytes per second")
+        #expect(disk(500, nil).value == "500 bytes per second")
+        #expect(disk(0, nil).value == "0 bytes per second")
+        #expect(disk(-1, nil).value == "no valid reading")
+        let power = { (figure: Double, whole: Double?) in
+            DropdownSpoken.row(row("Xcode", figure), measure: .power, whole: whole, formatter: formatter)
+        }
+        #expect(power(14.2, nil) == SpokenElement(label: "Xcode", value: "14.2 watts"))
+        #expect(power(14.2, 30).value == "14.2 watts")
+        #expect(power(0.04, nil).value == "less than 0.1 watts")
+        #expect(power(0, nil).value == "0 watts")
+        #expect(power(999.95, nil).value == "no valid reading")
+        #expect(power(.nan, nil).value == "no valid reading")
+        #expect(DropdownText.rowSpoken("14.2 watts", share: "50%", of: .power) == "14.2 watts")
+        #expect(DropdownText.rowSpoken("6.0 megabytes per second", share: "25%", of: .disk) == "6.0 megabytes per second")
+    }
+
+    /// What the two new lists are grouped and ranked by, beside "Top users": shown as written, read as written.
+    /// Proposed words (views.md §6.5), not yet in the copy guide.
+    @Test func `the detail of a disk or power list is read as it is shown`() {
+        #expect(DropdownText.byAppDiskReadingAndWriting == "by app · reading and writing now")
+        #expect(DropdownText.byAppPower == "by app · power")
+        #expect(DropdownText.detail(of: .cpu) == "by app · share of CPU")
+        #expect(DropdownText.detail(of: .memory) == "by app · memory in use")
+        #expect(DropdownText.detail(of: .disk) == "by app · reading and writing now")
+        #expect(DropdownText.detail(of: .power) == "by app · power")
+    }
+
     @Test func `the chevron says whether it shows or hides the processes`() {
         #expect(DropdownSpoken.openButton(name: "Xcode", isOpen: false)
             == SpokenElement(label: "Show the processes behind Xcode"))
