@@ -167,6 +167,44 @@ struct DestinationClassesPropertyTests {
         #expect(tally.ownWithListNotRead == 0, "a list not read never gives an own match")
     }
 
+    /// What the reader counts for a file is what the adapter adds to the pool, to the byte: with no registry and no
+    /// policy, the table's strings are the knowledge base's and the pool's size is the count. With the fixture registry
+    /// and a policy that names the same keys and categories, the pool keeps each string once, so it adds no more.
+    @Test func `what the reader counts for a file is what the adapter adds to the pool`() throws {
+        var checked = 0
+        for seed in FuzzRun(defaultCount: 120).seeds {
+            guard let file = RandomFile(seed: seed) else { continue }
+            for (which, suffixes) in Self.lists {
+                let knowledge = try KnowledgeBaseFixture.read(file.services, suffixes: suffixes)
+                let bare = try PolicyCompiler(
+                    registry: TableFixture.emptyRegistry,
+                    registryIdentity: TableFixture.registryIdentity,
+                    knowledgeBase: knowledge,
+                    knowledgeBaseDigest: KnowledgeBaseFixture.digest
+                ).compile(CompileCase.policy())
+                #expect(bare.count(.strings) == knowledge.tablePoolBytes, "seed \(seed), \(which)")
+                let beside = try PolicyCompiler(
+                    registry: TableFixture.registry,
+                    registryIdentity: TableFixture.registryIdentity,
+                    knowledgeBase: knowledge,
+                    knowledgeBaseDigest: KnowledgeBaseFixture.digest
+                ).compile(TableFixture.policy)
+                let without = try PolicyCompiler(
+                    registry: TableFixture.registry,
+                    registryIdentity: TableFixture.registryIdentity,
+                    classes: .none,
+                    suffixes: suffixes
+                ).compile(TableFixture.policy)
+                #expect(
+                    beside.count(.strings) - without.count(.strings) <= knowledge.tablePoolBytes,
+                    "seed \(seed), \(which)"
+                )
+                checked += 1
+            }
+        }
+        #expect(checked > 100)
+    }
+
     struct Tally {
         var unmatched = 0
         var own = 0
