@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# XcodeGen spec for spike S6: a listen-only Endpoint Security client, the small host app that embeds it, and the lab
+# tool. Throwaway spike code, not product code; the product's client is Extensions/EndpointSecurity (M5). This spec is
+# separate from the repository's project.yml, so nothing here changes what Scripts/check, CI or a contributor builds.
+#
+# Generate and build it only with the spike's build script, which removes any project left from before, passes the
+# product's name and bundle identifier prefix from the repository's project.yml (the one place they are set, decision
+# #13), writes the client's build values, and compares the generated project with the one Scripts/check-notify-only
+# pins. Scripts/check-notify-only pins this file whole, and prove-guard generates the project from it and reads the
+# client's sources back from what was generated.
+#
+# Signing follows Config/S6.xcconfig, which includes Config/Signing.xcconfig: with no SIGHT_SIGN=YES on the command line
+# a target gets no entitlements and no profile. The generated S6ES.xcodeproj is never committed (.gitignore).
+
+name: S6ES
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  indentWidth: 4
+  tabWidth: 4
+  usesTabs: false
+  xcodeVersion: "27.2"
+
+configFiles:
+  Debug: Config/S6.xcconfig
+  Release: Config/S6.xcconfig
+
+settings:
+  base:
+    # The product's name and bundle identifier prefix. The build script reads them from the repository's project.yml
+    # and hands them to XcodeGen in the environment, which writes them into the generated project; they are never
+    # written in this file, so the two cannot drift apart. They have to be in the project itself: Xcode works out the
+    # names of the bundles it embeds in the host without the settings given on xcodebuild's command line.
+    SIGHT_PRODUCT_NAME: "${SIGHT_PRODUCT_NAME}"
+    SIGHT_BUNDLE_ID_PREFIX: "${SIGHT_BUNDLE_ID_PREFIX}"
+    # The build's version comes from the build script, on the command line: the UTC time of the build.
+    MARKETING_VERSION: "0.1"
+    ARCHS: arm64
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: true
+    GCC_TREAT_WARNINGS_AS_ERRORS: true
+    ENABLE_USER_SCRIPT_SANDBOXING: true
+    ENABLE_HARDENED_RUNTIME: true
+    ENABLE_APP_SANDBOX: false
+
+targets:
+  S6Client:
+    type: system-extension
+    platform: macOS
+    # The extension compiles Client/ and Shared/ as one module, with the build's values from the one file the build
+    # script writes outside this folder in place of Client/Core/BuildValues.swift: in a build with signing off its bytes
+    # are that file's, and in a signed build they differ from it on the three value lines only. Nothing else: no
+    # dependency, no script, no build rule, no resource. prove-guard reads this list back from the generated project.
+    sources:
+      - path: Client
+        excludes:
+          - Core/BuildValues.swift
+      - path: Shared
+      # No groups for the folders above it, which would be named for the folder the repository is in.
+      - path: ../../../.build/s6/generated/BuildValues.swift
+        optional: true
+        createIntermediateGroups: false
+    settings:
+      base:
+        # A system extension's bundle is named for its identifier.
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX).endpointsecurity
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
+        PRODUCT_MODULE_NAME: S6Client
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_FILE: Config/Client-Info.plist
+        # The name System Settings shows says this is the spike.
+        INFOPLIST_KEY_CFBundleDisplayName: "$(SIGHT_PRODUCT_NAME) (S6 spike)"
+        SKIP_INSTALL: true
+        # Client/Core/SystemEvents.swift stops any build made without this condition.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SIGHT_NOTIFY_ONLY"
+        # Endpoint Security's functions, and audit_token_to_pid and audit_token_to_pidversion from libbsm.
+        OTHER_LDFLAGS: "$(inherited) -lbsm -lEndpointSecurity"
+        SIGHT_ENTITLEMENTS_YES: Config/Client.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
+        SIGHT_PROFILE_YES: $(SIGHT_ES_PROFILE)
+        PROVISIONING_PROFILE_SPECIFIER: $(SIGHT_PROFILE_$(SIGHT_SIGN))
+
+  S6Host:
+    type: application
+    platform: macOS
+    sources:
+      - path: Host
+      - path: Shared
+    dependencies:
+      # Embedded at Contents/Library/SystemExtensions, where OSSystemExtensionRequest looks for it.
+      - target: S6Client
+        embed: true
+        codeSign: true
+      # Copied to Contents/Helpers, so that the lab tool travels inside the host and the runbook's path to it is fixed.
+      - target: S6Lab
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+    settings:
+      base:
+        # Named for the product, so the approval screens on the test Mac are the real ones.
+        PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)
+        PRODUCT_MODULE_NAME: S6Host
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX)
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: $(SIGHT_PRODUCT_NAME)
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        # The sentences the system shows with the prompts the spike measures for the host (each needs its key in
+        # Config/Host.entitlements too). The host asks, records the answer, and reads nothing.
+        INFOPLIST_KEY_NSCameraUsageDescription: "Spike S6 measures this prompt. The test host records your answer and uses no camera."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Spike S6 measures this prompt. The test host records your answer and uses no microphone."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Spike S6 measures this prompt. The test host records your answer and sends no event."
+        INFOPLIST_KEY_NSContactsUsageDescription: "Spike S6 measures this prompt. The test host records your answer and reads no contact."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Spike S6 measures this prompt. The test host records your answer and reads no event."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Spike S6 measures this prompt. The test host records your answer and reads no photo."
+        SIGHT_ENTITLEMENTS_YES: Config/Host.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
+        SIGHT_PROFILE_YES: $(SIGHT_APP_PROFILE)
+        PROVISIONING_PROFILE_SPECIFIER: $(SIGHT_PROFILE_$(SIGHT_SIGN))
+
+  S6Lab:
+    type: application
+    platform: macOS
+    # The lab tool: a helper app with no window and no Dock icon, run from Terminal by the path of its executable. It
+    # is an app so that the system can start it by its bundle. It starts programs only through Lab/Children.c, by fixed
+    # absolute paths, in two ways: posix_spawn, and fork then exec, each reported apart.
+    sources:
+      - path: Lab
+    settings:
+      base:
+        PRODUCT_NAME: S6 Lab
+        EXECUTABLE_NAME: s6-lab
+        PRODUCT_MODULE_NAME: S6Lab
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX).s6-lab
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_LSBackgroundOnly: true
+        SWIFT_OBJC_BRIDGING_HEADER: Lab/Children.h
+        SKIP_INSTALL: true
+        # The lab tool holds no entitlement and no profile, signed or not.
+        CODE_SIGN_ENTITLEMENTS: ""
+        PROVISIONING_PROFILE_SPECIFIER: ""
+
+schemes:
+  S6Host:
+    build:
+      targets:
+        S6Host: all
+        S6Client: all
+        S6Lab: all
+    run:
+      config: Release
+    archive:
+      config: Release

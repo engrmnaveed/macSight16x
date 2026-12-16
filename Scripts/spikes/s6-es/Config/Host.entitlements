@@ -1,0 +1,31 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  The entitlements of spike S6's host app, for a build signed with a team. project.yml names this file through the
+  SIGHT_SIGN switch of Config/Signing.xcconfig, so a build with signing off claims none.
+
+  Installing a system extension, which the host's provisioning profile carries. Then six keys of the hardened runtime,
+  one for each kind of resource whose prompt the spike measures for the host itself (camera, audio input, Apple events,
+  contacts, calendars, photos): without its key, a hardened app is refused that resource without being asked. Adding an
+  entitlement needs the owner's yes (CLAUDE.md); if any of the six is refused, it is taken out of this file, and this
+  file's pin in Scripts/check-notify-only changes with it. No Endpoint Security key: only the client holds one. No
+  sandbox key, no group. Scripts/check-notify-only pins this file whole and refuses any other key in it.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.system-extension.install</key>
+	<true/>
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<key>com.apple.security.personal-information.addressbook</key>
+	<true/>
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<key>com.apple.security.personal-information.photos-library</key>
+	<true/>
+</dict>
+</plist>

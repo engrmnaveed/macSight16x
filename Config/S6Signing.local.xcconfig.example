@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Spike S6's own signing setting, for its build on the owner's Mac (Scripts/spikes/s6-es). To use it:
+//
+//     cp Config/S6Signing.local.xcconfig.example Config/S6Signing.local.xcconfig
+//
+// then replace the placeholder below. The copy is ignored by git and must never be committed:
+// Scripts/check-signing-material fails if it is. The team, the certificate and the app's profile come from
+// Config/Signing.local.xcconfig, as for every other signed build; this file adds only the name of the Endpoint Security
+// client's provisioning profile, which a build of spike S6 asks for only when it is signed.
+//
+// Set only this key. The spike's build script refuses this file if it sets any other key, sets one under a condition,
+// or reads another file.
+
+// The name of the Endpoint Security client's provisioning profile, as your developer account shows it.
+SIGHT_ES_PROFILE = <the name of the Endpoint Security client's profile>

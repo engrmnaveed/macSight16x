@@ -1,0 +1,17 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  The keys of spike S6's Endpoint Security client beyond the ones Xcode generates from project.yml: the sentence
+  System Settings shows when the extension asks to be allowed.
+
+  No key of Endpoint Security's own: not the one that makes the system wait for the client at start-up, not the one
+  that asks for a restart, and not the one that names a Mach service. The last is optional, and without it the system
+  uses a default service whose meaning is to be confirmed on the test Mac (Verify). Scripts/check-notify-only pins this
+  file whole and refuses all three keys in it, in project.yml and in the spike's configuration file.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>A test build of $(SIGHT_PRODUCT_NAME) for spike S6. It listens to events about processes, permission changes, startup items and a few watched files, and answers none.</string>
+</dict>
+</plist>

@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How spike S6's three targets are signed. project.yml names this file for the Debug and Release configurations.
+//
+// First the repository's signing settings, which hold the SIGHT_SIGN switch and include the git-ignored
+// Config/Signing.local.xcconfig if it exists: with no SIGHT_SIGN=YES on the command line a target gets no team, no
+// entitlement and no profile. Then the one key of spike S6's own, the name of the Endpoint Security client's
+// provisioning profile, empty here, and last the git-ignored Config/S6Signing.local.xcconfig that may set it (see
+// Config/S6Signing.local.xcconfig.example). Nothing here holds a Team ID, a certificate name or a profile name.
+//
+// Scripts/check-notify-only pins this file whole, and refuses any other key, any key set under a condition and any
+// other file read. The two local files are not pinned: the spike's build script refuses one that sets any other key.
+
+#include "../../../../Config/Signing.xcconfig"
+
+SIGHT_ES_PROFILE =
+
+#include? "../../../../Config/S6Signing.local.xcconfig"
