@@ -118,7 +118,7 @@ struct DiskDropdownSpokenTests {
 
     // MARK: Words
 
-    /// The fixed words, as the frame and the proposals in views.md §6.6 have them.
+    /// The fixed words, as the frame and the proposals in views.md §6.8 have them.
     @Test func `the fixed words`() {
         #expect(DiskDropdownText.disk == "Disk")
         #expect(DiskDropdownText.read == "Read")
