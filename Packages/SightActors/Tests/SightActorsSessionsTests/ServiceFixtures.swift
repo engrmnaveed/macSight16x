@@ -16,6 +16,10 @@ final class ScriptedProcessProvider: ProcessProvider, Sendable {
         var subscriptionWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
         var attentionWaiters: [(want: @Sendable (Attention) -> Bool, continuation: CheckedContinuation<Void, Never>)] =
             []
+        /// An attention the provider holds the caller on, until the test lets it go.
+        var holdWhen: (@Sendable (Attention) -> Bool)?
+        var held: CheckedContinuation<Void, Never>?
+        var heldWaiters: [CheckedContinuation<Void, Never>] = []
     }
 
     private let state = Mutex(State())
@@ -43,13 +47,54 @@ final class ScriptedProcessProvider: ProcessProvider, Sendable {
     }
 
     func setProcessAttention(_ attention: Attention) async {
-        let ready = state.withLock { state in
+        let (ready, hold) = state.withLock { state in
             state.attentions.append(attention)
             let ready = state.attentionWaiters.filter { $0.want(attention) }.map(\.continuation)
             state.attentionWaiters.removeAll { $0.want(attention) }
-            return ready
+            return (ready, state.holdWhen?(attention) ?? false)
         }
         ready.forEach { $0.resume() }
+        guard hold else { return }
+        await withCheckedContinuation { continuation in
+            let waiting = state.withLock { state in
+                state.holdWhen = nil
+                state.held = continuation
+                let waiting = state.heldWaiters
+                state.heldWaiters = []
+                return waiting
+            }
+            waiting.forEach { $0.resume() }
+        }
+    }
+
+    /// Holds the next caller whose attention `want` accepts, once, until `releaseAttention()`.
+    func holdAttention(_ want: @escaping @Sendable (Attention) -> Bool) {
+        state.withLock { $0.holdWhen = want }
+    }
+
+    /// Waits until a caller is held.
+    func waitForHeldAttention() async {
+        await withCheckedContinuation { continuation in
+            let now = state.withLock { state in
+                if state.held != nil {
+                    return true
+                }
+                state.heldWaiters.append(continuation)
+                return false
+            }
+            if now {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Lets the held caller go on.
+    func releaseAttention() {
+        state.withLock { state in
+            let held = state.held
+            state.held = nil
+            return held
+        }?.resume()
     }
 
     /// Sends events on the latest stream.

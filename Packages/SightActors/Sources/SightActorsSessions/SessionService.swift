@@ -44,6 +44,7 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     private var quietWakes = ServiceCounter()
     private var settles = ServiceCounter()
     private var attentionRounds = ServiceCounter()
+    private var readerWaits = ServiceCounter()
 
     private var attentionSent: Attention?
     private var isSendingAttention = false
@@ -139,7 +140,7 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
             resumeWaiter(id)
         }
         for continuation in taken.releaseAll() + quietWakes.releaseAll() + settles.releaseAll()
-            + attentionRounds.releaseAll()
+            + attentionRounds.releaseAll() + readerWaits.releaseAll()
         {
             continuation.resume()
         }
@@ -313,9 +314,16 @@ extension SessionService {
         }
     }
 
-    /// How many rounds of sending attention have ended, for tests.
-    var attentionRoundsEnded: Int {
-        attentionRounds.count
+    /// How many tasks wait for this reader's next event, for tests.
+    func waitingTasks(of id: UInt64) -> Int {
+        waiters[id]?.count ?? 0
+    }
+
+    /// Waits until readers' tasks have begun to wait for an event `count` times, for tests.
+    func waitUntilReaderWaits(_ count: Int) async {
+        await withCheckedContinuation { continuation in
+            readerWaits.wait(for: count, continuation)?.resume()
+        }
     }
 
     /// The seam as it stands, for tests.
@@ -380,6 +388,7 @@ extension SessionService {
                 } else {
                     // Queued beside any other task that waits on the same stream, never in its place.
                     waiters[id, default: []].append(continuation)
+                    resume(readerWaits.increment())
                 }
             }
         } onCancel: {
