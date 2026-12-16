@@ -72,13 +72,23 @@ enum LabName: String, ReportEnum {
 }
 
 /// The fixed values the filter and the lab tool (part 2 of the spike) share. Public, reserved names (RFC 2606) and a
-/// port of our own choosing; none describes anyone's Mac.
+/// port of our own choosing; none describes anyone's Mac. Every destination the lab tool reaches beyond the Mac it runs
+/// on is here, and nowhere else: the three names on `remotePort`, and the one public resolver (ruling L8).
 enum LabFixed {
     static let systemResolverName = "example.com"
     static let socketName = "example.net"
     static let ownResolverName = "example.org"
     /// The port the lab tool's transfers use, so the filter can total their bytes apart from everything else.
     static let port: UInt16 = 47101
+    /// The port the lab tool connects to on the three names (HTTPS's; it sends nothing on it).
+    static let remotePort: UInt16 = 443
+    /// The encrypted resolver of the lab's `ownResolverName` case: Cloudflare's public resolver, 1.1.1.1. Its DNS over
+    /// HTTPS address, from developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/.
+    static let resolverURL = "https://cloudflare-dns.com/dns-query"
+    /// The port of `resolverURL` on each of `resolverAddresses`: HTTPS's.
+    static let resolverPort: UInt16 = 443
+    /// Its addresses, from developers.cloudflare.com/1.1.1.1/ip-addresses/.
+    static let resolverAddresses = ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"]
 }
 
 /// A process as a flow's audit token names it.
