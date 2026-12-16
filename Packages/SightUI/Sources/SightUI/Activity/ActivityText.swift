@@ -282,13 +282,14 @@ enum ActivityText {
     )
 
     /// "What is this?" for a row's verdict, or `nil` where it has none (views.md §13.11; a proposal): only for New, of
-    /// an agent's or a bot's row, the one case whose words the copy guide has and the row makes true. The guide's
-    /// words for Held say Sight paused the connection before any data left and is waiting for a decision, which a row
-    /// that reads Held does not always mean (a hold answered while a connection's latest record still holds it, a
-    /// hold's verdict with no hold, and what is known at hold time is still open: design-outcome §7); for New they
-    /// say "this agent", which an app is not. The other verdicts have no words in the guide yet (the plan's §4).
+    /// an agent's row, the one case whose words the copy guide has and the row makes true. The guide's words for Held
+    /// say Sight paused the connection before any data left and is waiting for a decision, which a row that reads Held
+    /// does not always mean (a hold answered while a connection's latest record still holds it, a hold's verdict with
+    /// no hold, and what is known at hold time is still open: design-outcome §7); for New they say "this agent", which
+    /// an app is not, and which a bot is not called (copy guide §2; the lead's ruling F1: a bot's words are the
+    /// owner's). The other verdicts have no words in the guide yet (the plan's §4).
     static func explanation(_ verdict: ActivityTableRow.Verdict, actor: ActivityLine.Actor) -> ActivityExplanation? {
-        guard verdict == .new, actor == .agent || actor == .bot else { return nil }
+        guard verdict == .new, actor == .agent else { return nil }
         return ActivityExplanation(name: whatIsNew, text: explainNew)
     }
 

@@ -46,9 +46,15 @@ enum ActivitySpoken {
     }
 
     /// A field of the detail strip, as one element: its title, then its value, the plain reading ("Who", "Claude Code ·
-    /// acme-api").
+    /// acme-api"), with no hint, so no value is heard twice.
     static func stripField(_ field: ActivityStripField) -> SpokenElement {
         SpokenElement(label: field.title, value: field.spoken)
+    }
+
+    /// The detail strip's sentence, as one element: the plain reading, with its lead word ("New: a tool “Zed Bob” ran
+    /// (npx) …"), never the styled one.
+    static func stripSentence(_ line: ActivityLine) -> SpokenElement {
+        SpokenElement(label: line.spoken)
     }
 
     /// A gap's row across the 4× table, as one element: its sentence, then the clock time it ended and, on another

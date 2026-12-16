@@ -10,8 +10,9 @@ import Testing
 /// area, with their groups, chips, lead words and the gap's line; F2's Unavailable, Loading and Empty states; B4's
 /// table at 4× (views.md §13.10), with its header, cells, verdict chips and the gap's row, also with Increase Contrast;
 /// and B4's selected row with its detail strip (§13.11), at the first window and at the smallest, where the rows that
-/// fit above the strip are drawn. This guards against change only: the lead compares each reference with its frame
-/// (B3, B4, F2) when it is recorded. See `ReferenceImages`.
+/// fit above the strip are drawn, and a row with the strip's longest values at the smallest window, wrapped. This
+/// guards against change only: the lead compares each reference with its frame (B3, B4, F2) when it is recorded. See
+/// `ReferenceImages`.
 @MainActor
 struct ActivityReferenceTests {
     static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {
@@ -21,11 +22,16 @@ struct ActivityReferenceTests {
         case "activity-empty": .timeline(ActivityTimeline(lines: [], now: ActivitySamples.now, depth: .glance))
         case "activity-4x", "activity-4x-contrast", "activity-4x-selected": .timeline(ActivityTableSamples.timeline)
         case "activity-4x-selected-minimum": .timeline(ActivityDetailStripTests.fewer)
+        case "activity-4x-longest-minimum": .timeline(ActivityDetailStripTests.longestTimeline)
         default: .timeline(ActivitySamples.timeline)
         }
         let contrast = name.hasSuffix("-contrast")
         let depth: Depth = name.hasPrefix("activity-4x") ? .detail : .glance
-        let selection = name.hasPrefix("activity-4x-selected") ? ActivityTableSamples.selected : nil
+        let selection = switch name {
+        case "activity-4x-longest-minimum": ActivityDetailStripTests.longest.id
+        case _ where name.hasPrefix("activity-4x-selected"): ActivityTableSamples.selected
+        default: ActivityLine.Identity?.none
+        }
         let size = name.hasSuffix("-minimum") ? ActivityDetailStripTests.minimum : ActivityPreviewContent.first
         return try WindowCheck.image(
             of: ActivityPreviewContent.content(page, depth: depth, size: size, selection: selection),
@@ -37,6 +43,7 @@ struct ActivityReferenceTests {
     nonisolated static let names = [
         "activity-1x", "activity-1x-contrast", "activity-unavailable", "activity-loading", "activity-empty",
         "activity-4x", "activity-4x-contrast", "activity-4x-selected", "activity-4x-selected-minimum",
+        "activity-4x-longest-minimum",
     ]
 
     @Test(

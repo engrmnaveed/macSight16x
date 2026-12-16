@@ -18,6 +18,7 @@ public struct ActivitySectionView: View {
     private let page: ActivityPage?
     private let onRefresh: (@MainActor () -> Void)?
     @Binding private var selection: ActivityLine.Identity?
+    @Binding private var isExplaining: Bool
 
     @Environment(\.sightDepth) private var depth
     @Environment(\.sightFormatter) private var formatter
@@ -28,14 +29,16 @@ public struct ActivitySectionView: View {
     static let refreshInterval = Duration.seconds(60)
 
     /// Makes the section's content from the feed's page, or `nil` before its first, the row selected in its table at
-    /// 4×, and what to call once a minute while it is shown.
+    /// 4× and whether its strip's explanation is open, and what to call once a minute while it is shown.
     public init(
         page: ActivityPage?,
         selection: Binding<ActivityLine.Identity?> = .constant(nil),
+        isExplaining: Binding<Bool> = .constant(false),
         onRefresh: (@MainActor () -> Void)? = nil
     ) {
         self.page = page
         _selection = selection
+        _isExplaining = isExplaining
         self.onRefresh = onRefresh
     }
 
@@ -63,7 +66,13 @@ public struct ActivitySectionView: View {
                     ActivityEmptyView()
                 case .table:
                     if case let .timeline(timeline) = page {
-                        ActivityTableView(timeline, filter: filter, sort: $sort, selection: $selection)
+                        ActivityTableView(
+                            timeline,
+                            filter: filter,
+                            sort: $sort,
+                            selection: $selection,
+                            isExplaining: $isExplaining
+                        )
                     }
                 default:
                     if case let .timeline(timeline) = page {
