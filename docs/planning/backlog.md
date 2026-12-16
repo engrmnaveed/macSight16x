@@ -265,9 +265,55 @@ State (`../decisions.md` #73): merged since: in the resolver's memory and the en
 For those two parts: after a registry change on a quiet stream, the engine's owner must call `settle()` for the change to apply; the seam shows `MemberStanding.runsAfterTheEnd`, which covers a root that runs after the end, whatever it runs, as well as a member that runs the agent; and the engine's property test exempts too much (once the memory drops anything, two of its checks are off for the rest of a stream, and every session whose chain was ever missing is exempt), which the next part narrows.
 State: merged since: the engine's part on gaps and resyncs (actors-and-agents §4, Gaps, A resync, A second opening). A gap ends no session and gives no exit; it is counted against every session it may have overlapped, idle is counted from its end, a session first seen by its end has a chain that may be incomplete, and an end it hides is marked. A resync is read as one look at its moment, and agrees with the same world without falling behind over the seeded streams. The property test's exemptions are narrowed to sessions whose chain the memory dropped; a session's end and the ended limit no longer cost more with its members. Next: the seam that reads sessions for the app (`SessionSource`, its audit, the service actor). For it: an owner that subscribes again calls `beginOpening(after:)`, and with a provider that has exact times, or after an opening with no records, the engine stays in its run until the new stream's first event after the marker; a session's bounds are read from the session, whose chain carries the doubt a gap brings, not from a member's answer.
 
-**M2-07 Flow pipeline.** `FlowStart` and `FlowClose` into the store, joined to process, session, actor and destination; per-minute roll-ups.
-Refs: NET-1, architecture §8. Done when: one hour of traffic-lab load is ingested with bounded memory and no dropped records.
-To rewrite before it starts, for the first tier (spike S7 §8): it still names `FlowStart` and asks for no dropped records. From the stream contract (`../decisions.md` #52): it merges the providers' streams, and designs a record of each look's counts of unreadable and over-limit records (architecture §16.4, §16.8).
+**M2-07 Flow pipeline.** This ticket takes the connection records the providers report and joins each one to its process, session, actor and destination. It writes them to the store together with the gaps and the coverage that say when Sight was looking and when it was not. It also keeps per-minute roll-ups, so that Activity, Agents and Network read a real day in place of the sample day.
+In the first tier there is one provider, the sampling provider (M2-00):
+- Its records are sightings. A record has a first and a last sighting, and an end that is not exact.
+- It gives addresses, not names, and no byte counts.
+- It covers the person's own processes only.
+- It misses connections shorter than its interval, except under watched sessions.
+
+The store keeps exactly what the provider reported and says what it did not report. It never fills in a fact the provider did not have, and it never shows a span it did not observe as quiet. The content filter (M2-01) later plugs in behind the same seam: every row keeps its source, every gap and coverage row names its source, and the rule for merging two providers belongs to a later ticket.
+Refs: NET-1, NET-4 ("first seen"), ACT-3 (session history), EXP-1; architecture §8, §16.2–§16.5, §16.8, §16.9; `../engineering/store.md`; spike S7 §4.4 and §8; decisions #15, #52, #60, #62, #72, #73; policy-engine §11.
+Plan mode first (database schema). Review: full for every piece that touches the schema, SQL, the pipeline's rules or the adapter.
+Plan accepted, with the lead's rulings (16 Dec 2026; decision rows at the merges that build on them): a new pure model package, `SightFlows` (architecture §3); one store time for the database, flows written at once and re-mapped once if the clock guard follows a correction in its window; an open sampled connection's last sighting from a `sighted` fact and the provider's latest look, with no heartbeats (#52 a stands; M2-00's seventh part adds both); flows kept 30 days after their end, minute roll-ups 31 days, hour roll-ups (never a host or an address), coverage and gaps a year, with a size cap on the flow tier of 1 GB until the owner gives his figure; first contact per address, not known until the contact history is 24 hours of observed time old; a commit every 15 s or at 2,000 changes; the store mints `ActorID`s and `SessionID`s, keyed on the actor's key and the session's root; no command summary, since arguments are never read (#52 h). The owner ruled on browsers: live only. A browser's connection is stored with its times and counts and its far end not kept (no address, port or host, the reason "not kept", and the one destination key for that), and no first contact is worked out for it; which apps are browsers is to verify, and no identifier is guessed.
+Waits on: the live wiring piece waits on the session seam (M2-06) and its follow-up (a process's records along its parents, and no stale answer), and on M2-00's seventh part (`sighted`, `latestLook`, and the scheduler's two status fixes).
+**Done when:**
+1. **The generated hour is stored as reported.**
+   - The load comes from a seeded generator (`FlowWorld`). It is committed and synthetic, uses only the documentation address ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32), and lives in the tests.
+   - It makes one hour at the heavy level: about 10,000 connections the sampler reports, from 60 agent sessions and 40 apps. Lifetimes follow S7 §4.4's real-traffic table. Looks run every 5 s, with 10 minutes at 1 s. It includes fork-watch rounds and 50 process starts a second (actors-and-agents §9's soak rate).
+   - It also contains: one `fellBehind` gap, one `switchedOff`, an app restart (`notRunning`), one `subscriberFellBehind` with its resync (forced by stalling the store), a registry change, and the wall clock set back an hour and forward again.
+   - Both stream audits pass on the generated streams. The hour is replayed through scripted providers (the seam's protocols) into the pipeline and a real `FlowStore` on disk.
+   - Checks:
+     - Every connection the pipeline received is one row, and each row's facts equal its last record.
+     - Every instant of the hour is either observed (a coverage row and no gap) or not observed (a stored gap with the right reason), never both and never neither.
+     - Rows the resync neither restated nor ended are ended inside the gap, not exactly, with bytes not known. Rows left open by the restart end inside the `notRunning` gap.
+     - No stored time goes back within a run.
+     - Every unknown is NULL with its reason. A schema test shows that a zero in place of an unknown is refused by a CHECK.
+     - A connection's first-contact flags and attribution never change after the first write, apart from the one revision of a provisional answer.
+     - Every row of one actor reads with the same name and kind.
+     - Minute roll-ups equal a plain recomputation from the rows.
+2. **Bounded memory.**
+   - The pipeline's own state has fixed caps. Each cap is asserted as a count after every step of the property tests:
+     - open map: 8,190 per source;
+     - attribution wait queue: 4,096 records;
+     - write queue: 16,384 changes;
+     - caches for actors, destinations, processes and contacts: 16,384 each.
+   - That is about 12 MB at most by construction. Stated bound: 16 MB.
+   - A release measurement (`SIGHT_MEASURE=flows`) replays the heavy hour and prints allocated bytes (`malloc_zone_statistics`) each simulated minute. It asserts growth of at most 2 MB between minute 10 and minute 60.
+   - A stalled-writer test shows the queue stops at its cap and the provider's documented fall-behind path takes over (gap and resync stored), instead of memory growing.
+3. **In place of "no dropped records": nothing the provider reported is lost, and every span the store cannot vouch for is a stored gap.**
+   - A sampler misses short connections by design. The coverage rows store that as data: the interval in force each minute, and the counts of processes that could not be read and records over the limit.
+   - Live check on this Mac: the sampling provider lists the test's own processes only, under S7's loopback load with `ScanGapsTests`' exact check, for 10 minutes. Every connection the stream reported is in the store. No connection the exact check says a look could see is missing from the store. The share missed matches max(0, 1 − L/T) within that test's tolerance. Results are recorded in `../engineering/store.md`.
+4. **Cost is recorded** for the heavy and the usual hour: CPU, bytes on disk per connection, per hour and per day, and WAL bytes written per day. Target at the usual load: the pipeline and the writer together add at most 0.05% of a core (NFR-1, beside the sampler's 0.27%).
+5. **Crash.** A writer process killed with SIGKILL in the middle of a batch (the `CrashTests` pattern) leaves a database that passes `integrity_check` and `foreign_key_check`. At the next start, the killed run's open rows end inside a `notRunning` gap that starts at the run's last committed moment.
+6. **Retention and erase**, tested on a manual clock:
+   - Rows past retention go, with their dependents. Open rows never go.
+   - Erasing leaves no activity row and vacuums the file.
+   - Nothing from before the erase comes back from the running pipeline.
+7. **SQL.** Every statement is fixed text that passes `Scripts/check-sql.swift`. Hostile observed text (quotes, a semicolon, SQL keywords, a right-to-left override, more than 4 KiB) round-trips through every text column unchanged.
+8. **Activity is live.** In live mode Activity reads the day from the store and shows the sampling tier's neutral sentences, and the window opens on Activity again (`MainSection.opening`, views.md §13.5).
+
+From the stream contract (`../decisions.md` #52): it merges the providers' streams, and designs a record of each look's counts of unreadable and over-limit records (architecture §16.4, §16.8).
 From burst grouping (M2-10's third part): keep an actor's name and kind the same in every record; repeat a connection's first record's first-contact flags in every later record; keep a held connection's destination naming and subject unchanged while it is held; and one hold maps to one session and one destination key (policy-engine §11).
 From the connection templates (M2-10, `../decisions.md` #72): a name claimed on an inbound connection names this Mac's side, so it is never passed as the destination's claim; a connection only the sampling provider saw reads in the neutral words, since its direction is inferred; an end the store makes inside a gap carries bytes not known, never the last count as if it were complete.
 
