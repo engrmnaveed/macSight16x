@@ -65,6 +65,50 @@ struct BurstGrouperKeyTests {
         #expect(bursts.last?.firstSighting.time == Clock.at(5))
     }
 
+    @Test func `one actor's connections under two accounts are two bursts, in either order`() throws {
+        let person = try Subjects.observed("app-a")
+        let other = try Subject(
+            id: person.id,
+            session: nil,
+            kind: person.kind,
+            name: person.name,
+            basis: person.basis,
+            account: .another
+        )
+        let address = try Places.address(Destinations.codexAddress)
+        for (first, second) in [(person, other), (other, person)] {
+            let inputs: [BurstGrouper.Input] = try [
+                .connection(Flow.record(ConnectionID(), subject: first, destination: address, firstSeen: 0, end: 1)),
+                .connection(Flow.record(ConnectionID(), subject: second, destination: address, firstSeen: 2, end: 3)),
+                Marks.watermark(4),
+            ]
+            let bursts = BurstGrouper.group(inputs)
+            #expect(bursts.map(\.subject.account) == [first.account, second.account], "\(outline(bursts))")
+            #expect(bursts.map(\.connections) == [1, 1])
+            #expect(bursts.map(\.subject.id) == [person.id, person.id])
+            // The reference grouper keys by the account as well.
+            var reference = ReferenceGrouper(configuration: .standard)
+            reference.apply(inputs)
+            #expect(reference.all.map(\.subject.account) == bursts.map(\.subject.account))
+            // Each row says whose account it is: the person's own address is not another account's, nor the reverse.
+            let titles = bursts.compactMap { ConnectionRow($0, session: nil, context: Words.context) }
+                .map { $0.destination.title.reading(.styled).text }
+            let expected = [first, second].map {
+                $0.account == .another ? "Another account on this Mac" : "Not recognized"
+            }
+            #expect(titles == expected)
+        }
+        // A record that names the other account moves its open connection to that account's burst.
+        let moving = ConnectionID()
+        let moved = try BurstGrouper.group([
+            .connection(Flow.record(moving, subject: person, destination: address, firstSeen: 0)),
+            .connection(Flow.record(moving, subject: other, destination: address, firstSeen: 0, lastSeen: 2, end: 3)),
+            Marks.watermark(4),
+        ])
+        #expect(moved.map(\.subject.account) == [.person, .another], "\(outline(moved))")
+        #expect(moved.map(\.connections) == [0, 1])
+    }
+
     @Test func `an address that later gets its name moves its connection to the burst of that name`() throws {
         let app = try Subjects.observed("app-a")
         let address = try Places.address(.ipv4(203, 0, 113, 7))
@@ -236,7 +280,7 @@ extension BurstKey {
         case let .stopped(reason): .stopped(reason)
         }
         self.init(
-            subject: BurstKey.Subject(actor: subject.id, session: subject.session),
+            subject: BurstKey.Subject(subject),
             destination: BurstKey.Destination(destination.naming),
             line: kind
         )

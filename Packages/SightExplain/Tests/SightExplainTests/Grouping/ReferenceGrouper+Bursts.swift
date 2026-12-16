@@ -71,8 +71,8 @@ extension ReferenceGrouper {
         )
     }
 
-    /// The key's actor and session, named as the first record with the weakest rule named it, with the lowest strength
-    /// and the weakest root fact of every record that came into the burst.
+    /// The key's actor, session and account, named as the first record with the weakest rule named it, with the lowest
+    /// strength and the weakest root fact of every record that came into the burst.
     func subject(_ item: Item) -> Subject {
         func rule(_ subject: Subject) -> Int {
             subject.basis.rule.map { MatchRule.allCases.count - (MatchRule.allCases.firstIndex(of: $0) ?? 0) } ?? 0

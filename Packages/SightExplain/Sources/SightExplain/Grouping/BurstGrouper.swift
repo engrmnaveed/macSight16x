@@ -8,15 +8,16 @@ import SightNet
 /// destination, in one class of line (M2-10, plan part 2, with the lead's rulings L4 and W1 to W5).
 ///
 /// **A connection is in the burst of its current key, and a burst shows only what its key says.** The key is the
-/// subject (its session if it has one, with its actor), the destination (a service's key; else the bytes of a host tied
-/// to the address; else the address with the reason it has no name; or this Mac's port) and the class of line
-/// (flowing; held, one line for each hold; stopped, for each reason). No display name and no claimed name is part of a
-/// key. A record that changes any part of an open connection's key moves the connection to the burst of its new key:
-/// another actor or session, another destination (an address that later gets its name), or a stricter line (it is
-/// held, or stopped, or comes into a new hold). A line never gets less strict: a held connection stays in its hold's
-/// line when the hold ends, whatever its later records say, and a stopped one stays in the line of the reason it was
-/// first stopped for. A burst's subject is its key's actor and session, with the weakest basis any record in it gave
-/// (`BurstSubject`); its destination is that of the record that opened it, and its line its key's.
+/// subject (its session if it has one, with its actor and whose account it runs as), the destination (a service's key;
+/// else the bytes of a host tied to the address; else the address with the reason it has no name; or this Mac's port)
+/// and the class of line (flowing; held, one line for each hold; stopped, for each reason). No display name and no
+/// claimed name is part of a key. A record that changes any part of an open connection's key moves the connection to
+/// the burst of its new key: another actor, session or account, another destination (an address that later gets its
+/// name), or a stricter line (it is held, or stopped, or comes into a new hold). A line never gets less strict: a held
+/// connection stays in its hold's line when the hold ends, whatever its later records say, and a stopped one stays in
+/// the line of the reason it was first stopped for. A burst's subject is its key's actor, session and account, with the
+/// weakest basis any record in it gave (`BurstSubject`); its destination is that of the record that opened it, and its
+/// line its key's.
 ///
 /// **What joins a burst.** A connection is placed at its first sighting, or, when a record moves it, at the moment of
 /// that record. It joins the open burst of its key when it is placed less than M after the burst's first sighting

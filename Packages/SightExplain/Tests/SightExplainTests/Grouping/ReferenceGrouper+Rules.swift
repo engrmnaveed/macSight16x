@@ -91,8 +91,6 @@ extension ReferenceGrouper {
 
     /// The burst a connection placed at `time` goes into, sealing or opening bursts as the rules say.
     mutating func place(at time: Date, _ record: ConnectionActivity, line: String, reason: ReasonCode?) -> Int {
-        let actor = record.subject.id
-        let session = record.subject.session
         let place = Self.place(record)
         let held = Self.kind(line) == "held"
         func make(_ seal: Burst.Seal?) -> Int {
@@ -102,7 +100,7 @@ extension ReferenceGrouper {
             return make(Burst.Seal(reason: .gap(gap.reason), time: gap.from))
         }
         if let index = items.firstIndex(where: {
-            $0.seal == nil && $0.actor == actor && $0.session == session && $0.place == place && $0.line == line
+            $0.seal == nil && $0.isOf(record.subject) && $0.place == place && $0.line == line
         }) {
             let item = items[index]
             let withinSpan = held || time < spanDeadline(item)
@@ -118,7 +116,7 @@ extension ReferenceGrouper {
                 return index
             }
         }
-        makeRoom(actor: actor, session: session, kind: Self.kind(line), time: frontier ?? time)
+        makeRoom(record.subject, kind: Self.kind(line), time: frontier ?? time)
         return make(nil)
     }
 
@@ -129,6 +127,7 @@ extension ReferenceGrouper {
             serial: UInt64(items.count + 1),
             actor: record.subject.id,
             session: record.subject.session,
+            account: record.subject.account,
             place: Self.place(record),
             line: line,
             stopReason: reason,
@@ -148,11 +147,10 @@ extension ReferenceGrouper {
 
     /// At the limit for a subject and class, its oldest candidate of that class; at the limit in all, the oldest
     /// candidate of the subject with the most open bursts, ties to the earlier first sighting, then the first opened.
-    mutating func makeRoom(actor: ActorID, session: SessionID?, kind: Substring, time: Date) {
+    mutating func makeRoom(_ subject: Subject, kind: Substring, time: Date) {
         let limit = Burst.Seal(reason: .limit, time: time)
         let sameGroup = items.indices.filter {
-            items[$0].seal == nil && items[$0].actor == actor && items[$0].session == session
-                && Self.kind(items[$0].line) == kind
+            items[$0].seal == nil && items[$0].isOf(subject) && Self.kind(items[$0].line) == kind
         }
         if sameGroup.count >= configuration.openBurstsPerSubjectAndClass,
            let oldest = oldest(sameGroup.filter { isCandidate(items[$0]) })
@@ -162,7 +160,7 @@ extension ReferenceGrouper {
         let open = items.indices.filter { items[$0].seal == nil }
         guard open.count >= configuration.openBursts else { return }
         func openOfSubject(_ index: Int) -> Int {
-            open.count { items[$0].actor == items[index].actor && items[$0].session == items[index].session }
+            open.count { items[$0].hasSubject(of: items[index]) }
         }
         let most = open.filter { isCandidate(items[$0]) }.map(openOfSubject).max()
         if let most, let oldest = oldest(open.filter { isCandidate(items[$0]) && openOfSubject($0) == most }) {

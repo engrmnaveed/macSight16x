@@ -26,6 +26,7 @@ struct ReferenceGrouper {
         let serial: UInt64
         let actor: ActorID
         let session: SessionID?
+        let account: Subject.Account
         let place: String
         let line: String
         let stopReason: ReasonCode?
@@ -42,6 +43,16 @@ struct ReferenceGrouper {
 
         var isHeld: Bool {
             ReferenceGrouper.kind(line) == "held"
+        }
+
+        /// Whether a record names this burst's actor, session and account.
+        func isOf(_ subject: Subject) -> Bool {
+            actor == subject.id && session == subject.session && account == subject.account
+        }
+
+        /// Whether another burst is of the same actor, session and account.
+        func hasSubject(of other: Item) -> Bool {
+            actor == other.actor && session == other.session && account == other.account
         }
     }
 
@@ -189,14 +200,11 @@ struct ReferenceGrouper {
         let moves = Self.moves(from: item.line, to: own)
         let next = moves ? own : item.line
         let reason = moves ? ownReason : item.stopReason
-        if record.subject.id == item.actor, record.subject.session == item.session,
-           Self.place(record) == item.place, next == item.line
-        {
+        if item.isOf(record.subject), Self.place(record) == item.place, next == item.line {
             note(record, in: index)
             return
         }
-        let sameSubjectAndPlace = record.subject.id == item.actor && record.subject.session == item.session
-            && Self.place(record) == item.place
+        let sameSubjectAndPlace = item.isOf(record.subject) && Self.place(record) == item.place
         if next == item.line {
             relocations += 1
         }

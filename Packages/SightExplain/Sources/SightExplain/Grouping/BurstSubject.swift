@@ -3,11 +3,11 @@
 import SightActorsCore
 import SightCore
 
-/// The subject a burst shows: its key's actor and session, with the weakest basis any record that came into the burst
-/// gave, part by part, never the last record's (the lead's ruling W1).
+/// The subject a burst shows: its key's actor, session and account, with the weakest basis any record that came into
+/// the burst gave, part by part, never the last record's (the lead's ruling W1).
 ///
-/// Every record that comes into a burst names the key's actor and session, since a record that names another moves
-/// its connection to that key's burst. What can differ between them is the basis, and how the actor is named. The
+/// Every record that comes into a burst names the key's actor, session and account, since a record that names another
+/// moves its connection to that key's burst. What can differ between them is the basis, and how the actor is named. The
 /// burst takes the lowest strength, and the weakest fact about the session's root: not running, then not known for
 /// want of coverage, then not reported, then running. It takes the weakest rule, no registry entry before a path rule
 /// before a signature, with the kind and name of the first record that gave that rule, so that a name and a rule always
