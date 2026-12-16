@@ -44,7 +44,9 @@ extension ActivityFeedTests {
     @Test func `a talking line keeps its place through the tick`() async throws {
         let activity = try Self.activity()
         let changes = activity.inputs(through: Self.scenario.now).filter {
-            if case .watermark = $0 { return false }
+            if case .watermark = $0 {
+                return false
+            }
             return true
         }
         let clock = Clock(Self.scenario.now)
