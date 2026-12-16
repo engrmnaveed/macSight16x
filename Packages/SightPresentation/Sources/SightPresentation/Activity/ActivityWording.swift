@@ -48,8 +48,8 @@ actor ActivityWording {
 
     /// The identity each event that is not a connection was given, kept for the feed's life so that a selection can
     /// hold it, and the row each was made as (`ActivityWording+Events.swift`, views.md §13.12).
-    var eventIdentities: [EventKey: UInt64] = [:]
-    var eventRows: [EventKey: EventMade] = [:]
+    var eventIdentities: [EventSlot: UInt64] = [:]
+    var eventRows: [EventSlot: EventMade] = [:]
 
     /// One read: the timeline, and how many bursts and events were worded for it.
     struct Read: Sendable {
