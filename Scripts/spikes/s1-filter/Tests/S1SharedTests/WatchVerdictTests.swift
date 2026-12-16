@@ -34,8 +34,6 @@ enum RandomFlows {
             transport: pick(Transport.allCases, &generator),
             appToken: token(&generator),
             processToken: token(&generator),
-            start: start(&generator),
-            startReadNs: generator.next() >> 40,
             address: pick(AddressClass.allCases, &generator),
             port: pick(PortClass.allCases, &generator),
             hostname: HostnameFacts(
@@ -58,14 +56,6 @@ enum RandomFlows {
                 pid: Int32(truncatingIfNeeded: generator.next() % 70000),
                 pidVersion: Int32(truncatingIfNeeded: generator.next() % 8)
             ))
-        }
-    }
-
-    static func start(_ generator: inout SeededGenerator) -> ProcessRead? {
-        switch generator.next() % 3 {
-        case 0: nil
-        case 1: .failed(errno: Int32(truncatingIfNeeded: generator.next() % 100))
-        default: .read(ProcessStart(seconds: generator.next() % 2_000_000_000, microseconds: 5, parent: 1))
         }
     }
 }

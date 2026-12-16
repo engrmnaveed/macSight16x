@@ -43,12 +43,11 @@ struct FilterSnapshot: ReportRecord {
     var newFlowNs = HistogramRecord()
     /// `handleNewFlow`'s time for the flows where the flow-time cache missed a process.
     var newFlowWithMissNs = HistogramRecord()
-    var startReadNs = HistogramRecord()
     /// The flow-time identifier (finding F1): its cache, its queue, and their counts.
     var flowTime = FlowTimeStats()
-    /// The background reader (ruling G3): what became of the processes the cache missed, by short-name class;
-    /// `proc_pidpath`'s time alone, off the hot path; and the time from a flow to the read of its process. Read each
-    /// histogram's `maxNs` as well as its percentiles.
+    /// The background reader (rulings G3, K5): its timer's interval and runs, what became of the processes the cache
+    /// missed, by short-name class; `proc_pidpath`'s time alone, off the hot path; and the time from a flow to the
+    /// reader turning to its entry. Read each histogram's `maxNs` as well as its percentiles.
     var queuedRead = QueuedReadStats()
     var pathReadNs = HistogramRecord()
     var flowToReadNs = HistogramRecord()
@@ -61,8 +60,9 @@ struct FilterSnapshot: ReportRecord {
 }
 
 extension FilterSnapshot {
-    /// Copies the hot path's counts. Called under the filter's lock: it copies fixed fields and builds three small
-    /// arrays, and reads nothing of the flow table, the flow-time cache or its queue but their numbers.
+    /// Copies the hot path's counts. Called under the filter's `state` lock: it copies fixed fields and allocates the
+    /// arrays of two histograms, and reads nothing of the flow table, the flow-time cache or its queue but their
+    /// numbers.
     mutating func fill(from state: FilterState) {
         firstFlow = state.firstFlow
         scenario = state.scenario
@@ -72,7 +72,6 @@ extension FilterSnapshot {
         batchCapacity = UInt64(state.batch.capacity)
         newFlowNs = state.newFlowNs.record
         newFlowWithMissNs = state.newFlowWithMissNs.record
-        startReadNs = state.startReadNs.record
         flowTime = state.hot.report
         newFlowCalls = state.calls
         dataCallbacks = state.dataCallbacks

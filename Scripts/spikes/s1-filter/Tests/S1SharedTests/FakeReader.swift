@@ -2,10 +2,9 @@
 
 import Darwin
 @testable import S1Shared
-import Synchronization
 
 /// A stand-in for the system's process reads and the clock: answers from tables, and counts the calls made.
-final class FakeReader: FlowTimeReading, @unchecked Sendable {
+final class FakeReader: ProcessReading, @unchecked Sendable {
     // Unchecked: used by one test at a time, on that test's own task.
     var starts: [Int32: ProcessRead] = [:]
     /// Starts given one per call, first in first out, before `starts` is asked: a pid that changes hands between reads.
@@ -28,40 +27,38 @@ final class FakeReader: FlowTimeReading, @unchecked Sendable {
     private(set) var buffers: [(base: UnsafeMutableRawPointer?, count: Int)] = []
     private var clock: UInt64 = 0
 
-    func start(of pid: Int32) -> ProcessRead {
-        onSystemCall?()
-        startCalls += 1
-        if var queued = startSequence[pid], !queued.isEmpty {
-            let next = queued.removeFirst()
-            startSequence[pid] = queued
-            return next
-        }
-        return starts[pid] ?? .failed(errno: ESRCH)
+    /// Every call that stands for a system call, of either kind.
+    var calls: Int {
+        startCalls + pathCalls
     }
 
     func startAndName(of pid: Int32) -> StartRead {
-        let start = start(of: pid)
+        onSystemCall?()
+        startCalls += 1
+        let start: ProcessRead
+        if var queued = startSequence[pid], !queued.isEmpty {
+            start = queued.removeFirst()
+            startSequence[pid] = queued
+        } else {
+            start = starts[pid] ?? .failed(errno: ESRCH)
+        }
         guard case .read = start else {
             return StartRead(start: start, name: .notRead)
         }
         return StartRead(start: start, name: names[pid] ?? .other)
     }
 
-    func pathBucket(of pid: Int32) -> PathRead {
-        onSystemCall?()
-        pathCalls += 1
-        pathPids.append(pid)
-        return paths[pid] ?? .bucket(.other)
-    }
-
     /// Writes the pid's low byte at the start of the buffer, as a read writes a path there, so that a test can see
     /// whether the bytes reached the filter's one buffer or a copy of it.
     func pathClass(of pid: Int32, into buffer: UnsafeMutableBufferPointer<UInt8>) -> PathRead {
+        onSystemCall?()
+        pathCalls += 1
+        pathPids.append(pid)
         buffers.append((UnsafeMutableRawPointer(buffer.baseAddress), buffer.count))
         if !buffer.isEmpty {
             buffer[0] = UInt8(truncatingIfNeeded: pid)
         }
-        return pathBucket(of: pid)
+        return paths[pid] ?? .bucket(.other)
     }
 
     func nanoseconds() -> UInt64 {
@@ -70,19 +67,17 @@ final class FakeReader: FlowTimeReading, @unchecked Sendable {
     }
 }
 
-/// A stand-in for the reader's wake: counts the wakes, and calls `onWake` at each, so that a test can look at the
-/// locks then.
-final class CountingWake: ReaderWaking, @unchecked Sendable {
-    // Unchecked: `onWake` is set before the test's flows and read by them on the test's own task; the count has a lock.
-    private let count = Mutex(0)
-    var onWake: (() -> Void)?
-
-    var wakes: Int {
-        count.withLock { $0 }
-    }
-
-    func wake() {
-        onWake?()
-        count.withLock { $0 += 1 }
+extension IdentificationState {
+    /// Gives the background cache the reader's confirmed answer for a process, by a run of the reader over one entry,
+    /// as the filter's reader gives it.
+    mutating func learnForTest(_ process: TokenFacts, _ found: PathClass) {
+        let reader = FakeReader()
+        reader.starts[process.pid] = .read(ProcessStart(seconds: 1, microseconds: 1))
+        reader.paths[process.pid] = .classified(found)
+        _ = reads.spare.add(QueuedProcess(process: process, queuedAt: 0))
+        var buffer = PathBuffer(capacity: 8)
+        buffer.lend { bytes in
+            readQueued(into: bytes, reader: reader) { _, _ in }
+        }
     }
 }

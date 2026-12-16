@@ -122,14 +122,6 @@ struct FlowCounters: ReportRecord {
     var pidsDiffer: UInt64 = 0
     /// Both tokens name the same pid with a different pid version.
     var samePidOtherVersion: UInt64 = 0
-    var startRead: UInt64 = 0
-    /// `proc_pidinfo` said the process was gone (`ESRCH`).
-    var startGone: UInt64 = 0
-    /// `proc_pidinfo` was refused (`EPERM`), as a sandbox may refuse it.
-    var startDenied: UInt64 = 0
-    var startOtherError: UInt64 = 0
-    /// The last `errno` of the other errors, so the report can name it.
-    var startOtherLastErrno: Int64 = 0
     var addresses = AddressClassCounts()
     var ports = PortClassCounts()
     var names = HostnameCounts()
@@ -171,8 +163,6 @@ struct BucketCounters: ReportRecord {
     var appToken: UInt64 = 0
     var processToken: UInt64 = 0
     var pidsDiffer: UInt64 = 0
-    /// The start of the process was read in the hot path.
-    var startRead: UInt64 = 0
     var outboundTCP: UInt64 = 0
     var outboundUDP: UInt64 = 0
     var outboundTCPWithName: UInt64 = 0
@@ -184,19 +174,11 @@ struct BucketCounters: ReportRecord {
     /// `PathBucket.allCases`.
     var viaProcessBucket: [UInt64] = Array(repeating: 0, count: PathBucket.allCases.count)
     /// Flows whose bucket the flow-time identifier gave, from its cache, in `handleNewFlow`. The others were put here
-    /// by the pass once a second: from the background reader's answer when it had one, or from the pass's own read.
+    /// by the pass once a second, from the background reader's answer; a flow it had none for is `notIdentified`.
     var bucketAtFlowTime: UInt64 = 0
     /// Distinct processes (pid and pid version) among this bucket's flows since the last reset, as far as the
     /// identifier's set of them has room (`IdentifierStats.distinctNotCounted`).
     var distinctProcesses: UInt64 = 0
-    /// The bucket of the parent of the flow's process, read by the background pass: one count per bucket, in the
-    /// order of `PathBucket.allCases`. A parent that could not be read, or that started after the child (its pid had
-    /// changed hands), counts as `notIdentified`.
-    var parentBucket: [UInt64] = Array(repeating: 0, count: PathBucket.allCases.count)
-    /// Of those, the parents that started after the child.
-    var parentReplaced: UInt64 = 0
-    /// Flows with no parent to read: the flow's process was not the app's, or its start was not read at flow time.
-    var parentUnknown: UInt64 = 0
     /// Flows whose path starts with `/System/`, in whatever bucket; the next three count shapes among them (ruling D2;
     /// `PathShapes`). In `otherApple`, these are the flows that fell to the `/System/` catch-all.
     var systemPath: UInt64 = 0
@@ -221,32 +203,24 @@ struct TableStats: ReportRecord {
     var longestProbe: UInt64 = 0
 }
 
-/// The background identifier's work (question 5).
+/// The background pass's work (question 5). It reads no process: it takes the background reader's answers.
 struct IdentifierStats: ReportRecord {
     var passes: UInt64 = 0
     var records: UInt64 = 0
     var largestBatch: UInt64 = 0
+    /// Processes of flows the flow-time cache missed that the reader had identified, so the pass found them in its own
+    /// cache of the reader's answers.
     var cacheHits: UInt64 = 0
+    /// Processes the reader had no answer for (gone, replaced, unconfirmed, refused, or never queued): their flows are
+    /// `notIdentified`, and nothing is read.
     var cacheMisses: UInt64 = 0
     var cacheEvictions: UInt64 = 0
-    var pathRead: UInt64 = 0
-    var pathGone: UInt64 = 0
-    var pathDenied: UInt64 = 0
-    var pathOtherError: UInt64 = 0
-    var pathOtherLastErrno: Int64 = 0
-    /// The pid belonged to another process by the time it was identified.
-    var replacedBeforeIdentified: UInt64 = 0
-    var recheckFailed: UInt64 = 0
-    /// Paths of parents read, and parents whose start or path could not be read.
-    var parentPathRead: UInt64 = 0
-    var parentFailed: UInt64 = 0
-    var parentCacheHits: UInt64 = 0
     /// Flows whose process was not counted in its bucket's `distinctProcesses` because the set of them was full.
     var distinctNotCounted: UInt64 = 0
 }
 
-/// The flow-time identifier's work in `handleNewFlow` (finding F1; rulings D7, G1, G2): cache lookups, and the queue
-/// for the background reader. No path is read here.
+/// The flow-time identifier's work in `handleNewFlow` (finding F1; rulings D7, G1, K1): cache lookups, and the queue
+/// for the background reader. No process is read here.
 struct FlowTimeStats: ReportRecord {
     /// The cache's slots, and the processes it holds at the snapshot.
     var capacity: UInt64 = 0
@@ -255,9 +229,9 @@ struct FlowTimeStats: ReportRecord {
     var hits: UInt64 = 0
     /// Lookups it did not: each is `queued` or `queueFull`.
     var misses: UInt64 = 0
-    /// Misses put in the queue for the background reader, which was woken.
+    /// Misses put in the queue for the background reader.
     var queued: UInt64 = 0
-    /// Misses that found the queue full: left to the pass once a second, with no early read.
+    /// Misses that found the queue full: not read, unless another flow of the same process found room.
     var queueFull: UInt64 = 0
     /// The queue's slots.
     var queueCapacity: UInt64 = 0
@@ -267,10 +241,15 @@ struct FlowTimeStats: ReportRecord {
     var evictions: UInt64 = 0
 }
 
-/// The background reader's work (ruling G3): what became of the processes the flow-time cache did not know.
+/// The background reader's work (rulings G3, K2, K5): what became of the processes the flow-time cache did not know.
 struct QueuedReadStats: ReportRecord {
-    /// Times the reader ran: woken by `handleNewFlow`, or on the pass once a second.
+    /// How often the reader's timer fires, in milliseconds (`BackgroundWork.readerIntervalMs`): a constant, reported
+    /// so that a report says what it was measured with.
+    var timerIntervalMs = UInt64(BackgroundWork.readerIntervalMs)
+    /// Times the reader ran: on its timer, or at the start of the pass once a second.
     var runs: UInt64 = 0
+    /// Of those, the runs that found the queue empty: the timer's idle cost.
+    var emptyRuns: UInt64 = 0
     /// Entries taken from the queue, and the most in one run.
     var taken: UInt64 = 0
     var largestRun: UInt64 = 0
@@ -284,7 +263,9 @@ struct QueuedReadStats: ReportRecord {
 /// What became of the entries of one class of short name. Every entry is counted in `taken` and in exactly one of the
 /// others. The first entry for a process is read, and gives `identified`, `notConfirmed`, `replaced`, `gone`, `denied`
 /// or `otherError`; a later entry for the same process gives `alreadyKnown` or `alreadySettled` and is not read. So the
-/// six counts after the first two are counts of processes (as far as the reader's memory of 512 settled ones goes).
+/// six counts after the first two are counts of processes (as far as the reader's memory of 512 settled ones goes). The
+/// class comes from the reader's first start read of the process, so an entry that was not read, or whose process had
+/// gone by that read, is counted under `notRead`.
 struct ShortNameOutcomes: ReportRecord {
     var name: ShortName
     var taken: UInt64 = 0
@@ -298,7 +279,7 @@ struct ShortNameOutcomes: ReportRecord {
     var notConfirmed: UInt64 = 0
     /// The start changed across the read: the pid had changed hands. Not cached.
     var replaced: UInt64 = 0
-    /// Gone before the read: the start read before it, or the path read itself, found no process (`ESRCH`).
+    /// Gone: the reader's first start read, or the path read, found no process (`ESRCH`).
     var gone: UInt64 = 0
     /// The path read was refused (`EPERM`).
     var denied: UInt64 = 0

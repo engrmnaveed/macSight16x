@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// A process the flow-time cache did not know, as `handleNewFlow` hands it to the background reader: small values
-/// only. Its pid and pid version stay in memory, and are never reported.
+/// A process the flow-time cache did not know, as `handleNewFlow` hands it to the background reader: its pid and pid
+/// version, which stay in memory and are never reported, and the time. Nothing read from the process.
 struct QueuedProcess: Sendable, Equatable {
     var process: TokenFacts
-    /// The start `handleNewFlow` read for it: the app token's process's (`NewFlow.start`). `nil` for the process
-    /// token's process, whose start is not read at flow time; the reader reads it.
-    var startAtFlowTime: ProcessRead?
-    /// The class of its short name, from that start read; `notRead` when there was none.
-    var name: ShortName
     /// When the flow's `handleNewFlow` began, on `uptimeNanoseconds()`.
     var queuedAt: UInt64
 
-    static let blank = QueuedProcess(
-        process: TokenFacts(pid: 0, pidVersion: 0), startAtFlowTime: nil, name: .notRead, queuedAt: 0
-    )
+    static let blank = QueuedProcess(process: TokenFacts(pid: 0, pidVersion: 0), queuedAt: 0)
 }
 
 /// The queue of processes for the background reader: a fixed number of slots, made once, when the filter starts (the
@@ -22,7 +15,8 @@ struct QueuedProcess: Sendable, Equatable {
 /// background pass does the batch, which moves two references and copies no entry.
 ///
 /// Adding writes into a slot made at start and allocates nothing. A full queue takes no more: the caller counts the
-/// overflow, and the flow loses only the early read, since the pass once a second still identifies it.
+/// overflow. The process is then read only if another of its flows found room; if none did, its flows are
+/// `notIdentified`.
 struct ProcessQueue: Sendable {
     /// The filter's two queues hold 512 entries each.
     static let filterCapacity = 512

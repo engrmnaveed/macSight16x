@@ -2,17 +2,22 @@
 
 import Synchronization
 
-// Identification at flow time (finding F1 of session 1; ruling D7: always on; the lead's ruling G1 to G7 after the
-// review of piece D). A process that makes one connection and ends, as curl does, is gone before a pass once a second
-// can read it. So `handleNewFlow` looks the flow's processes up in a fixed cache, and hands one it does not find, at
-// once, to a background reader that reads its path off the hot path (QueuedReader.swift).
+// Identification at flow time (finding F1 of session 1; ruling D7: always on; the lead's rulings G1 to G7, and K1 to K8
+// after the second review of piece D). A process that makes one connection and ends, as curl does, is gone before a
+// pass once a second can read it. So `handleNewFlow` looks the flow's processes up in a fixed cache, and puts one it
+// does not find in a fixed queue, which a background reader takes every 10 milliseconds (QueuedReader.swift).
 //
-// The path is never read in `handleNewFlow`. `proc_pidpath` builds the path and then looks it up again in the file
-// system (Apple's published kernel source, `proc_pidpathinfo_internal`), so a read can wait on a slow, network or
-// user-space volume, and hard rule 3 allows no I/O in `handleNewFlow`. At flow time the filter makes only the one
-// `proc_pidinfo` start read that part 1 made (`FlowReading`), looks the processes up under the `state` lock and, on a
-// miss, puts the process in a fixed queue with the class of the short name that start read returned (`ShortName`),
-// then wakes the reader outside the lock (`ReaderWake`). Nothing else it does leaves the process.
+// At flow time the filter takes each token's pid and pid version (two field reads in libbsm), looks them up under the
+// `state` lock and, on a miss, writes one queue entry: the pid, the pid version and the time. Nothing else. It asks the
+// kernel nothing about a process, and wakes no one. Two findings from Apple's published source are why:
+//
+// - No pid-based `proc_*` call is made here (B1). In the published kernel each finds the process with `proc_find`,
+//   which waits, without interruption, while the process is in an exec; and an exec waits until every other reference
+//   to the process is let go, among them the one `proc_pidpath` holds across its file-system lookup. So even a start
+//   read (`proc_pidinfo`) could wait on anyone's path lookup.
+// - No Dispatch call is made here (B2). In the published libdispatch, waking a queue that is idle asks the kernel for a
+//   thread with a system call (`kevent_id`) that allocates kernel memory, and on a shortage the library waits a second
+//   and tries again. So the reader is not woken: a timer on the work queue runs it.
 //
 // What it keeps: the bucket and four shape Booleans per process, keyed by pid and pid version, in memory only. No
 // path, name, pid or token goes into a report, a log line or anything sent: only counts, cases and histograms leave the
@@ -22,10 +27,10 @@ import Synchronization
 enum FlowTimeResult: Sendable, Equatable {
     /// The cache knew the process.
     case cached(PathClass)
-    /// The cache did not: the process was put in the queue, and the reader woken. The flow's record carries no class,
-    /// and the pass once a second puts it in a bucket, by then from the reader's answer if it found one.
+    /// The cache did not: the process was put in the queue for the reader. The flow's record carries no class, and the
+    /// pass once a second puts it in a bucket from the reader's answer, or in `notIdentified` when it has none.
     case queued
-    /// The cache did not, and the queue was full: the process is left to the pass once a second.
+    /// The cache did not, and the queue was full. The process is read only if another of its flows found room.
     case queueFull
 
     /// Whether the cache knew the process.
@@ -43,11 +48,6 @@ struct FlowIdentity: Sendable, Equatable {
     var app: FlowTimeResult?
     /// The process token's process, when the flow had a process token and it named another pid than the app token's.
     var process: FlowTimeResult?
-
-    /// Whether a process was put in the queue, so that the reader is to be woken.
-    var queuedAny: Bool {
-        app == .queued || process == .queued
-    }
 
     /// Whether the cache missed a process of the flow.
     var missed: Bool {
@@ -71,17 +71,11 @@ struct HotIdentifier: Sendable {
     /// The class cached for a process, or, on a miss, the process put in the queue for the reader. Called in
     /// `handleNewFlow`: at most `probeLimit + 1` slots of the cache and one slot of the queue. Counts nothing: `note`
     /// counts the result.
-    mutating func look(
-        up process: TokenFacts,
-        start: ProcessRead?,
-        name: ShortName,
-        at time: UInt64
-    ) -> FlowTimeResult {
+    mutating func look(up process: TokenFacts, at time: UInt64) -> FlowTimeResult {
         if let found = cache.value(for: process) {
             return .cached(found)
         }
-        let entry = QueuedProcess(process: process, startAtFlowTime: start, name: name, queuedAt: time)
-        return queue.add(entry) ? .queued : .queueFull
+        return queue.add(QueuedProcess(process: process, queuedAt: time)) ? .queued : .queueFull
     }
 
     /// Counts what identifying a process gave, and gives the class the flow's record carries: `nil` when nothing was
@@ -146,15 +140,9 @@ enum FlowTimeIdentification {
     /// another pid. `began` is when `handleNewFlow` began, on `uptimeNanoseconds()`.
     ///
     /// Takes the `state` lock once, to look both processes up and put each one the cache does not know in the queue,
-    /// and lets it go. Then, if it queued one, wakes the reader, holding no lock. It reads no process: it is given no
-    /// reader to read with. What it found is counted under the `state` lock with the rest of the flow
-    /// (`FilterState.recordNewFlow`).
-    static func identify(
-        _ flow: NewFlow,
-        began: UInt64,
-        state: borrowing Mutex<FilterState>,
-        wake: some ReaderWaking
-    ) -> FlowIdentity {
+    /// and lets it go. It is given no reader and nothing that runs one: the reader's timer takes the queue. What it
+    /// found is counted under the `state` lock with the rest of the flow (`FilterState.recordNewFlow`).
+    static func identify(_ flow: NewFlow, began: UInt64, state: borrowing Mutex<FilterState>) -> FlowIdentity {
         let app = flow.appToken.facts
         let process = flow.processToken.facts.flatMap { process in
             process.pid == app?.pid ? nil : process
@@ -162,15 +150,11 @@ enum FlowTimeIdentification {
         guard app != nil || process != nil else {
             return FlowIdentity()
         }
-        let identity = state.withLock { state in
+        return state.withLock { state in
             FlowIdentity(
-                app: app.map { state.hot.look(up: $0, start: flow.start, name: flow.appName, at: began) },
-                process: process.map { state.hot.look(up: $0, start: nil, name: .notRead, at: began) }
+                app: app.map { state.hot.look(up: $0, at: began) },
+                process: process.map { state.hot.look(up: $0, at: began) }
             )
         }
-        if identity.queuedAny {
-            wake.wake()
-        }
-        return identity
     }
 }

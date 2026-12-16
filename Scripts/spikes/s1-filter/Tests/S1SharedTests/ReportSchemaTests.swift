@@ -45,7 +45,7 @@ struct ReportSchemaTests {
         state.recordNewFlow(Samples.flow(), began: uptimeNanoseconds())
         var identification = IdentificationState(batchCapacity: 64, cacheCapacity: 8)
         swap(&state.batch, &identification.spare)
-        identification.identifySpare(reader: FakeReader())
+        identification.identifySpare()
         var snapshot = Samples.snapshot
         snapshot.fill(from: state)
         snapshot.fill(from: identification)
@@ -53,32 +53,27 @@ struct ReportSchemaTests {
         #expect(problems.isEmpty, "\(problems)")
     }
 
-    @Test func `no number read from a process reaches a report: no pid, pid version, start or parent`() throws {
+    @Test func `no number read from a process reaches a report: no pid, pid version or start`() throws {
         // Numbers no count, clock or histogram here comes near, so that any of them in the report was copied there.
         let app = TokenFacts(pid: 1_879_048_201, pidVersion: 1_610_612_741)
         let process = TokenFacts(pid: 1_946_157_067, pidVersion: 1_543_503_877)
         let gone = TokenFacts(pid: 1_073_741_827, pidVersion: 1_207_959_559)
-        let start = ProcessStart(seconds: 1_765_432_109, microseconds: 987_651, parent: 1_342_177_283)
-        let parentStart = ProcessStart(seconds: 1_700_000_001, microseconds: 876_543, parent: 1_234_567_899)
+        let start = ProcessStart(seconds: 1_765_432_109, microseconds: 987_651)
         let reader = FakeReader()
         for pid in [app.pid, process.pid, gone.pid] {
             reader.starts[pid] = .read(start)
         }
-        reader.starts[start.parent] = .read(parentStart)
         reader.paths[app.pid] = .bucket(.curl)
         reader.paths[process.pid] = .classified(PathClass(
             bucket: .otherApple, shapes: PathShapes(underSystem: true, cryptexes: true, webKitProcessName: true)
         ))
         reader.paths[gone.pid] = .failed(errno: ESRCH)
-        reader.paths[start.parent] = .bucket(.otherApple)
         let harness = Harness()
-        let both = Samples.flow(app: .present(app), process: .present(process), start: .read(start))
+        let both = Samples.flow(app: .present(app), process: .present(process))
         _ = harness.handle(both, began: 1000)
         harness.readQueued(reader)
-        _ = harness.handle(Samples.flow(key: FlowKey(high: 7, low: 7), app: .present(app), start: .read(start)))
-        _ = harness.handle(Samples.flow(
-            key: FlowKey(high: 8, low: 8), app: .present(gone), process: .present(gone), start: .read(start)
-        ))
+        _ = harness.handle(Samples.flow(key: FlowKey(high: 7, low: 7), app: .present(app)))
+        _ = harness.handle(Samples.flow(key: FlowKey(high: 8, low: 8), app: .present(gone), process: .present(gone)))
         harness.pass(reader)
         var snapshot = Samples.snapshot
         harness.state.withLock { snapshot.fill(from: $0) }
@@ -87,8 +82,7 @@ struct ReportSchemaTests {
         let numbers = SchemaWalker.numbers(in: object)
         let observed: Set<Int64> = [
             Int64(app.pid), Int64(app.pidVersion), Int64(process.pid), Int64(process.pidVersion), Int64(gone.pid),
-            Int64(gone.pidVersion), Int64(start.seconds), Int64(start.microseconds), Int64(start.parent),
-            Int64(parentStart.seconds), Int64(parentStart.microseconds), Int64(parentStart.parent),
+            Int64(gone.pidVersion), Int64(start.seconds), Int64(start.microseconds),
         ]
         #expect(numbers.count > 20)
         #expect(numbers.isDisjoint(with: observed), "\(numbers.intersection(observed).sorted())")

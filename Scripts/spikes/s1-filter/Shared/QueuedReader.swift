@@ -3,22 +3,23 @@
 import Darwin
 import Synchronization
 
-// The background reader (ruling G3). Off the hot path, on the filter's work queue, it reads the path of each process
-// the flow-time cache did not know: as soon as `handleNewFlow` wakes it (`ReaderWake`), and again on the pass once a
-// second, before that pass takes its batch. A confirmed answer goes into the flow-time cache, so that the process's
-// next flow is answered at flow time, and into the background pass's cache, so that the pass puts the flows already
-// recorded in their bucket without reading again.
+// The background reader (rulings G3, K2, K3): the one place the filter reads a process. Off the hot path, on the
+// filter's work queue, it takes the queue of processes the flow-time cache did not know: every `readerIntervalMs`
+// milliseconds, from a timer made and started once when the filter starts, and at the start of the pass once a second.
+// A confirmed answer goes into the flow-time cache, so that the process's next flow is answered at flow time, and into
+// the background pass's cache, from which the pass puts the flows already recorded in their bucket.
 //
-// One read: the process's start (the one read at flow time for the app token's process; read here for the process
-// token's), its path with `proc_pidpath` into the filter's one path buffer, then its start again. The same start on
-// both sides confirms the answer, and only a confirmed answer is cached. A changed start means the pid changed hands.
-// A start that could not be read on both sides leaves the answer unconfirmed: counted, not cached. A start that found
-// no process (`ESRCH`) means the process had gone, and its path is not read at all, since whatever holds the pid by
-// then is another process (finding 2). A failure is never cached.
+// One rule, for every read: the process's start (`proc_pidinfo`, which also gives its short name's class), its path
+// with `proc_pidpath` into the filter's one path buffer, then its start again. The same start on both sides confirms
+// the answer, and only a confirmed answer is cached. A first start read that finds no process (`ESRCH`) means the
+// process has gone, and its path is not read at all, since whatever holds the pid by then is another process. A
+// changed start means the pid changed hands; a start that could not be read on both sides leaves the answer
+// unconfirmed. Neither is cached, and no failure is.
 //
 // Two windows stay open, and the README states them as limits. A process that runs a new program (exec) between its
 // flow and the path read keeps its pid and its start, so the new program's class is cached under the old pid version.
-// And the process token's process, whose start is first read here, may already be a new process at a reused pid.
+// And a pid of either token that ended and was given to a new process between the flow and the reader's first start
+// read gives the new process's class, under the old pid version: nothing is read at flow time to tell them apart.
 // `proc_pidpath_audittoken` (<libproc.h>) would close both, since the kernel compares the token's pid version, but it
 // takes the whole audit token, which the filter does not keep: the one place that makes a token value is the audited
 // block in `AuditTokens.read`, which keeps only the pid and the pid version, and the guard check refuses a new one.
@@ -45,7 +46,7 @@ struct PathBuffer: ~Copyable, Sendable {
 
 /// What became of one entry of the queue.
 enum QueuedOutcome: Sendable, Equatable {
-    /// The process was identified by the time its turn came, by an earlier entry or the pass once a second: not read.
+    /// The process was identified by an earlier entry by the time its turn came: not read.
     case alreadyKnown
     /// An earlier entry for the same process was read and gave no answer: not read again.
     case alreadySettled
@@ -55,7 +56,7 @@ enum QueuedOutcome: Sendable, Equatable {
     case notConfirmed
     /// The start changed across the read: the pid changed hands. Not cached.
     case replaced
-    /// The process had gone (`ESRCH`), before the path read or during it. Not cached.
+    /// The process had gone (`ESRCH`): the first start read found no process, or the path read did. Not cached.
     case gone
     /// The path read was refused (`EPERM`). Not cached.
     case denied
@@ -71,8 +72,8 @@ struct QueuedReader {
     private(set) var stats = QueuedReadStats()
     /// `proc_pidpath` alone, for every path read, failed ones too.
     private(set) var pathReadNs = Log2Histogram()
-    /// From the beginning of the flow's `handleNewFlow` to the beginning of the path read: how long a process the
-    /// cache did not know waited to be read.
+    /// From the beginning of the flow's `handleNewFlow` to the moment the reader turns to its entry, for every entry it
+    /// takes, gone ones included: for an entry it reads, that is just before its first start read.
     private(set) var flowToReadNs = Log2Histogram()
     /// Processes read with no answer, so that a later entry for one is neither read nor counted again. In memory only;
     /// the oldest goes first when it is full.
@@ -88,24 +89,22 @@ struct QueuedReader {
         settled.value(for: process) != nil
     }
 
-    /// Reads one entry's process, into `bytes`, the filter's one path buffer, and counts what it gave. Not for a
-    /// process the background cache knows or one that has settled: the caller looks first (`IdentificationState`).
+    /// Notes that the reader has turned to an entry: the time from its flow. Every entry taken passes here once.
+    mutating func noteTaken(_ entry: QueuedProcess, reader: some ProcessReading) {
+        flowToReadNs.record(elapsed(from: entry.queuedAt, to: reader.nanoseconds()))
+    }
+
+    /// Reads one entry's process by the rule above, into `bytes`, the filter's one path buffer, and counts what it gave
+    /// under the short name's class from the first start read. Not for a process the background cache knows or one
+    /// that has settled: the caller looks first (`IdentificationState`).
     mutating func read(
         _ entry: QueuedProcess,
         into bytes: UnsafeMutableBufferPointer<UInt8>,
-        reader: some FlowTimeReading
+        reader: some ProcessReading
     ) -> QueuedOutcome {
-        var name = entry.name
-        let before: ProcessRead
-        if let atFlowTime = entry.startAtFlowTime {
-            before = atFlowTime
-        } else {
-            let read = reader.startAndName(of: entry.process.pid)
-            before = read.start
-            name = read.name
-        }
-        let outcome = read(entry, before: before, into: bytes, reader: reader)
-        count(outcome, name: name)
+        let first = reader.startAndName(of: entry.process.pid)
+        let outcome = read(entry.process.pid, before: first.start, into: bytes, reader: reader)
+        count(outcome, name: first.name)
         switch outcome {
         case .identified, .alreadyKnown, .alreadySettled:
             break
@@ -118,18 +117,17 @@ struct QueuedReader {
     }
 
     private mutating func read(
-        _ entry: QueuedProcess,
+        _ pid: Int32,
         before: ProcessRead,
         into bytes: UnsafeMutableBufferPointer<UInt8>,
-        reader: some FlowTimeReading
+        reader: some ProcessReading
     ) -> QueuedOutcome {
-        // A start read that found no process: whatever holds the pid now is another process.
+        // A first start read that found no process: whatever holds the pid now is another process.
         if case .failed(errno: ESRCH) = before {
             return .gone
         }
         let began = reader.nanoseconds()
-        flowToReadNs.record(elapsed(from: entry.queuedAt, to: began))
-        let path = reader.pathClass(of: entry.process.pid, into: bytes)
+        let path = reader.pathClass(of: pid, into: bytes)
         pathReadNs.record(elapsed(from: began, to: reader.nanoseconds()))
         switch path {
         case let .failed(errno: code):
@@ -139,7 +137,7 @@ struct QueuedReader {
             default: return .otherError(errno: code)
             }
         case let .classified(found):
-            guard case let .read(first) = before, case let .read(second) = reader.start(of: entry.process.pid) else {
+            guard case let .read(first) = before, case let .read(second) = reader.startAndName(of: pid).start else {
                 return .notConfirmed
             }
             return first.sameStart(as: second) ? .identified(found) : .replaced
@@ -157,6 +155,7 @@ struct QueuedReader {
     /// Notes one run over a queue of `entries`.
     mutating func countRun(entries: Int) {
         stats.runs &+= 1
+        stats.emptyRuns &+= entries == 0 ? 1 : 0
         stats.taken &+= UInt64(entries)
         stats.largestRun = max(stats.largestRun, UInt64(entries))
     }
@@ -192,41 +191,60 @@ extension ShortNameOutcomes {
 
 /// The work off the hot path, with the locks `FilterCore` holds, so that the package's tests run it as the filter does.
 /// Both run on the filter's work queue, one at a time. Lock order: `identification`, then the buffer's, then `state`;
-/// the hot path takes `state` alone, and `state` is never held across a system call.
+/// the hot path takes `state` alone, and the work here never holds `state` across a system call.
 enum BackgroundWork {
-    /// The reader's run, when `handleNewFlow` wakes it: takes the hot path's queue for its empty one (one swap under
-    /// the `state` lock), reads each entry into the one path buffer with no other lock but its own, and takes the
-    /// `state` lock again, briefly, to cache each confirmed answer at once.
+    /// How often the reader's timer fires, in milliseconds (ruling K2): one constant, given to the timer at start and
+    /// written into every report (`QueuedReadStats.timerIntervalMs`).
+    static let readerIntervalMs = 10
+
+    /// The reader's run, on its timer: takes the hot path's queue for its empty one (one swap under the `state` lock),
+    /// then reads it.
     static func readQueued(
         state: borrowing Mutex<FilterState>,
         identification: borrowing Mutex<IdentificationState>,
         buffer: borrowing Mutex<PathBuffer>,
-        reader: some FlowTimeReading
+        reader: some ProcessReading
     ) {
         identification.withLock { identifying in
             state.withLock { $0.hot.takeQueue(into: &identifying.reads.spare) }
-            buffer.withLock { buffer in
-                buffer.lend { bytes in
-                    identifying.readQueued(into: bytes, reader: reader) { process, found in
-                        state.withLock { $0.hot.learn(process, found) }
-                    }
-                }
-            }
+            read(&identifying, state: state, buffer: buffer, reader: reader)
         }
     }
 
-    /// The pass once a second: the reader's run first, so that what it finds puts the batch's flows in their buckets,
-    /// then the batch (`IdentificationState.identifySpare`).
+    /// The pass once a second. Takes the batch and the queue together, under one `state` lock: a flow's process is
+    /// queued before its record goes into the batch, so every process queued for a flow of the batch taken is in the
+    /// queue taken, or was read before. Then the reader's run on that queue, then the batch, each flow put in a bucket
+    /// from the reader's answers (`IdentificationState.identifySpare`), with no read of its own.
     static func pass(
         state: borrowing Mutex<FilterState>,
         identification: borrowing Mutex<IdentificationState>,
         buffer: borrowing Mutex<PathBuffer>,
-        reader: some FlowTimeReading
+        reader: some ProcessReading
     ) {
-        readQueued(state: state, identification: identification, buffer: buffer, reader: reader)
         identification.withLock { identifying in
-            state.withLock { swap(&$0.batch, &identifying.spare) }
-            identifying.identifySpare(reader: reader)
+            state.withLock { state in
+                swap(&state.batch, &identifying.spare)
+                state.hot.takeQueue(into: &identifying.reads.spare)
+            }
+            read(&identifying, state: state, buffer: buffer, reader: reader)
+            identifying.identifySpare()
+        }
+    }
+
+    /// Reads each entry of the reader's queue into the one path buffer, with the `state` lock free, and takes that lock
+    /// again, briefly, to cache each confirmed answer at once.
+    private static func read(
+        _ identifying: inout IdentificationState,
+        state: borrowing Mutex<FilterState>,
+        buffer: borrowing Mutex<PathBuffer>,
+        reader: some ProcessReading
+    ) {
+        buffer.withLock { buffer in
+            buffer.lend { bytes in
+                identifying.readQueued(into: bytes, reader: reader) { process, found in
+                    state.withLock { $0.hot.learn(process, found) }
+                }
+            }
         }
     }
 }

@@ -37,9 +37,9 @@ struct ShortNameTests {
         #expect([UInt8]().withUnsafeBytes { ShortName.of($0) } == .other)
     }
 
-    @Test func `this process's start read gives the same start as before, and a class`() {
+    @Test func `this process's start read gives the same start each time, and a class`() {
         let read = ProcessReader.startAndName(of: getpid())
-        #expect(read.start == ProcessReader.start(of: getpid()))
+        #expect(read.start == ProcessReader.startAndName(of: getpid()).start)
         #expect(read.name == .other)
         #expect(ProcessReader.startAndName(of: 999_999_999) == StartRead(start: .failed(errno: ESRCH), name: .notRead))
     }

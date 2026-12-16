@@ -4,20 +4,19 @@
 struct FlowRecord: Sendable, Equatable {
     var app: TokenFacts?
     var process: TokenFacts?
-    var start: ProcessStart?
     var direction: Direction
     var transport: Transport
     var port: PortClass
     var hostname: HostnameShape
     var address: AddressClass
     /// The class the flow-time identifier gave the app token's process, or `nil` if it gave none: the background
-    /// pass identifies only what this leaves out.
+    /// pass takes only what this leaves out from the background reader's answers.
     var appClass: PathClass?
     /// The same for the process token's process, when it named another pid.
     var processClass: PathClass?
 
     static let blank = FlowRecord(
-        app: nil, process: nil, start: nil, direction: .other, transport: .other, port: .none, hostname: .absent,
+        app: nil, process: nil, direction: .other, transport: .other, port: .none, hostname: .absent,
         address: .noEndpoint, appClass: nil, processClass: nil
     )
 }

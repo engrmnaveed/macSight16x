@@ -18,12 +18,11 @@ struct StartFacts: Sendable {
 /// The filter's state and its work off the hot path, shared by the provider, the timers and the XPC service.
 ///
 /// Four locks, nested only in one order (identification, then the path buffer's, then state):
-/// - `state` is the only lock the hot path takes, and every holder of it only copies or adds numbers, never across a
-///   system call;
-/// - `pathBuffer` guards the one path buffer, and is held across the background reader's path reads. Only the reader
-///   takes it, on `queue`, so it is never waited for;
-/// - `identification` is held by the background reader and the pass once a second, which read processes, and by
-///   snapshots and resets;
+/// - `state` is the only lock the hot path takes. Every holder of it only copies or adds numbers and makes no system
+///   call, except a snapshot, which allocates the arrays of two histograms while it holds it;
+/// - `pathBuffer` guards the one path buffer, and is held across the background reader's process reads. Only the
+///   reader takes it, on `queue`, so it is never waited for;
+/// - `identification` is held by the background reader and the pass once a second, and by snapshots and resets;
 /// - `start` holds what the start learned.
 final class FilterCore: Sendable {
     private let state = Mutex(FilterState())
@@ -37,27 +36,23 @@ final class FilterCore: Sendable {
     let newFlowCalls = NewFlowCalls()
     /// The queue of all work off the hot path: the background reader, the identifier, the summary and the write probe.
     let queue = DispatchQueue(label: "s1.filter.work", qos: .utility)
-    /// Wakes the background reader on `queue` (ruling G2).
-    private let wake: ReaderWake
 
     init() {
         logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "s1.filter", category: "S1")
-        wake = ReaderWake(queue: queue)
         let build = BuildStamp.parse(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
         start.withLock {
             $0.started = ClockReading.now()
             $0.build = build
         }
-        wake.start { [weak self] in self?.readQueued() }
     }
 
     // MARK: The hot path and the system's reports
 
-    /// Looks a new flow's processes up in the flow-time cache, queues those it does not know and wakes the background
-    /// reader (`FlowTimeIdentification`). Called from `handleNewFlow`: the `state` lock once, then the wake, outside
-    /// it. Reads no process.
+    /// Looks a new flow's processes up in the flow-time cache and queues those it does not know
+    /// (`FlowTimeIdentification`). Called from `handleNewFlow`: the `state` lock once. Reads no process and wakes no
+    /// one: the reader's timer takes the queue.
     func identify(_ flow: NewFlow, began: UInt64) -> FlowIdentity {
-        FlowTimeIdentification.identify(flow, began: began, state: state, wake: wake)
+        FlowTimeIdentification.identify(flow, began: began, state: state)
     }
 
     /// Counts a new flow. Called from `handleNewFlow`: one lock, held for a few hundred instructions at most.
@@ -75,15 +70,16 @@ final class FilterCore: Sendable {
 
     // MARK: Off the hot path
 
-    /// The background reader's run (`BackgroundWork.readQueued`). Runs on `queue`, when `handleNewFlow` wakes it.
+    /// The background reader's run (`BackgroundWork.readQueued`). Runs on `queue`, from the reader's timer, every
+    /// `BackgroundWork.readerIntervalMs` milliseconds.
     func readQueued() {
         BackgroundWork.readQueued(
             state: state, identification: identification, buffer: pathBuffer, reader: LiveProcessReader()
         )
     }
 
-    /// The reader's run, then the batch: each of its flows put in a bucket (`BackgroundWork.pass`). Runs on `queue`
-    /// once a second.
+    /// The batch and the queue taken together, the reader's run, then each of the batch's flows put in a bucket
+    /// (`BackgroundWork.pass`). Runs on `queue` once a second.
     func identifyPending() {
         BackgroundWork.pass(
             state: state,
@@ -163,13 +159,11 @@ final class FilterCore: Sendable {
     func logSummary() {
         var flows: UInt64 = 0
         var p99: UInt64 = 0
-        var denied: UInt64 = 0
         var notKept: UInt64 = 0
         var closed: UInt64 = 0
         state.withLock { state in
             flows = state.flows.flows
             p99 = state.newFlowNs.quantile(0.99)
-            denied = state.flows.startDenied
             notKept = state.tableStats.full &+ state.flows.batchFull
             closed = state.reports.flowClosed
         }
@@ -177,7 +171,7 @@ final class FilterCore: Sendable {
         logger.notice(
             """
             S1 flows=\(flows, privacy: .public) newFlowP99Ns=\(p99, privacy: .public) \
-            startDenied=\(denied, privacy: .public) notKept=\(notKept, privacy: .public) \
+            notKept=\(notKept, privacy: .public) \
             closed=\(closed, privacy: .public) pathReadMaxNs=\(pathReadMax, privacy: .public)
             """
         )
