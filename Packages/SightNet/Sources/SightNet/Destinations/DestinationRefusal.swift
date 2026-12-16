@@ -59,6 +59,9 @@ public enum DestinationRefusal: Error, Sendable, Hashable, CaseIterable, Publicl
     case tooManyServices
     /// The file lists more than `DestinationLimits.domainsInFile` domains, shared domains included.
     case tooManyDomains
+    /// The file's keys, categories and domains would cost the decision table's string pool more than
+    /// `DestinationLimits.tablePoolBytes`: the file is too costly for the table, whatever its size and counts.
+    case tooCostlyForTable
 
     /// A service's key is not 1 to 64 lower-case letters, digits and hyphens.
     case badKey
