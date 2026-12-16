@@ -153,8 +153,8 @@ struct DestinationClassesCostTests {
         let compiled = try #require(table)
         print(
             "M3-22 measure: file \(bytes.count) bytes; read \(reading); adapter \(adapting);",
-            "compile with the large policy \(compiling); table \(compiled.encodedByteCount) bytes; pool \(compiled.count(.strings)) bytes;",
-            "classes \(compiled.count(.classes))"
+            "compile with the large policy \(compiling); table \(compiled.encodedByteCount) bytes;",
+            "pool \(compiled.count(.strings)) bytes; classes \(compiled.count(.classes))"
         )
     }
 }
