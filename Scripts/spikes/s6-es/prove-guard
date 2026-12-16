@@ -22,10 +22,15 @@ The proofs, in order:
      (`python3 -I`) and by its first line, and must not end with 97; run without -I, the same copy must (so that the
      plant is shown to work). Each must start with `#!/usr/bin/env -S python3 -I`, which is read before anything is
      run: a script that does not is refused and never run. Every line of Scripts/check that runs one runs it with
-     `python3 -I`, and every line of Scripts/check that names the spike's folder (prove-guard, swift test of its
-     package and tests, any other step) stands in the branch where the check has passed (runner_problems reads the
-     script's shape and runs nothing; RUNNER_CASES are made-up shapes it must judge rightly: the tests' block after the
-     branch, a second step outside it, the tests in the failing branch, the proof before the check, no branch).
+     `python3 -I`, and every line of code in Scripts/check that holds the spike's name, s6-es, however spelt around it
+     (prove-guard, swift test of its package and tests, any other step or argument), stands in the branch where the
+     check has passed, which ends at the first line starting with else, elif or fi whatever its indent or what
+     follows it (runner_problems reads the script's shape and runs nothing; RUNNER_CASES are made-up shapes it must
+     judge rightly: the tests' block after the branch, a second step outside it, the tests in the failing branch, the
+     proof before the check, no branch, an else with a comment after it, the tests on an else's own line, an else at
+     another indent, the name spelt with ./ or quoted in halves, and as controls both steps inside and a nested if).
+     It cannot see the spike's path held in a variable or built from parts, a glob, a sourced script, a trap whose
+     path comes from a variable, or an edit inside another script Scripts/check runs: those rest on review.
   P. The project. XcodeGen is the version GENERATED was made with; the project generated from the pinned project.yml,
      with the repository's two values, in two copies of the repository laid out under folders of different names and
      depths, is the same bytes in both, and is exactly the files GENERATED pins, with nothing else (ruling 1); so is
@@ -506,11 +511,22 @@ def prove_edit(check, scratch, index, edit):
     return 0, ["Refused: {} ({}; the check: {}).".format(name, compiler, ", ".join(rules))]
 
 
+# Where the branch of Scripts/check that runs only once the check has passed ends, and the spike's name, which no line
+# of code outside that branch may hold.
+BRANCH_END = re.compile(r"^\s*(?:else|elif|fi)\b")
+SPIKE_NAME = "s6-es"
+
+
 def runner_problems(runner):
     """Lines for every way Scripts/check, as `runner` (its lines), could run a step of spike S6 though the check has
     failed: the check must be run once, as `if python3 -I Scripts/check-notify-only; then`, prove-guard once, and every
-    line of code that names the spike's folder (prove-guard, swift test of its package, any other step) must stand
-    inside that branch, before its `else` or `fi`. The script's shape is read; nothing in it is run."""
+    line of code that holds the spike's name, s6-es, however it is spelt around it (prove-guard, swift test of its
+    package, any other step or argument), must stand inside that branch. The branch ends at the first line after the
+    `if` that starts with `else`, `elif` or `fi`, whatever its indent or what follows it on the line: a nested `if` ends
+    it early, which only refuses more. The script's shape is read; nothing in it is run. It cannot see the spike's path
+    held in a variable or built from parts, a glob (Scripts/spikes/*/), a script that is sourced, a trap whose path
+    comes from a variable, or an edit inside another script Scripts/check runs (Scripts/check-packages): those rest on
+    review of Scripts/check."""
     opening = [index for index, line in enumerate(runner)
                if re.fullmatch(r"\s*if python3 -I " + re.escape(CHECK_PLACE) + r"; then\s*", line)]
     running = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#")
@@ -519,12 +535,8 @@ def runner_problems(runner):
         return ["NOT ordered: Scripts/check does not run the check once, as `if python3 -I {}; then`, and prove-guard "
                 "once.".format(CHECK_PLACE)]
     start = opening[0]
-    indent = len(runner[start]) - len(runner[start].lstrip())
-    end = next((index for index in range(start + 1, len(runner))
-                if re.fullmatch(r"\s*(?:else|elif\b.*|fi)\s*", runner[index])
-                and len(runner[index]) - len(runner[index].lstrip()) == indent), len(runner))
-    naming = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#")
-              and re.search(r"(?<![\w.-])" + re.escape(IN_REPOSITORY) + r"(?![\w.-])", line)]
+    end = next((index for index in range(start + 1, len(runner)) if BRANCH_END.match(runner[index])), len(runner))
+    naming = [index for index, line in enumerate(runner) if not line.lstrip().startswith("#") and SPIKE_NAME in line]
     outside = [index + 1 for index in naming if not start < index < end]
     if outside:
         return ["NOT ordered: Scripts/check runs a step of spike S6 outside the branch where the check has passed "
@@ -547,6 +559,19 @@ RUNNER_CASES = [
     ("the proof before the check", PROOF_STEP.lstrip() + GATE + TEST_STEP + OTHERWISE, True),
     ("the check run without its branch", "python3 -I {}\n".format(CHECK_PLACE) + PROOF_STEP.lstrip()
      + TEST_STEP.lstrip(), True),
+    ("an else with a comment after it, then the tests",
+     GATE + PROOF_STEP + "else # the check failed\n" + TEST_STEP + "fi\n", True),
+    ("the tests on the else's own line",
+     GATE + PROOF_STEP + "else swift test --package-path {}\nfi\n".format(IN_REPOSITORY), True),
+    ("an else indented where the if is not, then the tests",
+     GATE + PROOF_STEP + "  else\n" + TEST_STEP + "fi\n", True),
+    ("the spike's path spelt with ./ outside the branch",
+     GATE + PROOF_STEP + OTHERWISE + "swift test --package-path Scripts/spikes/./s6-es\n", True),
+    ("the spike's name as a quoted half of an argument outside the branch",
+     GATE + PROOF_STEP + OTHERWISE + "swift test --package-path Scripts/spikes/\"s6-es\"\n", True),
+    ("control: a nested if inside the branch, the spike named before its fi",
+     GATE + PROOF_STEP + "    if swift test --package-path {}; then\n        true\n    fi\n".format(IN_REPOSITORY)
+     + OTHERWISE, False),
 ]
 
 
