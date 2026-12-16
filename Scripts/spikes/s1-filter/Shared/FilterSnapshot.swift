@@ -23,7 +23,8 @@ enum PeerCheck: String, ReportEnum {
     case unexpectedServiceName
 }
 
-/// Everything the filter reports, at one moment. Numbers and fixed cases only (`ReportRecord`).
+/// Everything the filter reports, at one moment. Numbers and fixed cases (`ReportRecord`), and from format 4 one kind
+/// of observed text: the `chrome` bucket's program names, in `chromePrograms`, within their limits (`ObservedName`).
 struct FilterSnapshot: ReportRecord {
     var format = ReportFormat.version
     var osVersion = OSVersionRecord()

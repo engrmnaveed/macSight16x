@@ -387,7 +387,7 @@ AUDITED = {
         "the inbound chunks and bytes of the flows to port 53 and 853, by bucket, held inline; no byte of them read",
     ),
     "Shared/FilterSnapshot.swift": (
-        "951ed3bcf7c69f9391fe6c38f01928d6ffa115804ac5d97af13248d363b661c0",
+        "27fb141a4ba2423ebd6ea9684360e482978bcdbadf2f7249597398f32d37f11d",
         "the report the filter hands the host: numbers and fixed cases copied from its state, the hot path's through a "
         "copy of fixed fields made under its lock, with no allocation, and turned into arrays after; and the chrome "
         "bucket's program names, within their limits",
@@ -422,7 +422,7 @@ AUDITED = {
         "the lookup at flow time: a process's class from the fixed cache, or one entry in the fixed queue",
     ),
     "Shared/HostReport.swift": (
-        "027f024caf312907d462fa7c4236ad67046d9a6020339ba11d1026da21178dfd",
+        "e52e44ae8bd3c76c314e7a47c8e1b6bf83dc2735a5ac7b855935a56a66870e3e",
         "the host's report: the runbook's fixed scenarios, its events and error kinds",
     ),
     "Shared/IdentificationState.swift": (

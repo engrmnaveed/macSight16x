@@ -116,7 +116,8 @@ struct HostEvent: ReportRecord {
     var scenario = Scenario.none
 }
 
-/// The file the host saves: its events and the filter's snapshots. Numbers and fixed cases only (`ReportRecord`).
+/// The file the host saves: its events and the filter's snapshots. Numbers and fixed cases (`ReportRecord`), and from
+/// format 4 one kind of observed text, in the snapshots: the `chrome` bucket's program names (`chromePrograms`).
 struct HostReport: ReportRecord {
     var format = ReportFormat.version
     var osVersion = OSVersionRecord()
