@@ -16,6 +16,14 @@ extension ActivityWording {
         case read(actor: ActorID, thing: SensitiveThing, time: Date)
     }
 
+    /// An event's key and which time that key came in the source's list: the same read given twice is two events, the
+    /// first and the second of its key, and each has a row and an identity of its own. The order in the list decides
+    /// which is which, so twins are told apart by nothing else and nothing is dropped.
+    struct EventSlot: Hashable {
+        let key: EventKey
+        let occurrence: Int
+    }
+
     /// An event as the source gave it, which its row is made from and compared with.
     enum EventInput: Equatable {
         case start(SessionStart)
@@ -58,19 +66,22 @@ extension ActivityWording {
             given.append((.read(actor: read.subject.id, thing: read.thing, time: read.time), .read(read)))
         }
         var rows: [ActivityTableRow] = []
-        var kept: [EventKey: EventMade] = [:]
+        var kept: [EventSlot: EventMade] = [:]
+        var occurrences: [EventKey: Int] = [:]
         var made = 0
         for (key, input) in given {
-            if let known = kept[key] ?? eventRows[key], known.input == input {
+            let slot = EventSlot(key: key, occurrence: occurrences[key, default: 0])
+            occurrences[key, default: 0] += 1
+            if let known = eventRows[slot], known.input == input {
                 rows.append(known.row)
-                kept[key] = known
+                kept[slot] = known
                 continue
             }
-            let id = eventIdentities[key] ?? Self.firstEventIdentity + UInt64(eventIdentities.count)
-            eventIdentities[key] = id
+            let id = eventIdentities[slot] ?? Self.firstEventIdentity + UInt64(eventIdentities.count)
+            eventIdentities[slot] = id
             let row = row(of: input, id: ActivityLine.Identity(id))
             rows.append(row)
-            kept[key] = EventMade(input: input, row: row)
+            kept[slot] = EventMade(input: input, row: row)
             made += 1
         }
         eventRows = kept
