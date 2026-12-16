@@ -4,7 +4,7 @@ import Observation
 import SightCore
 
 /// What the main window holds while the app runs: the section shown, one depth per section, System's range, System's
-/// route and the row selected in Activity's table (docs/engineering/views.md §7, §13.11).
+/// route, Agents' route and the row selected in Activity's table (docs/engineering/views.md §7, §13.11, §14.0).
 ///
 /// The app keeps one for the whole run, through closing and opening the window, so depth and range last for the run
 /// and each launch starts at 1× and an hour (PRD §2: every view opens in plain language). The section is kept between
@@ -22,6 +22,11 @@ public final class MainWindowState {
 
     /// Which page of System is shown.
     public private(set) var systemRoute: SystemRoute = .overview
+
+    /// Which page of Agents is shown: its list or one session's page (views.md §14.0). It is never kept: it goes back
+    /// to the list when Agents is left, chosen again or opened again, so a session's page never outlives the visit,
+    /// and nothing of it is stored.
+    public private(set) var agentsRoute: AgentsRoute = .list
 
     /// The time every chart in System shows, shared by the overview and the CPU detail.
     public var systemRange: SystemRange = .hour
@@ -57,19 +62,29 @@ public final class MainWindowState {
 
     /// Shows a section. A section that cannot be selected changes nothing; another section opens on its first page,
     /// and Activity's selection is cleared as Activity is left, as its order and its chip go back to their first.
+    /// Choosing Agents while it is shown opens its list, from a session's page; System's row chosen again is left as
+    /// it is.
     public func select(_ section: MainSection) {
-        guard sections.contains(section), section != self.section else { return }
+        guard sections.contains(section) else { return }
+        if section == self.section {
+            if section == .agents {
+                agentsRoute = .list
+            }
+            return
+        }
         self.section = section
         clearActivitySelection()
+        agentsRoute = .list
         if section == .system {
             systemRoute = .overview
         }
     }
 
-    /// Readies the state for the window opening again: System opens on its overview, never inside the CPU detail, and
-    /// Activity with no row selected.
+    /// Readies the state for the window opening again: System opens on its overview, never inside the CPU detail,
+    /// Agents on its list, and Activity with no row selected.
     public func prepareForOpening() {
         systemRoute = .overview
+        agentsRoute = .list
         clearActivitySelection()
     }
 
@@ -94,6 +109,7 @@ public final class MainWindowState {
         guard sections.contains(target.section) else { return }
         if target.section != section {
             clearActivitySelection()
+            agentsRoute = .list
         }
         section = target.section
         systemRoute = target.systemRoute
@@ -148,15 +164,32 @@ public final class MainWindowState {
         guard sections.contains(.system) else { return }
         if section != .system {
             clearActivitySelection()
+            agentsRoute = .list
         }
         section = .system
         systemRoute = .cpu
     }
 
+    // MARK: Agents' route
+
+    /// Shows one session's page (B7), from a row of the list or from outside the window. Nothing happens while Agents
+    /// is not offered.
+    public func showAgentSession(_ session: SessionID) {
+        guard sections.contains(.agents) else { return }
+        if section != .agents {
+            clearActivitySelection()
+        }
+        section = .agents
+        agentsRoute = .session(session)
+    }
+
     /// Returns from a detail page to its section's first page; on a first page, nothing.
     public func goBack() {
-        guard section == .system else { return }
-        systemRoute = .overview
+        switch section {
+        case .system: systemRoute = .overview
+        case .agents: agentsRoute = .list
+        default: break
+        }
     }
 
     /// Answers Escape for the window: goes back from a detail page, or in Activity closes the selected row's
@@ -171,14 +204,20 @@ public final class MainWindowState {
             isActivityExplaining = escape.state.isExplaining
             return escape.handled
         }
-        guard section == .system, systemRoute != .overview else { return false }
+        let onDetailPage = switch section {
+        case .system: systemRoute != .overview
+        case .agents: agentsRoute.isSession
+        default: false
+        }
+        guard onDetailPage else { return false }
         goBack()
         return true
     }
 
     // MARK: Title
 
-    /// The title the toolbar shows: the section's name, or the detail page's ("CPU").
+    /// The title the toolbar shows: the section's name, or the detail page's ("CPU"). An Agents session's page keeps
+    /// the section's name, as the frame's heading.
     public var title: String {
         if section == .system, systemRoute == .cpu {
             return WindowText.cpuTitle
@@ -186,13 +225,17 @@ public final class MainWindowState {
         return section.title
     }
 
-    /// The title of the page the back button returns to ("System") when the page has one, otherwise `nil`.
+    /// What the back button returns to, in the words that follow "Back to" ("System", "all agents") when the page has
+    /// a back button, otherwise `nil`.
     public var backPage: String? {
-        guard section == .system, systemRoute == .cpu else { return nil }
-        return MainSection.system.title
+        switch section {
+        case .system where systemRoute == .cpu: MainSection.system.title
+        case .agents where agentsRoute.isSession: WindowText.allAgents
+        default: nil
+        }
     }
 
-    /// The back button's name when the page has one ("Back to System"), otherwise `nil`.
+    /// The back button's name when the page has one ("Back to System", "Back to all agents"), otherwise `nil`.
     public var backTitle: String? {
         backPage.map(WindowText.back(to:))
     }

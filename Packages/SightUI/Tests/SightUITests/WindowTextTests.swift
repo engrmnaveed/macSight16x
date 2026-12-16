@@ -46,6 +46,14 @@ struct WindowTextTests {
         #expect(WindowKeys.back.modifiers == .command)
     }
 
+    /// The Agents session page's back button is the frame's "Back to all agents" (the lead's ruling Q21; a proposal
+    /// beside the pattern's "Back to Agents", views.md §14.0).
+    @Test func `the Agents back button reads Back to all agents`() {
+        #expect(WindowText.allAgents == "all agents")
+        #expect(WindowText.back(to: WindowText.allAgents) == "Back to all agents")
+        #expect(WindowSpoken.back(to: WindowText.allAgents) == SpokenElement(label: "Back to all agents"))
+    }
+
     /// The words are proposals, awaiting the owner's word (views.md §7.9); this pins them so a change is deliberate.
     @Test func `the depth items read Show More Detail and Show Less Detail, on Command-plus and Command-minus`() {
         #expect(DepthCommand.allCases == [.deeper, .shallower])

@@ -56,6 +56,14 @@ enum WindowText {
         )
     }
 
+    /// What the back button on an Agents session's page returns to, after "Back to": the frame's "Back to all agents"
+    /// (B7), not the pattern's "Back to Agents". Proposed.
+    static let allAgents = String(
+        localized: "all agents",
+        bundle: .module,
+        comment: "The words after 'Back to' in the name of the back button on one agent's page, which goes to the list."
+    )
+
     // MARK: Depth dial (artboard 00)
 
     static let depth = String(
