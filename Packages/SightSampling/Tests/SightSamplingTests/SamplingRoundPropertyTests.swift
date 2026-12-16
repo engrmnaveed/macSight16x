@@ -16,7 +16,9 @@ struct SamplingRoundPropertyTests {
         var world = ForkedWorld(seed: UInt64(seed) &* 7919)
         var run = Run()
         var time = 0.0
+        var lastSightings = LastSightings()
         run.look(time, world.look())
+        lastSightings.note(run, look: Fixture.at(time), seed: seed)
         for step in 1 ... 60 {
             for _ in 0 ..< 1 + world.random.below(3) {
                 world.step()
@@ -24,11 +26,13 @@ struct SamplingRoundPropertyTests {
             time += 0.05
             if step % 10 == 0 {
                 run.look(time, world.look())
+                lastSightings.note(run, look: Fixture.at(time), seed: seed)
                 continue
             }
             let found = world.round(knowing: run.state)
             let expected = Self.lookPassEvents(run.state, found, at: Fixture.at(time))
             let outcome = run.round(time, found)
+            lastSightings.note(run, look: nil, seed: seed)
             #expect(outcome.isCompleted)
             #expect(outcome.connectionEvents == expected, "seed \(seed), step \(step)")
             for event in outcome.processEvents {
@@ -46,6 +50,30 @@ struct SamplingRoundPropertyTests {
             }
         }
         #expect(run.violations.isEmpty, "seed \(seed): \(run.violations)")
+    }
+
+    /// The reader's last sighting of each open, sighted connection, the later of its `lastSeen` and the latest look,
+    /// checked after every look and round: at or after its first sighting, and a moment the provider saw it at.
+    struct LastSightings {
+        var reader = SightingReader()
+        var taken = 0
+        /// Every moment the provider held each connection sighted and last seen then.
+        var seen: Set<SeenAt> = []
+
+        mutating func note(_ run: Run, look: Date?, seed: Int) {
+            reader.apply(Array(run.connectionEvents[taken...]))
+            taken = run.connectionEvents.count
+            if let look {
+                reader.latestLook = look
+            }
+            for record in run.state.openConnections where record.sighted == true {
+                seen.insert(SeenAt(id: record.id, moment: record.lastSeen))
+            }
+            for (record, sighting) in reader.lastSightings {
+                #expect(sighting >= record.firstSeen, "seed \(seed): a last sighting before the first")
+                #expect(seen.contains(SeenAt(id: record.id, moment: sighting)), "seed \(seed): never seen then")
+            }
+        }
     }
 
     /// The connection events a look's pass gives for what a round read, on a copy of the state after the round's
@@ -97,4 +125,10 @@ struct SamplingRoundPropertyTests {
         #expect(cachedEvents == whole, "a round that compared nothing missed what a look's pass sees")
         return whole
     }
+}
+
+/// A connection the provider held sighted and last seen at a moment.
+struct SeenAt: Hashable {
+    var id: ConnectionID
+    var moment: Date
 }

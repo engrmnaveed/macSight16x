@@ -39,6 +39,8 @@ struct SampledWorld {
     var processLog: [ProcessEvent] = []
     /// The path each process was last reported with.
     var reportedPaths: [ProcessKey: Observed<ObservedString>] = [:]
+    /// The connection stream as a reader reads it, told of each look's moment once its events are in.
+    var reader = SightingReader()
 
     // How often, in percent, each hard thing happens in this world.
     let refusals: Int
@@ -112,6 +114,11 @@ struct SampledWorld {
         let expected = plain.look(at: moment, causes: Self.causes(plainReason), found: found, table: tableBefore)
         compare(outcome, expected)
         check(outcome, at: moment)
+        if outcome.isCompleted {
+            reader.apply(outcome.connectionEvents)
+            reader.latestLook = moment
+            checkLastSightings()
+        }
         if let opening {
             checkLateSubscriber(opening.0 + outcome.processEvents, opening.1 + outcome.connectionEvents)
         }
