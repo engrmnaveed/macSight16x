@@ -7,7 +7,8 @@ import SwiftUI
 ///
 /// It is drawn from tokens so it looks the same in the toolbar, wherever the toolbar is hosted. Each segment is a
 /// button, so Tab reaches it under full keyboard access and Space chooses it; VoiceOver reads a native segmented
-/// picker in its place, with the control's name and each segment's (`accessibilityRepresentation`). A segment's
+/// picker in its place, with the control's name and each segment's (`accessibilityRepresentation`), laid out in the
+/// drawn control's bounds, which it splits into equal segments. A segment's
 /// help tag shows on hover. A segment can be disabled (`isEnabled`): it is drawn faded (`.seg>[disabled]`), cannot be
 /// chosen, and VoiceOver reads it as dimmed, with its help tag saying why. Nothing animates.
 struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
@@ -50,18 +51,29 @@ struct SightSegmentedControl<Value: Hashable, Segment: View>: View {
         .background(SightColor.surface2, in: well)
         .overlay(well.strokeBorder(SightColor.lineStrong, lineWidth: HairlineDivider.width))
         .fixedSize()
-        .frameProbe(probe)
-        .accessibilityRepresentation {
-            Picker(label, selection: $selection) {
-                ForEach(options, id: \.self) { value in
-                    Text(verbatim: name(value))
-                        .spoken(WindowSpoken.segment(name(value), help: help(value)))
-                        .disabled(!isEnabled(value))
-                        .tag(value)
-                }
-            }
-            .pickerStyle(.segmented)
+        .accessibilityHidden(true)
+        // The picker VoiceOver reads is laid out in the size its view is offered, not the size drawn, so it stands on
+        // an overlay, which is offered exactly the drawn control's size. Placed on the control itself, it took what
+        // the control's container offered: in the content area, the whole width and part of the height.
+        .overlay {
+            Color.clear
+                .accessibilityRepresentation { picker }
+                .allowsHitTesting(false)
         }
+        .frameProbe(probe)
+    }
+
+    /// The native segmented picker VoiceOver reads in the control's place.
+    private var picker: some View {
+        Picker(label, selection: $selection) {
+            ForEach(options, id: \.self) { value in
+                Text(verbatim: name(value))
+                    .spoken(WindowSpoken.segment(name(value), help: help(value)))
+                    .disabled(!isEnabled(value))
+                    .tag(value)
+            }
+        }
+        .pickerStyle(.segmented)
     }
 }
 
