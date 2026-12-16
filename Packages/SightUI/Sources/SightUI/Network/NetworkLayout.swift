@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SwiftUI
+
+/// The destinations ledger's sizes that are not tokens, each with the frame it comes from (B9; views.md §15.2). The
+/// rest are tokens: the card is the System card (`.card`), a row is `size-row` high at least and an unrecognized row
+/// `size-row-2`, the header `size-row-compact`, the gaps and padding the spacing scale.
+enum NetworkLayout {
+    // MARK: The columns (B9: `.nr`)
+
+    /// The Category column (`.nr`: 148 px).
+    static let categoryColumn: CGFloat = 148
+
+    /// The Used by column (`.nr`: 76 px), which holds three marks.
+    static let usedByColumn: CGFloat = 76
+
+    /// The Data today column (`.nr`: 84 px).
+    static let dataColumn: CGFloat = 84
+
+    /// The First seen column: 112, where `.nr` has 104, which only the frame's 24-hour "New today, 09:26" had to fit.
+    /// "New today, 9:26 AM" is 104.5 in `caption`, and the widest in US English, "New today, 12:59 PM", 111
+    /// (`NetworkFitTests`); a longer one wraps at its comma.
+    static let firstSeenColumn: CGFloat = 112
+
+    /// The Status column (`.nr`: 120 px).
+    static let statusColumn: CGFloat = 120
+
+    /// The last column (`.nr`: 28 px): the chevron's, which the frame draws on every row and which 1× does not draw
+    /// (the lead's ruling Q8). Its room is kept, so that no column moves when the depth does.
+    static let disclosureColumn = SightSize.sizeHit
+
+    /// Between the columns (`.nr`: `column-gap: 12px`).
+    static let columnGap = SightSpacing.space3
+
+    /// A row's padding before its first column (`.nr`: `padding: 0 8px 0 16px`).
+    static let rowLeading = SightSpacing.space4
+
+    /// A row's padding after its last column (`.nr`).
+    static let rowTrailing = SightSpacing.space2
+
+    /// The least the Service column keeps while First seen is shown (B9 is drawn at one width; a proposal): a window
+    /// narrower than `firstSeenRowWidth` buys the room by sending First seen away. 160 holds a service's name and the
+    /// start of its owner ("Toolchain telemetry" is about 125 pt in `body`) and a host cut at its head to its
+    /// registrable domain.
+    static let serviceMinimum: CGFloat = 160
+
+    // MARK: Parts of a row
+
+    /// A row of this form, at least (B9: `.nr` 36 px, the Unrecognized rows' `min-height: 44px`).
+    static func rowHeight(_ form: NetworkRow.Form) -> CGFloat {
+        form == .service ? SightSize.sizeRow : SightSize.sizeRow2
+    }
+
+    /// The header (`.nr.h`: 28 px).
+    static let headerHeight = SightSize.sizeRowCompact
+
+    /// Between the category's symbol and its name (`.cat`: `gap: 8px`).
+    static let categoryGap = SightSpacing.space2
+
+    /// The category's symbol box (`svg.ic`: 16 px).
+    static let categorySymbol: CGFloat = 16
+
+    /// The symbol drawn in that box: SF Symbols are drawn smaller than the box they are set in.
+    static let categoryGlyph: CGFloat = 13
+
+    /// Between the marks of Used by (`.who`: `gap: 6px`).
+    static let usedByGap: CGFloat = 6
+
+    /// How many places the Used by column has: three marks, or two and a count (B9: GitHub's three).
+    static let usedByMarks = 3
+
+    /// Between the status's glyph and its word (`.st`: `gap: 6px`).
+    static let statusGap: CGFloat = 6
+
+    /// The status's glyph. The frame's `.g` is a 12 px box with the glyph drawn in part of it; the SF Symbols fill
+    /// their size, so 10 pt, as the verdict chip's (`ActivityLayout.chipGlyph`).
+    static let statusGlyph: CGFloat = 10
+
+    /// The line height of a host or an address that is a row's title (B9: `.t-data` with `line-height: 16px`).
+    static let placeTitleLineHeight: CGFloat = 16
+
+    // MARK: The page
+
+    /// Around the card (B9: `.view`, 20 above and below, 24 at the sides), the content's insets. The summary sentence
+    /// the frame draws above the card, with 16 between, comes with a later piece.
+    static let pageInsets = WindowLayout.contentInsets
+
+    // MARK: Narrow windows
+
+    /// The widest the columns need with every column drawn and the Service column at its floor: the narrowest row that
+    /// shows First seen (824).
+    static var firstSeenRowWidth: CGFloat {
+        let columns = [categoryColumn, usedByColumn, dataColumn, firstSeenColumn, statusColumn, disclosureColumn]
+        return rowLeading + rowTrailing + columns.reduce(0, +) + serviceMinimum + CGFloat(columns.count) * columnGap
+    }
+
+    /// Whether a row of `width` shows First seen. In a window too narrow for every column it leaves the table, and
+    /// who, what, how much and what was decided stay (a proposal, for the owner's look; the lead's ruling for a
+    /// narrow window follows Activity's, views.md §13.10). The words stay in the row's VoiceOver reading.
+    static func showsFirstSeen(width: CGFloat) -> Bool {
+        width >= firstSeenRowWidth
+    }
+
+    /// The columns' widths, in B9's order (Category, Service, Used by, Data today, First seen when shown, Status, the
+    /// chevron's), for a row of `width` with its padding and the gaps between columns: every column at its own width
+    /// and the Service column the room left.
+    static func columns(width: CGFloat, showsFirstSeen: Bool) -> [CGFloat] {
+        let after = [usedByColumn, dataColumn] + (showsFirstSeen ? [firstSeenColumn] : [])
+            + [statusColumn, disclosureColumn]
+        // The columns are Category, Service and those after it, so there is one gap for each of Service and them.
+        let gaps = CGFloat(after.count + 1) * columnGap
+        let service = max(0, width - rowLeading - rowTrailing - categoryColumn - after.reduce(0, +) - gaps)
+        return [categoryColumn, service] + after
+    }
+
+    /// The columns' widths for a row of `width`, with First seen shown or not as `showsFirstSeen(width:)` says.
+    static func columns(width: CGFloat) -> [CGFloat] {
+        columns(width: width, showsFirstSeen: showsFirstSeen(width: width))
+    }
+}
+
+/// How the ledger sets its words, where a frame's style is not a token's own.
+enum NetworkStyle {
+    /// The category's name (B9: `.lbl`, 11/14 at weight 600): `caption` at weight 600. No token pairs them.
+    static let label = TypeStyle.Weight.semibold
+
+    /// The type of a title: `body` for words, the frame's `t-data` with a 16 pt line for a host or an address (B9's
+    /// Unrecognized rows).
+    static func title(_ content: NetworkRow.Content) -> (type: TypeStyle, lineHeight: CGFloat) {
+        switch content {
+        case .words: (.body, TypeStyle.body.lineHeight)
+        case .hostOrAddress: (.data, NetworkLayout.placeTitleLineHeight)
+        }
+    }
+
+    /// The type of the second line: `caption` for words (B9: `t-caption`), `data-small` for an address.
+    static func detail(_ content: NetworkRow.Content) -> TypeStyle {
+        content == .words ? .caption : .dataSmall
+    }
+
+    /// How many lines a place's title may take: one for a host or an address, which is cut at its head, and two for
+    /// words, which wrap rather than lose what they say. "Another account on this Mac" is about 174 pt in `body`, more
+    /// than the Service column holds at the smallest window (164), and a cut would hide whose connection it is; the
+    /// row grows by a line there (a proposal, views.md §15.2).
+    static func titleLines(_ content: NetworkRow.Content) -> Int {
+        content == .words ? 2 : 1
+    }
+
+    /// Where a line is cut when it does not fit: a host or an address at its head, so its end, which says whose it
+    /// is, stays; words at their end.
+    static func truncation(_ content: NetworkRow.Content) -> Text.TruncationMode {
+        content == .words ? .tail : .head
+    }
+}
+
+extension View {
+    /// `sightType(_:)` at another weight: the style's own family, size and line height, with tabular figures.
+    func networkType(_ style: TypeStyle, weight: TypeStyle.Weight) -> some View {
+        font(.system(size: style.size, weight: weight.fontWeight, design: style.family.design))
+            .lineHeight(.exact(points: style.lineHeight))
+            .monospacedDigit()
+    }
+}
