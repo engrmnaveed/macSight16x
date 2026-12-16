@@ -162,24 +162,64 @@ struct DropdownRenderCostTests {
         }
     }
 
-    @Test func `a dropdown updated once a second, measured`() throws {
-        let kinds: [(String, (Int) -> MetricDropdown)] = [
-            ("CPU", { .cpu(LiveDropdown.cpu(at: $0)) }),
-            ("memory", { .memory(LiveDropdown.memory(at: $0)) }),
-        ]
-        for (name, model) in kinds {
+    /// How a dropdown is laid out while it updates: as the references draw it, every part at once with every row
+    /// closed; or as Glance shows it, at most 640 pt tall, with the top users' first row open, so the CPU dropdown's
+    /// middle (697 pt whole) overflows and the scaffold puts it in `ViewThatFits` beside a scroll view.
+    enum Arrangement: String, CaseIterable {
+        case noLimitRowsClosed = "no height limit, every row closed"
+        case glanceRowOpen = "Glance's 640 pt, a top user's row open"
+    }
+
+    /// The live models of a dropdown, as views in an arrangement.
+    static func live(_ name: String, _ arrangement: Arrangement) -> (Int) -> AnyView {
+        let open = arrangement == .glanceRowOpen
+        return { second in
+            if name == "CPU" {
+                AnyView(CPUDropdownView(
+                    LiveDropdown.cpu(at: second),
+                    open: open ? DropdownSamples.cpuOpen : [],
+                    onBack: {}
+                ))
+            } else {
+                AnyView(MemoryDropdownView(
+                    LiveDropdown.memory(at: second),
+                    open: open ? DropdownSamples.memoryOpen : [],
+                    onBack: {}
+                ))
+            }
+        }
+    }
+
+    /// A view in an arrangement, counting its parts' builds.
+    static func framed(_ view: AnyView, _ arrangement: Arrangement, builds: DropdownBuilds) -> AnyView {
+        switch arrangement {
+        case .noLimitRowsClosed:
+            AnyView(DropdownPreviewFrame(scheme: .dark) { view }.environment(\.dropdownBuilds, builds))
+        case .glanceRowOpen:
+            AnyView(GlancePreviewFrame(scheme: .dark) { view }
+                .environment(\.dropdownHeightLimit, DropdownLayout.maximumHeight)
+                .environment(\.dropdownBuilds, builds))
+        }
+    }
+
+    /// The live models given one a second to one renderer, in each arrangement: the cost of an update, and the parts
+    /// built. In Glance's arrangement the CPU dropdown's middle overflows, and `ViewThatFits` builds each changed
+    /// part of it twice; the renderer does not draw a scroll view's content, so its drawing is not in the figure.
+    @Test(arguments: Arrangement.allCases)
+    func `a dropdown updated once a second, measured`(arrangement: Arrangement) throws {
+        for name in ["CPU", "memory"] {
             // Ten seconds to settle, then the timed ones; the models are made before the clock starts.
-            let models = (0 ..< Self.renders + 10).map(model)
+            let views = (0 ..< Self.renders + 10).map(Self.live(name, arrangement))
             let builds = DropdownBuilds()
-            let renderer = ImageRenderer(content: Self.frame(models[0], builds: builds))
+            let renderer = ImageRenderer(content: Self.framed(views[0], arrangement, builds: builds))
             renderer.scale = 2
             for index in 0 ..< 10 {
-                renderer.content = Self.frame(models[index], builds: builds)
+                renderer.content = Self.framed(views[index], arrangement, builds: builds)
                 _ = renderer.cgImage
             }
             let before = builds.counts
             let updates = try Self.timed(Self.renders) { index in
-                renderer.content = Self.frame(models[index + 10], builds: builds)
+                renderer.content = Self.framed(views[index + 10], arrangement, builds: builds)
                 #expect(renderer.cgImage != nil)
             }
             let built = DropdownBuilds.Part.allCases.compactMap { part -> String? in
@@ -191,11 +231,11 @@ struct DropdownRenderCostTests {
                 )
             }
             print(String(
-                format: "%@ dropdown updated with live models, %@, 2×, %d updates: CPU %.3f ms each, wall %.3f ms"
-                    + " each, longest %.3f ms",
-                name, Self.build, Self.renders, updates.cpu, updates.wall, updates.longest
+                format: "%@ dropdown updated with live models, %@, %@, 2×, %d updates: CPU %.3f ms each, wall %.3f"
+                    + " ms each, longest %.3f ms",
+                name, arrangement.rawValue, Self.build, Self.renders, updates.cpu, updates.wall, updates.longest
             ))
-            print("\(name) dropdown, parts built per second: " + built.joined(separator: ", "))
+            print("\(name) dropdown, \(arrangement.rawValue), parts built per second: " + built.joined(separator: ", "))
         }
     }
 
