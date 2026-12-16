@@ -20,16 +20,22 @@ one of them:
 
 What this check is. It has two parts, and they are not alike.
 
-  1. Exact pins. Every file the extension compiles is pinned whole: every Swift file under Client/ and Shared/ by the
-     SHA-256 of its bytes, in AUDITED below, each with one line saying what it is for, and Package.swift line by line
-     (MANIFEST_LINES). The set of files is fixed: a changed, added, removed or moved file fails the check (rule
-     audited). This is what holds what the code means. In Swift a declaration in any file of a module can change which
-     function a line of another file calls (an overload in an extension, a type named like a module), and no pattern
-     over text follows the language closely enough to refuse every such declaration; so every file of the module is
-     pinned. A pin is updated only in a change that an independent review has read: the file, its SHA-256 here and,
-     for the six files that act on the system (ACTING), the clean fixture's copy. Nothing but that review stops the
-     three edits from being made together in one change: the self-test cannot tell them from a reviewed update.
-     .github/CODEOWNERS names who must read them.
+  1. Exact pins. Every file the extension compiles, and the package's manifest, is pinned whole by the SHA-256 of its
+     bytes, in AUDITED below, each with one line saying what it is for: every Swift file under Client/ and Shared/
+     (rule audited) and Package.swift (rule manifest). The set of files is fixed: a changed, added, removed or moved
+     file fails the check. This is what holds what the code means. In Swift a declaration in any file of a module can
+     change which function a line of another file calls (an overload in an extension, a type named like a module), and
+     no pattern over text follows the language closely enough to refuse every such declaration; so every file of the
+     module is pinned. A pin is updated only in a change that an independent review has read. Five things can be
+     changed together in one change: the file, its SHA-256 here, for the six files that act on the system (ACTING) the
+     clean fixture's copy, SYSTEM_NAMES for a name such a file newly takes from a system module, and LISTS_SHA256 with
+     it. Nothing but that review stops them: the self-test cannot tell them from a reviewed update. .github/CODEOWNERS
+     names who must read them.
+
+     The rule for anything pinned, now and in part 3: a file the guard vouches for is pinned by the hash of its bytes;
+     the guard never decides by reading a pinned file as text. The rules below read pinned files as text too, but only
+     ever to refuse them, never to vouch for them. A project, a property list, an entitlements file, a configuration
+     file or a generator that part 3 brings is pinned the same way.
 
   2. Tripwires everywhere. Every rule below reads every file, pinned or not, and the tests: names of files, network,
      programs, signals, waiting, input, logging, loading code and the system's state, the ways to make an Endpoint
@@ -47,7 +53,9 @@ import) read the text with comments and the inside of strings blanked out. Backt
   client    Client/Core/, Client/System/ and Shared/, the code the extension compiles: every rule below
   tests     Tests/: the rules marked "everywhere", so that no test can make a client, start a program, end one or load
             code by a name this check knows
-  manifest  Package.swift at the top: the rules marked "everywhere", and its code pinned line by line (manifest)
+  manifest  Package.swift at the top: the rules marked "everywhere", and the file pinned whole (manifest)
+
+Every file it reads, in each of these places, is also read as raw bytes for control characters (control).
 
 Rules, by the name each finding carries. An Endpoint Security name is an `es_` or `ES_` word (in any case): a word
 ending in `_t` is a type, one in upper case a constant, any other a function.
@@ -108,13 +116,16 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
                  seam file's one
   ascii          in the client, any character that is not printable ASCII, a tab or a line break; in the tests, any
                  such character outside comments and strings
+  control        everywhere, in the raw bytes, comments and strings included: a carriage return or any other control
+                 character (below 0x20 but a tab and a line feed, and 0x7F), which the compiler and this check could
+                 read differently (Swift ends a line comment at a carriage return)
   earlyboot      everywhere: NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up
   place          a Swift file outside Client/Core, Client/System, Shared and Tests, or one at the top but Package.swift
   file           a file in Client/, Shared/ or Tests/ that is not a Swift source (exactly `.swift`) or a property list
                  listed in PROPERTY_LISTS
   link           a symbolic link anywhere
   guard          Client/Core/SystemEvents.swift does not start, after its comments, with the guard
-  manifest       Package.swift's code differs from the lines pinned in MANIFEST_LINES
+  manifest       Package.swift is missing, or its bytes are not the ones pinned in AUDITED
   project        the spike has a project.yml, a .swiftpm folder or an Xcode project or workspace at its top: part 3
                  brings a project, and must give this check its rules first
 
@@ -129,12 +140,14 @@ prove-guard). Anywhere else such a folder is read like any other.
 
 Before anything is scanned, the check tests itself (self_test): the alarm that bounds its slow cases must cut off a
 pattern that backtracks; the comment pattern and the bit-pattern rule must finish in time on lines made to be slow; the
-rules' lists must be the ones reviewed (LISTS_SHA256); every fixture under Scripts/fixtures/notify-only must give
-exactly the findings it marks ("// expect: rule=what" on a line, the finding's text included); every name of every
-list, every spelling and every name in SYSTEM_NAMES must have a fixture line of its own whose finding is that name;
-every rule must refuse something; the clean fixture's copies of the files that act on the system must be the pinned
-ones, and every exception must be needed; and a clean spike of the real layout, its own files of Client/ and Shared/
-pinned as they are, changed once in each way listed in STRUCTURE_CASES, must give exactly that change's findings.
+comparison of the rules' lists must notice a list changed for a moment, and the lists must be the ones reviewed
+(LISTS_SHA256); every fixture under Scripts/fixtures/notify-only must give exactly the findings it marks
+("// expect: rule=what" on a line, the finding's text included); every name of every list, every spelling and every
+name in SYSTEM_NAMES must have a fixture line of its own whose finding is that name; every rule must refuse something;
+the clean fixture's copies of the files that act on the system must be the pinned ones, and every exception must be
+needed; a clean spike of the real layout, its own files of Client/ and Shared/ and its Package.swift pinned as they
+are, changed once in each way listed in STRUCTURE_CASES, must give exactly that change's findings; and a pin must be of
+a file's bytes, not of its text as read (pins_hold_bytes).
 
 What the check cannot hold. It reads text. It cannot say which fields of a message the reader reads, whether the
 handler blocks through a call it does not name, whether a bound holds, or what a system library does. Outside the
@@ -145,8 +158,9 @@ passed by a name of our own). The tests are read only for the rules marked every
 runs them: a test can still read files, the keychain or the clock, load code (a plug-in through CFPlugIn), have another
 app run a program (an Apple event to Terminal), write a launch agent, or use the network. The check trusts the Python
 it runs on and its standard library: it runs in isolated mode (`python3 -I`, in its first line and in Scripts/check),
-so that no file beside it or in the folder it is run from is imported, but nothing stops a changed interpreter. The
-review of every change holds what the check cannot.
+so that no file beside it or in the folder it is run from is imported. Isolated mode does not cover the `python3` the
+path finds, the system's site-packages (their .pth files and sitecustomize) or the standard library itself: a changed
+interpreter or library passes. The review of every change holds what the check cannot.
 
 Exit status: 0 when nothing is found, 1 when anything is (one line each), 2 when the check could not run.
 
@@ -193,10 +207,17 @@ MAIN = "Client/System/main.swift"
 # pinned whole, and the set of their files is fixed.
 PINNED_FOLDERS = {"client", "shared"}
 
-# Every file the extension compiles, pinned whole: the SHA-256 of its bytes, and what it is for. A pin is changed only
-# in a change that an independent review has read, together with the file and, for a file the self-test copies (ACTING),
-# the clean fixture's copy of it; if one of those takes a new name from a system module, SYSTEM_NAMES as well.
+# Every file the extension compiles, and the package's manifest, pinned whole: the SHA-256 of its bytes, and what it is
+# for. A pin is changed only in a change that an independent review has read, together with the file and, for a file
+# the self-test copies (ACTING), the clean fixture's copy of it; if one of those takes a new name from a system module,
+# SYSTEM_NAMES as well, and LISTS_SHA256 with it. Never a pin of a file's text as read: its bytes.
 AUDITED = {
+    MANIFEST: (
+        "6e03f9add47c8399340af1746d044c19ad936125e0ae84386822f61471e9105d",
+        "the package the tests build: no dependency, no flag, no plugin, the two Client targets built with "
+        "SIGHT_NOTIFY_ONLY, and the system target (Client/System) a dependency of no test target, so that no test "
+        "binary links a call into Endpoint Security",
+    ),
     BUILD_VALUES: (
         "7fbf8da2dc1d8fc3cbf51b03c37c7e4c79ae51c7ad69342182b6a41e739b94fa",
         "the build's values, empty in the repository, and the report's folder, made from fixed text and the build's "
@@ -398,59 +419,6 @@ EXCEPTIONS = {
     PROTOCOL: {"pointer", "kind"},
     HANDLER: {"pointer", "kind"},
 }
-
-# The code of Package.swift, line by line (white space at the ends aside), comments and blank lines left out but for
-# the tools version. No dependency, no flag, no plugin, and the system target (Client/System) is a dependency of no
-# test target, so that no test binary links a call into Endpoint Security.
-MANIFEST_LINES = (
-    "// swift-tools-version: 6.2",
-    "import PackageDescription",
-    "let package = Package(",
-    'name: "s6-es",',
-    "platforms: [.macOS(.v26)],",
-    "targets: [",
-    ".target(",
-    'name: "S6Shared",',
-    'path: "Shared",',
-    "swiftSettings: [.treatAllWarnings(as: .error)]",
-    "),",
-    ".target(",
-    'name: "S6Client",',
-    'dependencies: ["S6Shared"],',
-    'path: "Client/Core",',
-    "swiftSettings: [",
-    '.define("SIGHT_NOTIFY_ONLY"),',
-    ".treatAllWarnings(as: .error),",
-    "],",
-    'linkerSettings: [.linkedLibrary("bsm")]',
-    "),",
-    ".target(",
-    'name: "S6ClientSystem",',
-    'dependencies: ["S6Client", "S6Shared"],',
-    'path: "Client/System",',
-    'exclude: ["main.swift"],',
-    "swiftSettings: [",
-    '.define("SIGHT_NOTIFY_ONLY"),',
-    ".treatAllWarnings(as: .error),",
-    "],",
-    'linkerSettings: [.linkedLibrary("EndpointSecurity"), .linkedLibrary("bsm")]',
-    "),",
-    ".testTarget(",
-    'name: "S6SharedTests",',
-    'dependencies: ["S6Shared"],',
-    'path: "Tests/S6SharedTests",',
-    "swiftSettings: [.treatAllWarnings(as: .error)]",
-    "),",
-    ".testTarget(",
-    'name: "S6ClientTests",',
-    'dependencies: ["S6Client", "S6Shared"],',
-    'path: "Tests/S6ClientTests",',
-    "swiftSettings: [.treatAllWarnings(as: .error)]",
-    "),",
-    "],",
-    "swiftLanguageModes: [.v6]",
-    ")",
-)
 
 # The modules each folder may import, plainly; and the spike's own targets, which only `@testable import` reaches.
 IMPORTS = {
@@ -724,12 +692,14 @@ RAW_VALUE = re.compile(r"rawValue\s*:")
 # its raw number.
 DECLARATION = re.compile(r"(?<![\w.$])(?:init\??\s*\(\s*|(?:let|var)\s+)$")
 ASCII = re.compile(r"[^\t\n\x20-\x7e]")
+# A control character in a file's bytes: below 0x20 but a tab and a line feed, and 0x7F.
+CONTROL = re.compile(rb"[\x00-\x08\x0b-\x1f\x7f]")
 DECLARING = r"(?:func|var|let|case|struct|class|enum|actor|protocol|associatedtype|macro|typealias|precedencegroup)"
 OWN_TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol)\s+([A-Za-z_]\w*)")
 
 # The SHA-256 of the rules' lists (lists_digest): changed only in a change that an independent review has read, so that
 # a name taken out of a list together with its fixture line is noticed.
-LISTS_SHA256 = "1bfa07e3fc2c59251bf4ffca41324050c992d9595b3c8e3836e361cff81e2848"
+LISTS_SHA256 = "5e071505f36b19902ed5fa7a68efe62387b72e200060c78bc25dc92f1c99909f"
 
 MESSAGES = {
     "audited": "is a file the extension compiles that is not as pinned, a missing one, or a file of Client/ or Shared/ "
@@ -779,6 +749,8 @@ MESSAGES = {
     "import": "imports a module the folder may not use, or in a form the check does not allow",
     "sendable": "opts out of Swift's concurrency checking outside the seam file's one opt-out",
     "ascii": "holds a character that is not printable ASCII, a tab or a line break",
+    "control": "holds a carriage return or another control character, in its bytes, comments and strings included; "
+    "the compiler and this check could read the line differently",
     "earlyboot": "names NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up",
     "place": "is a Swift file in a folder the check does not know, so it would be read by no rule for the client",
     "file": "is in a source folder and is not a Swift source or a property list the check lists; a target compiles "
@@ -786,7 +758,8 @@ MESSAGES = {
     "link": "is a symbolic link, which could lead a build to files the check did not read",
     "guard": "Client/Core/SystemEvents.swift does not start with the notify-only guard (#if !SIGHT_NOTIFY_ONLY, then "
     "#error, then #endif)",
-    "manifest": "Package.swift differs from the code pinned in this check",
+    "manifest": "Package.swift is missing, or is not as pinned (the SHA-256 of its bytes); a pin is updated only in a "
+    "change that an independent review has read",
     "project": "is a project at the top of the spike (project.yml, .swiftpm, an Xcode project or workspace), and this "
     "check does not yet hold what a project may set",
 }
@@ -825,10 +798,11 @@ def code_of(text):
     """The text with every comment and the inside of every string and regular expression literal blanked out (each
     character but a line break made a space), so that lines and columns stay where they were.
 
-    Comments nest, as in Swift. An interpolation in a string is code. A slash in code followed by something other than
-    a space, a slash, a star or `=`, where an operand may begin (not after a name, a number, `)` or `]`, which makes it
-    a division, unless the name is a keyword such as return), starts a regular expression literal when the line closes
-    it. What is left open at the end (a comment or a string) is blanked to the end. This follows Swift's rules closely
+    Comments nest, as in Swift, and a line comment ends at a carriage return as at a line feed. An interpolation in a
+    string is code. A slash in code followed by something other than a space, a slash, a star or `=`, where an operand
+    may begin (not after a name, a number, `)` or `]`, which makes it a division, unless the name is a keyword such as
+    return), starts a regular expression literal when the line closes it. What is left open at the end (a comment or a
+    string) is blanked to the end. This follows Swift's rules closely
     enough for tripwires, not exactly.
     """
     out = list(text)
@@ -887,6 +861,9 @@ def code_of(text):
         if text.startswith("//", index):
             end = text.find("\n", index)
             end = size if end < 0 else end
+            # Swift ends a line comment at a carriage return too.
+            carriage = text.find("\r", index, end)
+            end = end if carriage < 0 else carriage
             blank(index, end)
             index = end
             continue
@@ -1217,21 +1194,15 @@ def has_guard(text):
     )
 
 
-def manifest_findings(text):
-    """(line, what) for the first place where Package.swift's code differs from MANIFEST_LINES."""
-    code = [
-        (number, line.strip())
-        for number, line in enumerate(text.split("\n"), start=1)
-        if line.strip() and (not line.strip().startswith("//") or line.strip().startswith("// swift-tools-version"))
-    ]
-    for index, pinned in enumerate(MANIFEST_LINES):
-        if index >= len(code):
-            return [(code[-1][0] if code else 0, "ends before the pinned line {!r}".format(pinned))]
-        if code[index][1] != pinned:
-            return [(code[index][0], "is not the pinned line {!r}".format(pinned))]
-    if len(code) > len(MANIFEST_LINES):
-        return [(code[len(MANIFEST_LINES)][0], "goes on past the pinned code")]
-    return []
+def control_findings(data):
+    """(line, what) for every line of a file's raw bytes, comments and strings included, that holds a control
+    character (CONTROL): the first one of each line, lines counted by line feeds."""
+    found = []
+    for number, line in enumerate(data.split(b"\n"), start=1):
+        match = CONTROL.search(line)
+        if match:
+            found.append((number, "U+{:04X}".format(match.group(0)[0])))
+    return found
 
 
 # MARK: A spike folder
@@ -1289,19 +1260,27 @@ def pinned_folder(path):
     return path.split("/", 1)[0].casefold() in PINNED_FOLDERS
 
 
+def pin_rule(path):
+    """The rule a pinned file breaks when it is not as pinned: manifest for Package.swift, audited for the rest."""
+    return "manifest" if path == MANIFEST else "audited"
+
+
 def audited_findings(texts, audited):
-    """(path, what) for every pinned file that is not as pinned or is missing, every file of Client/ or Shared/ that is
-    not pinned, and every name a file that acts on the system takes that the check does not list."""
+    """(path, rule, what) for every pinned file that is not as pinned or is missing, Package.swift unpinned, every file
+    of Client/ or Shared/ that is not pinned, and every name a file that acts on the system takes that the check does
+    not list. A pin is compared with the SHA-256 of the file's bytes, never of its text as read."""
     found = []
     for path, (digest, _) in sorted(audited.items()):
         if path not in texts:
-            found.append((path, "missing"))
+            found.append((path, pin_rule(path), "missing"))
         elif hashlib.sha256(texts[path][2]).hexdigest() != digest:
-            found.append((path, "SHA-256 {}, not the pinned {}".format(hashlib.sha256(texts[path][2]).hexdigest(),
-                                                                         digest)))
+            found.append((path, pin_rule(path), "SHA-256 {}, not the pinned {}".format(
+                hashlib.sha256(texts[path][2]).hexdigest(), digest)))
+    if MANIFEST not in audited:
+        found.append((MANIFEST, "manifest", "not pinned"))
     for path in sorted(texts):
         if pinned_folder(path) and path not in audited:
-            found.append((path, "not a pinned file: the files of Client/ and Shared/ are fixed"))
+            found.append((path, "audited", "not a pinned file: the files of Client/ and Shared/ are fixed"))
     acting = [path for path in ACTING if path in texts]
     declared_in_acting = set()
     for path in acting:
@@ -1310,7 +1289,8 @@ def audited_findings(texts, audited):
     for path in sorted(acting):
         unknown = taken_names(texts[path][1]) - SYSTEM_NAMES - OUR_NAMES - declared_in_acting
         unknown = {name for name in unknown if not re.fullmatch(SHADOW_FAMILY, name)}
-        found.extend((path, "takes {}, which SYSTEM_NAMES does not list".format(name)) for name in sorted(unknown))
+        found.extend((path, "audited", "takes {}, which SYSTEM_NAMES does not list".format(name))
+                     for name in sorted(unknown))
     return found
 
 
@@ -1326,27 +1306,22 @@ def owned_types(texts):
 def check_folder(folder, layout=True, audited=None):
     """Every finding in a spike folder: (path, line, rule, what); line 0 for a whole file or folder.
 
-    `layout` also asks for what the real spike has: the files of Client/ and Shared/ as pinned in `audited` (AUDITED
-    unless given), the guard in the mapping file, and the pinned Package.swift.
+    `layout` also asks for what the real spike has: the files of Client/ and Shared/ and Package.swift as pinned in
+    `audited` (AUDITED unless given), and the guard in the mapping file.
     """
     audited = AUDITED if audited is None else audited
     texts, refused = census(folder)
     found = [(os.path.join(folder, path), 0, rule, what) for path, rule, what in refused]
     owned = owned_types(texts)
-    for path, (scope, text, _) in sorted(texts.items()):
+    for path, (scope, text, data) in sorted(texts.items()):
         found.extend((os.path.join(folder, path), line, rule, what)
                      for line, rule, what in scan_text(text, scope, path, owned))
+        found.extend((os.path.join(folder, path), line, "control", what) for line, what in control_findings(data))
     if layout:
-        found.extend((os.path.join(folder, path), 0, "audited", what)
-                     for path, what in audited_findings(texts, audited))
+        found.extend((os.path.join(folder, path), 0, rule, what)
+                     for path, rule, what in audited_findings(texts, audited))
         if MAPPING not in texts or not has_guard(texts[MAPPING][1]):
             found.append((os.path.join(folder, MAPPING), 0, "guard", ""))
-        manifest = texts.get(MANIFEST)
-        if manifest is None:
-            found.append((os.path.join(folder, MANIFEST), 0, "manifest", "there is no Package.swift to check"))
-        else:
-            found.extend((os.path.join(folder, MANIFEST), line, "manifest", what)
-                         for line, what in manifest_findings(manifest[1]))
     return found
 
 
@@ -1454,8 +1429,11 @@ def manifest_change(old, new):
 
 
 def ascii_case(character):
+    """A character in a client file: ascii, and control too for a control character."""
+    control = [("Shared/Text.swift", "control")] if CONTROL.search(character.encode("utf-8")) else []
     return ("U+{:04X} in a client file".format(ord(character)),
-            lambda r: write(r, "Shared/Text.swift", "let s = 1 " + character + "\n"), [("Shared/Text.swift", "ascii")])
+            lambda r: write(r, "Shared/Text.swift", "let s = 1 " + character + "\n"),
+            [("Shared/Text.swift", "ascii")] + control)
 
 
 # Each case changes a copy of the clean spike once, and gives the findings that must result: (path, rule) pairs, a path
@@ -1538,7 +1516,7 @@ STRUCTURE_CASES = [
     ("the seam's lines ended with a carriage return",
      lambda r: change(r, SEAM, "struct EndpointSecuritySystem: EndpointSystem {\n",
                       "struct EndpointSecuritySystem: EndpointSystem {\r\n"),
-     [(SEAM, "audited"), (SEAM, "ascii")]),
+     [(SEAM, "audited"), (SEAM, "ascii"), (SEAM, "control")]),
     ("the writer gone", lambda r: removed(r, WRITER), [(WRITER, "audited"), (ENTRY, "audited")]),
     ("a new file in Client/System/", lambda r: write(r, "Client/System/More.swift", "let x = 1\n"),
      [("Client/System/More.swift", "audited")]),
@@ -1675,6 +1653,23 @@ STRUCTURE_CASES = [
      [("Tests/S6SharedTests/Text.swift", "ascii")]),
     ("control: other characters in the tests",
      lambda r: write(r, "Tests/S6SharedTests/Text.swift", 'let s = "café ‮"\n'), []),
+    ("a character that is not ASCII in a comment of a client file",
+     lambda r: write(r, "Shared/Text.swift", "let s = 1 // caf\u00e9\n"), [("Shared/Text.swift", "ascii")]),
+    # Control characters, read in the raw bytes of every file, comments and strings included. Swift ends a line
+    # comment at a carriage return, so what follows one is code (B1 of the last check).
+    ("a form feed in a comment of a test",
+     lambda r: write(r, "Tests/S6SharedTests/Text.swift", "let s = 1 // \x0c\n"),
+     [("Tests/S6SharedTests/Text.swift", "control")]),
+    ("a carriage return in a test's comment hides a testable import of the system target",
+     lambda r: write(r, "Tests/S6ClientTests/Shell.swift", "// Shell.\r@testable import S6ClientSystem\n"),
+     [("Tests/S6ClientTests/Shell.swift", rule) for rule in ("control", "import", "ascii")]),
+    ("a carriage return in a test's comment hides a program start kept as a value",
+     lambda r: write(r, "Tests/S6ClientTests/Fork.swift", "import Darwin\n// f\rlet f = fork\n"),
+     [("Tests/S6ClientTests/Fork.swift", rule) for rule in ("control", "spawn", "ascii")]),
+    ("a carriage return in a comment of Package.swift hides a line that makes a test reach the system target",
+     lambda r: change(r, MANIFEST, "\n)\n",
+                      '\n)\n// More.\rpackage.targets[4].dependencies.append("S6ClientSystem")\n'),
+     [(MANIFEST, "manifest"), (MANIFEST, "control")]),
     # Package.swift.
     ("no Package.swift", lambda r: removed(r, MANIFEST), ONLY_MANIFEST),
     ("a test target that reaches the system target",
@@ -1693,9 +1688,15 @@ STRUCTURE_CASES = [
     ("main.swift compiled by the package", manifest_change('exclude: ["main.swift"],\n', ""), ONLY_MANIFEST),
     ("another tools version", manifest_change("// swift-tools-version: 6.2", "// swift-tools-version: 6.3"),
      ONLY_MANIFEST),
-    ("a line after the pinned code", lambda r: change(r, MANIFEST, "\n)\n", "\n)\nlet more = 1\n"), ONLY_MANIFEST),
-    ("control: Package.swift with its comments changed",
-     lambda r: change(r, MANIFEST, "// Made up.", "// Made up, and said again."), []),
+    ("a line after the manifest's code", lambda r: change(r, MANIFEST, "\n)\n", "\n)\nlet more = 1\n"),
+     ONLY_MANIFEST),
+    ("an #if after the manifest's code", lambda r: change(r, MANIFEST, "\n)\n", "\n)\n#if os(Linux)\n#endif\n"),
+     ONLY_MANIFEST),
+    ("a comment of Package.swift changed: the file is pinned whole",
+     lambda r: change(r, MANIFEST, "// Made up.", "// Made up, and said again."), ONLY_MANIFEST),
+    ("Package.swift emptied", lambda r: write(r, MANIFEST, ""), ONLY_MANIFEST),
+    ("a file of Shared/ emptied", lambda r: write(r, "Shared/Allowed.swift", ""),
+     [("Shared/Allowed.swift", "audited")]),
 ]
 
 
@@ -1781,9 +1782,10 @@ def finishes_in_time(work, seconds):
 
 
 def pins_of(folder):
-    """The pins of a folder's files of Client/ and Shared/ as they are, as AUDITED holds them."""
+    """The pins of a folder's files of Client/ and Shared/ and its Package.swift as they are, as AUDITED holds them."""
     texts, _ = census(folder)
-    return {path: (hashlib.sha256(data).hexdigest(), "") for path, (_, _, data) in texts.items() if pinned_folder(path)}
+    return {path: (hashlib.sha256(data).hexdigest(), "") for path, (_, _, data) in texts.items()
+            if pinned_folder(path) or path == MANIFEST}
 
 
 def lists_digest():
@@ -1802,9 +1804,42 @@ def lists_digest():
 
     lists = (WORDS, CALLS, SHAPES, OPERAND_KEYWORDS, SYSTEM_NAMES, SHADOW_FAMILY, OUR_NAMES, SIX, SEVEN, CONSTANTS,
              KIND_HOMES, RETAIN, MUTE_WORDS, EXCEPTIONS, ACTING, PINNED_FOLDERS, IMPORTS, TESTABLE, MODULES, GAP,
-             VALUE_BEFORE, BINDING_BEFORE, MANIFEST_LINES, SOURCE_FOLDERS, BUILD_FOLDERS, PROJECT_FOLDERS, PROJECT_EXTENSIONS,
+             VALUE_BEFORE, BINDING_BEFORE, CONTROL, SOURCE_FOLDERS, BUILD_FOLDERS, PROJECT_FOLDERS, PROJECT_EXTENSIONS,
              IGNORED_FILES, PROPERTY_LISTS)
     return hashlib.sha256(repr(plain(lists)).encode("utf-8")).hexdigest()
+
+
+def lists_problems():
+    """The problem, as a line, when the rules' lists are not the ones reviewed (LISTS_SHA256)."""
+    if lists_digest() != LISTS_SHA256:
+        return ["the rules' lists are not the ones reviewed: SHA-256 {}, not the pinned {}; a list is changed only in "
+                "a change that an independent review has read, with LISTS_SHA256".format(lists_digest(), LISTS_SHA256)]
+    return []
+
+
+def pins_hold_bytes(clean):
+    """Problems, as lines, if a pin is compared with a file's text as read instead of its bytes. A copy of the clean
+    spike gets a file of Shared/ and a line of Package.swift that hold the replacement character's own bytes, and is
+    pinned as it is; then a byte that is not UTF-8, which is read as that same character, takes their place. Both files
+    must be refused."""
+    replacement, other = "\ufffd".encode("utf-8"), b"\xff"
+    added = "Shared/Bytes.swift"
+    with tempfile.TemporaryDirectory() as folder:
+        copy = os.path.join(folder, "spike")
+        shutil.copytree(clean, copy, symlinks=True)
+        for relative, mode in ((added, "wb"), (MANIFEST, "ab")):
+            with open(os.path.join(copy, relative), mode) as handle:
+                handle.write(b"// " + replacement + b"\n")
+        pins = pins_of(copy)
+        for relative in (added, MANIFEST):
+            with open(os.path.join(copy, relative), "rb") as handle:
+                data = handle.read()
+            with open(os.path.join(copy, relative), "wb") as handle:
+                handle.write(data.replace(replacement, other))
+        found = {(os.path.relpath(path, copy), rule) for path, _, rule, _ in check_folder(copy, audited=pins)}
+    return ["{} gives no {} finding when a byte that is not UTF-8 takes the place of the replacement character's own "
+            "bytes: a pin is compared with the text as read, not with the bytes".format(relative, rule)
+            for relative, rule in sorted({(added, "audited"), (MANIFEST, "manifest")} - found)]
 
 
 def pin_problems(clean):
@@ -1813,8 +1848,11 @@ def pin_problems(clean):
     problems = []
     texts, _ = census(clean)
     for path in sorted(AUDITED):
-        if not pinned_folder(path) or not path.endswith(".swift"):
-            problems.append("{}: a pin of a file that is not a Swift file of Client/ or Shared/".format(path))
+        if path != MANIFEST and (not pinned_folder(path) or not path.endswith(".swift")):
+            problems.append("{}: a pin of a file that is not a Swift file of Client/ or Shared/, or Package.swift"
+                            .format(path))
+    if MANIFEST not in AUDITED:
+        problems.append("{}: not pinned".format(MANIFEST))
     for path in sorted(ACTING):
         if path not in AUDITED:
             problems.append("{}: a file that acts on the system is not pinned".format(path))
@@ -1861,9 +1899,16 @@ def self_test(root):
     ):
         if not finishes_in_time(lambda: scan_text(text, "client", "Client/Core/Gap.swift"), seconds=3):
             return ["the pattern for {} takes more than 3 seconds: it backtracks without bound".format(what)]
-    if lists_digest() != LISTS_SHA256:
-        return ["the rules' lists are not the ones reviewed: SHA-256 {}, not the pinned {}; a list is changed only in "
-                "a change that an independent review has read, with LISTS_SHA256".format(lists_digest(), LISTS_SHA256)]
+    # The comparison must notice a list that is not the one reviewed: a name added to a list for a moment.
+    SYSTEM_NAMES.add("MadeUpName")
+    try:
+        noticed = lists_problems()
+    finally:
+        SYSTEM_NAMES.discard("MadeUpName")
+    if not noticed:
+        return ["the comparison of the rules' lists with LISTS_SHA256 does not notice a list that was changed"]
+    if lists_problems():
+        return lists_problems()
 
     def relative(path):
         return os.path.relpath(path, root)
@@ -1915,6 +1960,7 @@ def self_test(root):
             problems.append("{}: nothing in the self-test refuses with the rule {}".format(FIXTURES, rule))
 
     problems.extend("{}: {}".format(FIXTURES, line) for line in pin_problems(clean))
+    problems.extend(pins_hold_bytes(clean))
 
     # One change at a time to a copy of the clean spike, whose files of Client/ and Shared/ are pinned as they are.
     ran = 0
@@ -1930,10 +1976,11 @@ def self_test(root):
                 continue
             found = {(os.path.relpath(path, copy), rule)
                      for path, _, rule, _ in check_folder(copy, audited=clean_pins)}
-            # Every file of Client/ and Shared/ the case adds, removes or changes is refused as not as pinned too.
+            # Every file of Client/ and Shared/ the case adds, removes or changes is refused as not as pinned too, and
+            # so is Package.swift.
             pins = pins_of(copy)
-            expected = set(expected) | {(path, "audited") for path in set(pins) ^ set(clean_pins)} | {
-                (path, "audited") for path in set(pins) & set(clean_pins) if pins[path] != clean_pins[path]}
+            expected = set(expected) | {(path, pin_rule(path)) for path in set(pins) ^ set(clean_pins)} | {
+                (path, pin_rule(path)) for path in set(pins) & set(clean_pins) if pins[path] != clean_pins[path]}
         missed, unexpected = differences(expected, found)
         for path, rule in missed:
             problems.append("structure case {!r}: the check missed a {} finding at {}".format(name, rule, path))
