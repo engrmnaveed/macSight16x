@@ -43,19 +43,24 @@ actor ActivityWording {
     }
 
     /// What a gap line's words hang on besides the gap: the day they are read on, from which an earlier start's day is
-    /// named ("yesterday"), and the formatter's time zone and calendar, which follow the Mac's settings while Sight
-    /// runs. While these stay the same, a gap's line is made once; when one changes, every gap's line is made again.
+    /// named ("yesterday"), and the formatter's time zone, calendar, locale and 12- or 24-hour clock, which follow the
+    /// Mac's settings while Sight runs. While these stay the same, a gap's line is made once; when one changes, every
+    /// gap's line is made again.
     struct GapWords: Hashable {
         let day: Date
         let timeZone: String
         let calendar: Calendar.Identifier
         let calendarTimeZone: String
+        let locale: String
+        let hourCycle: Locale.HourCycle
 
         init(at moment: Date, formatter: SightFormatter) {
             day = formatter.calendar.startOfDay(for: moment)
             timeZone = formatter.timeZone.identifier
             calendar = formatter.calendar.identifier
             calendarTimeZone = formatter.calendar.timeZone.identifier
+            locale = formatter.locale.identifier
+            hourCycle = formatter.locale.hourCycle
         }
     }
 
