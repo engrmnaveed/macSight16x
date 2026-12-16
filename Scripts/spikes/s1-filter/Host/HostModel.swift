@@ -25,8 +25,10 @@ final class HostModel {
     /// The data mode and scope chosen in the window (piece E1): the lab port first (ruling D4).
     var chosenMode = DataMode.outbound256KiB
     var chosenScope = DataScope.labPort
-    /// Whether the filter's loopback rules are on, as far as its last answer says; `nil` before any.
-    private(set) var loopbackRules: Bool?
+    /// Whether a request for the loopback rules is waiting for its reply. The window's controls are disabled until it
+    /// comes, so that the host never has two requests in flight. What the filter's settings are is the last
+    /// snapshot's `settings`, never the host's own last request.
+    private(set) var loopbackRequestPending = false
 
     @ObservationIgnored private var requestDelegates: [ExtensionRequestDelegate] = []
     @ObservationIgnored private var clients = ClientSlot<FilterClient>()
@@ -270,36 +272,6 @@ final class HostModel {
         }
     }
 
-    // MARK: The data modes and the loopback rules
-
-    /// Asks the filter to set the chosen data mode for ten minutes. The filter ends it by itself then.
-    func setChosenMode() {
-        setMode(chosenMode, scope: chosenScope)
-    }
-
-    /// Asks the filter to end any data mode now.
-    func endMode() {
-        setMode(.off, scope: chosenScope)
-    }
-
-    private func setMode(_ mode: DataMode, scope: DataScope) {
-        let code = Int64(DataMode.allCases.firstIndex(of: mode) ?? -1)
-        let detail = Int64(DataScope.allCases.firstIndex(of: scope) ?? -1)
-        connectedClient()?.setMode(mode, scope: scope) { [weak self] done in
-            self?.record(done ? .modeSet : .modeSetFailed, code: code, detail: detail)
-        }
-    }
-
-    /// Asks the filter to apply its settings again, with the loopback rules (`enabled`) or without them (question 11).
-    func setLoopbackRules(_ enabled: Bool) {
-        connectedClient()?.setLoopbackRules(enabled) { [weak self] done in
-            if done {
-                self?.loopbackRules = enabled
-            }
-            self?.record(done ? .loopbackRulesSet : .loopbackRulesFailed, code: enabled ? 1 : 0)
-        }
-    }
-
     // MARK: The report
 
     /// Writes the report now. The host also writes it by itself after each snapshot it receives.
@@ -325,6 +297,41 @@ final class HostModel {
             }
         } catch {
             record(.reportSaveFailed, error: error)
+        }
+    }
+}
+
+// MARK: The data modes and the loopback rules
+
+extension HostModel {
+    /// Asks the filter to set the chosen data mode for ten minutes. The filter ends it by itself then.
+    func setChosenMode() {
+        setMode(chosenMode, scope: chosenScope)
+    }
+
+    /// Asks the filter to end any data mode now.
+    func endMode() {
+        setMode(.off, scope: chosenScope)
+    }
+
+    private func setMode(_ mode: DataMode, scope: DataScope) {
+        let code = Int64(DataMode.allCases.firstIndex(of: mode) ?? -1)
+        let detail = Int64(DataScope.allCases.firstIndex(of: scope) ?? -1)
+        connectedClient()?.setMode(mode, scope: scope) { [weak self] done in
+            self?.record(done ? .modeSet : .modeSetFailed, code: code, detail: detail)
+        }
+    }
+
+    /// Asks the filter to apply its settings again, with the loopback rules (`enabled`) or without them (question 11).
+    /// One request at a time: none is sent while another waits for its reply.
+    func setLoopbackRules(_ enabled: Bool) {
+        guard !loopbackRequestPending, let client = connectedClient() else {
+            return
+        }
+        loopbackRequestPending = true
+        client.setLoopbackRules(enabled) { [weak self] done in
+            self?.loopbackRequestPending = false
+            self?.record(done ? .loopbackRulesSet : .loopbackRulesFailed, code: enabled ? 1 : 0)
         }
     }
 }

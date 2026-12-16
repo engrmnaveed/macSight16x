@@ -77,7 +77,9 @@ struct HostView: View {
             GroupBox("Loopback rules") {
                 HStack {
                     Button("Loopback rules on") { model.setLoopbackRules(true) }
+                        .disabled(model.loopbackRequestPending)
                     Button("Loopback rules off") { model.setLoopbackRules(false) }
+                        .disabled(model.loopbackRequestPending)
                     Spacer()
                     Text(loopbackLine).foregroundStyle(.secondary)
                 }
@@ -111,12 +113,16 @@ struct HostView: View {
             + "\(last.dataModeMsLeft / 1000) s left; \(last.data.newFlowsWatched) flows watched"
     }
 
+    /// The filter's settings as its last snapshot reported them, never the host's own last request.
     private var loopbackLine: String {
-        switch model.loopbackRules {
-        case nil: "Not changed in this launch (the filter starts with them on)"
-        case true?: "On"
-        case false?: "Off"
+        if model.loopbackRequestPending {
+            return "Waiting for the filter's answer"
         }
+        guard let last = model.snapshots.last else {
+            return "At the last snapshot: none yet"
+        }
+        return "At the last snapshot: settings \(last.settings.rawValue), error code \(last.settingsErrorCode), "
+            + "\(last.settingsChanges) changes"
     }
 
     private var filterState: String {
