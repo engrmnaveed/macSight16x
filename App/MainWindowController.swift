@@ -18,7 +18,7 @@ import SwiftUI
 /// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
 /// kept in the user's defaults; depth and range last only while the app runs (`MainWindowState`), and System always
 /// opens on its overview. System's content is fed by a `SystemFeed` made with the window and let go with it
-/// (`SystemSectionController`).
+/// (`SystemSectionController`), and Activity's by an `ActivityFeed` (`ActivitySectionController`).
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     /// The name AppKit keeps the window's frame under in the user's defaults.
@@ -31,16 +31,19 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let subtitle: String?
     private let defaults: UserDefaults
     private let system: SystemSectionController
+    private let activity: ActivitySectionController
     private let handle: MainWindowHandle
     private var presence = WindowPresence()
     private var window: MainWindow?
 
-    /// Makes the controller, with the section kept from the last run, and the way to make System's feed at a range.
-    /// In demo mode the window's subtitle says the data is sample data, not this Mac's (copy guide §5).
+    /// Makes the controller, with the section kept from the last run, the way to make Activity's feed, and the way to
+    /// make System's at a range. In demo mode the window's subtitle says the data is sample data, not this Mac's (copy
+    /// guide §5).
     init(
         isDemo: Bool,
         handle: MainWindowHandle,
         defaults: UserDefaults = .standard,
+        makeActivityFeed: @escaping @MainActor () -> ActivityFeed,
         makeSystemFeed: @escaping @MainActor (SystemRange) -> SystemFeed
     ) {
         self.defaults = defaults
@@ -49,6 +52,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
         system = SystemSectionController(state: state, makeFeed: makeSystemFeed)
+        activity = ActivitySectionController(state: state, makeFeed: makeActivityFeed)
         super.init()
     }
 
@@ -66,6 +70,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
         window.makeKeyAndOrderFront(nil)
         system.windowShown(window)
+        activity.windowShown()
     }
 
     // MARK: NSWindowDelegate
@@ -75,6 +80,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_: Notification) {
         defaults.set(state.section.rawValue, forKey: Self.sectionKey)
         system.windowClosing()
+        activity.windowClosing()
         let closing = window
         closing?.saveFrame(usingName: Self.frameName)
         window = nil
@@ -110,12 +116,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func makeWindow() -> MainWindow {
         state.prepareForOpening()
         let feed = system.feedForNewWindow()
-        // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel.
+        let activityFeed = activity.feedForNewWindow()
+        // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel; Activity its timeline
+        // (B3), or the Unavailable state with no source of connections (F2).
         let root = MainWindowView(state: state, subtitle: subtitle) { [state] section in
-            if section == .system {
-                SystemSection(feed: feed, state: state)
-            } else {
-                SectionPlaceholder()
+            switch section {
+            case .system: SystemSection(feed: feed, state: state)
+            case .activity: ActivitySection(feed: activityFeed)
+            default: SectionPlaceholder()
             }
         }
         let hosting = NSHostingController(rootView: root)

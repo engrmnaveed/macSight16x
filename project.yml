@@ -92,8 +92,17 @@ targets:
       # at launch from M2-06 on (docs/engineering/architecture.md §11.1).
       - path: Resources/Registry/agents.json
         buildPhase: resources
+      # The public suffix list, unmodified (decision #45), which the activity timeline's sentences cut
+      # hosts by (M2-11). SightNet refuses it unless its digest is the one compiled into SightNet.
+      - path: Resources/Registry/public_suffix_list.dat
+        buildPhase: resources
     dependencies:
       - package: SightCore
+      - package: SightActors
+        product: SightActorsCore
+      - package: SightActors
+        product: SightActorsSessions
+      - package: SightNet
       - package: SightVitals
       - package: SightStore
       - package: SightExplain

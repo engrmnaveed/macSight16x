@@ -16,20 +16,23 @@ struct MainWindowStateTests {
 
     // MARK: Starting
 
-    @Test func `a new state is System's overview at 1× and 1 h`() {
+    /// A new state opens on the first built section in the frames' order, Activity since M2-11 built it, at 1×, with
+    /// System on its overview at an hour.
+    @Test func `a new state is the first built section at 1×, and System's overview at 1 h`() {
         let state = MainWindowState()
-        #expect(state.section == .system)
+        #expect(state.section == .activity)
         #expect(state.depth == .glance)
         #expect(state.systemRange == .hour)
         #expect(state.systemRoute == .overview)
-        #expect(state.sections == [.system])
-        #expect(state.title == "System")
+        #expect(state.sections == [.activity, .system])
+        #expect(state.title == "Activity")
         #expect(state.backTitle == nil)
     }
 
     @Test func `a kept section is used only when it is built`() {
         #expect(MainWindowState(section: .system).section == .system)
-        #expect(MainWindowState(section: .agents).section == .system)
+        #expect(MainWindowState(section: .activity).section == .activity)
+        #expect(MainWindowState(section: .agents).section == .activity)
         #expect(MainWindowState(section: .agents, sections: MainSection.allCases).section == .agents)
     }
 
@@ -38,17 +41,19 @@ struct MainWindowStateTests {
     /// The sidebar offers only built sections, and the state refuses any other, so nothing reaches one that is not
     /// there.
     @Test func `a section that is not built cannot be selected`() {
-        let state = MainWindowState()
-        for section in MainSection.allCases where section != .system {
+        let state = MainWindowState(section: .system)
+        for section in MainSection.allCases where !section.isBuilt {
             state.select(section)
             #expect(state.section == .system, "\(section)")
         }
+        state.select(.activity)
+        #expect(state.section == .activity)
     }
 
     // MARK: Depth
 
     @Test func `deepen and shallow step through the depths and stop at the ends`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.deepen()
         #expect(state.depth == .detail)
         state.deepen()
@@ -79,7 +84,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `a new state can only go deeper`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         #expect(state.canDeepen)
         #expect(!state.canShallow)
     }
@@ -115,7 +120,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the dial sets the depth directly`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.setDepth(.inspect)
         #expect(state.depth == .inspect)
         state.setDepth(.glance)
@@ -139,7 +144,7 @@ struct MainWindowStateTests {
 
     /// B16 and B17 share System's depth: the frames show 4× on B16 and 16× on B17 as one dial.
     @Test func `the overview and the CPU detail share System's depth`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.setDepth(.detail)
         state.showCPUDetail()
         #expect(state.depth == .detail)
@@ -152,7 +157,7 @@ struct MainWindowStateTests {
 
     /// One range control for every chart in System: B16 and B17 share it (the ticket's "Done when").
     @Test func `the overview and the CPU detail share one range`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.systemRange = .week
         state.showCPUDetail()
         #expect(state.systemRange == .week)
@@ -162,7 +167,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the range lasts while the app runs, through closing and opening the window`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.systemRange = .day
         state.setDepth(.detail)
         state.prepareForOpening()
@@ -173,7 +178,7 @@ struct MainWindowStateTests {
     // MARK: Route
 
     @Test func `the CPU detail has a back button to System and the title CPU`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.showCPUDetail()
         #expect(state.systemRoute == .cpu)
         #expect(state.title == "CPU")
@@ -185,7 +190,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `going back from the overview changes nothing`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.goBack()
         #expect(state.systemRoute == .overview)
         #expect(state.section == .system)
@@ -193,7 +198,7 @@ struct MainWindowStateTests {
 
     /// Escape is the window's: it goes back from a detail page whatever holds the keyboard's focus (views.md §11.6).
     @Test func `the Escape key goes back from the CPU detail, and says it did`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.showCPUDetail()
         #expect(state.goBackOnEscape())
         #expect(state.systemRoute == .overview)
@@ -201,7 +206,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the Escape key on the overview changes nothing, and says so`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         #expect(!state.goBackOnEscape())
         #expect(state.systemRoute == .overview)
         #expect(state.section == .system)
@@ -226,7 +231,7 @@ struct MainWindowStateTests {
     }
 
     @Test func `the System section always opens on its overview`() {
-        let state = MainWindowState()
+        let state = MainWindowState(section: .system)
         state.showCPUDetail()
         state.prepareForOpening()
         #expect(state.systemRoute == .overview)

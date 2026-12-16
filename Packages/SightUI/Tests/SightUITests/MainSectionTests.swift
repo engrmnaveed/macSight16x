@@ -17,9 +17,9 @@ struct MainSectionTests {
 
     /// M1-13 builds System; each later ticket flips its own section (Now M2-14, Activity M2-11, Agents M2-12,
     /// Network M2-13, Scopes M3, Access M5).
-    @Test func `only System is built`() {
-        #expect(MainSection.allCases.filter(\.isBuilt) == [.system])
-        #expect(MainSection.built == [.system])
+    @Test func `only Activity and System are built`() {
+        #expect(MainSection.allCases.filter(\.isBuilt) == [.activity, .system])
+        #expect(MainSection.built == [.activity, .system])
     }
 
     /// The built sections keep the frames' order, so a section built later takes its own place in the sidebar.
@@ -29,9 +29,9 @@ struct MainSectionTests {
         #expect(positions == positions.sorted())
     }
 
-    /// The window opens on the first built section when none was kept: System now, Now once it is built.
+    /// The window opens on the first built section when none was kept: Activity now, Now once it is built.
     @Test func `the window opens on the first built section`() {
-        #expect(MainSection.opening == .system)
+        #expect(MainSection.opening == .activity)
         #expect(MainSection.opening == MainSection.built.first)
     }
 
@@ -39,18 +39,19 @@ struct MainSectionTests {
     /// section not built in this version or a value that is no section, opens the first built one.
     @Test(arguments: [
         ("system", MainSection.system),
-        ("now", .system),
-        ("scopes", .system),
-        ("System", .system),
-        ("", .system),
-        ("cpu", .system),
+        ("activity", .activity),
+        ("now", .activity),
+        ("scopes", .activity),
+        ("System", .activity),
+        ("", .activity),
+        ("cpu", .activity),
     ])
     func `a kept section comes back only if it is built`(stored: String, expected: MainSection) {
         #expect(MainSection.restored(stored) == expected)
     }
 
     @Test func `no kept section opens the first built one`() {
-        #expect(MainSection.restored(nil) == .system)
+        #expect(MainSection.restored(nil) == .activity)
     }
 
     /// What is kept is the case's own name, so a stored value survives a change of the section's title.
