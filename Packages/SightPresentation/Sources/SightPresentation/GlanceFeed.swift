@@ -7,7 +7,7 @@ import SightExplain
 import SightUI
 import SightVitals
 
-/// Feeds Glance from a vitals provider while it is open (docs/engineering/views.md §6.4, §6.5): the strip, or a
+/// Feeds Glance from a vitals provider while it is open (docs/engineering/views.md §6.4, §6.7): the strip, or a
 /// metric's dropdown in its place.
 ///
 /// **Routes.** Glance opens on the strip (`route`). `show(_:)` swaps it for a dropdown and `back()` swaps the strip
@@ -267,9 +267,11 @@ public final class GlanceFeed {
         case let .dropdown(kind): await buildDropdown(kind, generation: generation)
         }
     }
+}
 
-    // MARK: - Building
+// MARK: - Building
 
+extension GlanceFeed {
     /// Builds the strip's model, and swaps to the strip if a dropdown shows.
     private func buildStrip(generation current: Int) async {
         guard let openedAt else { return }

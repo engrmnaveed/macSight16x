@@ -110,7 +110,7 @@ extension DropdownFeedTests {
     }
 
     /// The list is made again when a new pass comes and when the core count changes, not kept from the first pass.
-    @Test func `the top users follow a new pass and a new core count`() async throws {
+    @Test func `the top users follow a new pass and a new core count`() async {
         let world = await Self.world()
         await world.processes.publish(SystemSnapshots.calmPass(at: Self.now))
         await world.feed.open()
