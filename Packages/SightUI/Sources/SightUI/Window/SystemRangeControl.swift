@@ -6,8 +6,8 @@ import SwiftUI
 /// 7 d and 30 d, one range for every chart in the section.
 ///
 /// It fills the toolbar's slot for a section's range, which M2's sections fill with their "Today" menu. Like the
-/// dial, it depends on nothing about where it is hosted. VoiceOver reads it as a segmented control named "Range for
-/// every chart" with its values in full: "1 hour", "24 hours", "7 days", "30 days".
+/// dial, it depends on nothing about where it is hosted. VoiceOver gets a group named "Range for every chart"
+/// holding one button for each range, named in full: "1 hour", "24 hours", "7 days", "30 days".
 public struct SystemRangeControl: View {
     @Binding private var range: SystemRange
 

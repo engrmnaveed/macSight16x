@@ -7,7 +7,7 @@ import SwiftUI
 /// with its glyph of 1, 4 or 16 cells, in `ink-3`, or `accent` when selected.
 ///
 /// It depends on nothing about where it is hosted: the window's toolbar bridged from SwiftUI, or an `NSToolbar` item
-/// holding it (views.md §7). VoiceOver reads it as a segmented control named "Depth" with the segments "Glance",
+/// holding it (views.md §7). VoiceOver gets a group named "Depth" holding one button for each segment, "Glance",
 /// "Detail" and "Inspect"; each segment's help tag is artboard 00's line.
 public struct DepthDial: View {
     @Binding private var depth: Depth
