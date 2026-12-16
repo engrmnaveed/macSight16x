@@ -1,11 +1,16 @@
 #!/usr/bin/env -S python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""Hold the sources of spike S6's Endpoint Security client to what was reviewed: every file the extension compiles is
-pinned whole, and every file, pinned or not, is read for the names of anything but listening.
+"""Hold spike S6's Endpoint Security client to what was reviewed: every file the extension compiles, and every file that
+says what is compiled and how it is signed, is pinned whole; and every source file, pinned or not, is read for the
+names of anything but listening.
 
 Usage:
   Scripts/check-notify-only            the self-test, then the folder Scripts/spikes/s6-es
   Scripts/check-notify-only FOLDER...  the self-test, then each folder given, each as a spike of that layout
+
+Run it as Scripts/check does (`python3 -I Scripts/check-notify-only`) or by its first line. It refuses to start unless
+it is where it says it is (Scripts/check-notify-only, reached through no symbolic link from the repository's top): it
+takes the top, and so the fixtures and the spike it reads, from its own place.
 
 Spike S6's client is built to listen only: it subscribes to seven notifications, answers nothing, mutes no process,
 reads no file but writes its own report, and takes no input. Four things stand behind that promise, and this check is
@@ -13,49 +18,70 @@ one of them:
 
   - the code as reviewed;
   - the compile-time guard: Client/Core/SystemEvents.swift stops any build made without the SIGHT_NOTIFY_ONLY
-    condition, and Scripts/spikes/s6-es/prove-guard proves it by type-checking without the condition;
+    condition, and Scripts/spikes/s6-es/prove-guard proves it by type-checking, without the condition, exactly the
+    sources the generated project gives the client;
   - this check;
-  - a full independent review of every change to Client/, Shared/, this check and prove-guard, which no tool replaces.
-    A passing check is never a reason to skip it.
+  - a full independent review of every change to Client/, Shared/, project.yml, Config/, build-values, the build
+    script, this check and prove-guard, which no tool replaces. A passing check is never a reason to skip it.
 
 What this check is. It has two parts, and they are not alike.
 
-  1. Exact pins. Every file the extension compiles, and the package's manifest, is pinned whole by the SHA-256 of its
-     bytes, in AUDITED below, each with one line saying what it is for: every Swift file under Client/ and Shared/
-     (rule audited) and Package.swift (rule manifest). The set of files is fixed: a changed, added, removed or moved
-     file fails the check. This is what holds what the code means. In Swift a declaration in any file of a module can
-     change which function a line of another file calls (an overload in an extension, a type named like a module), and
-     no pattern over text follows the language closely enough to refuse every such declaration; so every file of the
-     module is pinned. A pin is updated only in a change that an independent review has read. Five things can be
-     changed together in one change: the file, its SHA-256 here, for the six files that act on the system (ACTING) the
-     clean fixture's copy, SYSTEM_NAMES for a name such a file newly takes from a system module, and LISTS_SHA256 with
-     it. Nothing but that review stops them: the self-test cannot tell them from a reviewed update. .github/CODEOWNERS
-     names who must read them.
+  1. Exact pins. Every file the extension compiles, and every file that says what is compiled and how, is pinned whole
+     by the SHA-256 of its bytes, in AUDITED below, each with one line saying what it is for: every Swift file under
+     Client/ and Shared/ (rule audited); Package.swift (manifest); the spike's project.yml (project); the generator of
+     the client's build values, build-values (generator), and the build script once part 3b brings it (build); every
+     file of the spike's Config/ (its configuration file, the client's and the host's entitlements, the client's
+     property list) and the repository's Config/Signing.xcconfig that its configuration file includes (config). The
+     sets of the files of Client/, Shared/ and Config/ are fixed: a changed, added, removed or moved file fails the
+     check. This is what holds what the code means and how it is built. In Swift a declaration in any file of a
+     module can change which function a line of another file calls (an overload in an extension, a type named like a
+     module), and no pattern over text follows the language closely enough to refuse every such declaration; so every
+     file of the module is pinned, and so are the files that choose the module's files, flags and signature. A pin is
+     updated only in a change that an independent review has read. Five things can be changed together in one change:
+     the file, its SHA-256 here, for the six files that act on the system (ACTING) the clean fixture's copy,
+     SYSTEM_NAMES for a name such a file newly takes from a system module, and LISTS_SHA256 with it. Nothing but that
+     review stops them: the self-test cannot tell them from a reviewed update. An entry added to EXCEPTIONS, or any
+     other edit to this check, is the same case. .github/CODEOWNERS names who must read them.
 
-     The rule for anything pinned, now and in part 3: a file the guard vouches for is pinned by the hash of its bytes;
-     the guard never decides by reading a pinned file as text. The rules below read pinned files as text too, but only
-     ever to refuse them, never to vouch for them. A project, a property list, an entitlements file, a configuration
-     file or a generator that part 3 brings is pinned the same way.
+     The project generated from project.yml (S6ES.xcodeproj) is never committed. GENERATED pins each file XcodeGen
+     XCODEGEN_VERSION writes from the pinned spec, the repository's two values (the product's name and bundle
+     identifier prefix) and the spike's files. This check runs no tool: prove-guard and the build script generate the
+     project and call generated_findings, which refuses a file not as pinned, a missing one and any other file (a
+     stale xcuserdata scheme), so that the project a build uses is the one reviewed (rule generated).
 
-  2. Tripwires everywhere. Every rule below reads every file, pinned or not, and the tests: names of files, network,
-     programs, signals, waiting, input, logging, loading code and the system's state, the ways to make an Endpoint
-     Security value from a number, and the declarations that could change what a file that acts on the system means.
-     A pinned file may break a rule only by an exception (EXCEPTIONS), which its pin holds to the reviewed text. The
-     lists catch the usual names and the routes found so far; they do not prove that a route is absent. A route nobody
-     has thought of, one the patterns do not follow (they read text, not Swift), or one that runs through code the
-     check does not read (a system library, a framework) passes them. In the tests they are all the check has.
+     The rule for anything pinned (docs/decisions.md #82): a file the guard vouches for is pinned by the hash of its
+     bytes; the guard never decides by reading a pinned file as text. The rules below read pinned files as text too,
+     but only ever to refuse them, never to vouch for them.
 
-It reads the raw text of every Swift file under the spike's folder, and most rules refuse a name wherever it stands, in
-a comment or a string too. The rules that judge code alone (a bare function name, a declaration, an extension, an
-import) read the text with comments and the inside of strings blanked out. Backticks are taken out first, so that
-`open` is read as open. Where a file sits says which rules read it (folder names are compared with case folded):
+  2. Tripwires everywhere. Every rule below reads every source file, pinned or not, the tests, the host and the lab
+     tool: names of files, network, programs, signals, waiting, input, logging, loading code and the system's state,
+     the ways to make an Endpoint Security value from a number, and the declarations that could change what a file that
+     acts on the system means. A pinned file may break a rule only by an exception (EXCEPTIONS), which its pin holds to
+     the reviewed text. The lists catch the usual names and the routes found so far; they do not prove that a route is
+     absent. A route nobody has thought of, one the patterns do not follow (they read text, not Swift), or one that
+     runs through code the check does not read (a system library, a framework) passes them. In the tests, the host and
+     the lab tool they are all the check has.
 
-  client    Client/Core/, Client/System/ and Shared/, the code the extension compiles: every rule below
+It reads the raw text of every source file under the spike's folder, and most rules refuse a name wherever it stands,
+in a comment or a string too. The rules that judge code alone (a bare function name, a declaration, an extension, an
+import) read the text with comments and the inside of strings blanked out. In the client, the tests and the manifest,
+backticks are taken out first, so that `open` is read as open; in the host and the lab tool, backticks are read only in
+code (a name in backticks is read as the name, a raw identifier is blanked out, and a backtick in a comment or a string
+is text and hides nothing). Where a file sits says which rules read it (folder names are compared with case folded):
+
+  client    Client/Core/, Client/System/ and Shared/, the code the extension compiles: every rule below marked for it,
+            and those marked "everywhere"
   tests     Tests/: the rules marked "everywhere", so that no test can make a client, start a program, end one or load
             code by a name this check knows
   manifest  Package.swift at the top: the rules marked "everywhere", and the file pinned whole (manifest)
+  host      Host/, the host app's Swift, which its target compiles with Shared/ and never into the client: the rules
+            marked for the host
+  lab       Lab/, the lab tool's Swift and its few lines of C: the rules marked for the lab tool
+  config    every file of Config/, project.yml and the repository's signing settings: pinned whole, and read for
+            ascii, plist, entitlement and settings
 
-Every file it reads, in each of these places, is also read as raw bytes for control characters (control).
+"Everywhere" is the client, the tests and the manifest. Every file it reads, in each of these places, and build-values
+and the build script, is also read as raw bytes for control characters (control).
 
 Rules, by the name each finding carries. An Endpoint Security name is an `es_` or `ES_` word (in any case): a word
 ending in `_t` is a type, one in upper case a constant, any other a function.
@@ -96,9 +122,12 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   forge          in the client, a way to write or reinterpret raw memory (a pointer made from a bit pattern among
                  them), a bare `.init(`, or an initializer used as a value (`Generic.init`)
   io             in the client, a file, descriptor or pipe call, or an O_ or S_ name, outside the writer
-  network        in the client, sockets, name look-ups and network frameworks
-  spawn          everywhere: starting a program, the system's tools by name, and Process
-  signal         sending a signal everywhere; handling one, or sending one by any other means, in the client
+  network        in the client, the host and the lab tool, sockets, name look-ups and network frameworks
+  spawn          everywhere, in the host and in the lab tool: starting a program, the system's tools by name, and
+                 Process; the lab tool may start one in Lab/Children.c alone (rule children), and the host may add
+                 itself as a startup item (SMAppService.mainApp) and nothing else through that service
+  signal         sending a signal everywhere and in the host and the lab tool; handling one, or sending one by any other
+                 means, in the client
   hold           in the client, a way to hang or end it
   ipc            in the client, XPC, Mach and task ports, process information calls, message queues and shared memory,
                  notification centres
@@ -107,27 +136,66 @@ ending in `_t` is a type, one in upper case a constant, any other a function.
   log            in the client, printing or logging of anything
   system         in the client, a change to the system's state: its clock, a restart, mounts, auditing, priorities,
                  identities, a notification shown to the user
-  loading        everywhere: loading code or finding a function, class or selector by name; in the client also an
-                 underscored name, the standard library's hidden interfaces
+  loading        everywhere, in the host and in the lab tool: loading code or finding a function, class or selector by
+                 name; everywhere also the names ordinary app code uses for it (Bundle, Selector, perform, key-value
+                 coding); in the client also an underscored name, the standard library's hidden interfaces
   import         an import that is not plain `import X` of the modules the folder may use, after comments and access
                  modifiers are taken out; any other line of code that holds the word; `@testable import` of the spike's
-                 own targets only, and in the client only inside `#if SWIFT_PACKAGE`
+                 own targets only in the tests, and in the client only inside `#if SWIFT_PACKAGE`; in the lab tool's C,
+                 an include of a header but the few it may use
   sendable       in the client, `@unchecked`, `nonisolated(unsafe)`, `@preconcurrency` or UnsafeSendable, except the
                  seam file's one
-  ascii          in the client, any character that is not printable ASCII, a tab or a line break; in the tests, any
-                 such character outside comments and strings
-  control        everywhere, in the raw bytes, comments and strings included: a carriage return or any other control
-                 character (below 0x20 but a tab and a line feed, and 0x7F), which the compiler and this check could
-                 read differently (Swift ends a line comment at a carriage return)
-  earlyboot      everywhere: NSEndpointSecurityEarlyBoot, which makes the system wait for the client at start-up
-  place          a Swift file outside Client/Core, Client/System, Shared and Tests, or one at the top but Package.swift
-  file           a file in Client/, Shared/ or Tests/ that is not a Swift source (exactly `.swift`) or a property list
-                 listed in PROPERTY_LISTS
-  link           a symbolic link anywhere
+  ascii          in the client and the configuration files, any character that is not printable ASCII, a tab or a line
+                 break; in the tests, the host and the lab tool, any such character outside comments and strings
+  control        in every file it reads, in the raw bytes, comments and strings included: a carriage return or any other
+                 control character (below 0x20 but a tab and a line feed, and 0x7F), which the compiler and this check
+                 could read differently (Swift ends a line comment at a carriage return)
+  earlyboot      everywhere, in the host and in the lab tool: NSEndpointSecurityEarlyBoot, which makes the system wait
+                 for the client at start-up
+  endpoint       in the host and the lab tool: any Endpoint Security name
+  tools          in the host and the lab tool, Lab/Children.c included: sudo, tccutil, systemextensionsctl, launchctl,
+                 csrutil, spctl, pkill, killall
+  capture        in the host: capturing the screen, the camera, the microphone or input, reading another app's windows
+                 or the pasteboard, or fetching contacts, events or photos; asking for a permission stays allowed
+  children       in Lab/Children.c: a program started through a shell or a search of PATH (system, popen, posix_spawnp,
+                 execvp and the rest), or a string literal outside a preprocessor line that is not an absolute path
+  value          in the host and the lab tool: an initializer that names no type (`.self.init`, `).init`, a held type's
+                 `.init`, `Self.init`)
+  shadow         also in the host and the lab tool, at the top of a file only: a declaration of a name in SYSTEM_NAMES
+                 or its families; an extension of anything but a plain name of a type Host/ or Shared/ declares (in the
+                 host) or of a plain name that is not in SYSTEM_NAMES (in the lab tool); an operator outside a type; a
+                 conformance added with @retroactive; and braces that do not balance as the check reads them
+  plist          in the configuration files and project.yml: a key of Endpoint Security's own (NSEndpointSecurity
+                 followed by EarlyBoot, MachServiceName or RebootRequired), in any case and after anything, so that an
+                 INFOPLIST_KEY_ setting is refused too
+  entitlement    in Config/Client.entitlements, a key but the Endpoint Security client key; in Config/Host.entitlements,
+                 a key but installing a system extension and the six for the prompts (ENTITLEMENT_KEYS); a key in a
+                 comment counts; and a file that is not a property list of keys
+  settings       in Config/S6.xcconfig, a line but a comment, its one key SIGHT_ES_PROFILE with no condition, and its
+                 two includes, exactly so
+  place          a Swift file outside Client/Core, Client/System, Shared, Tests, Host and Lab, or one at the top but
+                 Package.swift; anywhere, a manifest for one version of Swift, a Package.resolved, a .swiftpm or plugin
+                 folder, or an Xcode project or workspace but the generated one at the top; and, for a spike of the real
+                 layout, anything at the top but its six folders (Client, Shared, Tests, Host, Lab, Config), the files
+                 it holds by name (Package.swift, project.yml, build-values, build, README.md, prove-guard, test-build,
+                 test-lab) and what a build writes there (.build, DerivedData, S6ES.xcodeproj)
+  file           a file in Client/, Shared/, Tests/ or Host/ that is not a Swift source (exactly `.swift`), one in Lab/
+                 that is not Swift, C or its header, or a file the check reads that is not a regular file
+  link           a symbolic link anywhere in the spike's folder (the generated project at its top included); for a
+                 spike of the real layout, the spike's folder or the repository's signing settings reached through a
+                 link from the repository's top (their real path is not their plain path); and, before anything else,
+                 this check itself reached through a link. prove-guard and the build script take the top from the real
+                 path of the spike's folder, and the check reads the repository's signing settings by the plain path
+                 three folders up: with none of these links, they are the same files
   guard          Client/Core/SystemEvents.swift does not start, after its comments, with the guard
   manifest       Package.swift is missing, or its bytes are not the ones pinned in AUDITED
-  project        the spike has a project.yml, a .swiftpm folder or an Xcode project or workspace at its top: part 3
-                 brings a project, and must give this check its rules first
+  project        project.yml is missing, not pinned, or its bytes are not the ones pinned
+  generator      build-values is missing, not pinned, or its bytes are not the ones pinned
+  build          a build script at the top that is not pinned, or whose bytes are not the ones pinned
+  config         a file of the spike's Config/, or the repository's signing settings, that is missing, not pinned, or
+                 whose bytes are not the ones pinned; the set of the files of Config/ is fixed
+  generated      (for prove-guard and the build script, through generated_findings) a file of the generated project
+                 that is not as GENERATED pins it, a missing one, any other file, or a link
 
 Exceptions (EXCEPTIONS) let a pinned file break a rule it must break to do its work: the writer io, the entry its
 sysctl and its timer, the seam its one opt-out of concurrency checking, the protocol and the handler the message's type.
@@ -135,19 +203,27 @@ An exception holds only for a pinned file, so only a reviewed change can use it,
 expects a finding. A rule that hits our own name or a plain word asks for another name or another wording, never a
 looser rule.
 
-The census skips .build and DerivedData only at the top of the spike, and non-Swift files at the top (README.md,
-prove-guard). Anywhere else such a folder is read like any other.
+The census skips .build, DerivedData and the generated S6ES.xcodeproj only at the top of the spike (a link there is
+still refused), and does not read README.md, prove-guard, test-build or test-lab there. Anywhere else such a folder is
+read like any other.
 
 Before anything is scanned, the check tests itself (self_test): the alarm that bounds its slow cases must cut off a
 pattern that backtracks; the comment pattern and the bit-pattern rule must finish in time on lines made to be slow; the
-comparison of the rules' lists must notice a list changed for a moment, and the lists must be the ones reviewed
-(LISTS_SHA256); every fixture under Scripts/fixtures/notify-only must give exactly the findings it marks
-("// expect: rule=what" on a line, the finding's text included); every name of every list, every spelling and every
-name in SYSTEM_NAMES must have a fixture line of its own whose finding is that name; every rule must refuse something;
-the clean fixture's copies of the files that act on the system must be the pinned ones, and every exception must be
-needed; a clean spike of the real layout, its own files of Client/ and Shared/ and its Package.swift pinned as they
-are, changed once in each way listed in STRUCTURE_CASES, must give exactly that change's findings; and a pin must be of
-a file's bytes, not of its text as read (pins_hold_bytes).
+comparison of the rules' lists must notice a list changed for a moment, the lists must be the ones reviewed
+(LISTS_SHA256), and every list, set, mapping and pattern at the top of this file but NOT_LISTS must be among them
+(unlisted_problems, so that CONTROL cannot leave the hash: N-b); every fixture under Scripts/fixtures/notify-only must
+give exactly the findings it marks ("// expect: rule=what" on a line, the finding's text included); every name of every
+list, every spelling and every name in SYSTEM_NAMES must have a fixture line of its own whose finding is that name;
+every rule must refuse something; the pins must be of the files the check pins, each a SHA-256 with what it is for, and
+GENERATED a SHA-256 for each file; the clean fixture's copies of the files that act on the system must be the pinned
+ones, and every exception must be needed; a pin must be of a file's bytes, not of its text as read (pins_hold_bytes);
+the control rule must read a folder of no layout (unlaid_problems: N-b); the check must refuse to start through a link
+(placement_problems); generated_findings must refuse a made-up project changed in each of six ways and pass it as made
+(generated_problems); and a clean spike laid out as in the repository (the clean fixture three folders down,
+clean-config/ as the repository's Config/), its own pinned files pinned as they are, changed once in each way listed
+in STRUCTURE_CASES, must give exactly that change's findings, every pinned file it adds, removes or changes refused by
+its pin as well. A structure case is counted only once it has been judged; one that cannot be set up is a problem and
+is not counted (K-4).
 
 What the check cannot hold. It reads text. It cannot say which fields of a message the reader reads, whether the
 handler blocks through a call it does not name, whether a bound holds, or what a system library does. Outside the
@@ -156,7 +232,12 @@ or moved by pointer arithmetic, passes it. It does not know the type of an expre
 built by a route it does not name passes it, and so does a name of a list that is reached some other way (a function
 passed by a name of our own). The tests are read only for the rules marked everywhere, and they run on the Mac that
 runs them: a test can still read files, the keychain or the clock, load code (a plug-in through CFPlugIn), have another
-app run a program (an Apple event to Terminal), write a launch agent, or use the network. The check trusts the Python
+app run a program (an Apple event to Terminal), write a launch agent, or use the network. The host and the lab tool are
+not pinned: their rules are tripwires, and the lead's read holds the rest; prove-guard shows that no file of theirs is
+among the client's sources. What a pinned project.yml, configuration file or generator means is held by its review; a
+file and its pin changed together pass. GENERATED trusts XcodeGen and plutil: another XcodeGen is refused, never
+passed. The git-ignored local signing files, which the configuration files include, are not read: the build script
+holds them. The check trusts the Python
 it runs on and its standard library: it runs in isolated mode (`python3 -I`, in its first line and in Scripts/check),
 so that no file beside it or in the folder it is run from is imported. Isolated mode does not cover the `python3` the
 path finds, the system's site-packages (their .pth files and sitecustomize) or the standard library itself: a changed
@@ -265,7 +346,7 @@ PLIST_KEY = re.compile(r"(?i)nsendpointsecurity\w*")
 # Host/ or Lab/ changes these pins.
 XCODEGEN_VERSION = "2.49.0"
 GENERATED = {
-    "project.pbxproj": "014e4e208ac74c14bd3fd9b0a14fc35b3efbeca74458c77c8b16e6025fce0b01",
+    "project.pbxproj": "fa8fc893817730bba7209fc9a7052c2e54bc79b67fa5fb2f9951a2217dbf1018",
     "project.xcworkspace/contents.xcworkspacedata": "7f3b00b5c3fdb45242d7b87e1e5c4e25d1fa8129a16c94295ecc4e8ea2235c5f",
     "xcshareddata/xcschemes/S6Host.xcscheme": "918cff7357bf7d13322bdc81a9aeae04c6abb159635aabb898b922cd7a2aee3e",
 }
@@ -298,7 +379,7 @@ AUDITED = {
         "binary links a call into Endpoint Security",
     ),
     SPEC: (
-        "13ee7b689052c62725d226cba1ab0e1ac0d7ed4749d6fe50e0e1aa011648ade3",
+        "435fba1781271954442f5010722fc2d2b9eaa57edfae0bc67072174fc0c1899e",
         "the spike's project: the client from Client/ (without Core/BuildValues.swift), Shared/ and the one generated "
         "BuildValues.swift, with SIGHT_NOTIFY_ONLY, -lbsm and -lEndpointSecurity; the host that embeds it and copies "
         "the lab tool into Contents/Helpers; the lab tool, a background helper app; no script, rule or package",
@@ -963,15 +1044,15 @@ MESSAGES = {
     "of the spike's project may set",
     "entitlement": "is an entitlement beyond the ones its file may hold (the client the Endpoint Security client key "
     "alone; the host installing a system extension and the six keys for the prompts), or the file is not read whole",
-    "settings": "is a line of Config/S6.xcconfig that sets a key but SIGHT_ES_PROFILE, sets one under a condition, reads "
-    "a file but the two it includes, or is not a setting",
+    "settings": "is a line of Config/S6.xcconfig that sets a key but SIGHT_ES_PROFILE, sets one under a condition, "
+    "reads a file but the two it includes, or is not a setting",
     "endpoint": "names Endpoint Security outside the client; the host and the lab tool use none of it",
     "tools": "names a system tool for privileges, permissions, protections, extensions, launch jobs or ending "
     "processes; neither the host nor the lab tool may",
     "capture": "would read through a permission the host is given (screen, camera, microphone, input, other apps' "
     "windows, the pasteboard, contacts, events, photos); the host only asks",
-    "children": "in Lab/Children.c, starts a program through a shell or a search of PATH, or holds a string that is not "
-    "an absolute path; the lab tool starts programs by fixed absolute paths only",
+    "children": "in Lab/Children.c, starts a program through a shell or a search of PATH, or holds a string that is "
+    "not an absolute path; the lab tool starts programs by fixed absolute paths only",
     "value": "in the host or the lab tool, makes a value with an initializer that names no type (`.self.init`, "
     "`).init`, a held type's `.init`, `Self.init`)",
 }
@@ -2118,7 +2199,8 @@ STRUCTURE_CASES = [
     ("the repository's signing settings removed", lambda r: removed(r, SIGNING), []),
     ("an include added to the configuration file",
      appended(XCCONFIG, '#include "../../../../Config/More.xcconfig"\n'), [(XCCONFIG, "settings")]),
-    ("another key in the configuration file", appended(XCCONFIG, "OTHER_SWIFT_FLAGS = -DX\n"), [(XCCONFIG, "settings")]),
+    ("another key in the configuration file", appended(XCCONFIG, "OTHER_SWIFT_FLAGS = -DX\n"),
+     [(XCCONFIG, "settings")]),
     ("its key under a condition", appended(XCCONFIG, "SIGHT_ES_PROFILE[sdk=macosx*] = x\n"),
      [(XCCONFIG, "settings")]),
     ("an Endpoint Security key in the configuration file",

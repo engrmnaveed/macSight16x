@@ -115,12 +115,12 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         # The sentences the system shows with the prompts the spike measures for the host (each needs its key in
         # Config/Host.entitlements too). The host asks, records the answer, and reads nothing.
-        INFOPLIST_KEY_NSCameraUsageDescription: "Spike S6 measures this prompt. The test host records your answer and uses no camera."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Spike S6 measures this prompt. The test host records your answer and uses no microphone."
-        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Spike S6 measures this prompt. The test host records your answer and sends no event."
-        INFOPLIST_KEY_NSContactsUsageDescription: "Spike S6 measures this prompt. The test host records your answer and reads no contact."
-        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Spike S6 measures this prompt. The test host records your answer and reads no event."
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Spike S6 measures this prompt. The test host records your answer and reads no photo."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Spike S6 measures this prompt; the test host uses no camera."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Spike S6 measures this prompt; the test host uses no microphone."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Spike S6 measures this prompt; the test host sends no event."
+        INFOPLIST_KEY_NSContactsUsageDescription: "Spike S6 measures this prompt; the test host reads no contact."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Spike S6 measures this prompt; the host reads no event."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Spike S6 measures this prompt; the test host reads no photo."
         SIGHT_ENTITLEMENTS_YES: Config/Host.entitlements
         CODE_SIGN_ENTITLEMENTS: $(SIGHT_ENTITLEMENTS_$(SIGHT_SIGN))
         SIGHT_PROFILE_YES: $(SIGHT_APP_PROFILE)

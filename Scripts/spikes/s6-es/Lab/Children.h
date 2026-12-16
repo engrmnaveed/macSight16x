@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The lab tool's one place that starts programs, in C, and the header the lab's Swift code reads it through (project.yml
-// names this file as the lab's bridging header). Swift cannot call fork, so a child made by fork then exec is made
+// The lab tool's one place that starts programs, in C, and the header the lab's Swift code reads it through
+// (project.yml names this file as the lab's bridging header). Swift cannot call fork, so a child made by fork then exec is made
 // here, beside one made by the system's spawn call, so that the test Mac can show whether Endpoint Security reports a
 // fork for each.
 // A program is chosen from a fixed list, each by an absolute path in Children.c; nothing passes a path in. Part 3c adds
