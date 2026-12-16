@@ -39,12 +39,13 @@ public enum DestinationLimits {
     public static let domainsInFile = 16384
 
     /// The most bytes the file's strings may cost the decision table's string pool, which holds 1 MiB for the whole
-    /// table (policy-engine §8.1): 704 KiB. A key and a domain cost their bytes and two more, the
-    /// string's kind and length, and a category costs that once however many services are in it. The stated large
-    /// policy takes about 150 KB of the pool and what each actor has already reached takes the rest, so a file past
-    /// this could leave a pause nowhere to be carried (policy-engine §8.5, §8.7). It is checked as the file is read,
-    /// before the string it counts is kept.
-    public static let tablePoolBytes = 720_896
+    /// table (policy-engine §8.1, §8.5): 480 KiB, the knowledge base's share. A key and a domain cost their bytes and
+    /// two more, the string's kind and length, and a category costs that once however many services are in it. The
+    /// registry has a share of its own (32 KiB, `RegistryLimits.tablePoolBytes` in SightActorsCore), and the rest is
+    /// left for the person's policy, its pauses and what each actor has already reached, so a file past this could
+    /// leave a pause nowhere to be carried (policy-engine §8.5, §8.7). It is checked as the file is read, before the
+    /// string it counts is kept.
+    public static let tablePoolBytes = 491_520
 
     /// The bytes the decision table's pool adds to each string it holds: its kind and its length.
     public static let poolBytesPerString = 2

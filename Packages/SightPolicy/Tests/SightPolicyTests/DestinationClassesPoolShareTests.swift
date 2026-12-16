@@ -97,11 +97,14 @@ struct DestinationClassesPoolShareTests {
         let file = KnowledgeBaseLimitFile(KnowledgeBaseLimitFile.mostShortest)
         let alone = try Self.compiler(registry: TableFixture.emptyRegistry, knowledgeBase: nil).compile(policy)
         #expect(alone.paused.count == 1)
-        #expect(alone.count(.strings) > TableSection.strings.maximumCount - DestinationLimits.tablePoolBytes)
+        #expect(alone.count(.strings) == 420_015)
+        // More than the 327,680 bytes a knowledge base at the first part's limit, 704 KiB, left: the case the review
+        // found. Beside one at 480 KiB, it fits.
+        #expect(alone.count(.strings) > TableSection.strings.maximumCount - 720_896)
+        #expect(alone.count(.strings) <= TableSection.strings.maximumCount - DestinationLimits.tablePoolBytes)
         let compiler = try Self.compiler(registry: TableFixture.emptyRegistry, knowledgeBase: file.bytes)
-        withKnownIssue("The knowledge base's share is still 704 KiB: this compile is refused for the pool") {
-            let table = try compiler.compile(policy)
-            #expect(table.paused.count == 1)
-        }
+        let table = try compiler.compile(policy)
+        #expect(table.paused.count == 1)
+        #expect(table.count(.strings) == alone.count(.strings) + DestinationLimits.tablePoolBytes)
     }
 }

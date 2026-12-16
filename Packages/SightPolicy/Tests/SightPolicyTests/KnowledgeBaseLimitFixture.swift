@@ -17,7 +17,7 @@ struct KnowledgeBaseLimitFile {
         let keyBytes: Int
     }
 
-    /// Few and long names: 71 services of 32 own and 8 shared domains, names of nearly 253 bytes.
+    /// Few and long names: 71 services of 32 own and 8 shared domains, names of about 170 bytes at the limit.
     static let fewestLongest = Shape(name: "the fewest, longest names", services: 71, own: 32, shared: 8, keyBytes: 12)
     /// The most, shortest names: the most domains a file may list, 512 services of 32 own domains.
     static let mostShortest = Shape(name: "the most, shortest names", services: 512, own: 32, shared: 0, keyBytes: 12)

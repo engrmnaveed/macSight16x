@@ -119,9 +119,11 @@ struct DestinationClassesLargeTests {
             "M3-22 regular file: 2,048 services of 8 domains; the longest names \(file.nameBytes) bytes;",
             "file \(file.bytes.count) bytes; pool \(file.poolBytes) bytes"
         )
-        // The fixture's own full file, with names of 24 to 26 bytes, is well inside.
+        // The fixture's own full file, with names of 22 to 25 bytes, is read: its keys cost 27,562, its 16,384 domains
+        // 433,488 and its seven categories 106, which leaves 30,364 of the limit.
         let usual = try Self.knowledgeBase(Self.fullFile())
-        #expect(usual.tablePoolBytes < DestinationLimits.tablePoolBytes - 128 * 1024)
+        #expect(usual.tablePoolBytes == 461_156)
+        #expect(DestinationLimits.tablePoolBytes - usual.tablePoolBytes == 30364)
     }
 }
 
