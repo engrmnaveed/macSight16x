@@ -10,11 +10,12 @@ import PackageDescription
 ///
 /// - `S6Shared`: the allowed events, the report and the classifiers (Foundation only, for the report's JSON).
 /// - `S6Client`: Client/Core, the client's code that the tests reach: the message reader, the handler, the state's
-///   lock, the controller, and the seam that stands between them and Endpoint Security. It names the system's types
-///   and constants and calls none of its functions, so it does not link the framework.
-/// - `S6ClientSystem`: Client/System, the thin shell that calls the system: the real seam, the report's file, the
-///   entry). It is compiled, so that it is checked, but no test depends on it, so no test binary links it and no test
-///   can make a client. Its `main.swift` is left out: only the spike's project builds a program.
+///   lock, the controller, the report's writer (which the tests run on folders of their own), and the seam that stands
+///   between them and Endpoint Security. It names the system's types and constants and calls none of its functions,
+///   so it does not link the framework.
+/// - `S6ClientSystem`: Client/System, the thin shell that calls the system: the real seam and the entry. It is
+///   compiled, so that it is checked, but no test depends on it, so no test binary links it and no test can make a
+///   client. Its `main.swift` is left out: only the spike's project builds a program.
 ///
 /// `S6Client` and `S6ClientSystem` reach the declarations of the targets before them with `@testable import`, which
 /// needs a build with testing enabled, as `swift test` makes: the package is for the tests only.

@@ -16,10 +16,6 @@ struct BuildValuesTests {
     @Test func `the report's folder is named for the client, and only for an identifier of our form`() {
         let folder = ReportLocation.folder(clientIdentifier: Array("example.sight.endpointsecurity".utf8))
         #expect(folder == Array("/Library/Application Support/example.sight.endpointsecurity".utf8))
-        if let folder {
-            #expect(ReportLocation.report(in: folder) == folder + Array("/s6-report.json".utf8))
-            #expect(ReportLocation.temporary(in: folder) == folder + Array("/s6-report.json.partial".utf8))
-        }
         for refused in ["", ".hidden", "../etc", "a/b", "a b", "a\u{0}b", "1abc", String(repeating: "a", count: 256)] {
             #expect(ReportLocation.folder(clientIdentifier: Array(refused.utf8)) == nil, "\(refused)")
         }
