@@ -97,8 +97,9 @@ struct SuffixHostileInputTests {
         #expect(refused > 0)
     }
 
+    /// The bound is on processor time, not the wall clock: a busy machine makes a read wait, and waiting is not the
+    /// reader's cost (M0-23).
     @Test func `files built to be costly are refused quickly`() {
-        let clock = ContinuousClock()
         let files: [DomainCase<[UInt8], PublicSuffixRefusal>] = [
             DomainCase("huge", [UInt8](repeating: UInt8(ascii: "a"), count: 64 * 1_048_576), .tooLarge),
             DomainCase("one line of 1 MiB", [UInt8](repeating: UInt8(ascii: "a"), count: 1_048_576), .lineTooLong),
@@ -121,7 +122,7 @@ struct SuffixHostileInputTests {
         ]
         for file in files {
             var refusal: PublicSuffixRefusal?
-            let took = clock.measure {
+            let took = processorTime {
                 refusal = SuffixFixture.refusal(file.input)
             }
             print("\(file.name): \(String(describing: refusal)), \(took)")

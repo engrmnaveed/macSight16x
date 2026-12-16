@@ -17,8 +17,9 @@ import Testing
 struct DestinationHostileInputTests {
     static let defaultCount = 6000
 
-    /// How long reading one input may take in a debug build before the test calls it slow. An input over it is read
-    /// again, twice, before it counts (a stalled runner is not a slow reader).
+    /// How much processor time reading one input may take in a debug build before the test calls it slow. It bounds
+    /// processor time, not the wall clock: a busy machine makes a read wait, and waiting is not the reader's cost
+    /// (M0-23). An input over it is read again, twice, before it counts.
     static let budget = Duration.milliseconds(500)
 
     /// A valid file with services of every shape: nested across services, shared domains, an own domain beneath its
@@ -149,7 +150,7 @@ struct DestinationHostileInputTests {
     /// Reads bytes against the fixture list.
     static func read(_ bytes: [UInt8]) -> Read {
         var read = Read()
-        read.took = ContinuousClock().measure {
+        read.took = processorTime {
             do {
                 let knowledge = try DestinationKnowledgeBase(decoding: bytes, suffixes: FixtureSuffixes.list)
                 read.broken = brokenRule(knowledge)
@@ -178,8 +179,8 @@ struct DestinationHostileInputTests {
             let input = Self.input(seed: seed)
             var read = Self.read(input.bytes)
             // The budget is the reader's, not the machine's: a read that looks slow is read twice more, and only an
-            // input that is slow each time counts. A crowded runner can stall one read; a reader that is slow on an
-            // input is slow on it every time.
+            // input that is slow each time counts. A crowded machine can still slow one read's processor time a
+            // little (a shared cache, a slower core); a reader that is slow on an input is slow on it every time.
             for _ in 0 ..< 2 where read.took > Self.budget {
                 read = Self.read(input.bytes)
             }
