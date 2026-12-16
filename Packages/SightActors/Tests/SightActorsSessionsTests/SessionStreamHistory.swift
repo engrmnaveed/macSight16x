@@ -8,7 +8,8 @@ import SightCore
 /// A made-up process stream for the session engine, drawn from a seed, that keeps the contract of a provider with
 /// exact times: agents start under terminals, shells and each other, children start still running their parent's
 /// program, processes run other agents and path-rule files in their place, change folder and exit, pids go to new
-/// processes, parents exit before their children, the registry changes, a 33-deep chain appears at one moment, the
+/// processes, parents exit before their children, a start reads as no later than the one before it (the same
+/// microsecond, or a wall clock set back), the registry changes, a 33-deep chain appears at one moment, the
 /// provider stops observing for a while with no resync after, the subscriber falls behind and gets a resync, and the
 /// owner settles between moments when the stream goes quiet.
 ///
@@ -32,6 +33,9 @@ struct SessionStreamHistory {
 
     let seed: UInt64
     var random: SeededGenerator
+    /// Draws the start times that read as no later than the latest before them, apart from `random`, so that the rest
+    /// of each stream is drawn as it was before they were added.
+    var quirks: SeededGenerator
     var world = EngineWorld()
     /// What the subscriber was given.
     var events: [ProcessEvent] = []
@@ -64,6 +68,7 @@ struct SessionStreamHistory {
     init(seed: UInt64, steps: Int = 150) {
         self.seed = seed
         random = SeededGenerator(state: seed)
+        quirks = SeededGenerator(state: seed ^ 0x9E37_79B9_7F4A_7C15)
         if random.chance(25) {
             limits.memoryCapacity = 3 + random.below(10)
         }
@@ -199,7 +204,9 @@ struct SessionStreamHistory {
             }
         }
         let folder = Self.folders[random.below(Self.folders.count)]
-        let key = world.start(pid, program, parent: parent, cwd: folder, unknownParent: roll >= 95)
+        let key = world.start(
+            pid, program, parent: parent, cwd: folder, startedAt: quirkyStart(for: pid), unknownParent: roll >= 95
+        )
         running.append(key)
         programOf[key] = program
         folderOf[key] = folder
@@ -305,6 +312,19 @@ struct SessionStreamHistory {
 }
 
 extension SessionStreamHistory {
+    /// Now and then, a start that reads as no later than the latest before it: the same microsecond, which two
+    /// processes can share, or earlier, as after the wall clock was set back. Never a key the world has had.
+    mutating func quirkyStart(for pid: Int32) -> Int64? {
+        let roll = quirks.below(100)
+        guard roll < 6 else { return nil }
+        let shares = roll < 3
+        let start = shares ? world.started : max(1, world.started - Int64(1 + quirks.below(5000)))
+        let key = ProcessKey(pid: pid, startMicroseconds: EngineWorld.boot + start)
+        guard world.records[key] == nil else { return nil }
+        cases.insert(shares ? "a start shares the latest start's microsecond" : "a start reads earlier than the latest")
+        return start
+    }
+
     /// The events given to the subscriber, with those of each moment shuffled, each process's own events kept in order.
     /// An event stays on its side of a registry change, which may come inside a moment.
     func permuted(seed: UInt64) -> [ProcessEvent] {
