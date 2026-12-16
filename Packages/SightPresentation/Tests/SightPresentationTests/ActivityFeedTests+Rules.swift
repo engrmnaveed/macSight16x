@@ -212,6 +212,17 @@ extension ActivityFeedTests {
         #expect(words == ActivityWording.GapWords(at: now.addingTimeInterval(60), formatter: Self.formatter))
         #expect(words != ActivityWording.GapWords(at: now, formatter: tokyo))
         #expect(words != ActivityWording.GapWords(at: now, formatter: buddhist))
+        let british = SightFormatter(
+            locale: Locale(identifier: "en_GB"), calendar: Self.formatter.calendar, timeZone: Self.formatter.timeZone
+        )
+        var clock24 = Locale.Components(locale: Self.formatter.locale)
+        clock24.hourCycle = .zeroToTwentyThree
+        let twentyFour = SightFormatter(
+            locale: Locale(components: clock24), calendar: Self.formatter.calendar, timeZone: Self.formatter.timeZone
+        )
+        #expect(Self.formatter.locale.hourCycle != twentyFour.locale.hourCycle)
+        #expect(words != ActivityWording.GapWords(at: now, formatter: british))
+        #expect(words != ActivityWording.GapWords(at: now, formatter: twentyFour))
     }
 
     /// The lead is the styled reading's own, never found in the text: a line given a notice whose sentence has no lead
