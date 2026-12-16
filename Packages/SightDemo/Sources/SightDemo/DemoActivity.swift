@@ -61,7 +61,8 @@ public struct DemoActivity: Sendable {
                 input = try .connection(Self.record(record, ended: true, scenario, attribution, destinations))
             case let .gap(gap):
                 input = .gap(StreamGap(stream: .connections, gap: gap))
-            case .resynchronized:
+            case .resynchronized, .lookedAt:
+                // Neither is a change to a connection; demo mode has exact times and never sends a look.
                 continue
             }
             changes.append(Timed(time: change.time, event: input))

@@ -215,6 +215,7 @@ extension ConnectionEvent {
         case let .ended(connection): "ended \(connection.remoteTail)"
         case let .gap(gap): "gap \(gap.reason)"
         case .resynchronized: "resynchronized"
+        case .lookedAt: "looked"
         }
     }
 }

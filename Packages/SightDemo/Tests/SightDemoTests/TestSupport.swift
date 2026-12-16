@@ -126,7 +126,7 @@ extension ConnectionEvent {
     var record: ObservedConnection? {
         switch self {
         case let .appeared(connection), let .updated(connection), let .ended(connection): connection
-        case .gap, .resynchronized: nil
+        case .gap, .resynchronized, .lookedAt: nil
         }
     }
 
@@ -153,6 +153,7 @@ extension ConnectionEvent {
         case let .updated(connection): connection.lastSeen
         case let .ended(connection): connection.end?.time ?? connection.lastSeen
         case let .gap(gap): gap.to
+        case let .lookedAt(moment): moment
         // A marker reports no moment of its own, and demo mode never falls behind to send one.
         case .resynchronized: .distantPast
         }

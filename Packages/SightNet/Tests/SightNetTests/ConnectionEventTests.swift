@@ -12,6 +12,7 @@ struct ConnectionEventTests {
         .updated(Sample.filteredOpen),
         .ended(Sample.sampledEnded),
         .gap(Sample.gap),
+        .lookedAt(Sample.seen),
     ]
 
     @Test(arguments: events + [.resynchronized])
@@ -22,8 +23,17 @@ struct ConnectionEventTests {
 
     @Test func `each event is coded with its kind`() throws {
         let kinds = try (Self.events + [.resynchronized]).map { try Coding.object($0)["kind"] as? String }
-        #expect(kinds == ["appeared", "updated", "ended", "gap", "resynchronized"])
+        #expect(kinds == ["appeared", "updated", "ended", "gap", "looked", "resynchronized"])
         #expect(try Coding.object(ConnectionEvent.resynchronized).keys.sorted() == ["kind"])
+        #expect(try Coding.object(ConnectionEvent.lookedAt(Sample.seen)).keys.sorted() == ["kind", "moment"])
+    }
+
+    @Test func `a look with no moment does not decode`() throws {
+        var object = try Coding.object(ConnectionEvent.lookedAt(Sample.seen))
+        object["moment"] = nil
+        #expect(throws: DecodingError.self) {
+            try Coding.decode(ConnectionEvent.self, from: object)
+        }
     }
 
     @Test func `an end whose record has no end, or an open record that has one, is refused when encoding too`() {
