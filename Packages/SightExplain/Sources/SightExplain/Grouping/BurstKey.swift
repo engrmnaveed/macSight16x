@@ -10,10 +10,12 @@ import SightPolicy
 /// No display name and no `SentenceName` is part of it, and neither is a claimed name: two actors can share a name,
 /// and a program can claim any name it likes (policy-engine §3.1).
 struct BurstKey: Hashable, Sendable {
-    /// The subject: its session if it has one, with its actor.
+    /// The subject: its session if it has one, with its actor, and whose account its program runs as, so that one
+    /// actor's connections under two accounts are never one burst (`../decisions.md` #62 a).
     struct Subject: Hashable {
         let actor: ActorID
         let session: SessionID?
+        let account: SightExplain.Subject.Account
     }
 
     /// The destination: a service's key, a bound host's bytes, an address with the reason it has no name, or a port
@@ -58,7 +60,7 @@ extension BurstKey {
     /// The key of a connection's first record.
     init(_ record: ConnectionActivity) {
         self.init(
-            subject: Subject(actor: record.subject.id, session: record.subject.session),
+            subject: Subject(record.subject),
             destination: Destination(record.destination.naming),
             line: Line(record)
         )
@@ -70,10 +72,17 @@ extension BurstKey {
     func following(_ record: ConnectionActivity) -> BurstKey {
         let next = Line(record)
         return BurstKey(
-            subject: Subject(actor: record.subject.id, session: record.subject.session),
+            subject: Subject(record.subject),
             destination: Destination(record.destination.naming),
             line: line.movesTo(next) ? next : line
         )
+    }
+}
+
+extension BurstKey.Subject {
+    /// The part of the key a subject gives: its actor, its session and its account. Never its name or its basis.
+    init(_ subject: SightExplain.Subject) {
+        self.init(actor: subject.id, session: subject.session, account: subject.account)
     }
 }
 

@@ -23,8 +23,8 @@ public struct Burst: Sendable, Equatable {
     /// Which burst it is.
     public let id: BurstID
 
-    /// Who made the connections: the actor and session of its key, with the weakest basis any record in it gave, part
-    /// by part, named as the record that gave its weakest rule named it (the lead's ruling W1).
+    /// Who made the connections: the actor, session and account of its key, with the weakest basis any record in it
+    /// gave, part by part, named as the record that gave its weakest rule named it (the lead's ruling W1).
     public let subject: Subject
 
     /// Where they went, as the record that opened the burst gives it. Its connections share its key: the service, the
