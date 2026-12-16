@@ -9,10 +9,12 @@ import Foundation
 /// this delegate is asked. A build whose signature has no team gets no requirement and does not listen at all.
 final class ControlListener: NSObject, NSXPCListenerDelegate {
     private let core: FilterCore
+    private let rules: SettingsSwitch
     private var listener: NSXPCListener?
 
-    init(core: FilterCore) {
+    init(core: FilterCore, rules: SettingsSwitch) {
         self.core = core
+        self.rules = rules
     }
 
     /// Starts listening, or notes why it does not.
@@ -50,23 +52,26 @@ final class ControlListener: NSObject, NSXPCListenerDelegate {
 
     func listener(_: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: S1FilterControl.self)
-        connection.exportedObject = ControlService(core: core)
+        connection.exportedObject = ControlService(core: core, rules: rules)
         connection.resume()
         core.countConnection()
         return true
     }
 }
 
-/// What the host may ask of the filter. Each call checks the protocol's version first and answers nothing to another.
+/// What the host may ask of the filter. Each call checks the protocol's version first (`ControlProtocol.accepts`)
+/// and answers nothing to another, version 1 included.
 final class ControlService: NSObject, S1FilterControl, Sendable {
     private let core: FilterCore
+    private let rules: SettingsSwitch
 
-    init(core: FilterCore) {
+    init(core: FilterCore, rules: SettingsSwitch) {
         self.core = core
+        self.rules = rules
     }
 
     func snapshot(version: Int, reply: @escaping @Sendable (Data?) -> Void) {
-        guard version == ControlProtocol.version else {
+        guard ControlProtocol.accepts(version) else {
             reply(nil)
             return
         }
@@ -76,7 +81,7 @@ final class ControlService: NSObject, S1FilterControl, Sendable {
     }
 
     func resetCounters(version: Int, reply: @escaping @Sendable (Bool) -> Void) {
-        guard version == ControlProtocol.version else {
+        guard ControlProtocol.accepts(version) else {
             reply(false)
             return
         }
@@ -85,11 +90,28 @@ final class ControlService: NSObject, S1FilterControl, Sendable {
     }
 
     func mark(version: Int, scenario: String, reply: @escaping @Sendable (Bool) -> Void) {
-        guard version == ControlProtocol.version, let known = Scenario.named(scenario) else {
+        guard ControlProtocol.accepts(version), let known = Scenario.named(scenario) else {
             reply(false)
             return
         }
         core.mark(known)
         reply(true)
+    }
+
+    func setMode(version: Int, mode: String, scope: String, reply: @escaping @Sendable (Bool) -> Void) {
+        guard ControlProtocol.accepts(version), let mode = DataMode.named(mode), let scope = DataScope.named(scope)
+        else {
+            reply(false)
+            return
+        }
+        reply(core.setMode(mode, scope: scope))
+    }
+
+    func setLoopbackRules(version: Int, on enabled: Bool, reply: @escaping @Sendable (Bool) -> Void) {
+        guard ControlProtocol.accepts(version) else {
+            reply(false)
+            return
+        }
+        rules.apply(withLoopbackRules: enabled, done: reply)
     }
 }

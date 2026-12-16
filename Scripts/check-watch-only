@@ -322,25 +322,26 @@ AUDITED = {
         "1 MiB, and the rest of a flow allowed; nothing else, and no byte read",
     ),
     "Filter/ControlListener.swift": (
-        "f5e63c4d0dbd5c8020759ad88e15394dd5911fb1606fbdadaa743f430035c45a",
-        "the filter's XPC listener: holds every connection to the peer requirement, and answers the host's three "
-        "calls (a snapshot, a reset, a mark) of the protocol's version only",
+        "7102bbc7e38f53b0dc98c6a61ede7c7b6213a2012e9af939cffcc5f4b36b3f77",
+        "the filter's XPC listener: holds every connection to the peer requirement, and answers the host's five "
+        "calls (a snapshot, a reset, a mark, a data mode by fixed names, the loopback rules on or off) of the "
+        "protocol's version only",
     ),
     "Filter/FilterCore.swift": (
-        "469fb86491c7a3702dbfa78d11021d4a301ff6d5e14d5943404975157f490cd3",
+        "aea797472de1ddaab6c581113be55d228babbc792aa2f7e846117f4700fde262",
         "the filter's state behind its five locks, the data mode in memory only, the work off the hot path (the "
         "reader's timer, the pass once a second, snapshots), and what the start learned",
     ),
     "Filter/FilterDataProvider.swift": (
-        "b4a4e2e9094fd995c3f7eee99b20df845ee652223c660509855baf1b028dba43",
-        "the provider: applies the rules at start, lets every new flow go with a report at its close (allowed, or in "
-        "a data mode watched through the one helper), and has the data callbacks count each chunk by its length and "
-        "answer through the helper alone",
+        "fb85fbd670c076c01d8c8655a413cf538269dc1514733ac5d8973a4a0508d728",
+        "the provider: applies the rules at start and again at the host's request, lets every new flow go with a "
+        "report at its close (allowed, or in a data mode watched through the one helper), and has the data callbacks "
+        "count each chunk by its length and answer through the helper alone",
     ),
     "Filter/FilterRules.swift": (
-        "cb6955a168f828a60ecd5a05f7b7560e22da1c0a1a527ec7f87244938ee743e3",
-        "the settings applied at start: two loopback rules and a default action, each of which only brings a flow to "
-        "the provider",
+        "903bac63405c42d3d0f42c22a89564ab25bc613c23d48a9155a4b6747d6709ae",
+        "the settings applied at start and at the host's request: two loopback rules or none, and a default action, "
+        "each of which only brings a flow to the provider",
     ),
     "Filter/FlowReading.swift": (
         "58f6fab79af724355346e7d833206d1e9196c4feacaa5fcb58a88e7665408e93",
@@ -361,15 +362,16 @@ AUDITED = {
         "sorts a flow's observed address, port, host name and socket values into fixed cases, keeping none of them",
     ),
     "Shared/ControlProtocol.swift": (
-        "2cc3617ed5d24c2fc3ac33bf62d4f4353887e272637780a08e15d75be81a4d5f",
-        "the XPC protocol between the host and the filter, its version and the snapshot's size limit",
+        "2fdf0a9199af3c3531d41254e31bb59f319e7bb16e5881d89d75352c62ed66d6",
+        "the XPC protocol between the host and the filter (version 2: the data modes and the loopback rules), the one "
+        "version it accepts, and the snapshot's size limit",
     ),
     "Shared/Counters.swift": (
         "5772f0827d05f938a6b8158d14591f69483bc185697a26a7ec2f493030944a7a",
         "the filter's counts, each a fixed field that wraps rather than traps",
     ),
     "Shared/FilterSnapshot.swift": (
-        "69c1736e3c696a391d4a8a577e789d7dc99e54f5fd0ea4ea50b3afedd586714f",
+        "6a604088c3d6697617ef970b8b4248991037f92ca451e592b408cab55267a95e",
         "the report the filter hands the host: numbers and fixed cases copied from its state",
     ),
     "Shared/FilterState.swift": (
@@ -395,7 +397,7 @@ AUDITED = {
         "the lookup at flow time: a process's class from the fixed cache, or one entry in the fixed queue",
     ),
     "Shared/HostReport.swift": (
-        "dc583e1d552d555c8e0db8f47b8ad160f770092c10a0cb93a8f2d9c2441a357d",
+        "bdedfc9b32bc94f0ce42f3b1a5df2dacde884934e59e422a68254b0a34c7de79",
         "the host's report: the runbook's fixed scenarios, its events and error kinds",
     ),
     "Shared/IdentificationState.swift": (

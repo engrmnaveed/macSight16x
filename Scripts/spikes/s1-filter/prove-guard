@@ -91,7 +91,7 @@ MANIFEST = "Package.swift"
 # too, so the line that counts the flow makes the text stand once).
 ALLOW_RECORD = "            core.recordNewFlow(facts, inFlight: inFlight, began: began, watched: false)\n"
 RETURN = ALLOW_RECORD + "            return verdict\n"
-SETTINGS = "        NEFilterSettings(rules: loopback(), defaultAction: .filterData)\n"
+SETTINGS = "        return NEFilterSettings(rules: loopback(), defaultAction: .filterData)\n"
 HEADER = "// SPDX-License-Identifier: Apache-2.0\n\n"
 # B1: a comparator of a sort descriptor whose key is made from a unicode escape gets the pause verdict from the class.
 KEY_VALUE_PAUSE = (
@@ -118,8 +118,8 @@ HIDDEN_LAB = (HEADER + "import Foundation\nimport NetworkExtension\n\n"
 # "manifest").
 EDITS = [
     ("A3: the filter's default action made from a raw value, a comment before the label's colon",
-     [(RULES, SETTINGS, "        NEFilterSettings(rules: loopback(), defaultAction: NEFilterAction(rawValue/**/: 2) "
-       "?? .filterData)\n")], {}, [], ("audited",), "filter"),
+     [(RULES, SETTINGS, "        return NEFilterSettings(rules: loopback(), defaultAction: "
+       "NEFilterAction(rawValue/**/: 2) ?? .filterData)\n")], {}, [], ("audited",), "filter"),
     ("B1: the pause verdict reached by key-value coding, its key made from a unicode escape",
      [(PROVIDER, RETURN, ALLOW_RECORD + KEY_VALUE_PAUSE)], {}, [], ("audited",), "filter"),
     ("D1: a crash on purpose in handleNewFlow",

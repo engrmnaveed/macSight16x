@@ -70,6 +70,30 @@ struct FilterClientTests {
         #expect(await Self.invalidation(in: endings))
     }
 
+    @Test func `setting a data mode at a service that does not exist delivers false, and does not trap`() async {
+        let (client, endings) = Self.client()
+        let result = await withCheckedContinuation { (answer: CheckedContinuation<Bool, Never>) in
+            client.setMode(.outbound256KiB, scope: .labPort) { done in
+                MainActor.assertIsolated("the reply was delivered off the main actor")
+                answer.resume(returning: done)
+            }
+        }
+        #expect(result == false)
+        #expect(await Self.invalidation(in: endings))
+    }
+
+    @Test func `the loopback rules switched at a service that does not exist deliver false, and do not trap`() async {
+        let (client, endings) = Self.client()
+        let result = await withCheckedContinuation { (answer: CheckedContinuation<Bool, Never>) in
+            client.setLoopbackRules(false) { done in
+                MainActor.assertIsolated("the reply was delivered off the main actor")
+                answer.resume(returning: done)
+            }
+        }
+        #expect(result == false)
+        #expect(await Self.invalidation(in: endings))
+    }
+
     @Test func `a second message on a connection that has failed also delivers false`() async {
         let (client, _) = Self.client()
         for _ in 0 ..< 2 {

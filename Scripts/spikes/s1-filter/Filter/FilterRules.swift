@@ -3,15 +3,19 @@
 import Network
 import NetworkExtension
 
-/// The settings the filter applies at start (question 11).
+/// The settings the filter applies at start, and again when the host asks (question 11).
 ///
 /// The system allows loopback flows without asking a filter, and a rule for every address leaves loopback out
 /// (`NEFilterSettings.h`, `NENetworkRule.h`). So two rules name loopback, IPv4 and IPv6, in both directions, and send
 /// it to the provider; every other flow goes to it by the default action. Both actions only bring a flow to
-/// `handleNewFlow`, which allows it.
+/// `handleNewFlow`, which lets it go. Without the rules (`settings(withLoopbackRules: false)`), the default action
+/// alone stands, and loopback flows are left to the system.
 enum FilterRules {
-    static func settings() -> NEFilterSettings {
-        NEFilterSettings(rules: loopback(), defaultAction: .filterData)
+    static func settings(withLoopbackRules: Bool = true) -> NEFilterSettings {
+        guard withLoopbackRules else {
+            return NEFilterSettings(rules: [], defaultAction: .filterData)
+        }
+        return NEFilterSettings(rules: loopback(), defaultAction: .filterData)
     }
 
     static func loopback() -> [NEFilterRule] {

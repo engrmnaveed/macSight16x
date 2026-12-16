@@ -57,7 +57,7 @@ final class FilterDataProvider: NEFilterDataProvider {
             repeating(every: .seconds(1), leeway: .milliseconds(250)) { [core] in core.identifyPending() },
             repeating(every: .seconds(60), leeway: .milliseconds(250)) { [core] in core.logSummary() },
         ]
-        let control = ControlListener(core: core)
+        let control = ControlListener(core: core, rules: SettingsSwitch(provider: self, core: core))
         control.start(own: own)
         self.control = control
     }
@@ -168,6 +168,42 @@ final class FilterDataProvider: NEFilterDataProvider {
         let began = uptimeNanoseconds()
         _ = core.recordData(.outboundComplete, key: FlowKey(uuid: flow.identifier.uuid), shown: 0, began: began)
         return DataVerdicts.allowRest()
+    }
+}
+
+/// Applies the filter's settings again at the host's request, with the loopback rules or without them (ruling L-5,
+/// question 11). The filter starts with them, as in part 1, and a filter that starts again has them again.
+///
+/// Unchecked: it holds the provider weakly, set once when it is made, and only calls the provider's
+/// `apply(_:completionHandler:)`, always from `FilterCore.queue`, so that two requests never apply at once. The SDK
+/// marks the provider not sendable and gives `applySettings:completionHandler:` no rule about the thread it is called
+/// on or about calling it while the filter runs (`NEFilterDataProvider.h`): that it may be is **Verify** (session 2b).
+/// A refusal is recorded (`SettingsOutcome.changeRefused`, with its error code), and the reply says no.
+final class SettingsSwitch: @unchecked Sendable {
+    private weak var provider: NEFilterDataProvider?
+    private let core: FilterCore
+
+    init(provider: NEFilterDataProvider, core: FilterCore) {
+        self.provider = provider
+        self.core = core
+    }
+
+    /// Applies the settings with the loopback rules (`enabled`) or without them, and calls `done` with whether the
+    /// system took them.
+    func apply(withLoopbackRules enabled: Bool, done: @escaping @Sendable (Bool) -> Void) {
+        core.queue.async { [self] in
+            guard let provider else {
+                done(false)
+                return
+            }
+            provider.apply(FilterRules.settings(withLoopbackRules: enabled)) { [core] error in
+                core.noteSettingsChange(
+                    error == nil ? (enabled ? .loopbackRules : .withoutLoopbackRules) : .changeRefused,
+                    errorCode: error.map { Int64(($0 as NSError).code) } ?? 0
+                )
+                done(error == nil)
+            }
+        }
     }
 }
 

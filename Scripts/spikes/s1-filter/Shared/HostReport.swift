@@ -72,6 +72,15 @@ enum HostEventKind: String, ReportEnum {
     case scenarioMarkFailed
     case reportSaved
     case reportSaveFailed
+    /// The filter set a data mode for ten minutes, or ended one (`off`). `code` is the mode's place in
+    /// `DataMode.allCases`, `detail` the scope's in `DataScope.allCases`.
+    case modeSet
+    /// The filter did not set the mode asked for, or could not be reached; `code` and `detail` as for `modeSet`.
+    case modeSetFailed
+    /// The filter applied its settings again. `code` is 1 with the loopback rules, 0 without them.
+    case loopbackRulesSet
+    /// The settings asked for were refused, or the filter could not be reached; `code` as for `loopbackRulesSet`.
+    case loopbackRulesFailed
 }
 
 /// Which family an error code comes from.

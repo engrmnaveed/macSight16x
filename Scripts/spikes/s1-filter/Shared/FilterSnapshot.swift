@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// How the filter's settings went at start.
+/// How the filter's settings went, at start or when the host last asked for them again.
 enum SettingsOutcome: String, ReportEnum {
     case notApplied
-    /// The loopback rules and the default action were applied.
+    /// The loopback rules and the default action were applied, at start or again at the host's request.
     case loopbackRules
-    /// The loopback rules were refused, so the system's default settings stayed: every flow but loopback.
+    /// The loopback rules were refused at start, so the system's default settings stayed: every flow but loopback.
     case rulesRefused
+    /// The default action alone was applied again, at the host's request: loopback flows are left to the system.
+    case withoutLoopbackRules
+    /// Settings the host asked for were refused; which settings stand then is not known (**Verify**).
+    case changeRefused
 }
 
 /// Whether the filter's XPC listener checks who connects.
@@ -31,6 +35,8 @@ struct FilterSnapshot: ReportRecord {
     var settings = SettingsOutcome.notApplied
     /// The error code of the refused settings, zero when none was refused.
     var settingsErrorCode: Int64 = 0
+    /// Times the host asked for the settings again (`setLoopbackRules`) and the system answered.
+    var settingsChanges: UInt64 = 0
     var peerCheck = PeerCheck.noTeam
     var connectionsAccepted: UInt64 = 0
     var flows = FlowCounters()

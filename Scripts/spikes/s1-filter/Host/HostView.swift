@@ -54,6 +54,34 @@ struct HostView: View {
                     Text("Running: \(model.running.rawValue)").foregroundStyle(.secondary)
                 }
             }
+            GroupBox("Data mode: ten minutes, then off by itself") {
+                HStack {
+                    Picker("Mode", selection: $model.chosenMode) {
+                        ForEach(DataMode.allCases.filter { $0 != .off }, id: \.self) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .frame(maxWidth: 240)
+                    Picker("Scope", selection: $model.chosenScope) {
+                        ForEach(DataScope.allCases, id: \.self) { scope in
+                            Text(scope.rawValue).tag(scope)
+                        }
+                    }
+                    .frame(maxWidth: 200)
+                    Button("Set mode") { model.setChosenMode() }
+                    Button("Mode off") { model.endMode() }
+                    Spacer()
+                    Text(modeLine).foregroundStyle(.secondary)
+                }
+            }
+            GroupBox("Loopback rules") {
+                HStack {
+                    Button("Loopback rules on") { model.setLoopbackRules(true) }
+                    Button("Loopback rules off") { model.setLoopbackRules(false) }
+                    Spacer()
+                    Text(loopbackLine).foregroundStyle(.secondary)
+                }
+            }
             GroupBox("Filter numbers") {
                 HStack {
                     Button("Take snapshot") { model.takeSnapshot() }
@@ -72,7 +100,23 @@ struct HostView: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 760, minHeight: 620)
+        .frame(minWidth: 760, minHeight: 760)
+    }
+
+    private var modeLine: String {
+        guard let last = model.snapshots.last else {
+            return "At the last snapshot: none yet"
+        }
+        return "At the last snapshot: \(last.dataMode.rawValue) on \(last.dataScope.rawValue), "
+            + "\(last.dataModeMsLeft / 1000) s left; \(last.data.newFlowsWatched) flows watched"
+    }
+
+    private var loopbackLine: String {
+        switch model.loopbackRules {
+        case nil: "Not changed in this launch (the filter starts with them on)"
+        case true?: "On"
+        case false?: "Off"
+        }
     }
 
     private var filterState: String {
@@ -95,7 +139,8 @@ struct HostView: View {
             + "read in the background \(outcomes.reduce(0) { $0 &+ $1.identified }) identified, "
             + "\(outcomes.reduce(0) { $0 &+ $1.gone }) gone, "
             + "path read max \(last.pathReadNs.maxNs) ns, flow to read max \(last.flowToReadNs.maxNs) ns; "
-            + "most calls at once \(last.newFlowCalls.peakInFlight)"
+            + "most calls at once \(last.newFlowCalls.peakInFlight); "
+            + "data callbacks \(last.dataCallbacks), max \(last.dataCallbackNs.maxNs) ns"
             + (model.lastSavedFile.map { ". Saved \($0)" } ?? "")
     }
 
